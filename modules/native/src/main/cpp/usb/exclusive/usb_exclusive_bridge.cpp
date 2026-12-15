@@ -9,6 +9,19 @@
 
 using namespace neri::usb::exclusive;
 
+namespace {
+
+// nativeClose 在 apiLock 内置位 closing 后才会释放或隔离 libusb 上下文；
+// 拿到 apiLock 且未关闭时上下文一定有效，隔离线程自己会按超时轮询，不需要唤醒
+void interruptEventHandlerIfOpen(UsbExclusiveHandle* handle) {
+    std::unique_lock<std::mutex> apiGuard(handle->apiLock, std::try_to_lock);
+    if (apiGuard.owns_lock() && !handle->recovery.closing.load()) {
+        interruptUsbEventHandler(handle);
+    }
+}
+
+} // namespace
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeStartGeneratedTone(
@@ -50,10 +63,7 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         sourceName(holder->transfer.streamSource.load())
     );
     requestDeviceStop(holder.get(), false);
-    std::unique_lock<std::mutex> apiGuard(holder->apiLock, std::try_to_lock);
-    if (apiGuard.owns_lock()) {
-        interruptUsbEventHandler(holder.get());
-    }
+    interruptEventHandlerIfOpen(holder.get());
 }
 
 extern "C"
@@ -70,8 +80,5 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
     }
     LOGW("nativeMarkDeviceDetached: handle=%lld", static_cast<long long>(handleValue));
     requestDeviceStop(holder.get(), true);
-    std::unique_lock<std::mutex> apiGuard(holder->apiLock, std::try_to_lock);
-    if (apiGuard.owns_lock()) {
-        interruptUsbEventHandler(holder.get());
-    }
+    interruptEventHandlerIfOpen(holder.get());
 }

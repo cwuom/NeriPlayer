@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.transfer
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.HlsResumeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -74,7 +74,7 @@ class AudioHlsResumeStoreTest {
 
         writer.remember(destFile, playlist, 3, 42L, prefix, "operation-1", 7L)
         val reader = AudioHlsResumeStore()
-        val expected = AudioDownloadManager.HlsResumeState(
+        val expected = HlsResumeState(
             playlistFingerprint = playlist,
             nextSegmentIndex = 3,
             downloadedBytes = 42L,
@@ -105,14 +105,14 @@ class AudioHlsResumeStoreTest {
         val reader = AudioHlsResumeStore()
 
         assertEquals(
-            AudioDownloadManager.HlsResumeState(playlist, 2, 64L, prefix, "operation-new", null),
+            HlsResumeState(playlist, 2, 64L, prefix, "operation-new", null),
             reader.resolve(destFile, playlist, "operation-new")
         )
         // 认领后其他 operation 不能再命中同一检查点
         assertNull(reader.resolve(destFile, playlist, "operation-other"))
         // 认领结果已落盘, 新 store 读取后仍归属第一个 operation
         assertEquals(
-            AudioDownloadManager.HlsResumeState(playlist, 2, 64L, prefix, "operation-new", null),
+            HlsResumeState(playlist, 2, 64L, prefix, "operation-new", null),
             AudioHlsResumeStore().resolve(destFile, playlist, "operation-new")
         )
         assertNull(reader.resolve(destFile, "c".repeat(64), "operation-new"))
@@ -135,7 +135,7 @@ class AudioHlsResumeStoreTest {
 
         failWrites = false
         assertEquals(
-            AudioDownloadManager.HlsResumeState(playlist, 1, 10L, "b".repeat(64), "operation-new", null),
+            HlsResumeState(playlist, 1, 10L, "b".repeat(64), "operation-new", null),
             store.resolve(destFile, playlist, "operation-new")
         )
     }
@@ -196,7 +196,7 @@ class AudioHlsResumeStoreTest {
         val prefix = "b".repeat(64)
 
         assertEquals(
-            AudioDownloadManager.HlsResumeState(playlist, 2, 64L, prefix),
+            HlsResumeState(playlist, 2, 64L, prefix),
             store.deserialize(
                 """{"playlistFingerprint":"$playlist","nextSegmentIndex":2,"downloadedBytes":64,""" +
                     """"durablePrefixSha256":"$prefix","mediaSequence":-1}"""
@@ -210,7 +210,7 @@ class AudioHlsResumeStoreTest {
                     """"durablePrefixSha256":"$prefix"}"""
             )
         )
-        val state = AudioDownloadManager.HlsResumeState(playlist, 1, 5L, prefix, "operation-1", 9L)
+        val state = HlsResumeState(playlist, 1, 5L, prefix, "operation-1", 9L)
         assertEquals(state, store.deserialize(store.serialize(state)))
     }
 

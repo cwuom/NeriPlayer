@@ -3,9 +3,6 @@ package moe.ouom.neriplayer.core.player.usb.recovery
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.applyUsbExclusivePlaybackPolicy
-import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackIfUnhealthy
-import moe.ouom.neriplayer.core.player.playback.playImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
@@ -94,20 +91,20 @@ internal object PlayerManagerUsbExclusiveLivenessPort : UsbExclusiveLivenessPort
     }
 
     override fun recoverRoute(reason: String, forceRecovery: Boolean): Boolean =
-        PlayerManager.recoverUsbExclusivePlaybackIfUnhealthy(reason, forceRecovery)
+        PlayerManager.usbPlaybackRouteOwner.recoverIfUnhealthy(reason, forceRecovery)
 
     override fun applyAudioFocus() {
         PlayerManager.applyAudioFocusPolicyOnMainThread()
     }
 
     override fun applyPlaybackPolicy() {
-        PlayerManager.applyUsbExclusivePlaybackPolicy(reconfigureAudioSink = false)
+        PlayerManager.usbPlaybackRouteOwner.applyPolicy(reconfigureSink = false)
     }
 
     override fun restorePlaybackIntent(reason: String) {
         if (PlayerManager.isTransportActiveWithoutInitialization()) return
         NPLogger.i("NERI-UsbExclusive", "restore USB playback for foreground recovery: reason=$reason")
-        PlayerManager.playImpl(
+        PlayerManager.playbackTransport.playImpl(
             commandSource = PlaybackCommandSource.LOCAL,
             bypassLoudVolumeWarning = true
         )

@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.CancellationBoundary
+import moe.ouom.neriplayer.core.download.execution.persistence.CancellationBoundary
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
@@ -43,11 +43,11 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertEquals(notBefore, fixture.row("server-retry").nextRetryAtMs)
         assertEquals(0, fixture.operationDao.clearRetryDeadlinesForImmediateRecovery(now + 1L))
         assertEquals(notBefore, fixture.row("server-retry").nextRetryAtMs)
-        val waiting = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null,
+        val waiting = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null,
             limit = 10, database = database, nowMs = notBefore - 1L)
         assertTrue(waiting.requests.isEmpty())
         assertEquals(notBefore, waiting.nextRetryAtMs)
-        val resumed = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null,
+        val resumed = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null,
             limit = 10, database = database, nowMs = notBefore)
         assertEquals(listOf("server-retry"), resumed.requests.map { it.operationId })
     }
@@ -81,10 +81,10 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertEquals("QUEUED", fixture.row("ordinary-restart").state)
         assertNull(fixture.row("ordinary-restart").nextRetryAtMs)
         assertEquals("QUEUED", fixture.row("orphan-restart").state)
-        val waiting = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null,
+        val waiting = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null,
             limit = 10, database = database, nowMs = deadline - 1L)
         assertFalse(waiting.requests.any { it.operationId == "server-restart" })
-        val due = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null,
+        val due = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null,
             limit = 10, database = database, nowMs = deadline)
         assertTrue(due.requests.any { it.operationId == "server-restart" })
 

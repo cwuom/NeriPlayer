@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.lyrics.shouldRebuildLyricSidecarsImpl
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +28,7 @@ class LocalLyricSidecarRebuildPolicyTest {
     }
 
     private fun shouldRebuild(expected: Set<Kind>, present: Set<Kind>) =
-        LocalMediaSupport.shouldRebuildLyricSidecarsImpl(
+        shouldRebuildLyricSidecarsImpl(
             expectedOriginal = Kind.ORIGINAL in expected,
             expectedTranslated = Kind.TRANSLATED in expected,
             expectedRomanized = Kind.ROMANIZED in expected,

@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.tab
 import androidx.work.Data
 import androidx.work.WorkInfo
 import java.util.UUID
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.migration.composePersistedMigrationReadResults
@@ -15,6 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class SettingsDownloadDirectoryMigrationSnapshotTest {
     @Test
@@ -65,8 +66,8 @@ class SettingsDownloadDirectoryMigrationSnapshotTest {
             releasePreviousPermission = false,
             minimumSourceEntryCount = 0
         )
-        val checkpoint = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+        val checkpoint = MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 2,
             processedFiles = 1,
             copiedFiles = 1,

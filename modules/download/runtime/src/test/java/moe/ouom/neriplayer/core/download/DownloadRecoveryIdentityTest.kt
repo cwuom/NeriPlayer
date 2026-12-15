@@ -24,9 +24,9 @@ class DownloadRecoveryIdentityTest {
         val foreign = DownloadedAudioMetadata(
             songId = 117111510797424L, album = "netease", name = "君が生まれた日"
         )
-        assertFalse(GlobalDownloadManager.isMetadataOwnedBySong(foreign, song))
-        assertFalse(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(foreign, song, null))
-        assertFalse(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(
+        assertFalse(isMetadataOwnedBySong(foreign, song))
+        assertFalse(isRecoveryMetadataOwnedBySong(foreign, song, null))
+        assertFalse(isRecoveryMetadataOwnedBySong(
             DownloadedAudioMetadata(), song, null
         ))
     }
@@ -37,8 +37,8 @@ class DownloadRecoveryIdentityTest {
             stableKey = "another|netease|", songId = song.id, album = song.album,
             operationId = "same-operation"
         )
-        assertFalse(GlobalDownloadManager.isMetadataOwnedBySong(foreign, song))
-        assertFalse(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(foreign, song, "same-operation"))
+        assertFalse(isMetadataOwnedBySong(foreign, song))
+        assertFalse(isRecoveryMetadataOwnedBySong(foreign, song, "same-operation"))
     }
 
     @Test
@@ -46,15 +46,15 @@ class DownloadRecoveryIdentityTest {
         val metadata = DownloadedAudioMetadata(
             songId = song.id, identityAlbum = "netease", album = "netease"
         )
-        assertFalse(GlobalDownloadManager.isMetadataOwnedBySong(metadata, song))
+        assertFalse(isMetadataOwnedBySong(metadata, song))
     }
 
     @Test
     fun `matching stable identity or legacy canonical identity remains recoverable`() {
-        assertTrue(GlobalDownloadManager.isMetadataOwnedBySong(
+        assertTrue(isMetadataOwnedBySong(
             DownloadedAudioMetadata(stableKey = song.stableKey()), song
         ))
-        assertTrue(GlobalDownloadManager.isMetadataOwnedBySong(
+        assertTrue(isMetadataOwnedBySong(
             DownloadedAudioMetadata(songId = song.id, identityAlbum = song.identity().album), song
         ))
     }
@@ -62,9 +62,9 @@ class DownloadRecoveryIdentityTest {
     @Test
     fun `identityless receipt requires the exact nonempty operation`() {
         val receipt = DownloadedAudioMetadata(operationId = "original")
-        assertTrue(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(receipt, song, "original"))
-        assertFalse(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(receipt, song, "another"))
-        assertFalse(GlobalDownloadManager.isRecoveryMetadataOwnedBySong(receipt, song, ""))
+        assertTrue(isRecoveryMetadataOwnedBySong(receipt, song, "original"))
+        assertFalse(isRecoveryMetadataOwnedBySong(receipt, song, "another"))
+        assertFalse(isRecoveryMetadataOwnedBySong(receipt, song, ""))
     }
 
     @Test

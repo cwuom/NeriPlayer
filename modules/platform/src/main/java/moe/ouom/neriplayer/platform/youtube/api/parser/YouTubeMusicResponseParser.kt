@@ -62,6 +62,13 @@ internal data class YouTubeMusicFollowedArtistsPage(
 )
 
 object YouTubeMusicParser {
+    /** 页面明确给出的登录标志; 缺这个字段时返回 null, 不能当成游客 */
+    internal fun parseBootstrapLoggedInFlag(html: String): Boolean? {
+        return YouTubeBootstrapHtmlSource(html).optionalBoolean("LOGGED_IN")
+            .takeIf { it.isNotBlank() }
+            ?.equals("true", ignoreCase = true)
+    }
+
     internal fun parseBootstrapConfig(
         html: String,
         cookieHeader: String,

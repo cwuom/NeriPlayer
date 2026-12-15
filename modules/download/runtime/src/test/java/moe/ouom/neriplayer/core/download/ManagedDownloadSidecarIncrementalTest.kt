@@ -18,13 +18,13 @@ class ManagedDownloadSidecarIncrementalTest {
                 coverEntries = emptyList(),
                 lyricEntries = emptyList()
             )
-            val guarded = snapshot.copy(audioEntries = object : AbstractList<ManagedDownloadStorage.StoredEntry>() {
+            val guarded = snapshot.copy(audioEntries = object : AbstractList<StoredEntry>() {
                 override val size: Int = audio.size
-                override fun get(index: Int): ManagedDownloadStorage.StoredEntry =
+                override fun get(index: Int): StoredEntry =
                     error("sidecar update visited unrelated audio at $index of $size")
             })
-            for (bucket in listOf(ManagedDownloadStorage.SnapshotEntryBucket.COVER, ManagedDownloadStorage.SnapshotEntryBucket.LYRIC)) {
-                val sidecar = entry(if (bucket == ManagedDownloadStorage.SnapshotEntryBucket.COVER) "cover.jpg" else "lyric.lrc")
+            for (bucket in listOf(SnapshotEntryBucket.COVER, SnapshotEntryBucket.LYRIC)) {
+                val sidecar = entry(if (bucket == SnapshotEntryBucket.COVER) "cover.jpg" else "lyric.lrc")
                 val result = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(guarded, sidecar, bucket)
                 assertSame(guarded.audioEntries, result.audioEntries)
                 assertSame(guarded.audioEntriesByStableKey, result.audioEntriesByStableKey)
@@ -41,13 +41,13 @@ class ManagedDownloadSidecarIncrementalTest {
         val lyric = entry("lyric.lrc")
         val before = ManagedDownloadSnapshotIndex.compose(emptyList(), emptyList(), emptyMap(), listOf(old), listOf(lyric))
         val replacement = old.copy(reference = "content://provider/opaque-new", mediaUri = "content://provider/opaque-new")
-        val after = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(before, replacement, ManagedDownloadStorage.SnapshotEntryBucket.COVER)
+        val after = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(before, replacement, SnapshotEntryBucket.COVER)
         val expected = ManagedDownloadSnapshotIndex.compose(emptyList(), emptyList(), emptyMap(), listOf(replacement), listOf(lyric))
         assertEquals(expected, after)
         assertSame(before.lyricEntriesByName, after.lyricEntriesByName)
     }
 
-    private fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String) = StoredEntry(
         name = name,
         reference = "content://provider/$name",
         mediaUri = "content://provider/$name",

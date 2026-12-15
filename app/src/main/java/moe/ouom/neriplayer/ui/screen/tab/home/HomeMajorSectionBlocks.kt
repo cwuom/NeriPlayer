@@ -64,8 +64,6 @@ internal class HomeMajorSectionEnv(
     val usageLoaded: Boolean = true,
     val localPlaylistUsageLookup: Map<Long, LocalPlaylist> = emptyMap(),
     val downloadedPlaybackCoverCandidates: List<SongItem> = emptyList(),
-    val continuePagerPage: Int = 0,
-    val onContinuePagerPageChanged: (Int) -> Unit = {},
     val onOpenRecent: (UsageEntry) -> Unit = {},
     val onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     val onItemClick: (PlaylistSummary) -> Unit = {},
@@ -77,6 +75,7 @@ internal class HomeMajorSectionEnv(
     val onFavoriteToggle: (SongItem, Boolean) -> Unit = { _, _ -> },
     val onShowSnackbar: (String) -> Unit = {},
     val offlineMode: Boolean = false,
+    val continueListState: LazyListState,
     val radarPlaylistListState: LazyListState,
     val loadingText: String,
     val registerKey: (String) -> String,
@@ -119,8 +118,7 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
                 localPlaylistLookup = env.localPlaylistUsageLookup,
                 localFilesCoverCandidates = env.downloadedPlaybackCoverCandidates,
                 onClick = env.onOpenRecent,
-                savedPage = env.continuePagerPage,
-                onPageChanged = env.onContinuePagerPageChanged,
+                listState = env.continueListState,
                 offlineMode = env.offlineMode
             )
         } else {
@@ -166,6 +164,7 @@ internal fun LazyGridScope.addHomeTrendingBlock(env: HomeMajorSectionEnv) {
     visibleIds.forEach { id ->
         val source = HomeSectionIdMapping.trendingSourceOf(id) ?: return@forEach
         val sectionState = env.ui.trendingSongSections.firstOrNull { it.source == source }
+            ?.takeUnless { it.section.hidden }
             ?: return@forEach
         addNeteaseSongSection(
             sectionKey = homeNeteaseSongSectionKey(group = "trending", source = source),
@@ -201,6 +200,7 @@ internal fun LazyGridScope.addHomeRadarBlock(env: HomeMajorSectionEnv) {
         }
         val source = HomeSectionIdMapping.radarSourceOf(id) ?: return@forEach
         val sectionState = env.ui.radarSongSections.firstOrNull { it.source == source }
+            ?.takeUnless { it.section.hidden }
             ?: return@forEach
         addNeteaseSongSection(
             sectionKey = homeNeteaseSongSectionKey(group = "radar", source = source),
@@ -268,6 +268,7 @@ internal fun LazyGridScope.addHomeRecommendedBlock(env: HomeMajorSectionEnv) {
     visibleIds.forEach { id ->
         val source = HomeSectionIdMapping.recommendedSourceOf(id) ?: return@forEach
         val sectionState = env.ui.playlistSections.firstOrNull { it.source == source }
+            ?.takeUnless { it.section.hidden }
             ?: return@forEach
         addNeteasePlaylistSection(
             sectionKey = homeNeteasePlaylistSectionKey(source),

@@ -137,7 +137,7 @@ class ManagedDownloadArtifactCatalogFileNameTest {
     }
 
     private suspend fun withDatabase(block: suspend (NeriUserDataDatabase, String) -> Unit) {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).build()
             try {
                 block(database, ManagedDownloadStorage.currentSnapshotRootKey(context))

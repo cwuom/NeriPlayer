@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.playlist.editing.resolvePlaylistSongAddedAt
 import moe.ouom.neriplayer.data.sync.mapping.fromSongItem
 
 import kotlinx.coroutines.test.runTest
@@ -62,7 +63,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             assertPreservedFailure(markerFailure, failure)
             assertEquals(listOf(initial), repository.playlists.value)
             assertEquals(1, repository.playlistCount.value)
-            assertTrue(repository.roomStorageEnabled)
+            assertTrue(repository.isRoomStorageEnabledForTest())
         }
         assertTrue(requireNotNull(storage.primary).contains("remote"))
         verify(room, times(2)).markLegacyJsonPrimary(anyString(), anyLong())
@@ -99,7 +100,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             repository.applySyncedPlaylistsIfUnchanged(listOf(remote), 0L)
         }.exceptionOrNull() is IOException)
         assertEquals(listOf(initial), repository.playlists.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         verify(room, never()).markLegacyJsonPrimary(anyString(), anyLong())
 
         storage.failCommit = false
@@ -129,7 +130,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
 
         assertPreservedFailure(cancelled, failure)
         assertEquals(listOf(initial), repository.playlists.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         assertEquals(0, storage.commitCount)
         verify(room, never()).markLegacyJsonPrimary(anyString(), anyLong())
     }
@@ -154,7 +155,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             }.exceptionOrNull())
             assertTrue(generateSequence(failure) { it.cause }.any { it === readFailure })
             assertEquals(listOf(initial), repository.playlists.value)
-            assertTrue(repository.roomStorageEnabled)
+            assertTrue(repository.isRoomStorageEnabledForTest())
             assertTrue(repository.syncMutationPending.value)
             assertEquals(0, storage.commitCount)
         }
@@ -183,7 +184,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
                 repository.applySyncedPlaylistsIfUnchanged(listOf(initial.copy(name = "remote")), 0L)
             }.exceptionOrNull())
             assertEquals(listOf(initial), repository.playlists.value)
-            assertTrue(repository.roomStorageEnabled)
+            assertTrue(repository.isRoomStorageEnabledForTest())
         }
         verify(room, times(2)).markLegacyJsonPrimary(anyString(), anyLong())
     }

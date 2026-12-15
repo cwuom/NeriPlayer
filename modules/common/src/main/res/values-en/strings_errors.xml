@@ -15,6 +15,9 @@
     <string name="snackbar_read_failed">Read failed: %s</string>
     <string name="error_bilibili_search">Bilibili search failed: %s</string>
     <string name="error_netease_search">Netease search failed: %s</string>
+    <string name="error_netease_risk_control">NetEase requires a security check (%1$d). This is usually triggered by a proxy, VPN, overseas or data-center network. Turn off the proxy or switch to a network in mainland China and try again; signing in also makes it less likely</string>
+    <string name="error_netease_throttled">Too many requests (%1$d). Please try again later</string>
+    <string name="error_netease_api_code">The server returned error code %1$d</string>
     <string name="error_youtube_search">YouTube search failed: %s</string>
     <string name="error_link_recognition">Link recognition failed: %s</string>
     <string name="error_load_playlist">Load playlist failed: %s</string>

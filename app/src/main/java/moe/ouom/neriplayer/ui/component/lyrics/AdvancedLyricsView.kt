@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.parser.forEachTimedWord
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
 import moe.ouom.neriplayer.lyrics.parser.isTtmlLyrics
@@ -44,6 +45,8 @@ import kotlin.math.max
 private const val TranslationAlignmentToleranceMs = 450L
 private const val FocusedLyricVisualCompensationRatio = 0.42f
 private val FocusedLyricMaskSafePadding = 24.dp
+// 歌词组件在普通逐行文本的上下各留 12dp
+private val AdvancedLyricLinePadding = 12.dp
 
 @Composable
 fun AdvancedLyricsView(
@@ -139,17 +142,19 @@ fun AdvancedLyricsView(
 
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
-        val focusedLineVisualCompensation = with(density) {
-            normalTextStyle.lineHeight.toDp() * FocusedLyricVisualCompensationRatio
-        }
-        val effectiveOffset = resolvePlayedLyricViewportOffset(
+        val lineHeight = with(density) { normalTextStyle.lineHeight.toDp() }
+        val preferredOffset = resolvePlayedLyricViewportOffset(
             viewportHeight = maxHeight,
             keepAliveZone = keepAliveZone,
             minimumOffset = offset,
             playedLyricViewportFraction = playedLyricViewportFraction,
-            focusedLineVisualCompensation = focusedLineVisualCompensation,
+            focusedLineVisualCompensation = lineHeight * FocusedLyricVisualCompensationRatio,
             topFadeLength = topFadeLength
         )
+        // 预排区允许向上移动行内留白，但传给列表的总边距不能为负
+        val effectiveOffset = fitFocusedLyricOffset(
+            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding
+        ).coerceAtLeast(-keepAliveZone)
 
         CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
             KaraokeLyricsView(
@@ -367,15 +372,16 @@ private fun SyncedLyrics.withBilingualDisplayLines(): SyncedLyrics {
 }
 
 private fun LyricEntry.toSyncedLine(): ISyncedLine {
-    val syllables = words.orEmpty().mapIndexedNotNull { index, word ->
-        val content = extractWordContent(index)
-        if (content.isEmpty()) {
-            null
-        } else {
-            KaraokeSyllable(
-                content = content,
-                start = word.startTimeMs.toIntSafely(),
-                end = max(word.endTimeMs.toIntSafely(), word.startTimeMs.toIntSafely())
+    val syllables = buildList {
+        forEachTimedWord { word, start, end ->
+            if (start == end) return@forEachTimedWord
+            val startMs = word.startTimeMs.toIntSafely()
+            add(
+                KaraokeSyllable(
+                    content = text.substring(start, end),
+                    start = startMs,
+                    end = max(word.endTimeMs.toIntSafely(), startMs)
+                )
             )
         }
     }
@@ -396,29 +402,6 @@ private fun LyricEntry.toSyncedLine(): ISyncedLine {
         start = startTimeMs.toIntSafely(),
         end = max(endTimeMs.toIntSafely(), syllables.last().end)
     )
-}
-
-private fun LyricEntry.extractWordContent(index: Int): String {
-    val safeWords = words.orEmpty()
-    if (safeWords.isEmpty()) {
-        return text
-    }
-
-    var cursor = 0
-    safeWords.forEachIndexed { currentIndex, word ->
-        val requestedLength = word.charCount.coerceAtLeast(0)
-        val isLast = currentIndex == safeWords.lastIndex
-        val endExclusive = when {
-            isLast -> text.length
-            requestedLength == 0 -> cursor
-            else -> (cursor + requestedLength).coerceAtMost(text.length)
-        }
-        if (currentIndex == index) {
-            return text.substring(cursor.coerceAtMost(text.length), endExclusive)
-        }
-        cursor = endExclusive
-    }
-    return ""
 }
 
 private fun SyncedLyrics.withoutEmbeddedTranslations(): SyncedLyrics =

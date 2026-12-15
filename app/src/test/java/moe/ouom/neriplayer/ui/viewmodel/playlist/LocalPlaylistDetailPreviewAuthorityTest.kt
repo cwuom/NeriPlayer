@@ -41,13 +41,9 @@ class LocalPlaylistDetailPreviewAuthorityTest {
             val action: suspend () -> LocalPlaylist? = { preview.await() }
             action.startCoroutineUninterceptedOrReturn(continuation)
         }.`when`(repository).readFastPlaylist(2)
-        val singleton = LocalPlaylistRepository::class.java.getDeclaredField("INSTANCE")
-            .also { it.isAccessible = true }
-        val previousRepository = singleton.get(null)
         var model: LocalPlaylistDetailViewModel? = null
         try {
-            singleton.set(null, repository)
-            val viewModel = LocalPlaylistDetailViewModel(mock(Application::class.java))
+            val viewModel = LocalPlaylistDetailViewModel(mock(Application::class.java)) { repository }
             model = viewModel
             viewModel.start(2)
             testScheduler.runCurrent()
@@ -63,7 +59,6 @@ class LocalPlaylistDetailPreviewAuthorityTest {
             assertNull(viewModel.uiState.value.playlist)
         } finally {
             model?.viewModelScope?.cancel()
-            singleton.set(null, previousRepository)
             Dispatchers.resetMain()
         }
     }

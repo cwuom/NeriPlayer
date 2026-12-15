@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.core.player.service.car
 
+import android.content.Intent
 import android.media.session.MediaSession
 import android.os.Bundle
+import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
 
@@ -20,6 +22,9 @@ internal interface CarMediaSessionControlPort {
     fun previous()
     fun seek(positionMs: Long)
     fun customAction(action: String, extras: Bundle?)
+    /** 与通知栏播放按钮一致的"正在播放"判定，线控单击据此切换播放/暂停 */
+    fun isPlaybackActive(): Boolean
+    fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit
 }
 
 internal class CarMediaSessionCallback(
@@ -32,6 +37,24 @@ internal class CarMediaSessionCallback(
 
     private var preparedRequest: PreparedRequest? = null
     private var requestGeneration = 0L
+    private val multiClick = MediaButtonMultiClickDetector(port::scheduleMediaButtonClickTimeout, ::onMultiClick)
+
+    override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+        val event = mediaButtonKeyEvent(mediaButtonIntent) ?: return super.onMediaButtonEvent(mediaButtonIntent)
+        return handleMediaButtonKey(event.keyCode, event.action, event.repeatCount) ||
+            super.onMediaButtonEvent(mediaButtonIntent)
+    }
+
+    internal fun handleMediaButtonKey(keyCode: Int, action: Int, repeatCount: Int): Boolean =
+        multiClick.onKey(keyCode, action, repeatCount)
+
+    fun cancelPendingMediaButtonClicks() = multiClick.cancel()
+
+    private fun onMultiClick(clickCount: Int) = when (clickCount) {
+        1 -> if (port.isPlaybackActive()) onPause() else onPlay()
+        2 -> onSkipToNext()
+        else -> onSkipToPrevious()
+    }
 
     fun cancelPendingPlaybackRequests() {
         requestGeneration += 1L

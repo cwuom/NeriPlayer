@@ -10,4 +10,7 @@
     <string name="auth_login_failed">登录失败：%1$s</string>
     <string name="auth_login_retry">请尝试其他登录方式</string>
     <string name="auth_network_error">网络连接失败，请检查网络后重试</string>
+    <string name="auth_password_required">请输入密码</string>
+    <string name="auth_netease_verify_unavailable">网易云要求额外的安全验证，请改用扫码登录</string>
+    <string name="auth_netease_risk_control">网易云拦截了当前网络（%1$d），常见于代理、VPN、海外或机房网络。请关闭代理或换用国内网络后重试，也可以改用扫码登录</string>
 </resources>

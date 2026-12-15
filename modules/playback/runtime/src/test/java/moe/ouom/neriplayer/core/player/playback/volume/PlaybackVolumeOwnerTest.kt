@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -41,12 +43,71 @@ class PlaybackVolumeOwnerTest {
     @Test
     fun `fade in ramps to full volume and forgets its job when done`() = testScope.runTest {
         port.playerVolume = 0f
+        port.playerStarted.value = true
 
         owner.startFadeIn(fadeDurationMs = 200L)
         assertTrue(owner.volumeFadeJobForTest?.isActive == true)
         advanceUntilIdle()
 
         assertEquals(1f, port.playerVolume, 0f)
+        assertNull(owner.volumeFadeJobForTest)
+    }
+
+    @Test
+    fun `fade in holds the start volume until the player actually plays`() = testScope.runTest {
+        port.playerVolume = 0f
+
+        owner.startFadeIn(fadeDurationMs = 500L)
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(0f, port.playerVolume, 0f)
+        assertTrue(owner.volumeFadeJobForTest?.isActive == true)
+        port.playerStarted.value = true
+        runCurrent()
+        assertEquals(0f, port.playerVolume, 0f)
+        advanceTimeBy(250L)
+        runCurrent()
+        assertTrue("volume=${port.playerVolume}", port.playerVolume > 0f && port.playerVolume < 1f)
+        advanceTimeBy(250L)
+        runCurrent()
+        assertEquals(1f, port.playerVolume, 0f)
+        assertNull(owner.volumeFadeJobForTest)
+    }
+
+    @Test
+    fun `cancelling a fade before playback starts never ramps the volume`() = testScope.runTest {
+        port.playerVolume = 0f
+        owner.startFadeIn(fadeDurationMs = 500L)
+        advanceTimeBy(100L)
+        runCurrent()
+        val writes = port.volumeWrites
+
+        owner.cancelVolumeFade()
+        port.playerStarted.value = true
+        advanceUntilIdle()
+
+        assertEquals(writes, port.volumeWrites)
+        assertEquals(0f, port.playerVolume, 0f)
+    }
+
+    @Test
+    fun `a rebuffer during the ramp does not restart the fade`() = testScope.runTest {
+        port.playerVolume = 0f
+        port.playerStarted.value = true
+        val volumes = mutableListOf<Float>()
+        port.onVolumeWrite = { volumes += it }
+
+        owner.startFadeIn(fadeDurationMs = 500L)
+        advanceTimeBy(250L)
+        runCurrent()
+        port.playerStarted.value = false
+        advanceTimeBy(100L)
+        port.playerStarted.value = true
+        advanceUntilIdle()
+
+        assertEquals(volumes.sorted(), volumes)
+        assertEquals(1f, volumes.last(), 0f)
         assertNull(owner.volumeFadeJobForTest)
     }
 
@@ -381,6 +442,7 @@ class PlaybackVolumeOwnerTest {
     @Test
     fun `route loss during a fade in cancels it and restores to full volume`() = testScope.runTest {
         port.playerVolume = 0f
+        port.playerStarted.value = true
         owner.startFadeIn(fadeDurationMs = 200L)
         val fade = owner.volumeFadeJobForTest
         advanceTimeBy(60L)
@@ -420,7 +482,9 @@ class PlaybackVolumeOwnerTest {
     private class FakePlaybackVolumePort(override val mainScope: CoroutineScope) : PlaybackVolumePort {
         lateinit var owner: PlaybackVolumeOwner
         var volumeWrites = 0
+        var onVolumeWrite: (Float) -> Unit = {}
         var volumeReadFailure: RuntimeException? = null
+        val playerStarted = MutableStateFlow(false)
         override var playerVolume: Float = 1f
             get() {
                 volumeReadFailure?.let { throw it }
@@ -428,6 +492,7 @@ class PlaybackVolumeOwnerTest {
             }
             set(value) {
                 volumeWrites++
+                onVolumeWrite(value)
                 field = value
             }
         var playerInitialized = true
@@ -457,6 +522,10 @@ class PlaybackVolumeOwnerTest {
         override fun isPendingMediaLoadActive(): Boolean = pendingMediaLoad
 
         override fun isPlaying(): Boolean = playing
+
+        override suspend fun awaitPlayerPlaying() {
+            playerStarted.first { it }
+        }
 
         override fun isPlaybackActiveForRouteRestore(): Boolean = playbackActive
 

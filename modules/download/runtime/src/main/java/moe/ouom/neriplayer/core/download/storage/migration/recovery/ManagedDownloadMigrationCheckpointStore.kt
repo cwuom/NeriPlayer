@@ -20,6 +20,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     private val preferences: SharedPreferences
@@ -405,7 +408,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     /**
      * 读取最后一份持久迁移进度快照，缺失或损坏的可选进度记录不能使文件迁移日志失效
      */
-    fun readProgress(workId: String): ManagedDownloadStorage.MigrationProgress? {
+    fun readProgress(workId: String): MigrationProgress? {
         val raw = runCatching {
             preferences.getString(progressKeyFor(workId), null)
         }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
@@ -420,8 +423,8 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     @SuppressLint("UseKtx")
     fun recordProgress(
         workId: String,
-        progress: ManagedDownloadStorage.MigrationProgress
-    ): ManagedDownloadStorage.MigrationProgress {
+        progress: MigrationProgress
+    ): MigrationProgress {
         return synchronized(requestMutationLock) {
             recordProgressLocked(workId, progress)
         }
@@ -431,8 +434,8 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     fun recordProgressIfCurrent(
         ownerWorkId: String,
         workId: String,
-        progress: ManagedDownloadStorage.MigrationProgress
-    ): ManagedDownloadStorage.MigrationProgress? {
+        progress: MigrationProgress
+    ): MigrationProgress? {
         return synchronized(requestMutationLock) {
             if (!isRequestCurrentLocked(ownerWorkId)) return@synchronized null
             recordProgressLocked(workId, progress)
@@ -442,8 +445,8 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     @SuppressLint("UseKtx")
     private fun recordProgressLocked(
         workId: String,
-        progress: ManagedDownloadStorage.MigrationProgress
-    ): ManagedDownloadStorage.MigrationProgress {
+        progress: MigrationProgress
+    ): MigrationProgress {
         val normalized = normalizeProgress(progress)
         val durableProgress = mergeMigrationProgressFloor(
             floor = readProgress(workId),
@@ -967,7 +970,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     }
 
     private fun encodeProgress(
-        progress: ManagedDownloadStorage.MigrationProgress
+        progress: MigrationProgress
     ): JSONObject {
         return JSONObject().apply {
             put("version", CURRENT_MIGRATION_PROGRESS_VERSION)
@@ -993,14 +996,14 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
 
     private fun decodeProgress(
         root: JSONObject
-    ): ManagedDownloadStorage.MigrationProgress? {
+    ): MigrationProgress? {
         if (
             root.optInt("version", CURRENT_MIGRATION_PROGRESS_VERSION) !=
                 CURRENT_MIGRATION_PROGRESS_VERSION
         ) {
             return null
         }
-        val stage = ManagedDownloadStorage.MigrationStage.entries.firstOrNull { candidate ->
+        val stage = MigrationStage.entries.firstOrNull { candidate ->
             candidate.name == root.optString("stage").trim()
         } ?: return null
         val totalFiles = root.optInt("totalFiles", 0).coerceAtLeast(0)
@@ -1011,7 +1014,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
         val cleanupFilesTotal = root.optInt("cleanupFilesTotal", 0).coerceAtLeast(0)
         val verificationFilesTotal = root.optInt("verificationFilesTotal", 0)
             .coerceAtLeast(0)
-        return ManagedDownloadStorage.MigrationProgress(
+        return MigrationProgress(
             stage = stage,
             totalFiles = totalFiles,
             processedFiles = processedFiles,
@@ -1042,8 +1045,8 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     }
 
     private fun normalizeProgress(
-        progress: ManagedDownloadStorage.MigrationProgress
-    ): ManagedDownloadStorage.MigrationProgress {
+        progress: MigrationProgress
+    ): MigrationProgress {
         val totalFiles = progress.totalFiles.coerceAtLeast(0)
         val metadataFilesTotal = progress.metadataFilesTotal.coerceAtLeast(0)
         val cleanupFilesTotal = progress.cleanupFilesTotal.coerceAtLeast(0)
@@ -1143,7 +1146,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     }
 
     private fun encodeStoredEntry(
-        entry: moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
+        entry: moe.ouom.neriplayer.core.download.StoredEntry
     ): JSONObject {
         return JSONObject().apply {
             put("name", entry.name)
@@ -1417,13 +1420,13 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
     }
 
     private fun decodeStoredEntry(value: JSONObject?):
-        moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry? {
+        moe.ouom.neriplayer.core.download.StoredEntry? {
         value ?: return null
         val name = value.optString("name").trim()
         val reference = value.optString("reference").trim()
         val mediaUri = value.optString("mediaUri").trim()
         if (name.isBlank() || reference.isBlank() || mediaUri.isBlank()) return null
-        return moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry(
+        return moe.ouom.neriplayer.core.download.StoredEntry(
             name = name,
             reference = reference,
             mediaUri = mediaUri,
@@ -1466,7 +1469,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
 
     private fun validateCopyReceipt(receipt: ManagedMigrationCopyReceipt) {
         fun validateStoredEntry(
-            entry: moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
+            entry: moe.ouom.neriplayer.core.download.StoredEntry
         ) {
             if (
                 !isSafeMigrationPlanName(entry.name) ||

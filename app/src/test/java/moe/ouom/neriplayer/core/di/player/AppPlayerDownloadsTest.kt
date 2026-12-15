@@ -2,8 +2,8 @@
 
 package moe.ouom.neriplayer.core.di.player
 
+import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.download.playback.LocalPlaybackReferenceResolution
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
@@ -18,11 +18,11 @@ class AppPlayerDownloadsTest {
     @Test
     fun `metadata sync bridge preserves success absence and failure independently`() {
         assertEquals(PlayerDownloadedMetadataSyncOutcome.SUCCESS,
-            GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.SUCCESS.toPlayerOutcome())
+            DownloadedSongMetadataSyncOutcome.SUCCESS.toPlayerOutcome())
         assertEquals(PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED,
-            GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.NOT_DOWNLOADED.toPlayerOutcome())
+            DownloadedSongMetadataSyncOutcome.NOT_DOWNLOADED.toPlayerOutcome())
         assertEquals(PlayerDownloadedMetadataSyncOutcome.FAILED,
-            GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.FAILED.toPlayerOutcome())
+            DownloadedSongMetadataSyncOutcome.FAILED.toPlayerOutcome())
     }
 
     @Test

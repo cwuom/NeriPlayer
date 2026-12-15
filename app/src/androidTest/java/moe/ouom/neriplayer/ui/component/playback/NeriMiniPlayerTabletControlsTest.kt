@@ -116,6 +116,24 @@ class NeriMiniPlayerTabletControlsTest {
     }
 
     @Test
+    fun wideCarWindowProvidesDirectSkipActionsAndFallsBackWhenNarrow() {
+        render(
+            800.dp, 360.dp, smallestScreenWidthDp = 360, fontScale = 1.3f,
+            uiMode = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_YES
+        )
+        assertTabletControlsFit()
+        composeRule.onNodeWithTag(PreviousTag).performTouchInput { click() }
+        composeRule.onNodeWithTag(NextTag).performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(1, previousCalls)
+            assertEquals(1, nextCalls)
+            assertEquals(0, expandCalls)
+            viewportWidth.value = 360.dp
+        }
+        assertSingleControlLayout()
+    }
+
+    @Test
     fun phonePortraitKeepsExistingSingleControl() {
         render(360.dp, 800.dp, smallestScreenWidthDp = 360)
         assertSingleControlLayout()
@@ -146,7 +164,8 @@ class NeriMiniPlayerTabletControlsTest {
         height: Dp,
         smallestScreenWidthDp: Int,
         fontScale: Float = 1f,
-        playPauseEnabled: Boolean = true
+        playPauseEnabled: Boolean = true,
+        uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL
     ) {
         viewportWidth.value = width
         composeRule.setContent {
@@ -158,6 +177,7 @@ class NeriMiniPlayerTabletControlsTest {
                     val density = Density(hostDensity.density * scale, fontScale)
                     val configuration = Configuration(LocalConfiguration.current).apply {
                         this.smallestScreenWidthDp = smallestScreenWidthDp
+                        this.uiMode = uiMode
                         screenWidthDp = logicalWidth.value.toInt()
                         screenHeightDp = height.value.toInt()
                         orientation = if (logicalWidth > height) Configuration.ORIENTATION_LANDSCAPE

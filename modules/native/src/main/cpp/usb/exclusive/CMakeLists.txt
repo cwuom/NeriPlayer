@@ -2,6 +2,7 @@ add_library(
     neri_usb_android
     OBJECT
     usb_exclusive_bridge.cpp
+    usb_exclusive_bus_speed_probe.cpp
     usb_exclusive_device_selection.cpp
     usb_exclusive_device_session.cpp
     usb_exclusive_feature_units.cpp

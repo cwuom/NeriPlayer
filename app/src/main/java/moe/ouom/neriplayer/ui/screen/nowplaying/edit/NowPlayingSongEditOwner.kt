@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.lyrics.parser.resolveLyricsEditorSeed
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal class NowPlayingSongEditOwner(
     initialSong: SongItem,
@@ -234,7 +234,7 @@ internal class NowPlayingSongEditOwner(
     fun applyManagedBaseline(
         metadata: ManagedDownloadRestorableMetadata?,
         coverReference: String?,
-        sidecarLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?
+        sidecarLyrics: DownloadedLyricsBundle?
     ) {
         if (userHasEdited || disposed) return
         editBaseline = resolveManagedEditSongBaseline(

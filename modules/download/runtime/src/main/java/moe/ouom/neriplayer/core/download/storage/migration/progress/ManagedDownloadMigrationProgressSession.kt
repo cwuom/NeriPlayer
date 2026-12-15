@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.core.download.storage.migration.progress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 /**
  * serializes migration progress ownership across replacement workers
@@ -14,15 +14,15 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
  */
 internal class ManagedDownloadMigrationProgressSession {
     private val lock = Any()
-    private val _flow = MutableStateFlow<ManagedDownloadStorage.MigrationProgress?>(null)
+    private val _flow = MutableStateFlow<MigrationProgress?>(null)
     private var ownerWorkId: String? = null
 
-    val flow: StateFlow<ManagedDownloadStorage.MigrationProgress?> = _flow.asStateFlow()
+    val flow: StateFlow<MigrationProgress?> = _flow.asStateFlow()
 
     /** claims the session only after the previous worker has released it */
     fun tryClaim(
         ownerWorkId: String,
-        initialProgress: ManagedDownloadStorage.MigrationProgress?
+        initialProgress: MigrationProgress?
     ): Boolean {
         val owner = normalizeOwner(ownerWorkId)
         synchronized(lock) {
@@ -37,7 +37,7 @@ internal class ManagedDownloadMigrationProgressSession {
     /** initializes a session without taking it from a newer worker */
     fun ensure(
         ownerWorkId: String,
-        initialProgress: ManagedDownloadStorage.MigrationProgress?
+        initialProgress: MigrationProgress?
     ): Boolean {
         val owner = normalizeOwner(ownerWorkId)
         synchronized(lock) {
@@ -49,7 +49,7 @@ internal class ManagedDownloadMigrationProgressSession {
         }
     }
 
-    fun ensureLegacy(initialProgress: ManagedDownloadStorage.MigrationProgress?): Boolean {
+    fun ensureLegacy(initialProgress: MigrationProgress?): Boolean {
         synchronized(lock) {
             if (ownerWorkId != null) return false
             _flow.value = initialProgress
@@ -64,7 +64,7 @@ internal class ManagedDownloadMigrationProgressSession {
 
     fun publish(
         ownerWorkId: String?,
-        progress: ManagedDownloadStorage.MigrationProgress
+        progress: MigrationProgress
     ): Boolean {
         val owner = normalizeOwnerOrNull(ownerWorkId)
         synchronized(lock) {
@@ -74,7 +74,7 @@ internal class ManagedDownloadMigrationProgressSession {
         }
     }
 
-    fun restoreIfIdle(progress: ManagedDownloadStorage.MigrationProgress): Boolean {
+    fun restoreIfIdle(progress: MigrationProgress): Boolean {
         synchronized(lock) {
             if (ownerWorkId != null) return false
             _flow.value = progress

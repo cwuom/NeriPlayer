@@ -547,7 +547,7 @@ class MainActivityMusicServerLayoutTest {
     private fun downloadFromAlbumMenu() = withRealActivity(UiStyle.Clean, "download") { session ->
         GlobalDownloadManager.initialize(context)
         runBlocking {
-            withTimeout(30_000L) { GlobalDownloadManager.startupProgressRestoreReady.await() }
+            withTimeout(30_000L) { GlobalDownloadManager.startupRecoveryState.awaitStartupProgressRestore() }
             GlobalDownloadManager.scanLocalFilesAwait(context, forceRefresh = true)
         }
         assertTrue("menu download fixture needs an empty download queue", GlobalDownloadManager.downloadTasks.value.isEmpty())

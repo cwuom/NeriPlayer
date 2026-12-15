@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui
 
 import androidx.compose.runtime.mutableStateOf
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -11,6 +10,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class AppManagedProcessingBannerOwnerTest {
     @Test
@@ -21,8 +22,8 @@ class AppManagedProcessingBannerOwnerTest {
             reason = ManagedLibraryProcessingReason.DIRECTORY_CHANGE,
             phase = ManagedLibraryProcessingPhase.REBUILDING_INDEX
         )
-        val progress = ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+        val progress = MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 4,
             processedFiles = 2,
             copiedFiles = 2,

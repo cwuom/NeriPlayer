@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.sidecar
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadLyricFallbackSelectionTest {
     private val store = ManagedDownloadLyricStore
@@ -82,9 +83,9 @@ class ManagedDownloadLyricFallbackSelectionTest {
         assertNull(store.fallbackEmbeddedLyric(DownloadedAudioMetadata(), translated = true))
     }
 
-    private fun lyricEntry(name: String): ManagedDownloadStorage.StoredEntry {
+    private fun lyricEntry(name: String): StoredEntry {
         val reference = "content://downloads/Lyrics/$name"
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,
@@ -95,9 +96,9 @@ class ManagedDownloadLyricFallbackSelectionTest {
     }
 
     private fun snapshot(
-        vararg lyricEntries: ManagedDownloadStorage.StoredEntry
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+        vararg lyricEntries: StoredEntry
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),
@@ -108,8 +109,8 @@ class ManagedDownloadLyricFallbackSelectionTest {
             audioEntriesByMediaUri = emptyMap(),
             audioEntriesByRemoteTrackKey = emptyMap(),
             coverEntriesByName = emptyMap(),
-            lyricEntriesByName = lyricEntries.associateBy(ManagedDownloadStorage.StoredEntry::name),
-            knownReferences = lyricEntries.map(ManagedDownloadStorage.StoredEntry::reference).toSet()
+            lyricEntriesByName = lyricEntries.associateBy(StoredEntry::name),
+            knownReferences = lyricEntries.map(StoredEntry::reference).toSet()
         )
     }
 }

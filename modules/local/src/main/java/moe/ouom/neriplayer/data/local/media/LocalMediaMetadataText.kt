@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.isCjkUnifiedIdeograph
+import moe.ouom.neriplayer.data.local.media.tags.supportedCharsetOrNull
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException

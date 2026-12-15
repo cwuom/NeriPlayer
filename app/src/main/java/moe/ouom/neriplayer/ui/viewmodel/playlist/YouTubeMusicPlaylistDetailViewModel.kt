@@ -573,9 +573,7 @@ private fun buildYouTubeMusicPlaylistSong(
         trackArtist = artist,
         playlistCreatorName = playlist.creatorName
     )
-    val resolvedCoverUrl = coverUrl.ifBlank {
-        youtubeMusicThumbnailUrl(videoId)
-    }.ifBlank { playlist.coverUrl }
+    val resolvedCoverUrl = resolveYouTubeMusicPlaylistTrackCoverUrl(playlist, videoId, coverUrl)
     val playlistContextId = playlist.playlistId.ifBlank { null }
     return SongItem(
         youtubeContentLabel = contentLabel,
@@ -595,6 +593,31 @@ private fun buildYouTubeMusicPlaylistSong(
         playlistContextId = playlistContextId
     )
 }
+
+/**
+ * 专辑曲目行通常不带缩略图, 视频缩略图又可能是 MV 截帧, 所以专辑里优先用专辑封面
+ * 普通歌单的曲目来源各异, 仍按视频缩略图兜底
+ */
+internal fun resolveYouTubeMusicPlaylistTrackCoverUrl(
+    playlist: YouTubeMusicPlaylist,
+    videoId: String,
+    trackCoverUrl: String
+): String {
+    if (trackCoverUrl.isNotBlank()) return trackCoverUrl
+    val albumCoverUrl = playlist.coverUrl.takeIf { playlist.isYouTubeMusicAlbum() }.orEmpty()
+    return albumCoverUrl
+        .ifBlank { youtubeMusicThumbnailUrl(videoId) }
+        .ifBlank { playlist.coverUrl }
+}
+
+private fun YouTubeMusicPlaylist.isYouTubeMusicAlbum(): Boolean {
+    return browseId.startsWith(YOUTUBE_MUSIC_ALBUM_BROWSE_PREFIX) ||
+        playlistId.startsWith(YOUTUBE_MUSIC_ALBUM_PLAYLIST_PREFIX) ||
+        browseId.removePrefix("VL").startsWith(YOUTUBE_MUSIC_ALBUM_PLAYLIST_PREFIX)
+}
+
+private const val YOUTUBE_MUSIC_ALBUM_BROWSE_PREFIX = "MPRE"
+private const val YOUTUBE_MUSIC_ALBUM_PLAYLIST_PREFIX = "OLAK5uy_"
 
 /** 正在播放的版本优先于本地歌单里的同一首歌, 两者都没有时保持远端数据 */
 internal fun overlayYouTubeMusicUserEdits(

@@ -13,6 +13,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
@@ -31,7 +32,6 @@ import kotlin.math.min
 import moe.ouom.neriplayer.core.player.audio.HIGH_RATE_PCM_SAMPLE_RATE_HZ
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveAudioQualityRecoveryPolicy
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveAudioQualityRecoveryState
@@ -43,13 +43,10 @@ import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackSoundConfig
 import moe.ouom.neriplayer.core.player.policy.usb.resolveUsbExclusiveCompletedPositionUs
 import moe.ouom.neriplayer.core.player.policy.usb.shouldBypassCooldownForUsbExclusiveOpenGateRetry
 import moe.ouom.neriplayer.core.player.policy.usb.shouldSuppressSystemFallbackForUsbExclusiveFailure
-import moe.ouom.neriplayer.core.player.lifecycle.markUsbExclusiveNativePathActive
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveRunningQueueTargetMs
-import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackIfUnhealthy
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbExclusiveTransportRecovery
-import moe.ouom.neriplayer.core.player.lifecycle.stopPlaybackAfterUsbExclusiveNativeFailure
-import moe.ouom.neriplayer.core.player.lifecycle.tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure
+import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
+import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
+import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -69,14 +66,17 @@ internal class UsbExclusiveAudioSink(
     private val context: Context,
     private val fallbackSink: AudioSink,
     private val observeSystemVolume: Boolean = true,
+    private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort,
+    pcmWritePort: UsbExclusivePcmWritePort = AndroidUsbExclusivePcmWritePort,
     private val nativeUsbAudioDeviceAvailable: () -> Boolean = {
         hasPermittedUsbAudioOutput(
             context = context,
-            selectedDeviceKey = PlayerManager.playerPreferences.output.usbExclusivePreferences.selectedDeviceKey
+            selectedDeviceKey = host.usbExclusivePreferences.selectedDeviceKey
         )
     }
 ) : ForwardingAudioSink(fallbackSink) {
     private companion object {
+        const val MIXED_SYSTEM_OUTPUT = "mixed_without_usb"
         const val PARAMETER_EPSILON = 0.0001f
         const val NATIVE_TRANSIENT_FAILOVER_REOPEN_COOLDOWN_MS = 8_000L
         const val NATIVE_TRANSPORT_FAILOVER_REOPEN_COOLDOWN_MS = 8_000L
@@ -93,10 +93,10 @@ internal class UsbExclusiveAudioSink(
     private val volumeOwner = UsbExclusiveSinkVolumeOwner(
         context = context,
         observeSystemVolume = observeSystemVolume,
-        port = AndroidUsbExclusiveSinkVolumePort(fallbackSink),
+        port = AndroidUsbExclusiveSinkVolumePort(fallbackSink, host),
     )
     private val pcmWriter = UsbExclusivePcmWriter(
-        port = AndroidUsbExclusivePcmWritePort,
+        port = pcmWritePort,
         publishNativeVolume = volumeOwner::publishNativeVolume,
     )
     private var listener: AudioSink.Listener? = null
@@ -116,12 +116,32 @@ internal class UsbExclusiveAudioSink(
         volumeOwner.setNativeHandle(if (usingNative) nativeHandle else 0L)
     }
 
+    /** 单测直接接上原生输出，不走设备打开流程 */
+    @VisibleForTesting
+    internal fun attachNativeOutputForTest(handle: Long) {
+        nativeHandle = handle
+        usingNative = true
+    }
+
+    @VisibleForTesting
+    internal fun detachNativeOutputForTest() {
+        usingNative = false
+    }
+
+    @VisibleForTesting
+    internal val backpressureRestartBudgetForTest: UsbExclusiveRestartBudget get() = backpressureRestartBudget
+
+    @VisibleForTesting
+    internal fun observeBenignBackpressureForTest(nowMs: Long, pendingBytes: Int, attemptedBytes: Int, report: String) =
+        recordBenignNativeBackpressure(nowMs, pendingBytes, attemptedBytes, report)
+
     fun isNativeOutputActive(): Boolean = usingNative
 
+    fun isPlayingSystemPcm(): Boolean =
+        playing && fallbackConfigured && !usingNative && configuredFormat?.sampleMimeType == MimeTypes.AUDIO_RAW
+
     fun isPlayingHighRateSystemPcm(): Boolean =
-        playing && fallbackConfigured && !usingNative &&
-            configuredFormat?.sampleMimeType == MimeTypes.AUDIO_RAW &&
-            sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
+        isPlayingSystemPcm() && sampleRate >= HIGH_RATE_PCM_SAMPLE_RATE_HZ
 
     private var fallbackConfigured = false
     private var configuredFormat: Format? = null
@@ -144,22 +164,24 @@ internal class UsbExclusiveAudioSink(
     private var playAnchorElapsedNs = 0L
     private var lastPositionUs = 0L
     private var discontinuityExpected = true
-    private var playbackParameters = PlaybackParameters.DEFAULT
-    private var skipSilenceEnabled = false
-    private var audioAttributes: AudioAttributes? = fallbackSink.audioAttributes
-    private var audioSessionId: Int? = null
-    private var auxEffectInfo = AuxEffectInfo(AuxEffectInfo.NO_AUX_EFFECT_ID, 0f)
-    private var preferredDevice: AudioDeviceInfo? = null
-    private var preferredDeviceWasSet = false
-    private var outputStreamOffsetUs = 0L
-    private var outputStreamOffsetWasSet = false
-    private var tunnelingEnabled = false
+    private val compatibility = UsbExclusiveSinkCompatibilityOwner(
+        fallbackSink,
+        object : UsbExclusiveSinkCompatibilityPort {
+            override val nativeActive: Boolean get() = usingNative
+            override val exclusiveEnabled: Boolean get() = host.usbExclusivePlaybackEnabled
+            override fun pauseNativeTransport() = this@UsbExclusiveAudioSink.pauseNativeTransport()
+            override fun scheduleReconfiguration(reason: String) =
+                host.scheduleUsbAudioSinkReconfiguration(reason)
+        }
+    )
     private var failoverRequested = false
     private var shortFocusNativeFailureStartedAtMs = 0L
-    private var shortFocusNativeRestartAttempts = 0
-    private var lastShortFocusNativeRestartAtMs = 0L
-    private var nativeBackpressureSoftRestartAttempts = 0
-    private var lastNativeBackpressureSoftRestartAtMs = 0L
+    private val shortFocusRestartBudget = UsbExclusiveRestartBudget(
+        SHORT_FOCUS_NATIVE_RESTART_MAX_ATTEMPTS, SHORT_FOCUS_NATIVE_RESTART_MIN_INTERVAL_MS
+    )
+    private val backpressureRestartBudget = UsbExclusiveRestartBudget(
+        NATIVE_BACKPRESSURE_SOFT_RESTART_MAX_ATTEMPTS, NATIVE_BACKPRESSURE_SOFT_RESTART_MIN_INTERVAL_MS
+    )
     private var nativeTransportStartedAtMs = 0L
     private var firstCompletionStallRecoveryAttempts = 0
     private var nativeOpenGateRetryAttempts = 0
@@ -184,32 +206,28 @@ internal class UsbExclusiveAudioSink(
 
     override fun supportsFormat(format: Format): Boolean {
         if (format.requiresPcmDecoding()) return false
-        if (
-            PlayerManager.usbExclusivePlaybackEnabled &&
-            isUsbNativePcmFormat(format) &&
-            !nativeUsbAudioDeviceAvailable()
-        ) {
-            return false
-        }
-        return fallbackSink.supportsFormat(format) ||
-            (PlayerManager.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format))
+        if (requiresNativePcmOutput(format)) return nativeUsbAudioDeviceAvailable()
+        return fallbackSink.supportsFormat(format)
     }
 
     override fun getFormatSupport(format: Format): Int {
         if (format.requiresPcmDecoding()) return AudioSink.SINK_FORMAT_UNSUPPORTED
-        if (
-            PlayerManager.usbExclusivePlaybackEnabled &&
-            isUsbNativePcmFormat(format) &&
-            !nativeUsbAudioDeviceAvailable()
-        ) {
-            return AudioSink.SINK_FORMAT_UNSUPPORTED
-        }
-        val fallbackSupport = fallbackSink.getFormatSupport(format)
-        return if (PlayerManager.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format)) {
-            max(fallbackSupport, AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY)
-        } else {
-            fallbackSupport
-        }
+        if (!requiresNativePcmOutput(format)) return fallbackSink.getFormatSupport(format)
+        if (!nativeUsbAudioDeviceAvailable()) return AudioSink.SINK_FORMAT_UNSUPPORTED
+        return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+    }
+
+    private fun requiresNativePcmOutput(format: Format): Boolean =
+        host.usbExclusivePlaybackEnabled && isUsbNativePcmFormat(format) && !useMixedSystemOutput()
+
+    // 混音允许无 DAC 起播，选轨和配置必须走同一路径，否则播放时钟会在没有音轨时继续走
+    private fun useMixedSystemOutput(): Boolean {
+        if (!host.allowMixedPlaybackEnabled) return false
+        if (usingNative || suppressSystemFallbackPlayback) return false
+        if (UsbExclusiveAudioPathTracker.forcedSystemFallbackReason() != null) return false
+        if (UsbExclusiveSessionController.state.value.opened) return false
+        if (UsbExclusiveSessionController.playerPcmOpenGateReason() != null) return false
+        return hasNoUsbAudioDevice(context)
     }
 
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport {
@@ -237,18 +255,18 @@ internal class UsbExclusiveAudioSink(
         failoverRequested = false
         NPLogger.d(
             "NERI-UsbExclusive",
-            "configure audio sink: usbEnabled=${PlayerManager.usbExclusivePlaybackEnabled} " +
+            "configure audio sink: usbEnabled=${host.usbExclusivePlaybackEnabled} " +
                 "fallbackReason=${fallbackReason ?: "none"} " +
                 "format=${inputFormatDescription(inputFormat)} bufferSize=$specifiedBufferSize"
         )
-        if (!PlayerManager.usbExclusivePlaybackEnabled) {
+        if (!host.usbExclusivePlaybackEnabled) {
             clearSystemFallbackPlaybackSuppression()
         }
         if (shouldHoldSystemAudioForUsbReleaseBarrier()) {
             holdSystemAudioUntilUsbRelease("configure")
             return
         }
-        if (PlayerManager.usbExclusivePlaybackEnabled && fallbackReason == null) {
+        if (host.usbExclusivePlaybackEnabled && fallbackReason == null) {
             prepareDirectScratch()
             configureNative(inputFormat)
         } else {
@@ -263,7 +281,7 @@ internal class UsbExclusiveAudioSink(
             holdSystemAudioUntilUsbRelease("play")
             return
         }
-        if (usingNative && !PlayerManager.usbExclusivePlaybackEnabled) {
+        if (usingNative && !host.usbExclusivePlaybackEnabled) {
             switchToSystemFallback("usb_exclusive_disabled")
         }
         UsbExclusiveAudioPathTracker.updatePlaying(playing = true, usingNative = usingNative)
@@ -316,7 +334,7 @@ internal class UsbExclusiveAudioSink(
             holdSystemAudioUntilUsbRelease("handle_buffer")
             return false
         }
-        if (usingNative && !PlayerManager.usbExclusivePlaybackEnabled) {
+        if (usingNative && !host.usbExclusivePlaybackEnabled) {
             switchToSystemFallback("usb_exclusive_disabled")
         }
         if (!usingNative) {
@@ -330,7 +348,7 @@ internal class UsbExclusiveAudioSink(
         if (!buffer.hasRemaining()) {
             return true
         }
-        if (!playing && PlayerManager.shouldStartUsbExclusiveTransportFromSink()) {
+        if (!playing && host.shouldStartUsbExclusiveTransportFromSink()) {
             playing = true
             UsbExclusiveAudioPathTracker.updatePlaying(playing = true, usingNative = true)
         }
@@ -485,9 +503,7 @@ internal class UsbExclusiveAudioSink(
             return false
         }
         clearNativeBackpressureState()
-        shortFocusNativeFailureStartedAtMs = 0L
-        shortFocusNativeRestartAttempts = 0
-        lastShortFocusNativeRestartAtMs = 0L
+        resetShortFocusRecovery()
         nativeHasQueuedPcm = true
 
         if (recoverNativePlaybackAfterAudioQualityDegradationIfNeeded()) {
@@ -555,153 +571,44 @@ internal class UsbExclusiveAudioSink(
         return lastPositionUs
     }
 
-    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-        if (usingNative && PlayerManager.usbExclusivePlaybackEnabled) {
-            this.playbackParameters = PlaybackParameters.DEFAULT
-            UsbExclusiveAudioPathTracker.updatePlaybackParameters(speed = 1f, pitch = 1f)
-            return
-        }
-        val compatibilityChanged = hasDefaultPlaybackParameters(this.playbackParameters) !=
-            hasDefaultPlaybackParameters(playbackParameters)
-        this.playbackParameters = playbackParameters
-        UsbExclusiveAudioPathTracker.updatePlaybackParameters(
-            speed = playbackParameters.speed,
-            pitch = playbackParameters.pitch
-        )
-        if (!usingNative) {
-            fallbackSink.setPlaybackParameters(playbackParameters)
-        } else if (!hasDefaultPlaybackParameters(playbackParameters)) {
-            pauseNativeTransport()
-        }
-        if (compatibilityChanged && PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.scheduleUsbAudioSinkReconfiguration(
-                "audio_sink_playback_parameters_changed"
-            )
-        }
-    }
+    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) =
+        compatibility.setPlaybackParameters(playbackParameters)
 
-    override fun getPlaybackParameters(): PlaybackParameters {
-        return playbackParameters
-    }
+    override fun getPlaybackParameters(): PlaybackParameters = compatibility.playbackParameters
 
-    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
-        if (usingNative && PlayerManager.usbExclusivePlaybackEnabled) {
-            this.skipSilenceEnabled = false
-            UsbExclusiveAudioPathTracker.updateSkipSilence(false)
-            return
-        }
-        val compatibilityChanged = this.skipSilenceEnabled != skipSilenceEnabled
-        this.skipSilenceEnabled = skipSilenceEnabled
-        UsbExclusiveAudioPathTracker.updateSkipSilence(skipSilenceEnabled)
-        if (!usingNative) {
-            fallbackSink.setSkipSilenceEnabled(skipSilenceEnabled)
-        } else if (skipSilenceEnabled) {
-            pauseNativeTransport()
-        }
-        if (compatibilityChanged && PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.scheduleUsbAudioSinkReconfiguration("skip_silence_compatibility_changed")
-        }
-    }
+    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) =
+        compatibility.setSkipSilenceEnabled(skipSilenceEnabled)
 
-    override fun getSkipSilenceEnabled(): Boolean {
-        return skipSilenceEnabled
-    }
+    override fun getSkipSilenceEnabled(): Boolean = compatibility.skipSilenceEnabled
 
-    override fun setAudioAttributes(audioAttributes: AudioAttributes) {
-        this.audioAttributes = audioAttributes
-        if (!usingNative) {
-            fallbackSink.setAudioAttributes(audioAttributes)
-        }
-    }
+    override fun setAudioAttributes(audioAttributes: AudioAttributes) = compatibility.setAudioAttributes(audioAttributes)
 
-    override fun getAudioAttributes(): AudioAttributes? {
-        return audioAttributes
-    }
+    override fun getAudioAttributes(): AudioAttributes? = compatibility.audioAttributes
 
-    override fun setAudioSessionId(audioSessionId: Int) {
-        this.audioSessionId = audioSessionId
-        if (!usingNative) {
-            fallbackSink.setAudioSessionId(audioSessionId)
-        }
-    }
+    override fun setAudioSessionId(audioSessionId: Int) = compatibility.setAudioSessionId(audioSessionId)
 
-    override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) {
-        if (usingNative && PlayerManager.usbExclusivePlaybackEnabled) {
-            this.auxEffectInfo = AuxEffectInfo(AuxEffectInfo.NO_AUX_EFFECT_ID, 0f)
-            return
-        }
-        val compatibilityChanged =
-            (this.auxEffectInfo.effectId == AuxEffectInfo.NO_AUX_EFFECT_ID) !=
-                (auxEffectInfo.effectId == AuxEffectInfo.NO_AUX_EFFECT_ID)
-        this.auxEffectInfo = auxEffectInfo
-        if (!usingNative) {
-            fallbackSink.setAuxEffectInfo(auxEffectInfo)
-        } else if (auxEffectInfo.effectId != AuxEffectInfo.NO_AUX_EFFECT_ID) {
-            pauseNativeTransport()
-        }
-        if (compatibilityChanged && PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.scheduleUsbAudioSinkReconfiguration("aux_effect_compatibility_changed")
-        }
-    }
+    override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) = compatibility.setAuxEffectInfo(auxEffectInfo)
 
     override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) {
-        preferredDevice = audioDeviceInfo
-        preferredDeviceWasSet = true
-        if (audioDeviceInfo == null && usingNative) {
-            if (PlayerManager.usbExclusivePlaybackEnabled) {
-                NPLogger.d(
-                    "NERI-UsbExclusive",
-                    "ignore stale preferred device clear while native USB is enabled"
-                )
-                return
-            }
-            switchToSystemFallback("usb_exclusive_disabled")
+        compatibility.setPreferredDevice(audioDeviceInfo)
+        if (audioDeviceInfo != null || !usingNative) return
+        if (host.usbExclusivePlaybackEnabled) {
+            NPLogger.d("NERI-UsbExclusive", "ignore stale preferred device clear while native USB is enabled")
             return
         }
-        if (!usingNative) {
-            fallbackSink.setPreferredDevice(audioDeviceInfo)
-        }
+        switchToSystemFallback("usb_exclusive_disabled")
     }
 
-    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
-        this.outputStreamOffsetUs = outputStreamOffsetUs
-        outputStreamOffsetWasSet = true
-        if (!usingNative) {
-            fallbackSink.setOutputStreamOffsetUs(outputStreamOffsetUs)
-        }
-    }
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) =
+        compatibility.setOutputStreamOffsetUs(outputStreamOffsetUs)
 
     override fun getAudioTrackBufferSizeUs(): Long = if (usingNative) {
         usbExclusiveSchedulingBufferUs(pcmWriter.currentQueueTargetMs(lifecycleQueueTargetMs()))
     } else fallbackSink.audioTrackBufferSizeUs
 
-    override fun enableTunnelingV21() {
-        if (usingNative && PlayerManager.usbExclusivePlaybackEnabled) {
-            tunnelingEnabled = false
-            return
-        }
-        val compatibilityChanged = !tunnelingEnabled
-        tunnelingEnabled = true
-        if (!usingNative) {
-            fallbackSink.enableTunnelingV21()
-        } else {
-            pauseNativeTransport()
-        }
-        if (compatibilityChanged && PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.scheduleUsbAudioSinkReconfiguration("tunneling_enabled")
-        }
-    }
+    override fun enableTunnelingV21() = compatibility.enableTunneling()
 
-    override fun disableTunneling() {
-        val compatibilityChanged = tunnelingEnabled
-        tunnelingEnabled = false
-        if (!usingNative) {
-            fallbackSink.disableTunneling()
-        }
-        if (compatibilityChanged && PlayerManager.usbExclusivePlaybackEnabled) {
-            PlayerManager.scheduleUsbAudioSinkReconfiguration("tunneling_disabled")
-        }
-    }
+    override fun disableTunneling() = compatibility.disableTunneling()
 
     override fun setVolume(volume: Float) {
         volumeOwner.setPlayerVolume(volume)
@@ -799,7 +706,7 @@ internal class UsbExclusiveAudioSink(
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
                 return
             }
-            PlayerManager.markUsbExclusivePlaybackPreparing(false, "native_open_failed:$openError")
+            host.markUsbExclusivePlaybackPreparing(false, "native_open_failed:$openError")
             NPLogger.w(
                 "NERI-UsbExclusive",
                 "native player pcm unavailable, fallback to system AudioTrack: $openError"
@@ -815,7 +722,7 @@ internal class UsbExclusiveAudioSink(
             }
             scheduleNativeOpenGateRetryIfNeeded(openError)
             if (shouldRetryNativeFailure(openError)) {
-                PlayerManager.scheduleUsbExclusiveTransportRecovery(openError)
+                host.scheduleUsbExclusiveTransportRecovery(openError)
             }
             return
         }
@@ -825,13 +732,12 @@ internal class UsbExclusiveAudioSink(
         updateSoftwareFloatConversionState()
         failoverRequested = false
         nativeOpenGateRetryAttempts = 0
-        nativeBackpressureSoftRestartAttempts = 0
-        lastNativeBackpressureSoftRestartAtMs = 0L
+        backpressureRestartBudget.reset()
         resetPlaybackCounters(
             keepPlayState = true,
             resetShortFocusState = resetShortFocusState
         )
-        if (PlayerManager.shouldStartUsbExclusiveTransportFromSink()) {
+        if (host.shouldStartUsbExclusiveTransportFromSink()) {
             playing = true
         }
         applyEffectiveNativeVolume()
@@ -842,7 +748,7 @@ internal class UsbExclusiveAudioSink(
             inputFormat = inputFormatDescription(inputFormat)
         )
         UsbExclusiveAudioPathTracker.updatePlaying(playing, usingNative = true)
-        PlayerManager.markUsbExclusiveNativePathActive("configure_native")
+        host.markUsbExclusiveNativePathActive("configure_native")
         NPLogger.d(
             "NERI-UsbExclusive",
             "configured native player pcm: sampleRate=$sampleRate channelCount=$channelCount encoding=$pcmEncoding frameBytes=$frameBytes"
@@ -880,7 +786,7 @@ internal class UsbExclusiveAudioSink(
                 inputFormat = inputFormat?.let(::inputFormatDescription) ?: "none"
             )
             UsbExclusiveAudioPathTracker.updatePlaying(playing = false, usingNative = false)
-            PlayerManager.applyAudioFocusPolicy()
+            host.applyAudioFocusPolicy()
             return
         }
         if (inputFormat == null) {
@@ -892,11 +798,11 @@ internal class UsbExclusiveAudioSink(
                 inputFormat = "none"
             )
             UsbExclusiveAudioPathTracker.updatePlaying(playing, usingNative = false)
-            PlayerManager.applyAudioFocusPolicy()
+            host.applyAudioFocusPolicy()
             return
         }
         closeNative()
-        applyCachedFallbackState()
+        compatibility.applyToFallback(volume)
         fallbackSink.configure(
             inputFormat,
             configuredBufferSize,
@@ -913,7 +819,10 @@ internal class UsbExclusiveAudioSink(
             inputFormat = inputFormatDescription(inputFormat)
         )
         UsbExclusiveAudioPathTracker.updatePlaying(playing, usingNative = false)
-        PlayerManager.applyAudioFocusPolicy()
+        if (fallbackReason == MIXED_SYSTEM_OUTPUT) {
+            host.markUsbExclusivePlaybackPreparing(false, MIXED_SYSTEM_OUTPUT)
+        }
+        host.applyAudioFocusPolicy()
         NPLogger.d(
             "NERI-UsbExclusive",
             "configured system fallback: reason=${fallbackReason ?: "system_requested"}, format=${inputFormatDescription(inputFormat)}"
@@ -940,33 +849,13 @@ internal class UsbExclusiveAudioSink(
             inputFormat = inputFormat?.let(::inputFormatDescription) ?: "none"
         )
         UsbExclusiveAudioPathTracker.updatePlaying(playing = false, usingNative = false)
-        PlayerManager.markUsbExclusivePlaybackPreparing(true, "native_open_wait:$reason")
+        host.markUsbExclusivePlaybackPreparing(true, "native_open_wait:$reason")
         scheduleNativeOpenGateRetryIfNeeded(reason)
-        PlayerManager.applyAudioFocusPolicy()
+        host.applyAudioFocusPolicy()
         NPLogger.i(
             "NERI-UsbExclusive",
             "hold playback while native USB open gate is active: reason=$reason"
         )
-    }
-
-    private fun applyCachedFallbackState() {
-        audioAttributes?.let(fallbackSink::setAudioAttributes)
-        audioSessionId?.let(fallbackSink::setAudioSessionId)
-        fallbackSink.setAuxEffectInfo(auxEffectInfo)
-        fallbackSink.setPlaybackParameters(playbackParameters)
-        fallbackSink.setSkipSilenceEnabled(skipSilenceEnabled)
-        fallbackSink.setVolume(volume)
-        if (preferredDeviceWasSet) {
-            fallbackSink.setPreferredDevice(preferredDevice)
-        }
-        if (outputStreamOffsetWasSet) {
-            fallbackSink.setOutputStreamOffsetUs(outputStreamOffsetUs)
-        }
-        if (tunnelingEnabled) {
-            fallbackSink.enableTunnelingV21()
-        } else {
-            fallbackSink.disableTunneling()
-        }
     }
 
     private fun nativeCompatibilityFailure(
@@ -974,34 +863,23 @@ internal class UsbExclusiveAudioSink(
         outputChannels: IntArray?
     ): String? {
         UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let { return it }
+        if (host.usbExclusivePlaybackEnabled && useMixedSystemOutput()) return MIXED_SYSTEM_OUTPUT
         if (!isUsbNativePcmFormat(inputFormat)) return "unsupported_input_format"
         if (outputChannels != null) return "channel_mapping_requires_system_processor"
-        if (!hasDefaultPlaybackParameters(playbackParameters)) {
-            return "playback_parameters_require_system_processor"
-        }
-        if (skipSilenceEnabled) return "skip_silence_requires_system_processor"
-        if (tunnelingEnabled) return "tunneling_requires_system_audio_track"
-        if (auxEffectInfo.effectId != AuxEffectInfo.NO_AUX_EFFECT_ID) {
-            return "aux_effect_requires_system_audio_track"
-        }
+        compatibility.nativeBlockReason()?.let { return it }
         val soundConfig = resolvePlaybackSoundConfigForEngine(
-            baseConfig = PlayerManager.playbackSoundConfig,
-            listenTogetherSyncPlaybackRate = PlayerManager.listenTogetherSyncPlaybackRate,
+            baseConfig = host.playbackSoundConfig,
+            listenTogetherSyncPlaybackRate = host.listenTogetherSyncPlaybackRate,
             usbExclusivePlaybackEnabled = true
         )
         if (
             abs(soundConfig.speed - 1f) > PARAMETER_EPSILON ||
             abs(soundConfig.pitch - 1f) > PARAMETER_EPSILON ||
-            abs(PlayerManager.listenTogetherSyncPlaybackRate - 1f) > PARAMETER_EPSILON
+            abs(host.listenTogetherSyncPlaybackRate - 1f) > PARAMETER_EPSILON
         ) {
             return "playback_parameters_require_system_processor"
         }
         return null
-    }
-
-    private fun hasDefaultPlaybackParameters(parameters: PlaybackParameters): Boolean {
-        return abs(parameters.speed - 1f) <= PARAMETER_EPSILON &&
-            abs(parameters.pitch - 1f) <= PARAMETER_EPSILON
     }
 
     private fun nativeWriteSnapshot() = UsbExclusiveNativeWriteSnapshot(
@@ -1019,8 +897,8 @@ internal class UsbExclusiveAudioSink(
     )
 
     private fun lifecycleQueueTargetMs(): Long = usbExclusiveRunningQueueTargetMs(
-        PlayerManager.playerPreferences.output.usbExclusivePreferences
-            .bufferDurationMs(PlayerManager.usbExclusiveAppInForeground)
+        host.usbExclusivePreferences
+            .bufferDurationMs(host.appInForeground)
     )
 
     private fun writeNative(buffer: ByteBuffer, size: Int, nativeVolume: Float): Int =
@@ -1043,7 +921,7 @@ internal class UsbExclusiveAudioSink(
         val observation = pcmWriter.observeBenignBackpressure(
             nowMs, pendingBytes, attemptedBytes, runtimeReport, nativeWriteSnapshot()
         )
-        if (observation.madeProgress) nativeBackpressureSoftRestartAttempts = 0
+        if (observation.madeProgress) backpressureRestartBudget.forgiveAttempts()
         if (!observation.shouldRecover) return
         recoverFromSustainedBackpressure(nowMs, observation, runtimeReport)
     }
@@ -1064,7 +942,7 @@ internal class UsbExclusiveAudioSink(
                 "heldMs=${observation.heldMs} completedTransfers=${observation.completedTransfers} " +
                 "runtime=$runtimeReport"
         )
-        PlayerManager.recoverUsbExclusivePlaybackIfUnhealthy(
+        host.recoverUsbExclusivePlaybackIfUnhealthy(
             reason = "sink_backpressure_stalled",
             forceRecovery = true
         )
@@ -1080,16 +958,7 @@ internal class UsbExclusiveAudioSink(
         completedTransfers: Long,
         runtimeReport: String
     ): Boolean {
-        if (nativeBackpressureSoftRestartAttempts >= NATIVE_BACKPRESSURE_SOFT_RESTART_MAX_ATTEMPTS) {
-            return false
-        }
-        if (nowMs - lastNativeBackpressureSoftRestartAtMs <
-            NATIVE_BACKPRESSURE_SOFT_RESTART_MIN_INTERVAL_MS
-        ) {
-            return false
-        }
-        nativeBackpressureSoftRestartAttempts += 1
-        lastNativeBackpressureSoftRestartAtMs = nowMs
+        if (!backpressureRestartBudget.tryAcquire(nowMs)) return false
         val restarted = restartNativeTransportForShortDisruption("sink_backpressure_stalled")
         if (!restarted) {
             return false
@@ -1098,7 +967,7 @@ internal class UsbExclusiveAudioSink(
         NPLogger.w(
             "NERI-UsbExclusive",
             "soft restart native USB transport after sustained backpressure stall: " +
-                "attempt=$nativeBackpressureSoftRestartAttempts heldMs=$heldMs " +
+                "attempt=${backpressureRestartBudget.attempts} heldMs=$heldMs " +
                 "completedTransfers=$completedTransfers runtime=$runtimeReport"
         )
         return true
@@ -1247,11 +1116,7 @@ internal class UsbExclusiveAudioSink(
         nativeHasQueuedPcm = false
         nativeTransportStartedAtMs = 0L
         startMediaTimeUs = C.TIME_UNSET
-        if (resetShortFocusState) {
-            shortFocusNativeFailureStartedAtMs = 0L
-            shortFocusNativeRestartAttempts = 0
-            lastShortFocusNativeRestartAtMs = 0L
-        }
+        if (resetShortFocusState) resetShortFocusRecovery()
         firstCompletionStallRecoveryAttempts = 0
         resetNativeQualityRecoveryState(nativeHandle)
         writtenFrames = 0L
@@ -1267,14 +1132,13 @@ internal class UsbExclusiveAudioSink(
         closeNativeHandleIfOpen()
         usingNative = false
         pcmWriter.clearSoftwareFloatConversionState()
-        nativeBackpressureSoftRestartAttempts = 0
-        lastNativeBackpressureSoftRestartAtMs = 0L
+        backpressureRestartBudget.reset()
         nativeTransportStarted = false
         nativeHasQueuedPcm = false
         nativeTransportStartedAtMs = 0L
         resetNativeQualityRecoveryState()
         if (updateFocus) {
-            PlayerManager.applyAudioFocusPolicy()
+            host.applyAudioFocusPolicy()
         }
     }
 
@@ -1292,9 +1156,9 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun releaseSystemSoundGuardIfDisabled() {
-        if (PlayerManager.usbExclusivePlaybackEnabled) return
+        if (host.usbExclusivePlaybackEnabled) return
         UsbExclusiveSystemSoundGuard.releaseWhenNativeIdle(
-            PlayerManager.application,
+            host.applicationContext,
             "audio_sink_close_native"
         )
     }
@@ -1324,8 +1188,7 @@ internal class UsbExclusiveAudioSink(
         }
         usingNative = true
         updateSoftwareFloatConversionState()
-        nativeBackpressureSoftRestartAttempts = 0
-        lastNativeBackpressureSoftRestartAtMs = 0L
+        backpressureRestartBudget.reset()
         nativeTransportStarted = false
         nativeHasQueuedPcm = false
         nativeTransportStartedAtMs = 0L
@@ -1340,7 +1203,7 @@ internal class UsbExclusiveAudioSink(
     private fun shouldRetainNativeSessionForReset(
         expectedHandle: Long = nativeHandle
     ): Boolean {
-        if (!PlayerManager.usbExclusivePlaybackEnabled) return false
+        if (!host.usbExclusivePlaybackEnabled) return false
         if (expectedHandle == 0L || !usingNative) return false
         val state = UsbExclusiveSessionController.state.value
         if (state.handle != expectedHandle) return false
@@ -1383,7 +1246,7 @@ internal class UsbExclusiveAudioSink(
         }
         val focusGranted = StartupAudioFocusController.acquireUsbExclusiveTransportFocus(
             context = context,
-            enabled = !PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled,
+            enabled = !host.allowMixedPlaybackEnabled,
             reason = "native_transport_start"
         )
         if (!focusGranted) {
@@ -1391,7 +1254,7 @@ internal class UsbExclusiveAudioSink(
                 "NERI-UsbExclusive",
                 "native transport start blocked because exclusive audio focus was denied"
             )
-            PlayerManager.pauseForUsbExclusiveFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+            host.pauseForUsbExclusiveFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
             return true
         }
         val started = UsbExclusiveSessionController.playPlayerPcm(nativeHandle)
@@ -1413,8 +1276,8 @@ internal class UsbExclusiveAudioSink(
         nativeTransportStarted = true
         listener?.onPositionAdvancing(System.currentTimeMillis())
         UsbExclusiveAudioPathTracker.updatePlaying(playing = true, usingNative = true)
-        PlayerManager.applyAudioFocusPolicy()
-        PlayerManager.markUsbExclusivePlaybackPreparing(false, "native_transport_started")
+        host.applyAudioFocusPolicy()
+        host.markUsbExclusivePlaybackPreparing(false, "native_transport_started")
         NPLogger.d(
             "NERI-UsbExclusive",
             "native transport started: handle=$nativeHandle queuedFrames=" +
@@ -1446,7 +1309,7 @@ internal class UsbExclusiveAudioSink(
             sinkPlaying = playing
         )
         StartupAudioFocusController.forceRelease("native_transport_paused")
-        PlayerManager.applyAudioFocusPolicy()
+        host.applyAudioFocusPolicy()
     }
 
     private fun resumeQueuedNativeTransportBeforeWrite(): Boolean {
@@ -1479,14 +1342,12 @@ internal class UsbExclusiveAudioSink(
             requestNativeFailureStop(reason, runtimeReport)
             return
         }
-        if (reason.isShortFocusNativeFailure() && PlayerManager.isRecentUsbExclusiveFocusDisruption()) {
+        if (reason.isShortFocusNativeFailure() && host.isRecentUsbExclusiveFocusDisruption()) {
             if (handleShortFocusNativeFailure(reason)) {
                 return
             }
         }
-        shortFocusNativeRestartAttempts = 0
-        lastShortFocusNativeRestartAtMs = 0L
-        shortFocusNativeFailureStartedAtMs = 0L
+        resetShortFocusRecovery()
         failoverRequested = true
         UsbExclusiveSessionController.deferPlayerPcmOpen(
             reason = "failover:$reason",
@@ -1501,7 +1362,7 @@ internal class UsbExclusiveAudioSink(
         }
         switchToSystemFallback(reason)
         if (reason.shouldScheduleNativeRecoveryAfterFailover()) {
-            PlayerManager.scheduleUsbExclusiveTransportRecovery(reason)
+            host.scheduleUsbExclusiveTransportRecovery(reason)
         }
         NPLogger.e(
             "NERI-UsbExclusive",
@@ -1529,16 +1390,13 @@ internal class UsbExclusiveAudioSink(
         val heldMs = nowMs - shortFocusNativeFailureStartedAtMs
         val canRestart = nativeHandle != 0L &&
             !reason.isHighRiskUsbTransferFailure() &&
-            shortFocusNativeRestartAttempts < SHORT_FOCUS_NATIVE_RESTART_MAX_ATTEMPTS &&
-            nowMs - lastShortFocusNativeRestartAtMs >= SHORT_FOCUS_NATIVE_RESTART_MIN_INTERVAL_MS
+            shortFocusRestartBudget.tryAcquire(nowMs)
         if (canRestart) {
-            shortFocusNativeRestartAttempts += 1
-            lastShortFocusNativeRestartAtMs = nowMs
             val restarted = restartNativeTransportForShortDisruption(reason)
             if (restarted) {
                 NPLogger.w(
                     "NERI-UsbExclusive",
-                    "restarted native USB transport after short disruption: reason=$reason attempt=$shortFocusNativeRestartAttempts"
+                    "restarted native USB transport after short disruption: reason=$reason attempt=${shortFocusRestartBudget.attempts}"
                 )
                 return true
             }
@@ -1552,9 +1410,14 @@ internal class UsbExclusiveAudioSink(
         }
         NPLogger.w(
             "NERI-UsbExclusive",
-            "short focus disruption did not recover, switch to controlled fallback: reason=$reason heldMs=$heldMs attempts=$shortFocusNativeRestartAttempts"
+            "short focus disruption did not recover, switch to controlled fallback: reason=$reason heldMs=$heldMs attempts=${shortFocusRestartBudget.attempts}"
         )
         return false
+    }
+
+    private fun resetShortFocusRecovery() {
+        shortFocusNativeFailureStartedAtMs = 0L
+        shortFocusRestartBudget.reset()
     }
 
     private fun restartNativeTransportForShortDisruption(
@@ -1610,7 +1473,7 @@ internal class UsbExclusiveAudioSink(
             paused = false,
             sinkPlaying = playing
         )
-        PlayerManager.applyAudioFocusPolicy()
+        host.applyAudioFocusPolicy()
         NPLogger.d(
             "NERI-UsbExclusive",
             "native transport restarted on the same handle: reason=$reason " +
@@ -1620,21 +1483,19 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun requestNativeFailureStop(reason: String, runtimeReport: String) {
-        PlayerManager.markUsbExclusivePlaybackPreparing(false, "native_failure:$reason")
-        if (PlayerManager.tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure(reason, runtimeReport)) {
+        host.markUsbExclusivePlaybackPreparing(false, "native_failure:$reason")
+        if (host.tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure(reason, runtimeReport)) {
             requestImmediateNativeRecoveryAfterTransferFailure(reason, runtimeReport)
             return
         }
         failoverRequested = true
-        shortFocusNativeRestartAttempts = 0
-        lastShortFocusNativeRestartAtMs = 0L
-        shortFocusNativeFailureStartedAtMs = 0L
+        resetShortFocusRecovery()
         suppressSystemFallbackAfterNativeFailure(reason)
         closeNative()
         UsbExclusiveSessionController.forceStopAllSessions("native_failure:$reason")
         UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
         StartupAudioFocusController.forceRelease("native_failure:$reason")
-        PlayerManager.stopPlaybackAfterUsbExclusiveNativeFailure(reason)
+        host.stopPlaybackAfterUsbExclusiveNativeFailure(reason)
         NPLogger.e(
             "NERI-UsbExclusive",
             "stop native USB playback after transfer failure: reason=$reason runtime=$runtimeReport"
@@ -1646,14 +1507,12 @@ internal class UsbExclusiveAudioSink(
         runtimeReport: String
     ) {
         failoverRequested = true
-        shortFocusNativeRestartAttempts = 0
-        lastShortFocusNativeRestartAtMs = 0L
-        shortFocusNativeFailureStartedAtMs = 0L
+        resetShortFocusRecovery()
         nativeTransportStarted = false
         nativeHasQueuedPcm = false
         nativeTransportStartedAtMs = 0L
         val inputDescription = configuredFormat?.let(::inputFormatDescription) ?: "none"
-        PlayerManager.markUsbExclusivePlaybackPreparing(true, "immediate_native_recovery:$reason")
+        host.markUsbExclusivePlaybackPreparing(true, "immediate_native_recovery:$reason")
         closeNative(updateFocus = false)
         UsbExclusiveSessionController.forceStopAllSessions(
             reason = "immediate_native_recovery:$reason",
@@ -1668,12 +1527,12 @@ internal class UsbExclusiveAudioSink(
             inputFormat = inputDescription
         )
         UsbExclusiveAudioPathTracker.updatePlaying(playing = false, usingNative = false)
-        PlayerManager.scheduleUsbAudioSinkReconfiguration(
+        host.scheduleUsbAudioSinkReconfiguration(
             reason = "usb_exclusive_immediate_native_recovery:$reason",
             allowWhilePlaybackActive = true,
             bypassCooldown = true
         )
-        PlayerManager.applyAudioFocusPolicy()
+        host.applyAudioFocusPolicy()
         NPLogger.w(
             "NERI-UsbExclusive",
             "recover native USB playback after transfer failure: reason=$reason runtime=$runtimeReport"
@@ -1685,13 +1544,11 @@ internal class UsbExclusiveAudioSink(
         runtimeReport: String
     ) {
         failoverRequested = true
-        shortFocusNativeRestartAttempts = 0
-        lastShortFocusNativeRestartAtMs = 0L
-        shortFocusNativeFailureStartedAtMs = 0L
+        resetShortFocusRecovery()
         nativeTransportStarted = false
         nativeHasQueuedPcm = false
         nativeTransportStartedAtMs = 0L
-        PlayerManager.markUsbExclusivePlaybackPreparing(false, "native_recovery_action:$reason")
+        host.markUsbExclusivePlaybackPreparing(false, "native_recovery_action:$reason")
         closeNative(updateFocus = false)
         UsbExclusiveSessionController.forceStopAllSessions(
             reason = "native_recovery_action_stop:$reason",
@@ -1699,8 +1556,8 @@ internal class UsbExclusiveAudioSink(
         )
         UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
         StartupAudioFocusController.forceRelease("native_recovery_action_stop:$reason")
-        PlayerManager.stopPlaybackAfterUsbExclusiveNativeFailure(reason)
-        PlayerManager.applyAudioFocusPolicy()
+        host.stopPlaybackAfterUsbExclusiveNativeFailure(reason)
+        host.applyAudioFocusPolicy()
         NPLogger.w(
             "NERI-UsbExclusive",
             "stop native USB playback after recovery action: reason=$reason runtime=$runtimeReport"
@@ -1708,11 +1565,11 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun scheduleNativeOpenGateRetryIfNeeded(reason: String) {
-        if (!PlayerManager.usbExclusivePlaybackEnabled) return
+        if (!host.usbExclusivePlaybackEnabled) return
         if (!reason.shouldRetryAfterNativeOpenGate()) return
         if (nativeOpenGateRetryAttempts >= NATIVE_OPEN_GATE_RETRY_MAX_ATTEMPTS) return
         nativeOpenGateRetryAttempts += 1
-        PlayerManager.scheduleUsbAudioSinkReconfiguration(
+        host.scheduleUsbAudioSinkReconfiguration(
             reason = "usb_exclusive_open_gate_retry",
             allowWhilePlaybackActive = true,
             bypassCooldown = reason.shouldUseFastNativeOpenGateRetry()
@@ -1759,8 +1616,8 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun shouldHoldSystemAudioForUsbReleaseBarrier(): Boolean {
-        return !PlayerManager.usbExclusivePlaybackEnabled &&
-            PlayerManager.usbRouteTransitionOwner.systemAudioReleaseInProgress
+        return !host.usbExclusivePlaybackEnabled &&
+            host.systemAudioReleaseInProgress
     }
 
     private fun holdSystemAudioUntilUsbRelease(reason: String) {
@@ -1796,7 +1653,7 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun shouldSuppressSystemFallbackPlayback(): Boolean {
-        if (!PlayerManager.usbExclusivePlaybackEnabled) return false
+        if (!host.usbExclusivePlaybackEnabled) return false
         if (suppressSystemFallbackPlayback) return true
         return shouldHoldSystemFallbackForNativeFailure(
             UsbExclusiveAudioPathTracker.state.value.fallbackReason.orEmpty()
@@ -1804,7 +1661,7 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun suppressSystemFallbackAfterNativeFailure(reason: String) {
-        if (!PlayerManager.usbExclusivePlaybackEnabled) return
+        if (!host.usbExclusivePlaybackEnabled) return
         if (suppressSystemFallbackPlayback && suppressedSystemFallbackReason == reason) return
         suppressSystemFallbackPlayback = true
         suppressedSystemFallbackReason = reason
@@ -1826,7 +1683,7 @@ internal class UsbExclusiveAudioSink(
         val nowMs = SystemClock.elapsedRealtime()
         if (nowMs - lastSuppressedFallbackStopRequestAtMs in 0L..800L) return
         lastSuppressedFallbackStopRequestAtMs = nowMs
-        PlayerManager.stopPlaybackAfterUsbExclusiveNativeFailure(
+        host.stopPlaybackAfterUsbExclusiveNativeFailure(
             suppressedSystemFallbackReason ?: "native_fallback_suppressed"
         )
     }
@@ -1848,16 +1705,19 @@ internal class UsbExclusiveAudioSink(
     }
 
     private fun shouldHoldSystemFallbackForNativeFailure(reason: String): Boolean {
+        if (reason == MIXED_SYSTEM_OUTPUT) {
+            return host.usbExclusivePlaybackEnabled && !host.allowMixedPlaybackEnabled
+        }
         return shouldSuppressSystemFallbackForUsbExclusiveFailure(
-            usbExclusivePlaybackEnabled = PlayerManager.usbExclusivePlaybackEnabled,
+            usbExclusivePlaybackEnabled = host.usbExclusivePlaybackEnabled,
             reason = reason
         )
     }
 
     private fun postNativeFormatWarning(reason: String) {
         val messageResId = nativeFormatWarningMessageResId(reason) ?: return
-        PlayerManager.postPlayerEvent(
-            PlayerEvent.ShowError(PlayerManager.getLocalizedString(messageResId))
+        host.postFormatWarning(
+            PlayerEvent.ShowError(host.localizedString(messageResId))
         )
     }
 

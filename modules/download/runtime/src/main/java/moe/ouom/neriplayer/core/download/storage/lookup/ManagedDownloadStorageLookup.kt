@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.download.storage.lookup
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
@@ -14,17 +13,19 @@ import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class ManagedDownloadAudioLookupResult(
-    val entry: ManagedDownloadStorage.StoredEntry,
+    val entry: StoredEntry,
     val hitType: String
 )
 
 internal object ManagedDownloadStorageLookup {
     fun selectCanonicalAudioEntries(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
         metadataByAudioName: Map<String, DownloadedAudioMetadata>
-    ): List<ManagedDownloadStorage.StoredEntry> {
+    ): List<StoredEntry> {
         val grouped = audioEntries
             .mapNotNull { entry ->
                 metadataForEntry(metadataByAudioName, entry)
@@ -37,7 +38,7 @@ internal object ManagedDownloadStorageLookup {
             .filter { it.size > 1 }
             .mapTo(hashSetOf()) { entries ->
                 entries.sortedWith(
-                    compareByDescending<ManagedDownloadStorage.StoredEntry> { entry ->
+                    compareByDescending<StoredEntry> { entry ->
                         isFinalizedDownloadedMetadata(metadataForEntry(metadataByAudioName, entry))
                     }
                         .thenBy { entry ->
@@ -67,8 +68,8 @@ internal object ManagedDownloadStorageLookup {
     }
 
     private fun providerNumberedOrdinal(
-        entry: ManagedDownloadStorage.StoredEntry,
-        entries: List<ManagedDownloadStorage.StoredEntry>
+        entry: StoredEntry,
+        entries: List<StoredEntry>
     ): Int {
         return entries.asSequence()
             .mapNotNull { expected ->
@@ -81,7 +82,7 @@ internal object ManagedDownloadStorageLookup {
     }
 
     fun findAudioEntry(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         song: SongItem,
         fileNameTemplate: String?
     ): ManagedDownloadAudioLookupResult? {
@@ -185,9 +186,9 @@ internal object ManagedDownloadStorageLookup {
     }
 
     fun findAudioEntry(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
         baseNames: List<String>
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         if (audioEntries.isEmpty() || baseNames.isEmpty()) return null
         val exactCandidates = buildSet {
             baseNames.forEach { baseName ->
@@ -205,7 +206,7 @@ internal object ManagedDownloadStorageLookup {
         }
 
         return audioEntries
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
+            .filterNot(StoredEntry::isDirectory)
             .filter { entry ->
                 entry.extension in audioExtensions && (
                     ManagedDownloadTreeNaming.canonicalLookupName(entry.name) in
@@ -251,9 +252,9 @@ internal object ManagedDownloadStorageLookup {
      * pending 文件的实际扩展名是 .pending, 但匹配应使用其逻辑音频名
      */
     fun findPendingAudioEntry(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
         baseNames: List<String>
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val normalizedBaseNames = baseNames
             .map { ManagedDownloadTreeNaming.canonicalLookupName(it.trim()) }
             .filter(String::isNotBlank)
@@ -282,13 +283,13 @@ internal object ManagedDownloadStorageLookup {
         }
 
         return audioEntries.asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
-            .filter(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
+            .filterNot(StoredEntry::isDirectory)
+            .filter(StoredEntry::isPendingAudioWrite)
             .mapNotNull { entry ->
                 matchOrdinal(entry.logicalName)?.let { ordinal -> entry to ordinal }
             }
             .minWithOrNull(
-                compareBy<Pair<ManagedDownloadStorage.StoredEntry, Int>> { it.second }
+                compareBy<Pair<StoredEntry, Int>> { it.second }
                     .thenByDescending { it.first.sizeBytes }
                     .thenBy { it.first.name }
             )
@@ -297,17 +298,17 @@ internal object ManagedDownloadStorageLookup {
 
     fun findIndexedEntryByNames(
         names: List<String>,
-        entriesByName: Map<String, ManagedDownloadStorage.StoredEntry>
-    ): ManagedDownloadStorage.StoredEntry? {
+        entriesByName: Map<String, StoredEntry>
+    ): StoredEntry? {
         return names.firstNotNullOfOrNull(entriesByName::get)
     }
 
     private fun pickBestAudioEntry(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        audioEntries: List<StoredEntry>,
         song: SongItem,
         fileNameTemplate: String?,
         metadataByAudioName: Map<String, DownloadedAudioMetadata>
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         if (audioEntries.isEmpty()) return null
         // 唯一身份候选无需生成历史文件名和正则，调用方继续校验元信息归属
         if (audioEntries.size == 1) return audioEntries[0]
@@ -315,7 +316,7 @@ internal object ManagedDownloadStorageLookup {
         return findAudioEntry(audioEntries, baseNames)
             ?: audioEntries
                 .sortedWith(
-                    compareByDescending<ManagedDownloadStorage.StoredEntry> { entry ->
+                    compareByDescending<StoredEntry> { entry ->
                         isFinalizedDownloadedMetadata(metadataForEntry(metadataByAudioName, entry))
                     }
                         .thenByDescending { entry -> entry.sizeBytes }
@@ -337,8 +338,8 @@ internal object ManagedDownloadStorageLookup {
     }
 
     private fun entryMatchesRemoteIdentity(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        entry: ManagedDownloadStorage.StoredEntry,
+        snapshot: DownloadLibrarySnapshot,
+        entry: StoredEntry,
         stableKey: String,
         remoteTrackKey: String?
     ): Boolean {
@@ -356,7 +357,7 @@ internal object ManagedDownloadStorageLookup {
 
     private fun metadataForEntry(
     metadataByAudioName: Map<String, DownloadedAudioMetadata>,
-    entry: ManagedDownloadStorage.StoredEntry
+    entry: StoredEntry
 ): DownloadedAudioMetadata? {
     return metadataByAudioName[entry.name]
         ?: metadataByAudioName[entry.logicalName]
@@ -384,18 +385,18 @@ internal object ManagedDownloadStorageLookup {
 }
 
     private fun findUniqueLegacyLocalAudioEntry(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         song: SongItem,
         fileNameTemplate: String?,
         remoteTrackKey: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         if (!LocalSongSupport.isLocalSong(song, null)) return null
         val baseNames = candidateManagedDownloadBaseNames(song, fileNameTemplate)
         if (baseNames.isEmpty()) return null
         val candidates = snapshot.audioEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
-            .filterNot(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
+            .filterNot(StoredEntry::isDirectory)
+            .filterNot(StoredEntry::isPendingAudioWrite)
             .filter { entry ->
                 baseNames.any { baseName ->
                     audioExtensions.any { extension ->
@@ -414,7 +415,7 @@ internal object ManagedDownloadStorageLookup {
                     }
                 }
             }
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+            .distinctBy(StoredEntry::reference)
             .toList()
         if (candidates.size != 1) return null
 

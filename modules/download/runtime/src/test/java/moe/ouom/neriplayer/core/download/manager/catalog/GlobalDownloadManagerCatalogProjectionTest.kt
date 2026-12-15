@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.manager.state.DownloadProgressCheckpointState
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GlobalDownloadManagerCatalogProjectionTest {
-    private val manager = GlobalDownloadManager
+    private val projection = DownloadProgressProjection(DownloadProgressCheckpointState())
     private val song = testSong(1L)
     private val key = song.stableKey()
 
@@ -25,10 +25,10 @@ class GlobalDownloadManagerCatalogProjectionTest {
         val blankKey = downloaded("/music/B.mp3", stableKey = " ")
         val noKey = downloaded("/music/C.mp3", stableKey = null)
 
-        assertEquals(emptySet<String>(), manager.changedDownloadedSongKeys(listOf(keyed, blankKey), listOf(keyed, blankKey)))
+        assertEquals(emptySet<String>(), changedDownloadedSongKeys(listOf(keyed, blankKey), listOf(keyed, blankKey)))
         assertEquals(
             setOf("/music/B.mp3", "/music/C.mp3", "1|Album|"),
-            manager.changedDownloadedSongKeys(
+            changedDownloadedSongKeys(
                 listOf(keyed, blankKey),
                 listOf(keyed.copy(fileSize = 9L), noKey)
             )
@@ -40,9 +40,9 @@ class GlobalDownloadManagerCatalogProjectionTest {
         val task = DownloadTask(song, progress = null, status = DownloadStatus.DOWNLOADING, attemptId = 2L)
         val current = progress("op-1", attemptId = 2L, bytes = 10L)
 
-        assertSame(emptyList<DownloadTask>(), manager.overlayLatestProgress(emptyList(), mapOf("op-1" to current)))
+        assertSame(emptyList<DownloadTask>(), projection.overlayLatestProgress(emptyList(), mapOf("op-1" to current)))
         val tasks = listOf(task)
-        assertSame(tasks, manager.overlayLatestProgress(tasks, emptyMap()))
+        assertSame(tasks, projection.overlayLatestProgress(tasks, emptyMap()))
 
         assertEquals(current, overlay(task, current).progress)
         val attemptless = progress("op-1", attemptId = null, bytes = 7L)
@@ -66,7 +66,7 @@ class GlobalDownloadManagerCatalogProjectionTest {
 
     private fun overlay(task: DownloadTask, vararg progress: DownloadProgress): DownloadTask {
         val latest = progress.withIndex().associate { (index, value) -> "p$index" to value }
-        return manager.overlayLatestProgress(listOf(task), latest).single()
+        return projection.overlayLatestProgress(listOf(task), latest).single()
     }
 
     private fun progress(operationId: String, attemptId: Long?, bytes: Long): DownloadProgress {

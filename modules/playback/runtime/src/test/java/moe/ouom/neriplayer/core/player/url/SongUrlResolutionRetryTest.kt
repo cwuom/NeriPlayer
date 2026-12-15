@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.player.url.resolve.shouldRetryLocalPlaybackResolution
 
 class SongUrlResolutionRetryTest {
 

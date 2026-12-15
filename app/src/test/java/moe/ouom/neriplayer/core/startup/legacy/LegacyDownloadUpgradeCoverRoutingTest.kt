@@ -1,15 +1,15 @@
 package moe.ouom.neriplayer.core.startup.legacy
 
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class LegacyDownloadUpgradeCoverRoutingTest {
-    private val managedCover = ManagedDownloadStorage.StoredEntry(
+    private val managedCover = StoredEntry(
         name = "Artist - Song-12345678.jpg",
         reference = "content://managed/Covers/document-1",
         mediaUri = "content://media/document-1",

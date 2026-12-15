@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.core.player.debug
  * Updated: 2026/3/23
  */
 
+import android.os.Looper
 import androidx.media3.common.Player
 
 // keep the deprecated Media3 value without compiling a deprecated reference
@@ -62,4 +63,19 @@ internal fun playbackSuppressionReasonName(reason: Int): String {
         Player.PLAYBACK_SUPPRESSION_REASON_SCRUBBING -> "SCRUBBING"
         else -> "UNKNOWN($reason)"
     }
+}
+
+internal fun debugStackHint(
+    skipFrames: Int = 2,
+    maxFrames: Int = 6,
+    forwardingFrames: Int = 0
+): String {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+        return "main"
+    }
+    return Throwable().stackTrace
+        .drop(skipFrames)
+        .drop(forwardingFrames)
+        .take(maxFrames)
+        .joinToString(" <- ") { frame -> "${frame.fileName}:${frame.lineNumber}" }
 }

@@ -144,26 +144,26 @@ class ListenTogetherStreamUrlDecorationTest {
     fun `current media is a listen together fallback only for its shared candidate`() {
         PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
         PlayerManager.currentMedia.publishMediaUrl(null)
-        assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertFalse(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
 
         PlayerManager.currentMedia.publishMediaUrl(streamUrl)
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = emptyList()) }
-        assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertFalse(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
 
         val sharedKey = listenTogetherStreamCacheKey("netease|42", streamUrl)
         PlayerManager.playbackAttempt.overrideForTest {
             copy(candidates = listOf(PlaybackUrlCandidate("https://m701.music.126.net/other.flac", cacheKeyOverride = sharedKey)))
         }
-        assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertFalse(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl))) }
-        assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertFalse(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = "song-cache"))) }
-        assertFalse(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertFalse(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, cacheKeyOverride = sharedKey))) }
-        assertTrue(PlayerManager.isCurrentListenTogetherFallbackMediaUrl())
+        assertTrue(PlayerManager.listenTogetherStreams.isCurrentListenTogetherFallbackMediaUrl())
     }
 
     @Test
@@ -171,19 +171,19 @@ class ListenTogetherStreamUrlDecorationTest {
         PlayerManager.playbackAttempt.overrideForTest { copy(activeUrlIndex = 0) }
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = emptyList()) }
         PlayerManager.currentMedia.publishMediaUrl(null)
-        assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
+        assertTrue(PlayerManager.listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
         PlayerManager.currentMedia.publishMediaUrl("  ")
-        assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
+        assertTrue(PlayerManager.listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
         PlayerManager.currentMedia.publishMediaUrl(streamUrl)
-        assertFalse(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
+        assertFalse(PlayerManager.listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl, isPreviewClip = true))) }
-        assertTrue(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
+        assertTrue(PlayerManager.listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(candidates = listOf(PlaybackUrlCandidate(streamUrl))) }
-        assertFalse(PlayerManager.currentPlaybackRequiresListenTogetherAuthoritativeStream())
+        assertFalse(PlayerManager.listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream())
     }
 
     @Test
@@ -196,14 +196,14 @@ class ListenTogetherStreamUrlDecorationTest {
         val biliByChannel = song.copy(channelId = ListenTogetherChannels.BILIBILI)
         val biliByAlbum = song.copy(channelId = null, album = "${PlayerManager.BILI_SOURCE_TAG}|BV1xx")
 
-        assertEquals(PlaybackAudioSource.NETEASE, PlayerManager.listenTogetherPlaybackSource(song))
-        assertEquals(PlaybackAudioSource.YOUTUBE_MUSIC, PlayerManager.listenTogetherPlaybackSource(youtubeByChannel))
-        assertEquals(PlaybackAudioSource.YOUTUBE_MUSIC, PlayerManager.listenTogetherPlaybackSource(youtubeByUri))
-        assertEquals(PlaybackAudioSource.BILIBILI, PlayerManager.listenTogetherPlaybackSource(biliByChannel))
-        assertEquals(PlaybackAudioSource.BILIBILI, PlayerManager.listenTogetherPlaybackSource(biliByAlbum))
-        assertEquals("lossless", PlayerManager.listenTogetherPreferredQualityKey(song))
-        assertEquals("very_high", PlayerManager.listenTogetherPreferredQualityKey(youtubeByUri))
-        assertEquals("medium", PlayerManager.listenTogetherPreferredQualityKey(biliByAlbum))
+        assertEquals(PlaybackAudioSource.NETEASE, listenTogetherPlaybackSource(song))
+        assertEquals(PlaybackAudioSource.YOUTUBE_MUSIC, listenTogetherPlaybackSource(youtubeByChannel))
+        assertEquals(PlaybackAudioSource.YOUTUBE_MUSIC, listenTogetherPlaybackSource(youtubeByUri))
+        assertEquals(PlaybackAudioSource.BILIBILI, listenTogetherPlaybackSource(biliByChannel))
+        assertEquals(PlaybackAudioSource.BILIBILI, listenTogetherPlaybackSource(biliByAlbum))
+        assertEquals("lossless", PlayerManager.listenTogetherStreams.listenTogetherPreferredQualityKey(song))
+        assertEquals("very_high", PlayerManager.listenTogetherStreams.listenTogetherPreferredQualityKey(youtubeByUri))
+        assertEquals("medium", PlayerManager.listenTogetherStreams.listenTogetherPreferredQualityKey(biliByAlbum))
     }
 
     private fun resolve(

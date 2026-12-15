@@ -4,6 +4,11 @@ import moe.ouom.neriplayer.data.model.youtube.auth.ROTATION_DEFAULT_INTERVAL_MS
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeCookieRotationOutcome
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeCookieRotationState
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,6 +61,34 @@ class YouTubeCookieRotatorTest {
         "SAPISID" to "sapisid-value",
         "APISID" to "apisid-value"
     )
+
+    @Test
+    fun rotatesAgainstTheYouTubeAccountsHostTheCookiesBelongTo() = runTest {
+        val requests = mutableListOf<Request>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request()
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .header("Set-Cookie", "__Secure-1PSIDTS=rotated; Domain=.youtube.com; Path=/; Secure; HttpOnly")
+                .body(""")]}'[["identity.hfcr",600],["di",9]]""".toResponseBody())
+                .build()
+        }.build()
+        try {
+            val outcome = YouTubeCookieRotator(httpClientProvider = { client }).rotateDetailed(validSession, "")
+
+            assertEquals(YouTubeCookieRotationOutcome.Rotated(mapOf("__Secure-1PSIDTS" to "rotated")), outcome)
+            // 存档是 youtube.com 域的 cookie, 送去 accounts.google.com 实测固定回 401
+            val request = requests.single()
+            assertEquals("POST", request.method)
+            assertEquals("https://accounts.youtube.com/RotateCookies", request.url.toString())
+            assertEquals("https://accounts.youtube.com", request.header("Origin"))
+        } finally {
+            client.dispatcher.executorService.shutdown()
+        }
+    }
 
     @Test
     fun requiresBothASessionCookieAndABindingCookie() {

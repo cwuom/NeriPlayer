@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,7 +11,7 @@ class LocalMediaDownloadCoverNamingTest {
         val stableKey = "1|netease|"
 
         assertEquals(
-            AudioDownloadManager.buildCoverSidecarFileName(baseName, stableKey),
+            AudioDownloadCoverCoordinator.buildCoverSidecarFileName(baseName, stableKey),
             LocalMediaSupport.localCoverSidecarName(
                 baseName = baseName,
                 extension = "jpg",

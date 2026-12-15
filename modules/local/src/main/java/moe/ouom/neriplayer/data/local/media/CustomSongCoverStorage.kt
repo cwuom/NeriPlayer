@@ -20,6 +20,7 @@ package moe.ouom.neriplayer.data.local.media
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverCacheSampleSizeImpl
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -280,7 +281,7 @@ object CustomSongCoverStorage {
         if (!isCoverPixelBudgetWithin(bounds.outWidth, bounds.outHeight)) return false
         return runCatching {
             val options = BitmapFactory.Options().apply {
-                inSampleSize = LocalMediaSupport.embeddedCoverCacheSampleSize(
+                inSampleSize = embeddedCoverCacheSampleSizeImpl(
                     width = bounds.outWidth,
                     height = bounds.outHeight,
                     targetDimension = COVER_VALIDATION_TARGET_DIMENSION_PX

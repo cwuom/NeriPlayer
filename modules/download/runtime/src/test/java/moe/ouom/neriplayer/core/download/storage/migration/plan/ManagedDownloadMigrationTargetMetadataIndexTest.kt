@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationTargetMetadataIndexTest {
     @Test
@@ -62,7 +62,7 @@ class ManagedDownloadMigrationTargetMetadataIndexTest {
         assertEquals(emptyMap<String, DownloadedAudioMetadata>(), withoutParser.metadataByAudioName)
     }
 
-    private fun entry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String) = StoredEntry(
         name = name,
         reference = "/music/NeriPlayer/$name",
         mediaUri = "file:///music/NeriPlayer/$name",

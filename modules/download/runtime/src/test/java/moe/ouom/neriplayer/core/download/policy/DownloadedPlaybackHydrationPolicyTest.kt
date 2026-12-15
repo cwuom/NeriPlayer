@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.policy
 
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,11 +32,11 @@ class DownloadedPlaybackHydrationPolicyTest {
     @Test
     fun `visible metadata changes hydrate sooner than unchanged songs`() {
         assertEquals(
-            GlobalDownloadManager.PLAYBACK_METADATA_HYDRATION_DELAY_MS,
+            PLAYBACK_METADATA_HYDRATION_DELAY_MS,
             resolveDownloadedPlaybackHydrationDelayMs(original, original.copy(name = "Renamed"))
         )
         assertEquals(
-            GlobalDownloadManager.LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS,
+            LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS,
             resolveDownloadedPlaybackHydrationDelayMs(original, original.copy())
         )
     }

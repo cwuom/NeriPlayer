@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.core.download.storage.recovery
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.matchesTerminalTemporaryWriteFinalizationIdentity
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupTargets
 
 class TerminalTemporaryWriteOwnerIdentityTest {
     @Test
@@ -48,7 +50,7 @@ class TerminalTemporaryWriteOwnerIdentityTest {
                     temporaryWriteOwnerName = "song.mp3.npmeta.pending.json\u0000operation-1"
                 )
             ),
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupTargets(
+            terminalTemporaryWriteCleanupTargets(
                 entries = entries,
                 temporaryWriteIdentityByMetadataReference = mapOf(pendingReceipt.reference to " operation-1 ")
             )
@@ -58,7 +60,7 @@ class TerminalTemporaryWriteOwnerIdentityTest {
                 TerminalTemporaryWriteCleanupTarget(displayName = "song.mp3"),
                 TerminalTemporaryWriteCleanupTarget(displayName = "song.mp3.npmeta.pending.json")
             ),
-            ManagedDownloadStorage.terminalTemporaryWriteCleanupTargets(
+            terminalTemporaryWriteCleanupTargets(
                 entries = entries,
                 temporaryWriteIdentityByMetadataReference = mapOf(pendingReceipt.reference to "   ")
             )
@@ -68,7 +70,7 @@ class TerminalTemporaryWriteOwnerIdentityTest {
     private fun matches(
         metadata: DownloadedAudioMetadata,
         preparation: TerminalTemporaryWriteCleanupFinalizationPreparation
-    ) = ManagedDownloadStorage.matchesTerminalTemporaryWriteFinalizationIdentity(metadata, preparation)
+    ) = matchesTerminalTemporaryWriteFinalizationIdentity(metadata, preparation)
 
     private fun preparation(expectedOperationId: String?, expectedFinalizationToken: String?) =
         TerminalTemporaryWriteCleanupFinalizationPreparation(
@@ -84,7 +86,7 @@ class TerminalTemporaryWriteOwnerIdentityTest {
             generationId = "generation-1"
         )
 
-    private fun storedEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String) = StoredEntry(
         name = name,
         reference = "file:///downloads/$name",
         mediaUri = "",

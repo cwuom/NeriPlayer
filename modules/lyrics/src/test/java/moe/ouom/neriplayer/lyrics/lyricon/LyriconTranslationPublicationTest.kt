@@ -11,10 +11,12 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
+import moe.ouom.neriplayer.lyrics.output.LyriconOutputSink
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
@@ -28,16 +30,13 @@ class LyriconTranslationPublicationTest {
     private val player = CachedRemotePlayer(remote)
     private val publications = mutableListOf<Publication>()
 
+    private val provider = mock(LyriconProvider::class.java)
+    private val controller = LyriconController(provider)
+
     @Before
     fun setUp() {
-        LyriconManager.release()
-        val provider = mock(LyriconProvider::class.java)
         `when`(provider.player).thenReturn(player)
-        LyriconManager::class.java.getDeclaredField("provider").apply {
-            isAccessible = true
-            set(null, provider)
-        }
-        LyriconManager.setEnabled(true)
+        controller.setEnabled(true)
         doAnswer { invocation ->
             publications += Publication(invocation.getArgument(0), player.lastDisplayTranslation)
             true
@@ -46,7 +45,12 @@ class LyriconTranslationPublicationTest {
 
     @After
     fun tearDown() {
-        LyriconManager.release()
+        controller.release()
+    }
+
+    @Test
+    fun `facade reports an uninitialized provider`() {
+        assertFalse(LyriconManager.isInitialized())
     }
 
     @Test
@@ -59,6 +63,7 @@ class LyriconTranslationPublicationTest {
             },
             stableKey = { it.id.toString() },
             sameIdentity = { song, current -> song.id == current?.id },
+            sink = controllerOutputSink(),
         )
 
         for (id in 1L..2L) {
@@ -80,14 +85,29 @@ class LyriconTranslationPublicationTest {
 
     @Test
     fun `a song without translation clears the previous translation mode before publication`() {
-        LyriconManager.updateSong(song(1), listOf(line("original")), listOf(line("translated")))
-        LyriconManager.updateSong(song(2), listOf(line("plain")), emptyList())
+        controller.updateSong(song(1), listOf(line("original")), listOf(line("translated")))
+        controller.updateSong(song(2), listOf(line("plain")), emptyList())
 
         val publication = publications.last()
         assertEquals("2", publication.song?.id)
         assertEquals("plain", publication.song?.lyrics?.single()?.text)
         assertEquals(null, publication.song?.lyrics?.single()?.translation)
         assertEquals(false, publication.displayTranslation)
+    }
+
+    private fun controllerOutputSink(): LyriconOutputSink = object : LyriconOutputSink {
+        override fun updateSong(
+            song: SongItem,
+            lyrics: List<LyricEntry>?,
+            translatedLyrics: List<LyricEntry>?,
+            lyricOffsetMs: Long,
+        ) = controller.updateSong(song, lyrics, translatedLyrics, lyricOffsetMs)
+
+        override fun setPlaybackState(playing: Boolean) = controller.setPlaybackState(playing)
+
+        override fun setLyricOffset(offsetMs: Long) = controller.setLyricOffset(offsetMs)
+
+        override fun setPosition(positionMs: Long) = controller.setPosition(positionMs)
     }
 
     private fun line(text: String) = LyricEntry(text = text, startTimeMs = 0, endTimeMs = 1_000)

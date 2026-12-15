@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.player.download.ownership
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class AudioDownloadReferenceRegistryTest {
 
@@ -58,7 +58,7 @@ class AudioDownloadReferenceRegistryTest {
     }
 
     private companion object {
-        val AUDIO = ManagedDownloadStorage.StoredEntry(
+        val AUDIO = StoredEntry(
             name = "Song.flac",
             reference = "content://tree/song",
             mediaUri = "content://media/song",

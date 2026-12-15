@@ -39,7 +39,7 @@ class ServerDownloadedPlaybackTest {
             repositories = mock(PlayerRepositoryDependencies::class.java))
         PlayerManager.bindApplication(PlayerTestEnvironment.application)
 
-        val result = PlayerManager.resolveSongUrl(song,
+        val result = PlayerManager.songUrlResolver.resolveSongUrl(song,
             sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }))
 
         assertTrue("download must be available without its former profile", result is SongUrlResult.Success)

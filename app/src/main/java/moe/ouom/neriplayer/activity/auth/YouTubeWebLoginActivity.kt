@@ -30,6 +30,7 @@ import android.os.Bundle
 import android.view.MenuItem
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -73,6 +74,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_DEFAULT_WEB_USER_AGENT
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeLoginHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveYouTubeMobileWebLoginUserAgent
+import moe.ouom.neriplayer.platform.youtube.api.web.interceptYouTubeSessionRotation
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -134,8 +136,11 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     }
 
     private lateinit var webView: WebView
+    private var webViewReleased = false
+    private val hasLiveWebView: Boolean
+        get() = this::webView.isInitialized && !webViewReleased
     private val webBackNavigation = WebLoginBackNavigation(
-        canGoBack = { this::webView.isInitialized && webView.canGoBack() },
+        canGoBack = { hasLiveWebView && webView.canGoBack() },
         goBack = { webView.goBack() }
     )
     private var persistedAuthBaseline: YouTubeAuthBundle = YouTubeAuthBundle()
@@ -278,7 +283,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             persistObservedAuthIfNeeded()
             CookieManager.getInstance().flush()
             webView.onPause()
@@ -288,7 +293,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             webView.resumeTimers()
             webView.onResume()
         }
@@ -296,12 +301,13 @@ class YouTubeWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
-        if (this::webView.isInitialized) {
+        if (hasLiveWebView) {
             persistObservedAuthIfNeeded()
             CookieManager.getInstance().flush()
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
         }
+        if (hasReturned) releaseHandedOverSession()
         foregroundWebLoginToken?.close()
         foregroundWebLoginToken = null
         super.onDestroy()
@@ -402,6 +408,25 @@ class YouTubeWebLoginActivity : ComponentActivity() {
         WEB_STORAGE_ORIGINS.forEach(webStorage::deleteOrigin)
         if (this::webView.isInitialized) {
             webView.clearHistory()
+        }
+    }
+
+    /**
+     * 会话交给存档后, 登录进程不再持有它
+     *
+     * 留下的副本是同一会话的第二个持有者, 还以明文躺在 WebView 的 Cookie 库里;
+     * 下次登录开始时本来也会清空, 这里提前清掉
+     */
+    private fun releaseHandedOverSession() {
+        runCatching {
+            val cookieManager = CookieManager.getInstance()
+            val keys = YouTubeCookieSupport.collectWebLoginResetCookieKeys(
+                collectYouTubeWebCookies(cookieManager, YouTubeCookieSupport.webCookieReadUrls)
+            )
+            clearYouTubeWebCookies(cookieManager, keys, YouTubeCookieSupport.webCookieReadUrls)
+            WEB_STORAGE_ORIGINS.forEach(WebStorage.getInstance()::deleteOrigin)
+        }.onFailure { error ->
+            NPLogger.w("NERI-YouTubeLogin", "Failed to release the handed-over session from the login WebView", error)
         }
     }
 
@@ -662,7 +687,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     private fun capturePageSessionState(
         onCaptured: ((ObservedPageSessionState) -> Unit)? = null
     ) {
-        if (!this::webView.isInitialized) {
+        if (!hasLiveWebView) {
             onCaptured?.invoke(observedPageSessionState)
             return
         }
@@ -760,6 +785,8 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             view: WebView?,
             request: WebResourceRequest?
         ): WebResourceResponse? {
+            // 读取 Cookie 后还要等几秒校验才关页, 页面期间自行续期会让交给存档的 *PSIDTS 当场被顶掉
+            interceptYouTubeSessionRotation(request)?.let { return it }
             val captured = captureAuthHeaders(request)
             view?.post {
                 if (captured) {
@@ -793,6 +820,20 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             loginCompletionWatcher.scheduleCheck()
             super.onPageFinished(view, url)
         }
+
+        // 应用内的 WebView 共用渲染进程，返回 false 时渲染进程被回收或崩溃会连带结束整个登录进程
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            releaseWebViewAfterRendererGone(view, detail)
+            return true
+        }
+    }
+
+    private fun releaseWebViewAfterRendererGone(view: WebView, detail: RenderProcessGoneDetail) {
+        webViewReleased = true
+        hasReturned = true
+        loginCompletionWatcher.stop()
+        dismissVerifyingSnack()
+        closeLoginAfterRendererGone(view, detail, "NERI-YouTubeLogin")
     }
 
     /**

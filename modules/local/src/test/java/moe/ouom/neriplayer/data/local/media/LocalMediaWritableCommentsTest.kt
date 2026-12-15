@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.normalizeWritableComments
 import com.kyant.taglib.PropertyMap
 import org.junit.Assert.assertEquals
 import org.junit.Test

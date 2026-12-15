@@ -1,6 +1,7 @@
 #include "dsp/neri_dsp_engine.h"
 
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -22,6 +23,11 @@ public:
         asm volatile("mrs %0, fpcr" : "=r"(saved_));
         const uint64_t flushed = saved_ | (uint64_t{1} << 24);
         asm volatile("msr fpcr, %0" : : "r"(flushed));
+#elif defined(__arm__)
+        // armeabi-v7a 的标量 VFP 运算才看 FPSCR.FZ；NEON 本身总是冲零
+        asm volatile("vmrs %0, fpscr" : "=r"(saved_));
+        const uint32_t flushed = saved_ | (uint32_t{1} << 24);
+        asm volatile("vmsr fpscr, %0" : : "r"(flushed));
 #elif defined(__x86_64__) || defined(__i386__)
         saved_ = _mm_getcsr();
         _mm_setcsr(saved_ | 0x8040u);
@@ -31,6 +37,8 @@ public:
     ~ScopedDenormalFlush() {
 #if defined(__aarch64__)
         asm volatile("msr fpcr, %0" : : "r"(saved_));
+#elif defined(__arm__)
+        asm volatile("vmsr fpscr, %0" : : "r"(saved_));
 #elif defined(__x86_64__) || defined(__i386__)
         _mm_setcsr(saved_);
 #endif
@@ -42,6 +50,8 @@ public:
 private:
 #if defined(__aarch64__)
     uint64_t saved_ = 0;
+#elif defined(__arm__)
+    uint32_t saved_ = 0;
 #elif defined(__x86_64__) || defined(__i386__)
     unsigned int saved_ = 0;
 #endif

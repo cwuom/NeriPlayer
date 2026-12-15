@@ -3,10 +3,10 @@ package moe.ouom.neriplayer.core.download.storage.commit
 import android.content.Context
 import androidx.documentfile.provider.DocumentFile
 import java.io.IOException
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal class ManagedDownloadTreeFileCommitter(
     private val tag: String,
@@ -19,7 +19,7 @@ internal class ManagedDownloadTreeFileCommitter(
         expectedSizeBytes: Long,
         fallbackLastModifiedMs: Long,
         description: String
-    ): ManagedDownloadStorage.StoredEntry {
+    ): StoredEntry {
         val storedName = resolvedTreeStoredName(target, expectedName)
         val verifiedSize = verifyDocumentCommittedLength(
             context,

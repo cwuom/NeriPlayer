@@ -55,9 +55,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
@@ -323,64 +322,49 @@ fun HyperBackground(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                var currentLevel = 0f
-                var currentBeat = 0f
-                var pendingBeatPeak = 0f
                 var startNs = 0L
                 var lastRenderedNs = 0L
                 var smoothLevel = 0f
                 var smoothBeat = 0f
                 var lastRenderWidth = 0
                 var lastRenderHeight = 0
-                val levelJob = launch {
-                    PlayerManager.audioLevelFlow.collect { currentLevel = it }
-                }
-                val beatJob = launch {
-                    PlayerManager.beatImpulseFlow.collect { beat ->
-                        val boundedBeat = beat.coerceIn(0f, 1f)
-                        currentBeat = boundedBeat
-                        pendingBeatPeak = maxOf(pendingBeatPeak, boundedBeat)
-                    }
-                }
-                try {
-                    while (isActive) {
-                        withFrameNanos { t ->
-                            if (!isNewAmbientFrameSlot(lastRenderedNs, t, DynamicBackgroundFrameIntervalNs)) {
-                                return@withFrameNanos
-                            }
-                            lastRenderedNs = t
-                            if (startNs == 0L) startNs = t
-                            val seconds = ((t - startNs) / 1_000_000_000.0).toFloat()
-                            painter.setAnimTime(seconds % 62.831852f)
-
-                            val targetLevel = currentLevel.coerceIn(0f, 1f)
-                            val targetBeat = (maxOf(currentBeat, pendingBeatPeak) * 0.94f).coerceIn(0f, 1f)
-                            pendingBeatPeak = 0f
-                            val levelRate = if (targetLevel > smoothLevel) 0.12f else 0.045f
-                            val beatRate = if (targetBeat > smoothBeat) 0.46f else 0.12f
-                            smoothLevel += (targetLevel - smoothLevel) * levelRate
-                            smoothBeat += (targetBeat - smoothBeat) * beatRate
-                            painter.setReactive(smoothLevel, smoothBeat)
-
-                            val width = v.width
-                            val height = v.height
-                            if (
-                                width > 0 &&
-                                height > 0 &&
-                                (width != lastRenderWidth || height != lastRenderHeight)
-                            ) {
-                                painter.setResolution(width.toFloat(), height.toFloat())
-                                lastRenderWidth = width
-                                lastRenderHeight = height
-                            }
-                            painter.updateMaterials()
-                            // 在本帧内失效；postInvalidateOnAnimation 会再排一帧，整窗口出帧翻倍
-                            v.invalidate()
+                // 逐帧直接读取电平和两帧之间的节拍峰值，不再为每个音频缓冲恢复两个主线程协程；
+                // 先丢掉暂停期间积下的峰值，回到前台的第一帧不会闪一下
+                AudioReactive.takeBeatPeak()
+                while (isActive) {
+                    withFrameNanos { t ->
+                        if (!isNewAmbientFrameSlot(lastRenderedNs, t, DynamicBackgroundFrameIntervalNs)) {
+                            return@withFrameNanos
                         }
+                        lastRenderedNs = t
+                        if (startNs == 0L) startNs = t
+                        val seconds = ((t - startNs) / 1_000_000_000.0).toFloat()
+                        painter.setAnimTime(seconds % 62.831852f)
+
+                        val targetLevel = AudioReactive.level.value.coerceIn(0f, 1f)
+                        val beatPeak = maxOf(AudioReactive.beat.value, AudioReactive.takeBeatPeak())
+                        val targetBeat = (beatPeak.coerceIn(0f, 1f) * 0.94f).coerceIn(0f, 1f)
+                        val levelRate = if (targetLevel > smoothLevel) 0.12f else 0.045f
+                        val beatRate = if (targetBeat > smoothBeat) 0.46f else 0.12f
+                        smoothLevel += (targetLevel - smoothLevel) * levelRate
+                        smoothBeat += (targetBeat - smoothBeat) * beatRate
+                        painter.setReactive(smoothLevel, smoothBeat)
+
+                        val width = v.width
+                        val height = v.height
+                        if (
+                            width > 0 &&
+                            height > 0 &&
+                            (width != lastRenderWidth || height != lastRenderHeight)
+                        ) {
+                            painter.setResolution(width.toFloat(), height.toFloat())
+                            lastRenderWidth = width
+                            lastRenderHeight = height
+                        }
+                        painter.updateMaterials()
+                        // 在本帧内失效；postInvalidateOnAnimation 会再排一帧，整窗口出帧翻倍
+                        v.invalidate()
                     }
-                } finally {
-                    levelJob.cancel()
-                    beatJob.cancel()
                 }
             }
         }

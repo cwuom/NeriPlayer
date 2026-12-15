@@ -36,6 +36,20 @@ class ManualMetadataApplyOptionsTest {
     }
 
     @Test
+    fun `turning off both lyric content and song info leaves nothing to apply`() {
+        assertFalse(
+            canApplyManualMetadataSelection(
+                SongMetadataApplyOptions(
+                    originalLyrics = false,
+                    translatedLyrics = false,
+                    romanizedLyrics = false,
+                    applySongInfo = false
+                )
+            )
+        )
+    }
+
+    @Test
     fun `keeping every lyric field permits metadata without a lyric source`() {
         assertTrue(
             canApplyManualMetadataSelection(

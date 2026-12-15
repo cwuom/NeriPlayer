@@ -7,7 +7,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -15,7 +14,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
-import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.lanltw.core.LanClock
 import moe.ouom.neriplayer.lanltw.playback.LanPlaybackPort
@@ -98,11 +96,10 @@ class LanPausedSessionDeviceTest {
         try {
             pair.start(knownRoom = false)
             val before = pair.member.state.value
-            val hello = LanSessionManager::class.java.getDeclaredField("hello").apply { isAccessible = true }
             withContext(Dispatchers.Main) {
                 assertEquals("reconnection must not enter a replacement room at the same address",
-                    before.room!!.id, (hello.get(pair.member) as LanMessage).roomId)
-                simulateConnectionLoss(pair.member)
+                    before.room!!.id, pair.member.reconnectRoomIdForTest())
+                pair.member.loseConnectionForTest()
             }
             val recovered = withTimeout(20_000) { pair.member.state.first {
                 !it.active || (it.synced && it.selfId != before.selfId)
@@ -119,9 +116,9 @@ class LanPausedSessionDeviceTest {
             pair.start()
             val before = pair.host.state.value
             val roomId = checkNotNull(before.room).id
-            val receiver = connectionReceiver(pair.host)
+            val receiver = pair.host.connectionReceiverForTest()
             withContext(Dispatchers.Main) {
-                simulateConnectionLoss(pair.host)
+                pair.host.loseConnectionForTest()
                 assertFalse("a disconnected receiver must stop, whether its channel closes normally or is cancelled", receiver.isActive)
             }
             val recovered = withTimeout(15_000) { pair.host.state.first {
@@ -129,7 +126,7 @@ class LanPausedSessionDeviceTest {
             } }
             assertTrue("temporary loopback loss must preserve the owned room", recovered.active)
             assertEquals(roomId, recovered.room?.id)
-            assertNotSame(receiver, connectionReceiver(pair.host))
+            assertNotSame(receiver, pair.host.connectionReceiverForTest())
             withTimeout(10_000) {
                 pair.member.state.first { it.room?.members?.any { member -> member.host && member.id == recovered.selfId } == true }
             }
@@ -147,8 +144,8 @@ class LanPausedSessionDeviceTest {
             pair.start()
             val before = pair.member.state.value
             withContext(Dispatchers.Main) {
-                LanSessionManager::class.java.getDeclaredField("attempts").apply { isAccessible = true }.setInt(pair.member, 14)
-                simulateConnectionLoss(pair.member)
+                pair.member.setReconnectAttemptsForTest(14)
+                pair.member.loseConnectionForTest()
             }
             val recovered = withTimeout(20_000) { pair.member.state.first {
                 !it.active || (it.synced && it.selfId != before.selfId)
@@ -177,13 +174,6 @@ class LanPausedSessionDeviceTest {
         } finally { pair.close() }
     }
 
-    private fun simulateConnectionLoss(manager: LanSessionManager) {
-        LanSessionManager::class.java.getDeclaredMethod("lost").apply { isAccessible = true }.invoke(manager)
-    }
-
-    private fun connectionReceiver(manager: LanSessionManager): Job =
-        LanSessionManager::class.java.getDeclaredField("connectionReceiver").apply { isAccessible = true }.get(manager) as Job
-
     @Test(timeout = 45_000)
     fun disconnectingDuringSourceResolutionCancelsTheOldSourceAndRecoversPaused() = runBlocking {
         val pair = PausedPair()
@@ -196,7 +186,7 @@ class LanPausedSessionDeviceTest {
                 pair.host.requestPlayback("NEXT", song, 0.0)
             }
             withTimeout(10_000) { pair.hostPort.sourceStarts.first { it >= 2 } }
-            withContext(Dispatchers.Main) { simulateConnectionLoss(pair.host) }
+            withContext(Dispatchers.Main) { pair.host.loseConnectionForTest() }
             val recovered = withTimeout(20_000) { pair.host.state.first {
                 !it.active || (it.synced && it.selfId != oldClient && !it.preparing)
             } }

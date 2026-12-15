@@ -11,6 +11,19 @@ import org.junit.Test
 class LyricViewportBoundsTest {
 
     @Test
+    fun `fitting the current lyric keeps the original anchor when the line already fits`() {
+        assertEquals(58.dp, fitFocusedLyricOffset(58.dp, 128.dp, 22.dp, 12.dp))
+        assertEquals(48.dp, fitFocusedLyricOffset(48.dp, 120.dp, 22.dp, 8.dp))
+    }
+
+    @Test
+    fun `short panes keep the focused text centered when even its padding would overflow`() {
+        assertEquals((-3).dp, fitFocusedLyricOffset(41.dp, 40.dp, 22.dp, 12.dp))
+        assertEquals(0.dp, fitFocusedLyricOffset(16.dp, 40.dp, 24.dp, 8.dp))
+        assertEquals((-12).dp, fitFocusedLyricOffset(40.dp, 0.dp, 24.dp, 12.dp))
+    }
+
+    @Test
     fun `auto scroll ignores line indexes outside the lyric list`() {
         assertFalse(
             shouldAutoScrollLyricViewport(

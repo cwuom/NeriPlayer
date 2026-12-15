@@ -47,7 +47,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -70,6 +69,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class DownloadedCoverOfflineRenderingTest {
@@ -101,7 +101,7 @@ class DownloadedCoverOfflineRenderingTest {
 
     @Test
     fun playlistCoverRefreshesInPlaceAndSurvivesUnrelatedChanges() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
             val ownedDirectory = File(baseContext.cacheDir, "playlist-cover-${UUID.randomUUID()}")
             check(ownedDirectory.mkdir())
@@ -129,7 +129,7 @@ class DownloadedCoverOfflineRenderingTest {
                     coverUrl = "https://offline-artwork.invalid/playlist.png"
                 )
                 val playlist = mutableStateOf(LocalPlaylist(song.id, "Downloaded playlist", mutableListOf(song)))
-                GlobalDownloadManager.publishDownloadedSongs(
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(
                     context,
                     listOf(DownloadedSong(
                         id = song.id,
@@ -209,8 +209,8 @@ class DownloadedCoverOfflineRenderingTest {
                         composeRule.waitForIdle()
                     }
                 } finally {
-                    ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                    GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
+                    ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                     check(ownedDirectory.deleteRecursively())
                 }
             }
@@ -221,16 +221,19 @@ class DownloadedCoverOfflineRenderingTest {
         assetName: String,
         extension: String,
         expectedColor: Int
-    ) = GlobalDownloadManager.startupRecoveryMutex.withLock {
+    ) = GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val baseContext = instrumentation.targetContext
         val ownedDirectory = File(baseContext.cacheDir, "downloaded-cover-offline-${UUID.randomUUID()}")
         check(ownedDirectory.mkdir())
         val context = IsolatedCoverContext(baseContext, ownedDirectory)
-        val accessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply {
-            isAccessible = true
-        }
-        val previousAccess = accessField.get(null)
+        val previousAccess = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(
+                downloads = AndroidLocalMediaDownloads,
+                covers = AndroidLocalMediaCovers,
+                crashLogs = CrashLogCleanup { false }
+            )
+        )
         val previousSongs = GlobalDownloadManager.downloadedSongs.value
         val previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val mounted = mutableStateOf(true)
@@ -245,9 +248,9 @@ class DownloadedCoverOfflineRenderingTest {
             .allowHardware(false)
             .build()
         try {
-            ManagedDownloadStorage.settings.updateDirectoryUri(null)
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             val audioDirectory = AndroidLocalMediaDownloads.defaultRootDirectory(context).apply {
                 check(mkdirs())
             }
@@ -270,7 +273,7 @@ class DownloadedCoverOfflineRenderingTest {
                 coverUrl = "https://offline-artwork.invalid/$token.png",
                 mediaUri = "https://music.youtube.com/watch?v=$token"
             )
-            GlobalDownloadManager.publishDownloadedSongs(
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(
                 context,
                 listOf(DownloadedSong(
                     id = song.id,
@@ -289,11 +292,6 @@ class DownloadedCoverOfflineRenderingTest {
                 persistCatalog = false
             )
             assertTrue(GlobalDownloadManager.hasDownloadedSongCached(song))
-            LocalMediaHostAccess.bind(
-                downloads = AndroidLocalMediaDownloads,
-                covers = AndroidLocalMediaCovers,
-                crashLogs = CrashLogCleanup { false }
-            )
             assertExternalImportArtwork(context, ownedDirectory, audio, song, expectedColor)
             publishFinalizedAudioSnapshot(context, audio, song)
             assertEquals(audio.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.reference)
@@ -372,11 +370,11 @@ class DownloadedCoverOfflineRenderingTest {
                 imageLoader.shutdown()
                 offlineClient.dispatcher.executorService.shutdown()
                 offlineClient.connectionPool.evictAll()
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-                ManagedDownloadStorage.treeChildRegistry.clear()
-                accessField.set(null, previousAccess)
-                GlobalDownloadManager.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
+                LocalMediaHostAccess.replaceForTest(previousAccess)
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(baseContext, previousSongs, persistCatalog = false)
                 check(ownedDirectory.deleteRecursively())
             }
         }
@@ -408,14 +406,14 @@ class DownloadedCoverOfflineRenderingTest {
             coverEntries = listOfNotNull(cover?.toStoredEntry(), unrelatedCover?.toStoredEntry()),
             lyricEntries = emptyList()
         )
-        val store = ManagedDownloadStorage.snapshotCacheStore
+        val store = ManagedDownloadStorage.snapshotCacheStoreForTest()
         store.putSnapshot(context, ManagedDownloadStorage.currentSnapshotCacheKey(context), snapshot)
         // 本例只需要驻留索引，取消本次延迟落盘以免更改应用已有的迁移标记
         val persistField = store.javaClass.getDeclaredField("snapshotPersistJob").apply { isAccessible = true }
         (persistField.get(store) as? Job)?.cancelAndJoin()
     }
 
-    private fun File.toStoredEntry() = ManagedDownloadStorage.StoredEntry(
+    private fun File.toStoredEntry() = StoredEntry(
         name = name,
         reference = absolutePath,
         mediaUri = toURI().toString(),

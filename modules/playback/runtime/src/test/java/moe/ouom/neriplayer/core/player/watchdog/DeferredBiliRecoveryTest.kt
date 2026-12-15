@@ -110,10 +110,9 @@ class DeferredBiliRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             // 播放持久化属于独立的数据库测试，避免替换曲目时产生磁盘写入
-            val persistence = Class.forName("moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistenceExtensionsKt")
-            mockStatic(persistence) { call ->
-                if (call.method.name == "persistStateImpl") Unit else call.callRealMethod()
-            }.use {
+            val coordinator = manager.statePersistenceCoordinator
+            coordinator.close()
+            try {
                 withLateSearch(searched) {
                     manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 18_000L)
                 }.use {
@@ -125,6 +124,8 @@ class DeferredBiliRecoveryTest {
                     )
                     active.operation.job.join()
                 }
+            } finally {
+                coordinator.reopen()
             }
             val installed = ArgumentCaptor.forClass(MediaItem::class.java)
             verify(player.player).setMediaItem(installed.capture())
@@ -144,8 +145,8 @@ class DeferredBiliRecoveryTest {
         // 在搜索返回前模拟外部播放事件，保留真实的刷新所有权及结果安装流程
         val resolver = Class.forName("moe.ouom.neriplayer.core.player.resolver.netease.PlayerManagerNeteaseAutoSourceSwitchKt")
         return mockStatic(resolver) { call ->
-            if (call.method.name == "tryResolveNeteaseAutoBiliSource") {
-                searched += call.getArgument<String>(3)
+            if (call.method.name == "selectNeteaseBiliSources") {
+                searched += call.getArgument<String>(2)
                 beforeResult()
                 SongUrlResult.Success(url = "https://audio.example/late-match")
             } else {
@@ -162,6 +163,7 @@ class DeferredBiliRecoveryTest {
         val previousAttempt = manager.playbackAttempt.snapshotForTest()
         val previousRefreshKey = manager.urlRefresh.lastRefreshKey
         val previousRefreshTime = manager.urlRefresh.lastRefreshAtMs
+        val previousAutoSourceSwitch = manager.playerPreferences.quality.neteaseAutoSourceSwitchEnabled
         val previousInitialized = manager.initialized
         val previousUrl = manager.currentMedia.mediaUrl.value
         val previousUrlTime = manager.currentMedia.resolvedAtMs
@@ -190,6 +192,7 @@ class DeferredBiliRecoveryTest {
                         )
                     }
                     manager.engine.installForTest(initialized = false)
+                    manager.playerPreferences.updateQuality { it.copy(neteaseAutoSourceSwitchEnabled = true) }
                     manager.runtimeSession.installForTest(playbackTransportOwner = mock(PlaybackTransportOwner::class.java))
                     manager.playbackVolume.volumeFadeJobForTest = null
                     manager.clearPendingSeekPosition()
@@ -203,6 +206,7 @@ class DeferredBiliRecoveryTest {
                     manager.playbackResume.updateResumeRequested(previousResume)
                     manager.urlRefresh.restoreCooldownForTest(previousRefreshKey, previousRefreshTime)
                     manager.engine.installForTest(initialized = previousInitialized)
+                    manager.playerPreferences.updateQuality { it.copy(neteaseAutoSourceSwitchEnabled = previousAutoSourceSwitch) }
                     manager.currentMedia.publishMediaUrl(previousUrl)
                     manager.currentMedia.markResolvedAt(previousUrlTime)
                     manager.currentMedia.publishAudioInfo(previousAudio)

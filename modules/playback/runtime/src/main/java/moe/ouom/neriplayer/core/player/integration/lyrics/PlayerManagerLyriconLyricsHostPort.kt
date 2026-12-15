@@ -1,0 +1,22 @@
+package moe.ouom.neriplayer.core.player.integration.lyrics
+
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+
+internal object PlayerManagerLyriconLyricsHostPort : LyriconLyricsPlayerHost {
+    override suspend fun loadPreferredLyrics(
+        song: SongItem,
+        preference: LyricSourcePreference
+    ): PreferredLyricSourceResult? = PlayerManager.lyricsLoader.getPreferredLyricSourceResult(song, preference)
+
+    override suspend fun loadOriginalLyrics(song: SongItem): List<LyricEntry> =
+        PlayerManager.lyricsLoader.getLyrics(song, skipPreferredSource = true)
+
+    override suspend fun loadTranslatedLyrics(song: SongItem): List<LyricEntry> =
+        PlayerManager.lyricsLoader.getTranslatedLyrics(song, skipPreferredSource = true)
+
+    override fun prefersWordTimedLyrics(): Boolean = PlayerManager.preferWordTimedLyrics
+}

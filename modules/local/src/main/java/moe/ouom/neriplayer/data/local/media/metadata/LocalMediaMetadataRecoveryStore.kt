@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media.metadata
 
+import moe.ouom.neriplayer.data.local.media.inspection.isDirectFilePath
 import moe.ouom.neriplayer.data.local.media.*
 import android.content.Context
 import android.net.Uri

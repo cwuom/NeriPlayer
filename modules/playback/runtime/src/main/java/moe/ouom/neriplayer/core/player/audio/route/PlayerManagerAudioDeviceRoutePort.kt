@@ -13,11 +13,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
-import moe.ouom.neriplayer.core.player.lifecycle.applyUsbExclusivePlaybackPolicy
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach
-import moe.ouom.neriplayer.core.player.lifecycle.stopPlaybackAfterUsbExclusiveNativeFailure
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
-import moe.ouom.neriplayer.core.player.playback.pauseForAudioRouteLoss
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
@@ -129,19 +125,19 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     }
 
     override fun pausePlayback(reason: String) {
-        PlayerManager.pauseForAudioRouteLoss(reason)
+        PlayerManager.playbackTransport.pauseForAudioRouteLoss(reason)
     }
 
     override fun stopUsbPlayback(reason: String) {
-        PlayerManager.stopPlaybackAfterUsbExclusiveNativeFailure(reason)
+        PlayerManager.usbPlaybackRouteOwner.stopAfterNativeFailure(reason)
     }
 
     override fun applyUsbPolicy(reconfigureSink: Boolean) {
-        PlayerManager.applyUsbExclusivePlaybackPolicy(reconfigureAudioSink = reconfigureSink)
+        PlayerManager.usbPlaybackRouteOwner.applyPolicy(reconfigureSink = reconfigureSink)
     }
 
     override fun scheduleUsbResumeAfterAttach(reason: String) {
-        PlayerManager.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach(reason)
+        PlayerManager.usbInterruptedPlaybackOwner.scheduleResumeAfterDeviceAttach(reason)
     }
 
     override fun restorePlayback(reason: String) {

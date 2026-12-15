@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -34,8 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class LocalPlaylistScannedIdentityPersistenceTest : LocalPlaylistRepositoryTestSupport() {
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
     private val audioFiles = mutableMapOf<String, File>()
     private val containerQueries = AtomicInteger()
     private lateinit var context: Context
@@ -60,7 +59,7 @@ class LocalPlaylistScannedIdentityPersistenceTest : LocalPlaylistRepositoryTestS
 
     @After
     fun restoreMediaHost() {
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
 

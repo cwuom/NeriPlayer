@@ -179,6 +179,16 @@ internal fun SongDetails.hasUsableLyrics(): Boolean {
     return !lyric.isNullOrBlank() || !translatedLyric.isNullOrBlank()
 }
 
+/** 首次手动换歌词前记下原歌词，之后可以还原；用户亲手编辑过的歌词不当作原歌词 */
+internal fun SongItem.withLyricOriginalsCaptured(captureMatchedOriginals: Boolean): SongItem {
+    val canCapture = captureMatchedOriginals && lyricSyncEdited != true
+    return copy(
+        originalLyric = originalLyric ?: matchedLyric.takeIf { canCapture },
+        originalTranslatedLyric = originalTranslatedLyric ?: matchedTranslatedLyric.takeIf { canCapture },
+        originalRomanizedLyric = originalRomanizedLyric ?: matchedRomanizedLyric.takeIf { canCapture }
+    )
+}
+
 internal fun applyManualSearchMetadata(
     originalSong: SongItem,
     songName: String,
@@ -196,13 +206,10 @@ internal fun applyManualSearchMetadata(
     val originalName = originalSong.originalName ?: originalSong.name
     val originalArtist = originalSong.originalArtist ?: originalSong.artist
     val originalCoverUrl = originalSong.originalCoverUrl ?: originalSong.coverUrl
-    val canCaptureMatchedLyrics = captureMatchedOriginals && originalSong.lyricSyncEdited != true
-    val originalLyric = originalSong.originalLyric
-        ?: originalSong.matchedLyric.takeIf { canCaptureMatchedLyrics }
-    val originalTranslatedLyric = originalSong.originalTranslatedLyric
-        ?: originalSong.matchedTranslatedLyric.takeIf { canCaptureMatchedLyrics }
-    val originalRomanizedLyric = originalSong.originalRomanizedLyric
-        ?: originalSong.matchedRomanizedLyric.takeIf { canCaptureMatchedLyrics }
+    val lyricOriginals = originalSong.withLyricOriginalsCaptured(captureMatchedOriginals)
+    val originalLyric = lyricOriginals.originalLyric
+    val originalTranslatedLyric = lyricOriginals.originalTranslatedLyric
+    val originalRomanizedLyric = lyricOriginals.originalRomanizedLyric
     val hasExistingMatchedLyrics = originalSong.matchedLyric != null ||
         originalSong.matchedTranslatedLyric != null
     val keepExistingMatch = preserveExistingMatchedLyrics && hasExistingMatchedLyrics

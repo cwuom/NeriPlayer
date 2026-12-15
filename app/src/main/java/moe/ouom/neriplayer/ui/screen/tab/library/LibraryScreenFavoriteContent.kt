@@ -192,22 +192,16 @@ internal fun FavoritePlaylistList(
     val hotPlaylistResult = if (isHotCategory) rememberHotPlaylists(hotPlaylistRetry) else null
     val hotPlaylists = hotPlaylistResult?.getOrNull()
 
-    fun favoriteKey(favorite: FavoritePlaylist): String {
-        return "${favorite.source}:${favorite.id}"
+    val matches = rememberPlaylistMatches(visibleFavorites, favoriteSearchQuery) { term, job ->
+        filterFavoritePlaylists(visibleFavorites, term, job).mapTo(mutableSetOf(), ::favoriteKey)
     }
+    val displayedFavorites = matches.inDisplayOrder(reorderableFavorites.toList(), ::favoriteKey)
+    val selection = matches.selection(selectedKeys, displayedFavorites.map(::favoriteKey))
 
     fun exitEditMode() {
         sortMode = false
         selectedKeys = emptySet()
         showDeleteSelectedConfirm = false
-    }
-
-    fun toggleSelection(key: String) {
-        selectedKeys = if (selectedKeys.contains(key)) {
-            selectedKeys - key
-        } else {
-            selectedKeys + key
-        }
     }
 
     BackHandler(enabled = sortMode) { exitEditMode() }
@@ -245,7 +239,7 @@ internal fun FavoritePlaylistList(
             if (sortMode) {
                 scope.launch {
                     favoriteRepo.reorderFavorites(
-                        reorderableFavorites.map { "${it.source}:${it.id}" }
+                        reorderableFavorites.map(::favoriteKey)
                     )
                 }
             }
@@ -261,7 +255,6 @@ internal fun FavoritePlaylistList(
             .fillMaxSize()
             .reorderable(reorderState)
     ) {
-        val displayedFavorites = filterFavoritePlaylists(reorderableFavorites, favoriteSearchQuery)
         item(key = "favorite_category_tabs") {
             LibrarySecondaryTabs(
                 labels = listOf(
@@ -307,8 +300,6 @@ internal fun FavoritePlaylistList(
         }
         if (sortMode && !isHotCategory) {
             item(key = "favorite_sort_mode_header") {
-                val allSelected =
-                    selectedKeys.size == displayedFavorites.size && displayedFavorites.isNotEmpty()
                 Card(
                     shape = cardShape,
                     colors = CardDefaults.cardColors(
@@ -324,8 +315,8 @@ internal fun FavoritePlaylistList(
                             Text(
                                 pluralStringResource(
                                     AppR.plurals.common_selected_count,
-                                    selectedKeys.size,
-                                    selectedKeys.size
+                                    selection.keys.size,
+                                    selection.keys.size
                                 )
                             )
                         },
@@ -341,16 +332,11 @@ internal fun FavoritePlaylistList(
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 HapticTextButton(
-                                    onClick = {
-                                        selectedKeys = if (allSelected) {
-                                            emptySet()
-                                        } else {
-                                            displayedFavorites.map(::favoriteKey).toSet()
-                                        }
-                                    }
+                                    enabled = !selection.pending,
+                                    onClick = { selectedKeys = selection.toggleAll() }
                                 ) {
                                     Text(
-                                        if (allSelected) {
+                                        if (selection.allSelected) {
                                             stringResource(CoreCommonR.string.action_deselect_all)
                                         } else {
                                             stringResource(CoreCommonR.string.action_select_all)
@@ -361,7 +347,7 @@ internal fun FavoritePlaylistList(
                                 Spacer(modifier = Modifier.width(8.dp))
 
                                 HapticTextButton(
-                                    enabled = selectedKeys.isNotEmpty(),
+                                    enabled = selection.keys.isNotEmpty(),
                                     onClick = { showDeleteSelectedConfirm = true }
                                 ) {
                                     Text(stringResource(CoreCommonR.string.common_delete_selected))
@@ -438,7 +424,7 @@ internal fun FavoritePlaylistList(
                     }
                 }
             }
-        } else if (displayedFavorites.isEmpty()) {
+        } else if (!matches.pending && displayedFavorites.isEmpty()) {
             item {
                 Card(
                     shape = cardShape,
@@ -502,7 +488,7 @@ internal fun FavoritePlaylistList(
                 key = { favoriteKey(it) }
             ) { favorite ->
                 val itemKey = favoriteKey(favorite)
-                val isSelected = sortMode && selectedKeys.contains(itemKey)
+                val isSelected = sortMode && itemKey in selection.keys
                 ReorderableItem(state = reorderState, key = itemKey) {
                     Card(
                         shape = cardShape,
@@ -523,7 +509,7 @@ internal fun FavoritePlaylistList(
                             .combinedClickable(
                                 onClick = {
                                     if (sortMode) {
-                                        toggleSelection(itemKey)
+                                        selectedKeys = selection.toggle(itemKey)
                                         return@combinedClickable
                                     }
                                     when (favorite.source) {
@@ -593,8 +579,10 @@ internal fun FavoritePlaylistList(
                                     }
                                 },
                                 onLongClick = {
-                                    if (!sortMode) sortMode = true
-                                    toggleSelection(itemKey)
+                                    if (!selection.pending) {
+                                        sortMode = true
+                                        selectedKeys = selection.toggle(itemKey)
+                                    }
                                 }
                             )
                     ) {
@@ -658,7 +646,8 @@ internal fun FavoritePlaylistList(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
                                             checked = isSelected,
-                                            onCheckedChange = { toggleSelection(itemKey) }
+                                            onCheckedChange = { selectedKeys = selection.toggle(itemKey) },
+                                            enabled = !selection.pending
                                         )
                                         Box(
                                             modifier = Modifier
@@ -689,15 +678,16 @@ internal fun FavoritePlaylistList(
                 Text(
                     pluralStringResource(
                         AppR.plurals.library_delete_selected_confirm,
-                        selectedKeys.size,
-                        selectedKeys.size
+                        selection.keys.size,
+                        selection.keys.size
                     )
                 )
             },
             confirmButton = {
                 HapticTextButton(
+                    enabled = selection.keys.isNotEmpty(),
                     onClick = {
-                        val targets = reorderableFavorites.filter { favoriteKey(it) in selectedKeys }
+                        val targets = reorderableFavorites.filter { favoriteKey(it) in selection.keys }
                         scope.launch {
                             targets.forEach { favoriteRepo.removeFavorite(it.id, it.source) }
                             exitEditMode()

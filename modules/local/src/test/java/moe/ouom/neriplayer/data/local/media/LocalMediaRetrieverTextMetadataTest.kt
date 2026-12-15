@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.RetrieverTextMetadata
+import moe.ouom.neriplayer.data.local.media.inspection.readRetrieverTextMetadata
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -37,7 +39,7 @@ class LocalMediaRetrieverTextMetadataTest {
         val metadata = readWithTags(tags)
 
         assertEquals(
-            LocalMediaSupport.RetrieverTextMetadata(
+            RetrieverTextMetadata(
                 title = "Night Drive",
                 artist = "Artist",
                 album = "Album",
@@ -58,7 +60,7 @@ class LocalMediaRetrieverTextMetadataTest {
 
     @Test
     fun `missing and unparseable numeric tags stay unknown`() {
-        val unknown = LocalMediaSupport.RetrieverTextMetadata()
+        val unknown = RetrieverTextMetadata()
 
         assertEquals(unknown, readWithTags(emptyMap()))
         assertEquals(
@@ -80,18 +82,18 @@ class LocalMediaRetrieverTextMetadataTest {
             doThrow(IllegalArgumentException("unsupported source")).`when`(retriever)
                 .setDataSource(any(Context::class.java), any(Uri::class.java))
         }.use { construction ->
-            val metadata = LocalMediaSupport.readRetrieverTextMetadata(context, uri)
+            val metadata = readRetrieverTextMetadata(context, uri)
 
-            assertEquals(LocalMediaSupport.RetrieverTextMetadata(), metadata)
+            assertEquals(RetrieverTextMetadata(), metadata)
             verify(construction.constructed().single()).release()
         }
     }
 
-    private fun readWithTags(tags: Map<Int, String>): LocalMediaSupport.RetrieverTextMetadata {
+    private fun readWithTags(tags: Map<Int, String>): RetrieverTextMetadata {
         return mockConstruction(MediaMetadataRetriever::class.java) { retriever, _ ->
             `when`(retriever.extractMetadata(anyInt())).thenAnswer { tags[it.getArgument<Int>(0)] }
         }.use { construction ->
-            val metadata = LocalMediaSupport.readRetrieverTextMetadata(context, uri)
+            val metadata = readRetrieverTextMetadata(context, uri)
             val retriever = construction.constructed().single()
             verify(retriever).setDataSource(context, uri)
             verify(retriever).release()

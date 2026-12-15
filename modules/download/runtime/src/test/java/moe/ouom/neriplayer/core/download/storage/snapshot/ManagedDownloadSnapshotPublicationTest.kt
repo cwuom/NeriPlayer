@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,13 +22,16 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotPublicationTest {
     private lateinit var context: Context
     private lateinit var scope: CoroutineScope
     private lateinit var cache: ManagedDownloadSnapshotCacheStore
     private val rootKey = AtomicReference("root-a")
-    private var persisted: Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>? = null
+    private var persisted: Pair<String, DownloadLibrarySnapshot>? = null
     private var restoreAvailable = true
     private val clearCount = AtomicInteger()
     private var beforeNextKeyRead: (() -> Unit)? = null
@@ -58,7 +60,7 @@ class ManagedDownloadSnapshotPublicationTest {
 
                     override suspend fun persist(
                         cacheKey: String,
-                        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+                        snapshot: DownloadLibrarySnapshot
                     ) = true
 
                     override suspend fun clear() {
@@ -119,7 +121,7 @@ class ManagedDownloadSnapshotPublicationTest {
         val scanned = snapshot()
         cache.putSnapshot(context, "root-a", scanned)
         val revision = cache.snapshotRevision()
-        cache.updateAfterStoredEntryWrite(context, audio(), ManagedDownloadStorage.SnapshotEntryBucket.AUDIO)
+        cache.updateAfterStoredEntryWrite(context, audio(), SnapshotEntryBucket.AUDIO)
 
         val publication = cache.publishSnapshotIfUnchanged(
             context,
@@ -236,7 +238,7 @@ class ManagedDownloadSnapshotPublicationTest {
         cache.updateAfterStoredEntryWrite(
             context,
             audio(),
-            ManagedDownloadStorage.SnapshotEntryBucket.AUDIO
+            SnapshotEntryBucket.AUDIO
         )
 
         val selection = cache.selectSnapshotIfUnchanged(
@@ -317,7 +319,7 @@ class ManagedDownloadSnapshotPublicationTest {
             cache.updateAfterStoredEntryWrite(
                 context,
                 audio(),
-                ManagedDownloadStorage.SnapshotEntryBucket.AUDIO
+                SnapshotEntryBucket.AUDIO
             )
         }
 
@@ -331,7 +333,7 @@ class ManagedDownloadSnapshotPublicationTest {
         ))
     }
 
-    private fun snapshot(vararg audioEntries: ManagedDownloadStorage.StoredEntry) =
+    private fun snapshot(vararg audioEntries: StoredEntry) =
         ManagedDownloadSnapshotIndex.compose(
             audioEntries = audioEntries.toList(),
             metadataEntries = emptyList(),
@@ -340,7 +342,7 @@ class ManagedDownloadSnapshotPublicationTest {
             lyricEntries = emptyList()
         )
 
-    private fun audio() = ManagedDownloadStorage.StoredEntry(
+    private fun audio() = StoredEntry(
         name = "song.flac",
         reference = "/music/song.flac",
         mediaUri = "file:///music/song.flac",

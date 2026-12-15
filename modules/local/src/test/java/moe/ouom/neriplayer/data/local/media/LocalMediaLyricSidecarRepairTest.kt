@@ -15,6 +15,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
 class LocalMediaLyricSidecarRepairTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -22,13 +24,13 @@ class LocalMediaLyricSidecarRepairTest {
 
     @After
     fun clearCaches() {
-        LocalMediaSupport.clearLyricsLookupCache()
+        media.cacheInvalidation.clearLyricsLookupCache()
     }
 
     @Test
     fun `blank lyrics do not require creating sidecars`() {
         withSong { song ->
-            assertFalse(LocalMediaSupport.needsLyricSidecarRepair(context, song.copy(
+            assertFalse(media.lyricsReader.needsLyricSidecarRepair(context, song.copy(
                 matchedLyric = "", matchedTranslatedLyric = "  \n", matchedRomanizedLyric = ""
             )))
         }
@@ -37,7 +39,7 @@ class LocalMediaLyricSidecarRepairTest {
     @Test
     fun `empty matched lyrics keep the original lyrics explicitly cleared`() {
         withSong { song ->
-            assertFalse(LocalMediaSupport.needsLyricSidecarRepair(context, song.copy(
+            assertFalse(media.lyricsReader.needsLyricSidecarRepair(context, song.copy(
                 matchedLyric = "", originalLyric = "old original"
             )))
         }
@@ -49,7 +51,7 @@ class LocalMediaLyricSidecarRepairTest {
             File(temporaryFolder.root, "song.lrc").writeText("original")
 
             repeat(2) {
-                assertFalse(LocalMediaSupport.needsLyricSidecarRepair(context, song.copy(
+                assertFalse(media.lyricsReader.needsLyricSidecarRepair(context, song.copy(
                     matchedLyric = "original", matchedTranslatedLyric = "", matchedRomanizedLyric = ""
                 )))
             }
@@ -61,7 +63,7 @@ class LocalMediaLyricSidecarRepairTest {
         withSong { song ->
             File(temporaryFolder.root, "song.lrc").writeText("original")
 
-            assertTrue(LocalMediaSupport.needsLyricSidecarRepair(context, song.copy(
+            assertTrue(media.lyricsReader.needsLyricSidecarRepair(context, song.copy(
                 matchedLyric = "original", matchedTranslatedLyric = "translation"
             )))
         }

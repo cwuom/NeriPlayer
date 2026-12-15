@@ -5,7 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProviderException
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
@@ -21,6 +20,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.fail
 import org.junit.Test
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowPlayingSongEditRestoreSourcesTest {
@@ -65,7 +65,7 @@ class NowPlayingSongEditRestoreSourcesTest {
     @Test
     fun `managed sidecar wins and skips slower local fallback`() = runTest {
         val reader = FakeReader().apply {
-            sidecarValue = ManagedDownloadStorage.DownloadedLyricsBundle(
+            sidecarValue = DownloadedLyricsBundle(
                 lyric = "sidecar lyric", translatedLyric = null, romanizedLyric = null,
                 hasOriginalSidecar = true, hasTranslatedSidecar = false, hasRomanizedSidecar = false
             )
@@ -79,7 +79,7 @@ class NowPlayingSongEditRestoreSourcesTest {
     @Test
     fun `restore uses preserved originals instead of the edited sidecars`() = runTest {
         val reader = FakeReader().apply {
-            sidecarValue = ManagedDownloadStorage.DownloadedLyricsBundle(
+            sidecarValue = DownloadedLyricsBundle(
                 lyric = "wrong online lyric", translatedLyric = "wrong translation",
                 romanizedLyric = "wrong romanization", hasOriginalSidecar = true,
                 hasTranslatedSidecar = true, hasRomanizedSidecar = true
@@ -125,7 +125,7 @@ class NowPlayingSongEditRestoreSourcesTest {
                 ),
                 overrides = ManagedDownloadRestorableMetadata.Overrides()
             )
-            sidecarValue = ManagedDownloadStorage.DownloadedLyricsBundle(
+            sidecarValue = DownloadedLyricsBundle(
                 "edited lyric", "edited translation", "edited romanization", true, true, true
             )
         }
@@ -173,7 +173,7 @@ class NowPlayingSongEditRestoreSourcesTest {
             overrides = ManagedDownloadRestorableMetadata.Overrides()
         )
         reader.coverValue = "content://cover/base"
-        reader.sidecarValue = ManagedDownloadStorage.DownloadedLyricsBundle(
+        reader.sidecarValue = DownloadedLyricsBundle(
             lyric = "sidecar", translatedLyric = null, romanizedLyric = null,
             hasOriginalSidecar = true, hasTranslatedSidecar = false, hasRomanizedSidecar = false
         )
@@ -223,7 +223,7 @@ class NowPlayingSongEditRestoreSourcesTest {
                 "content://downloads/tree/music",
                 IllegalStateException("provider returned null document cursor")
             )
-            sidecarValue = ManagedDownloadStorage.DownloadedLyricsBundle(
+            sidecarValue = DownloadedLyricsBundle(
                 lyric = "sidecar", translatedLyric = null, romanizedLyric = null,
                 hasOriginalSidecar = true, hasTranslatedSidecar = false, hasRomanizedSidecar = false
             )
@@ -275,7 +275,7 @@ class NowPlayingSongEditRestoreSourcesTest {
         var metadataFailure: Exception? = null
         var coverValue: String? = null
         var coverFailure: Exception? = null
-        var sidecarValue: ManagedDownloadStorage.DownloadedLyricsBundle? = null
+        var sidecarValue: DownloadedLyricsBundle? = null
         var sidecarFailure: Exception? = null
         var localValue: LocalLyricsScanMetadata? = null
 
@@ -297,7 +297,7 @@ class NowPlayingSongEditRestoreSourcesTest {
 
         override suspend fun sidecar(
             context: Context, song: SongItem
-        ): ManagedDownloadStorage.DownloadedLyricsBundle? {
+        ): DownloadedLyricsBundle? {
             sidecarCalls++
             sidecarFailure?.let { throw it }
             return sidecarValue

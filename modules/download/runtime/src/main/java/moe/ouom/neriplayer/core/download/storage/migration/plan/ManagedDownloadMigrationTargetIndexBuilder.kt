@@ -1,17 +1,17 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadMigrationTargetIndexBuilder {
     fun build(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
-        readText: ((ManagedDownloadStorage.StoredEntry) -> String?)? = null,
+        rootEntries: List<StoredEntry>,
+        coverEntries: List<StoredEntry>,
+        lyricEntries: List<StoredEntry>,
+        readText: ((StoredEntry) -> String?)? = null,
         parseMetadata: ((String) -> DownloadedAudioMetadata?)? = null,
         parsedMetadataByAudioName:
             Map<String, DownloadedAudioMetadata>? = null
@@ -52,12 +52,12 @@ internal object ManagedDownloadMigrationTargetIndexBuilder {
     }
 
     private fun buildNameIndex(
-        entries: List<ManagedDownloadStorage.StoredEntry>
+        entries: List<StoredEntry>
     ): Pair<
-        Map<String, ManagedDownloadStorage.StoredEntry>,
+        Map<String, StoredEntry>,
         Set<String>
     > {
-        val unique = linkedMapOf<String, ManagedDownloadStorage.StoredEntry>()
+        val unique = linkedMapOf<String, StoredEntry>()
         val ambiguous = linkedSetOf<String>()
         entries.forEach { entry ->
             val name = entry.name

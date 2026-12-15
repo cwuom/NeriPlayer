@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.engine
 
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -30,8 +31,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lifecycle.buildAudioLoadControl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -42,12 +45,34 @@ import org.junit.runner.RunWith
 class LocalAudioPlaybackInstrumentedTest {
 
     @Test(timeout = 90_000L)
+    fun mixedPlaybackWithoutUsbReachesAudioTrack() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val usb = context.getSystemService(UsbManager::class.java)
+        assumeTrue("Requires a device without USB peripherals", usb?.deviceList.isNullOrEmpty())
+        val previous = PlayerManager.playerPreferences.updateOutput {
+            it.copy(usbExclusivePlaybackEnabled = true, allowMixedPlaybackEnabled = true)
+        }
+        val preparing = PlayerManager.usbExclusivePlaybackPreparingFlow.value
+        try {
+            PlayerManager.markUsbExclusivePlaybackPreparing(true, "playback_start")
+            assertLocalPlayback(defaultAsset = "lan-burst-96k.flac")
+            assertFalse(PlayerManager.usbExclusivePlaybackPreparingFlow.value)
+        } finally {
+            PlayerManager.playerPreferences.updateOutput { previous }
+            PlayerManager.markUsbExclusivePlaybackPreparing(preparing, "test_cleanup")
+        }
+    }
+
+    @Test(timeout = 90_000L)
     fun localAudioReachesReadyAndAdvances() {
+        assertLocalPlayback()
+    }
+
+    private fun assertLocalPlayback(defaultAsset: String? = null) {
         val arguments = InstrumentationRegistry.getArguments()
-        val sourcePath = arguments.getString("localAudioSamplePath")
-        assumeTrue("localAudioSamplePath is required", !sourcePath.isNullOrBlank())
-        val source = File(requireNotNull(sourcePath))
-        require(source.isAbsolute) { "localAudioSamplePath must be an absolute device path" }
+        val source = arguments.getString("localAudioSamplePath")?.takeIf { it.isNotBlank() }?.let(::File)
+        assumeTrue("localAudioSamplePath is required", source != null || defaultAsset != null)
+        require(source == null || source.isAbsolute) { "localAudioSamplePath must be an absolute device path" }
         val expectedMimeType = arguments.getString("expectedAudioMimeType")
             ?.takeIf { it.isNotBlank() }
         val expectedBufferBytes = arguments.getString("expectedAudioTrackBufferBytes")?.toInt()
@@ -59,14 +84,22 @@ class LocalAudioPlaybackInstrumentedTest {
         require(startPositionMs in 0L..3_600_000L)
         require(minimumPositionAdvanceMs in 1L..60_000L)
         require(timeoutMs in 1_000L..60_000L)
-        val extension = source.extension.takeIf { it.matches(Regex("[a-zA-Z0-9]{1,10}")) }
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val extension = (source?.extension ?: defaultAsset?.substringAfterLast('.'))
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{1,10}")) }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
         val sample = File.createTempFile("local-audio-playback-", ".${extension ?: "audio"}", context.cacheDir)
         val probe = LocalAudioPlaybackProbe(startPositionMs + minimumPositionAdvanceMs)
         val completed: Boolean
         val released: Boolean
         try {
-            copySample(source, sample, forceShellSampleCopy)
+            if (source != null) {
+                copySample(source, sample, forceShellSampleCopy)
+            } else {
+                instrumentation.context.assets.open(requireNotNull(defaultAsset)).use { input ->
+                    sample.outputStream().use { input.copyTo(it) }
+                }
+            }
             probe.start(sample, startPositionMs)
             completed = probe.await(timeoutMs)
         } finally {

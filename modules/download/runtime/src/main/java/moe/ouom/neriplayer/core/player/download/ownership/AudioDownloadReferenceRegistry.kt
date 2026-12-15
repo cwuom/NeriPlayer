@@ -1,19 +1,18 @@
 package moe.ouom.neriplayer.core.player.download.ownership
-
-import moe.ouom.neriplayer.data.identity.stableKey
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.core.player.download.playback.shouldInvalidateCompletedAudioReferenceForRoot
-import moe.ouom.neriplayer.core.player.download.runtime.safeToPlayableUri
-import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
+import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.playback.shouldInvalidateCompletedAudioReferenceForRoot
+import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
+import moe.ouom.neriplayer.data.identity.playbackVisualKey
+import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.identity.playbackVisualKey
-import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
-import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /**
  * 管理 core 提交后的短期播放桥接和未完成 sidecar
@@ -26,7 +25,7 @@ internal class AudioDownloadReferenceRegistry(
     private val maxEntries: Int
 ) {
     private data class CompletedAudioReference(
-        val audio: ManagedDownloadStorage.StoredEntry,
+        val audio: StoredEntry,
         val committedAtMs: Long,
         val songLookupKeys: Set<String>,
         val rootGeneration: Long
@@ -37,14 +36,14 @@ internal class AudioDownloadReferenceRegistry(
     private val completedAudioReferencesByReference =
         ConcurrentHashMap<String, CompletedAudioReference>()
     private val partialSidecarReferencesBySongKey =
-        ConcurrentHashMap<String, AudioDownloadManager.DownloadedSidecarReferences>()
+        ConcurrentHashMap<String, DownloadedSidecarReferences>()
 
     /** 多张别名必须一起替换，否则首播可能读到旧 URI */
     private val mutationLock = Any()
 
     fun consumeCompletedAudioReference(
         songKey: String
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         val current = completedAudioReferencesBySongKey[songKey] ?: return@synchronized null
         if (isExpired(songKey, current)) {
             return@synchronized null
@@ -55,7 +54,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun releaseCompletedAudioReference(
         songKey: String,
-        expectedAudio: ManagedDownloadStorage.StoredEntry? = null,
+        expectedAudio: StoredEntry? = null,
         retainForPlayback: Boolean = false
     ) {
         synchronized(mutationLock) {
@@ -88,7 +87,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun peekCompletedAudioReference(
         songKey: String
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         completedAudioReferencesBySongKey[songKey]
             ?.takeUnless { isExpired(songKey, it) }
             ?.audio
@@ -96,7 +95,7 @@ internal class AudioDownloadReferenceRegistry(
 
     fun peekCompletedAudioReferenceByRawReference(
         reference: String?
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val candidates = listOfNotNull(
             reference?.trim()?.takeIf(String::isNotBlank),
             safeToPlayableUri(reference)
@@ -116,7 +115,7 @@ internal class AudioDownloadReferenceRegistry(
     /** 允许播放列表使用刚提交的 URI，即使歌曲身份字段尚未同步 */
     fun peekCompletedAudioReference(
         song: SongItem
-    ): ManagedDownloadStorage.StoredEntry? = synchronized(mutationLock) {
+    ): StoredEntry? = synchronized(mutationLock) {
         songLookupKeys(song).forEach { key ->
             completedAudioReferencesBySongKey[key]?.let { current ->
                 if (!isExpired(key, current)) {
@@ -141,17 +140,17 @@ internal class AudioDownloadReferenceRegistry(
 
     fun consumePartialSidecarReferences(
         songKey: String
-    ): AudioDownloadManager.DownloadedSidecarReferences? =
+    ): DownloadedSidecarReferences? =
         partialSidecarReferencesBySongKey.remove(songKey)
 
     fun peekPartialSidecarReferences(
         songKey: String
-    ): AudioDownloadManager.DownloadedSidecarReferences? =
+    ): DownloadedSidecarReferences? =
         partialSidecarReferencesBySongKey[songKey]
 
     fun rememberCompletedAudioReference(
         songKey: String,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         rememberCompletedAudioReference(setOf(songKey), storedAudio)
     }
@@ -159,14 +158,14 @@ internal class AudioDownloadReferenceRegistry(
     /** 下载回调与播放队列可能使用不同版本的歌曲身份，同时保存兼容别名 */
     fun rememberCompletedAudioReference(
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         rememberCompletedAudioReference(songLookupKeys(song), storedAudio)
     }
 
     fun rememberPartialSidecarReferences(
         songKey: String,
-        sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences
+        sidecarReferences: DownloadedSidecarReferences
     ) {
         if (sidecarReferences.isEmpty) {
             return
@@ -175,7 +174,7 @@ internal class AudioDownloadReferenceRegistry(
             AudioDownloadSidecarPolicy.mergeDownloadedSidecarReferences(
                 existing,
                 sidecarReferences
-            ).takeUnless(AudioDownloadManager.DownloadedSidecarReferences::isEmpty)
+            ).takeUnless(DownloadedSidecarReferences::isEmpty)
         }
     }
 
@@ -192,7 +191,7 @@ internal class AudioDownloadReferenceRegistry(
 
     private fun rememberCompletedAudioReference(
         songLookupKeys: Set<String>,
-        storedAudio: ManagedDownloadStorage.StoredEntry
+        storedAudio: StoredEntry
     ) {
         val normalizedKeys = songLookupKeys
             .map(String::trim)
@@ -260,7 +259,7 @@ internal class AudioDownloadReferenceRegistry(
     }
 
     private fun referenceKeys(
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): Set<String> {
         return listOfNotNull(
             audio.reference,
@@ -314,6 +313,98 @@ internal class AudioDownloadReferenceRegistry(
         }
         referenceKeys(current.audio).forEach { key ->
             completedAudioReferencesByReference.remove(key, current)
+        }
+    }
+}
+
+internal class AudioDownloadReferences(
+    private val operationRegistry: AudioDownloadOperationRegistry,
+    private val completedAudioReferenceRegistry: AudioDownloadReferenceRegistry
+) {
+    internal fun consumePartialSidecarReferences(
+        songKey: String,
+        operationId: String? = null
+    ): DownloadedSidecarReferences? = operationRegistry.withMutationLock {
+        if (!operationOwnsSongForCleanup(songKey, operationId) &&
+            !operationRegistry.allowsReference(songKey, operationId)
+        ) {
+            return@withMutationLock null
+        }
+        completedAudioReferenceRegistry.consumePartialSidecarReferences(songKey)
+    }
+
+    internal fun peekPartialSidecarReferences(
+        songKey: String,
+        operationId: String? = null
+    ): DownloadedSidecarReferences? = operationRegistry.withMutationLock {
+        if (!operationOwnsSongForCleanup(songKey, operationId) &&
+            !operationRegistry.allowsReference(songKey, operationId)
+        ) {
+            return@withMutationLock null
+        }
+        completedAudioReferenceRegistry.peekPartialSidecarReferences(songKey)
+    }
+
+    private fun operationOwnsSongForCleanup(songKey: String, operationId: String?): Boolean =
+        operationId?.let { operationRegistry.songKeyForOperation(it) == songKey } == true
+
+    internal fun rememberCompletedAudioReference(
+        songKey: String,
+        storedAudio: StoredEntry,
+        operationId: String? = null
+    ) = operationRegistry.withMutationLock {
+        if (!operationRegistry.allowsReference(songKey, operationId)) {
+            return@withMutationLock
+        }
+        completedAudioReferenceRegistry.rememberCompletedAudioReference(songKey, storedAudio)
+    }
+
+    /** 下载回调与播放队列可能使用不同版本的歌曲身份, 同时保存兼容别名 */
+    internal fun rememberCompletedAudioReference(
+        song: SongItem,
+        storedAudio: StoredEntry,
+        operationId: String? = null
+    ) = operationRegistry.withMutationLock {
+        if (!operationRegistry.allowsReference(song.stableKey(), operationId)) {
+            return@withMutationLock
+        }
+        completedAudioReferenceRegistry.rememberCompletedAudioReference(song, storedAudio)
+    }
+
+    internal fun rememberPartialSidecarReferences(
+        songKey: String,
+        sidecarReferences: DownloadedSidecarReferences,
+        operationId: String? = null
+    ) = operationRegistry.withMutationLock {
+        val cancelledOperationOwnsCreatedSidecar =
+            operationOwnsSongForCleanup(songKey, operationId) &&
+                !sidecarReferences.retainCreatedOnly().isEmpty
+        if (!cancelledOperationOwnsCreatedSidecar &&
+            !operationRegistry.allowsReference(songKey, operationId)
+        ) {
+            return@withMutationLock
+        }
+        completedAudioReferenceRegistry.rememberPartialSidecarReferences(
+            songKey,
+            sidecarReferences
+        )
+    }
+
+    internal fun clearCompletedAudioReference(
+        songKey: String,
+        operationId: String? = null
+    ) = operationRegistry.withMutationLock {
+        if (operationRegistry.allowsReference(songKey, operationId)) {
+            completedAudioReferenceRegistry.clearCompletedAudioReference(songKey)
+        }
+    }
+
+    internal fun clearPartialSidecarReferences(
+        songKey: String,
+        operationId: String? = null
+    ) = operationRegistry.withMutationLock {
+        if (operationRegistry.allowsReference(songKey, operationId)) {
+            completedAudioReferenceRegistry.clearPartialSidecarReferences(songKey)
         }
     }
 }

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.prefetch
 
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.quality.effectiveYouTubeQuality
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
@@ -14,7 +13,7 @@ internal object PlayerManagerYouTubePrefetchPort : YouTubePrefetchPort {
 
     override fun isApplicationInitialized(): Boolean = PlayerManager.isApplicationInitialized()
 
-    override fun preferredQuality(): String = PlayerManager.effectiveYouTubeQuality()
+    override fun preferredQuality(): String = PlayerManager.trafficAwarePlaybackQuality.effectiveYouTubeQuality()
 
     override fun isYouTubeTrack(song: SongItem): Boolean = PlayerManager.isYouTubeMusicTrack(song)
 

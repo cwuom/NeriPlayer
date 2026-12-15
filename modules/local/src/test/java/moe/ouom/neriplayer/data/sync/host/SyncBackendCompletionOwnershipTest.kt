@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.data.sync.host
 
 import android.content.SharedPreferences
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -184,9 +183,7 @@ class SyncBackendCompletionOwnershipTest(private val provider: String) {
 
     private inner class GitHubFixture : Fixture() {
         private fun storage(prefs: SharedPreferences = preferences.wrapper()): SecureTokenStorage =
-            SecureTokenStorage::class.java.getDeclaredConstructor(
-                SharedPreferences::class.java, File::class.java, Function1::class.java
-            ).newInstance(prefs, null, null)
+            SecureTokenStorage.forTest(prefs)
 
         override fun capture(): Writes {
             val store = storage()
@@ -228,7 +225,7 @@ class SyncBackendCompletionOwnershipTest(private val provider: String) {
 
     private inner class WebDavFixture : Fixture() {
         private fun storage(prefs: SharedPreferences = preferences.wrapper()): WebDavStorage =
-            WebDavStorage::class.java.getDeclaredConstructor(SharedPreferences::class.java).newInstance(prefs)
+            WebDavStorage.forTest(prefs)
 
         override fun capture(): Writes {
             val store = storage()

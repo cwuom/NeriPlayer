@@ -12,6 +12,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -26,8 +27,8 @@ class QQMusicLyricsRepositoryTest {
         requests += request
         val body = when {
             request.url.host == "amll.test" -> "[]"
-            request.url.encodedPath.contains("client_search") ->
-                """{"data":{"song":{"list":[{"songmid":"id","songname":"Signal","singer":[{"name":"Artist"}],"albummid":"album","albumname":"Album","interval":180}]}}}"""
+            request.url.queryParameter("data").orEmpty().contains("DoSearchForQQMusicMobile") ->
+                """{"code":0,"req":{"code":0,"data":{"body":{"item_song":[{"mid":"id","name":"Signal","singer":[{"name":"Artist"}],"album":{"mid":"album","name":"Album"},"interval":180}]}}}}"""
             request.url.queryParameter("data").orEmpty().contains("get_song_detail_yqq") ->
                 """{"songinfo":{"data":{"track_info":{"mid":"id","name":"Signal","singer":[{"name":"Artist"}],"album":{"name":"Album","mid":"album"},"interval":180}}}}"""
             else -> """{"req":{"code":0,"data":{"lyric":"[00:01.00]hello","trans":"[00:01.00]你好"}}}"""
@@ -49,8 +50,9 @@ class QQMusicLyricsRepositoryTest {
         assertEquals("id", result.id)
         assertEquals("3:00", result.duration)
         assertEquals(MusicPlatform.QQ_MUSIC, result.source)
-        assertEquals("Signal Artist", requests.single().url.queryParameter("w"))
-        assertEquals("3", requests.single().url.queryParameter("p"))
+        val param = JSONObject(requests.single().url.queryParameter("data")!!).getJSONObject("req").getJSONObject("param")
+        assertEquals("Signal Artist", param.getString("query"))
+        assertEquals(3, param.getInt("page_num"))
     }
 
     @Test

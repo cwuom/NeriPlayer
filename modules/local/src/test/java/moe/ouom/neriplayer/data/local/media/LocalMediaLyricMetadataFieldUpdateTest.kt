@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.sidecar.updateLyricMetadataField
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +53,7 @@ class LocalMediaLyricMetadataFieldUpdateTest {
         .put(ORIGINAL_KEY, "old original")
 
     private fun update(root: JSONObject, matched: String?, original: String?, clearMissing: Boolean) {
-        LocalMediaSupport.updateLyricMetadataField(
+        updateLyricMetadataField(
             root = root,
             matchedKey = MATCHED_KEY,
             originalKey = ORIGINAL_KEY,

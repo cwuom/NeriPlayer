@@ -2,11 +2,12 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.BatchMemberMutation
+import moe.ouom.neriplayer.core.download.execution.persistence.BatchMemberMutation
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -20,6 +21,11 @@ class DownloadExecutionRoomGuardTest {
     @After
     fun tearDown() {
         fixture.close()
+    }
+
+    @Test
+    fun `recovery admission facade allows artifacts without an operation id`() = runTest {
+        assertTrue(store.isArtifactRecoveryAllowed(context, operationId = null, database = database))
     }
 
     @Test
@@ -62,7 +68,7 @@ class DownloadExecutionRoomGuardTest {
         val songs = (1L..256L).map { id -> testSong(id) }
         songs.forEach { song -> fixture.upsert(request(song, operationId = "op-%03d".format(song.id)), "QUEUED") }
 
-        val identities = DownloadExecutionRoomCancellationStore.listCancellationIdentitiesAnyLibrary(context, database)
+        val identities = DownloadExecutionRoomStore.listCancellationIdentitiesAnyLibrary(context, database)
 
         assertEquals(256, identities.size)
         assertEquals("op-001", identities.first().operationId)
@@ -80,7 +86,7 @@ class DownloadExecutionRoomGuardTest {
 
         assertEquals(
             mapOf(key to false),
-            DownloadExecutionRoomReadStore.readLatestOperationNetworkPoliciesForStableKeys(
+            DownloadExecutionRoomStore.readLatestOperationNetworkPoliciesForStableKeys(
                 context, listOf(key), listOf("QUEUED"), database = database
             )
         )
@@ -88,14 +94,14 @@ class DownloadExecutionRoomGuardTest {
         fixture.rewrite("op-b") { it.copy(createdAtMs = 10L, updatedAtMs = 200L) }
         assertEquals(
             mapOf(key to false),
-            DownloadExecutionRoomReadStore.readLatestOperationNetworkPoliciesByStatesAnyLibrary(
+            DownloadExecutionRoomStore.readLatestOperationNetworkPoliciesByStatesAnyLibrary(
                 context, listOf("QUEUED"), database = database
             )
         )
     }
 
     private suspend fun markTerminal(
-        identity: DownloadExecutionRoomStore.DownloadBatchIdentity,
+        identity: DownloadBatchIdentity,
         stableKey: String,
         operationId: String,
         terminalBits: Int = DownloadBatchMemberTerminal.COMPLETED

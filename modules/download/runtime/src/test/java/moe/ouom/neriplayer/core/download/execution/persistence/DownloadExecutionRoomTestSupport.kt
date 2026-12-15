@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationEntity
@@ -24,7 +24,7 @@ internal class DownloadExecutionRoomFixture {
 
     fun close() {
         database.close()
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        DownloadExecutionRoomStore.clearNetworkPoliciesForTesting()
     }
 
     suspend fun upsert(

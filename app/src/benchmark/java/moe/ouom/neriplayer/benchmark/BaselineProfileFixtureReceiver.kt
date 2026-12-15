@@ -21,6 +21,10 @@ class BaselineProfileFixtureReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
+                if (intent.action == ACTION_PREPARE_PLAYBACK) {
+                    prepareBenchmarkPlaylist(appContext)
+                    return@runCatching
+                }
                 val settings = SettingsRepository(appContext)
                 settings.setDisclaimerAccepted(onboardingCompleted)
                 settings.setStartupOnboardingCompleted(onboardingCompleted)
@@ -40,5 +44,6 @@ class BaselineProfileFixtureReceiver : BroadcastReceiver() {
 
     private companion object {
         const val EXTRA_ONBOARDING_COMPLETED = "onboardingCompleted"
+        const val ACTION_PREPARE_PLAYBACK = "moe.ouom.neriplayer.benchmark.PREPARE_PLAYBACK"
     }
 }

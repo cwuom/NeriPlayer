@@ -25,10 +25,10 @@ class LocalAudioImportSkippedSourcesTest {
             mediaUri = "https://music.example/track/7"
         )
 
-        assertSame(song, LocalAudioImportManager.hydrateLocalSongMetadata(context, song))
+        assertSame(song, hydrateLocalSongMetadata(context, song))
         assertSame(
             song,
-            LocalAudioImportManager.hydrateLocalSongMetadata(context, song, includeEmbeddedAssets = false)
+            hydrateLocalSongMetadata(context, song, includeEmbeddedAssets = false)
         )
         verifyNoInteractions(context)
     }
@@ -37,7 +37,7 @@ class LocalAudioImportSkippedSourcesTest {
     fun `folder children are not queried for a uri without a document id`() = runTest {
         val context = mock(Context::class.java)
 
-        assertNull(LocalAudioImportManager.queryFolderChildren(context, mock(Uri::class.java)))
+        assertNull(queryFolderChildren(context, mock(Uri::class.java)))
         verifyNoInteractions(context)
     }
 }

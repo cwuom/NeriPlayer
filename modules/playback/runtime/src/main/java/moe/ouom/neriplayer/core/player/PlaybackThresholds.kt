@@ -1,0 +1,18 @@
+package moe.ouom.neriplayer.core.player
+
+internal const val MAX_CONSECUTIVE_FAILURES = 10
+internal const val MEDIA_URL_STALE_MS = 10 * 60 * 1000L
+internal const val URL_REFRESH_COOLDOWN_MS = 10 * 1000L
+internal const val STATE_PERSIST_INTERVAL_MS = 15 * 1000L
+internal const val STATE_PERSIST_DEBOUNCE_MS = 250L
+internal const val STARTUP_STALL_POSITION_TOLERANCE_MS = 500L
+internal const val STARTUP_STALL_LOCAL_TIMEOUT_MS = 5_000L
+internal const val STARTUP_STALL_REMOTE_TIMEOUT_MS = 10_000L
+internal const val STARTUP_STALL_YOUTUBE_TIMEOUT_MS = 25_000L
+internal const val STARTUP_STALL_YOUTUBE_DEEP_SEEK_TIMEOUT_MS = 5_000L
+internal const val STARTUP_STALL_READY_EARLY_TIMEOUT_MS = 5_000L
+internal const val STARTUP_STALL_BUFFERING_EARLY_TIMEOUT_MS = 5_000L
+internal const val STARTUP_STALL_BUFFERING_GRACE_MS = 2_000L
+internal const val STARTUP_STALL_USB_EARLY_TIMEOUT_MS = 4_000L
+internal const val STARTUP_STALL_MAX_RECOVERY_ATTEMPTS = 3
+internal const val PLAYBACK_PROGRESS_UPDATE_INTERVAL_MS = 80L

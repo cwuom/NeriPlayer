@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import android.content.ContentResolver
 import android.content.Context
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,7 +50,7 @@ class LocalAudioImportMediaStoreCoverClearingTest {
             localFilePath = audio.absolutePath
         )
 
-        val result = LocalAudioImportManager.hydrateLocalSongCoverMetadataResult(context, song)
+        val result = hydrateLocalSongCoverMetadataResult(context, song)
 
         assertEquals(song.copy(coverUrl = null, originalCoverUrl = null), result.song)
         assertEquals("   ", result.song.customCoverUrl)

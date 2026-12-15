@@ -2,10 +2,11 @@ package moe.ouom.neriplayer.core.download.storage.migration.plan
 
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressTracker
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedMigrationProgressEntry
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import java.io.IOException
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationException(
     message: String,
@@ -35,7 +36,7 @@ class ManagedDownloadMigrationException(
 
 internal data class ManagedMigrationEntry(
     val subdirectory: String?,
-    val entry: ManagedDownloadStorage.StoredEntry,
+    val entry: StoredEntry,
     val metadata: DownloadedAudioMetadata? = null
 ) {
     fun logicalCreatedAtMs(): Long? {
@@ -84,7 +85,7 @@ data class ManagedMigrationReplacementPlan(
     val groupIdentity: String,
     val subdirectory: String?,
     val targetName: String,
-    val targetEntry: ManagedDownloadStorage.StoredEntry,
+    val targetEntry: StoredEntry,
     val backupName: String
 )
 
@@ -95,7 +96,7 @@ data class ManagedMigrationCleanupReceipt(
     val sourceReference: String,
     val sourceName: String,
     val sourceSubdirectory: String?,
-    val targetEntry: ManagedDownloadStorage.StoredEntry,
+    val targetEntry: StoredEntry,
     val targetDigest: String,
     val sourceLogicalCreatedAtMs: Long? = null,
     val sourceCreatedAtSource: String? = null,
@@ -111,12 +112,12 @@ internal data class ManagedMigrationCopyReceipt(
     val sourceSubdirectory: String?,
     val sourceSizeBytes: Long,
     val sourceLastModifiedMs: Long,
-    val targetEntry: ManagedDownloadStorage.StoredEntry,
+    val targetEntry: StoredEntry,
     val sourceDigest: String? = null,
     val verifiedTargetDigest: String? = null,
     val createdNew: Boolean,
     val sourceAuthoritative: Boolean,
-    val replacementBackup: ManagedDownloadStorage.StoredEntry? = null,
+    val replacementBackup: StoredEntry? = null,
     val sourceLogicalCreatedAtMs: Long? = null,
     val sourceCreatedAtSource: String? = null,
     val sourceCreatedAtConfidence: String? = null
@@ -205,11 +206,11 @@ internal const val CURRENT_MANAGED_MIGRATION_REPLACEMENT_JOURNAL_VERSION = 2
 
 internal data class CopiedMigrationEntry(
     val original: ManagedMigrationEntry,
-    val copiedEntry: ManagedDownloadStorage.StoredEntry,
+    val copiedEntry: StoredEntry,
     val createdNew: Boolean,
     val sourceDigest: String? = null,
     val verifiedTargetDigest: String? = null,
-    val replacementBackup: ManagedDownloadStorage.StoredEntry? = null,
+    val replacementBackup: StoredEntry? = null,
     val sourceAuthoritative: Boolean = false,
     /** 当前进程刚完成原子写入，可在本轮校验复用摘要，重启后仍会重新读取目标 */
     val targetContentMatchesSource: Boolean = false,
@@ -280,7 +281,7 @@ internal fun isValidMigrationCreatedAtMetadata(
 
 internal fun ManagedMigrationCopyReceipt.toCopiedMigrationEntry(
     original: ManagedMigrationEntry,
-    targetEntry: ManagedDownloadStorage.StoredEntry = this.targetEntry,
+    targetEntry: StoredEntry = this.targetEntry,
     reusedFromReceipt: Boolean = false
 ): CopiedMigrationEntry {
     return CopiedMigrationEntry(
@@ -333,13 +334,13 @@ internal fun adjustMinimumMigrationAudioCountForDeletedSources(
 }
 
 internal data class StoredWriteResult(
-    val entry: ManagedDownloadStorage.StoredEntry,
+    val entry: StoredEntry,
     val createdNew: Boolean,
     /**
      * 源文件仍是权威时保留确定性备份，等待替换目标校验完成
      * 备份最终由迁移日志负责删除
      */
-    val replacementBackup: ManagedDownloadStorage.StoredEntry? = null,
+    val replacementBackup: StoredEntry? = null,
     val sourceAuthoritative: Boolean = false,
     /** 原子写入已完成且提交长度与实际输出一致，可复用源摘要 */
     val targetContentMatchesSource: Boolean = false
@@ -349,8 +350,8 @@ internal class ManagedMigrationProgressReporter(
     totalFiles: Int,
     totalBytes: Long,
     metadataFilesTotal: Int,
-    onProgress: (ManagedDownloadStorage.MigrationProgress) -> Unit,
-    initialProgress: ManagedDownloadStorage.MigrationProgress? = null
+    onProgress: (MigrationProgress) -> Unit,
+    initialProgress: MigrationProgress? = null
 ) {
     private val delegate = ManagedDownloadMigrationProgressTracker(
         totalFiles = totalFiles,

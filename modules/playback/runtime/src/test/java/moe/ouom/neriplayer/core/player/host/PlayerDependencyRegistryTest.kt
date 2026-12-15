@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.host
 import android.app.Application
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -50,6 +51,23 @@ class PlayerDependencyRegistryTest {
             registry.install(environment(mock(Application::class.java)))
         }
         assertSame(original, registry.requireEnvironment())
+    }
+
+    @Test
+    fun `test replacement swaps across applications and hands back the previous environment`() {
+        val registry = PlayerDependencyRegistry()
+        val original = environment(mock(Application::class.java))
+        val replacement = environment(mock(Application::class.java))
+        registry.install(original)
+
+        assertSame(original, registry.replace(replacement))
+        assertSame(replacement, registry.requireEnvironment())
+        assertSame(replacement, registry.replace(null))
+        assertThrows(IllegalStateException::class.java) { registry.requireEnvironment() }
+        assertNull(registry.replace(original))
+        assertSame(original, registry.requireEnvironment())
+        // 替换只给测试用，正常安装仍拒绝换成另一个 Application
+        assertThrows(IllegalStateException::class.java) { registry.install(replacement) }
     }
 
     private fun environment(application: Application, ready: () -> Boolean = { true }): PlayerEnvironment =

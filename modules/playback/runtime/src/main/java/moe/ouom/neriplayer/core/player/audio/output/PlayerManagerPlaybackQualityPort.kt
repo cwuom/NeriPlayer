@@ -6,13 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object PlayerManagerPlaybackQualityPort : PlaybackQualityPort {
     // 投送中由渲染器播放，音质刷新要重新投送；单测替换它来验证路由
-    internal var activeCastRefresher: (SongItem) -> Boolean = PlayerManagerDlnaAdapter::tryRefreshActiveCast
+    internal var activeCastRefresher: (SongItem) -> Boolean = { song -> PlayerManager.dlnaPlayback.tryRefreshActiveCast(song) }
 
     override fun currentAudioSource(): PlaybackAudioSource? =
         PlayerManager.currentPlaybackAudioInfoFlow.value?.source

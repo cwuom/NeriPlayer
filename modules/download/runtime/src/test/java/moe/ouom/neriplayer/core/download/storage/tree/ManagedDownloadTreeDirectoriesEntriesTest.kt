@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
@@ -22,6 +21,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadTreeDirectoriesEntriesTest {
     @get:Rule
@@ -112,7 +112,7 @@ class ManagedDownloadTreeDirectoriesEntriesTest {
             directories.refreshRootEntries(context, missingRoot)
         )
         assertNull(directories.cachedRootEntries(missingRoot))
-        assertEquals(emptyList<ManagedDownloadStorage.StoredEntry>(), directories.listChildren(context, missingRoot))
+        assertEquals(emptyList<StoredEntry>(), directories.listChildren(context, missingRoot))
         assertEquals(
             ManagedDownloadTreeDirectories.DownloadLibraryEntriesRefresh(
                 rootEntries = emptyList(),
@@ -334,8 +334,8 @@ class ManagedDownloadTreeDirectoriesEntriesTest {
         sizeBytes: Long,
         lastModifiedMs: Long,
         isDirectory: Boolean
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = documentUri.toString(),
             mediaUri = documentUri.toString(),
@@ -364,5 +364,5 @@ class ManagedDownloadTreeDirectoriesEntriesTest {
         `when`(uri.toString()).thenReturn(value)
     }
 
-    private fun List<ManagedDownloadStorage.StoredEntry>.names(): List<String> = map { it.name }
+    private fun List<StoredEntry>.names(): List<String> = map { it.name }
 }

@@ -1,116 +1,316 @@
 package moe.ouom.neriplayer.data.heartbeat
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.model.heartbeat.DislikePolicyTemplate
+import moe.ouom.neriplayer.data.model.heartbeat.purgeExpiredEntries
+import moe.ouom.neriplayer.data.model.heartbeat.toDislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.toSyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeMergePolicy
+import moe.ouom.neriplayer.data.model.sync.evictionDeletion
+import moe.ouom.neriplayer.data.model.sync.pruneDislikeDeletions
+import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
+import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 
 private const val TAG = "DislikedSong"
 private val DislikedKey = stringPreferencesKey("disliked_v1")
-private val dislikedJson = Json { ignoreUnknownKeys = true }
+private val DislikedMirrorTime = longPreferencesKey("disliked_v1_mirrored_at")
+private val DislikedKeyV2 = stringPreferencesKey("disliked_v2")
+private val DislikedDeletionKey = stringPreferencesKey("disliked_deletions_v1")
+private val DislikedTemplateKey = stringPreferencesKey("disliked_default_policy_v1")
 
 private val Context.dislikedSongDataStore by preferencesDataStore(
     name = "disliked_songs",
     corruptionHandler = ReplaceFileCorruptionHandler {
         NPLogger.e(TAG, "disliked song DataStore is corrupted", it)
         emptyPreferences()
-    }
+    },
 )
 
-/**
- * 心动模式「不喜欢」名单。
- *
- * 为什么是本地数据而不是官方数据：网易云没有「给某首歌打不喜欢」的通用接口。
- * 实际探测到的两个相近接口语义都不对——`/api/v2/discovery/recommend/dislike`
- * 是「每日推荐不感兴趣」、`/api/radio/trash/add` 是「私人FM垃圾桶」，
- * 都不能表达「心动模式不要推这首」。所以名单只能自己存。
- *
- * 为什么用 DataStore 而不是 Room：名单量级只有几十到几百条，没有 SQL 查询需求；
- * 而 Room 加表要把数据库版本从 20 升到 21、登记迁移、导出 schema、补两套迁移测试，
- * 一旦漏登会让老用户升级后打不开数据库（见 `NeriUserDataDatabase` 的注释警告）。
- * 用 DataStore 存一个 JSON 数组是零迁移风险的做法，项目里的搜索历史也是这么做的。
- *
- * 键的生成**不在这里**：本类只存不透明字符串，由调用方统一用
- * `HeartbeatSongIdentity.identityKey(song)` 生成，保证「标记时」与「选歌时」算的是同一个键。
- * `modules/local` 不依赖 `playback/logic`（域依赖门禁），所以不能在这里引用评分器。
- */
-class DislikedSongRepository(context: Context) {
-    private val appContext = context.applicationContext
+class DislikedSongRepository internal constructor(
+    private val store: DataStore<Preferences>,
+    private val onLocalChange: suspend () -> Unit = {},
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.dislikedSongDataStore,
+        context.applicationContext::scheduleDislikeSync,
+    )
 
-    /** 当前名单，供 UI 观察（用于把菜单项显示成「已标记」状态）。 */
-    val dislikedKeysFlow: Flow<Set<String>> = appContext.dislikedSongDataStore.data
-        .map { prefs -> decodeDislikedKeys(prefs[DislikedKey]) }
+    val entriesFlow: Flow<List<DislikeEntry>> = store.data.map { prefs ->
+        val entries = prefs.entries()
+        prefs.legacyChanges(entries, System.currentTimeMillis())?.entries ?: entries
+    }
+    val dislikedKeysFlow: Flow<Set<String>> = entriesFlow.map { entries ->
+        entries.mapNotNullTo(mutableSetOf()) { if (it.kind == DislikeKind.SONG) it.key else null }
+    }
+    val defaultTemplateFlow: Flow<DislikePolicyTemplate> = store.data.map { it.template() }
 
-    /**
-     * 一次性快照，供选歌链路同步取用。
-     *
-     * 用 `first()` 只取第一帧而不是 `collect`：DataStore 的 data 是热流，
-     * 持续收集会一直挂着不返回。
-     */
-    suspend fun snapshot(): Set<String> =
-        appContext.dislikedSongDataStore.data
-            .map { prefs -> decodeDislikedKeys(prefs[DislikedKey]) }
-            .first()
+    suspend fun defaultTemplate(): DislikePolicyTemplate = defaultTemplateFlow.first()
 
-    /**
-     * 切换一首歌的标记状态，返回切换后是否处于「不喜欢」。
-     *
-     * 做成 toggle 而不是分开的 add/remove：UI 只有一个菜单项，
-     * 两次点击之间名单可能被别处改过，用一次性读-改-写更不容易出现状态打架。
-     */
-    suspend fun toggle(identityKey: String): Boolean {
+    suspend fun setDefaultTemplate(template: DislikePolicyTemplate) {
+        editEntries { prefs, _, _ -> prefs[DislikedTemplateKey] = encodeDislikeTemplate(template) }
+    }
+
+    suspend fun snapshot(): Set<String> = dislikedKeysFlow.first()
+
+    suspend fun snapshotEntries(): List<DislikeEntry> = entriesFlow.first()
+
+    suspend fun toggle(
+        identityKey: String,
+        kind: DislikeKind = DislikeKind.SONG,
+        display: DislikeDisplay? = null,
+    ): Boolean {
         val key = identityKey.trim()
         if (key.isEmpty()) return false
-        var disliked = false
-        appContext.dislikedSongDataStore.edit { prefs ->
-            val current = decodeDislikedKeys(prefs[DislikedKey])
-            // 每次进入 lambda 都重新判定：DataStore 在并发写入时会重试这个块，
-            // 标志位必须跟着这次实际走的分支重置，不能沿用上一次的结果。
-            if (key in current) {
-                disliked = false
-                prefs[DislikedKey] = dislikedJson.encodeToString((current - key).toList())
+        val ref = key to kind
+        var added = false
+        editEntries { prefs, current, nowMs ->
+            val (removed, kept) = current.partition { it.ref == ref }
+            val deletions = prefs.deletions()
+            if (removed.isNotEmpty()) {
+                added = false
+                prefs.writeEntries(kept, nowMs, deletions + tombstonesOf(removed, nowMs))
             } else {
-                disliked = true
-                // 超上限时淘汰最旧的，而不是 `take(n)`：`current + key` 把新标记放在末尾，
-                // `take(n)` 会先把刚点的这首丢掉，等于点了没反应。
-                val merged = (current + key).toList()
-                val trimmed = if (merged.size > DEFAULT_DISLIKED_LIMIT) {
-                    merged.drop(merged.size - DEFAULT_DISLIKED_LIMIT)
-                } else {
-                    merged
-                }
-                prefs[DislikedKey] = dislikedJson.encodeToString(trimmed)
+                val deletedAt = deletions.asSequence()
+                    .filter { it.key == key && it.kind == kind.name }
+                    .maxOfOrNull { it.deletedAt }
+                val entry = prefs.template().newEntry(key, kind, nowMs, display)
+                // re-marking must supersede a tombstone even when both writes happen in the same millisecond
+                val revision = deletedAt?.let { nextRevision(nowMs, it) } ?: nowMs
+                added = prefs.writeEntries(kept + entry.touched(revision), nowMs, deletions).any { it.ref == ref }
             }
         }
-        return disliked
+        return added
+    }
+
+    suspend fun upsert(entry: DislikeEntry) {
+        val key = entry.key.trim()
+        if (key.isEmpty()) return
+        editEntries { prefs, current, nowMs ->
+            val next = entry.copy(key = key)
+            prefs.writeEntries(current.filterNot { it.ref == next.ref } + next, nowMs)
+        }
+    }
+
+    suspend fun applyPolicy(refs: Collection<Pair<String, DislikeKind>>, template: DislikePolicyTemplate) {
+        if (refs.isEmpty()) return
+        val targets = refs.toSet()
+        val policy = template.normalized()
+        editEntries { prefs, current, nowMs ->
+            val next = current.map { entry ->
+                if (entry.ref !in targets) entry
+                else policy.applyTo(entry, nowMs).touched(nextRevision(nowMs, entry.effectiveUpdatedAtMs()))
+            }
+            if (next != current) prefs.writeEntries(next, nowMs)
+        }
+    }
+
+    suspend fun removeRefs(refs: Collection<Pair<String, DislikeKind>>) {
+        if (refs.isEmpty()) return
+        val targets = refs.toSet()
+        removeMatching { it.ref in targets }
     }
 
     suspend fun clear() {
-        appContext.dislikedSongDataStore.edit { prefs ->
-            prefs.remove(DislikedKey)
+        removeMatching { true }
+    }
+
+    private suspend fun removeMatching(matches: (DislikeEntry) -> Boolean) {
+        editEntries { prefs, current, nowMs ->
+            val (removed, kept) = current.partition(matches)
+            if (removed.isEmpty()) return@editEntries
+            prefs.writeEntries(kept, nowMs, prefs.deletions() + tombstonesOf(removed, nowMs))
         }
+    }
+
+    suspend fun purgeExpired(nowMs: Long = System.currentTimeMillis()): Int {
+        var removedCount = 0
+        editEntries { prefs, current, _ ->
+            val stamped = current.map { it.withExhaustionTime(nowMs) }
+            val kept = purgeExpiredEntries(stamped, nowMs)
+            val removed = stamped - kept.toSet()
+            removedCount = removed.size
+            if (kept != current) {
+                prefs.writeEntries(kept, nowMs, prefs.deletions() + tombstonesOf(removed, nowMs))
+            }
+        }
+        return removedCount
+    }
+
+    suspend fun updateDisplay(updates: Map<Pair<String, DislikeKind>, DislikeDisplay>) {
+        if (updates.isEmpty()) return
+        editEntries { prefs, current, nowMs ->
+            val next = current.map { entry ->
+                val display = updates[entry.ref] ?: return@map entry
+                entry.copy(
+                    title = display.title ?: entry.title,
+                    subtitle = display.subtitle ?: entry.subtitle,
+                    coverUrl = display.coverUrl ?: entry.coverUrl,
+                )
+            }
+            if (next != current) prefs.writeEntries(next, nowMs)
+        }
+    }
+
+    suspend fun recordBatchOutcome(
+        rejected: Set<DislikeEntryRevision>,
+        released: Set<DislikeEntryRevision>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<DislikeEntry> {
+        if (rejected.isEmpty() && released.isEmpty()) return emptyList()
+        var announced = emptyList<DislikeEntry>()
+        editEntries { prefs, current, _ ->
+            val notices = mutableListOf<DislikeEntry>()
+            val next = current.map { entry ->
+                val count = entry.suppressCount ?: return@map entry
+                when {
+                    entry.revision in rejected && entry.isBlockingAt(nowMs) ->
+                        entry.copy(suppressUsed = entry.suppressUsed + 1).withExhaustionTime(nowMs)
+                    entry.revision in released && entry.suppressUsed == count ->
+                        entry.copy(suppressUsed = count + 1).withExhaustionTime(nowMs).also(notices::add)
+                    else -> entry
+                }
+            }
+            if (next != current) prefs.writeEntries(next, nowMs)
+            announced = notices
+        }
+        return announced
+    }
+
+    suspend fun syncSnapshot(): HeartbeatDislikeSyncSnapshot {
+        val prefs = store.data.first()
+        val nowMs = System.currentTimeMillis()
+        val entries = prefs.entries()
+        val legacy = prefs.legacyChanges(entries, nowMs)
+        return HeartbeatDislikeSyncSnapshot(
+            (legacy?.entries ?: entries).map { it.toSyncDislikeEntry() },
+            prefs.deletions() + tombstonesOf(legacy?.removed.orEmpty(), nowMs),
+        )
+    }
+
+    suspend fun applySyncedEntries(
+        entries: List<SyncDislikeEntry>,
+        deletions: List<SyncDislikeDeletion>,
+        fromBackup: Boolean = false,
+    ) {
+        editEntries(notifySync = fromBackup) { prefs, local, nowMs ->
+            val merged = SyncDislikeMergePolicy.mergeSections(
+                local.map { it.toSyncDislikeEntry() }, entries, prefs.deletions(), deletions,
+            )
+            val localByRef = local.associateBy { it.ref }
+            val restored = merged.entries.map { synced ->
+                restoreLocalFields(synced, localByRef, nowMs)
+            }
+            prefs.writeEntries(restored, nowMs, merged.deletions)
+        }
+    }
+
+    private suspend fun editEntries(
+        notifySync: Boolean = true,
+        edit: (MutablePreferences, List<DislikeEntry>, Long) -> Unit,
+    ) {
+        var changed = false
+        store.edit { prefs ->
+            val oldEntries = prefs[DislikedKeyV2]
+            val oldDeletions = prefs[DislikedDeletionKey]
+            val nowMs = System.currentTimeMillis()
+            val entries = prefs.entries()
+            val legacy = prefs.legacyChanges(entries, nowMs)
+            val current = if (legacy == null) entries else prefs.writeEntries(
+                legacy.entries, nowMs, prefs.deletions() + tombstonesOf(legacy.removed, nowMs),
+            )
+            edit(prefs, current, nowMs)
+            changed = oldEntries != prefs[DislikedKeyV2] || oldDeletions != prefs[DislikedDeletionKey]
+        }
+        // 模板只在本机使用，远端合并落地也不能再次触发同步
+        if (notifySync && changed) onLocalChange()
+    }
+
+    private fun MutablePreferences.writeEntries(
+        entries: List<DislikeEntry>,
+        nowMs: Long,
+        deletions: List<SyncDislikeDeletion> = deletions(),
+    ): List<DislikeEntry> {
+        val (kept, evicted) = evictionOf(entries)
+        this[DislikedKeyV2] = encodeDislikeEntries(kept)
+        this[DislikedDeletionKey] = encodeDislikeDeletions(
+            pruneDislikeDeletions(
+                deletions + evicted.map { it.toSyncDislikeEntry().evictionDeletion() },
+                kept.map { it.toSyncDislikeEntry() },
+            ),
+        )
+        this[DislikedMirrorTime] = nowMs
+        this[DislikedKey] = encodeDislikedKeys(
+            kept.filter { it.kind == DislikeKind.SONG && it.isBlockingAt(nowMs) }.map { it.key },
+        )
+        return kept
     }
 }
 
-internal const val DEFAULT_DISLIKED_LIMIT = 500
+data class HeartbeatDislikeSyncSnapshot(
+    val entries: List<SyncDislikeEntry> = emptyList(),
+    val deletions: List<SyncDislikeDeletion> = emptyList(),
+)
 
-internal fun decodeDislikedKeys(raw: String?): Set<String> {
-    if (raw.isNullOrBlank()) return emptySet()
-    return runCatching {
-        dislikedJson.decodeFromString<List<String>>(raw)
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .take(DEFAULT_DISLIKED_LIMIT)
-            .toSet()
-    }.getOrElse { error ->
-        NPLogger.w(TAG, "decode disliked keys failed: ${error.message}")
-        emptySet()
-    }
+private suspend fun Context.scheduleDislikeSync() = withContext(Dispatchers.IO) {
+    // 两个后端共用变更版本，每次提交只递增一次
+    runCatching { GitHubSyncWorker.scheduleDelayedSync(this@scheduleDislikeSync, markMutation = true) }
+        .onFailure { NPLogger.w(TAG, "Unable to schedule GitHub sync", it) }
+    runCatching { WebDavSyncWorker.scheduleDelayedSync(this@scheduleDislikeSync) }
+        .onFailure { NPLogger.w(TAG, "Unable to schedule WebDAV sync", it) }
+    Unit
+}
+
+private fun Preferences.entries(): List<DislikeEntry> = decodeDislikeEntries(this[DislikedKeyV2], this[DislikedKey])
+
+private fun Preferences.legacyChanges(entries: List<DislikeEntry>, nowMs: Long) =
+    reconcileLegacyDislikes(entries, this[DislikedKey], nowMs, this[DislikedMirrorTime] ?: nowMs)
+
+private fun Preferences.deletions(): List<SyncDislikeDeletion> = decodeDislikeDeletions(this[DislikedDeletionKey])
+
+private fun Preferences.template(): DislikePolicyTemplate = decodeDislikeTemplate(this[DislikedTemplateKey])
+
+private val DislikeEntry.ref get() = key to kind
+
+private fun nextRevision(nowMs: Long, previous: Long): Long =
+    maxOf(nowMs, previous.coerceAtMost(Long.MAX_VALUE - 1) + 1)
+
+private fun tombstonesOf(entries: List<DislikeEntry>, nowMs: Long): List<SyncDislikeDeletion> = entries.map {
+    SyncDislikeDeletion(it.key, it.kind.name, nextRevision(nowMs, it.effectiveUpdatedAtMs()))
+}
+
+private fun DislikeEntry.withExhaustionTime(nowMs: Long): DislikeEntry =
+    if (countExhausted && exhaustedAtMs == null) copy(exhaustedAtMs = nowMs) else this
+
+private fun restoreLocalFields(
+    synced: SyncDislikeEntry,
+    localByRef: Map<Pair<String, DislikeKind>, DislikeEntry>,
+    nowMs: Long,
+): DislikeEntry {
+    val entry = synced.toDislikeEntry()
+    val local = localByRef[entry.ref]
+    return entry.copy(
+        exhaustedAtMs = local?.takeIf { it.revision == entry.revision }?.exhaustedAtMs,
+        coverUrl = local?.coverUrl,
+    ).withExhaustionTime(nowMs)
 }

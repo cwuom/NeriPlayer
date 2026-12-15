@@ -6,11 +6,16 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.lan.LanPlayerHost
+import moe.ouom.neriplayer.core.player.lan.PlayerManagerLanHostPort
 
-internal suspend fun loadLanQueueArtwork(url: String, sizePx: Int): ByteArray? = withContext(Dispatchers.IO) {
-    val app = PlayerManager.application
+internal suspend fun loadLanQueueArtwork(
+    url: String,
+    sizePx: Int,
+    playerHost: LanPlayerHost = PlayerManagerLanHostPort,
+): ByteArray? = withContext(Dispatchers.IO) {
+    val app = playerHost.application
     val original = PlayerDependencies.presentation.loadArtwork(app, url, sizePx) ?: return@withContext null
     encodeLanQueueArtwork(original, sizePx)
 }

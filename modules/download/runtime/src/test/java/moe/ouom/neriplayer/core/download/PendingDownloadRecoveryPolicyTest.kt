@@ -45,7 +45,7 @@ class PendingDownloadRecoveryPolicyTest {
 
     @Test
     fun `metadata only pending evidence does not keep migration recovery open`() {
-        val scan = ManagedDownloadStorage.PendingArtifactScanResult(
+        val scan = PendingArtifactScanResult(
             count = 1,
             isComplete = true,
             migrationBlockingArtifactCount = 0,
@@ -96,7 +96,7 @@ class PendingDownloadRecoveryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
+        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
 
         assertTrue(body.contains("WaitingForRetry"))
         assertFalse(body.contains("ManagedLibraryProcessingCoordinator.complete("))
@@ -107,7 +107,7 @@ class PendingDownloadRecoveryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
+        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
 
         assertTrue(body.contains("pendingScan.migrationBlockingArtifactCount"))
         assertTrue(body.contains("pendingScan.migrationMetadataOnlyArtifactCount"))
@@ -118,7 +118,7 @@ class PendingDownloadRecoveryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
 
         assertTrue(body.contains("listByStatesAnyLibrary("))
         assertTrue(body.contains("CANCEL_REQUESTED"))
@@ -136,7 +136,7 @@ class PendingDownloadRecoveryPolicyTest {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
         ).readText()
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
 
         assertTrue(body.contains("val sourceRootRecovery = directoryMutationLeaseOwned"))
         assertTrue(body.contains("useDefaultRootWhenDirectoryUriMissing = sourceRootRecovery"))

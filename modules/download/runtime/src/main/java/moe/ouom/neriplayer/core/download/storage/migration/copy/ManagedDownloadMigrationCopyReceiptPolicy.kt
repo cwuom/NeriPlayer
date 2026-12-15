@@ -8,14 +8,14 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigration
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import java.util.Locale
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageStat
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class ReusableMigrationCopyPair(
     val sourceEntry: ManagedMigrationEntry,
     val receipt: ManagedMigrationCopyReceipt,
-    val targetEntry: ManagedDownloadStorage.StoredEntry
+    val targetEntry: StoredEntry
 )
 
 /**
@@ -44,7 +44,7 @@ internal fun isCurrentMigrationSourceFingerprint(
 internal fun isCurrentMigrationSourceFingerprint(
     receipt: ManagedMigrationCopyReceipt,
     sourceName: String,
-    entry: ManagedDownloadStorage.StoredEntry
+    entry: StoredEntry
 ): Boolean {
     return !entry.isDirectory &&
         entry.name == sourceName &&
@@ -98,10 +98,10 @@ internal fun collectReusableMigrationCopyPairs(
  */
 internal fun canReuseMigrationCopyReceipt(
     receipt: ManagedMigrationCopyReceipt,
-    sourceEntry: ManagedDownloadStorage.StoredEntry,
+    sourceEntry: StoredEntry,
     sourceSubdirectory: String?,
     targetName: String,
-    targetEntry: ManagedDownloadStorage.StoredEntry?,
+    targetEntry: StoredEntry?,
     replacementPlan: ManagedMigrationReplacementPlan? = null
 ): Boolean {
     val target = targetEntry ?: return false
@@ -149,8 +149,8 @@ private fun sameCompatibleFingerprint(expected: Long, actual: Long): Boolean {
 }
 
 private fun sameStoredEntryIdentity(
-    expected: ManagedDownloadStorage.StoredEntry,
-    actual: ManagedDownloadStorage.StoredEntry
+    expected: StoredEntry,
+    actual: StoredEntry
 ): Boolean {
     if (expected.reference.isNotBlank() && expected.reference == actual.reference) return true
     if (expected.mediaUri.isNotBlank() && expected.mediaUri == actual.mediaUri) return true

@@ -1,5 +1,4 @@
 package moe.ouom.neriplayer.ui.component.playback
-
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
  * Copyright (C) 2025-2025 NeriPlayer developers
@@ -23,10 +22,8 @@ package moe.ouom.neriplayer.ui.component.playback
  * Created: 2025/8/8
  */
 
+import android.content.res.Configuration
 import androidx.compose.runtime.SideEffect
-import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -68,7 +65,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -90,7 +86,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.ui.animation.sharedCoverSource
 import moe.ouom.neriplayer.ui.animation.shouldOpenNowPlayingFromDrag
@@ -112,16 +107,13 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.enhancedGlassRim
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
-import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
+import moe.ouom.neriplayer.util.platform.isCarUiMode
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -142,25 +134,23 @@ object NeriMiniPlayerDefaults {
 
 internal fun shouldShowMiniPlayerSkipControls(
     smallestScreenWidthDp: Int,
-    availableSurfaceWidth: Dp
+    availableSurfaceWidth: Dp,
+    uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL
 ): Boolean {
     val requiredWidth = NeriMiniPlayerDefaults.ContentHorizontalPadding * 2 +
         NeriMiniPlayerDefaults.CoverSize + NeriMiniPlayerDefaults.ContentSpacing * 2 +
         NeriMiniPlayerDefaults.MinMetadataWidthWithSkipControls +
         NeriMiniPlayerDefaults.ControlButtonSize * 3
-    return smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP &&
+    return (smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP || isCarUiMode(uiMode)) &&
         availableSurfaceWidth >= requiredWidth
 }
 
-private const val MINI_PLAYER_COVER_CLEAR_DELAY_MS = 900L
 private const val MINI_PLAYER_METADATA_LINE_HEIGHT_EM = 1.5f
 private const val MINI_PLAYER_TITLE_LINE_HEIGHT_DP = 24f
 private const val MINI_PLAYER_ARTIST_LINE_HEIGHT_DP = 20f
 private const val MINI_PLAYER_TITLE_MIN_VISUAL_FONT_SIZE_SP = 10f
 private const val MINI_PLAYER_ARTIST_MIN_VISUAL_FONT_SIZE_SP = 9f
 private const val MINI_PLAYER_METADATA_AUTO_SIZE_STEP_SP = 0.25f
-private const val MINI_PLAYER_COVER_FRAME_CACHE_LIMIT = 4
-
 internal data class MiniPlayerTextAutoSizeRange(
     val minFontSizeSp: Float,
     val maxFontSizeSp: Float
@@ -245,24 +235,6 @@ private fun TextStyle.withMiniPlayerLineHeight(lineHeightEm: Float): TextStyle =
     lineHeight = lineHeightEm.em
 )
 
-private fun String?.trimmedNonEmptyOrNull(): String? = this?.trim()?.takeIf(String::isNotEmpty)
-
-internal fun resolveMiniPlayerDisplayedCoverUrl(
-    requestedCoverUrl: String?,
-    displayedCoverUrl: String?,
-    requestSucceeded: Boolean,
-    clearDelayElapsed: Boolean = false
-): String? {
-    val requested = requestedCoverUrl.trimmedNonEmptyOrNull()
-    val displayed = displayedCoverUrl.trimmedNonEmptyOrNull()
-    return when {
-        requested == null && clearDelayElapsed -> null
-        requested == null -> displayed
-        requested == displayed || requestSucceeded -> requested
-        else -> displayed
-    }
-}
-
 internal data class MiniPlayerCoverFrame(
     val coverUrl: String,
     val identityKey: String,
@@ -272,143 +244,6 @@ internal data class MiniPlayerCoverFrame(
      */
     val requestToken: Any = Unit
 )
-
-internal fun miniPlayerCoverIdentityKey(
-    identityKey: String?,
-    coverUrl: String?
-): String? {
-    return identityKey.trimmedNonEmptyOrNull() ?: coverUrl.trimmedNonEmptyOrNull()
-}
-
-internal fun sameMiniPlayerCoverRequest(
-    first: MiniPlayerCoverFrame?,
-    second: MiniPlayerCoverFrame?
-): Boolean {
-    if (first == null || second == null) return first == second
-    return first.coverUrl == second.coverUrl &&
-        first.identityKey == second.identityKey &&
-        first.requestToken == second.requestToken
-}
-
-internal fun sameMiniPlayerCoverFrame(
-    first: MiniPlayerCoverFrame?,
-    second: MiniPlayerCoverFrame?
-): Boolean {
-    if (first == null || second == null) return first == second
-    return first.coverUrl == second.coverUrl && first.identityKey == second.identityKey
-}
-
-internal fun shouldCommitMiniPlayerCoverRequest(
-    completedRequest: MiniPlayerCoverFrame,
-    latestRequest: MiniPlayerCoverFrame?
-): Boolean = sameMiniPlayerCoverRequest(completedRequest, latestRequest)
-
-internal fun shouldCommitMiniPlayerCoverFrame(
-    completedFrame: MiniPlayerCoverFrame,
-    latestRequestedFrame: MiniPlayerCoverFrame?,
-    latestRetainedFrame: MiniPlayerCoverFrame?,
-    currentIdentityKey: String?
-): Boolean {
-    latestRequestedFrame?.let { requestedFrame ->
-        return sameMiniPlayerCoverRequest(completedFrame, requestedFrame)
-    }
-    val retainedFrame = latestRetainedFrame ?: return false
-    if (!sameMiniPlayerCoverRequest(completedFrame, retainedFrame)) return false
-    val normalizedCurrentIdentity = currentIdentityKey.trimmedNonEmptyOrNull()
-    return normalizedCurrentIdentity == null ||
-        completedFrame.identityKey == normalizedCurrentIdentity
-}
-
-internal fun shouldClearMiniPlayerRetainedCoverAfterGrace(
-    requestedFrame: MiniPlayerCoverFrame?,
-    retainedFrame: MiniPlayerCoverFrame?,
-    failedFrame: MiniPlayerCoverFrame?,
-    clearDelayElapsed: Boolean,
-    hasCurrentSong: Boolean = true
-): Boolean {
-    if (!clearDelayElapsed || retainedFrame == null || hasCurrentSong) return false
-    if (requestedFrame == null) return true
-    return failedFrame != null &&
-        sameMiniPlayerCoverRequest(requestedFrame, failedFrame)
-}
-
-internal fun resolveMiniPlayerVisibleCoverFrame(
-    requestedFrame: MiniPlayerCoverFrame?,
-    displayedFrame: MiniPlayerCoverFrame?,
-    cachedFrame: MiniPlayerCoverFrame?,
-    retainedFrame: MiniPlayerCoverFrame?,
-    hasCurrentSong: Boolean = true,
-    failedFrame: MiniPlayerCoverFrame? = null,
-    clearRetainedFrame: Boolean = false
-): MiniPlayerCoverFrame? {
-    if (!hasCurrentSong || clearRetainedFrame) return null
-    val retained = resolveMiniPlayerRetainedCoverFrame(
-        requestedFrame = requestedFrame,
-        cachedFrame = cachedFrame,
-        displayedFrame = displayedFrame,
-        retainedFrame = retainedFrame
-    )
-    if (
-        retained != null &&
-        (retained.decodedBitmap != null || !isFailedMiniPlayerCoverRequest(retained, failedFrame))
-    ) {
-        return retained
-    }
-    return requestedFrame?.takeUnless { frame -> isFailedMiniPlayerCoverRequest(frame, failedFrame) }
-}
-
-// 尚未解码的旧封面若与新请求是同一张图, 改用新请求的令牌, 避免旧回调覆盖新请求
-private fun resolveMiniPlayerRetainedCoverFrame(
-    requestedFrame: MiniPlayerCoverFrame?,
-    cachedFrame: MiniPlayerCoverFrame?,
-    displayedFrame: MiniPlayerCoverFrame?,
-    retainedFrame: MiniPlayerCoverFrame?
-): MiniPlayerCoverFrame? {
-    val retainedCandidate = cachedFrame ?: displayedFrame ?: retainedFrame
-    val adoptRequest = retainedCandidate != null &&
-        requestedFrame != null &&
-        retainedCandidate.decodedBitmap == null &&
-        sameMiniPlayerCoverFrame(retainedCandidate, requestedFrame)
-    return if (adoptRequest) requestedFrame else retainedCandidate
-}
-
-private fun isFailedMiniPlayerCoverRequest(
-    frame: MiniPlayerCoverFrame,
-    failedFrame: MiniPlayerCoverFrame?
-): Boolean = failedFrame != null && sameMiniPlayerCoverRequest(frame, failedFrame)
-
-internal fun miniPlayerCoverCacheKey(frame: MiniPlayerCoverFrame): String {
-    return "${frame.identityKey}|data=${frame.coverUrl}"
-}
-
-internal fun resolveMiniPlayerCoverBitmap(drawable: Drawable): ImageBitmap? {
-    return runCatching {
-        val maxDimension = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
-        if (drawable is BitmapDrawable) {
-            val sourceBitmap = drawable.bitmap
-            val scale = min(
-                maxDimension.toFloat() / sourceBitmap.width.coerceAtLeast(1),
-                maxDimension.toFloat() / sourceBitmap.height.coerceAtLeast(1)
-            ).coerceAtMost(1f)
-            if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    sourceBitmap,
-                    (sourceBitmap.width * scale).roundToInt().coerceAtLeast(1),
-                    (sourceBitmap.height * scale).roundToInt().coerceAtLeast(1),
-                    true
-                ).asImageBitmap()
-            } else {
-                copyBitmapForRetainedDisplay(sourceBitmap)?.asImageBitmap()
-            }
-        } else {
-            drawable.toBitmap(
-                width = maxDimension,
-                height = maxDimension,
-                config = Bitmap.Config.ARGB_8888
-            ).asImageBitmap()
-        }
-    }.getOrNull()
-}
 
 @Composable
 internal fun AutoSizingMiniPlayerText(
@@ -500,11 +335,11 @@ fun NeriMiniPlayer(
     immediatePlaybackWaiting: Boolean = false
 ) {
     val context = LocalContext.current
-    val smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
+    val config = LocalConfiguration.current
     val useTabletControls = tabletControls != null &&
-        smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
+        config.smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
     val cleanStyle = NeriDesign.isClean
-    val useContainerMorph = shouldUseNowPlayingContainerMorph(smallestScreenWidthDp)
+    val useContainerMorph = shouldUseNowPlayingContainerMorph(config.smallestScreenWidthDp)
     val sharedCoverFlight = LocalSharedCoverFlight.current
     val miniContentColor = if (cleanStyle) {
         MaterialTheme.colorScheme.onSurface
@@ -580,9 +415,7 @@ fun NeriMiniPlayer(
     val latestFailedFrame by rememberUpdatedState(failedFrameForVisibleState)
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentOnExpand by rememberUpdatedState(onExpand)
-    val openDragDistancePx = with(LocalDensity.current) {
-        (LocalConfiguration.current.screenHeightDp.dp * 0.5f).toPx()
-    }
+    val openDragDistancePx = with(LocalDensity.current) { (config.screenHeightDp.dp * 0.5f).toPx() }
     val currentOnNext by rememberUpdatedState(onNext)
     val currentSkipEnabled by rememberUpdatedState(skipEnabled)
     val swipeOffset = remember { Animatable(0f) }
@@ -1028,15 +861,7 @@ fun NeriMiniPlayer(
                                 minVisualFontSizeSp = MINI_PLAYER_ARTIST_MIN_VISUAL_FONT_SIZE_SP,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            AutoSizingMiniPlayerText(
-                                text = "${formatDuration(tabletControls.positionMs.coerceAtLeast(0L))} / " +
-                                    formatDuration(tabletControls.durationMs.coerceAtLeast(0L)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = miniContentColor.copy(alpha = 0.65f),
-                                maxLineHeightDp = 12f,
-                                minVisualFontSizeSp = 9f,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            TabletMiniPlayerTime(tabletControls, miniContentColor.copy(alpha = 0.65f))
                         }
                     },
                     playPauseIcon = {
@@ -1058,7 +883,9 @@ fun NeriMiniPlayer(
             } else {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     // 窄窗口优先保留歌曲文字，切歌仍可使用原来的左右滑动
-                    val showSkipControls = shouldShowMiniPlayerSkipControls(smallestScreenWidthDp, maxWidth)
+                    val showSkipControls = shouldShowMiniPlayerSkipControls(
+                        config.smallestScreenWidthDp, maxWidth, config.uiMode
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(NeriMiniPlayerDefaults.ContentSpacing),

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedEditableMetadataImpl
 import com.kyant.taglib.PropertyMap
 import moe.ouom.neriplayer.lyrics.embedded.NERI_ORIGINAL_LYRICS_METADATA_KEY
 import moe.ouom.neriplayer.lyrics.embedded.STANDARD_TRANSLATED_LYRICS_METADATA_KEY
@@ -36,7 +37,7 @@ class LocalMediaEditableMetadataDefaultChecksTest {
     }
 
     private fun check(tags: PropertyMap, lyrics: String?, translated: String?) =
-        LocalMediaSupport.hasExpectedEditableMetadataImpl(
+        hasExpectedEditableMetadataImpl(
             propertyMap = tags,
             title = "Song",
             artist = "Artist",

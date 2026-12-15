@@ -47,7 +47,7 @@ object LocalAudioImportTestSupport {
         root: DocumentFile,
         managedDownloadGate: ManagedDownloadCandidatePublicationGate
     ): DocumentFileScanResult {
-        val result = LocalAudioImportManager.collectFolderCandidatesWithDocumentFile(
+        val result = collectFolderCandidatesWithDocumentFile(
             context = context,
             root = root,
             progress = LocalAudioScanProgressEmitter(

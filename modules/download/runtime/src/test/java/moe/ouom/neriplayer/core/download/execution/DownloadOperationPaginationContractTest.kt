@@ -118,7 +118,7 @@ class DownloadOperationPaginationContractTest {
     fun `core commit does not load payload or settle the batch before finalization`() {
         val source = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
-                "DownloadExecutionRoomStoreFacadeRead.kt"
+                "recovery/DownloadExecutionRoomRecoveryStore.kt"
         )
         val body = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
             source = source,
@@ -142,7 +142,7 @@ class DownloadOperationPaginationContractTest {
     fun `retry transitions persist a fenced backoff and clear it on claim`() {
         val roomStore = readSource(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
-                "DownloadExecutionRoomStore.kt"
+                "DownloadExecutionRoomWriteStore.kt"
         )
         val dao = readSource(
             "modules/database/src/main/java/moe/ouom/neriplayer/data/local/database/dao/" +

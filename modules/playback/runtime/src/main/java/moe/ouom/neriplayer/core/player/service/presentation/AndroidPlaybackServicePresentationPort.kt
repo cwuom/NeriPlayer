@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.service.presentation
 
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
+import moe.ouom.neriplayer.core.player.service.PlaybackMediaButtonReceiver
 import moe.ouom.neriplayer.core.player.service.notification.FLYME_TICKER_ICON_KEY
 import moe.ouom.neriplayer.core.player.service.notification.FLYME_TICKER_ICON_SWITCH_KEY
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
@@ -17,6 +18,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -30,8 +32,10 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.PendingIntentCompat
 import androidx.core.content.IntentCompat
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -78,6 +82,40 @@ internal fun mediaButtonKeyEvent(intent: Intent?): KeyEvent? {
         KeyEvent::class.java,
     )
 }
+
+/**
+ * 会话创建时先发布可用操作：系统默认按键处理在 PlaybackState 为空时把所有动作视为不可用，
+ * 冷启动初始化期间的切歌、播放键会被直接丢弃。
+ */
+internal fun initialMediaSessionPlaybackState(): PlaybackState = PlaybackState.Builder()
+    .setActions(mediaSessionPlaybackActions())
+    .setState(PlaybackState.STATE_NONE, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+    .build()
+
+/**
+ * 登记媒体按键接收器：会话释放或进程被回收后，系统把耳机按键转发到这里重新拉起播放服务。
+ */
+private fun MediaSession.registerMediaButtonReceiver(context: Context) {
+    val receiver = ComponentName(context, PlaybackMediaButtonReceiver::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        setMediaButtonBroadcastReceiver(receiver)
+        return
+    }
+    @Suppress("DEPRECATION") // API 31 起由 setMediaButtonBroadcastReceiver 取代，低版本只有这个入口
+    setMediaButtonReceiver(mediaButtonReceiverPendingIntent(context, receiver))
+}
+
+/** 系统投递时才填入 EXTRA_KEY_EVENT，必须可变，否则接收器拿不到按键；目标组件已显式指定 */
+internal fun mediaButtonReceiverPendingIntent(context: Context, receiver: ComponentName): PendingIntent =
+    checkNotNull(
+        PendingIntentCompat.getBroadcast(
+            context,
+            0,
+            Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(receiver),
+            0,
+            true,
+        )
+    )
 
 internal interface PlaybackServicePresentationPort {
     fun initializeSession(callback: MediaSession.Callback)
@@ -130,7 +168,7 @@ internal class AndroidPlaybackServicePresentationPort(
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
-    private var mediaSession: MediaSession? = null
+    @VisibleForTesting internal var mediaSession: MediaSession? = null
     private val notificationGeneration = UUID.randomUUID().toString()
     private var notificationSequence = 0L
     private var lastNotificationPublicationToken: String? = null
@@ -139,6 +177,8 @@ internal class AndroidPlaybackServicePresentationPort(
         mediaSession = MediaSession(context, "NeriPlayerSession").apply {
             setCallback(callback)
             setPlaybackToLocal(audioAttributes)
+            setPlaybackState(initialMediaSessionPlaybackState())
+            registerMediaButtonReceiver(context)
             isActive = true
         }
     }
@@ -149,11 +189,14 @@ internal class AndroidPlaybackServicePresentationPort(
 
     override fun releaseSessionAfterForegroundFailure(reason: String) {
         val session = mediaSession ?: return
+        // 置空后服务存活时的下一次启动会新建会话，不会继续把控制挂在已释放的会话上
+        mediaSession = null
         releaseSessionSafely(session, "media session release failed after FGS failure reason=$reason")
     }
 
     override fun releaseSessionForDestroy() {
         val session = mediaSession ?: return
+        mediaSession = null
         releaseSessionSafely(session, "media session release failed")
     }
 
@@ -231,8 +274,9 @@ internal class AndroidPlaybackServicePresentationPort(
         PlayerDependencies.presentation.publishWidgetProgress(context, state)
     }
 
+    // 会话释放后仍可能有排队的元数据、队列或状态更新到达，跳过即可，不能因此崩溃
     override fun setMetadata(metadata: MediaMetadata) {
-        requireSession().setMetadata(metadata)
+        mediaSession?.setMetadata(metadata)
     }
 
     override fun setQueue(
@@ -241,7 +285,7 @@ internal class AndroidPlaybackServicePresentationPort(
         currentItemTitleOverride: String?,
         currentItemSubtitleOverride: String?,
     ) {
-        requireSession().setQueue(
+        mediaSession?.setQueue(
             carMediaSessionQueue(
                 context = context,
                 songs = songs,
@@ -258,12 +302,13 @@ internal class AndroidPlaybackServicePresentationPort(
         CarArtworkProvider.publish(context, song, bitmap, source)?.toString()
 
     override fun setPlaybackState(state: PlaybackState) {
-        requireSession().setPlaybackState(state)
+        mediaSession?.setPlaybackState(state)
     }
 
     override fun dispatchMediaButtonIntent(intent: Intent?) {
         val keyEvent = mediaButtonKeyEvent(intent) ?: return
-        requireSession().controller.dispatchMediaButtonEvent(keyEvent)
+        val session = mediaSession ?: return
+        session.controller.dispatchMediaButtonEvent(keyEvent)
     }
 
     override fun elapsedRealtime(): Long = SystemClock.elapsedRealtime()
@@ -284,8 +329,6 @@ internal class AndroidPlaybackServicePresentationPort(
         session.isActive = false
         session.release()
     }
-
-    private fun requireSession(): MediaSession = checkNotNull(mediaSession)
 
     override fun sessionIdentity(): Any? = mediaSession
 
@@ -329,7 +372,7 @@ internal class AndroidPlaybackServicePresentationPort(
             .setOngoing(true)
             .setStyle(
                 Notification.MediaStyle()
-                    .setMediaSession(requireSession().sessionToken)
+                    .apply { mediaSession?.let { setMediaSession(it.sessionToken) } }
                     .setShowActionsInCompactView(0, 1, 2),
             )
             .applyForegroundServiceBehavior()

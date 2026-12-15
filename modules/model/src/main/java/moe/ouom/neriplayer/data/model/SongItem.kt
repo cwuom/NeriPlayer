@@ -97,6 +97,19 @@ data class SongItem(
         return if (fromSummary.isNotEmpty()) fromSummary else artist.trim().lowercase()
     }
 
+    fun dislikeArtistKeys(): Set<String> = buildSet {
+        val artists = neteaseArtists.orEmpty()
+        if (artists.isEmpty()) {
+            artist.split('/').filter { it.isNotBlank() }.forEach { add(dislikeArtistKey(0L, it)) }
+        } else {
+            artists.forEach { summary ->
+                if (summary.id > 0L) add(dislikeArtistKey(summary.id, summary.name))
+                if (summary.name.isNotBlank()) add(dislikeArtistKey(0L, summary.name))
+            }
+        }
+        add(artistIdentityKey())
+    }
+
     /**
      * 是否确认是网易云音源。
      *
@@ -106,3 +119,6 @@ data class SongItem(
      */
     fun isNeteaseSource(): Boolean = playbackSourceKey() == ListenTogetherChannels.NETEASE
 }
+
+fun dislikeArtistKey(id: Long, name: String): String =
+    if (id > 0L) "netease-artist:$id" else "artist:${name.trim().lowercase()}"

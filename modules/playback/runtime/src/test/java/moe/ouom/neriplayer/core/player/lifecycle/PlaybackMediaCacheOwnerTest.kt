@@ -14,6 +14,9 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -31,7 +34,6 @@ import org.robolectric.shadows.ShadowStatFs
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.url.cachedPlaybackDescriptorFromAudioInfo
-import moe.ouom.neriplayer.core.player.url.tryReadVerifiedOfflineCacheResult
 import moe.ouom.neriplayer.core.player.url.writeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -189,6 +191,74 @@ class PlaybackMediaCacheOwnerTest {
             assertEquals(3, opens.get())
         } finally {
             owner.close()
+        }
+    }
+
+    @Test
+    fun `closing while the store is still opening returns without waiting for the open`() = withStore { directory, provider ->
+        val openStarted = CountDownLatch(1)
+        val finishOpen = CountDownLatch(1)
+        val owner = PlaybackMediaCacheOwner(
+            lazy {
+                openStarted.countDown()
+                finishOpen.await(5, TimeUnit.SECONDS)
+                directory
+            },
+            provider,
+            -1L
+        )
+        val opener = Executors.newSingleThreadExecutor()
+        try {
+            val opened = opener.submit<Any?> { owner.acquireCache() }
+            assertTrue(openStarted.await(5, TimeUnit.SECONDS))
+
+            val startedAt = System.nanoTime()
+            owner.close()
+            val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+            assertTrue("close waited ${waitedMs}ms for a slow open", waitedMs < 1_500L)
+            assertNull("a closed owner hands out no cache", owner.acquireCache())
+
+            finishOpen.countDown()
+            opened.get(5, TimeUnit.SECONDS)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (SimpleCache.isCacheFolderLocked(directory) && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+            }
+            assertFalse("the store is released once the open finishes", SimpleCache.isCacheFolderLocked(directory))
+        } finally {
+            finishOpen.countDown()
+            opener.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a replacement owner waits for a deferred release instead of backing off`() = withStore { directory, provider ->
+        val firstOpened = CountDownLatch(1)
+        val finishFirstOpen = CountDownLatch(1)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, onCacheOpened = {
+            firstOpened.countDown()
+            finishFirstOpen.await(5, TimeUnit.SECONDS)
+        })
+        // 时钟不前进：一旦把交接记成失败，退避永远不会到期
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, nowMs = { 0L })
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            workers.submit<Any?> { first.acquireCache() }
+            assertTrue(firstOpened.await(5, TimeUnit.SECONDS))
+            first.close()
+            val replacement = workers.submit<Any?> { second.acquireCache() }
+            Thread.sleep(100)
+            assertFalse("the replacement waits for the old store", replacement.isDone)
+
+            finishFirstOpen.countDown()
+
+            assertNotNull(replacement.get(5, TimeUnit.SECONDS))
+            read(second, "one")
+            assertNotNull(second.acquireCache()!!.keys.singleOrNull { it == "one" })
+        } finally {
+            finishFirstOpen.countDown()
+            second.close()
+            workers.shutdownNow()
         }
     }
 
@@ -386,7 +456,7 @@ class PlaybackMediaCacheOwnerTest {
             owner.updateMaxCacheSize(0L)
             val song = SongItem(1L, "song", "artist", "album", 0, 1000L, null)
 
-            assertNull(runBlocking { PlayerManager.tryReadVerifiedOfflineCacheResult("one", song) })
+            assertNull(runBlocking { PlayerManager.playbackUrlCache.tryReadVerifiedOfflineCacheResult("one", song) })
             assertEquals(32L, cache.cacheSpace)
         } finally {
             PlayerManager.engine.installForTest(

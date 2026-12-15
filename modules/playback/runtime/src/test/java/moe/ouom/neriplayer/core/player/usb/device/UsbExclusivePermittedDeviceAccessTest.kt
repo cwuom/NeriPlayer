@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.core.player.usb.device
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
@@ -95,6 +97,44 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `only a confirmed absence of both USB hosts and outputs allows mixed system audio`() {
+        attach()
+        val audioManager = audioManager(audioOutput(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Speaker"))
+        val context = context(usbManager, audioManager)
+        assertTrue(hasNoUsbAudioDevice(context))
+
+        attach(usbDevice("/dev/bus/usb/001/002", "Locked DAC", streamingInterface()))
+        assertFalse(hasNoUsbAudioDevice(context))
+
+        attach()
+        val output = audioOutput(4, AudioDeviceInfo.TYPE_USB_HEADSET, "USB headset")
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(output))
+        assertFalse(hasNoUsbAudioDevice(context))
+    }
+
+    @Test
+    fun `a missing USB service only confirms absence on devices without USB host support`() {
+        val context = context(usbService = null, audioService = audioManager())
+        val packages = mock(PackageManager::class.java)
+        `when`(context.packageManager).thenReturn(packages)
+        `when`(packages.hasSystemFeature(PackageManager.FEATURE_USB_HOST)).thenReturn(true)
+        assertFalse(hasNoUsbAudioDevice(context))
+        `when`(packages.hasSystemFeature(PackageManager.FEATURE_USB_HOST)).thenReturn(false)
+        assertTrue(hasNoUsbAudioDevice(context))
+    }
+
+    @Test
+    fun `failed device queries do not authorize mixed system output`() {
+        val audioManager = audioManager()
+        val context = context(usbManager, audioManager)
+        `when`(usbManager.deviceList).thenThrow(IllegalStateException("usb service died"))
+        assertFalse(hasNoUsbAudioDevice(context))
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+            .thenThrow(IllegalStateException("audio server died"))
+        assertFalse(hasNoUsbAudioDevice(context))
+    }
+
+    @Test
     fun `permitted host with one usb dac sink reports an exclusive output`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)
@@ -144,6 +184,72 @@ class UsbExclusivePermittedDeviceAccessTest {
         assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager)))
     }
 
+    @Test
+    fun `a permitted dac the system never published counts when usb audio routing is disabled`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface(playbackEndpoint()))
+        attach(dac)
+        grant(dac)
+        val speaker = audioOutput(id = 2, type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, name = "Speaker")
+        val microphone = audioOutput(id = 3, type = AudioDeviceInfo.TYPE_BUILTIN_MIC, name = "Mic", sink = false)
+        val audioManager = audioManager(speaker)
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(arrayOf(speaker, microphone))
+        val context = context(usbManager, audioManager)
+
+        assertTrue(isSystemUsbAudioRoutingAbsent(context))
+        assertTrue(hasPermittedUsbAudioOutput(context))
+        assertTrue(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_one"))
+        assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_two"))
+    }
+
+    @Test
+    fun `a usb microphone without a playback endpoint is not mistaken for disabled routing`() {
+        val microphone = usbDevice(
+            "/dev/bus/usb/001/002",
+            "USB Mic",
+            streamingInterface(endpoint(UsbConstants.USB_DIR_IN, UsbConstants.USB_ENDPOINT_XFER_ISOC)),
+            streamingInterface(endpoint(UsbConstants.USB_DIR_OUT, UsbConstants.USB_ENDPOINT_XFER_BULK))
+        )
+        attach(microphone)
+        grant(microphone)
+        val audioManager = audioManager()
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(emptyArray())
+
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager)))
+    }
+
+    @Test
+    fun `any usb device the system published means routing is enabled`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface(playbackEndpoint()))
+        attach(dac)
+        grant(dac)
+        val audioManager = audioManager()
+        val usbSource = audioOutput(id = 7, type = AudioDeviceInfo.TYPE_USB_DEVICE, name = "DAC One", sink = false)
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(arrayOf(usbSource))
+
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager)))
+    }
+
+    @Test
+    fun `disabled routing needs a permitted dac and a readable device list`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface(playbackEndpoint()))
+        attach(dac)
+        val audioManager = audioManager()
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(emptyArray())
+
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+
+        grant(dac)
+        assertTrue(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioService = null)))
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbService = null, audioService = audioManager)))
+
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL))
+            .thenThrow(IllegalStateException("audio server died"))
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+    }
+
     private fun context(usbService: Any?, audioService: Any? = null): Context =
         mock(Context::class.java).also {
             `when`(it.applicationContext).thenReturn(it)
@@ -162,13 +268,28 @@ class UsbExclusivePermittedDeviceAccessTest {
         devices.forEach { `when`(usbManager.hasPermission(it)).thenReturn(true) }
     }
 
-    private fun streamingInterface(): UsbInterface =
-        usbInterface(UsbConstants.USB_CLASS_AUDIO, subclass = 0x02)
+    private fun streamingInterface(vararg endpoints: UsbEndpoint): UsbInterface =
+        usbInterface(UsbConstants.USB_CLASS_AUDIO, subclass = 0x02, endpoints = endpoints)
 
-    private fun usbInterface(interfaceClass: Int, subclass: Int): UsbInterface =
+    private fun usbInterface(
+        interfaceClass: Int,
+        subclass: Int,
+        endpoints: Array<out UsbEndpoint> = emptyArray()
+    ): UsbInterface =
         mock(UsbInterface::class.java).also {
             `when`(it.interfaceClass).thenReturn(interfaceClass)
             `when`(it.interfaceSubclass).thenReturn(subclass)
+            `when`(it.endpointCount).thenReturn(endpoints.size)
+            endpoints.forEachIndexed { index, endpoint -> `when`(it.getEndpoint(index)).thenReturn(endpoint) }
+        }
+
+    private fun playbackEndpoint(): UsbEndpoint =
+        endpoint(UsbConstants.USB_DIR_OUT, UsbConstants.USB_ENDPOINT_XFER_ISOC)
+
+    private fun endpoint(direction: Int, type: Int): UsbEndpoint =
+        mock(UsbEndpoint::class.java).also {
+            `when`(it.direction).thenReturn(direction)
+            `when`(it.type).thenReturn(type)
         }
 
     private fun usbDevice(path: String, product: String, vararg interfaces: UsbInterface): UsbDevice =

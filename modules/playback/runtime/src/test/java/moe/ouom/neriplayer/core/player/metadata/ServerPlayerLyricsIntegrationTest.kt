@@ -76,15 +76,10 @@ class ServerPlayerLyricsIntegrationTest {
             else -> Answers.RETURNS_DEFAULTS.answer(call)
         }
     })
-    private lateinit var registry: Any
-    private lateinit var environment: java.lang.reflect.Field
-    private var previous: Any? = null
+    private var previous: PlayerEnvironment? = null
 
     @Before fun install() {
-        registry = requireNotNull(PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null))
-        environment = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-        previous = environment.get(registry)
-        environment.set(registry, null)
+        previous = PlayerDependencies.replaceForTest(null)
         val accounts = Mockito.mock(SubsonicAccounts::class.java, Answer { call ->
             when (call.method.name) {
                 "load" -> { accountsLoaded = true; Unit }
@@ -113,7 +108,7 @@ class ServerPlayerLyricsIntegrationTest {
 
     @After fun restore() {
         PlayerLyricsProvider.clearLyricsCaches()
-        environment.set(registry, previous)
+        PlayerDependencies.replaceForTest(previous)
     }
 
     @Test fun `public getters reuse one online result and use the matched netease id for romanization`() = runTest {

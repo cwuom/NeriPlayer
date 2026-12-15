@@ -19,7 +19,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -37,6 +36,7 @@ import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableExceptio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,8 +62,7 @@ class PlayHistoryRepositoryPersistenceTest {
             .`when`(room).writeIncremental(anyList(), anyList(), anyLong())
         Fixture(room, this).use { fixture ->
             val repository = fixture.repository
-            val lock = PlayHistoryRepository::class.java.getDeclaredField("historyMutex")
-                .also { it.isAccessible = true }.get(repository) as Mutex
+            val lock = repository.historyMutexForTest()
             lock.lock()
             val restoring = try {
                 repository.record(entry(3).toSongItem(), now = 3)
@@ -80,6 +79,26 @@ class PlayHistoryRepositoryPersistenceTest {
             assertEquals(listOf(3L, 2L, 1L), repository.syncSnapshot().map { it.id })
             Fixture(room).use { reopened ->
                 assertEquals(listOf(3L, 2L, 1L), reopened.repository.syncSnapshot().map { it.id })
+            }
+        }
+    }
+
+    @Test
+    fun `replaceScopeForTest returns the previous scope and runs later history work on the replacement`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room).use { fixture ->
+            val repository = fixture.repository
+            val paused = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val previous = repository.replaceScopeForTest(paused)
+            try {
+                repository.record(entry(1).toSongItem(), now = 1)
+                assertTrue(repository.historyFlow.value.isEmpty())
+                runCurrent()
+                assertEquals(listOf(1L), repository.historyFlow.value.map { it.id })
+            } finally {
+                assertSame(paused, repository.replaceScopeForTest(previous))
+                paused.cancel()
             }
         }
     }
@@ -773,29 +792,28 @@ class PlayHistoryRepositoryPersistenceTest {
     ) : Closeable {
         val storage = storageOverride ?: mock(SecureTokenStorage::class.java)
         val repository: PlayHistoryRepository
+        private val ownedScope: CoroutineScope
+        private val initialScope: CoroutineScope
         init {
             val context = mock(Context::class.java)
             `when`(context.applicationContext).thenReturn(context)
             `when`(context.filesDir).thenReturn(temporary.root)
             `when`(storage.getSyncMutationVersion()).thenReturn(7L)
             `when`(storage.getOrCreateDeviceId()).thenReturn("device")
-            val constructor = PlayHistoryRepository::class.java.getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-            constructor.isAccessible = true
-            repository = constructor.newInstance(context, room)
+            repository = PlayHistoryRepository.createForTest(context, room, storageFactory = { storage })
             if (awaitInitialLoad) runBlocking { repository.awaitInitialLoad() }
-            PlayHistoryRepository::class.java.getDeclaredField("storage\$delegate").also { it.isAccessible = true }.set(repository, lazy { storage })
-            if (testScope != null) {
-                val field = PlayHistoryRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-                (field.get(repository) as CoroutineScope).cancel()
-                field.set(repository, CoroutineScope(
-                    SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(testScope.testScheduler) +
-                        if (uncaughtFailures == null) EmptyCoroutineContext else CoroutineExceptionHandler { _, error -> uncaughtFailures += error }
-                ))
-            }
+            ownedScope = CoroutineScope(
+                if (testScope == null) SupervisorJob() + Dispatchers.IO
+                else SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(testScope.testScheduler) +
+                    if (uncaughtFailures == null) EmptyCoroutineContext else CoroutineExceptionHandler { _, error -> uncaughtFailures += error }
+            )
+            initialScope = repository.replaceScopeForTest(ownedScope)
+            // 没有测试调度器时初始加载可能仍在原作用域上运行，留到 close 再取消
+            if (testScope != null) initialScope.cancel()
         }
         override fun close() {
-            val field = PlayHistoryRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (field.get(repository) as CoroutineScope).cancel()
+            initialScope.cancel()
+            ownedScope.cancel()
         }
     }
 

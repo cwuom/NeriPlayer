@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.MobileDataDownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.util.Log
 import androidx.room.Room
@@ -15,12 +18,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
-import moe.ouom.neriplayer.core.download.manager.admission.mutateWifiBoundNetworkPolicyIfStillRequired
-import moe.ouom.neriplayer.core.download.manager.facade.continueDownloadsOnMobileDataAndWake
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
@@ -49,7 +48,7 @@ class DownloadMobileContinuationTest {
         val beforeWork = workManager.getWorkInfosForUniqueWork(ForegroundDownloadWorker.PUMP_WORK_NAME)
             .get().associateBy { it.id }
         val db = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).build()
-        val previousOverride = GlobalDownloadManager.mobileDataDownloadOverrideAllowed
+        val previousOverride = GlobalDownloadManager.networkPolicy.mobileDataOverrideAllowed
         try {
             val track = song(1L)
             val identity = DownloadExecutionRoomStore.createBatchSnapshot(context, listOf(track), database = db)
@@ -62,17 +61,17 @@ class DownloadMobileContinuationTest {
             val dao = db.downloadOperationDao()
             val before = dao.find(request.operationId)!!
             dao.upsert(before.copy(bytesWritten = 512L, nextRetryAtMs = Long.MAX_VALUE))
-            val generation = AudioDownloadManager.currentDownloadNetworkGeneration()
+            val generation = AudioDownloadManager.networkRecovery.currentDownloadNetworkGeneration()
             DownloadExecutionRoomStore.markBatchesNetworkWaiting(
                 context, listOf(identity), generation, expectedNetworkGeneration = null, database = db
             )
             val unrelated = DownloadExecutionRequest(operationId = UUID.randomUUID().toString(), song = song(2L))
             DownloadExecutionRoomStore.upsert(context, unrelated, "QUEUED", queueOrder = 1, database = db)
-            GlobalDownloadManager.mobileDataDownloadOverrideAllowed = false
-            val oldPolicyEpoch = GlobalDownloadManager.wifiBoundNetworkPolicyEpoch.get()
-            val confirmation = GlobalDownloadManager.MobileDataDownloadInterruptionRequest(
+            GlobalDownloadManager.networkPolicy.overrideMobileDataAllowedForTest(false)
+            val oldPolicyEpoch = GlobalDownloadManager.networkPolicy.wifiBoundPolicyEpoch()
+            val confirmation = MobileDataDownloadInterruptionRequest(
                 id = 1L, networkType = TrafficNetworkType.MOBILE, taskCount = 1,
-                batchIdentities = listOf(GlobalDownloadManager.MobileDataDownloadBatchIdentity(identity.batchId, identity.generation)),
+                batchIdentities = listOf(MobileDataDownloadBatchIdentity(identity.batchId, identity.generation)),
                 networkGeneration = generation
             )
 
@@ -101,7 +100,7 @@ class DownloadMobileContinuationTest {
                 "persistent pump receipt: kind=${if (previousPump == null) "new" else "reused"}, " +
                     "id=${persistentPump.id}, before=${previousPump?.state}, after=${persistentPump.state}"
             )
-            assertFalse(GlobalDownloadManager.mobileDataDownloadOverrideAllowed)
+            assertFalse(GlobalDownloadManager.networkPolicy.mobileDataOverrideAllowed)
             assertFalse(DownloadExecutionRoomStore.read(context, request.operationId, db)!!.requiresWifiNetwork)
             assertTrue(DownloadExecutionRoomStore.read(context, unrelated.operationId, db)!!.requiresWifiNetwork)
             val resumed = dao.find(request.operationId)!!
@@ -109,13 +108,13 @@ class DownloadMobileContinuationTest {
             assertEquals(before.createdAtMs, resumed.createdAtMs)
             assertEquals(512L, resumed.bytesWritten)
             assertNull(resumed.nextRetryAtMs)
-            val page = DownloadExecutionRoomReadStore.listSchedulableForPumpPage(context, null, 10, db)
+            val page = DownloadExecutionRoomStore.listSchedulableForPumpPage(context, null, 10, db)
             assertEquals(listOf(request.operationId, unrelated.operationId), page.requests.map { it.operationId })
-            assertFalse(GlobalDownloadManager.mutateWifiBoundNetworkPolicyIfStillRequired(context, oldPolicyEpoch) {
+            assertFalse(GlobalDownloadManager.admission.mutateWifiBoundNetworkPolicyIfStillRequired(context, oldPolicyEpoch) {
                 throw AssertionError("stale network snapshot changed resumed tasks")
             })
         } finally {
-            GlobalDownloadManager.mobileDataDownloadOverrideAllowed = previousOverride
+            GlobalDownloadManager.networkPolicy.overrideMobileDataAllowedForTest(previousOverride)
             try {
                 requireNotNull(ForegroundDownloadWorker.cancelAllOwned(context))
                     .result.get(10, TimeUnit.SECONDS)

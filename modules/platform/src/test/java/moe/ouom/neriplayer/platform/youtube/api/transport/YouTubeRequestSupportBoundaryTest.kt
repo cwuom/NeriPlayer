@@ -40,6 +40,38 @@ class YouTubeRequestSupportBoundaryTest {
     }
 
     @Test
+    fun `account session identity survives renewal but not an account or session switch`() {
+        val session = YouTubeAuthBundle(
+            cookies = mapOf(
+                "SAPISID" to "sap",
+                "SID" to "sid",
+                "__Secure-1PSID" to "psid",
+                "__Secure-1PSIDTS" to "ts-a",
+                "SIDCC" to "cc-a"
+            ),
+            xGoogAuthUser = "1",
+            savedAt = 10L
+        )
+        val renewed = session.copy(
+            cookies = session.cookies + mapOf("__Secure-1PSIDTS" to "ts-b", "SIDCC" to "cc-b", "YSC" to "ysc"),
+            authorization = "SAPISIDHASH 2_renewed",
+            userAgent = "Renewed/1.0",
+            savedAt = 20L
+        )
+
+        assertEquals(session.accountSessionIdentity(), renewed.accountSessionIdentity())
+        assertFalse(
+            session.accountSessionIdentity() ==
+                session.copy(cookies = session.cookies + ("__Secure-1PSID" to "other-session")).accountSessionIdentity()
+        )
+        assertFalse(session.accountSessionIdentity() == session.copy(xGoogAuthUser = "0").accountSessionIdentity())
+        assertFalse(
+            YouTubeAuthBundle(authorization = "Bearer a").accountSessionIdentity() ==
+                YouTubeAuthBundle(authorization = "Bearer b").accountSessionIdentity()
+        )
+    }
+
+    @Test
     fun `innertube headers can omit authorization while keeping consent and auth user`() {
         val headers = auth.buildYouTubeInnertubeRequestHeaders(
             original = mapOf("X-Custom" to "1"),

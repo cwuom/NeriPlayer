@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.content.Context
 import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
@@ -17,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.locale.LanguageManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutAction
@@ -60,7 +60,7 @@ internal data class AppSceneTheme(
 
 /** 主界面级弹窗的请求；只有外层允许时才真正显示 */
 internal data class AppGlobalDialogs(
-    val trafficRiskRequest: GlobalDownloadManager.TrafficRiskDownloadRequest?,
+    val trafficRiskRequest: TrafficRiskDownloadRequest?,
     val onTrafficRiskRequestHandled: () -> Unit,
     val usbBackgroundPrompt: UsbBackgroundPermissionPromptState,
     val canShow: Boolean

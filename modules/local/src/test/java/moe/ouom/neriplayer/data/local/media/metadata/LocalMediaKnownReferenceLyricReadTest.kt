@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.data.local.media.metadata
 import android.content.Context
 import moe.ouom.neriplayer.data.local.media.DirectLocalLyricsInspection
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +27,7 @@ class LocalMediaKnownReferenceLyricReadTest {
         }
         val context = mock(Context::class.java)
 
-        val inspection = LocalMediaSupport.inspectLyricsFromKnownReferences(
+        val inspection = inspectLyricsFromKnownReferences(
             context,
             LocalKnownSidecarReferences(
                 lyrics = NearbyLyricReferences(
@@ -63,7 +62,7 @@ class LocalMediaKnownReferenceLyricReadTest {
         val romanized = File(album, "Song_roma.lrc").apply { writeText("[00:01.00]romanized") }
         val context = mock(Context::class.java)
 
-        val inspection = LocalMediaSupport.inspectLyricsFromKnownReferences(
+        val inspection = inspectLyricsFromKnownReferences(
             context,
             LocalKnownSidecarReferences(
                 lyrics = NearbyLyricReferences(

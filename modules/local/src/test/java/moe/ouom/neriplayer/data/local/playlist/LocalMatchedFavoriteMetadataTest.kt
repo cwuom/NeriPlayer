@@ -129,8 +129,8 @@ class LocalMatchedFavoriteMetadataTest : LocalPlaylistRepositoryTestSupport() {
             matchedLyricSource = null, matchedSongId = null, customName = "Scanned title"
         )
 
-        fixture.repository.applySongMetadataUpdates(listOf(
-            LocalPlaylistRepository.SongMetadataUpdate(queueSong, candidate)
+        fixture.repository.applySongMetadataUpdatesForTest(listOf(
+            SongMetadataUpdate(queueSong, candidate)
         ))
 
         val favorites = fixture.repository.playlists.value.single { it.id == FavoritesPlaylist.SYSTEM_ID }

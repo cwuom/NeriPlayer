@@ -2,9 +2,9 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.BatchMemberBinding
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.BatchMemberMutation
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.BatchMemberBinding
+import moe.ouom.neriplayer.core.download.execution.persistence.BatchMemberMutation
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.identity.stableKey

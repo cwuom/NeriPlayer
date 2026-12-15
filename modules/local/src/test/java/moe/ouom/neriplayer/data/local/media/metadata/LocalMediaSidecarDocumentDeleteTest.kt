@@ -4,8 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -31,7 +30,7 @@ class LocalMediaSidecarDocumentDeleteTest {
         withSidecarDocument { documents ->
             documents.`when`<Boolean> { DocumentsContract.deleteDocument(resolver, document) }.thenReturn(true)
 
-            assertTrue(LocalMediaSupport.deleteDocumentReference(context, sidecar(SIDECAR_ID)))
+            assertTrue(deleteDocumentReference(context, sidecar(SIDECAR_ID)))
             documents.verify { DocumentsContract.deleteDocument(resolver, document) }
         }
     }
@@ -39,8 +38,8 @@ class LocalMediaSidecarDocumentDeleteTest {
     @Test
     fun `sidecars with blank or foreign document ids are never deleted`() {
         withSidecarDocument { documents ->
-            assertFalse(LocalMediaSupport.deleteDocumentReference(context, sidecar(" ")))
-            assertFalse(LocalMediaSupport.deleteDocumentReference(context, sidecar("primary:Music/other.lrc")))
+            assertFalse(deleteDocumentReference(context, sidecar(" ")))
+            assertFalse(deleteDocumentReference(context, sidecar("primary:Music/other.lrc")))
 
             documents.verify({ DocumentsContract.getDocumentId(document) }, times(2))
             documents.verifyNoMoreInteractions()
@@ -52,7 +51,7 @@ class LocalMediaSidecarDocumentDeleteTest {
         mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uris ->
             uris.`when`<Uri> { Uri.parse(SIDECAR_URI) }.thenThrow(IllegalArgumentException("bad uri"))
             mockStatic(DocumentsContract::class.java).use { documents ->
-                assertFalse(LocalMediaSupport.deleteDocumentReference(context, sidecar(SIDECAR_ID)))
+                assertFalse(deleteDocumentReference(context, sidecar(SIDECAR_ID)))
                 documents.verifyNoInteractions()
             }
         }
@@ -61,7 +60,7 @@ class LocalMediaSidecarDocumentDeleteTest {
             documents.`when`<String> { DocumentsContract.getDocumentId(document) }
                 .thenThrow(IllegalArgumentException("not a document"))
 
-            assertFalse(LocalMediaSupport.deleteDocumentReference(context, sidecar(SIDECAR_ID)))
+            assertFalse(deleteDocumentReference(context, sidecar(SIDECAR_ID)))
             documents.verify { DocumentsContract.getDocumentId(document) }
             documents.verifyNoMoreInteractions()
         }
@@ -72,12 +71,12 @@ class LocalMediaSidecarDocumentDeleteTest {
         withSidecarDocument { documents ->
             documents.`when`<Boolean> { DocumentsContract.deleteDocument(resolver, document) }
                 .thenThrow(FileNotFoundException("already gone"))
-            assertFalse(LocalMediaSupport.deleteDocumentReference(context, sidecar(SIDECAR_ID)))
+            assertFalse(deleteDocumentReference(context, sidecar(SIDECAR_ID)))
 
             val denial = SecurityException("grant revoked")
             documents.`when`<Boolean> { DocumentsContract.deleteDocument(resolver, document) }.thenThrow(denial)
             val thrown = assertThrows(SecurityException::class.java) {
-                LocalMediaSupport.deleteDocumentReference(context, sidecar(SIDECAR_ID))
+                deleteDocumentReference(context, sidecar(SIDECAR_ID))
             }
             assertSame(denial, thrown)
         }

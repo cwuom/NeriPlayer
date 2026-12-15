@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -54,6 +55,9 @@ private const val KEY_BILI_AUTH_BUNDLE = "bili_auth_bundle"
 
 private const val LEGACY_COOKIE_STORE_NAME = "bili_auth_store"
 private val Context.biliCookieStore by preferencesDataStore(LEGACY_COOKIE_STORE_NAME)
+
+@VisibleForTesting
+internal fun Context.biliLegacyStoreForTest() = biliCookieStore
 
 object BiliCookieKeys {
     val COOKIE_JSON = stringPreferencesKey("bili_cookie_json")
@@ -103,6 +107,11 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
     private val _cookieFlow: MutableStateFlow<Map<String, String>>
     private val _authHealthFlow: MutableStateFlow<SavedCookieAuthHealth>
     private val writeLock = Any()
+
+    @VisibleForTesting
+    internal fun setEncryptedPrefsForTest(preferences: SharedPreferences) {
+        synchronized(writeLock) { encryptedPrefs = preferences }
+    }
 
     val cookieFlow: StateFlow<Map<String, String>>
         get() = _cookieFlow.asStateFlow()

@@ -16,10 +16,10 @@ internal data class StatsDateFilter(
     val customEndDay: Long? = null
 ) : Parcelable {
     fun dates(today: LocalDate, firstWeekday: DayOfWeek): ClosedRange<LocalDate>? {
-        val anchor = anchorDay?.let(LocalDate::ofEpochDay) ?: today
+        val anchor = (anchorDay?.let(LocalDate::ofEpochDay) ?: today).coerceAtMost(today)
         val start = when (period) {
             PlaybackStatsPeriod.ALL -> when {
-                customEndDay != null -> return anchor..LocalDate.ofEpochDay(customEndDay)
+                customEndDay != null -> return anchor..LocalDate.ofEpochDay(customEndDay).coerceIn(anchor, today)
                 trailingDays > 0 -> return today.minusDays(trailingDays - 1L)..today
                 else -> return null
             }

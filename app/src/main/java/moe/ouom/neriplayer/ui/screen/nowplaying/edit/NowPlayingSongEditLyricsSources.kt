@@ -5,7 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
@@ -15,11 +14,12 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricsEditorSeed
 import moe.ouom.neriplayer.lyrics.parser.resolveLocalLyricsEditorSeed
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal enum class EditSongLyricVariant { ORIGINAL, TRANSLATED, ROMANIZED }
 
 internal data class EditSongLyricsSources(
-    val downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    val downloaded: DownloadedLyricsBundle?,
     val local: LocalLyricsScanMetadata?,
     val embedded: LocalLyricsScanMetadata?
 ) {
@@ -48,7 +48,7 @@ internal fun LocalLyricsScanMetadata.hasEmbeddedLyricText(): Boolean = listOf(
     embeddedRomanizedLyric
 ).any { !it.isNullOrBlank() }
 
-private fun ManagedDownloadStorage.DownloadedLyricsBundle.sidecarPresent(
+private fun DownloadedLyricsBundle.sidecarPresent(
     variant: EditSongLyricVariant
 ): Boolean = when (variant) {
     EditSongLyricVariant.ORIGINAL -> hasOriginalSidecar
@@ -63,7 +63,7 @@ private fun LocalLyricsScanMetadata.sidecarPresent(variant: EditSongLyricVariant
         EditSongLyricVariant.ROMANIZED -> hasRomanizedSidecar
     }
 
-private fun ManagedDownloadStorage.DownloadedLyricsBundle.text(variant: EditSongLyricVariant): String? =
+private fun DownloadedLyricsBundle.text(variant: EditSongLyricVariant): String? =
     when (variant) {
         EditSongLyricVariant.ORIGINAL -> lyric
         EditSongLyricVariant.TRANSLATED -> translatedLyric
@@ -78,7 +78,7 @@ private fun LocalLyricsScanMetadata.text(variant: EditSongLyricVariant): String?
 
 internal interface EditSongLyricsSourceReader {
     fun isManagedLocalDownload(song: SongItem): Boolean
-    fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle?
+    fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle?
     fun local(context: Context, song: SongItem, managed: Boolean): LocalLyricsScanMetadata?
     fun embedded(context: Context, song: SongItem): LocalLyricsScanMetadata?
 }
@@ -110,7 +110,7 @@ internal object DefaultEditSongLyricsSourceReader : EditSongLyricsSourceReader {
 
 internal fun shouldProbeEditSongLocalLyrics(
     managed: Boolean,
-    downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?
+    downloaded: DownloadedLyricsBundle?
 ): Boolean = managed || downloaded == null ||
     !downloaded.hasOriginalSidecar || !downloaded.hasTranslatedSidecar ||
     !downloaded.hasRomanizedSidecar

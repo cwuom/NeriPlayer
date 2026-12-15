@@ -11,19 +11,17 @@ class LocalAudioImportFolderSidecarIndexTest {
 
     @Test
     fun `provider cover documents are indexed once under their lowercase name`() {
-        val index = with(LocalAudioImportManager) {
-            buildSafCoverIndex(
-                listOf(
-                    document("content://tree/album-dir", "Album.jpg", isFile = false),
-                    document("content://tree/cover-upper", "Cover.JPG"),
-                    document("content://tree/cover-lower", "cover.jpg"),
-                    document("content://tree/lyrics", "Night Drive.lrc"),
-                    document("content://tree/audio", "Night Drive.flac"),
-                    document("content://tree/unnamed", null),
-                    document("content://tree/folder", "folder.webp")
-                )
+        val index = buildSafCoverIndex(
+            listOf(
+                document("content://tree/album-dir", "Album.jpg", isFile = false),
+                document("content://tree/cover-upper", "Cover.JPG"),
+                document("content://tree/cover-lower", "cover.jpg"),
+                document("content://tree/lyrics", "Night Drive.lrc"),
+                document("content://tree/audio", "Night Drive.flac"),
+                document("content://tree/unnamed", null),
+                document("content://tree/folder", "folder.webp")
             )
-        }
+        )
 
         assertEquals(
             mapOf("cover.jpg" to "content://tree/cover-upper", "folder.webp" to "content://tree/folder"),
@@ -33,18 +31,16 @@ class LocalAudioImportFolderSidecarIndexTest {
 
     @Test
     fun `provider sidecars are indexed by lowercase name without folders or audio`() {
-        val index = with(LocalAudioImportManager) {
-            buildSafDocumentNameIndex(
-                listOf(
-                    document("content://tree/lyrics", "Night Drive.LRC"),
-                    document("content://tree/cover", "Cover.jpg"),
-                    document("content://tree/meta", "Night Drive.flac.npmeta.json"),
-                    document("content://tree/audio", "Night Drive.flac"),
-                    document("content://tree/lyrics-dir", "Lyrics.txt", isFile = false),
-                    document("content://tree/unnamed", null)
-                )
+        val index = buildSafDocumentNameIndex(
+            listOf(
+                document("content://tree/lyrics", "Night Drive.LRC"),
+                document("content://tree/cover", "Cover.jpg"),
+                document("content://tree/meta", "Night Drive.flac.npmeta.json"),
+                document("content://tree/audio", "Night Drive.flac"),
+                document("content://tree/lyrics-dir", "Lyrics.txt", isFile = false),
+                document("content://tree/unnamed", null)
             )
-        }
+        )
 
         assertEquals(
             mapOf(
@@ -65,10 +61,8 @@ class LocalAudioImportFolderSidecarIndexTest {
         )
         val expected = mapOf("cover.jpg" to "content://tree/cover")
 
-        with(LocalAudioImportManager) {
-            assertEquals(expected, buildSafCoverIndex(documents()))
-            assertEquals(expected, buildSafDocumentNameIndex(documents()))
-        }
+        assertEquals(expected, buildSafCoverIndex(documents()))
+        assertEquals(expected, buildSafDocumentNameIndex(documents()))
     }
 
     @Test
@@ -90,10 +84,8 @@ class LocalAudioImportFolderSidecarIndexTest {
             document("content://tree/gone", "Gone.flac.npmeta.json", null) +
             document("content://tree/dir", "Album.npmeta.json", isFile = false)
 
-        with(LocalAudioImportManager) {
-            assertEquals(expected, buildDocumentMetadataIndex(queried))
-            assertEquals(expected, buildSafDocumentMetadataIndex(documents))
-        }
+        assertEquals(expected, buildDocumentMetadataIndex(queried))
+        assertEquals(expected, buildSafDocumentMetadataIndex(documents))
     }
 
     private fun document(

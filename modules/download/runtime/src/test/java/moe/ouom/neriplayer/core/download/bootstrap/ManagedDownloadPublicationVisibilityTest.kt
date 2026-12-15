@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.core.download.storage.operation.content.preserveAudioPublicationReceipt
@@ -10,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadPublicationVisibilityTest {
     @Test
@@ -136,9 +137,9 @@ class ManagedDownloadPublicationVisibilityTest {
         json().put("audioPublicationPending", publishing)
     )
 
-    private fun snapshot(metadata: DownloadedAudioMetadata): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        val audio = ManagedDownloadStorage.StoredEntry("song.mp3", "/library/song.mp3", "/library/song.mp3", "/library/song.mp3", 1L, 1L)
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun snapshot(metadata: DownloadedAudioMetadata): DownloadLibrarySnapshot {
+        val audio = StoredEntry("song.mp3", "/library/song.mp3", "/library/song.mp3", "/library/song.mp3", 1L, 1L)
+        return DownloadLibrarySnapshot(
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = mapOf(audio.reference to audio),
             metadataEntriesByAudioName = emptyMap(),

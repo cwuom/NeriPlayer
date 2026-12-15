@@ -1,13 +1,14 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedLibraryRebuildSidecarRequirementTest {
-    private val audio = ManagedDownloadStorage.StoredEntry(
+    private val audio = StoredEntry(
         name = "song.mp3",
         reference = "/library/song.mp3",
         mediaUri = "/library/song.mp3",
@@ -65,7 +66,7 @@ class ManagedLibraryRebuildSidecarRequirementTest {
         )
     }
 
-    private fun snapshot(metadata: DownloadedAudioMetadata) = ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun snapshot(metadata: DownloadedAudioMetadata) = DownloadLibrarySnapshot(
         audioEntries = listOf(audio),
         audioEntriesByLookupKey = mapOf(audio.reference to audio),
         metadataEntriesByAudioName = emptyMap(),

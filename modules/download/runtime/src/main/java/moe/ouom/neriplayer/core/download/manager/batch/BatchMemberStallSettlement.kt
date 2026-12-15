@@ -1,21 +1,21 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.TAG
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
+import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
+import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.model.download.BatchDownloadOverallProgress
@@ -29,19 +29,18 @@ internal const val STALLED_BATCH_SETTLEMENT_GRACE_MS = 3_000L
 
 /** 停滞收敛只需要批次展示、仍在执行的歌曲、清空栅栏和完成后的移除调度，不直接依赖整个下载管理器 */
 internal interface BatchMemberSettlementPort {
-    val batchPresentations: MutableStateFlow<Map<Long, BatchDownloadPresentationState>>
+    val batchPresentations: DownloadBatchPresentationRegistry
     fun liveSongKeys(): Set<String>
     fun isClearFenceActive(context: Context): Boolean
     fun onPresentationCompleted(presentationId: Long)
 }
 
-internal class GlobalDownloadManagerBatchMemberSettlementPort(
-    private val manager: GlobalDownloadManager
+internal class DownloadBatchMemberSettlement(
+    override val batchPresentations: DownloadBatchPresentationRegistry,
+    private val taskStore: DownloadTaskStore,
+    private val batchPresentation: DownloadBatchPresentation
 ) : BatchMemberSettlementPort {
-    override val batchPresentations: MutableStateFlow<Map<Long, BatchDownloadPresentationState>>
-        get() = manager.batchDownloadPresentationsMutable
-
-    override fun liveSongKeys(): Set<String> = manager.taskStore.currentTasks()
+    override fun liveSongKeys(): Set<String> = taskStore.currentTasks()
         .filter { task ->
             task.status == DownloadStatus.QUEUED ||
                 task.status == DownloadStatus.DOWNLOADING ||
@@ -49,10 +48,10 @@ internal class GlobalDownloadManagerBatchMemberSettlementPort(
         }
         .mapTo(hashSetOf()) { task -> task.song.stableKey() }
 
-    override fun isClearFenceActive(context: Context): Boolean = manager.isDownloadClearFenceActive(context)
+    override fun isClearFenceActive(context: Context): Boolean = isDownloadClearFenceActive(context)
 
     override fun onPresentationCompleted(presentationId: Long) {
-        manager.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
+        batchPresentation.scheduleCompletedBatchDownloadPresentationRemoval(presentationId)
     }
 }
 
@@ -63,8 +62,6 @@ internal class GlobalDownloadManagerBatchMemberSettlementPort(
  * 不收口的话进度卡会一直停在未完成
  */
 internal class BatchMemberStallSettlement(private val port: BatchMemberSettlementPort) {
-
-    constructor(manager: GlobalDownloadManager) : this(GlobalDownloadManagerBatchMemberSettlementPort(manager))
 
     fun observe(
         scope: CoroutineScope,
@@ -120,7 +117,7 @@ internal class BatchMemberStallSettlement(private val port: BatchMemberSettlemen
     private suspend fun applyPersistedTerminals(context: Context): Int {
         val liveSongKeys = port.liveSongKeys()
         var applied = 0
-        port.batchPresentations.value.values.forEach { presentation ->
+        port.batchPresentations.presentations.value.values.forEach { presentation ->
             val pendingKeys = presentation.memberAttemptIds.keys.filter { songKey ->
                 presentation.terminalStates[songKey] == null && songKey !in liveSongKeys
             }
@@ -171,7 +168,7 @@ private suspend fun readPersistedMemberTerminals(
     return try {
         DownloadExecutionRoomStore.readBatchMemberTerminals(
             context = context,
-            identity = DownloadExecutionRoomStore.DownloadBatchIdentity(batchId, generation)
+            identity = DownloadBatchIdentity(batchId, generation)
         )
     } catch (error: CancellationException) {
         throw error

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.selectEditableMetadataWriteFallback
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome.FAILED
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome.NOT_WRITABLE
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
@@ -29,7 +30,7 @@ class LocalMediaMetadataWriteFallbackTest {
             assertEquals(
                 "$current then $candidate",
                 expected,
-                LocalMediaSupport.selectEditableMetadataWriteFallback(current, candidate)
+                selectEditableMetadataWriteFallback(current, candidate)
             )
         }
     }

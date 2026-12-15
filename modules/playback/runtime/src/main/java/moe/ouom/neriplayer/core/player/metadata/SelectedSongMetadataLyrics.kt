@@ -112,9 +112,12 @@ internal fun applySelectedSongMetadata(
     lyrics: SelectedSongMetadataLyrics,
     useCustomOverride: Boolean,
     lyricRevision: Long,
-    captureMatchedOriginals: Boolean
+    captureMatchedOriginals: Boolean,
+    applySongInfo: Boolean = true
 ): SongItem {
-    val updated = applyManualSearchMetadata(
+    val updated = if (!applySongInfo) {
+        originalSong.withLyricOriginalsCaptured(captureMatchedOriginals)
+    } else applyManualSearchMetadata(
         originalSong = originalSong,
         songName = details.songName,
         singer = details.singer,

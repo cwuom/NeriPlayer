@@ -174,11 +174,7 @@ class AutomaticLyricRomanizedFallbackTest {
                 LyricSourcePreference.Automatic)
 
         suspend fun withDownloads(block: suspend () -> Unit) {
-            val registry = PlayerDependencies::class.java.getDeclaredField("registry")
-                .apply { isAccessible = true }.get(null)
-            val environment = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-            val previous = environment.get(registry)
-            environment.set(registry, null)
+            val previous = PlayerDependencies.replaceForTest(null)
             try {
                 PlayerDependencies.install(PlayerEnvironment(application,
                     Mockito.mock(PlayerRepositoryDependencies::class.java), Mockito.mock(PlayerDownloadAccess::class.java),
@@ -186,7 +182,7 @@ class AutomaticLyricRomanizedFallbackTest {
                     { false }, { Job().apply { complete() } }))
                 block()
             } finally {
-                environment.set(registry, previous)
+                PlayerDependencies.replaceForTest(previous)
             }
         }
     }

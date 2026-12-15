@@ -15,7 +15,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CancellationException
 
 class SyncLyricPoolFilesTest {
@@ -79,10 +78,9 @@ class SyncLyricPoolFilesTest {
         val missing = File(workspace, "missing.run")
         val target = File(workspace, "merged.run")
         SyncLyricPoolFiles(workspace) {}.use { pool ->
-            val method = pool.javaClass.getDeclaredMethod("merge", List::class.java, File::class.java).apply { isAccessible = true }
-            assertThrows(FileNotFoundException::class.java) { invoke { method.invoke(pool, listOf(first, missing), target) } }
+            assertThrows(FileNotFoundException::class.java) { pool.mergeForTest(listOf(first, missing), target) }
             missing.createNewFile()
-            invoke { method.invoke(pool, listOf(first, missing), target) }
+            pool.mergeForTest(listOf(first, missing), target)
             assertArrayEquals(first.readBytes(), target.readBytes())
         }
     }
@@ -93,7 +91,7 @@ class SyncLyricPoolFilesTest {
         val second = IOException("second close")
         val closed = ArrayList<Int>()
         val resources = listOf(Closeable { closed += 1; throw first }, Closeable { closed += 2; throw second }, Closeable { closed += 3 })
-        val failure = assertThrows(IOException::class.java) { closeAll(resources, null) }
+        val failure = assertThrows(IOException::class.java) { SyncLyricPoolFiles.closeAllForTest(resources, null) }
         assertSame(first, failure)
         assertEquals(listOf(1, 2, 3), closed)
         assertEquals(listOf(second), failure.suppressed.toList())
@@ -104,18 +102,11 @@ class SyncLyricPoolFilesTest {
         val primary = CancellationException("primary")
         val secondary = IOException("close")
         var closed = 0
-        closeAll(listOf(Closeable { closed++; throw primary }, Closeable { closed++; throw secondary }, Closeable { closed++ }), primary)
+        SyncLyricPoolFiles.closeAllForTest(
+            listOf(Closeable { closed++; throw primary }, Closeable { closed++; throw secondary }, Closeable { closed++ }),
+            primary
+        )
         assertEquals(3, closed)
         assertEquals(listOf(secondary), primary.suppressed.toList())
-    }
-
-    private fun closeAll(resources: List<Closeable>, primary: Throwable?) {
-        val companion = SyncLyricPoolFiles.Companion
-        val method = companion.javaClass.getDeclaredMethod("closeAll", List::class.java, Throwable::class.java).apply { isAccessible = true }
-        invoke { method.invoke(companion, resources, primary) }
-    }
-
-    private fun invoke(action: () -> Any?) {
-        try { action() } catch (failure: InvocationTargetException) { throw requireNotNull(failure.cause) }
     }
 }

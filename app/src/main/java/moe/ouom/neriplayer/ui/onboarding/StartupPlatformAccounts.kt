@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.auth.hasValidYouTubeAuthHealth
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.loadBiliAccountProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.loadNeteaseAccountProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.loadYouTubeAccountProfile
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.profileOrNull
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.InlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
@@ -92,7 +93,7 @@ internal fun StartupPlatformAccounts(
             biliState.hasSavedCookies, biliState.health.savedAt, biliAuthorization.identity
         ),
         youtubeRequest = SettingsAccountProfileRequest(
-            youTubeState.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity
+            youTubeState.hasSavedAuth, 0L, youtubeAuthorization.identity
         ),
         isActive = isActive,
         youtubeEnabled = youtubeEnabled
@@ -100,7 +101,7 @@ internal fun StartupPlatformAccounts(
         when (platform) {
             SettingsAccountPlatform.Netease -> loadNeteaseAccountProfile(neteaseAuthorization)
             SettingsAccountPlatform.Bilibili -> loadBiliAccountProfile(biliAuthorization)
-            SettingsAccountPlatform.YouTube -> loadYouTubeAccountProfile(youtubeAuthorization)
+            SettingsAccountPlatform.YouTube -> loadYouTubeAccountProfile(youtubeAuthorization).profileOrNull()
             SettingsAccountPlatform.QqMusic -> null
         }
     }

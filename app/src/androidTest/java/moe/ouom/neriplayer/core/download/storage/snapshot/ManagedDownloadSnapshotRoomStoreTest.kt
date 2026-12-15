@@ -6,7 +6,6 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_FILE_NAME
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import org.junit.Assert.assertEquals
@@ -17,6 +16,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadSnapshotRoomStoreTest {
@@ -136,8 +137,8 @@ class ManagedDownloadSnapshotRoomStoreTest {
         }
     }
 
-    private fun snapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        val audioEntry = ManagedDownloadStorage.StoredEntry(
+    private fun snapshot(): DownloadLibrarySnapshot {
+        val audioEntry = StoredEntry(
             name = "Artist - Snapshot Song.flac",
             reference = "/music/Artist - Snapshot Song.flac",
             mediaUri = "file:///music/Artist%20-%20Snapshot%20Song.flac",
@@ -145,7 +146,7 @@ class ManagedDownloadSnapshotRoomStoreTest {
             sizeBytes = 4096L,
             lastModifiedMs = 100L
         )
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "Artist - Snapshot Song.flac.npmeta.json",
             reference = "/music/Artist - Snapshot Song.flac.npmeta.json",
             mediaUri = "file:///music/Artist%20-%20Snapshot%20Song.flac.npmeta.json",

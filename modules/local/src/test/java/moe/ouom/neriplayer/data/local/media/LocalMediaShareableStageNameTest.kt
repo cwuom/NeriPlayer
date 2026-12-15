@@ -20,7 +20,7 @@ class LocalMediaShareableStageNameTest {
 
         assertEquals(
             sha256("${source.absolutePath}|3|${source.lastModified()}") + ".flac",
-            LocalMediaSupport.shareableStageFileName(source)
+            shareableStageFileName(source)
         )
     }
 
@@ -30,7 +30,7 @@ class LocalMediaShareableStageNameTest {
 
         assertEquals(
             sha256("${source.absolutePath}|1|${source.lastModified()}"),
-            LocalMediaSupport.shareableStageFileName(source)
+            shareableStageFileName(source)
         )
     }
 
@@ -40,12 +40,12 @@ class LocalMediaShareableStageNameTest {
             writeBytes(byteArrayOf(1))
             setLastModified(1_700_000_000_000L)
         }
-        val before = LocalMediaSupport.shareableStageFileName(source)
+        val before = shareableStageFileName(source)
 
         source.writeBytes(byteArrayOf(1, 2))
         source.setLastModified(1_700_000_000_000L)
 
-        assertNotEquals(before, LocalMediaSupport.shareableStageFileName(source))
+        assertNotEquals(before, shareableStageFileName(source))
     }
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")

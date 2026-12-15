@@ -38,8 +38,9 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import kotlin.math.abs
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 internal const val MANAGED_LIBRARY_PROCESSING_Z_INDEX = 3f
 internal val MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE = 96.dp
@@ -178,19 +179,19 @@ internal fun managedProcessingTitleResource(
 }
 
 internal fun managedProcessingStageResource(
-    stage: ManagedDownloadStorage.MigrationStage?
+    stage: MigrationStage?
 ): Int? = when (stage) {
-    ManagedDownloadStorage.MigrationStage.PREPARING ->
+    MigrationStage.PREPARING ->
         CoreCommonR.string.settings_download_directory_migrating_stage_preparing
-    ManagedDownloadStorage.MigrationStage.COPYING ->
+    MigrationStage.COPYING ->
         CoreCommonR.string.settings_download_directory_migrating_stage_copying
-    ManagedDownloadStorage.MigrationStage.REWRITING_METADATA ->
+    MigrationStage.REWRITING_METADATA ->
         CoreCommonR.string.settings_download_directory_migrating_stage_rewriting
-    ManagedDownloadStorage.MigrationStage.VERIFYING ->
+    MigrationStage.VERIFYING ->
         CoreCommonR.string.settings_download_directory_migrating_stage_verifying
-    ManagedDownloadStorage.MigrationStage.CLEANING_UP ->
+    MigrationStage.CLEANING_UP ->
         CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
-    ManagedDownloadStorage.MigrationStage.FINALIZING ->
+    MigrationStage.FINALIZING ->
         CoreCommonR.string.settings_download_directory_migrating
     null -> null
 }
@@ -199,7 +200,7 @@ internal data class ManagedProcessingCount(val processed: Int, val total: Int)
 
 internal fun managedProcessingCount(
     state: ManagedLibraryProcessingState,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): ManagedProcessingCount? {
     val processed = managedProcessingProcessedCount(migrationProgress?.stageProcessed, state.processed)
     val total = managedProcessingTotalCount(migrationProgress?.stageTotal, state.total)
@@ -221,7 +222,7 @@ private fun positiveManagedProcessingTotal(value: Int?): Int? =
 
 internal fun managedProcessingFraction(
     count: ManagedProcessingCount?,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): Float? {
     val stageFraction = count?.let {
         (it.processed.toFloat() / it.total.toFloat()).coerceIn(0f, 1f)
@@ -236,17 +237,17 @@ internal data class ManagedProcessingBytes(
 )
 
 internal fun managedProcessingBytes(
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): ManagedProcessingBytes? {
     val progress = migrationProgress ?: return null
     val bytes = when (progress.stage) {
-        ManagedDownloadStorage.MigrationStage.VERIFYING ->
+        MigrationStage.VERIFYING ->
             ManagedProcessingBytes(
                 CoreCommonR.string.settings_download_directory_migrating_verification_progress_bytes,
                 progress.verifiedBytes,
                 progress.verificationBytesTotal
             )
-        ManagedDownloadStorage.MigrationStage.COPYING ->
+        MigrationStage.COPYING ->
             ManagedProcessingBytes(
                 CoreCommonR.string.settings_download_directory_migrating_progress_bytes,
                 progress.copiedBytes,
@@ -262,7 +263,7 @@ private fun Float?.orZero(): Float = this ?: 0f
 @Composable
 internal fun ManagedLibraryProcessingBanner(
     state: ManagedLibraryProcessingState,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?,
+    migrationProgress: MigrationProgress?,
     onCollapsedChange: (Boolean) -> Unit,
     modifier: Modifier,
     interactive: Boolean
@@ -411,7 +412,7 @@ internal data class ManagedProcessingStageRow(val labelResource: Int) : ManagedP
 }
 
 internal fun managedProcessingStageRow(
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): ManagedProcessingOptionalRow = managedProcessingStageResource(migrationProgress?.stage)
     ?.let(::ManagedProcessingStageRow) ?: HiddenManagedProcessingRow
 
@@ -457,7 +458,7 @@ internal data class ManagedProcessingFileRow(val fileName: String) : ManagedProc
 }
 
 internal fun managedProcessingFileRow(
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): ManagedProcessingOptionalRow = migrationProgress?.currentFileName
     ?.takeIf(String::isNotBlank)?.let(::ManagedProcessingFileRow) ?: HiddenManagedProcessingRow
 

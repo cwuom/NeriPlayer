@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import org.json.JSONArray
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedLibraryItemRoomStore {
     suspend fun clearPreviews(
@@ -27,7 +28,7 @@ internal object ManagedLibraryItemRoomStore {
     suspend fun upsert(
         context: Context,
         song: SongItem,
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         state: String,
         metadataRevision: Long = System.currentTimeMillis(),
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)

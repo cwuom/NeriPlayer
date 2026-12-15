@@ -13,14 +13,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
+import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.collectAsStateWithLifecycleCompat
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
+import kotlin.coroutines.cancellation.CancellationException
+
+private const val TAG = "SettingsAccounts"
 
 internal fun accountStatusText(
     resources: Resources,
@@ -90,6 +95,7 @@ internal fun SettingsLoginExpandedContent(
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow.collectAsStateWithLifecycle(
         initialValue = YouTubeFeatureGate.isEnabled()
     )
+    val serverConfigured = rememberMusicServerConfigured(AppContainer.subsonicRepository.accounts)
     val biliProfile = rememberSettingsAccountProfile(
         request = SettingsAccountProfileRequest(bili.hasSavedCookies, bili.health.savedAt, biliAuthorization.identity),
         isActive = isActive
@@ -98,8 +104,9 @@ internal fun SettingsLoginExpandedContent(
         request = SettingsAccountProfileRequest(netease.hasSavedCookies, netease.health.savedAt, neteaseAuthorization.identity),
         isActive = isActive
     ) { loadNeteaseAccountProfile(neteaseAuthorization) }
-    val youtubeProfile = rememberSettingsAccountProfile(
-        request = SettingsAccountProfileRequest(youtube.hasSavedAuth, youtubeAuthorization.savedAt, youtubeAuthorization.identity),
+    // 续期只改时间戳, 资料按账号会话身份读取, 不随 savedAt 重读
+    val youtubeProfile = rememberSettingsAccountProfileLoad(
+        request = SettingsAccountProfileRequest(youtube.hasSavedAuth, 0L, youtubeAuthorization.identity),
         isActive = isActive && youtubeEnabled
     ) { loadYouTubeAccountProfile(youtubeAuthorization) }
 
@@ -134,7 +141,8 @@ internal fun SettingsLoginExpandedContent(
                     authorizationComplete = hasValidYouTubeAuthHealth(youtube.health.state),
                     savedAtLabel = accountSavedAtText(youtube.health.savedAt),
                     profile = youtubeProfile.profile,
-                    profileLoading = youtubeProfile.loading
+                    profileLoading = youtubeProfile.loading,
+                    profileSignedOut = youtubeProfile.signedOut
                 )
             ),
             onLogin = controller.actions::openPlatformLogin,
@@ -143,15 +151,35 @@ internal fun SettingsLoginExpandedContent(
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished
         )
-        SettingsPlayHistorySyncCard(
+        SettingsPlatformSyncCard(
             neteaseSignedIn = netease.hasSavedCookies,
             biliSignedIn = bili.hasSavedCookies,
+            serverConfigured = serverConfigured,
             highlightTargetId = highlightTargetId,
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished
         )
         SettingsMusicServerCard(onOpenMusicServers)
     }
+}
+
+/**
+ * 至少有一个启用的音乐服务器时才允许开启服务器播放记录同步。
+ * 加密账号存储读不出来时按未配置处理，开关保持不可用，不能拖垮整页账号管理。
+ */
+@Composable
+private fun rememberMusicServerConfigured(accounts: SubsonicAccounts): Boolean {
+    val profiles by accounts.profiles.collectAsStateWithLifecycle()
+    LaunchedEffect(accounts) {
+        try {
+            accounts.load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "music server accounts unavailable: ${error.javaClass.simpleName}")
+        }
+    }
+    return remember(profiles) { profiles.any { it.enabled } }
 }
 
 internal class SettingsAccountEntryAction(

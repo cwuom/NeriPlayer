@@ -48,6 +48,43 @@ class AudioDeviceRouteOwnerTest {
     }
 
     @Test
+    fun `SCO changes during A2DP playback leave USB and offload policy alone`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = requireNotNull(port.registeredCallback)
+        val sco = audioInfo(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, true)
+
+        callback.onAudioDevicesRemoved(arrayOf(sco))
+        callback.onAudioDevicesAdded(arrayOf(sco))
+        advanceTimeBy(2_000L)
+
+        assertFalse(port.events.any { it.startsWith("applyPolicy:") })
+        assertFalse(port.events.any { it.startsWith("pause:") || it.startsWith("suppress:") })
+    }
+
+    @Test
+    fun `SCO removal cannot unmute a noisy route while A2DP is still listed`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = requireNotNull(port.registeredCallback)
+
+        assertTrue(owner.onAudioBecomingNoisy())
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, true)))
+        advanceTimeBy(1_000L)
+        port.device = speaker
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        advanceTimeBy(1_000L)
+
+        assertFalse(port.events.any { it.startsWith("restore:") })
+        assertFalse(port.events.any { it.startsWith("applyPolicy:") })
+        assertEquals(1, port.events.count { it.startsWith("pause:bluetooth_disconnect_confirmed") })
+    }
+
+    @Test
     fun `confirmed Bluetooth disconnect pauses only after samples`() = runTest {
         val port = RecordingPort(bluetooth)
         port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
@@ -390,6 +427,7 @@ class AudioDeviceRouteOwnerTest {
     @Test
     fun `registered device callback filters input devices and observes USB and headset outputs`() = runTest {
         val port = RecordingPort(speaker)
+        port.state = port.state.copy(usbExclusiveEnabled = true)
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         val callback = requireNotNull(port.registeredCallback)

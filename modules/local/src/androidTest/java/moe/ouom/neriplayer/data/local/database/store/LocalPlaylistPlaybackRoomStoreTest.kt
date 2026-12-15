@@ -23,11 +23,8 @@ class LocalPlaylistPlaybackRoomStoreTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "local-playlist-event-${UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder(context, NeriUserDataDatabase::class.java, name).build()
-        fun repository(store: LocalPlaylistPlaybackRoomStore): LocalPlaylistPlaybackStatsRepository {
-            val constructor = LocalPlaylistPlaybackStatsRepository::class.java.getDeclaredConstructor(Context::class.java, LocalPlaylistPlaybackRoomStore::class.java)
-            constructor.isAccessible = true
-            return constructor.newInstance(context, store)
-        }
+        fun repository(store: LocalPlaylistPlaybackRoomStore) =
+            LocalPlaylistPlaybackStatsRepository.createForTest(context, store)
         var database = open()
         try {
             var store = LocalPlaylistPlaybackRoomStore(database)

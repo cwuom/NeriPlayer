@@ -5,7 +5,11 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.sync.DISLIKE_MAX_ARTIST_ENTRIES
+import moe.ouom.neriplayer.data.model.sync.DISLIKE_MAX_SONG_ENTRIES
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
@@ -41,6 +45,22 @@ class SyncArchiveV4RepositoryTest {
                 assertEquals(prepared.paths, repeated.paths)
                 assertFalse(repeated.objects(prepared.paths).any())
             }
+        }
+    }
+
+    @Test fun dislikeOnlyArchivePreservesBothDevicesDeletions() = runBlocking {
+        val count = 2 * (DISLIKE_MAX_SONG_ENTRIES + DISLIKE_MAX_ARTIST_ENTRIES)
+        val snapshot = SyncData(
+            dislikeEntries = listOf(SyncDislikeEntry("netease:1", suppressCount = 3, suppressUsed = 1, title = "Song")),
+            dislikeDeletions = (1..count).map { SyncDislikeDeletion("removed:$it", deletedAt = it.toLong()) },
+        )
+        val writer = SyncArchiveRepository(temporary.newFolder())
+        writer.prepare(snapshot).use { prepared ->
+            val remote = prepared.objects.associate { it.path to it.content }
+            val reader = SyncArchiveRepository(temporary.newFolder())
+            val restored = reader.read(prepared.content) { Result.success(remote.getValue(it)) }.getOrThrow()
+            assertEquals(snapshot.dislikeEntries, restored.dislikeEntries)
+            assertEquals(snapshot.dislikeDeletions, restored.dislikeDeletions)
         }
     }
 

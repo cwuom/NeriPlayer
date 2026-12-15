@@ -280,11 +280,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         ).lyrics
 
         suspend fun withDownloads(block: suspend () -> Unit) {
-            val registry = PlayerDependencies::class.java.getDeclaredField("registry")
-                .apply { isAccessible = true }.get(null)
-            val environment = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-            val previous = environment.get(registry)
-            environment.set(registry, null)
+            val previous = PlayerDependencies.replaceForTest(null)
             try {
                 PlayerDependencies.install(
                     PlayerEnvironment(
@@ -299,7 +295,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
                 )
                 block()
             } finally {
-                environment.set(registry, previous)
+                PlayerDependencies.replaceForTest(previous)
             }
         }
 

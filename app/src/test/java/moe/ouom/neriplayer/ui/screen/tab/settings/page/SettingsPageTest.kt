@@ -170,7 +170,11 @@ class SettingsPageTest {
 
     @Test
     fun playHistorySyncSettingsOpenAccountsPage() {
-        listOf("netease_play_history_sync_enabled", "bili_play_history_sync_enabled").forEach { key ->
+        listOf(
+            "netease_play_history_sync_enabled",
+            "bili_play_history_sync_enabled",
+            "server_play_history_sync_enabled"
+        ).forEach { key ->
             val setting = AutoSettingsMetadata.settings.first { it.keyName == key }
 
             assertEquals(SettingsPage.Accounts, setting.settingsPage())
@@ -346,6 +350,13 @@ class SettingsPageTest {
             settingsSearchScrollAnchor(
                 page = SettingsPage.Personalization,
                 targetId = "setting:home_card_radar"
+            ).itemIndex
+        )
+        assertEquals(
+            3,
+            settingsSearchScrollAnchor(
+                page = SettingsPage.Personalization,
+                targetId = "setting:library_tab_order"
             ).itemIndex
         )
         assertEquals(
@@ -632,6 +643,14 @@ class SettingsPageTest {
                 it.targetId == "setting:dynamic_island_lyrics_enabled"
             }
         )
+    }
+
+    @Test
+    fun neteaseFavoriteSearchOpensAccountSetting() {
+        val entries = buildSettingsSearchEntries(settingsStringResources())
+        assertTrue(searchSettingsEntries(entries, "网易云红心").any {
+            it.page == SettingsPage.Accounts && it.targetId == "setting:favorite_target"
+        })
     }
 
     @Test

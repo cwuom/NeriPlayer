@@ -32,6 +32,7 @@ import java.util.Locale
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.youtube.api.auth.YouTubeCookieSupport
+import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.auth.parseCookieHeader
 import moe.ouom.neriplayer.network.security.matchesRootDomain
 
@@ -43,6 +44,8 @@ private const val YOUTUBE_SHORT_DOMAIN: String = "youtu.be"
 private const val YOUTUBE_GOOGLEVIDEO_ROOT_DOMAIN: String = "googlevideo.com"
 private const val YOUTUBE_INNERTUBE_HOST: String = "youtubei.googleapis.com"
 private const val GOOGLE_ROOT_DOMAIN: String = "google.com"
+private const val YOUTUBE_ACCOUNTS_HOST: String = "accounts.youtube.com"
+private const val GOOGLE_ACCOUNTS_HOST: String = "accounts.google.com"
 const val YOUTUBE_WEB_ORIGIN: String = "https://www.youtube.com"
 const val YOUTUBE_DEFAULT_WEB_USER_AGENT: String =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
@@ -102,6 +105,32 @@ fun isTrustedYouTubeHost(host: String?): Boolean {
     return isYouTubePageHost(host) ||
         isYouTubeGoogleVideoHost(host) ||
         isYouTubeInnertubeHost(host)
+}
+
+/**
+ * 共享 OkHttp 拦截器要不要按 YouTube 页面请求改写 Cookie 等请求头
+ *
+ * accounts.youtube.com 只接会话轮换, 轮换请求自己挑好了要带的 cookie;
+ * 被改写成整份存档后, 响应里的新 *PSIDTS 还会先被拦截器落盘, 轮换方的快照随之作废
+ */
+fun shouldApplyYouTubeRequestAuth(host: String?): Boolean {
+    return isTrustedYouTubeHost(host) && normalizeYouTubeHost(host) != YOUTUBE_ACCOUNTS_HOST
+}
+
+/**
+ * 页面脚本发起的会话轮换
+ *
+ * 浏览器经 RotateCookiesPage 再调 RotateCookies 续期; 后台 WebView 里放行的话,
+ * 新 *PSIDTS 只留在 WebView, 存档还拿着被顶掉的旧值发请求, 同一会话就分成了两条线
+ */
+fun isYouTubeSessionRotationRequest(host: String?, path: String?): Boolean {
+    val normalizedHost = normalizeYouTubeHost(host)
+    if (normalizedHost != YOUTUBE_ACCOUNTS_HOST && normalizedHost != GOOGLE_ACCOUNTS_HOST) {
+        return false
+    }
+    val normalizedPath = path.orEmpty().trimEnd('/')
+    return normalizedPath.equals("/RotateCookies", ignoreCase = true) ||
+        normalizedPath.equals("/RotateCookiesPage", ignoreCase = true)
 }
 
 fun isTrustedYouTubeLoginHost(host: String?): Boolean {
@@ -231,7 +260,9 @@ private fun YouTubeAuthBundle.stableAuthCacheCookieHeader(): String {
             ?.let { value -> stableCookies[key] = value }
     }
     if (stableCookies.isEmpty()) {
-        return effectiveCookieHeader()
+        // 游客态的访客 cookie 连 VISITOR_INFO1_LIVE 都会被响应反复换掉，拿它当指纹会让每次播放
+        // 都清空 bootstrap 和 PoToken 会话；游客 bootstrap 自带 visitorData，按 TTL 过期即可
+        return ""
     }
     return stableCookies.entries.joinToString("; ") { (key, value) -> "$key=$value" }
 }
@@ -248,6 +279,23 @@ fun YouTubeAuthBundle.buildAuthCacheFingerprint(
         append(origin.trim().ifBlank { YOUTUBE_MUSIC_ORIGIN })
         append('|')
         append(userAgent.trim())
+    }
+}
+
+/**
+ * 同一账号同一会话的身份键
+ *
+ * *PSIDTS 与 *SIDCC 每次续期都会变, 把它们算进身份会让一次续期看起来像换了账号
+ */
+fun YouTubeAuthBundle.accountSessionIdentity(): String {
+    return buildString {
+        append(stableAuthCacheCookieHeader())
+        append('|')
+        append(resolveXGoogAuthUser())
+        if (!hasLoginCookies()) {
+            append('|')
+            append(authorization.trim())
+        }
     }
 }
 

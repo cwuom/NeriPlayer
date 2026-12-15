@@ -27,6 +27,7 @@
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
+| [心动模式不喜欢名单](docs/heartbeat-dislike-management.md) | 名单的数据契约、策略判定、失效清理、同步与备份边界。 |
 | [质量门禁](tools_pub/quality/README.md) | CRAP、模块归属、依赖边界检查的范围、命令和验证限制。 |
 | [Native 源码授权](modules/native/src/main/cpp/README.md) | Native 自有源码的替代授权范围、第三方排除项和外部贡献的双授权声明。 |
 | [Native USB host 门禁](modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md) | USB host 门禁、CI 覆盖与真实设备验证边界。 |
@@ -386,7 +387,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 - PCM 声道平衡、响度归一化和音频可视化位于 `audio/processing` 与 `audio/reactive`。`audio/processing` 只依赖 `media3.common`；逐曲响度缓存、ReplayGain / R128 标签读取和读取标签的 `AudioSink` 包装位于 `:playback:runtime` 的 `audio/loudness`。缓存按“曲目稳定身份 + 实际音源”记录测量值而不是增益，最大提升和分源偏移改动后旧记录仍按新策略换算。
 - `runtime/stats`、`runtime/progress`、`runtime/transport`、`runtime/quality` 分别维护统计采集、播放进度、传输与音质控制，宿主通过对应 Port 提供副作用。
-- 播放命令与队列推进位于 `playback/PlayerManagerPlaybackExtensions.kt`。
+- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`，播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
 
 **队列状态（`:playback:logic` 的 `queue/state` 与 `queue/policy`）**
 
@@ -435,7 +436,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 **播放启动、兜底与兼容**
 
-- `watchdog/PlayerManagerStartupWatchdogExtensions.kt`、`lifecycle/PlayerManagerLifecycleExtensions.kt`：启动看门狗、前后台健康审计、失败恢复和 USB 独占异常回退。
+- `lifecycle/PlayerInitialization.kt` 负责初始化与回滚；`watchdog/PlaybackStartupWatchdog.kt`、`watchdog/PlaybackRuntimeWatchdog.kt` 和 `usb/route/UsbPlaybackRouteOwner.kt` 负责启动看门狗、前后台健康审计、失败恢复和 USB 独占路由恢复。
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`：网易云无权限、无可用播放结果或试听片段时，切换到 Bilibili 播放兜底。
 - YouTube Music 播放兼容策略：
   - `YouTubeGoogleVideoRangeSupport.kt` 位于 `:platform` 的 `platform/youtube/api/transport/range/`。
@@ -641,7 +642,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - 播放记录同步（`core/player/report`）：
   - 网易云与 Bilibili 各有一个开关，默认关闭，开关在账号页而不在播放设置页。
   - 只观察 `currentSongFlow`、`isPlayingFlow`、`playbackPositionFlow`，不在播放核心里加上报调用点。
-  - 网易云走 clientlog eapi 并以 `os=osx` 身份上报；旧的 weapi weblog 会返回成功但被服务端丢弃，不要改回去。
+  - 网易云按桌面客户端的 NCBL 加密日志（`_plv` / `_pld`，Zstd 帧）上传，设备名取本机名称（`Settings.Global.DEVICE_NAME`，没有时为厂商 + 型号），设备 ID 由登录态和设备名派生，同一账号登录在两台手机上各算一台设备，改设备名后算新设备。2026-12-05 用小号实测：旧的 eapi weblog（`os=osx`、随机设备 ID）在「完整听歌设备记录」里显示为未知设备且不进周排行，网页端 weapi weblog 显示为网页、同样不进周排行，不要改回这两种（#858）。
   - Bilibili 心跳参数与 PiliPlus 一致，账号暂停历史记录时不上报。
   - 上报失败只记日志，不重试，也不能当作登录失效处理。
 - 32-bit 高解析系统输出优先保留普通系统输出的高精度管线，并旁路响度均衡、声道平衡、音频可视化和应用内倍速。改动时同步确认设置文案和测试。
@@ -712,7 +713,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 #### 4. 修改网易云播放兜底
 
-1. 入口在 `core/player/url/PlayerManagerUrlExtensions.kt` 的网易云 URL 解析流程。
+1. 入口在 `core/player/url/resolve/NeteasePlaybackUrls.kt` 的网易云 URL 解析流程，各音源的尝试顺序在同目录的 `SongUrlResolver.kt`。
 2. 匹配与打分逻辑在 `core/player/resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`。
 3. 兜底只处理网易云无权限、无可用播放结果或试听片段，不扩展为跨平台聚合搜索。
 4. 调整匹配策略时，同时考虑歌名、歌手、分 P、时长误差和缓存 key 稳定性。
@@ -747,8 +748,8 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `core/player/usb/transport/`
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
-   - `core/player/watchdog/PlayerManagerStartupWatchdogExtensions.kt`
-   - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
+   - `core/player/watchdog/PlaybackStartupWatchdog.kt`
+   - `core/player/audio/route/PlaybackAudioRouteControl.kt`、`core/player/usb/recovery/UsbExclusiveLivenessOwner.kt`
    - 相关测试
 2. 当前实现覆盖 **UAC1.0** 和兼容 **UAC2.0 Type I PCM** 设备。扩展到更复杂的 UAC2.0 拓扑或非 Type I PCM 设备时，同步更新文档、能力边界、诊断和兼容性假设。
 3. 同时考虑：
@@ -907,7 +908,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
@@ -1081,6 +1082,7 @@ adb logcat | grep NeriPlayer
 - 按职责拆分函数，不要为过线机械切分。
 - `config/quality/domain-dependencies/` 按模块拆分字节码依赖白名单。没有理由的条目数受 `config/quality/domain-dependency-budget.json` 约束且只减不增；新增条目要在所在领域的 `reasons` 里写明原因，例如 `"reasons": {"java.net.*": "原因"}`。删除条目后运行 `python3 -B tools_pub/quality/domain_dependency_budget.py --tighten` 收紧预算。
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
+- 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
 
 #### 拆分约定

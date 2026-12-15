@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -43,7 +44,7 @@ class LocalMediaContentFileResolutionTest {
         val cursor = rowWithDataPath(audio.absolutePath)
         doReturn(cursor).`when`(resolver).query(any(), any(), any(), any(), any())
 
-        assertEquals(audio, LocalMediaSupport.resolveLocalFile(context, uri))
+        assertEquals(audio, resolveLocalFile(context, uri))
         verify(cursor).close()
         verify(resolver, never()).openFileDescriptor(any(), anyString())
     }
@@ -52,10 +53,10 @@ class LocalMediaContentFileResolutionTest {
     fun `content without an existing row path or descriptor resolves to no file`() {
         val staleRow = rowWithDataPath(File(tempFolder.root, "moved/Song.flac").absolutePath)
         doReturn(staleRow).`when`(resolver).query(any(), any(), any(), any(), any())
-        assertNull(LocalMediaSupport.resolveLocalFile(context, uri))
+        assertNull(resolveLocalFile(context, uri))
 
         doReturn(null).`when`(resolver).query(any(), any(), any(), any(), any())
-        assertNull(LocalMediaSupport.resolveLocalFile(context, uri))
+        assertNull(resolveLocalFile(context, uri))
 
         verify(resolver, times(2)).openFileDescriptor(same(uri), eq("r"))
     }

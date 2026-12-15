@@ -13,6 +13,7 @@
     <string name="audio_effects_route_wired">有线耳机</string>
     <string name="audio_effects_route_bluetooth">蓝牙</string>
     <string name="audio_effects_route_usb">USB 音频</string>
+    <string name="audio_effects_route_hdmi">HDMI</string>
     <string name="audio_effects_route_other">其他设备</string>
     <string name="audio_effects_status_active">正在处理 · 单核占用约 %1$s</string>
     <string name="audio_effects_status_active_rate">正在处理 · %1$s · 单核占用约 %2$s</string>
@@ -216,7 +217,7 @@
     <string name="audio_effects_power_balanced_desc">音质和耗电平衡，推荐使用</string>
     <string name="audio_effects_power_high_desc">参数变化更细腻，16 位输出使用降噪整形抖动，耗电略高</string>
     <string name="audio_effects_per_output">按设备分别保存</string>
-    <string name="audio_effects_per_output_desc">扬声器、有线耳机、蓝牙和 USB 各记住一套音效，切换设备时自动更换</string>
+    <string name="audio_effects_per_output_desc">按输出类别自动切换音效。蓝牙、USB 和 HDMI 还可按当前设备名称单独保存。</string>
     <string name="audio_effects_usb_apply">USB 独占时也使用音效</string>
     <string name="audio_effects_usb_apply_desc">默认关闭以保持比特完美；开启「比特完美输出」时仍会跳过</string>
     <string name="audio_effects_reset_all">重置当前音效</string>
@@ -250,4 +251,6 @@
     <string name="audio_effects_section_switch_speed_desc">关闭后按正常速度播放，再次打开会恢复之前的倍速和音调</string>
     <string name="audio_effects_status_limiter_idle">防破音保护待命中</string>
     <string name="audio_effects_status_limiter_off">防破音保护已关闭</string>
+    <string name="audio_effects_bind_device">为 %1$s 单独保存音效</string>
+    <string name="audio_effects_bind_device_desc">开启后可为这台设备选择预设或调音。关闭后恢复此类别的通用音效。</string>
 </resources>

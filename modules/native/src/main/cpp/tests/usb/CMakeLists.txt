@@ -126,6 +126,10 @@ add_neri_usb_host_test(
     exclusive/usb_recovery_action_latch_test.cpp
 )
 add_neri_usb_host_test(
+    usb_bus_speed_inference_test
+    exclusive/usb_bus_speed_inference_test.cpp
+)
+add_neri_usb_host_test(
     usb_iso_transfer_health_test
     iso/usb_iso_transfer_health_test.cpp
 )

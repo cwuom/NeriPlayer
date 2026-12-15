@@ -40,7 +40,21 @@ class AudioOutputRouteResolutionTest {
             AudioOutputRoute.USB,
             resolveAudioOutputRoute(emptyList(), listOf(speaker, AudioDeviceInfo.TYPE_USB_DEVICE))
         )
-        assertEquals(AudioOutputRoute.OTHER, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_HDMI)))
+        assertEquals(AudioOutputRoute.HDMI, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_HDMI)))
+        assertEquals(AudioOutputRoute.OTHER, resolveAudioOutputRoute(emptyList(), listOf(AudioDeviceInfo.TYPE_DOCK)))
+    }
+
+    @Test
+    fun `always-attached fm output does not hide the built-in speaker`() {
+        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val fm = AudioDeviceInfo.TYPE_FM
+        assertEquals(AudioOutputRoute.SPEAKER, resolveAudioOutputRoute(emptyList(), listOf(speaker, fm)))
+        assertEquals(AudioOutputRoute.SPEAKER, resolveAudioOutputRoute(listOf(fm, speaker), listOf(speaker, fm)))
+        assertEquals(
+            AudioOutputRoute.WIRED,
+            resolveAudioOutputRoute(emptyList(), listOf(speaker, fm, AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
+        )
+        assertEquals(AudioOutputRoute.OTHER, resolveAudioOutputRoute(listOf(fm), listOf(speaker, fm)))
     }
 
     @Test

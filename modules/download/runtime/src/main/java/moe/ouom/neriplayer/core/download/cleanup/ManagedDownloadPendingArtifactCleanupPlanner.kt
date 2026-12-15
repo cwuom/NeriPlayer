@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.commit.isDurableCoreArtifactState
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 /** 描述可删除的引用，以及已经跨过核心提交边界的 pending 引用 */
 internal data class ManagedDownloadPendingArtifactCleanupPlan(
@@ -22,7 +22,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
      * .tmp 中无法证明状态的条目继续保留，等待恢复凭据出现
      */
     fun planUnownedForExplicitClear(
-        entries: Collection<ManagedDownloadStorage.StoredEntry>,
+        entries: Collection<StoredEntry>,
         temporaryReferences: Set<String>,
         parsedMetadataEntries: Collection<ManagedDownloadParsedMetadataEntry>,
         unreadableMetadataReferences: Set<String>,
@@ -30,8 +30,8 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
     ): ManagedDownloadPendingArtifactCleanupPlan {
         val allEntries = entries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
-            .distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+            .filterNot(StoredEntry::isDirectory)
+            .distinctBy(StoredEntry::reference)
             .toList()
         if (allEntries.isEmpty()) {
             return ManagedDownloadPendingArtifactCleanupPlan()
@@ -131,7 +131,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
 
     /** 规划取消清理，同时保留已经跨过核心提交边界的 pending 文件 */
     fun planCancelledOperation(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         parsedMetadataEntries: List<ManagedDownloadParsedMetadataEntry>,
         stableKey: String,
         operationId: String
@@ -157,7 +157,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
 
         val pendingMetadataEntriesByAudioName = rootEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
+            .filterNot(StoredEntry::isDirectory)
             .mapNotNull { entry ->
                 ManagedDownloadTreeNaming.metadataAudioName(entry.name)
                     ?.takeIf { audioName ->
@@ -171,9 +171,9 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
             .groupBy({ (audioName, _) -> audioName }, { (_, entry) -> entry })
         val pendingAudioByLogicalName = rootEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
-            .filter(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
-            .groupBy(ManagedDownloadStorage.StoredEntry::logicalName)
+            .filterNot(StoredEntry::isDirectory)
+            .filter(StoredEntry::isPendingAudioWrite)
+            .groupBy(StoredEntry::logicalName)
 
         val durableMetadataEntries = parsedMetadataEntries.filter { parsed ->
             isDurableCoreMetadata(parsed.metadata)
@@ -199,10 +199,10 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
             durableAudioNames.forEach { audioName ->
                 pendingMetadataEntriesByAudioName[audioName]
                     .orEmpty()
-                    .mapTo(this, ManagedDownloadStorage.StoredEntry::reference)
+                    .mapTo(this, StoredEntry::reference)
                 pendingAudioByLogicalName[audioName]
                     .orEmpty()
-                    .mapTo(this, ManagedDownloadStorage.StoredEntry::reference)
+                    .mapTo(this, StoredEntry::reference)
             }
         }
         val metadataEligibleForDeletion = pendingMetadataEntries.filter { parsed ->
@@ -226,7 +226,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
     }
 
     fun planCancelledOperationReferences(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         parsedMetadataEntries: List<ManagedDownloadParsedMetadataEntry>,
         stableKey: String,
         operationId: String
@@ -241,13 +241,13 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
 
     private fun planProvenPendingReferences(
         pendingMetadataEntries: List<ManagedDownloadParsedMetadataEntry>,
-        pendingMetadataEntriesByAudioName: Map<String, List<ManagedDownloadStorage.StoredEntry>>,
-        pendingAudioByLogicalName: Map<String, List<ManagedDownloadStorage.StoredEntry>>
+        pendingMetadataEntriesByAudioName: Map<String, List<StoredEntry>>,
+        pendingAudioByLogicalName: Map<String, List<StoredEntry>>
     ): Set<String> {
         return linkedSetOf<String>().apply {
             pendingMetadataEntries
                 .map(ManagedDownloadParsedMetadataEntry::entry)
-                .map(ManagedDownloadStorage.StoredEntry::reference)
+                .map(StoredEntry::reference)
                 .forEach(::add)
             pendingMetadataEntries
                 .mapNotNull { parsed ->
@@ -297,7 +297,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
     }
 
     private fun isPendingArtifact(
-        entry: ManagedDownloadStorage.StoredEntry
+        entry: StoredEntry
     ): Boolean {
         if (entry.isPendingAudioWrite) return true
         val audioName = ManagedDownloadTreeNaming.metadataAudioName(entry.name)
@@ -309,7 +309,7 @@ internal object ManagedDownloadPendingArtifactCleanupPlanner {
     }
 
     private fun logicalName(
-        entry: ManagedDownloadStorage.StoredEntry
+        entry: StoredEntry
     ): String? {
         return if (entry.isPendingAudioWrite) {
             entry.logicalName.takeIf(String::isNotBlank)

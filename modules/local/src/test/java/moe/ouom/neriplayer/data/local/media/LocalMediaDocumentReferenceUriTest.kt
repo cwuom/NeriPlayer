@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.buildDocumentReferenceUri
 import android.net.Uri
 import android.provider.DocumentsContract
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ class LocalMediaDocumentReferenceUriTest {
             documents.`when`<Boolean> { DocumentsContract.isTreeUri(base) }.thenReturn(true)
             documents.`when`<Uri> { DocumentsContract.buildDocumentUriUsingTree(base, DOCUMENT_ID) }.thenReturn(built)
 
-            assertSame(built, LocalMediaSupport.buildDocumentReferenceUri(base, DOCUMENT_ID))
+            assertSame(built, buildDocumentReferenceUri(base, DOCUMENT_ID))
             documents.verify { DocumentsContract.isTreeUri(base) }
             documents.verify { DocumentsContract.buildDocumentUriUsingTree(base, DOCUMENT_ID) }
             documents.verifyNoMoreInteractions()
@@ -33,7 +34,7 @@ class LocalMediaDocumentReferenceUriTest {
         mockStatic(DocumentsContract::class.java).use { documents ->
             documents.`when`<Uri> { DocumentsContract.buildDocumentUri(AUTHORITY, DOCUMENT_ID) }.thenReturn(built)
 
-            assertSame(built, LocalMediaSupport.buildDocumentReferenceUri(base, DOCUMENT_ID))
+            assertSame(built, buildDocumentReferenceUri(base, DOCUMENT_ID))
         }
     }
 
@@ -42,7 +43,7 @@ class LocalMediaDocumentReferenceUriTest {
         doReturn("content:///document/primary%3AMusic").`when`(base).toString()
         mockStatic(DocumentsContract::class.java).use { documents ->
             val error = assertThrows(IllegalStateException::class.java) {
-                LocalMediaSupport.buildDocumentReferenceUri(base, DOCUMENT_ID)
+                buildDocumentReferenceUri(base, DOCUMENT_ID)
             }
 
             assertEquals("Document URI has no authority: content:///document/primary%3AMusic", error.message)

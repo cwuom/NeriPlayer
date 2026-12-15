@@ -26,7 +26,7 @@ class PlayerManagerCachePrefetchPreparationTest {
     @After
     fun clearCacheReference() {
         PlayerManager.engine.installForTest(cache = null)
-        clearPlaybackCacheSafetyForTesting()
+        PlayerManager.playbackCacheDescriptors.clearPlaybackCacheSafetyForTesting()
     }
 
     @Test
@@ -37,7 +37,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
+            val readiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(cacheKey)
 
             assertEquals(CachePrefetchReadiness.READY_FOR_PREFETCH, readiness)
             verify(mediaCache).removeResource(cacheKey)
@@ -62,10 +62,10 @@ class PlayerManagerCachePrefetchPreparationTest {
         PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
+            val readiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(cacheKey)
 
             assertEquals(CachePrefetchReadiness.UNAVAILABLE, readiness)
-            assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
+            assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
             verify(mediaCache).removeResource(cacheKey)
         } finally {
             damagedFile.delete()
@@ -83,11 +83,11 @@ class PlayerManagerCachePrefetchPreparationTest {
             contentLength = 1L
         )
         PlayerManager.engine.installForTest(cache = mediaCache)
-        PlayerManager.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
+        PlayerManager.playbackCacheDescriptors.markPlaybackCacheKeyUnsafe(mediaCache, cacheKey)
 
         try {
-            assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
-            val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
+            assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
+            val readiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(cacheKey)
 
             assertEquals(CachePrefetchReadiness.READY_FOR_PREFETCH, readiness)
             verify(mediaCache).removeResource(cacheKey)
@@ -106,7 +106,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         )
         PlayerManager.engine.installForTest(cache = mediaCache)
 
-        val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(cacheKey)
+        val readiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(cacheKey)
 
         assertEquals(CachePrefetchReadiness.READY_FOR_PREFETCH, readiness)
         verify(mediaCache).removeResource(cacheKey)
@@ -133,7 +133,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            PlayerManager.invalidateMismatchedCachedResource(
+            PlayerManager.playbackUrlCache.invalidateMismatchedCachedResource(
                 cacheKey = cacheKey,
                 expectedContentLength = 50_000_000L,
                 shouldApplyMutation = { false }
@@ -158,7 +158,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val readiness = PlayerManager.prepareExoPlayerCacheForPrefetch(
+            val readiness = PlayerManager.playbackUrlCache.prepareExoPlayerCacheForPrefetch(
                 cacheKey = cacheKey,
                 shouldApplyMutation = { false }
             )
@@ -183,13 +183,13 @@ class PlayerManagerCachePrefetchPreparationTest {
         PlayerManager.engine.installForTest(cache = mediaCache)
 
         try {
-            val removed = PlayerManager.invalidateCachedResourceForPlaybackRecovery(
+            val removed = PlayerManager.playbackUrlCache.invalidateCachedResourceForPlaybackRecovery(
                 cacheKey = cacheKey,
                 reason = "test"
             )
 
             assertEquals(false, removed)
-            assertTrue(PlayerManager.isPlaybackCacheKeyUnsafe(cacheKey))
+            assertTrue(PlayerManager.playbackCacheDescriptors.isPlaybackCacheKeyUnsafe(cacheKey))
             verify(mediaCache).removeResource(cacheKey)
         } finally {
             cachedFile.delete()
@@ -209,7 +209,7 @@ class PlayerManagerCachePrefetchPreparationTest {
         var ownershipChecks = 0
 
         try {
-            val removed = PlayerManager.invalidateCachedResourceForPlaybackRecovery(
+            val removed = PlayerManager.playbackUrlCache.invalidateCachedResourceForPlaybackRecovery(
                 cacheKey = cacheKey,
                 reason = "test",
                 shouldApplyMutation = { ++ownershipChecks < 3 }

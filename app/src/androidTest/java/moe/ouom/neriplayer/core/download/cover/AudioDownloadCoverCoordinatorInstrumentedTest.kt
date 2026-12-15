@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.download.cover
 import moe.ouom.neriplayer.core.player.download.cover.AudioCachedCoverReference
 import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordinator
 import moe.ouom.neriplayer.core.player.download.cover.MAX_COVER_DECODE_PIXELS
-import moe.ouom.neriplayer.core.player.download.runtime.executeTrackedCall
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -15,7 +14,6 @@ import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.metadata.MAX_SOURCE_COVER_BYTES
 import moe.ouom.neriplayer.core.download.storage.metadata.isCoverPixelBudgetWithin
 import moe.ouom.neriplayer.data.model.SongItem
@@ -32,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class AudioDownloadCoverCoordinatorInstrumentedTest {
@@ -181,7 +180,7 @@ class AudioDownloadCoverCoordinatorInstrumentedTest {
             song = SongItem(483378334, "cover fixture", "artist", "album", 0, 1000, "https://example.invalid/cover.png"),
             songKey = identity,
             baseName = identity,
-            storedAudio = ManagedDownloadStorage.StoredEntry(
+            storedAudio = StoredEntry(
                 name = "$identity.mp3", reference = "test-audio-$identity", mediaUri = "",
                 localFilePath = null, sizeBytes = 1, lastModifiedMs = 1
             ),

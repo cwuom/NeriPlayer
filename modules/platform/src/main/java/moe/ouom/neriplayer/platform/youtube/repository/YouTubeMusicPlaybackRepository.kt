@@ -434,6 +434,22 @@ class YouTubeMusicPlaybackRepository(
         }
     }
 
+    /** 播放器马上要打开这条直链时调用，趁装载媒体项的空档先把连接建好 */
+    fun warmStreamConnection(playableAudio: YouTubePlayableAudio) {
+        if (!YouTubeFeatureGate.isEnabled()) return
+        streamAccessOwner.warmStreamConnectionAsync(playableAudio, authProvider().normalized())
+    }
+
+    /**
+     * googlevideo 拒绝了之前给出的这条直链 (403)
+     *
+     * 丢掉它带的 pot 和这首歌的缓存, 并记下是哪个 client 的流; 下次解析这首歌先问别的 client
+     */
+    fun reportRejectedStream(videoId: String, streamUrl: String) {
+        streamAccessOwner.reportRejectedStream(videoId, streamUrl)
+        playableAudioCache.removeVideo(videoId)
+    }
+
     suspend fun prefetchPlayableAudioUrl(
         videoId: String,
         preferredQualityOverride: String? = null,
@@ -632,6 +648,10 @@ class YouTubeMusicPlaybackRepository(
             return
         }
         if (shouldClearAuthBoundCachesForFingerprintChange(previousFingerprint, fingerprint)) {
+            NPLogger.d(
+                "YouTubeMusicPlayback",
+                "auth fingerprint changed, clearing auth-bound caches: loggedIn=${auth.hasLoginCookies()}"
+            )
             clearAuthBoundCaches()
         }
         lastAuthFingerprint = fingerprint
@@ -967,21 +987,18 @@ class YouTubeMusicPlaybackRepository(
             var shouldRefreshBootstrapBeforeFallback = false
             // status=OK 却解不出候选流, 说明 bootstrap 本身没毛病, 问题在签名那一步
             var sawUndecipherableOkResponse = false
+            // TV 被拒能不能说明 sig/n 解不开, 只看要解签名的 client; tokenless 优先时 VISIONOS 排在 TV 前面,
+            // 它 OK 却拿不到流说明不了签名的事, 不能因此跳过 WEB_CREATOR
+            var sawUndecipherableSignatureResponse = false
             // WEB_REMIX 的 sig/n 已解开, 只差 GVS PoToken; 不能当成签名失败去截断后续 client
             var sawMissingPoTokenDirectFallback = false
             var skipRemainingTvProfiles = false
+            var skipRemainingSignatureClients = false
             var sawOkResponse = false
             var sawBootstrapSuspectOutcome = false
             var sawTerminalFallbackOutcome = false
             var sawPlayerRequestFailure = false
-            val candidateProfiles = selectUsablePlayerClients(
-                profiles = playerClientProfiles(
-                    sourcePreference = sourcePreference,
-                    isAuthenticated = auth.hasLoginCookies()
-                ),
-                clientName = { it.clientName },
-                isSuppressed = PlayerClientHealthTracker::isSuppressed
-            )
+            val candidateProfiles = candidatePlayerProfiles(videoId, sourcePreference, auth, logOrder = attempt == 0)
             val usableProfiles = candidateProfiles
                 .filterNot { attempt > 0 && it.clientName in retrySkippedClientNames }
                 .ifEmpty { candidateProfiles }
@@ -989,6 +1006,9 @@ class YouTubeMusicPlaybackRepository(
                 if (skipRemainingTvProfiles &&
                     profile.clientName.equals(YOUTUBE_PLAYER_TV_CLIENT_NAME, ignoreCase = true)
                 ) {
+                    continue@profileLoop
+                }
+                if (skipRemainingSignatureClients && profile.includeSignatureTimestamp) {
                     continue@profileLoop
                 }
                 for ((localeIndex, requestLocale) in requestLocaleCandidates.withIndex()) {
@@ -1005,13 +1025,12 @@ class YouTubeMusicPlaybackRepository(
                         if (playability.status.equals("OK", ignoreCase = true)) {
                             sawOkResponse = true
                         }
-                        val isTerminalTvOutcome =
-                            allowUnverifiedDirectFallback &&
-                                isTerminalTvFallbackOutcome(
-                                    clientName = profile.clientName,
-                                    playabilityStatus = playability.status,
-                                    sawUndecipherableOkResponse = sawUndecipherableOkResponse
-                                )
+                        val isTerminalTvOutcome = allowUnverifiedDirectFallback &&
+                            isTerminalTvFallbackOutcome(
+                                clientName = profile.clientName,
+                                playabilityStatus = playability.status,
+                                sawUndecipherableOkResponse = sawUndecipherableSignatureResponse
+                            )
                         if (isTerminalTvOutcome) {
                             sawTerminalFallbackOutcome = true
                         }
@@ -1020,7 +1039,7 @@ class YouTubeMusicPlaybackRepository(
                                 shouldStopRemainingPlayerFallbackRequests(
                                     clientName = profile.clientName,
                                     playabilityStatus = playability.status,
-                                    sawUndecipherableOkResponse = sawUndecipherableOkResponse,
+                                    sawUndecipherableOkResponse = sawUndecipherableSignatureResponse,
                                     sawMissingPoTokenDirectFallback = sawMissingPoTokenDirectFallback
                                 )
                         NPLogger.d(
@@ -1028,12 +1047,14 @@ class YouTubeMusicPlaybackRepository(
                             "player client response: videoId=$videoId, client=${profile.clientName}, locale=${requestLocale.gl}/${requestLocale.hl}, status=${playability.status}, reason=${playability.reason.take(80)}"
                         )
                         if (shouldStopRemainingFallbackRequests) {
+                            // VISIONOS/ANDROID_VR 的流不用解 sig/n, TV 被拒说明不了它们也拿不到
                             NPLogger.d(
                                 "YouTubeMusicPlayback",
-                                "stop remaining TV fallback requests: videoId=$videoId, " +
+                                "stop remaining signature fallback requests: videoId=$videoId, " +
                                     "status=${playability.status}, locale=${requestLocale.gl}/${requestLocale.hl}"
                             )
-                            break@profileLoop
+                            skipRemainingSignatureClients = true
+                            continue@profileLoop
                         }
                         if (isTerminalTvOutcome) {
                             skipRemainingTvProfiles = true
@@ -1161,7 +1182,7 @@ class YouTubeMusicPlaybackRepository(
                                 null
                             }
                             shouldContinueWithNextPlayerClient =
-                                shouldSkipRemainingLocalesAfterWebRemixDirectFallback(
+                                shouldSkipRemainingLocalesAfterDirectFallback(
                                     profile = profile,
                                     root = root,
                                     parsedDirectPlayableAudio = parsedDirectPlayableAudio,
@@ -1220,9 +1241,8 @@ class YouTubeMusicPlaybackRepository(
                             // 原始响应已经是 OK, 只是当前 client 的签名或 n 解不开;
                             // 记录这个结论, 下一轮应复用 bootstrap, 不要再付一次首页解析
                             sawUndecipherableOkResponse = true
-                            if (missingPoTokenDirectFallback) {
-                                sawMissingPoTokenDirectFallback = true
-                            }
+                            if (profile.includeSignatureTimestamp) sawUndecipherableSignatureResponse = true
+                            if (missingPoTokenDirectFallback) sawMissingPoTokenDirectFallback = true
                             retrySkippedClientNames += profile.clientName
                             NPLogger.d(
                                 "YouTubeMusicPlayback",
@@ -1234,6 +1254,7 @@ class YouTubeMusicPlaybackRepository(
                         // status=OK 却拿不到流时要能分清是压根没解析出格式, 还是选流阶段把它筛掉了
                         if (playability.status == "OK") {
                             sawUndecipherableOkResponse = true
+                            if (profile.includeSignatureTimestamp) sawUndecipherableSignatureResponse = true
                             NPLogger.w(
                                 "YouTubeMusicPlayback",
                                 "player client yielded no usable audio: videoId=$videoId, client=${profile.clientName}, parsedAny=${playableAudio != null}, bestSoFar=${bestPlayableAudio?.streamType}, lastError=${lastError?.message}"
@@ -1432,19 +1453,38 @@ class YouTubeMusicPlaybackRepository(
         throw lastError ?: IOException("YouTube Music player request failed")
     }
 
-    private fun shouldSkipRemainingLocalesAfterWebRemixDirectFallback(
+    private fun candidatePlayerProfiles(
+        videoId: String,
+        sourcePreference: YouTubePlaybackSourcePreference,
+        auth: YouTubeAuthBundle,
+        logOrder: Boolean
+    ): List<YouTubePlayerClientProfile> = streamAccessOwner.orderPlayerClients(
+        videoId = videoId,
+        profiles = selectUsablePlayerClients(
+            profiles = playerClientProfiles(
+                sourcePreference = sourcePreference,
+                isAuthenticated = auth.hasLoginCookies()
+            ),
+            clientName = { it.clientName },
+            isSuppressed = PlayerClientHealthTracker::isSuppressed
+        ),
+        logOrder = logOrder
+    )
+
+    private fun shouldSkipRemainingLocalesAfterDirectFallback(
         profile: YouTubePlayerClientProfile,
         root: JSONObject,
         parsedDirectPlayableAudio: YouTubePlayableAudio?,
         directPlayableAudio: YouTubePlayableAudio?,
         hlsPlayableAudio: YouTubePlayableAudio?
     ): Boolean {
-        if (profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) return false
+        if (!profile.requiresGvsPoToken()) return false
         if (directPlayableAudio != null || hlsPlayableAudio != null) return false
         if (parsedDirectPlayableAudio?.streamType == YouTubePlayableStreamType.DIRECT) {
-            // 解析出 direct 候选但缺 pot: 播放路径跳过阻塞校验后回退, 无需再试其他 locale
-            return isWebRemixDirectMissingPoToken(parsedDirectPlayableAudio)
+            // 缺 pot 的已经回退, 带 pot 的没过尾字节校验; 换 locale 挂的还是同一个会话 token, 结论不会变
+            return isYouTubeGoogleVideoStream(parsedDirectPlayableAudio.url)
         }
+        if (profile.clientName != YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME) return false
         // 候选因 n 解不出被 #Y4 丢弃时 parsedDirect 为 null:
         // 若原始响应本就是 googlevideo direct 音频, 换 locale 无益, 直接切下一 client 省一次 player 请求
         return YouTubeMusicPlaybackParser.hasDirectGoogleVideoAudioStream(root)

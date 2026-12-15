@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.canStartBatchForCurrentNetworkImpl
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionNetworkPolicyCache
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import org.junit.Assert.assertEquals
@@ -16,26 +17,26 @@ class DownloadBatchNetworkFenceTest {
             stateBits = DownloadBatchState.OPEN or DownloadBatchState.USER_MOBILE_ALLOWED,
             networkGeneration = 7L
         )
-        assertTrue(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(allowed, 7L))
-        assertTrue(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(allowed, 8L))
-        assertTrue(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(allowed, null))
-        assertFalse(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(allowed, -1L))
+        assertTrue(canStartBatchForCurrentNetworkImpl(allowed, 7L))
+        assertTrue(canStartBatchForCurrentNetworkImpl(allowed, 8L))
+        assertTrue(canStartBatchForCurrentNetworkImpl(allowed, null))
+        assertFalse(canStartBatchForCurrentNetworkImpl(allowed, -1L))
 
         val waiting = batch(
             stateBits = DownloadBatchState.OPEN or DownloadBatchState.NETWORK_WAIT,
             networkGeneration = 7L
         )
-        assertFalse(DownloadExecutionRoomStore.canStartBatchForCurrentNetwork(waiting, 7L))
+        assertFalse(canStartBatchForCurrentNetworkImpl(waiting, 7L))
     }
 
     @Test
     fun `room start keeps the network generation fence inside its transaction`() {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/" +
-                "DownloadExecutionRoomStore.kt"
+                "DownloadExecutionRoomWriteStore.kt"
         ).readText()
         val tryStartBody = methodBody(source, "tryStart")
-        val fenceIndex = tryStartBody.indexOf("canStartBatchForCurrentNetwork(")
+        val fenceIndex = tryStartBody.indexOf("canStartBatchForCurrentNetworkImpl(")
         val transitionIndex = tryStartBody.indexOf("dao.transitionState(", fenceIndex)
 
         assertTrue(source.contains("currentNetworkGeneration: Long? = null"))
@@ -62,14 +63,15 @@ class DownloadBatchNetworkFenceTest {
 
     @Test
     fun `network policy cache never lets an older payload replace a newer one`() {
-        val operationId = "network-policy-cache-${System.nanoTime()}"
+        val cache = DownloadExecutionNetworkPolicyCache()
+        val operationId = "network-policy-cache-test"
 
-        DownloadExecutionRoomStore.cacheNetworkPolicy(
+        cache.put(
             operationId = operationId,
             requiresWifiNetwork = true,
             updatedAtMs = 20L
         )
-        DownloadExecutionRoomStore.cacheNetworkPolicy(
+        cache.put(
             operationId = operationId,
             requiresWifiNetwork = false,
             updatedAtMs = 19L
@@ -77,17 +79,17 @@ class DownloadBatchNetworkFenceTest {
 
         assertEquals(
             true,
-            DownloadExecutionRoomStore.cachedNetworkPolicy(operationId)
+            cache.get(operationId)
         )
 
-        DownloadExecutionRoomStore.cacheNetworkPolicy(
+        cache.put(
             operationId = operationId,
             requiresWifiNetwork = false,
             updatedAtMs = 21L
         )
         assertEquals(
             false,
-            DownloadExecutionRoomStore.cachedNetworkPolicy(operationId)
+            cache.get(operationId)
         )
     }
 

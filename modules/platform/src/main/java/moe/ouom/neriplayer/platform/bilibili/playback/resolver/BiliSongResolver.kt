@@ -132,6 +132,16 @@ suspend fun resolveBiliSong(song: SongItem, client: BiliClient): ResolvedBiliSon
     return legacy ?: direct
 }
 
+data class BiliStoredPlaybackIds(val bvid: String, val cid: Long)
+
+/** [resolveBiliSong] 最先按这组 bvid 和 cid 请求 view；两者都已保存时调用方可以同时请求 playurl */
+fun SongItem.biliStoredPlaybackIdsOrNull(): BiliStoredPlaybackIds? {
+    val idSource = if (biliBvidFromAudioIdOrNull() != null) this else toBiliResolutionSongOrNull() ?: return null
+    val bvid = idSource.biliBvidOrNull() ?: return null
+    val cid = idSource.biliCidOrNull() ?: return null
+    return BiliStoredPlaybackIds(bvid = bvid, cid = cid)
+}
+
 internal fun SongItem.toBiliResolutionSongOrNull(): SongItem? {
     val biliAlbum = album.startsWith(SongSourceTags.BILIBILI, ignoreCase = true)
     if (!biliAlbum && !channelId.equals("bilibili", ignoreCase = true)) return null

@@ -3,8 +3,6 @@ package moe.ouom.neriplayer.core.download.storage.operation.content
 import android.content.Context
 import java.io.File
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.DownloadedLyricsBundle
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.LyricKind
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.data.model.SongItem
@@ -15,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
+import moe.ouom.neriplayer.core.download.LyricKind
 
 class ManagedDownloadStorageLyricsSidecarTest {
     @get:Rule
@@ -25,10 +25,10 @@ class ManagedDownloadStorageLyricsSidecarTest {
 
     @Test
     fun `lyric sidecars are complete only when every kind has a sidecar`() {
-        assertTrue(storage.hasCompleteLyricsSidecars(sidecars(original = true, translated = true, romanized = true)))
-        assertFalse(storage.hasCompleteLyricsSidecars(sidecars(original = false, translated = true, romanized = true)))
-        assertFalse(storage.hasCompleteLyricsSidecars(sidecars(original = true, translated = false, romanized = true)))
-        assertFalse(storage.hasCompleteLyricsSidecars(sidecars(original = true, translated = true, romanized = false)))
+        assertTrue(hasCompleteLyricsSidecars(sidecars(original = true, translated = true, romanized = true)))
+        assertFalse(hasCompleteLyricsSidecars(sidecars(original = false, translated = true, romanized = true)))
+        assertFalse(hasCompleteLyricsSidecars(sidecars(original = true, translated = false, romanized = true)))
+        assertFalse(hasCompleteLyricsSidecars(sidecars(original = true, translated = true, romanized = false)))
     }
 
     @Test
@@ -38,21 +38,21 @@ class ManagedDownloadStorageLyricsSidecarTest {
         val preferredPlain = DownloadedLyricsBundle("p-lyric", null, null)
         val fallbackPlain = DownloadedLyricsBundle("f-lyric", "f-trans", null)
 
-        assertEquals(preferredSidecars, storage.mergeLyricsBundles(preferredSidecars, fallbackPlain))
-        assertEquals(fallbackSidecars, storage.mergeLyricsBundles(preferredPlain, fallbackSidecars))
+        assertEquals(preferredSidecars, mergeLyricsBundles(preferredSidecars, fallbackPlain))
+        assertEquals(fallbackSidecars, mergeLyricsBundles(preferredPlain, fallbackSidecars))
         assertEquals(
             DownloadedLyricsBundle("p-lyric", "f-trans", null),
-            storage.mergeLyricsBundles(preferredPlain, fallbackPlain)
+            mergeLyricsBundles(preferredPlain, fallbackPlain)
         )
     }
 
     @Test
     fun `legacy references are absolute paths inside the legacy download root`() {
-        assertTrue(storage.isLegacyDownloadReference("/storage/emulated/0/neriplayer-download/song.mp3"))
-        assertTrue(storage.isLegacyDownloadReference(" /storage/emulated/0/neriplayer-download/ "))
-        assertFalse(storage.isLegacyDownloadReference("/storage/emulated/0/neriplayer-download-old/song.mp3"))
-        assertFalse(storage.isLegacyDownloadReference("content://media/external/audio/media/7"))
-        assertFalse(storage.isLegacyDownloadReference("neriplayer-download/song.mp3"))
+        assertTrue(isLegacyDownloadReference("/storage/emulated/0/neriplayer-download/song.mp3"))
+        assertTrue(isLegacyDownloadReference(" /storage/emulated/0/neriplayer-download/ "))
+        assertFalse(isLegacyDownloadReference("/storage/emulated/0/neriplayer-download-old/song.mp3"))
+        assertFalse(isLegacyDownloadReference("content://media/external/audio/media/7"))
+        assertFalse(isLegacyDownloadReference("neriplayer-download/song.mp3"))
     }
 
     @Test
@@ -69,18 +69,18 @@ class ManagedDownloadStorageLyricsSidecarTest {
                 LyricKind.TRANSLATED to ("translated" to true),
                 LyricKind.ROMANIZED to ("romanized" to true)
             ),
-            storage.readLyricsFromNamedFiles(context, directories, listOf("Missing", "Song"), emptySet())
+            readLyricsFromNamedFiles(context, directories, listOf("Missing", "Song"), emptySet())
         )
         assertEquals(
             mapOf(LyricKind.TRANSLATED to ("translated" to true)),
-            storage.readLyricsFromNamedFiles(
+            readLyricsFromNamedFiles(
                 context,
                 listOf(lyrics),
                 listOf("Song"),
                 alreadyRead = setOf(LyricKind.ORIGINAL)
             )
         )
-        assertTrue(storage.readLyricsFromNamedFiles(context, directories, listOf("Missing"), emptySet()).isEmpty())
+        assertTrue(readLyricsFromNamedFiles(context, directories, listOf("Missing"), emptySet()).isEmpty())
     }
 
     @Test
@@ -92,7 +92,7 @@ class ManagedDownloadStorageLyricsSidecarTest {
         File(albumDir, "Song_trans.lrc").writeText("translated beside song")
         val root = ManagedDownloadRootHandle.FileRoot(rootDir)
 
-        val besideSong = storage.readLyricsFromFileRootFast(
+        val besideSong = readLyricsFromFileRootFast(
             context,
             root,
             song(localFilePath = File(albumDir, "Song.mp3").absolutePath),
@@ -116,7 +116,7 @@ class ManagedDownloadStorageLyricsSidecarTest {
             assertEquals(
                 localFilePath.toString(),
                 setOf(LyricKind.ORIGINAL),
-                storage.readLyricsFromFileRootFast(
+                readLyricsFromFileRootFast(
                     context,
                     root,
                     song(localFilePath = localFilePath),
@@ -136,11 +136,11 @@ class ManagedDownloadStorageLyricsSidecarTest {
 
         assertEquals(
             DownloadedLyricsBundle(null, null, "romanized", hasRomanizedSidecar = true),
-            storage.readLyricsBundleFromDirectSongPathFast(context, localSong)
+            storage.lyricsForTest().readLyricsBundleFromDirectSongPathFast(context, localSong)
         )
         assertEquals(
             DownloadedLyricsBundle(null, null, null),
-            storage.readLyricsBundleFromDirectSongPathFast(
+            storage.lyricsForTest().readLyricsBundleFromDirectSongPathFast(
                 context,
                 song(localFilePath = null, mediaUri = "content://media/external/audio/media/7")
             )
@@ -155,7 +155,7 @@ class ManagedDownloadStorageLyricsSidecarTest {
             mediaUri = "/music/Media Name.mp3"
         )
         val songWithoutFile = song.copy(localFileName = null, localFilePath = null, mediaUri = null)
-        val songCandidates = candidateManagedDownloadBaseNames(songWithoutFile, storage.settings.fileNameTemplate)
+        val songCandidates = candidateManagedDownloadBaseNames(songWithoutFile, storage.settingsForTest().fileNameTemplate)
 
         assertBaseNames(storage.buildManagedLyricBaseNames(song, audioName = "Audio Name.flac"), "Audio Name")
         assertBaseNames(storage.buildManagedLyricBaseNames(song), "Local Name")

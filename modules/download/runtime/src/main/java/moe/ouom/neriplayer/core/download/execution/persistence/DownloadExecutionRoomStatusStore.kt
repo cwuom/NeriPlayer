@@ -1,15 +1,17 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
-import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.stableKey
 
 /**
  * Room operation 的状态查询边界，避免状态读取和取消写入互相耦合
  */
-internal object DownloadExecutionRoomStatusStore {
+
+internal class DownloadExecutionRoomStatusStore(
+    private val access: DownloadExecutionRoomAccess
+) {
     suspend fun isStopped(
         context: Context,
         operationId: String
@@ -51,9 +53,12 @@ internal object DownloadExecutionRoomStatusStore {
         val dao = NeriUserDataDatabase.getInstance(context).downloadOperationDao()
         return dao.findUserStoppedHeaders()
             .mapNotNull { header ->
-                DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header).request?.song?.stableKey()
+                access.readRequestFromHeader(dao, header).request?.song?.stableKey()
             }
             .toSet()
     }
-
+    suspend fun state(context: Context, operationId: String): String? {
+        return NeriUserDataDatabase.getInstance(context).downloadOperationDao()
+            .findState(operationId)
+    }
 }

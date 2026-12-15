@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.service
 
 import android.app.Application
+import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,16 +109,39 @@ class AudioPlayerServiceColorOsLyricsTest {
         }
     }
 
+    @Test
+    fun `foreground failure cleanup unregisters the noisy receiver before setup runs again`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            Fixture(backgroundScope).use { fixture ->
+                val before = noisyReceivers()
+                fixture.start()
+                runCurrent()
+                assertEquals(before + 1, noisyReceivers())
+
+                fixture.failForegroundPromotion()
+                assertEquals(before, noisyReceivers())
+
+                fixture.start()
+                runCurrent()
+                assertEquals("a retried setup keeps one registration", before + 1, noisyReceivers())
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun noisyReceivers(): Int = shadowOf(RuntimeEnvironment.getApplication())
+        .getReceiversForIntent(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        .size
+
     private class Fixture(scope: CoroutineScope) : AutoCloseable {
         private val previousSong = PlayerManager.currentSongFlow.value
         private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
         private val previousQueue = PlayerManager.currentQueueSnapshot()
-        private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
-        private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-        private val previousEnvironment = environmentField.get(registry)
+        private val previousEnvironment = PlayerDependencies.replaceForTest(null)
         private val song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
         private val service: AudioPlayerService
-        private val serviceScope: CoroutineScope
         val metadata = mutableListOf<MediaMetadata>()
         var notifications = 0
             private set
@@ -135,7 +162,6 @@ class AudioPlayerServiceColorOsLyricsTest {
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
             PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             service = Robolectric.buildService(AudioPlayerService::class.java).get()
-            serviceScope = serviceField("serviceScope").get(service) as CoroutineScope
             val source = object : PlaybackServicePresentationSource by AndroidPlaybackServicePresentationSource(service) {
                 override fun playback() = PlaybackServicePlaybackSnapshot(
                     song, true, 0L, 0L, false, false, false, false, false, false, 1f,
@@ -150,13 +176,13 @@ class AudioPlayerServiceColorOsLyricsTest {
             val emptyArtwork = PlaybackArtworkSnapshot(null, null, null, false, false, false)
             `when`(artwork.observe(song)).thenReturn(emptyArtwork)
             `when`(artwork.snapshotFor(song)).thenReturn(emptyArtwork)
-            serviceField("presentationOwnerDelegate").set(service, lazy { PlaybackServicePresentationOwner(source, port, artwork, scope) })
-            serviceField("isForegroundStarted").setBoolean(service, true)
+            service.presentationOwnerDelegate = lazy { PlaybackServicePresentationOwner(source, port, artwork, scope) }
+            service.isForegroundStarted = true
         }
 
         fun start() {
-            assertFalse(serviceField("playerRuntimeReady").getBoolean(service))
-            invoke("finishPlayerRuntimeSetup")
+            assertFalse(service.playerRuntimeReady)
+            service.finishPlayerRuntimeSetup()
         }
 
         fun publish(text: String) {
@@ -165,27 +191,19 @@ class AudioPlayerServiceColorOsLyricsTest {
             assertTrue(owner.publish(request, listOf(LyricEntry(text, 1_000L, 2_000L)), emptyList(), 0L))
         }
 
-        fun screenInteractive(interactive: Boolean) {
-            AudioPlayerService::class.java.getDeclaredMethod("onScreenInteractiveChanged", Boolean::class.javaPrimitiveType)
-                .apply { isAccessible = true }.invoke(service, interactive)
-        }
+        fun screenInteractive(interactive: Boolean) = service.onScreenInteractiveChanged(interactive)
 
-        private fun invoke(name: String) {
-            AudioPlayerService::class.java.getDeclaredMethod(name).apply { isAccessible = true }.invoke(service)
-        }
+        fun failForegroundPromotion() =
+            service.releaseServiceResourcesAfterForegroundFailure("test", preservePlayerRuntime = true)
 
         override fun close() {
-            serviceScope.cancel()
-            invoke("unregisterNoisyReceiverForDestroy")
+            service.serviceScope.cancel()
+            service.unregisterNoisyReceiverForDestroy()
             PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             PlayerManager.nowPlaying.publishCurrentSong(previousSong)
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(previousEnabled)
-            environmentField.set(registry, previousEnvironment)
+            PlayerDependencies.replaceForTest(previousEnvironment)
         }
-    }
-
-    private companion object {
-        fun serviceField(name: String) = AudioPlayerService::class.java.getDeclaredField(name).apply { isAccessible = true }
     }
 }

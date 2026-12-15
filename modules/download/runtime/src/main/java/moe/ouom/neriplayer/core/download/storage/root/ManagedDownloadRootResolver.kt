@@ -6,7 +6,6 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.TREE_ROOT_CACHE_VALIDATE_INTERVAL_MS
 import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
@@ -15,7 +14,7 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
 private const val JVM_FALLBACK_DIRECTORY_NAME = "neriplayer-jvm"
 
 internal class ManagedDownloadRootResolver(
-    private val locks: ConcurrentHashMap<String, Any>
+    private val locks: ManagedDownloadTreeDirectoryLocks
 ) {
     @Volatile
     private var cachedTreeRoot: CachedTreeRoot? = null
@@ -59,7 +58,7 @@ internal class ManagedDownloadRootResolver(
         }
         resolveCachedTreeRoot(context, normalizedUri, identity)?.let { return it }
 
-        val lock = locks.computeIfAbsent("tree_root:$identity") { Any() }
+        val lock = locks.lockFor("tree_root:$identity")
         return synchronized(lock) {
             resolveCachedTreeRoot(context, normalizedUri, identity)?.let { return@synchronized it }
             val treeUri = runCatching { normalizedUri.toUri() }.getOrNull() ?: return@synchronized null

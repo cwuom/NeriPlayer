@@ -5,6 +5,7 @@
     "moe/ouom/neriplayer/core/download/catalog/assembly/*.kt",
     "moe/ouom/neriplayer/core/download/catalog/host/DownloadedSongLocalMetadataAdapter.kt",
     "moe/ouom/neriplayer/core/download/manager/batch/DownloadCancellationConvergenceRound.kt",
+    "moe/ouom/neriplayer/core/download/manager/state/**/*.kt",
     "moe/ouom/neriplayer/core/download/host/**/*.kt",
     "moe/ouom/neriplayer/core/download/generation/**/*.kt",
     "moe/ouom/neriplayer/core/download/execution/notification/refresh/**/*.kt",

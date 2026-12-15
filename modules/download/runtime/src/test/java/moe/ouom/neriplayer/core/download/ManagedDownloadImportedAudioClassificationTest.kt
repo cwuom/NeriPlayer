@@ -24,6 +24,7 @@ import org.mockito.MockedStatic
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import moe.ouom.neriplayer.core.download.storage.facade.resolveIndependentExternalImportReference
 
 class ManagedDownloadImportedAudioClassificationTest {
     @get:Rule
@@ -49,8 +50,8 @@ class ManagedDownloadImportedAudioClassificationTest {
         importsDirectory = File(defaultRoot, "Imports").apply { check(mkdirs()) }
 
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
-        ManagedDownloadStorage.settings.updateDirectoryUri(null)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
 
         uriMethods = mockStatic(Uri::class.java)
         uriMethods.`when`<Uri> { Uri.parse(anyString()) }.thenAnswer { invocation ->
@@ -72,8 +73,8 @@ class ManagedDownloadImportedAudioClassificationTest {
     @After
     fun tearDown() {
         if (::uriMethods.isInitialized) uriMethods.close()
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
     }
 
     @Test
@@ -112,7 +113,7 @@ class ManagedDownloadImportedAudioClassificationTest {
             )
             assertEquals(
                 audio.canonicalPath,
-                ManagedDownloadStorage.resolveIndependentExternalImportReference(context, songWithAlias)
+                resolveIndependentExternalImportReference(context, songWithAlias)
             )
             assertClassification(
                 localSong(audio.toURI().toASCIIString()).copy(localFilePath = alias),
@@ -216,7 +217,7 @@ class ManagedDownloadImportedAudioClassificationTest {
     fun `a content reference alone cannot establish import ownership`() {
         assertEquals(
             null,
-            ManagedDownloadStorage.resolveIndependentExternalImportReference(
+            resolveIndependentExternalImportReference(
                 context, localSong("content://media/external/audio/media/42")
             )
         )

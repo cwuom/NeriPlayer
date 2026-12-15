@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.download.metadata
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

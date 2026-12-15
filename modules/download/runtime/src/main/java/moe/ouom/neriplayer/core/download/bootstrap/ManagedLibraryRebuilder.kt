@@ -1,12 +1,14 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedAudioEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 internal data class ManagedLibraryRebuildItem(
-    val audio: ManagedDownloadStorage.StoredEntry,
+    val audio: StoredEntry,
     val metadata: DownloadedAudioMetadata?,
     val stableKey: String?,
     val artifactId: String?,
@@ -15,7 +17,7 @@ internal data class ManagedLibraryRebuildItem(
 
 internal object ManagedLibraryRebuilder {
     fun plan(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         allowIncompleteRootPreview: Boolean = false
     ): List<ManagedLibraryRebuildItem> {
         // 裸 document URI 与 tree URI 可指向同一文档，别名索引每份快照只构建一次
@@ -23,7 +25,7 @@ internal object ManagedLibraryRebuilder {
             reference in snapshot.knownReferences || snapshot.referenceIdentityIndex.resolve(reference) != null
         }
         return snapshot.audioEntries.mapNotNull { audio ->
-            val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+            val metadata = metadataForAudioEntry(snapshot, audio)
             if (metadata?.audioPublicationPending == true) {
                 return@mapNotNull null
             }
@@ -52,7 +54,7 @@ internal object ManagedLibraryRebuilder {
 
     fun logicalTimeMs(
         metadata: DownloadedAudioMetadata?,
-        audio: ManagedDownloadStorage.StoredEntry
+        audio: StoredEntry
     ): Long? {
         return metadata?.downloadTimeMs?.takeIf { it > 0L }
             ?: metadata?.createdAtMs?.takeIf { it > 0L }
@@ -62,7 +64,7 @@ internal object ManagedLibraryRebuilder {
 
     /** 侧载目录完整时，缺失的受要求资源不能继续作为已下载成品展示 */
     private fun hasKnownFinalizedSidecars(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         metadata: DownloadedAudioMetadata?,
         isKnownReference: (String) -> Boolean
     ): Boolean {

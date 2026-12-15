@@ -70,7 +70,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
@@ -100,6 +99,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsStages
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 private val StartupPreviewLyricRes = listOf(
     AppR.string.onboarding_controls_preview_lyric_1,
@@ -455,8 +455,8 @@ private class StartupPreviewLyricsSources(private val lyrics: List<LyricEntry>) 
     override fun cachedOriginal(song: SongItem): List<LyricEntry> = lyrics
     override fun hasManagedDownload(song: SongItem): Boolean = false
     override fun scheduleManagedRefresh(context: Context) = Unit
-    override fun fastDownloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle? = null
-    override fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle? = null
+    override fun fastDownloaded(context: Context, song: SongItem): DownloadedLyricsBundle? = null
+    override fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle? = null
     override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean): LocalLyricsScanMetadata? = null
     override suspend fun preferred(song: SongItem, source: LyricSourcePreference): PreferredLyricSourceResult? = null
     override suspend fun neteaseOriginal(songId: Long): String = ""

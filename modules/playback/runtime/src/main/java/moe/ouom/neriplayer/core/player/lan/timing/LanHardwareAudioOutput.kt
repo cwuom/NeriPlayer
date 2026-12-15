@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan.timing
 
+import androidx.annotation.VisibleForTesting
 import android.media.AudioManager
 import android.media.AudioTimestamp
 import android.os.Build
@@ -58,6 +59,18 @@ internal class LanHardwareAudioOutput(
     private var reportedHeldPcm = false
     private var prerollTicket: LanHardwarePlan? = null
     private var preroll: LanPrerollFramePlan? = null
+
+    @VisibleForTesting
+    internal val queuedBytesForTest: Long get() = queuedBytes
+
+    /** 直接装入一段已提交的 preroll，跳过真实 AudioTrack 写入 */
+    @VisibleForTesting
+    internal fun primePrerollForTest(ticket: LanHardwarePlan, frames: LanPrerollFramePlan, queuedBytes: Long) {
+        prerollTicket = ticket
+        preroll = frames
+        this.queuedBytes = queuedBytes
+    }
+
     private var silence: ByteBuffer? = null
     private val pump = Runnable { pumpPreroll() }
     private var lastPumpNanos = 0L

@@ -147,7 +147,7 @@ fun NeteaseHomePlaylistListScreen(
     }
     val windowWidthDp = currentWindowWidthDp()
     // 与首页网格同一套列宽和间距, 二级页的卡片不会比首页更挤
-    val gridSpec = homeGridSpec(tabletLayout = windowWidthDp >= 720.dp, clean = NeriDesign.isClean)
+    val gridSpec = homeGridSpec(tabletLayout = isHomeTabletLayout(windowWidthDp), clean = NeriDesign.isClean)
     val gridColumns = remember(gridSpec) { gridSpec.columns }
 
     Box(modifier = Modifier.fillMaxSize()) {

@@ -27,6 +27,8 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 
 class LocalMediaDocumentMetadataReferenceCreationTest {
+    private val media = LocalMediaTestGraph()
+
     private val resolver = mock(ContentResolver::class.java)
     private val context = mock(Context::class.java).also { doReturn(resolver).`when`(it).contentResolver }
     private val treeUri = uri(TREE)
@@ -39,7 +41,7 @@ class LocalMediaDocumentMetadataReferenceCreationTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -101,7 +103,7 @@ class LocalMediaDocumentMetadataReferenceCreationTest {
     }
 
     private fun create(transaction: LocalMediaCompanionTransaction? = null): String? =
-        LocalMediaSupport.createLocalMetadataReference(
+        media.documentSidecarWriter.createLocalMetadataReference(
             context = context,
             sourceUri = sourceUri,
             file = null,

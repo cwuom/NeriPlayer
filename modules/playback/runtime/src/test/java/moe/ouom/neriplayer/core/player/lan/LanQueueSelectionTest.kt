@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
-import moe.ouom.neriplayer.core.player.persistence.prepareStatePersist
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -67,11 +66,11 @@ class LanQueueSelectionTest {
             val roomLocal = song(3L).copy(sourceStableKey = "lan-session:local:hash")
             val roomOnline = song(4L)
             PlayerManager.publishCurrentQueue(listOf(roomLocal), 0)
-            assertNull(PlayerManager.prepareStatePersist())
+            assertNull(PlayerManager.statePersistence.prepareStatePersist())
             PlayerManager.publishCurrentQueue(listOf(roomOnline), 0)
             PlayerManager.nowPlaying.publishCurrentSong(roomOnline)
             PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 55_000L)
-            assertNull(PlayerManager.prepareStatePersist())
+            assertNull(PlayerManager.statePersistence.prepareStatePersist())
 
             original.restore()
             assertEquals(previous, PlayerManager.currentQueueFlow.value)

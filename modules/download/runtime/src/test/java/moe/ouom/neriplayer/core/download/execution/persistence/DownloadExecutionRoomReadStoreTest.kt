@@ -19,7 +19,7 @@ class DownloadExecutionRoomReadStoreTest {
     private val fixture = DownloadExecutionRoomFixture()
     private val context get() = fixture.context
     private val database get() = fixture.database
-    private val reads = DownloadExecutionRoomReadStore
+    private val reads = DownloadExecutionRoomStore
 
     @After
     fun tearDown() {
@@ -66,14 +66,14 @@ class DownloadExecutionRoomReadStoreTest {
         val mobile = testSong(2L)
         fixture.upsert(request(wifiOnly, requiresWifiNetwork = true), "QUEUED")
         fixture.upsert(request(mobile, requiresWifiNetwork = false), "QUEUED")
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        DownloadExecutionRoomStore.clearNetworkPoliciesForTesting()
 
         assertEquals(
             mapOf(wifiOnly.stableKey() to true, mobile.stableKey() to false),
             reads.readLatestOperationNetworkPoliciesByStatesAnyLibrary(context, listOf("QUEUED"), database = database)
         )
-        assertEquals(true, DownloadExecutionRoomStore.cachedNetworkPolicy("op-1"))
-        assertEquals(false, DownloadExecutionRoomStore.cachedNetworkPolicy("op-2"))
+        assertEquals(true, DownloadExecutionRoomStore.readCachedNetworkPolicyForTesting("op-1"))
+        assertEquals(false, DownloadExecutionRoomStore.readCachedNetworkPolicyForTesting("op-2"))
         assertEquals(
             emptyMap<String, Boolean>(),
             reads.readLatestOperationNetworkPoliciesByStatesAnyLibrary(context, emptyList(), database = database)
@@ -87,12 +87,12 @@ class DownloadExecutionRoomReadStoreTest {
         fixture.upsert(request(song, operationId = "op-b", requiresWifiNetwork = false), "QUEUED", createdAtMs = 10L)
         fixture.rewrite("op-a") { it.copy(updatedAtMs = 50L) }
         fixture.rewrite("op-b") { it.copy(updatedAtMs = 40L) }
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        DownloadExecutionRoomStore.clearNetworkPoliciesForTesting()
 
         assertEquals(mapOf(song.stableKey() to true), readPolicies(listOf(song.stableKey()), listOf("QUEUED")))
 
         fixture.rewrite("op-b") { it.copy(updatedAtMs = 50L) }
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        DownloadExecutionRoomStore.clearNetworkPoliciesForTesting()
         assertEquals(mapOf(song.stableKey() to false), readPolicies(listOf(song.stableKey()), listOf("QUEUED")))
     }
 
@@ -302,8 +302,8 @@ class DownloadExecutionRoomReadStoreTest {
         fixture.rewrite("op-2") { it.copy(stopRequestedByUser = true) }
         fixture.rewrite("op-3") { it.copy(sourceHintJson = "not-json") }
 
-        assertEquals(emptyList<Any>(), PostCoreRecoveryReadStore.entries(context, emptyList(), database))
-        val entries = PostCoreRecoveryReadStore.entries(context, listOf("op-1", "op-2", "op-3", "op-4", "op-1"), database)
+        assertEquals(emptyList<Any>(), DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, emptyList(), database))
+        val entries = DownloadExecutionRoomStore.readPostCoreRecoveryEntries(context, listOf("op-1", "op-2", "op-3", "op-4", "op-1"), database)
 
         assertEquals(listOf("op-1"), entries.map { it.request.operationId })
         assertEquals("CORE_COMMITTED", entries.single().state)
@@ -355,7 +355,7 @@ class DownloadExecutionRoomReadStoreTest {
     private suspend fun rehome(
         operationId: String,
         stableKey: String,
-        states: List<String> = DownloadExecutionRoomStore.ACTIVE_OPERATION_STATES
+        states: List<String> = ACTIVE_OPERATION_STATES
     ): Boolean {
         return reads.rehomeOperationToCurrentLibrary(context, operationId, stableKey, states, database)
     }

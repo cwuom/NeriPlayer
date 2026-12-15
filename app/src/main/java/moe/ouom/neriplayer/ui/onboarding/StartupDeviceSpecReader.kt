@@ -5,9 +5,8 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.PowerManager
-import android.provider.Settings
 import android.view.Display
-import java.util.Locale
+import moe.ouom.neriplayer.common.device.deviceDisplayName
 import moe.ouom.neriplayer.data.settings.appearance.currentBuildUsesDimensityBlurCompatibility
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentBuildDimensity
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentDeviceEntryLevelBlurDevice
@@ -23,7 +22,7 @@ internal fun readStartupDeviceSpec(context: Context): StartupDeviceSpec {
         hardware = Build.HARDWARE
     )
     return StartupDeviceSpec(
-        displayName = resolveStartupDeviceDisplayName(appContext),
+        displayName = deviceDisplayName(appContext),
         modelCode = Build.MODEL.orEmpty(),
         socLabel = soc.label,
         socClass = soc.socClass,
@@ -44,21 +43,4 @@ private fun readStartupMaxRefreshRate(context: Context): Float {
         ?.getDisplay(Display.DEFAULT_DISPLAY)
         ?: return 60f
     return display.supportedModes.maxOfOrNull { it.refreshRate } ?: display.refreshRate
-}
-
-// 系统设备名多为厂商的市场名, 拿不到时退回 厂商 + 型号
-private fun resolveStartupDeviceDisplayName(context: Context): String {
-    val deviceName = runCatching {
-        Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
-    }.getOrNull()?.trim()
-    if (!deviceName.isNullOrEmpty()) return deviceName
-    val manufacturer = Build.MANUFACTURER.orEmpty().replaceFirstChar { char ->
-        if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
-    }
-    val model = Build.MODEL.orEmpty()
-    return when {
-        model.startsWith(manufacturer, ignoreCase = true) -> model
-        manufacturer.isEmpty() -> model
-        else -> "$manufacturer $model"
-    }
 }

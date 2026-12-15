@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_READY_NOT_PLAYING_TIMEOUT_MS
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_RUNTIME_STALL_TIMEOUT_MS
@@ -19,6 +20,15 @@ import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackRuntimeWatchdogTest {
+    @Test
+    fun `watchdog adapters read initialization position and route mute from the player`() {
+        assertEquals(PlayerManager.initialized, PlayerManagerStartupWatchdogPort.isInitialized())
+        assertEquals(PlayerManager.playbackPositionFlow.value, PlayerManagerStartupWatchdogPort.displayedPositionMs())
+        assertEquals(
+            PlayerManager.audioRouteMuteSuppressedFlow.value,
+            PlayerManagerRuntimeWatchdogPort.isAudioRouteMuteSuppressed()
+        )
+    }
 
     private class Harness(scope: TestScope) {
         // 真实时钟从不为 0，0 在看门狗里表示“还没记录过进度”

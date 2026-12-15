@@ -354,14 +354,79 @@ class NeteasePlaymodeIntelligenceRepositoryTest {
     }
 
     @Test
-    fun `批量取歌按调用方条件过滤并在没有新歌时停止`() = runTest {
+    fun `批量取歌没有新歌时继续尝试未请求过的种子`() = runTest {
         val api = FakePlaymodeIntelligenceApi(intelligence = { pageJson(listOf(SONG_ID, 21L, 22L, 23L)) })
 
         val songs = repository(api).fetchSongBatch(SONG_ID, limit = 30) { it.id != 22L }
 
-        // 种子歌本身和被过滤的歌都不要；第二页全是重复的，停止请求
+        // 重复页仍可换起点，但不能重复入队或绕过过滤
         assertEquals(listOf(21L, 23L), songs.map { it.id })
-        assertEquals(2, api.loadIntelligenceRequests.size)
+        assertEquals(
+            listOf(SONG_ID, 23L, 22L, 21L),
+            api.loadIntelligenceRequests.map { it.songId }
+        )
+    }
+
+    @Test
+    fun `批量取歌过滤整页且遇到空页时继续尝试待选种子`() = runTest {
+        val pages = ArrayDeque(listOf(
+            pageJson(listOf(SONG_ID, 21L, 22L, 23L)),
+            pageJson(emptyList()),
+            pageJson(listOf(30L, 31L)),
+        ))
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pages.removeFirst() })
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 2) { it.id >= 30L }
+
+        assertEquals(listOf(30L, 31L), songs.map { it.id })
+        assertEquals(listOf(SONG_ID, 23L, 22L), api.loadIntelligenceRequests.map { it.songId })
+    }
+
+    @Test
+    fun `批量取歌补满后不再对剩余候选执行计次过滤`() = runTest {
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pageJson(listOf(21L, 22L, 23L)) })
+        val checked = mutableListOf<Long>()
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 1) {
+            checked += it.id
+            it.id == 22L
+        }
+
+        assertEquals(listOf(22L), songs.map { it.id })
+        assertEquals(listOf(21L, 22L), checked)
+    }
+
+    @Test
+    fun `批量取歌整页被过滤时用该页末尾继续请求`() = runTest {
+        val pages = ArrayDeque(listOf(pageJson(listOf(21L, 22L)), pageJson(listOf(31L))))
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pages.removeFirst() })
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 1) { it.id == 31L }
+
+        assertEquals(listOf(31L), songs.map { it.id })
+        assertEquals(listOf(SONG_ID, 22L), api.loadIntelligenceRequests.map { it.songId })
+    }
+
+    @Test
+    fun `批量取歌连续过滤仍受请求轮数限制`() = runTest {
+        var candidateId = 20L
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pageJson(listOf(candidateId++)) })
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 1) { false }
+
+        assertTrue(songs.isEmpty())
+        assertEquals(listOf(SONG_ID, 20L, 21L, 22L, 23L, 24L), api.loadIntelligenceRequests.map { it.songId })
+    }
+
+    @Test
+    fun `批量取歌遇到空页且没有待选种子时停止`() = runTest {
+        val pages = ArrayDeque(listOf(pageJson(listOf(21L)), pageJson(emptyList())))
+        val api = FakePlaymodeIntelligenceApi(intelligence = { pages.removeFirst() })
+
+        val songs = repository(api).fetchSongBatch(SONG_ID, limit = 30)
+
+        assertEquals(listOf(21L), songs.map { it.id })
+        assertEquals(listOf(SONG_ID, 21L), api.loadIntelligenceRequests.map { it.songId })
     }
 
     @Test
@@ -373,6 +438,20 @@ class NeteasePlaymodeIntelligenceRepositoryTest {
         })
 
         assertEquals(listOf(31L, 32L), repository(api).fetchSongBatch(SONG_ID, limit = 30).map { it.id })
+        assertEquals(listOf(SONG_ID, 32L), api.loadIntelligenceRequests.map { it.songId })
+    }
+
+    @Test
+    fun `批量取歌切换种子时取消仍向上传播`() = runTest {
+        var page = 0
+        val api = FakePlaymodeIntelligenceApi(intelligence = {
+            if (page++ == 0) pageJson(listOf(31L, 32L)) else throw CancellationException("切歌取消")
+        })
+
+        val failure = runCatching { repository(api).fetchSongBatch(SONG_ID, limit = 30) }.exceptionOrNull()
+
+        assertTrue(failure is CancellationException)
+        assertEquals(listOf(SONG_ID, 32L), api.loadIntelligenceRequests.map { it.songId })
     }
 
     // ---------- helpers ----------

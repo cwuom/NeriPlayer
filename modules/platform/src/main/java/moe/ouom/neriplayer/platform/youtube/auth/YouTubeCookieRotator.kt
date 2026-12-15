@@ -48,8 +48,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val ROTATE_COOKIES_URL = "https://accounts.google.com/RotateCookies"
-private const val ROTATE_COOKIES_ORIGIN = "https://accounts.google.com"
+/**
+ * 存档里是 youtube.com 域下的会话 cookie, 和 google.com 下那套不是同一组值;
+ * 拿它去 accounts.google.com 轮换只会得到 401, 必须找 youtube.com 自己的账号域
+ */
+private const val ROTATE_COOKIES_URL = "https://accounts.youtube.com/RotateCookies"
+private const val ROTATE_COOKIES_ORIGIN = "https://accounts.youtube.com"
 
 /** 服务端只认这个 jspb 哨兵形状, 换成别的会直接 400 */
 private const val ROTATE_COOKIES_PAYLOAD = "[000,\"-0000000000000000000\"]"
@@ -74,10 +78,21 @@ interface YouTubeCookieRotationStateStore {
     fun write(state: YouTubeCookieRotationState)
 }
 
-internal object NoOpYouTubeCookieRotationStateStore : YouTubeCookieRotationStateStore {
-    override fun read(): YouTubeCookieRotationState = YouTubeCookieRotationState()
+/**
+ * 拿不到持久化存储时退回内存
+ *
+ * 不落盘也得记住节流和退避: 每次轮换前都会重新读状态, 读回零值就等于没有节流,
+ * 会话正常时每个请求都会顺带打一次轮换端点
+ */
+internal class InMemoryYouTubeCookieRotationStateStore : YouTubeCookieRotationStateStore {
+    @Volatile
+    private var state = YouTubeCookieRotationState()
 
-    override fun write(state: YouTubeCookieRotationState) = Unit
+    override fun read(): YouTubeCookieRotationState = state
+
+    override fun write(state: YouTubeCookieRotationState) {
+        this.state = state
+    }
 }
 
 class SharedPreferencesYouTubeCookieRotationStateStore(
@@ -125,7 +140,9 @@ class SharedPreferencesYouTubeCookieRotationStateStore(
         const val PREFERENCES_NAME = "youtube_cookie_rotation_state"
         const val LAST_ROTATED_AT_KEY = "last_rotated_at_ms"
         const val ROTATION_INTERVAL_KEY = "rotation_interval_ms"
-        const val CONSECUTIVE_REJECTIONS_KEY = "consecutive_rejections"
+        // 旧版本对着 accounts.google.com 攒下的 401 不该算到新端点头上, 换个键名,
+        // 升级后不用先熬过最长 6 小时的退避才开始续期
+        const val CONSECUTIVE_REJECTIONS_KEY = "consecutive_rejections_youtube_accounts"
     }
 }
 
@@ -289,7 +306,7 @@ class YouTubeCookieRotator(
     private val httpClientProvider: () -> OkHttpClient,
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() },
     private val stateStore: YouTubeCookieRotationStateStore =
-        NoOpYouTubeCookieRotationStateStore
+        InMemoryYouTubeCookieRotationStateStore()
 ) {
     companion object {
         private const val TAG = "YouTubeCookieRotator"

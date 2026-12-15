@@ -50,7 +50,7 @@ class AudioDownloadPlaybackDiagnosticsTest {
             .thenReturn(temporaryFolder.newFolder("Music"))
         `when`(context.filesDir).thenReturn(temporaryFolder.newFolder("files"))
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
-        ManagedDownloadStorage.settings.updateDirectoryUri(null)
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
         importedAudio = File(
             ManagedDownloadRootResolver.defaultRootDirectory(context),
             "Imports/Imported.flac"
@@ -60,7 +60,7 @@ class AudioDownloadPlaybackDiagnosticsTest {
 
     @After
     fun tearDown() {
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
     }
 
     @Test

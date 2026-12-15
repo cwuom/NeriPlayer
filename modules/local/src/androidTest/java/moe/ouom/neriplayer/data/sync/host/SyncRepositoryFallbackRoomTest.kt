@@ -11,6 +11,8 @@ import java.io.Closeable
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
@@ -140,21 +142,23 @@ class SyncRepositoryFallbackRoomTest {
         fun allowFallbackMarker() = sqlite.execSQL("DROP TRIGGER reject_sync_marker")
 
         // 仓库在后台加载初始快照，重新打开后要等加载完成才能读 Flow 的值
-        suspend fun history(store: PlayHistoryRoomStore): PlayHistoryRepository {
-            val constructor = PlayHistoryRepository::class.java.getDeclaredConstructor(Context::class.java, PlayHistoryRoomStore::class.java)
-            constructor.isAccessible = true
-            return constructor.newInstance(context, store).also { keepScope(it, "scope"); it.awaitInitialLoad() }
-        }
+        suspend fun history(store: PlayHistoryRoomStore): PlayHistoryRepository =
+            PlayHistoryRepository.createForTest(context, store).also {
+                scopes += it.replaceScopeForTest(ownedScope())
+                it.awaitInitialLoad()
+            }
+
         suspend fun usage(store: PlaylistUsageRoomStore): PlaylistUsageRepository = PlaylistUsageRepository(context, store)
-            .also { keepScope(it, "scope"); it.awaitInitialLoad() }
-        suspend fun localPlayback(store: LocalPlaylistPlaybackRoomStore): LocalPlaylistPlaybackStatsRepository {
-            val constructor = LocalPlaylistPlaybackStatsRepository::class.java.getDeclaredConstructor(Context::class.java, LocalPlaylistPlaybackRoomStore::class.java)
-            constructor.isAccessible = true
-            return constructor.newInstance(context, store).also { it.awaitInitialLoad() }
-        }
-        private fun keepScope(repository: Any, fieldName: String) {
-            scopes += repository.javaClass.getDeclaredField(fieldName).also { it.isAccessible = true }.get(repository) as CoroutineScope
-        }
+            .also {
+                scopes += it.replaceScopeForTest(ownedScope())
+                it.awaitInitialLoad()
+            }
+
+        suspend fun localPlayback(store: LocalPlaylistPlaybackRoomStore): LocalPlaylistPlaybackStatsRepository =
+            LocalPlaylistPlaybackStatsRepository.createForTest(context, store).also { it.awaitInitialLoad() }
+
+        private fun ownedScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+
         override fun close() {
             scopes.forEach { it.cancel() }
             database.close()

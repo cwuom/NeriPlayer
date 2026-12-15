@@ -9,12 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
-import moe.ouom.neriplayer.core.download.manager.admission.promoteWaitingStorageMutationsForRecovery
-import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
 import moe.ouom.neriplayer.core.download.manager.recovery.resetInvalidCoreDownloadForTransfer
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -45,17 +41,17 @@ class DownloadDeletionRecoveryTest {
             )
             val before = waiting.operationIds.map { db.downloadOperationDao().find(it)!! }
             val deletingKey = songs.first().stableKey()
-            GlobalDownloadManager.beginDownloadedSongDeletion(listOf(deletingKey))
+            GlobalDownloadManager.catalogDeletion.beginDownloadedSongDeletion(listOf(deletingKey))
             try {
-                assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+                assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
                 assertEquals(WAITING_STORAGE_MUTATION_OPERATION_STATE,
                     db.downloadOperationDao().find(before.first().operationId)!!.state)
                 assertEquals("QUEUED", db.downloadOperationDao().find(before.last().operationId)!!.state)
-                assertEquals(0, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+                assertEquals(0, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             } finally {
-                GlobalDownloadManager.endDownloadedSongDeletion(listOf(deletingKey))
+                GlobalDownloadManager.catalogDeletion.endDownloadedSongDeletion(listOf(deletingKey))
             }
-            assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+            assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertTrue(store.listWaitingStorageMutations().isEmpty())
             before.forEach { old ->
                 val promoted = db.downloadOperationDao().find(old.operationId)!!
@@ -65,7 +61,7 @@ class DownloadDeletionRecoveryTest {
                 assertEquals(old.operationId, member.operationId)
                 assertEquals(0, member.terminalBits)
             }
-            assertEquals(waiting.operationIds, DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertEquals(waiting.operationIds, DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db
             ).requests.map { it.operationId })
         }
@@ -84,9 +80,9 @@ class DownloadDeletionRecoveryTest {
                 forceNewOperationForStableKeys = setOf(track.stableKey())
             ).operationIds.single()
             DownloadExecutionRoomStore.purgeFullyClearedOperations(context, listOf(old.operationId), db)
-            assertEquals(1, GlobalDownloadManager.promoteWaitingStorageMutationsForRecovery(context, database = db))
+            assertEquals(1, GlobalDownloadManager.admission.promoteWaitingStorageMutationsForRecovery(context, database = db))
             assertEquals("QUEUED", db.downloadOperationDao().find(replacement)!!.state)
-            assertEquals(listOf(replacement), DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertEquals(listOf(replacement), DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db
             ).requests.map { it.operationId })
         }

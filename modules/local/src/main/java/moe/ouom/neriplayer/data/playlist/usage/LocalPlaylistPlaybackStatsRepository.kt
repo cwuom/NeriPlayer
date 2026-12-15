@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.stats.LocalPlaylistHotEntry
 import moe.ouom.neriplayer.data.model.stats.LocalPlaylistPlaybackSyncSnapshot
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,10 @@ class LocalPlaylistPlaybackStatsRepository private constructor(
     companion object {
         @Volatile
         private var instance: LocalPlaylistPlaybackStatsRepository? = null
+
+        @VisibleForTesting
+        internal fun createForTest(context: Context, roomStore: LocalPlaylistPlaybackRoomStore) =
+            LocalPlaylistPlaybackStatsRepository(context, roomStore)
 
         fun getInstance(context: Context): LocalPlaylistPlaybackStatsRepository {
             return instance ?: synchronized(this) {

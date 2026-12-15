@@ -28,6 +28,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 
 class LocalMediaNearbyLyricSidecarCopyTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -43,7 +45,7 @@ class LocalMediaNearbyLyricSidecarCopyTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -55,7 +57,7 @@ class LocalMediaNearbyLyricSidecarCopyTest {
         doReturn(ByteArrayInputStream(METADATA_JSON.toByteArray())).`when`(resolver).openInputStream(metadataUri)
         doReturn(ByteArrayInputStream(ORIGINAL_LYRIC.toByteArray())).`when`(resolver).openInputStream(originalUri)
 
-        withDocumentTree { LocalMediaSupport.copyNearbyLyricSidecars(context, sourceUri, "Song.flac", target) }
+        withDocumentTree { media.sidecarLookup.copyNearbyLyricSidecars(context, sourceUri, "Song.flac", target) }
 
         assertEquals(METADATA_JSON, File(target.parentFile, "Target.flac$LOCAL_METADATA_SUFFIX").readText())
         assertEquals(ORIGINAL_LYRIC, File(target.parentFile, "Target.lrc").readText())
@@ -69,7 +71,7 @@ class LocalMediaNearbyLyricSidecarCopyTest {
         val target = targetFile()
         val fileUri = mock(Uri::class.java).also { doReturn("file").`when`(it).scheme }
 
-        LocalMediaSupport.copyNearbyLyricSidecars(context, fileUri, "Song.flac", target)
+        media.sidecarLookup.copyNearbyLyricSidecars(context, fileUri, "Song.flac", target)
 
         assertEquals(listOf("Target.flac"), target.parentFile!!.list()!!.sorted())
         verifyNoInteractions(resolver)
@@ -79,7 +81,7 @@ class LocalMediaNearbyLyricSidecarCopyTest {
     fun `documents without a known folder copy nothing`() {
         val target = targetFile()
 
-        LocalMediaSupport.copyNearbyLyricSidecars(context, sourceUri, "Song.flac", target)
+        media.sidecarLookup.copyNearbyLyricSidecars(context, sourceUri, "Song.flac", target)
 
         assertEquals(listOf("Target.flac"), target.parentFile!!.list()!!.sorted())
         verify(resolver, never()).openInputStream(any())

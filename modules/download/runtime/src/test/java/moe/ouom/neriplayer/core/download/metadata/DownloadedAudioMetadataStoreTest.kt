@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.metadata
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -8,7 +9,6 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -33,7 +33,7 @@ class DownloadedAudioMetadataStoreTest {
         var materializeCalls = 0
 
         val resolved = resolveDownloadedMetadataCoverAsset(
-            sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+            sidecarReferences = DownloadedSidecarReferences(
                 coverReference = reference,
                 createdCover = true
             ),
@@ -111,7 +111,7 @@ class DownloadedAudioMetadataStoreTest {
         var materializeCalls = 0
 
         val resolved = resolveDownloadedMetadataCoverAsset(
-            sidecarReferences = AudioDownloadManager.DownloadedSidecarReferences(
+            sidecarReferences = DownloadedSidecarReferences(
                 coverReference = reference,
                 createdCover = false
             ),

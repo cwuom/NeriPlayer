@@ -1,11 +1,12 @@
 package moe.ouom.neriplayer.data.playlist.history
 
+import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.sanitizePlaylistName
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
@@ -32,26 +33,207 @@ data class LocalPlaylistHistoryRevertResult(
 
 private enum class StepOutcome { APPLIED, SKIPPED, NOOP }
 
-/**
- * 撤销单条记录；从某个歌单的视图里撤销时传入该歌单，
- * 共享记录只撤销这个歌单的部分，其他歌单保持不变
- */
-suspend fun LocalPlaylistRepository.undoHistoryEntry(entryId: Long, playlistScope: Long? = null): LocalPlaylistHistoryRevertResult =
-    revertHistoryEntries(listOf(entryId), LocalPlaylistHistoryAction.UNDO, playlistScope)
+internal class LocalPlaylistHistoryReverter(
+    private val context: Context,
+    private val history: LocalPlaylistHistoryRecorder?,
+    private val state: LocalPlaylistStateStore,
+    private val ordering: LocalPlaylistOrdering
+) {
+    /**
+     * 撤销单条记录；从某个歌单的视图里撤销时传入该歌单，
+     * 共享记录只撤销这个歌单的部分，其他歌单保持不变
+     */
+    suspend fun undoHistoryEntry(entryId: Long, playlistScope: Long? = null): LocalPlaylistHistoryRevertResult =
+        revertHistoryEntries(listOf(entryId), LocalPlaylistHistoryAction.UNDO, playlistScope)
 
-/**
- * 回退到某条记录之前：从最新往回依次反向应用这之后的每一条记录
- *
- * 每条记录保存的都是那次提交的真实差异（撤销、重做也一样），
- * 所以逐条反向应用就能严格回到起点；撤销链不做抵消简化，重做过的操作也会被正确撤掉。
- * 指定歌单时只反向应用该歌单的那部分变更，同一条记录里的其他歌单不受影响
- */
-suspend fun LocalPlaylistRepository.rollbackHistoryBefore(entryId: Long, playlistId: Long?): LocalPlaylistHistoryRevertResult {
-    val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
-    recorder.awaitIdle()
-    val targets = selectLocalPlaylistRollbackEntries(recorder.summaries.value, entryId, playlistId)
-    if (targets.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO)
-    return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK, playlistId)
+    /**
+     * 回退到某条记录之前：从最新往回依次反向应用这之后的每一条记录
+     *
+     * 每条记录保存的都是那次提交的真实差异（撤销、重做也一样），
+     * 所以逐条反向应用就能严格回到起点；撤销链不做抵消简化，重做过的操作也会被正确撤掉。
+     * 指定歌单时只反向应用该歌单的那部分变更，同一条记录里的其他歌单不受影响
+     */
+    suspend fun rollbackHistoryBefore(entryId: Long, playlistId: Long?): LocalPlaylistHistoryRevertResult {
+        val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
+        recorder.awaitIdle()
+        val targets = selectLocalPlaylistRollbackEntries(recorder.summaries.value, entryId, playlistId)
+        if (targets.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO)
+        return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK, playlistId)
+    }
+
+    private suspend fun revertHistoryEntries(
+        entryIds: List<Long>,
+        action: LocalPlaylistHistoryAction,
+        playlistScope: Long? = null
+    ): LocalPlaylistHistoryRevertResult {
+        val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
+        val loaded = entryIds.sortedDescending().map { recorder.load(it) }
+        // 跳过读不出的一条再回退更早的，会在缺一步的状态上反向应用并报告成功，所以先全部读出再动手
+        val entries = loaded.filterNotNull()
+        if (entries.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
+        if (entries.size != loaded.size) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.UNREADABLE)
+        var applied = 0
+        var skipped = 0
+        // 一次撤销拆成多次提交，同一批次号让记录合并为一条，之后可以整体再撤销
+        val hint = LocalPlaylistHistoryHint(
+            action,
+            revertOf = entries.map { it.id },
+            batchId = recorder.newBatchId(),
+            revertScope = playlistScope
+        )
+        fun count(outcome: StepOutcome) {
+            when (outcome) {
+                StepOutcome.APPLIED -> applied++
+                StepOutcome.SKIPPED -> skipped++
+                StepOutcome.NOOP -> Unit
+            }
+        }
+        // 反向计算（移动回放、按原下标放回）可能涉及整张大歌单，不能跑在调用方的主线程上
+        withContext(hint + Dispatchers.Default) {
+            entries.forEach { entry ->
+                val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
+                // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
+                scoped.groupBy { it.commit }.toSortedMap(reverseOrder()).values.forEach { commitChanges ->
+                    // 先删掉这次新出现的歌单，记录的删除下标针对的是没有它们的列表；
+                    // 一次同步把 [A,B,C] 变成 [X,A,C] 时，先插回 B 再删 X 会得到 [B,A,C]
+                    commitChanges.asReversed().filter { it.created }.forEach { change -> count(revertChange(change)) }
+                    // 同一次提交删除的多个歌单一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
+                    val deleted = commitChanges.filter { it.deleted }
+                    if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
+                    commitChanges.asReversed().filterNot { it.created || it.deleted }.forEach { change -> count(revertChange(change)) }
+                }
+            }
+        }
+        recorder.awaitIdle()
+        val status = when {
+            applied == 0 && skipped == 0 -> LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO
+            applied == 0 -> LocalPlaylistHistoryRevertStatus.PARTIAL
+            skipped > 0 -> LocalPlaylistHistoryRevertStatus.PARTIAL
+            else -> LocalPlaylistHistoryRevertStatus.DONE
+        }
+        return LocalPlaylistHistoryRevertResult(status, applied, skipped)
+    }
+
+    private fun currentPlaylist(id: Long): LocalPlaylist? = state.playlists.value.firstOrNull { it.id == id }
+
+    private suspend fun revertChange(change: LocalPlaylistHistoryChange): StepOutcome = when {
+        change.created -> {
+            val playlist = currentPlaylist(change.playlistId)
+            if (playlist == null) StepOutcome.NOOP
+            else if (ordering.deletePlaylistsWithResult(listOf(playlist.id)).isNotEmpty()) StepOutcome.APPLIED
+            else StepOutcome.SKIPPED
+        }
+        change.deleted -> restoreDeletedPlaylistsFromHistory(listOf(change))
+        else -> revertPlaylistEdits(change)
+    }
+
+    private suspend fun restoreDeletedPlaylistsFromHistory(
+        changes: List<LocalPlaylistHistoryChange>
+    ): StepOutcome {
+        val pending = changes.filter { currentPlaylist(it.playlistId) == null }
+        if (pending.isEmpty()) return StepOutcome.NOOP
+        // 同批次的名字都要先占住：只看当前状态时，"Mix" 改名成 "Mix_2" 会和同批恢复的 "Mix_2" 撞名
+        val batchNames = pending.mapNotNull { change -> change.deletedPlaylist?.let { it.id to it.name.trim().lowercase() } }
+        val assigned = HashSet<String>()
+        val results = pending.mapNotNull { change ->
+            val snapshot = change.deletedPlaylist ?: return@mapNotNull null
+            val reserved = batchNames.filter { (id, _) -> id != snapshot.id }.mapTo(HashSet()) { it.second } + assigned
+            // 删除后可能新建了同名歌单，恢复时沿用新建歌单的重名规则
+            val name = ordering.sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id, reservedNames = reserved)
+            assigned += name.lowercase()
+            val restored = snapshot.copy(name = name, songs = snapshot.songs.toMutableList())
+            LocalPlaylistDeleteResult(restored, change.deletedIndex.coerceAtLeast(0))
+        }
+        if (results.isEmpty()) return StepOutcome.SKIPPED
+        val ok = ordering.restoreDeletedPlaylists(results)
+        return if (ok && results.size == pending.size) StepOutcome.APPLIED else StepOutcome.SKIPPED
+    }
+
+    private suspend fun revertPlaylistEdits(change: LocalPlaylistHistoryChange): StepOutcome {
+        if (currentPlaylist(change.playlistId) == null) return StepOutcome.SKIPPED
+        // 记录里删除歌曲的下标基于操作前的完整顺序，必须先把保留下来的歌移回原位再插回被删的歌
+        val outcomes = listOf(
+            revertRename(change),
+            revertAddedSongs(change),
+            revertMoves(change),
+            revertRemovedSongs(change)
+        )
+        return when {
+            StepOutcome.SKIPPED in outcomes -> StepOutcome.SKIPPED
+            StepOutcome.APPLIED in outcomes -> StepOutcome.APPLIED
+            else -> StepOutcome.NOOP
+        }
+    }
+
+    private suspend fun revertRename(change: LocalPlaylistHistoryChange): StepOutcome {
+        if (!change.renamed) return StepOutcome.NOOP
+        val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
+        val original = change.nameBefore ?: return StepOutcome.SKIPPED
+        if (playlist.name == original) return StepOutcome.NOOP
+        // 之后又改过名，说明用户有了新的意图，不强行覆盖
+        if (playlist.name != change.nameAfter) return StepOutcome.SKIPPED
+        ordering.renamePlaylist(change.playlistId, original)
+        return StepOutcome.APPLIED
+    }
+
+    private suspend fun revertAddedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
+        if (change.added.isEmpty()) return StepOutcome.NOOP
+        val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
+        val keys = change.added.mapTo(HashSet()) { it.key }
+        val present = playlist.songs.filter { it.stableKey() in keys }
+        if (present.isEmpty()) return StepOutcome.NOOP
+        val removed = ordering.removeSongsFromPlaylistByIdentityWithResult(change.playlistId, present)
+        return if (removed.isEmpty()) StepOutcome.SKIPPED else StepOutcome.APPLIED
+    }
+
+    private suspend fun revertRemovedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
+        if (change.removed.isEmpty()) return StepOutcome.NOOP
+        val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
+        val presentKeys = playlist.songs.mapTo(HashSet()) { it.stableKey() }
+        // 已经被重新加回的歌不重复插入
+        val missing = change.removed.filter { it.key !in presentKeys }
+        if (missing.isEmpty()) return StepOutcome.NOOP
+        // 收藏也走恢复入口：保留原来的添加时间（按添加日期排序才不会把撤销回来的歌排到最新），同步成员令牌照常换新
+        val restored = ordering.restoreDeletedSongs(
+            missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) },
+            allowFavorites = FavoritesPlaylist.isSystemPlaylist(playlist, context)
+        )
+        if (!restored) return StepOutcome.SKIPPED
+        // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次
+        return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
+    }
+
+    /** 期间顺序被别处改过时 reorderSongs 会拒绝写入，返回 false 让撤销如实报告部分完成 */
+    private suspend fun restoreRecordedPositions(
+        playlistId: Long,
+        restored: List<LocalPlaylistHistoryRemovedSong>
+    ): Boolean {
+        val playlist = currentPlaylist(playlistId) ?: return false
+        val currentKeys = playlist.songs.map { it.stableKey() }
+        val target = placeAtRecordedIndices(currentKeys, restored.map { it.key to it.index })
+        if (target == currentKeys) return true
+        val byKey = playlist.songs.associateBy { it.stableKey() }
+        return ordering.reorderSongs(
+            playlistId = playlistId,
+            newOrder = target.mapNotNull { byKey[it]?.identity() },
+            expectedOrder = playlist.songs.map { it.identity() }
+        )
+    }
+
+    private suspend fun revertMoves(change: LocalPlaylistHistoryChange): StepOutcome {
+        if (change.moves.isEmpty()) return StepOutcome.NOOP
+        val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
+        val currentKeys = playlist.songs.map { it.stableKey() }
+        val target = applyHistoryMoves(currentKeys, change.moves)
+        if (target == currentKeys) return StepOutcome.NOOP
+        val byKey = playlist.songs.associateBy { it.stableKey() }
+        val reordered = ordering.reorderSongs(
+            playlistId = change.playlistId,
+            newOrder = target.mapNotNull { byKey[it]?.identity() },
+            expectedOrder = playlist.songs.map { it.identity() }
+        )
+        return if (reordered) StepOutcome.APPLIED else StepOutcome.SKIPPED
+    }
 }
 
 fun selectLocalPlaylistRollbackEntries(
@@ -62,180 +244,6 @@ fun selectLocalPlaylistRollbackEntries(
     .filter { it.id >= fromEntryId && (playlistId == null || playlistId in it.playlistIds) }
     .map { it.id }
     .sortedDescending()
-
-private suspend fun LocalPlaylistRepository.revertHistoryEntries(
-    entryIds: List<Long>,
-    action: LocalPlaylistHistoryAction,
-    playlistScope: Long? = null
-): LocalPlaylistHistoryRevertResult {
-    val recorder = history ?: return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
-    val loaded = entryIds.sortedDescending().map { recorder.load(it) }
-    // 跳过读不出的一条再回退更早的，会在缺一步的状态上反向应用并报告成功，所以先全部读出再动手
-    val entries = loaded.filterNotNull()
-    if (entries.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
-    if (entries.size != loaded.size) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.UNREADABLE)
-    var applied = 0
-    var skipped = 0
-    // 一次撤销拆成多次提交，同一批次号让记录合并为一条，之后可以整体再撤销
-    val hint = LocalPlaylistHistoryHint(
-        action,
-        revertOf = entries.map { it.id },
-        batchId = recorder.newBatchId(),
-        revertScope = playlistScope
-    )
-    fun count(outcome: StepOutcome) {
-        when (outcome) {
-            StepOutcome.APPLIED -> applied++
-            StepOutcome.SKIPPED -> skipped++
-            StepOutcome.NOOP -> Unit
-        }
-    }
-    // 反向计算（移动回放、按原下标放回）可能涉及整张大歌单，不能跑在调用方的主线程上
-    withContext(hint + Dispatchers.Default) {
-        entries.forEach { entry ->
-            val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
-            // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
-            scoped.groupBy { it.commit }.toSortedMap(reverseOrder()).values.forEach { commitChanges ->
-                // 先删掉这次新出现的歌单，记录的删除下标针对的是没有它们的列表；
-                // 一次同步把 [A,B,C] 变成 [X,A,C] 时，先插回 B 再删 X 会得到 [B,A,C]
-                commitChanges.asReversed().filter { it.created }.forEach { change -> count(revertChange(change)) }
-                // 同一次提交删除的多个歌单一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
-                val deleted = commitChanges.filter { it.deleted }
-                if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
-                commitChanges.asReversed().filterNot { it.created || it.deleted }.forEach { change -> count(revertChange(change)) }
-            }
-        }
-    }
-    recorder.awaitIdle()
-    val status = when {
-        applied == 0 && skipped == 0 -> LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO
-        applied == 0 -> LocalPlaylistHistoryRevertStatus.PARTIAL
-        skipped > 0 -> LocalPlaylistHistoryRevertStatus.PARTIAL
-        else -> LocalPlaylistHistoryRevertStatus.DONE
-    }
-    return LocalPlaylistHistoryRevertResult(status, applied, skipped)
-}
-
-private fun LocalPlaylistRepository.currentPlaylist(id: Long): LocalPlaylist? = playlists.value.firstOrNull { it.id == id }
-
-private suspend fun LocalPlaylistRepository.revertChange(change: LocalPlaylistHistoryChange): StepOutcome = when {
-    change.created -> {
-        val playlist = currentPlaylist(change.playlistId)
-        if (playlist == null) StepOutcome.NOOP
-        else if (deletePlaylistsWithResult(listOf(playlist.id)).isNotEmpty()) StepOutcome.APPLIED
-        else StepOutcome.SKIPPED
-    }
-    change.deleted -> restoreDeletedPlaylistsFromHistory(listOf(change))
-    else -> revertPlaylistEdits(change)
-}
-
-private suspend fun LocalPlaylistRepository.restoreDeletedPlaylistsFromHistory(
-    changes: List<LocalPlaylistHistoryChange>
-): StepOutcome {
-    val pending = changes.filter { currentPlaylist(it.playlistId) == null }
-    if (pending.isEmpty()) return StepOutcome.NOOP
-    // 同批次的名字都要先占住：只看当前状态时，"Mix" 改名成 "Mix_2" 会和同批恢复的 "Mix_2" 撞名
-    val batchNames = pending.mapNotNull { change -> change.deletedPlaylist?.let { it.id to it.name.trim().lowercase() } }
-    val assigned = HashSet<String>()
-    val results = pending.mapNotNull { change ->
-        val snapshot = change.deletedPlaylist ?: return@mapNotNull null
-        val reserved = batchNames.filter { (id, _) -> id != snapshot.id }.mapTo(HashSet()) { it.second } + assigned
-        // 删除后可能新建了同名歌单，恢复时沿用新建歌单的重名规则
-        val name = sanitizePlaylistName(snapshot.name, excludedPlaylistId = snapshot.id, reservedNames = reserved)
-        assigned += name.lowercase()
-        val restored = snapshot.copy(name = name, songs = snapshot.songs.toMutableList())
-        LocalPlaylistDeleteResult(restored, change.deletedIndex.coerceAtLeast(0))
-    }
-    if (results.isEmpty()) return StepOutcome.SKIPPED
-    val ok = restoreDeletedPlaylists(results)
-    return if (ok && results.size == pending.size) StepOutcome.APPLIED else StepOutcome.SKIPPED
-}
-
-private suspend fun LocalPlaylistRepository.revertPlaylistEdits(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (currentPlaylist(change.playlistId) == null) return StepOutcome.SKIPPED
-    // 记录里删除歌曲的下标基于操作前的完整顺序，必须先把保留下来的歌移回原位再插回被删的歌
-    val outcomes = listOf(
-        revertRename(change),
-        revertAddedSongs(change),
-        revertMoves(change),
-        revertRemovedSongs(change)
-    )
-    return when {
-        StepOutcome.SKIPPED in outcomes -> StepOutcome.SKIPPED
-        StepOutcome.APPLIED in outcomes -> StepOutcome.APPLIED
-        else -> StepOutcome.NOOP
-    }
-}
-
-private suspend fun LocalPlaylistRepository.revertRename(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (!change.renamed) return StepOutcome.NOOP
-    val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
-    val original = change.nameBefore ?: return StepOutcome.SKIPPED
-    if (playlist.name == original) return StepOutcome.NOOP
-    // 之后又改过名，说明用户有了新的意图，不强行覆盖
-    if (playlist.name != change.nameAfter) return StepOutcome.SKIPPED
-    renamePlaylist(change.playlistId, original)
-    return StepOutcome.APPLIED
-}
-
-private suspend fun LocalPlaylistRepository.revertAddedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (change.added.isEmpty()) return StepOutcome.NOOP
-    val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
-    val keys = change.added.mapTo(HashSet()) { it.key }
-    val present = playlist.songs.filter { it.stableKey() in keys }
-    if (present.isEmpty()) return StepOutcome.NOOP
-    val removed = removeSongsFromPlaylistByIdentityWithResult(change.playlistId, present)
-    return if (removed.isEmpty()) StepOutcome.SKIPPED else StepOutcome.APPLIED
-}
-
-private suspend fun LocalPlaylistRepository.revertRemovedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (change.removed.isEmpty()) return StepOutcome.NOOP
-    val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
-    val presentKeys = playlist.songs.mapTo(HashSet()) { it.stableKey() }
-    // 已经被重新加回的歌不重复插入
-    val missing = change.removed.filter { it.key !in presentKeys }
-    if (missing.isEmpty()) return StepOutcome.NOOP
-    // 收藏也走恢复入口：保留原来的添加时间（按添加日期排序才不会把撤销回来的歌排到最新），同步成员令牌照常换新
-    val restored = restoreDeletedSongs(
-        missing.map { LocalPlaylistSongDeleteResult(change.playlistId, it.song, it.index) },
-        allowFavorites = FavoritesPlaylist.isSystemPlaylist(playlist, context)
-    )
-    if (!restored) return StepOutcome.SKIPPED
-    // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次
-    return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
-}
-
-/** 期间顺序被别处改过时 reorderSongs 会拒绝写入，返回 false 让撤销如实报告部分完成 */
-private suspend fun LocalPlaylistRepository.restoreRecordedPositions(
-    playlistId: Long,
-    restored: List<LocalPlaylistHistoryRemovedSong>
-): Boolean {
-    val playlist = currentPlaylist(playlistId) ?: return false
-    val currentKeys = playlist.songs.map { it.stableKey() }
-    val target = placeAtRecordedIndices(currentKeys, restored.map { it.key to it.index })
-    if (target == currentKeys) return true
-    val byKey = playlist.songs.associateBy { it.stableKey() }
-    return reorderSongs(
-        playlistId = playlistId,
-        newOrder = target.mapNotNull { byKey[it]?.identity() },
-        expectedOrder = playlist.songs.map { it.identity() }
-    )
-}
-
-private suspend fun LocalPlaylistRepository.revertMoves(change: LocalPlaylistHistoryChange): StepOutcome {
-    if (change.moves.isEmpty()) return StepOutcome.NOOP
-    val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
-    val currentKeys = playlist.songs.map { it.stableKey() }
-    val target = applyHistoryMoves(currentKeys, change.moves)
-    if (target == currentKeys) return StepOutcome.NOOP
-    val byKey = playlist.songs.associateBy { it.stableKey() }
-    val reordered = reorderSongs(
-        playlistId = change.playlistId,
-        newOrder = target.mapNotNull { byKey[it]?.identity() },
-        expectedOrder = playlist.songs.map { it.identity() }
-    )
-    return if (reordered) StepOutcome.APPLIED else StepOutcome.SKIPPED
-}
 
 /** 把指定的歌按记录的下标从小到大依次放回，下标越界时放到末尾 */
 internal fun placeAtRecordedIndices(current: List<String>, placements: List<Pair<String, Int>>): List<String> {

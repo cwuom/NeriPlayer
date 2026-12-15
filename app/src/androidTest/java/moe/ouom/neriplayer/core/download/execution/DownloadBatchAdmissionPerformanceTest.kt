@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.ACTIVE_OPERATION_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -14,9 +15,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.batch.ensureDurableBatchSnapshot
 import moe.ouom.neriplayer.core.download.storage.queue.DownloadRecoveryRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -37,15 +36,15 @@ class DownloadBatchAdmissionPerformanceTest {
         listOf(false, true).forEach { includeLyrics ->
             withDatabase { db, queries ->
                 val songs = (1L..850L).map { id -> song(id, includeLyrics) }
-                val presentationId = GlobalDownloadManager.batchDownloadPresentationIdGenerator.incrementAndGet()
+                val presentationId = GlobalDownloadManager.batchPresentations.nextPresentationId()
                 queries.reset()
                 val snapshotStartedNs = SystemClock.elapsedRealtimeNanos()
                 val batch = try {
-                    checkNotNull(checkNotNull(GlobalDownloadManager.ensureDurableBatchSnapshot(
+                    checkNotNull(checkNotNull(GlobalDownloadManager.batchPresentation.ensureDurableBatchSnapshot(
                         context, presentationId, songs, database = db
                     )).identity)
                 } finally {
-                    GlobalDownloadManager.durableBatchIdentityByPresentationId.remove(presentationId)
+                    GlobalDownloadManager.batchPresentations.forgetDurableIdentity(presentationId)
                 }
                 val snapshotNs = SystemClock.elapsedRealtimeNanos() - snapshotStartedNs
                 val snapshotMetrics = queries.snapshot()
@@ -85,7 +84,7 @@ class DownloadBatchAdmissionPerformanceTest {
                     if (pageIndex == 0) {
                         firstPageReadyNs = SystemClock.elapsedRealtimeNanos() - startedNs
                         val beforeProbe = queries.snapshot()
-                        val schedulable = DownloadExecutionRoomReadStore
+                        val schedulable = DownloadExecutionRoomStore
                             .listSchedulableForPumpPage(
                                 context = context,
                                 afterCursor = null,
@@ -192,7 +191,7 @@ class DownloadBatchAdmissionPerformanceTest {
                 forceNewOperationForStableKeys = setOf(track.stableKey()))
             assertTrue(waiting.operationIds.isEmpty())
             assertTrue(db.downloadOperationDao().findAllHeadersByStableKeysAnyLibrary(
-                listOf(track.stableKey()), DownloadExecutionRoomStore.ACTIVE_OPERATION_STATES).isEmpty())
+                listOf(track.stableKey()), ACTIVE_OPERATION_STATES).isEmpty())
         }
     }
 

@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.core.player.usb.session
 
-import moe.ouom.neriplayer.core.player.usb.transport.isBenignBackpressure
-
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.os.SystemClock
@@ -13,12 +11,12 @@ import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveRuntimeReportSamplingPolicy
 import moe.ouom.neriplayer.core.player.policy.usb.isNativeCloseInFlightUsbExclusiveOpenGate
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveTransferWindowDurationMs
-import moe.ouom.neriplayer.core.player.lifecycle.scheduleUsbAudioSinkReconfiguration
+import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
+import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.sink.ResolvedUsbOutputFormat
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveOutputFormatResolver
 import moe.ouom.neriplayer.core.player.usb.sink.describeUsbInputFormat
@@ -28,6 +26,7 @@ import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveNativeBridge
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
 import moe.ouom.neriplayer.core.player.usb.transport.booleanField
+import moe.ouom.neriplayer.core.player.usb.transport.isBenignBackpressure
 import moe.ouom.neriplayer.core.player.usb.transport.usbRuntimeMetrics
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveBackgroundBufferMs
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveForegroundBufferMs
@@ -39,11 +38,12 @@ object UsbExclusiveSessionController {
     private const val PLAYER_PCM_RECONFIGURE_CLOSE_GATE_MS = 750L
     private const val PLAYER_PCM_FOCUS_COOLDOWN_MS = 8_000L
     private const val EMERGENCY_CLOSE_WAIT_MS = 1_500L
+    private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort
     private val transitionInFlight = AtomicBoolean(false)
     private val playerTransportCommandGate = UsbExclusiveTransportCommandGate()
     private val openGate = UsbExclusiveSessionOpenGate()
     private val ioGate = UsbExclusiveIoGate()
-    private val focusSuppressed = AtomicBoolean(false)
+    private val focusMute = UsbPlayerFocusMute(UsbExclusiveNativeBridge::setPlayerFocusMuted)
     private val resources = UsbExclusiveSessionResources(
         ioGate,
         ::onNativeCloseComplete,
@@ -121,7 +121,7 @@ object UsbExclusiveSessionController {
     private fun detachActiveUsbDevice(device: UsbDevice?): Boolean {
         val reason = "usb_device_detached"
         ioGate.close()
-        focusSuppressed.set(false)
+        focusMute.reset()
         resources.markDeviceDetached(_state.value.handle)
         val closeRequest = sessionLock.withLock {
             openGate.markDeviceDetached()
@@ -184,10 +184,9 @@ object UsbExclusiveSessionController {
     }
 
     fun setPlayerFocusSuppressed(suppressed: Boolean, reason: String) {
-        focusSuppressed.set(suppressed)
-        val current = _state.value
-        if (current.handle == 0L || current.source != "player_pcm" || !current.opened) return
-        val applied = UsbExclusiveNativeBridge.setPlayerFocusMuted(current.handle, suppressed)
+        val applied = focusMute.set(suppressed) {
+            _state.value.takeIf(UsbExclusiveSessionReusePolicy::hasOpenedPlayerSession)?.handle
+        } ?: return
         NPLogger.d(
             TAG,
             "setPlayerFocusSuppressed(): suppressed=$suppressed applied=$applied reason=$reason"
@@ -416,7 +415,7 @@ object UsbExclusiveSessionController {
         context: Context,
         openedDevice: UsbExclusiveSessionResources.OpenedDevice
     ): Long {
-        focusSuppressed.set(false)
+        focusMute.reset()
         val result = resources.openTone(context, openedDevice)
         if (result.handle == 0L) return failNativeToneOpen(openedDevice, result.error)
         return commitOpenedTone(context, openedDevice, result.handle)
@@ -473,7 +472,7 @@ object UsbExclusiveSessionController {
             }
             scheduleNativeClose(closeRequest)
             UsbExclusiveSystemSoundGuard.releaseWhenNativeIdle(
-                PlayerManager.application,
+                host.applicationContext,
                 "stop_generated_tone"
             )
         } finally {
@@ -657,7 +656,7 @@ object UsbExclusiveSessionController {
             inputSampleRate = request.inputSampleRate,
             inputChannelCount = request.inputChannelCount,
             inputEncoding = request.inputEncoding,
-            appInForeground = PlayerManager.usbExclusiveAppInForeground
+            appInForeground = host.appInForeground
         ) ?: return 0L
         rememberPlayerPcmRuntimeReport(current.handle, report)
         _state.value = current.withReusedOutput(
@@ -849,7 +848,7 @@ object UsbExclusiveSessionController {
         request: PlayerPcmOpenRequest,
         openedDevice: UsbExclusiveSessionResources.OpenedDevice
     ): Long {
-        focusSuppressed.set(false)
+        focusMute.reset()
         val result = resources.openPlayerPcm(
             context = request.context,
             openedDevice = openedDevice,
@@ -857,8 +856,8 @@ object UsbExclusiveSessionController {
             inputSampleRate = request.inputSampleRate,
             inputChannelCount = request.inputChannelCount,
             inputEncoding = request.inputEncoding,
-            appInForeground = PlayerManager.usbExclusiveAppInForeground,
-            allowMixedPlayback = PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled
+            appInForeground = host.appInForeground,
+            allowMixedPlayback = host.allowMixedPlaybackEnabled
         )
         if (result.handle == 0L) return failNativePlayerPcmOpen(openedDevice, result)
         return commitOpenedPlayerPcmLocked(request, openedDevice, result)
@@ -892,7 +891,7 @@ object UsbExclusiveSessionController {
         val handle = result.handle
         val activeOutput = requireNotNull(result.outputFormat)
         resources.commitConnection(openedDevice.connection)
-        UsbExclusiveNativeBridge.setPlayerFocusMuted(handle, focusSuppressed.get())
+        focusMute.reapply(handle)
         openGate.markOpened()
         val report = UsbExclusiveNativeBridge.runtimeReport(handle)
         rememberPlayerPcmRuntimeReport(handle, report)
@@ -904,6 +903,7 @@ object UsbExclusiveSessionController {
             request.preferredOutput,
             report
         )
+        focusMute.reapply(handle)
         NPLogger.i(
             TAG,
             "openPlayerPcm(): opened handle=$handle device=${openedDevice.displayName} " +
@@ -1139,10 +1139,11 @@ object UsbExclusiveSessionController {
                 rememberPlayerPcmRuntimeReport(handle, report)
                 lastPlayerPcmRuntimeReportSampleAtMs = nowMs
                 val metrics = report.usbRuntimeMetrics()
-                _state.value = current.copy(
-                    completedAudioFrames = UsbExclusiveNativeBridge.completedAudioFrames(handle),
-                    queuedAudioFrames = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
-                ).withRuntimeReport(report)
+                val completed = UsbExclusiveNativeBridge.completedAudioFrames(handle)
+                val queued = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
+                _state.publishPlayerPcmProgress(handle) {
+                    it.copy(completedAudioFrames = completed, queuedAudioFrames = queued).withRuntimeReport(report)
+                }
                 if (metrics.isBenignBackpressure) {
                     if (nowMs - lastPlayerPcmBackpressureLogAtMs >= 5_000L) {
                         lastPlayerPcmBackpressureLogAtMs = nowMs
@@ -1171,19 +1172,18 @@ object UsbExclusiveSessionController {
                         intervalMs = PCM_RUNTIME_REPORT_SAMPLE_INTERVAL_MS
                     )
                 if (shouldEmitState || shouldSampleReport) {
-                    val updatedState = current.copy(
-                        completedAudioFrames = UsbExclusiveNativeBridge.completedAudioFrames(handle),
-                        queuedAudioFrames = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
-                    ).withLivePlayerPcmFreeBytes(
-                        UsbExclusiveNativeBridge.playerPcmFreeBytes(handle)
-                    )
-                    if (shouldSampleReport) {
-                        val report = UsbExclusiveNativeBridge.runtimeReport(handle)
+                    val completed = UsbExclusiveNativeBridge.completedAudioFrames(handle)
+                    val queued = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
+                    val freeBytes = UsbExclusiveNativeBridge.playerPcmFreeBytes(handle)
+                    val report = if (shouldSampleReport) UsbExclusiveNativeBridge.runtimeReport(handle) else null
+                    if (report != null) {
                         rememberPlayerPcmRuntimeReport(handle, report)
                         lastPlayerPcmRuntimeReportSampleAtMs = nowMs
-                        _state.value = updatedState.withRuntimeReport(report)
-                    } else {
-                        _state.value = updatedState
+                    }
+                    _state.publishPlayerPcmProgress(handle) { latest ->
+                        val updated = latest.copy(completedAudioFrames = completed, queuedAudioFrames = queued)
+                            .withLivePlayerPcmFreeBytes(freeBytes)
+                        if (report == null) updated else updated.withRuntimeReport(report)
                     }
                 }
                 if (shouldEmitState) {
@@ -1243,7 +1243,7 @@ object UsbExclusiveSessionController {
     private fun finishPlayerTransportCommand(reason: String, maintainWakeLock: Boolean) {
         playerTransportCommandGate.release()
         if (maintainWakeLock) {
-            maintainWakeLock(PlayerManager.application, reason)
+            maintainWakeLock(host.applicationContext, reason)
         }
     }
 
@@ -1274,7 +1274,7 @@ object UsbExclusiveSessionController {
                 current
             } ?: return false
 
-            UsbExclusiveWakeLock.acquire(PlayerManager.application, "player_pcm_start")
+            UsbExclusiveWakeLock.acquire(host.applicationContext, "player_pcm_start")
             wakeLockAcquired = true
             val started = runCatching { UsbExclusiveNativeBridge.playPlayerPcm(handle) }
                 .getOrDefault(false)
@@ -1333,7 +1333,7 @@ object UsbExclusiveSessionController {
                 current
             } ?: return false
 
-            UsbExclusiveWakeLock.acquire(PlayerManager.application, "player_pcm_pause")
+            UsbExclusiveWakeLock.acquire(host.applicationContext, "player_pcm_pause")
             wakeLockAcquired = true
             val paused = runCatching { UsbExclusiveNativeBridge.pausePlayerPcm(handle) }
                 .getOrDefault(false)
@@ -1420,8 +1420,8 @@ object UsbExclusiveSessionController {
             inputSampleRate = inputSampleRate,
             inputChannelCount = inputChannelCount,
             inputEncoding = inputEncoding,
-            appInForeground = PlayerManager.usbExclusiveAppInForeground,
-            focusSuppressed = focusSuppressed.get()
+            appInForeground = host.appInForeground,
+            focusSuppressed = focusMute.suppressed
         )
         val committed = sessionLock.withLock {
             val latest = _state.value
@@ -1435,6 +1435,7 @@ object UsbExclusiveSessionController {
                 rearm
             )
         }
+        focusMute.reapply(handle)
         if (!committed) return false
         return reportRearmedPlayerOutput(handle, outputFormat, rearm)
     }
@@ -1494,7 +1495,7 @@ object UsbExclusiveSessionController {
                 current
             } ?: return false
 
-            UsbExclusiveWakeLock.acquire(PlayerManager.application, "player_pcm_flush")
+            UsbExclusiveWakeLock.acquire(host.applicationContext, "player_pcm_flush")
             wakeLockAcquired = true
             val flushed = runCatching { UsbExclusiveNativeBridge.flushPlayerPcm(handle) }
                 .getOrDefault(false)
@@ -1730,8 +1731,8 @@ object UsbExclusiveSessionController {
             inputSampleRate = inputSampleRate,
             inputChannelCount = inputChannelCount,
             inputEncoding = inputEncoding,
-            appInForeground = PlayerManager.usbExclusiveAppInForeground,
-            focusSuppressed = focusSuppressed.get(),
+            appInForeground = host.appInForeground,
+            focusSuppressed = focusMute.suppressed,
             shouldRetry = ::shouldRetryAlternativePlayerPcmReconfigure,
             onRuntimeReport = { report -> rememberPlayerPcmRuntimeReport(current.handle, report) }
         )
@@ -1744,6 +1745,7 @@ object UsbExclusiveSessionController {
             describeUsbInputFormat(inputSampleRate, inputChannelCount, inputEncoding),
             report
         )
+        focusMute.reapply(current.handle)
         NPLogger.i(
             TAG,
             "openPlayerPcm(): reconfigured native handle=${current.handle} " +
@@ -1775,7 +1777,7 @@ object UsbExclusiveSessionController {
         val current = _state.value
         val connection = resources.takeActiveConnection()
         ioGate.close()
-        focusSuppressed.set(false)
+        focusMute.reset()
         resources.stopNativeHandle(current, reason)
         resources.clearActiveDeviceIdentity()
         _state.value = _state.value.afterNativeStop(terminalError)
@@ -1811,8 +1813,8 @@ object UsbExclusiveSessionController {
     ) {
         if (openGate.shouldReopenAfterReconfigureClose(
                 request,
-                { PlayerManager.usbExclusivePlaybackEnabled },
-                { PlayerManager.isTransportActiveWithoutInitialization() }
+                { host.usbExclusivePlaybackEnabled },
+                { host.isTransportActiveWithoutInitialization() }
             )
         ) {
             openGate.requestReopenAfterClose("open_player_pcm_reconfigure")
@@ -1829,7 +1831,7 @@ object UsbExclusiveSessionController {
         request: UsbExclusiveSessionResources.CloseRequest
     ) {
         runCatching {
-            maintainWakeLock(PlayerManager.application, "${request.reason}:close_complete")
+            maintainWakeLock(host.applicationContext, "${request.reason}:close_complete")
         }.onFailure { error ->
             NPLogger.w(TAG, "failed to re-evaluate USB WakeLock after native close", error)
         }
@@ -1938,12 +1940,12 @@ object UsbExclusiveSessionController {
     }
 
     private fun schedulePendingPlayerPcmReopen(reason: String) {
-        if (!PlayerManager.usbExclusivePlaybackEnabled) {
+        if (!host.usbExclusivePlaybackEnabled) {
             NPLogger.d(TAG, "drop pending USB reopen while exclusive playback is disabled reason=$reason")
             return
         }
         NPLogger.i(TAG, "native close gate cleared, trigger one USB reopen reason=$reason")
-        PlayerManager.scheduleUsbAudioSinkReconfiguration(
+        host.scheduleUsbAudioSinkReconfiguration(
             reason = openGate.reconfigurationReasonForReopen(reason),
             allowWhilePlaybackActive = true,
             bypassCooldown = true
@@ -1994,6 +1996,3 @@ object UsbExclusiveSessionController {
     }
 
 }
-
-private fun UsbExclusiveNativeState.isOpenPlayerPcm(handle: Long): Boolean =
-    this.handle == handle && source == "player_pcm" && opened

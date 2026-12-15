@@ -144,9 +144,7 @@ class NeriUserDataDatabaseVersionTest {
     }
 
     private fun resetDatabaseInstance() {
-        val field = NeriUserDataDatabase::class.java.getDeclaredField("instance").also { it.isAccessible = true }
-        (field.get(null) as? NeriUserDataDatabase)?.close()
-        field.set(null, null)
+        NeriUserDataDatabase.replaceForTest(null)?.close()
     }
 
     private fun databaseAt(name: String, version: Int): File = File(directory, name).also { file ->

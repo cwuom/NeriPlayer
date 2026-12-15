@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.nearbyCoverLookupKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,23 +11,25 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class LocalMediaNearbyCoverCacheTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Before
     fun clearBefore() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @After
     fun clearAfter() {
-        LocalMediaSupport.clearCoverLookupCache()
+        media.cacheInvalidation.clearCoverLookupCache()
     }
 
     @Test
     fun `files without a folder have no nearby cover`() {
-        assertNull(LocalMediaSupport.findNearbyCover(null))
-        assertNull(LocalMediaSupport.findNearbyCover(File("song.flac")))
+        assertNull(media.fileCoverLookup.findNearbyCover(null))
+        assertNull(media.fileCoverLookup.findNearbyCover(File("song.flac")))
     }
 
     @Test
@@ -35,9 +38,9 @@ class LocalMediaNearbyCoverCacheTest {
         val audio = File(album, "song.flac").apply { writeBytes(ByteArray(4)) }
         val cover = File(album, "song.jpg").apply { writeBytes(byteArrayOf(1)) }
 
-        assertEquals(cover, LocalMediaSupport.findNearbyCover(audio))
+        assertEquals(cover, media.fileCoverLookup.findNearbyCover(audio))
         assertEquals(cover.absolutePath, cachedNearbyCover(audio, album))
-        assertEquals(cover, LocalMediaSupport.findNearbyCover(audio))
+        assertEquals(cover, media.fileCoverLookup.findNearbyCover(audio))
     }
 
     @Test
@@ -45,18 +48,16 @@ class LocalMediaNearbyCoverCacheTest {
         val album = tempFolder.newFolder("album")
         val audio = File(album, "song.flac").apply { writeBytes(ByteArray(4)) }
         val cover = File(album, "song.jpg").apply { writeBytes(byteArrayOf(1)) }
-        assertEquals(cover, LocalMediaSupport.findNearbyCover(audio))
+        assertEquals(cover, media.fileCoverLookup.findNearbyCover(audio))
         val folderModifiedAt = album.lastModified()
 
         cover.delete()
         album.setLastModified(folderModifiedAt)
 
         assertEquals(cover.absolutePath, cachedNearbyCover(audio, album))
-        assertNull(LocalMediaSupport.findNearbyCover(audio))
+        assertNull(media.fileCoverLookup.findNearbyCover(audio))
     }
 
     private fun cachedNearbyCover(audio: File, album: File): String? =
-        synchronized(LocalMediaSupport.nearbyCoverLookupCache) {
-            LocalMediaSupport.nearbyCoverLookupCache[LocalMediaSupport.nearbyCoverLookupKey(audio, album, "song")]
-        }
+        media.coverCache.cachedNearbyCover(nearbyCoverLookupKey(audio, album, "song"))?.path
 }

@@ -103,7 +103,7 @@ class NeteaseInputFormatTest {
                 manager.currentMedia.publishMediaUrl(url)
                 manager.currentMedia.publishAudioInfo(info)
                 block(manager) { period ->
-                    manager.updateNeteaseInputFormat(
+                    manager.neteaseInputFormat.updateNeteaseInputFormat(
                         EventTime(0, timeline, 0, period, 0, timeline, 0, period, 0, 0),
                         input
                     )

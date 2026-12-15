@@ -50,4 +50,16 @@
     <string name="playlist_sort_hint_never_played">未播放</string>
 
     <string name="playlist_play_compact_shuffle">随机</string>
+
+    <string name="playlist_sort_import_action">从 txt / csv 导入顺序</string>
+    <string name="playlist_sort_import_summary">按文件里的歌名重排，未提到的歌留在末尾</string>
+    <string name="playlist_sort_import_busy">读取中…</string>
+    <string name="playlist_sort_import_apply">应用导入的顺序</string>
+    <string name="playlist_sort_import_matched">匹配 %1$d 首，未匹配 %2$d 首</string>
+    <string name="playlist_sort_import_unmatched">未匹配：%1$s</string>
+    <string name="playlist_sort_import_empty">文件里没有匹配到歌单中的歌曲</string>
+    <string name="playlist_sort_import_too_large">文件超过 2 MB，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_too_many_rows">文件超过 %1$d 行，请换一个更小的 txt / csv</string>
+    <string name="playlist_sort_import_unreadable">无法读取这个文件，请确认是 utf-8 或 gbk 编码的 txt / csv</string>
+    <string name="playlist_sort_import_again">重新选择</string>
 </resources>

@@ -4,9 +4,10 @@ import moe.ouom.neriplayer.data.model.storage.FileStats
 import moe.ouom.neriplayer.data.model.storage.StorageLibraryEntry
 
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class StorageUsageHostTest {
     @Test
@@ -27,7 +28,7 @@ class StorageUsageHostTest {
     @Test
     fun downloadSnapshotAdapterMapsEverySidecarCollection() {
         val audio = storedEntry("song.m4a", 100).copy(localFilePath = "/downloads/song.m4a")
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = mapOf("song.m4a" to storedEntry("song.meta.json", 7)),
@@ -51,7 +52,7 @@ class StorageUsageHostTest {
         assertEquals(listOf(File("/downloads/song.m4a")), usage.localFiles)
     }
 
-    private fun storedEntry(name: String, sizeBytes: Long) = ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String, sizeBytes: Long) = StoredEntry(
         name = name,
         reference = "content://downloads/$name",
         mediaUri = "content://downloads/$name",

@@ -28,8 +28,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
@@ -43,7 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
@@ -90,7 +88,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -111,7 +108,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -507,9 +504,7 @@ fun ExploreScreen(
     val localPlaylistsReady by repo.initializationReadyFlow.collectAsStateWithLifecycle(
         initialValue = false
     )
-    val favoriteSongLookup = remember(allLocalPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allLocalPlaylists, context)?.songs.orEmpty())
-    }
+    val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
     val favoriteKeys = remember(favorites) {
@@ -835,14 +830,10 @@ fun ExploreScreen(
             )
         },
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap(scrollExploreToTop),
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
@@ -929,18 +920,11 @@ fun ExploreScreen(
                             }
                         )
                     }
-                    if (ui.selectedSearchSource == SearchSource.NETEASE && !ui.isNeteaseLoggedIn) {
-                        ExploreInlineNotice(
-                            text = stringResource(CoreCommonR.string.netease_login_required_search),
-                            warning = true
-                        )
-                    }
-                    if (ui.selectedSearchSource == SearchSource.LINK_RECOGNITION) {
-                        ExploreInlineNotice(
-                            text = stringResource(CoreCommonR.string.explore_link_input_hint),
-                            warning = false
-                        )
-                    }
+                    ExploreHeaderSourceNotice(
+                        selectedSearchSource = ui.selectedSearchSource,
+                        isNeteaseLoggedIn = ui.isNeteaseLoggedIn,
+                        sourceSettled = ui.browseSourceSettled
+                    )
                     ExploreSearchHistoryRow(
                         history = visibleSearchHistory,
                         visible = shouldShowSearchHistory,
@@ -1239,14 +1223,10 @@ fun ExploreScreen(
                             )
                         }
                         SearchSource.MUSIC_SERVER -> Unit
-                        SearchSource.LINK_RECOGNITION -> {
-                            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                Text(
-                                    text = stringResource(CoreCommonR.string.explore_link_recognition_placeholder),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
+                        SearchSource.LINK_RECOGNITION -> ExploreLinkRecognitionPlaceholder(
+                            horizontalPadding = searchPanelHorizontalPadding,
+                            bottomPadding = miniPlayerHeight
+                        )
                     }
                 }
             }
@@ -1492,36 +1472,6 @@ private fun ExploreMaterialSourceSwitcher(
     }
 }
 
-@Composable
-private fun ExploreInlineNotice(text: String, warning: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (warning) colors.errorContainer.copy(alpha = 0.6f)
-                else colors.surfaceContainerHigh
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (warning) Icons.Outlined.ErrorOutline else Icons.Outlined.Info,
-            contentDescription = null,
-            tint = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (warning) colors.onErrorContainer else colors.onSurfaceVariant
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExploreOfflineContent(topAppBarState: TopAppBarState) {
@@ -1548,13 +1498,9 @@ private fun ExploreOfflineContent(topAppBarState: TopAppBarState) {
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->

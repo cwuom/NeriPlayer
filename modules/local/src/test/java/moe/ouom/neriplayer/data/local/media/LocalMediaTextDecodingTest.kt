@@ -1,5 +1,14 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.directFilePath
+import moe.ouom.neriplayer.data.local.media.inspection.pickReadableLocalTitle
+import moe.ouom.neriplayer.data.local.media.inspection.readFirstValue
+import moe.ouom.neriplayer.data.local.media.tags.ContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.TagLibMetadata
+import moe.ouom.neriplayer.data.local.media.tags.decodeContainerText
+import moe.ouom.neriplayer.data.local.media.tags.detectBomCharset
+import moe.ouom.neriplayer.data.local.media.tags.hasAnyValue
+import moe.ouom.neriplayer.data.local.media.tags.scoreDecodedText
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -22,7 +31,7 @@ class LocalMediaTextDecodingTest {
 
     @Test
     fun `decoded text score weighs every character class`() {
-        with(LocalMediaSupport) {
+        run {
             assertEquals(800, scoreDecodedText(""))
             assertEquals(1006, scoreDecodedText("ab1"))
             assertEquals(1008, scoreDecodedText("歌词"))
@@ -38,7 +47,7 @@ class LocalMediaTextDecodingTest {
 
     @Test
     fun `byte order marks select charset and skip their length`() {
-        with(LocalMediaSupport) {
+        run {
             assertEquals(
                 StandardCharsets.UTF_8 to 3,
                 detectBomCharset(bytes(0xEF, 0xBB, 0xBF, 0x41))
@@ -54,7 +63,7 @@ class LocalMediaTextDecodingTest {
 
     @Test
     fun `container text drops padding and honours byte order marks`() {
-        with(LocalMediaSupport) {
+        run {
             assertNull(ByteArray(0).decodeContainerText())
             assertNull(bytes(0x00, 0x20, 0x00).decodeContainerText())
             assertEquals(
@@ -71,7 +80,7 @@ class LocalMediaTextDecodingTest {
 
     @Test
     fun `container text without byte order mark picks best scoring charset`() {
-        with(LocalMediaSupport) {
+        run {
             assertEquals("Artist", ("Artist".toByteArray() + bytes(0x00, 0x00)).decodeContainerText())
             assertEquals("Song1", "Song1".toByteArray().decodeContainerText())
             assertEquals("é", "é".toByteArray(StandardCharsets.ISO_8859_1).decodeContainerText())
@@ -99,7 +108,7 @@ class LocalMediaTextDecodingTest {
         val existing = temporaryFolder.newFile("song.flac")
         val missing = File(temporaryFolder.root, "missing.flac")
 
-        with(LocalMediaSupport) {
+        run {
             assertEquals(existing.absolutePath, directFilePath(Uri.fromFile(existing)))
             assertEquals(existing.absolutePath, directFilePath(Uri.parse("FILE://${existing.absolutePath}")))
             assertEquals(existing.absolutePath, directFilePath(Uri.parse(existing.absolutePath)))
@@ -115,7 +124,7 @@ class LocalMediaTextDecodingTest {
     fun `readable local title skips placeholders uris and bare file names`() {
         val source = Uri.parse("content://media/external/audio/track.mp3")
 
-        with(LocalMediaSupport) {
+        run {
             assertEquals(
                 "Real Title",
                 pickReadableLocalTitle(
@@ -137,18 +146,18 @@ class LocalMediaTextDecodingTest {
 
     @Test
     fun `container metadata counts only non blank text or numeric values`() {
-        with(LocalMediaSupport) {
-            assertFalse(LocalMediaSupport.ContainerMetadata().hasAnyValue())
-            assertFalse(LocalMediaSupport.ContainerMetadata(title = " ", artist = "").hasAnyValue())
-            assertTrue(LocalMediaSupport.ContainerMetadata(genre = "Jazz").hasAnyValue())
-            assertTrue(LocalMediaSupport.ContainerMetadata(discNumber = 2).hasAnyValue())
-            assertTrue(LocalMediaSupport.ContainerMetadata(year = 1999).hasAnyValue())
+        run {
+            assertFalse(ContainerMetadata().hasAnyValue())
+            assertFalse(ContainerMetadata(title = " ", artist = "").hasAnyValue())
+            assertTrue(ContainerMetadata(genre = "Jazz").hasAnyValue())
+            assertTrue(ContainerMetadata(discNumber = 2).hasAnyValue())
+            assertTrue(ContainerMetadata(year = 1999).hasAnyValue())
         }
     }
 
     @Test
     fun `tag lib metadata compares cover bytes by content`() {
-        val metadata = LocalMediaSupport.TagLibMetadata(
+        val metadata = TagLibMetadata(
             title = "Song",
             artist = "Artist",
             year = 2020,

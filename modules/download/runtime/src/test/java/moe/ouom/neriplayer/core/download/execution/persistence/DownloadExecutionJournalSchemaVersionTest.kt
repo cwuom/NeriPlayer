@@ -32,7 +32,7 @@ class DownloadExecutionJournalSchemaVersionTest {
     @After
     fun tearDown() {
         database.close()
-        DownloadExecutionRoomStore.networkPolicyByOperationId.clear()
+        DownloadExecutionRoomStore.clearNetworkPoliciesForTesting()
     }
 
     @Test
@@ -41,7 +41,7 @@ class DownloadExecutionJournalSchemaVersionTest {
         insertOperation("op-zero", song(2L)) { put("schemaVersion", 0) }
         insertOperation("op-current", song(3L)) { put("schemaVersion", 1) }
 
-        val entries = DownloadExecutionRoomReadStore.listByStatesAnyLibrary(
+        val entries = DownloadExecutionRoomStore.listByStatesAnyLibrary(
             context,
             listOf(QUEUED),
             database = database
@@ -61,12 +61,12 @@ class DownloadExecutionJournalSchemaVersionTest {
         insertOperation("op-newer", song(4L)) { put("schemaVersion", 2) }
         insertOperation("op-current", song(5L)) { put("schemaVersion", 1) }
 
-        val entries = DownloadExecutionRoomReadStore.listByStatesAnyLibrary(
+        val entries = DownloadExecutionRoomStore.listByStatesAnyLibrary(
             context,
             listOf(QUEUED),
             database = database
         )
-        val metadata = DownloadExecutionRoomReadStore.readOperationRequestMetadata(
+        val metadata = DownloadExecutionRoomStore.readOperationRequestMetadata(
             context,
             listOf("op-newer", "op-current"),
             database = database
@@ -83,7 +83,7 @@ class DownloadExecutionJournalSchemaVersionTest {
         val song = song(6L)
         insertOperation("op-missing", song) { remove("schemaVersion") }
 
-        val metadata = DownloadExecutionRoomReadStore.readOperationRequestMetadata(
+        val metadata = DownloadExecutionRoomStore.readOperationRequestMetadata(
             context,
             listOf("op-missing"),
             database = database
@@ -98,7 +98,7 @@ class DownloadExecutionJournalSchemaVersionTest {
     fun `payloads with an impossible schema version are still invalidated`() = runTest {
         insertOperation("op-negative", song(7L)) { put("schemaVersion", -1) }
 
-        val entries = DownloadExecutionRoomReadStore.listByStatesAnyLibrary(
+        val entries = DownloadExecutionRoomStore.listByStatesAnyLibrary(
             context,
             listOf(QUEUED),
             database = database
@@ -114,7 +114,7 @@ class DownloadExecutionJournalSchemaVersionTest {
         song: SongItem,
         editPayload: JSONObject.() -> Unit
     ) {
-        val payload = DownloadExecutionRoomStore.requestToJson(
+        val payload = requestToJson(
             DownloadExecutionRequest(
                 operationId = operationId,
                 song = song,

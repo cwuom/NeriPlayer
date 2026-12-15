@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.storage.DownloadDirectoryStora
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.migration.rememberDownloadDirectoryMigrationRecoveryController
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.util.platform.tryLaunch
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 internal data class PendingDownloadDirectoryChange(
     val previousUri: String?,
@@ -52,7 +53,7 @@ internal fun resolveDownloadDirectoryProcessingPresentation(
     isPreparing: Boolean,
     isMigrating: Boolean,
     processingState: ManagedLibraryProcessingState,
-    migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    migrationProgress: MigrationProgress?
 ): DownloadDirectoryProcessingPresentation {
     val usesSharedProcessing = processingState != ManagedLibraryProcessingState.Idle
     val hasMigrationWork = isMigrating || migrationProgress != null
@@ -79,8 +80,8 @@ internal class DownloadDirectorySettingsController(
     private val pendingChangeState: State<PendingDownloadDirectoryChange?>,
     private val isPreparingState: State<Boolean>,
     private val isMigratingState: State<Boolean>,
-    private val migrationProgressState: State<ManagedDownloadStorage.MigrationProgress?>,
-    private val persistedMigrationProgressState: State<ManagedDownloadStorage.MigrationProgress?>,
+    private val migrationProgressState: State<MigrationProgress?>,
+    private val persistedMigrationProgressState: State<MigrationProgress?>,
     private val libraryProcessingState: State<ManagedLibraryProcessingState>,
     override val onPickRequested: () -> Unit,
     override val onResetRequested: () -> Unit,
@@ -123,7 +124,7 @@ internal class DownloadDirectorySettingsController(
     val isMigrating: Boolean
         get() = isMigratingState.value
 
-    val migrationProgress: ManagedDownloadStorage.MigrationProgress?
+    val migrationProgress: MigrationProgress?
         get() = migrationProgressState.value ?: persistedMigrationProgressState.value
 
     val libraryProcessing: ManagedLibraryProcessingState

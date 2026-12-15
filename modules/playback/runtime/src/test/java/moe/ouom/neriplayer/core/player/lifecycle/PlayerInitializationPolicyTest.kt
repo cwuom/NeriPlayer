@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lifecycle
 
+import moe.ouom.neriplayer.core.player.lifecycle.engine.shouldEnableFloatPlaybackOutput
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import org.junit.Assert.assertEquals

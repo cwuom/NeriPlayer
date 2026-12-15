@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.player.download.lyrics
 
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -64,9 +64,9 @@ internal object AudioDownloadLyricsCoordinator {
         rememberPartial: (
             songKey: String,
             operationId: String?,
-            sidecarReferences: AudioDownloadManager.DownloadedSidecarReferences
+            sidecarReferences: DownloadedSidecarReferences
         ) -> Unit
-    ): AudioDownloadManager.DownloadedSidecarReferences = withContext(Dispatchers.IO) {
+    ): DownloadedSidecarReferences = withContext(Dispatchers.IO) {
         var lyricReference: String? = null
         var translatedLyricReference: String? = null
         var romanizedLyricReference: String? = null
@@ -168,7 +168,7 @@ internal object AudioDownloadLyricsCoordinator {
                     rememberPartial(
                         songKey,
                         operationId,
-                        AudioDownloadManager.DownloadedSidecarReferences(
+                        DownloadedSidecarReferences(
                             lyricReference = storedReference,
                             createdLyric = true,
                             lyricContent = inlineLyricContent(lyric)
@@ -201,7 +201,7 @@ internal object AudioDownloadLyricsCoordinator {
                     rememberPartial(
                         songKey,
                         operationId,
-                        AudioDownloadManager.DownloadedSidecarReferences(
+                        DownloadedSidecarReferences(
                             translatedLyricReference = storedReference,
                             createdTranslatedLyric = true,
                             translatedLyricContent = inlineLyricContent(lyric)
@@ -244,7 +244,7 @@ internal object AudioDownloadLyricsCoordinator {
                     rememberPartial(
                         songKey,
                         operationId,
-                        AudioDownloadManager.DownloadedSidecarReferences(
+                        DownloadedSidecarReferences(
                             romanizedLyricReference = storedReference,
                             createdRomanizedLyric = true,
                             romanizedLyricContent = inlineLyricContent(lyric)
@@ -299,7 +299,7 @@ internal object AudioDownloadLyricsCoordinator {
                 error
             )
         }
-        AudioDownloadManager.DownloadedSidecarReferences(
+        DownloadedSidecarReferences(
             lyricReference = lyricReference,
             translatedLyricReference = translatedLyricReference,
             romanizedLyricReference = romanizedLyricReference,

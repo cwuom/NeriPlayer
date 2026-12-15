@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.operation.content
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +34,5 @@ class ManagedDownloadTreePromotionBackupNameTest {
     }
 
     private fun isBackupOfSong(actualName: String): Boolean =
-        ManagedDownloadStorage.isTreePromotionBackupName(actualName, targetName = "Song.flac")
+        isTreePromotionBackupName(actualName, targetName = "Song.flac")
 }

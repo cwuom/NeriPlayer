@@ -166,6 +166,29 @@ class MediaSessionPlaybackStateThrottlerTest {
     }
 
     @Test
+    fun `reset lets an unchanged snapshot dispatch again`() {
+        throttler.recordDispatch(
+            playbackState = PlaybackState.STATE_PAUSED,
+            positionMs = 4_235L,
+            speed = 0.0f,
+            controlFingerprint = defaultControlFingerprint,
+            nowElapsedRealtimeMs = 0L,
+        )
+
+        throttler.reset()
+
+        assertTrue(
+            throttler.shouldDispatch(
+                playbackState = PlaybackState.STATE_PAUSED,
+                positionMs = 4_235L,
+                speed = 0.0f,
+                controlFingerprint = defaultControlFingerprint,
+                nowElapsedRealtimeMs = 7L,
+            )
+        )
+    }
+
+    @Test
     fun `control changes bypass duplicate suppression`() {
         throttler.recordDispatch(
             playbackState = PlaybackState.STATE_PLAYING,

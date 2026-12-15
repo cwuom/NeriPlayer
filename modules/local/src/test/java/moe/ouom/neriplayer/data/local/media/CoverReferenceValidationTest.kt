@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.resolveEditableCoverMimeType
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -82,13 +83,13 @@ class CoverReferenceValidationTest {
         val png = imageFile("named.gif").readBytes()
         val unknown = byteArrayOf(1, 2, 3)
 
-        assertEquals("image/png", LocalMediaSupport.resolveEditableCoverMimeType(context, "file:///covers/named.gif", png))
-        assertEquals("image/gif", LocalMediaSupport.resolveEditableCoverMimeType(context, "file:///covers/named.gif", unknown))
-        assertEquals("image/png", LocalMediaSupport.resolveEditableCoverMimeType(context, "/covers/plain.PNG", unknown))
-        assertEquals("image/jpeg", LocalMediaSupport.resolveEditableCoverMimeType(context, "file:///covers/notes.txt", unknown))
+        assertEquals("image/png", resolveEditableCoverMimeType(context, "file:///covers/named.gif", png))
+        assertEquals("image/gif", resolveEditableCoverMimeType(context, "file:///covers/named.gif", unknown))
+        assertEquals("image/png", resolveEditableCoverMimeType(context, "/covers/plain.PNG", unknown))
+        assertEquals("image/jpeg", resolveEditableCoverMimeType(context, "file:///covers/notes.txt", unknown))
         assertEquals(
             "image/jpeg",
-            LocalMediaSupport.resolveEditableCoverMimeType(context, "content://com.example.covers/7", unknown)
+            resolveEditableCoverMimeType(context, "content://com.example.covers/7", unknown)
         )
     }
 
@@ -99,19 +100,19 @@ class CoverReferenceValidationTest {
 
         assertEquals(
             "image/webp",
-            LocalMediaSupport.resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/webp", unknown)
+            resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/webp", unknown)
         )
         assertEquals(
             "image/jpeg",
-            LocalMediaSupport.resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/jpg", unknown)
+            resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/jpg", unknown)
         )
         assertEquals(
             "image/gif",
-            LocalMediaSupport.resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/text/cover.gif", unknown)
+            resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/text/cover.gif", unknown)
         )
         assertEquals(
             "image/png",
-            LocalMediaSupport.resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/broken/cover.png", unknown)
+            resolveEditableCoverMimeType(context, "content://$TYPED_COVER_AUTHORITY/broken/cover.png", unknown)
         )
     }
 

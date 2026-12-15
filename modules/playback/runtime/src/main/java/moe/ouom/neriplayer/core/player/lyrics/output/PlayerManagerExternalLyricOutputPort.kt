@@ -95,13 +95,13 @@ internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
     override suspend fun preferredLyricSourceResult(
         song: SongItem,
         preference: LyricSourcePreference
-    ): PreferredLyricSourceResult? = PlayerManager.getPreferredLyricSourceResult(song, preference)
+    ): PreferredLyricSourceResult? = PlayerManager.lyricsLoader.getPreferredLyricSourceResult(song, preference)
 
     override suspend fun lyrics(song: SongItem, skipPreferredSource: Boolean): List<LyricEntry> =
-        PlayerManager.getLyrics(song, skipPreferredSource = skipPreferredSource)
+        PlayerManager.lyricsLoader.getLyrics(song, skipPreferredSource = skipPreferredSource)
 
     override suspend fun translatedLyrics(song: SongItem, skipPreferredSource: Boolean): List<LyricEntry> =
-        PlayerManager.getTranslatedLyrics(song, skipPreferredSource)
+        PlayerManager.lyricsLoader.getTranslatedLyrics(song, skipPreferredSource)
 
     override fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference? =
         peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)

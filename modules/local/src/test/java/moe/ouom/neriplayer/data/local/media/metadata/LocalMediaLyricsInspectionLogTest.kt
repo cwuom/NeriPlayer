@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.data.local.media.metadata
 
+import moe.ouom.neriplayer.data.local.media.lyrics.LyricsInspectionLog
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import moe.ouom.neriplayer.data.local.media.LOCAL_LYRICS_PERF_LOG_LIMIT
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Before
@@ -22,17 +22,18 @@ import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.never
 
 class LocalMediaLyricsInspectionLogTest {
+    private val lyricsLog = LyricsInspectionLog()
     private var savedLogCount = 0
 
     @Before
     fun resetLogBudget() {
-        savedLogCount = LocalMediaSupport.localLyricsPerfLogCount.get()
-        LocalMediaSupport.localLyricsPerfLogCount.set(0)
+        savedLogCount = lyricsLog.count()
+        lyricsLog.setCount(0)
     }
 
     @After
     fun restoreLogBudget() {
-        LocalMediaSupport.localLyricsPerfLogCount.set(savedLogCount)
+        lyricsLog.setCount(savedLogCount)
     }
 
     @Test
@@ -41,7 +42,7 @@ class LocalMediaLyricsInspectionLogTest {
         val scan = LocalLyricsScanMetadata(null, null, null, hasOriginalSidecar = true, hasRomanizedSidecar = true)
 
         withClock { log ->
-            LocalMediaSupport.logLyricsInspection(song(LOCAL_PATH), source, "sidecar", STARTED_AT, scan)
+            lyricsLog.logLyricsInspection(song(LOCAL_PATH), source, "sidecar", STARTED_AT, scan)
 
             log.verify { Log.d(anyString(), eq(message("sidecar", "true", "false", "true", SOURCE)), isNull()) }
         }
@@ -52,8 +53,8 @@ class LocalMediaLyricsInspectionLogTest {
         val scan = LocalLyricsScanMetadata(null, null, null, hasTranslatedSidecar = true)
 
         withClock { log ->
-            LocalMediaSupport.logLyricsInspection(song(LOCAL_PATH), null, "embedded", STARTED_AT, scan)
-            LocalMediaSupport.logLyricsInspection(song(null), null, "embedded", STARTED_AT, scan)
+            lyricsLog.logLyricsInspection(song(LOCAL_PATH), null, "embedded", STARTED_AT, scan)
+            lyricsLog.logLyricsInspection(song(null), null, "embedded", STARTED_AT, scan)
 
             log.verify { Log.d(anyString(), eq(message("embedded", "false", "true", "false", LOCAL_PATH)), isNull()) }
             log.verify { Log.d(anyString(), eq(message("embedded", "false", "true", "false", MEDIA_URI)), isNull()) }
@@ -62,12 +63,12 @@ class LocalMediaLyricsInspectionLogTest {
 
     @Test
     fun `inspection logging stops once the per process budget is spent`() {
-        LocalMediaSupport.localLyricsPerfLogCount.set(LOCAL_LYRICS_PERF_LOG_LIMIT - 1)
+        lyricsLog.setCount(LOCAL_LYRICS_PERF_LOG_LIMIT - 1)
         val scan = LocalLyricsScanMetadata(null, null, null)
 
         withClock { log ->
-            LocalMediaSupport.logLyricsInspection(song(null), null, "last", STARTED_AT, scan)
-            LocalMediaSupport.logLyricsInspection(song(null), null, "over", STARTED_AT, scan)
+            lyricsLog.logLyricsInspection(song(null), null, "last", STARTED_AT, scan)
+            lyricsLog.logLyricsInspection(song(null), null, "over", STARTED_AT, scan)
 
             log.verify { Log.d(anyString(), eq(message("last", "false", "false", "false", MEDIA_URI)), isNull()) }
             log.verify({ Log.d(anyString(), contains("stage=over"), any()) }, never())

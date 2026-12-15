@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import moe.ouom.neriplayer.core.download.manager.catalog.delete.downloadedSongDeletionKeys
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -20,39 +21,39 @@ class GlobalDownloadManagerDeletionBarrierTest {
 
     @After
     fun tearDown() {
-        manager.endDownloadedSongDeletion(begun.toList())
+        manager.catalogDeletion.endDownloadedSongDeletion(begun.toList())
         begun.clear()
     }
 
     @Test
     fun `deletion barrier is reference counted per song`() = runTest {
-        assertFalse(manager.isDownloadedSongDeletionActive())
-        assertTrue(manager.awaitAllDownloadedSongDeletions())
+        assertFalse(manager.catalogDeletion.isDownloadedSongDeletionActive())
+        assertTrue(manager.catalogDeletion.awaitAllDownloadedSongDeletions())
 
         begin("a", "a", "b")
         end("a")
-        assertTrue(manager.isDownloadedSongDeletionActive())
-        assertTrue(manager.awaitDownloadedSongDeletion(listOf("c", " ")))
-        assertTrue(manager.awaitDownloadedSongDeletion(emptyList()))
+        assertTrue(manager.catalogDeletion.isDownloadedSongDeletionActive())
+        assertTrue(manager.catalogDeletion.awaitDownloadedSongDeletion(listOf("c", " ")))
+        assertTrue(manager.catalogDeletion.awaitDownloadedSongDeletion(emptyList()))
 
         end("a", "b")
-        assertFalse(manager.isDownloadedSongDeletionActive())
-        assertTrue(manager.awaitDownloadedSongDeletion(listOf("a", "b")))
+        assertFalse(manager.catalogDeletion.isDownloadedSongDeletionActive())
+        assertTrue(manager.catalogDeletion.awaitDownloadedSongDeletion(listOf("a", "b")))
     }
 
     @Test
     fun `waiting for a deletion that never ends times out`() = runTest {
         begin("a")
 
-        assertFalse(manager.awaitDownloadedSongDeletion(listOf("a")))
-        assertFalse(manager.awaitAllDownloadedSongDeletions())
+        assertFalse(manager.catalogDeletion.awaitDownloadedSongDeletion(listOf("a")))
+        assertFalse(manager.catalogDeletion.awaitAllDownloadedSongDeletions())
     }
 
     @Test
     fun `waiters resume once the deletion ends`() = runTest {
         begin("a")
-        val one = async { manager.awaitDownloadedSongDeletion(listOf("a")) }
-        val all = async { manager.awaitAllDownloadedSongDeletions() }
+        val one = async { manager.catalogDeletion.awaitDownloadedSongDeletion(listOf("a")) }
+        val all = async { manager.catalogDeletion.awaitAllDownloadedSongDeletions() }
         runCurrent()
         assertFalse(one.isCompleted)
         assertFalse(all.isCompleted)
@@ -65,7 +66,7 @@ class GlobalDownloadManagerDeletionBarrierTest {
 
     @Test
     fun `deletion keys use trimmed stable keys and skip songs without one`() {
-        val keys = manager.downloadedSongDeletionKeys(
+        val keys = downloadedSongDeletionKeys(
             listOf(downloaded(" 1|Album| "), downloaded(" "), downloaded(null), downloaded("1|Album|"))
         )
 
@@ -74,12 +75,12 @@ class GlobalDownloadManagerDeletionBarrierTest {
 
     private fun begin(vararg keys: String) {
         begun += keys
-        manager.beginDownloadedSongDeletion(keys.toList())
+        manager.catalogDeletion.beginDownloadedSongDeletion(keys.toList())
     }
 
     private fun end(vararg keys: String) {
         keys.forEach(begun::remove)
-        manager.endDownloadedSongDeletion(keys.toList())
+        manager.catalogDeletion.endDownloadedSongDeletion(keys.toList())
     }
 
     private fun downloaded(stableKey: String?): DownloadedSong {

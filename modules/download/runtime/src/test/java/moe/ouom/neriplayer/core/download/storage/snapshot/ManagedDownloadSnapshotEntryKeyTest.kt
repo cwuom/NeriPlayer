@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotEntryKeyTest {
     @Test
@@ -36,7 +37,7 @@ class ManagedDownloadSnapshotEntryKeyTest {
         assertEquals(setOf("root-1"), entities.map { entity -> entity.rootKey }.toSet())
     }
 
-    private fun entry(name: String, reference: String, mediaUri: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String, mediaUri: String) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = mediaUri,
@@ -46,10 +47,10 @@ class ManagedDownloadSnapshotEntryKeyTest {
     )
 
     private fun snapshot(
-        audioEntries: List<ManagedDownloadStorage.StoredEntry>,
-        pendingAudioEntries: List<ManagedDownloadStorage.StoredEntry>,
-        coverEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>
-    ) = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        audioEntries: List<StoredEntry>,
+        pendingAudioEntries: List<StoredEntry>,
+        coverEntriesByName: Map<String, StoredEntry>
+    ) = DownloadLibrarySnapshot(
         audioEntries = audioEntries,
         audioEntriesByLookupKey = emptyMap(),
         metadataEntriesByAudioName = emptyMap(),

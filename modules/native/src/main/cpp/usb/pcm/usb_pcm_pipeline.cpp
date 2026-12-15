@@ -14,9 +14,27 @@ namespace {
 
 constexpr int kGainRampDurationMs = 80;
 constexpr int kUnderrunEdgeRampMs = 5;
+constexpr float kGainEpsilon = 0.000001f;
 constexpr int64_t kMaximumRingBufferBytes = 64LL * 1024LL * 1024LL;
 
 static_assert(std::is_nothrow_swappable_v<PcmResampler>);
+
+bool isUnityGain(float gain) {
+    return std::abs(gain - 1.0f) <= kGainEpsilon;
+}
+
+bool isUnityBalance(const ChannelBalanceGains& gains) {
+    return isUnityGain(gains.left) && isUnityGain(gains.right);
+}
+
+bool sameBalance(const ChannelBalanceGains& first, const ChannelBalanceGains& second) {
+    return std::abs(first.left - second.left) <= kGainEpsilon &&
+        std::abs(first.right - second.right) <= kGainEpsilon;
+}
+
+float normalizedChannelBalance(float balance) {
+    return std::isfinite(balance) ? std::clamp(balance, -1.0f, 1.0f) : 0.0f;
+}
 
 bool calculateRingBytes(
     const PcmOutputFormat& output,
@@ -58,6 +76,14 @@ int64_t monotonicMicros() {
 }
 
 } // namespace
+
+ChannelBalanceGains channelBalanceGains(float balance) {
+    const float normalized = normalizedChannelBalance(balance);
+    return ChannelBalanceGains {
+        normalized > 0.0f ? 1.0f - normalized : 1.0f,
+        normalized < 0.0f ? 1.0f + normalized : 1.0f,
+    };
+}
 
 bool PcmPipeline::configure(const PcmPipelineConfig& config, std::string* error) {
     if (error != nullptr) {
@@ -134,6 +160,9 @@ bool PcmPipeline::configure(const PcmPipelineConfig& config, std::string* error)
     appliedGain_.store(target);
     gainRampTarget_ = target;
     gainRampFramesRemaining_ = 0;
+    appliedBalance_ = balanceTargetForOutput();
+    balanceRampTarget_ = appliedBalance_;
+    balanceRampFramesRemaining_ = 0;
     transportStartRampFramesTotal_ = 0;
     transportStartRampFramesRemaining_.store(0);
     return true;
@@ -561,18 +590,9 @@ void PcmPipeline::applyGain(uint8_t* output, size_t bytes) {
     if (output == nullptr || frames <= 0 || applyBitPerfectGain(output, bytes)) {
         return;
     }
+    retargetGainRamps();
     float applied = appliedGain_.load();
-    const float target = std::clamp(targetGain_.load(), 0.0f, 1.0f);
-    if (std::abs(target - gainRampTarget_) > 0.000001f) {
-        gainRampTarget_ = target;
-        gainRampFramesRemaining_ = std::max(
-            1,
-            outputFormat_.sampleRate * kGainRampDurationMs / 1000
-        );
-    }
-    if (gainRampFramesRemaining_ == 0 &&
-        std::abs(applied - 1.0f) <= 0.000001f &&
-        std::abs(gainRampTarget_ - 1.0f) <= 0.000001f) {
+    if (gainRampsAtUnity(applied)) {
         return;
     }
     for (int frame = 0; frame < frames; ++frame) {
@@ -582,29 +602,77 @@ void PcmPipeline::applyGain(uint8_t* output, size_t bytes) {
         } else {
             applied = gainRampTarget_;
         }
-        uint8_t* outputFrame = output + static_cast<size_t>(frame) * outputFormat_.frameBytes;
-        for (int channel = 0; channel < outputFormat_.channelCount; ++channel) {
-            uint8_t* sample = outputFrame + channel * outputFormat_.subslotBytes;
-            writeIntegerPcmSample(
-                sample,
-                outputFormat_.subslotBytes,
-                outputFormat_.bitsPerSample,
-                readIntegerPcmSample(
-                    sample,
-                    outputFormat_.subslotBytes,
-                    outputFormat_.bitsPerSample
-                ) * applied
-            );
-        }
+        advanceBalanceRamp();
+        scaleFrame(output + static_cast<size_t>(frame) * outputFormat_.frameBytes, applied);
     }
     appliedGain_.store(applied);
+}
+
+void PcmPipeline::retargetGainRamps() {
+    const int rampFrames = std::max(1, outputFormat_.sampleRate * kGainRampDurationMs / 1000);
+    const float target = std::clamp(targetGain_.load(), 0.0f, 1.0f);
+    if (std::abs(target - gainRampTarget_) > kGainEpsilon) {
+        gainRampTarget_ = target;
+        gainRampFramesRemaining_ = rampFrames;
+    }
+    // 声道平衡和音量用同样的斜坡时长，拖动滑块时不会产生爆音
+    const ChannelBalanceGains balanceTarget = balanceTargetForOutput();
+    if (!sameBalance(balanceTarget, balanceRampTarget_)) {
+        balanceRampTarget_ = balanceTarget;
+        balanceRampFramesRemaining_ = rampFrames;
+    }
+}
+
+bool PcmPipeline::gainRampsAtUnity(float applied) const {
+    return gainRampFramesRemaining_ == 0 && balanceRampFramesRemaining_ == 0 &&
+        isUnityGain(applied) && isUnityGain(gainRampTarget_) &&
+        isUnityBalance(appliedBalance_) && isUnityBalance(balanceRampTarget_);
+}
+
+void PcmPipeline::advanceBalanceRamp() {
+    if (balanceRampFramesRemaining_ <= 0) {
+        appliedBalance_ = balanceRampTarget_;
+        return;
+    }
+    const auto steps = static_cast<float>(balanceRampFramesRemaining_--);
+    appliedBalance_.left += (balanceRampTarget_.left - appliedBalance_.left) / steps;
+    appliedBalance_.right += (balanceRampTarget_.right - appliedBalance_.right) / steps;
+}
+
+void PcmPipeline::scaleFrame(uint8_t* frame, float applied) const {
+    for (int channel = 0; channel < outputFormat_.channelCount; ++channel) {
+        float gain = applied;
+        if (channel == 0) {
+            gain *= appliedBalance_.left;
+        } else if (channel == 1) {
+            gain *= appliedBalance_.right;
+        }
+        uint8_t* sample = frame + channel * outputFormat_.subslotBytes;
+        writeIntegerPcmSample(
+            sample,
+            outputFormat_.subslotBytes,
+            outputFormat_.bitsPerSample,
+            readIntegerPcmSample(
+                sample,
+                outputFormat_.subslotBytes,
+                outputFormat_.bitsPerSample
+            ) * gain
+        );
+    }
+}
+
+ChannelBalanceGains PcmPipeline::balanceTargetForOutput() const {
+    if (outputFormat_.channelCount != 2) {
+        return ChannelBalanceGains {};
+    }
+    return channelBalanceGains(channelBalance_.load());
 }
 
 bool PcmPipeline::applyBitPerfectGain(uint8_t* output, size_t bytes) {
     if (!bitPerfect_.load()) {
         return false;
     }
-    const bool muted = targetGain_.load() <= 0.000001f;
+    const bool muted = targetGain_.load() <= kGainEpsilon;
     if (muted) {
         std::memset(output, 0, bytes);
     }
@@ -613,6 +681,9 @@ bool PcmPipeline::applyBitPerfectGain(uint8_t* output, size_t bytes) {
     // 退出比特完美后从当前实际增益开始斜坡，避免增益跳变
     gainRampTarget_ = applied;
     gainRampFramesRemaining_ = 0;
+    appliedBalance_ = ChannelBalanceGains {};
+    balanceRampTarget_ = appliedBalance_;
+    balanceRampFramesRemaining_ = 0;
     return true;
 }
 
@@ -655,6 +726,10 @@ void PcmPipeline::markSilentOutputLocked() {
     appliedGain_.store(0.0f);
     gainRampTarget_ = 0.0f;
     gainRampFramesRemaining_ = 0;
+    // 静音后音量会从 0 淡入，平衡直接落到目标值即可
+    appliedBalance_ = balanceTargetForOutput();
+    balanceRampTarget_ = appliedBalance_;
+    balanceRampFramesRemaining_ = 0;
 }
 
 void PcmPipeline::updateOutputSignalStatsLocked(const uint8_t* output, size_t bytes) {
@@ -796,6 +871,10 @@ void PcmPipeline::setTargetGain(float gain) {
     targetGain_.store(std::clamp(gain, 0.0f, 1.0f));
 }
 
+void PcmPipeline::setChannelBalance(float balance) {
+    channelBalance_.store(normalizedChannelBalance(balance));
+}
+
 void PcmPipeline::setBitPerfect(bool enabled) {
     bitPerfect_.store(enabled);
 }
@@ -893,7 +972,8 @@ PcmPipelineSnapshot PcmPipeline::snapshot() const {
         lastChannel0OutputPeak_,
         lastChannel1OutputPeak_,
         targetGain_.load(),
-        appliedGain_.load()
+        appliedGain_.load(),
+        channelBalance_.load()
     };
 }
 

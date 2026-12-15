@@ -43,6 +43,7 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -72,6 +73,8 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YouTubeCatalogSource
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileClient
 import moe.ouom.neriplayer.platform.youtube.repository.YouTubeMusicPlaybackRepository
+import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVideoRangeSupport
+import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -120,6 +123,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeStreamRequ
 import moe.ouom.neriplayer.platform.youtube.api.transport.isTrustedYouTubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeGoogleVideoHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
+import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -371,6 +375,9 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
+                if (!shouldApplyYouTubeRequestAuth(host)) {
+                    return@addInterceptor chain.proceed(request)
+                }
 
                 val authSnapshot = youtubeAuthRepo.captureAuthSnapshot()
                 val auth = authSnapshot.auth
@@ -425,6 +432,12 @@ object AppContainer {
                 }
                 response
             }
+            // 放在鉴权之后：请求头仍按原直链生成，只把分块请求改发到已知的跳转目标
+            .addInterceptor(
+                RedirectTargetReuseInterceptor(
+                    shouldReuse = { url -> YouTubeGoogleVideoRangeSupport.shouldUseChunkedRange(url.toString()) }
+                )
+            )
         configureSharedOkHttpClient(clientBuilder).build()
     }
 
@@ -437,6 +450,12 @@ object AppContainer {
             neteaseCookieRepo.withCurrentCookies { cookies ->
                 client.setPersistedCookies(cookies)
             }
+        }
+    }
+
+    internal val neteaseFavoriteSync by lazy {
+        moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
+            LocalPlaylistRepository.getInstance(application)
         }
     }
 
@@ -629,6 +648,7 @@ object AppContainer {
         warmLocalPlaylistRepository()
         warmBiliVideoSkipRepository()
         warmCoverUrlMapper()
+        warmBiliCookieRepository()
         startCookieObserver()
         startYouTubeAuthObserver()
         startSettingsObserver()
@@ -658,6 +678,14 @@ object AppContainer {
         }
     }
 
+    /** 播放引擎在主线程初始化时会用到它，先在 IO 上把加密存储打开 */
+    private fun warmBiliCookieRepository() {
+        scope.launch {
+            runCatching { biliCookieRepo }
+                .onFailure { error -> NPLogger.e("AppContainer", "Failed to preload Bili cookies", error) }
+        }
+    }
+
     private fun warmCoverUrlMapper() {
         scope.launch {
             runCatching {
@@ -681,17 +709,24 @@ object AppContainer {
         )
     }
 
-    private fun startCookieObserver() {
+    // 账号仓库首次构造要打开 Keystore 加密存储，可能还要读旧 DataStore；
+    // 在 IO 协程里取 Flow，构造就不会落在 Application.onCreate 的主线程上
+    private fun startCookieObserver() = scope.launch {
         neteaseCookieRepo.cookieFlow
             .onEach { cookies ->
                 neteaseCookieRepo.withCurrentCookiesIfMatches(cookies) { currentCookies ->
+                    val favoriteSession = neteaseClient.openFavoriteSession()
                     neteaseClient.setPersistedCookies(currentCookies)
+                    neteaseFavoriteSync.invalidateAccount()
+                    if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
+                        scope.launch { neteaseFavoriteSync.refresh() }
+                    }
                 }
             }
-            .launchIn(scope)
+            .collect()
     }
 
-    internal fun startYouTubeRotationScheduling() {
+    internal fun startYouTubeRotationScheduling() = scope.launch {
         combine(settingsRepo.youtubeEnabledFlow, youtubeAuthRepo.authFlow) { enabled, auth ->
             enabled && hasYouTubeRotationPrerequisites(auth.cookies)
         }.distinctUntilChanged()
@@ -699,10 +734,10 @@ object AppContainer {
                 if (eligible) YouTubeAuthRotationWorker.schedulePeriodicRotation(application)
                 else YouTubeAuthRotationWorker.cancelPeriodicRotation(application)
             }
-            .launchIn(scope)
+            .collect()
     }
 
-    private fun startYouTubeAuthObserver() {
+    private fun startYouTubeAuthObserver() = scope.launch {
         youtubeAuthRepo.authFlow
             .drop(1)
             .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
@@ -722,7 +757,7 @@ object AppContainer {
                     warmBootstrapAsync = youtubeMusicPlaybackRepository::warmBootstrapAsync
                 )
             }
-            .launchIn(scope)
+            .collect()
     }
 
     /**

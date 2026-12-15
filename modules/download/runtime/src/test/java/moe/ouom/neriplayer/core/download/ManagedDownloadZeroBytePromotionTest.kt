@@ -19,7 +19,7 @@ class ManagedDownloadZeroBytePromotionTest {
         val target = File(temporaryFolder.root, "song.mp3")
 
         assertThrows(IOException::class.java) {
-            ManagedDownloadStorage.promoteFileTargetWithoutReplacement(
+            promoteFileTargetWithoutReplacement(
                 pending = pending,
                 target = target,
                 displayName = target.name

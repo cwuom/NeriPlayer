@@ -2,8 +2,8 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.DownloadBatchIdentity
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
@@ -106,7 +106,7 @@ class DownloadExecutionRoomBatchFenceTest {
         )
         assertFalse(fixture.read(pendingRequest.operationId)!!.requiresWifiNetwork)
         assertTrue(fixture.read(finishedRequest.operationId)!!.requiresWifiNetwork)
-        assertEquals(false, DownloadExecutionRoomStore.cachedNetworkPolicy(pendingRequest.operationId))
+        assertEquals(false, DownloadExecutionRoomStore.readCachedNetworkPolicyForTesting(pendingRequest.operationId))
     }
 
     @Test
@@ -244,7 +244,7 @@ class DownloadExecutionRoomBatchFenceTest {
         fixture.rewrite("op-3") { it.copy(stopRequestedByUser = true) }
 
         val entries = listOf(queued, committing, stopped, automatic, queued).map { song ->
-            DownloadExecutionRoomStore.StateEntry(
+            StateEntry(
                 request = request(song, userInitiated = song != automatic),
                 queueOrder = 0,
                 createdAtMs = 0L

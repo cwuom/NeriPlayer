@@ -5,7 +5,6 @@ import android.os.SystemClock
 import android.util.Log
 import moe.ouom.neriplayer.data.local.media.EDITABLE_METADATA_WRITE_BUDGET_MS
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
@@ -25,10 +24,10 @@ class LocalMediaMetadataWriteTimingLogTest {
     @Test
     fun `successful writes reaching the budget are reported at info level`() {
         withElapsed(EDITABLE_METADATA_WRITE_BUDGET_MS) { log ->
-            LocalMediaSupport.logEditableMetadataWriteTiming(
+            logEditableMetadataWriteTiming(
                 source, STARTED_AT, LocalMediaMetadataWriteOutcome.SUCCESS, "direct"
             )
-            LocalMediaSupport.logEditableMetadataWriteTiming(
+            logEditableMetadataWriteTiming(
                 source, STARTED_AT, LocalMediaMetadataWriteOutcome.SIDECAR_ONLY, "sidecar"
             )
 
@@ -41,7 +40,7 @@ class LocalMediaMetadataWriteTimingLogTest {
     @Test
     fun `failed writes over budget are reported as warnings`() {
         withElapsed(4_500L) { log ->
-            LocalMediaSupport.logEditableMetadataWriteTiming(
+            logEditableMetadataWriteTiming(
                 source, STARTED_AT, LocalMediaMetadataWriteOutcome.FAILED, "staged"
             )
 
@@ -53,7 +52,7 @@ class LocalMediaMetadataWriteTimingLogTest {
     @Test
     fun `writes within budget are only debug logged`() {
         withElapsed(EDITABLE_METADATA_WRITE_BUDGET_MS - 1) { log ->
-            LocalMediaSupport.logEditableMetadataWriteTiming(
+            logEditableMetadataWriteTiming(
                 source, STARTED_AT, LocalMediaMetadataWriteOutcome.NOT_WRITABLE, "direct"
             )
 

@@ -1,11 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.recovery
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadPendingAudioWriteNamesTest {
     private val names = ManagedDownloadPendingAudioWriteNames()
@@ -31,7 +31,7 @@ class ManagedDownloadPendingAudioWriteNamesTest {
     fun `stored entry preserves embedded title marker when resolving its final audio name`() {
         val original = "artist.npdl_pendingtitle.mp3"
         val pending = "$original.npdl_pending.123e4567-e89b-12d3-a456-426614174000.pending"
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = pending,
             reference = "/downloads/.tmp/$pending",
             mediaUri = "file:///downloads/.tmp/$pending",

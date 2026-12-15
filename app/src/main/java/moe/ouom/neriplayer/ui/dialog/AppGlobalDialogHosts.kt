@@ -1,20 +1,20 @@
 package moe.ouom.neriplayer.ui.dialog
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import androidx.compose.runtime.Composable
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 
 @Composable
 internal fun AppTrafficRiskDialogHost(
-    request: GlobalDownloadManager.TrafficRiskDownloadRequest?,
-    onConfirm: (GlobalDownloadManager.TrafficRiskDownloadRequest) -> Unit,
+    request: TrafficRiskDownloadRequest?,
+    onConfirm: (TrafficRiskDownloadRequest) -> Unit,
     onDismiss: () -> Unit
 ) {
     trafficRiskDialogContent(request, onConfirm, onDismiss)()
 }
 
 private fun trafficRiskDialogContent(
-    request: GlobalDownloadManager.TrafficRiskDownloadRequest?,
-    onConfirm: (GlobalDownloadManager.TrafficRiskDownloadRequest) -> Unit,
+    request: TrafficRiskDownloadRequest?,
+    onConfirm: (TrafficRiskDownloadRequest) -> Unit,
     onDismiss: () -> Unit
 ): @Composable () -> Unit {
     if (request == null) return {}

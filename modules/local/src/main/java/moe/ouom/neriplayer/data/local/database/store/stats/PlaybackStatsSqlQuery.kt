@@ -12,7 +12,11 @@ import moe.ouom.neriplayer.data.local.database.entity.stats.MAX_PLAYBACK_LISTENI
 
 internal class PlaybackStatsSqlQuery(private val query: PlaybackStatsQuery, hasBuckets: Boolean, hasLegacyStats: Boolean = !hasBuckets) {
     val range = query.resolvedRange
-    val hourDates by lazy(LazyThreadSafetyMode.NONE) { range.completeCivilDates() }
+    private val zone = query.rangeZone ?: ZoneId.systemDefault()
+    val hourDates by lazy(LazyThreadSafetyMode.NONE) { range.completeCivilDates(zone) }
+    val dayBounds by lazy(LazyThreadSafetyMode.NONE) {
+        dayBucketBounds(range.startInclusive ?: Long.MIN_VALUE, range.endExclusive, zone)
+    }
     private val allTime = range.startInclusive == null && range.endExclusive == Long.MAX_VALUE
     val usesLegacyBreakdown = !allTime && hasLegacyStats
     private val arguments = mutableListOf<Any>()
@@ -156,7 +160,7 @@ internal class PlaybackStatsSqlQuery(private val query: PlaybackStatsQuery, hasB
     }
 
     private fun bucketSource(): String {
-        arguments.addAll(dayBucketBounds(range.startInclusive ?: Long.MIN_VALUE, range.endExclusive))
+        arguments.addAll(dayBounds)
         return """
             WITH ${dayBucketEventsSql()},
             bucket_sums AS (
@@ -194,16 +198,14 @@ private fun candidateDayBounds(start: Long, end: Long): Pair<Long, Long> =
     (start.coerceAtLeast(Long.MIN_VALUE + DATE_LINE_MARGIN_MS) - DATE_LINE_MARGIN_MS) to
         (end.coerceAtMost(Long.MAX_VALUE - DATE_LINE_MARGIN_MS) + DATE_LINE_MARGIN_MS)
 
-internal fun dayBucketBounds(start: Long, end: Long): List<Any> {
-    val zone = ZoneId.systemDefault()
+private fun dayBucketBounds(start: Long, end: Long, zone: ZoneId): List<Any> {
     val bounds = candidateDayBounds(start, end)
     return listOf(bounds.first, bounds.second, start, end, civilMidnightBound(start, zone), civilMidnightBound(end, zone))
 }
 
-private fun PlaybackStatsTimeRange.completeCivilDates(): Pair<String, String>? {
+private fun PlaybackStatsTimeRange.completeCivilDates(zone: ZoneId): Pair<String, String>? {
     val start = startInclusive ?: return null
     if (start >= endExclusive) return null
-    val zone = ZoneId.systemDefault()
     fun midnightDate(millis: Long): String? {
         val instant = Instant.ofEpochMilli(millis)
         val day = instant.atZone(zone).toLocalDate()

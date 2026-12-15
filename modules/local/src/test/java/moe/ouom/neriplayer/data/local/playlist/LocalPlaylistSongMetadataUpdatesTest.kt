@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.data.local.playlist
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository.SongMetadataUpdate
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -19,7 +18,7 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val (renamed, unchanged) = playlist(repository, 1L).songs
         val gym = playlist(repository, 2L)
 
-        repository.applySongMetadataUpdates(
+        repository.applySongMetadataUpdatesForTest(
             listOf(
                 SongMetadataUpdate(renamed, renamed.copy(name = "Night drive", coverUrl = "https://img.example/night.jpg")),
                 SongMetadataUpdate(unchanged, unchanged)
@@ -42,8 +41,8 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val song = playlist(repository, 1L).songs.single()
         val commits = storage.commitCount
 
-        repository.applySongMetadataUpdates(emptyList())
-        repository.applySongMetadataUpdates(listOf(SongMetadataUpdate(song, song)))
+        repository.applySongMetadataUpdatesForTest(emptyList())
+        repository.applySongMetadataUpdatesForTest(listOf(SongMetadataUpdate(song, song)))
 
         assertEquals(commits, storage.commitCount)
         assertEquals(listOf(song), playlist(repository, 1L).songs)

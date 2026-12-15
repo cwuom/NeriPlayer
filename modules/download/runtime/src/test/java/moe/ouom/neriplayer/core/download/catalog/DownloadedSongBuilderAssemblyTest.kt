@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.download.catalog
 import android.content.Context
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.policy.toPlaybackSongItem
 import org.junit.Assert.assertEquals
@@ -14,6 +13,8 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class DownloadedSongBuilderAssemblyTest {
     @Test
@@ -95,7 +96,7 @@ class DownloadedSongBuilderAssemblyTest {
             coverUrl = "https://example.com/cover.jpg", customCoverUrl = "https://example.com/custom.jpg",
             originalCoverUrl = "https://example.com/original.jpg", stableKey = "123|netease|"
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audio), audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(), metadataByAudioName = mapOf(audio.name to metadata),
             audioEntriesWithoutMetadata = emptyList(), audioEntriesByStableKey = emptyMap(),
@@ -131,11 +132,11 @@ class DownloadedSongBuilderAssemblyTest {
         verifyNoInteractions(context, metadataStore)
     }
 
-    private fun entry(name: String, path: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, path: String) = StoredEntry(
         name, path, path, path, sizeBytes = 5L, lastModifiedMs = 6L
     )
 
-    private fun emptySnapshot(audio: ManagedDownloadStorage.StoredEntry) = ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun emptySnapshot(audio: StoredEntry) = DownloadLibrarySnapshot(
         audioEntries = listOf(audio), audioEntriesByLookupKey = emptyMap(),
         metadataEntriesByAudioName = emptyMap(), metadataByAudioName = emptyMap(),
         audioEntriesWithoutMetadata = listOf(audio), audioEntriesByStableKey = emptyMap(),

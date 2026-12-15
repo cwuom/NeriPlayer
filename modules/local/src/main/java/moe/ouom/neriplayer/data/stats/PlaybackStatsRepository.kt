@@ -52,6 +52,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import moe.ouom.neriplayer.data.local.database.store.stats.readListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import java.io.IOException
 import java.util.UUID
@@ -414,10 +415,14 @@ class PlaybackStatsRepository internal constructor(
         roomStore.readTracks(identityKeys)
     }
 
-    suspend fun readListeningReport(period: ListeningReportPeriod): ListeningReport = withContext(Dispatchers.IO) {
-        if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
+    suspend fun readListeningReport(period: ListeningReportPeriod): ListeningReport {
         val zone = ZoneId.systemDefault()
-        roomStore.readListeningReport(period, LocalDate.now(zone), zone)
+        return readListeningReport(period.window(LocalDate.now(zone), zone))
+    }
+
+    suspend fun readListeningReport(window: ListeningReportWindow): ListeningReport = withContext(Dispatchers.IO) {
+        if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
+        roomStore.readListeningReport(window)
     }
 
     suspend fun readInsights(query: PlaybackStatsQuery, rankLimit: Int = 10): PlaybackStatsInsights = withContext(Dispatchers.IO) {

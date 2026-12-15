@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
+import moe.ouom.neriplayer.core.download.manager.catalog.delete.DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.ConnectivityManager
@@ -14,6 +19,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -22,15 +29,10 @@ import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
-import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.recovery.restorePersistedBatchDownloadPresentations
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
@@ -61,12 +63,11 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     private val fixture = DownloadExecutionRoomFixture()
     private val manager = GlobalDownloadManager
-    private val databaseInstance = NeriUserDataDatabase::class.java.getDeclaredField("instance")
-        .apply { isAccessible = true }
-    private val hostRegistry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installedHosts = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
+    private val runtimeWiring by lazy {
+        val audio = buildAudioDownloadCollaborators()
+        val catalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog)
+        GlobalDownloadManagerRuntimeWiring(audio, DownloadRuntimeDependencies(audio, catalogEntry))
+    }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
@@ -80,13 +81,10 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     @Before
     fun prepareFixture() {
-        previousDatabase = databaseInstance.get(null) as NeriUserDataDatabase?
-        previousHosts = installedHosts.get(hostRegistry) as DownloadHostBindings?
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        previousSnapshotJobs = checkNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job])
-            .children.toSet()
+        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
         previousTaskAttempts = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
-        databaseInstance.set(null, fixture.database)
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         `when`(connectivity.activeNetwork).thenReturn(network)
         `when`(connectivity.getNetworkCapabilities(network)).thenReturn(capabilities)
         `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(true)
@@ -101,7 +99,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             override fun getSystemService(name: String): Any? =
                 if (name == CONNECTIVITY_SERVICE) connectivity else super.getSystemService(name)
         }
-        DownloadHosts.install(DownloadHostBindings(
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             environment = object : DownloadEnvironment {
                 override val applicationContext: Context get() = context
                 override val sharedOkHttpClient = OkHttpClient()
@@ -124,19 +122,19 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             withTimeout(5_000L) {
                 checkNotNull(manager.scope.coroutineContext[Job]).children
                     .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
-                checkNotNull(ManagedDownloadStorage.snapshotScope.coroutineContext[Job]).children
+                ManagedDownloadStorage.snapshotJobsForTest()
                     .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
             }
             val createdTasks = manager.taskStore.currentTasks().filter { task ->
                 previousTaskAttempts[task.song.stableKey()] != task.attemptId
             }.associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(createdTasks)
-            createdTasks.keys.forEach(manager.managedDownloadArtifactLeases::remove)
-            AudioDownloadManager.clearNetworkPolicyPause(createdTasks.keys)
+            createdTasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(createdTasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {
-            installedHosts.set(hostRegistry, previousHosts)
-            databaseInstance.set(null, previousDatabase)
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }
@@ -164,7 +162,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertEquals(null, context.currentDownloadNetworkTypeOrNull())
 
         withTimeout(10_000L) {
-            val startup = checkNotNull(manager.startBatchDownload(
+            val startup = checkNotNull(runtimeWiring.downloadBatchStartup.startBatchDownload(
                 context = context,
                 songs = confirmation.songs,
                 skipTrafficRiskPrompt = true,
@@ -183,8 +181,8 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             verifyNoInteractions(sources)
 
             manager.clearBatchDownloadPresentation()
-            manager.restorePersistedBatchDownloadPresentations(context)
-            val restored = manager.batchDownloadPresentationsMutable.value.values.single()
+            runtimeWiring.downloadStartupStateRestore.restorePersistedBatchDownloadPresentations(context)
+            val restored = manager.batchPresentations.presentations.value.values.single()
             assertEquals(batch.batchId, restored.batchId)
             assertEquals(songs.size, restored.memberAttemptIds.size)
         }
@@ -209,7 +207,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         val songs = listOf(testSong(91_001L), testSong(91_002L))
 
         withTimeout(10_000L) {
-            val startup = checkNotNull(manager.startBatchDownload(
+            val startup = checkNotNull(runtimeWiring.downloadBatchStartup.startBatchDownload(
                 context = context,
                 songs = songs,
                 skipTrafficRiskPrompt = false,
@@ -249,7 +247,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertEquals(membersBefore, fixture.batchDao.listMembers(identity.batchId))
         assertEquals(operationsBefore, fixture.operationDao.findAll())
         assertTrue(manager.taskStore.currentTasks().isEmpty())
-        assertTrue(manager.batchDownloadPresentationsMutable.value.isEmpty())
+        assertTrue(manager.batchPresentations.presentations.value.isEmpty())
         verifyNoInteractions(sources)
     }
 
@@ -258,14 +256,14 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         useNetwork(TrafficNetworkType.MOBILE)
         val songs = listOf(testSong(91_001L), testSong(91_002L))
         val keys = songs.map(SongItem::stableKey)
-        manager.beginDownloadedSongDeletion(keys)
+        manager.catalogDeletion.beginDownloadedSongDeletion(keys)
         try {
-            val timeoutMs = GlobalDownloadManager.DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS + 5_000L
+            val timeoutMs = DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS + 5_000L
             assertEquals(songs, awaitBatchConfirmation(songs, timeoutMs).songs)
             assertNoPersistedWork()
             verifyNoInteractions(sources)
         } finally {
-            manager.endDownloadedSongDeletion(keys)
+            manager.catalogDeletion.endDownloadedSongDeletion(keys)
         }
     }
 
@@ -288,12 +286,12 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     private suspend fun awaitBatchConfirmation(
         songs: List<SongItem>,
         timeoutMs: Long = 10_000L
-    ): GlobalDownloadManager.TrafficRiskDownloadRequest =
+    ): TrafficRiskDownloadRequest =
         withTimeout(timeoutMs) {
             val confirmation = async(start = CoroutineStart.UNDISPATCHED) {
                 manager.trafficRiskDownloadRequests.first()
             }
-            val startup = checkNotNull(manager.startBatchDownload(
+            val startup = checkNotNull(runtimeWiring.downloadBatchStartup.startBatchDownload(
                 context = context,
                 songs = songs,
                 skipTrafficRiskPrompt = false
@@ -308,7 +306,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         // 取消确认框只丢弃请求，不能依靠额外清理撤销已经落盘的批次
         val persistedBatches = fixture.batchDao.findOpenBatches()
         val persistedOperations = fixture.operationDao.findAll()
-        manager.restorePersistedBatchDownloadPresentations(context)
+        runtimeWiring.downloadStartupStateRestore.restorePersistedBatchDownloadPresentations(context)
 
         assertTrue("unconfirmed batch must not be durable", persistedBatches.isEmpty())
         assertEquals("unconfirmed batch must not leave terminal rows either", null,
@@ -316,6 +314,6 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertTrue("unconfirmed batch must not create operations", persistedOperations.isEmpty())
         assertTrue("unconfirmed batch must not create tasks", manager.taskStore.currentTasks().isEmpty())
         assertTrue("restart must not restore an unconfirmed batch card",
-            manager.batchDownloadPresentationsMutable.value.isEmpty())
+            manager.batchPresentations.presentations.value.isEmpty())
     }
 }

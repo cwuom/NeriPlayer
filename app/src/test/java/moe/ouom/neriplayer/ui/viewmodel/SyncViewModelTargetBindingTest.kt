@@ -325,16 +325,14 @@ class SyncViewModelTargetBindingTest {
     }
 
     private fun fixtures(): List<Fixture> {
-        val github = GitHubSyncViewModel().also(viewModels::add)
-        github.ioDispatcher = Dispatchers.Main
         val githubStorage = mock(SecureTokenStorage::class.java)
         `when`(githubStorage.isPersistent).thenReturn(true)
-        GitHubSyncViewModel::class.java.getDeclaredField("storage").apply { isAccessible = true }.set(github, githubStorage)
-        val webdav = WebDavSyncViewModel().also(viewModels::add)
-        webdav.ioDispatcher = Dispatchers.Main
+        val github = GitHubSyncViewModel(githubStorage).also(viewModels::add)
+        github.ioDispatcher = Dispatchers.Main
         val webDavStorage = mock(WebDavStorage::class.java)
         `when`(webDavStorage.isPersistent).thenReturn(true)
-        WebDavSyncViewModel::class.java.getDeclaredField("storage").apply { isAccessible = true }.set(webdav, webDavStorage)
+        val webdav = WebDavSyncViewModel(webDavStorage).also(viewModels::add)
+        webdav.ioDispatcher = Dispatchers.Main
         return listOf(
             Fixture({ github.syncOperation = it }, { github.targetSyncOperation = it },
                 { github.performSync(it) }, { context, target, upgrade -> github.performSyncForTarget(context, target, onUpgradeRequired = upgrade) }, github::clearConfiguration,

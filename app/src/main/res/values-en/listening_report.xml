@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Generate listening report</string>
+    <string name="report_month">Monthly listening report</string>
+    <string name="report_year">Yearly listening report</string>
+    <string name="report_period">%1$s to %2$s</string>
+    <string name="report_summary">You listened for %1$s across %2$s, %3$s and %4$s.</string>
+    <string name="report_favorite">Your most listened-to track was %1$s.</string>
+    <string name="report_tracks">Tracks by listening time</string>
+    <string name="report_artists">Artists by listening time</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Totals include older records with incomplete dates. Active days only count dated records.</string>
+    <string name="report_summary_without_days">You listened for %1$s across %2$s and %3$s.</string>
+    <string name="report_at_least">at least %1$s</string>
+    <string name="report_old">Some older records lack dates. Only listening attributable to this period is included.</string>
+    <string name="report_export">Export Markdown</string>
+    <string name="report_saved">Report saved</string>
+    <string name="report_save_failed">Could not save report. Try again.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d active day</item>
+        <item quantity="other">%d active days</item>
+    </plurals>
+    <string name="report_day">Daily listening report</string>
+    <string name="report_week">Weekly listening report</string>
+    <string name="report_range">Listening report</string>
+    <string name="report_all">All-time listening report</string>
+    <string name="stats_custom_days">Custom number of days</string>
+    <string name="stats_days_count">Number of days (1–%1$d)</string>
+    <string name="report_active_day_average">Average per active day: %1$s</string>
+    <string name="report_play_average">Average per play: %1$s</string>
+    <string name="report_peak_weekdays">Peak listening days: %1$s</string>
+    <string name="report_active_day_average_partial">Average per known active day: %1$s</string>
+    <string name="report_peak_weekdays_partial">Peak days among dated listens: %1$s</string>
+    <string name="report_peak_hours">Peak listening hours: %1$s</string>
+    <string name="report_peak_hours_partial">Peak hours among timed listens: %1$s</string>
+    <string name="report_first_track_listen">Earliest recorded listen for a matching track: %1$s</string>
+</resources>

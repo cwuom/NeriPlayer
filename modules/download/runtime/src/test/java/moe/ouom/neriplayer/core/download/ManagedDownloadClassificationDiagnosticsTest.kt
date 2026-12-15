@@ -40,21 +40,21 @@ class ManagedDownloadClassificationDiagnosticsTest {
         `when`(context.filesDir).thenReturn(temporaryFolder.newFolder("files"))
         defaultRoot = ManagedDownloadRootResolver.defaultRootDirectory(context)
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
-        ManagedDownloadStorage.settings.updateDirectoryUri(null)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         ShadowLog.clear()
     }
 
     @After
     fun tearDown() {
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
     }
 
     @Test
     fun `remote identity explains managed classification without probing storage`() {
         val unusedContext = mock(Context::class.java)
-        ManagedDownloadStorage.settings.updateDirectoryUri(
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(
             "content://root-user:root-password@provider/tree/current?grant=root-secret#private"
         )
         val reference = "content://user:password@provider/tree/old/document/Song.flac?token=secret#private"
@@ -113,7 +113,7 @@ class ManagedDownloadClassificationDiagnosticsTest {
 
     @Test
     fun `fast tree classification reports a mismatch without provider access`() {
-        ManagedDownloadStorage.settings.updateDirectoryUri("content://provider/tree/current")
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri("content://provider/tree/current")
         val song = localSong("content://provider/tree/other/document/Song.flac")
 
         assertFalse(ManagedDownloadStorage.isLikelyManagedDownloadSongFast(context, song))

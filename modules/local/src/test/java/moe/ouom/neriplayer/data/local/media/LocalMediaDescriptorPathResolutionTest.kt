@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.resolvePathFromDescriptor
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -29,7 +30,7 @@ class LocalMediaDescriptorPathResolutionTest {
 
     @Test
     fun `unsupported uris are never opened`() {
-        assertNull(LocalMediaSupport.resolvePathFromDescriptor(context, uri("https", "/covers/front.jpg")))
+        assertNull(resolvePathFromDescriptor(context, uri("https", "/covers/front.jpg")))
 
         verifyNoInteractions(resolver)
     }
@@ -38,7 +39,7 @@ class LocalMediaDescriptorPathResolutionTest {
     fun `existing file uris resolve directly without opening a descriptor`() {
         val audio = temporaryFolder.newFile("song.flac")
 
-        assertEquals(audio.absolutePath, LocalMediaSupport.resolvePathFromDescriptor(context, uri("file", audio.absolutePath)))
+        assertEquals(audio.absolutePath, resolvePathFromDescriptor(context, uri("file", audio.absolutePath)))
         verifyNoInteractions(resolver)
     }
 
@@ -63,10 +64,10 @@ class LocalMediaDescriptorPathResolutionTest {
 
     @Test
     fun `providers without a readable descriptor give no path`() {
-        assertNull(LocalMediaSupport.resolvePathFromDescriptor(context, contentUri))
+        assertNull(resolvePathFromDescriptor(context, contentUri))
 
         doThrow(FileNotFoundException("gone")).`when`(resolver).openFileDescriptor(contentUri, "r")
-        assertNull(LocalMediaSupport.resolvePathFromDescriptor(context, contentUri))
+        assertNull(resolvePathFromDescriptor(context, contentUri))
     }
 
     private fun readLink(descriptor: Pair<ParcelFileDescriptor, Int>, target: String): String? {
@@ -74,7 +75,7 @@ class LocalMediaDescriptorPathResolutionTest {
         doReturn(fileDescriptor).`when`(resolver).openFileDescriptor(contentUri, "r")
         return mockStatic(Os::class.java).use { os ->
             os.`when`<String> { Os.readlink("/proc/self/fd/$fd") }.thenReturn(target)
-            LocalMediaSupport.resolvePathFromDescriptor(context, contentUri)
+            resolvePathFromDescriptor(context, contentUri)
         }
     }
 

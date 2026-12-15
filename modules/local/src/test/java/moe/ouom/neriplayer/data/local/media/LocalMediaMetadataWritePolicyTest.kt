@@ -1,5 +1,15 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverCacheKeys
+import moe.ouom.neriplayer.data.local.media.tags.applyEditableMetadataImpl
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedEditableCoverImpl
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedEditableMetadataImpl
+import moe.ouom.neriplayer.data.local.media.tags.replaceEditableCoverPicturesImpl
+import moe.ouom.neriplayer.data.local.media.tags.resolveEditableCoverMutationImpl
+import moe.ouom.neriplayer.data.local.media.tags.retryEditableMetadataReadbackImpl
+import moe.ouom.neriplayer.data.local.media.tags.shouldRestoreEditablePropertiesAfterCoverWrite
+import moe.ouom.neriplayer.data.local.media.tags.shouldUseTransactionalStagedWriteImpl
+import moe.ouom.neriplayer.data.local.media.tags.usesRolelessEditableCoverPictures
 import com.kyant.taglib.Picture
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -18,7 +28,7 @@ class LocalMediaMetadataWritePolicyTest {
             "LYRICS" to arrayOf("[00:00.00]lyrics")
         )
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = "New title",
             artist = "New artist",
@@ -44,6 +54,51 @@ class LocalMediaMetadataWritePolicyTest {
     }
 
     @Test
+    fun `lyrics-only update keeps existing title and artist values exactly`() {
+        val original = hashMapOf(
+            "TITLE" to arrayOf("File title"),
+            "ARTIST" to arrayOf("Artist A", "Artist B"),
+            "ALBUM" to arrayOf("Album")
+        )
+
+        val updated = applyEditableMetadataImpl(
+            propertyMap = original,
+            title = null,
+            artist = null,
+            lyrics = "[00:01.00]new lyrics",
+            translatedLyrics = null,
+            audioExtension = "mp3",
+            writeLyrics = true
+        )
+
+        assertArrayEquals(arrayOf("File title"), updated["TITLE"])
+        assertArrayEquals(arrayOf("Artist A", "Artist B"), updated["ARTIST"])
+        assertArrayEquals(arrayOf("[00:01.00]new lyrics"), updated["NERI_LYRICS_ORIGINAL"])
+        val untitled = applyEditableMetadataImpl(
+            propertyMap = hashMapOf("ALBUM" to arrayOf("Album")),
+            title = null,
+            artist = null,
+            lyrics = "[00:01.00]new lyrics",
+            translatedLyrics = null,
+            audioExtension = "mp3",
+            writeLyrics = true
+        )
+        assertFalse("a missing TITLE stays missing", "TITLE" in untitled)
+        assertFalse("a missing ARTIST stays missing", "ARTIST" in untitled)
+        assertTrue(
+            "readback does not compare kept tags with the app's display names",
+            hasExpectedEditableMetadataImpl(
+                propertyMap = updated,
+                title = null,
+                artist = null,
+                lyrics = "[00:01.00]new lyrics",
+                translatedLyrics = null,
+                audioExtension = "mp3"
+            )
+        )
+    }
+
+    @Test
     fun `missing lyric values preserve existing embedded lyrics`() {
         val original = hashMapOf(
             "TITLE" to arrayOf("Song"),
@@ -52,7 +107,7 @@ class LocalMediaMetadataWritePolicyTest {
             "NERI_LYRICS_TRANSLATED" to arrayOf("[00:00.00]existing translation")
         )
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = "Song",
             artist = "Artist",
@@ -80,7 +135,7 @@ class LocalMediaMetadataWritePolicyTest {
             "NERI_LYRICS_TRANSLATED" to arrayOf("[00:00.00]embedded translation")
         )
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = "Renamed song",
             artist = "Renamed artist",
@@ -125,7 +180,7 @@ class LocalMediaMetadataWritePolicyTest {
         )
 
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableMetadata(
+            hasExpectedEditableMetadataImpl(
                 propertyMap = propertyMap,
                 title = "Song",
                 artist = "Artist",
@@ -135,7 +190,7 @@ class LocalMediaMetadataWritePolicyTest {
             )
         )
         assertFalse(
-            LocalMediaSupport.hasExpectedEditableMetadata(
+            hasExpectedEditableMetadataImpl(
                 propertyMap = propertyMap,
                 title = "Song",
                 artist = "Artist",
@@ -159,7 +214,7 @@ class LocalMediaMetadataWritePolicyTest {
             "NERI_LYRICS_TRANSLATED" to arrayOf("[00:01.00]old translation")
         )
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = "Song",
             artist = "Artist",
@@ -177,7 +232,7 @@ class LocalMediaMetadataWritePolicyTest {
         assertFalse(updated.containsKey("LYRICS_TRANSLATED"))
         assertFalse(updated.containsKey("NERI_LYRICS_TRANSLATED"))
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableMetadata(
+            hasExpectedEditableMetadataImpl(
                 propertyMap = updated,
                 title = "Song",
                 artist = "Artist",
@@ -200,7 +255,7 @@ class LocalMediaMetadataWritePolicyTest {
             "LYRICS:TRANSLATION" to arrayOf("[00:01.00]translation")
         )
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = "Song",
             artist = "Artist",
@@ -215,7 +270,7 @@ class LocalMediaMetadataWritePolicyTest {
         assertFalse(updated.containsKey("NERI_LYRICS_ORIGINAL"))
         assertFalse(updated.containsKey("LYRICS:TRANSLATION"))
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableMetadata(
+            hasExpectedEditableMetadataImpl(
                 propertyMap = updated,
                 title = "Song",
                 artist = "Artist",
@@ -232,7 +287,7 @@ class LocalMediaMetadataWritePolicyTest {
     fun `editable metadata keeps the remote source stable key`() {
         val sourceStableKey = "42|netease|"
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = hashMapOf(
                 "TITLE" to arrayOf("Old title"),
                 "ARTIST" to arrayOf("Old artist")
@@ -247,7 +302,7 @@ class LocalMediaMetadataWritePolicyTest {
 
         assertArrayEquals(arrayOf(sourceStableKey), updated["NERI_STABLE_KEY"])
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableMetadata(
+            hasExpectedEditableMetadataImpl(
                 propertyMap = updated,
                 title = "Song",
                 artist = "Artist",
@@ -274,8 +329,8 @@ class LocalMediaMetadataWritePolicyTest {
             mimeType = "image/jpeg"
         )
 
-        assertTrue(LocalMediaSupport.hasExpectedEditableCover(arrayOf(newCover), arrayOf(newCover)))
-        assertFalse(LocalMediaSupport.hasExpectedEditableCover(arrayOf(oldCover), arrayOf(newCover)))
+        assertTrue(hasExpectedEditableCoverImpl(arrayOf(newCover), arrayOf(newCover)))
+        assertFalse(hasExpectedEditableCoverImpl(arrayOf(oldCover), arrayOf(newCover)))
     }
 
     @Test
@@ -296,7 +351,7 @@ class LocalMediaMetadataWritePolicyTest {
         )
 
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = expected,
                 expectedPictures = expected
             )
@@ -315,13 +370,13 @@ class LocalMediaMetadataWritePolicyTest {
         )
 
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = backCoverOnly,
                 expectedPictures = backCoverOnly
             )
         )
         assertFalse(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = backCoverOnly + Picture(
                     data = byteArrayOf(7),
                     description = "",
@@ -348,7 +403,7 @@ class LocalMediaMetadataWritePolicyTest {
             mimeType = "image/jpeg"
         )
 
-        val updated = LocalMediaSupport.replaceEditableCoverPictures(
+        val updated = replaceEditableCoverPicturesImpl(
             existingPictures = arrayOf(oldCover),
             replacementPicture = newCover,
             audioExtension = "m4a"
@@ -357,7 +412,7 @@ class LocalMediaMetadataWritePolicyTest {
         assertEquals(1, updated.size)
         assertArrayEquals(newCover.data, updated.single().data)
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = arrayOf(
                     newCover.copy(pictureType = "")
                 ),
@@ -366,7 +421,7 @@ class LocalMediaMetadataWritePolicyTest {
             )
         )
         assertFalse(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = arrayOf(oldCover),
                 expectedPictures = updated,
                 audioExtension = "m4a"
@@ -382,7 +437,7 @@ class LocalMediaMetadataWritePolicyTest {
             pictureType = "Front Cover",
             mimeType = "image/jpeg"
         )
-        val updated = LocalMediaSupport.replaceEditableCoverPictures(
+        val updated = replaceEditableCoverPicturesImpl(
             existingPictures = arrayOf(
                 Picture(byteArrayOf(1), "", "", "image/jpeg"),
                 Picture(byteArrayOf(2), "", "", "image/png")
@@ -397,7 +452,7 @@ class LocalMediaMetadataWritePolicyTest {
 
     @Test
     fun `m4a cover clear removes every roleless covr picture`() {
-        val cleared = LocalMediaSupport.replaceEditableCoverPictures(
+        val cleared = replaceEditableCoverPicturesImpl(
             existingPictures = arrayOf(
                 Picture(byteArrayOf(1), "", "", "image/jpeg"),
                 Picture(byteArrayOf(2), "", "", "image/png")
@@ -408,7 +463,7 @@ class LocalMediaMetadataWritePolicyTest {
 
         assertTrue(cleared.isEmpty())
         assertTrue(
-            LocalMediaSupport.hasExpectedEditableCover(
+            hasExpectedEditableCoverImpl(
                 actualPictures = cleared,
                 expectedPictures = cleared,
                 audioExtension = "m4a"
@@ -430,7 +485,7 @@ class LocalMediaMetadataWritePolicyTest {
             pictureType = "Front Cover",
             mimeType = "image/jpeg"
         )
-        val updated = LocalMediaSupport.replaceEditableCoverPictures(
+        val updated = replaceEditableCoverPicturesImpl(
             existingPictures = arrayOf(
                 backCover,
                 Picture(byteArrayOf(7), "", "Front Cover", "image/jpeg")
@@ -446,33 +501,33 @@ class LocalMediaMetadataWritePolicyTest {
 
     @Test
     fun `m4a and mp4 use roleless cover semantics`() {
-        assertTrue(LocalMediaSupport.usesRolelessEditableCoverPictures("m4a"))
-        assertTrue(LocalMediaSupport.usesRolelessEditableCoverPictures("MP4"))
-        assertFalse(LocalMediaSupport.usesRolelessEditableCoverPictures("flac"))
+        assertTrue(usesRolelessEditableCoverPictures("m4a"))
+        assertTrue(usesRolelessEditableCoverPictures("MP4"))
+        assertFalse(usesRolelessEditableCoverPictures("flac"))
     }
 
     @Test
     fun `m4a cover writes restore the complete property map afterward`() {
         assertTrue(
-            LocalMediaSupport.shouldRestoreEditablePropertiesAfterCoverWrite(
+            shouldRestoreEditablePropertiesAfterCoverWrite(
                 audioExtension = "m4a",
                 writesCover = true
             )
         )
         assertTrue(
-            LocalMediaSupport.shouldRestoreEditablePropertiesAfterCoverWrite(
+            shouldRestoreEditablePropertiesAfterCoverWrite(
                 audioExtension = "mp4",
                 writesCover = true
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldRestoreEditablePropertiesAfterCoverWrite(
+            shouldRestoreEditablePropertiesAfterCoverWrite(
                 audioExtension = "flac",
                 writesCover = true
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldRestoreEditablePropertiesAfterCoverWrite(
+            shouldRestoreEditablePropertiesAfterCoverWrite(
                 audioExtension = "m4a",
                 writesCover = false
             )
@@ -483,14 +538,14 @@ class LocalMediaMetadataWritePolicyTest {
     fun `restoring a remote original cover requires a real replacement`() {
         assertEquals(
             EditableCoverMutation.REPLACE,
-            LocalMediaSupport.resolveEditableCoverMutation(
+            resolveEditableCoverMutationImpl(
                 writeCover = true,
                 coverReference = "https://example.com/original-cover.jpg"
             )
         )
         assertEquals(
             EditableCoverMutation.CLEAR,
-            LocalMediaSupport.resolveEditableCoverMutation(
+            resolveEditableCoverMutationImpl(
                 writeCover = true,
                 coverReference = null
             )
@@ -501,7 +556,7 @@ class LocalMediaMetadataWritePolicyTest {
     fun `cover cache invalidation targets retriever and taglib cache entries`() {
         assertArrayEquals(
             arrayOf("/music/song.mp3", "/music/song.mp3#taglib"),
-            LocalMediaSupport.embeddedCoverCacheKeys(
+            embeddedCoverCacheKeys(
                 uri = "content://media/external/audio/media/1",
                 resolvedPath = "/music/song.mp3"
             ).toTypedArray()
@@ -515,7 +570,7 @@ class LocalMediaMetadataWritePolicyTest {
                 "content://documents/tree/music/document/music%2FSong.m4a",
                 "content://documents/tree/music/document/music%2FSong.m4a#taglib"
             ),
-            LocalMediaSupport.embeddedCoverCacheKeys(
+            embeddedCoverCacheKeys(
                 uri = "content://documents/tree/music/document/music%2FSong.m4a",
                 resolvedPath = null
             ).toTypedArray()
@@ -525,7 +580,7 @@ class LocalMediaMetadataWritePolicyTest {
     @Test
     fun `content metadata writes use a staged local file before touching the source`() {
         assertTrue(
-            LocalMediaSupport.shouldUseTransactionalStagedWrite(
+            shouldUseTransactionalStagedWriteImpl(
                 sourceScheme = "content",
                 sourcePath = "/tree/music/Song.m4a"
             )
@@ -535,19 +590,19 @@ class LocalMediaMetadataWritePolicyTest {
     @Test
     fun `direct file metadata writes also use the recoverable staged transaction`() {
         assertTrue(
-            LocalMediaSupport.shouldUseTransactionalStagedWrite(
+            shouldUseTransactionalStagedWriteImpl(
                 sourceScheme = "file",
                 sourcePath = "/music/Song.flac"
             )
         )
         assertTrue(
-            LocalMediaSupport.shouldUseTransactionalStagedWrite(
+            shouldUseTransactionalStagedWriteImpl(
                 sourceScheme = null,
                 sourcePath = "/music/Song.ape"
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldUseTransactionalStagedWrite(
+            shouldUseTransactionalStagedWriteImpl(
                 sourceScheme = "https",
                 sourcePath = "/Song.mp3"
             )
@@ -558,7 +613,7 @@ class LocalMediaMetadataWritePolicyTest {
     fun `content metadata readback waits for provider visibility without rewriting`() {
         var readAttempts = 0
 
-        val verified = LocalMediaSupport.retryEditableMetadataReadback("content") {
+        val verified = retryEditableMetadataReadbackImpl("content") {
             readAttempts += 1
             readAttempts == 3
         }
@@ -571,7 +626,7 @@ class LocalMediaMetadataWritePolicyTest {
     fun `file metadata readback remains a single immediate verification`() {
         var readAttempts = 0
 
-        val verified = LocalMediaSupport.retryEditableMetadataReadback("file") {
+        val verified = retryEditableMetadataReadbackImpl("file") {
             readAttempts += 1
             false
         }

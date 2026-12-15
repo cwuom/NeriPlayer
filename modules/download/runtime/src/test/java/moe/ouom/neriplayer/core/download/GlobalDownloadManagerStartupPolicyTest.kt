@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.model.SongItem
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 
 class GlobalDownloadManagerStartupPolicyTest : GlobalDownloadManagerStartupPolicyTestSupport() {
@@ -493,7 +494,7 @@ class GlobalDownloadManagerStartupPolicyTest : GlobalDownloadManagerStartupPolic
 
     @Test
     fun `empty scan coverage reuses snapshot references instead of probing each song`() {
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "song.mp3",
             reference = "content://downloads/song.mp3",
             mediaUri = "content://downloads/song.mp3",
@@ -501,7 +502,7 @@ class GlobalDownloadManagerStartupPolicyTest : GlobalDownloadManagerStartupPolic
             sizeBytes = 1L,
             lastModifiedMs = 10L
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio),
             pendingAudioEntries = emptyList()
         )

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.store.github
 
+import androidx.annotation.VisibleForTesting
 import android.content.SharedPreferences
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.config.GitHubSyncConfigSnapshot
@@ -43,6 +44,10 @@ class SecureTokenStorage internal constructor(
     )
 
     companion object {
+        /** 给其它模块测试用的实例：删除记录留在偏好里，不落盘也不 fsync */
+        @VisibleForTesting
+        fun forTest(preferences: SharedPreferences): SecureTokenStorage = SecureTokenStorage(preferences)
+
         // 旧同步间隔不包含凭据，迁移时无需初始化账号和删除记录存储
         fun readLegacyPlayHistoryUpdateModeName(context: Context): String? = try {
             openPreferences(context).getString(KEY_PLAY_HISTORY_UPDATE_MODE, null)

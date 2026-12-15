@@ -1,12 +1,15 @@
 package moe.ouom.neriplayer.core.player.dlna
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.player.dlna.audio.LosslessSourcePolicy
 import moe.ouom.neriplayer.core.player.dlna.protocol.FlacHeaderInspector
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastStateMachine
-import moe.ouom.neriplayer.core.player.playback.seekToImpl
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDeviceOptions
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaStreamMode
@@ -320,25 +323,24 @@ class DlnaRound3StressAndSecurityTest {
         assertEquals(100, DlnaCastStateMachine.clampRemoteVolume(250))
         assertEquals(38, DlnaCastStateMachine.clampRemoteVolume(38))
 
+        verifyPlayerManagerDlnaDelegation()
+    }
+
+    private fun verifyPlayerManagerDlnaDelegation() {
         // 6. PlayerManager DLNA transport & seek delegation guards
         val manager = moe.ouom.neriplayer.core.player.PlayerManager
-        val castFlowField = moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager::class.java
-            .getDeclaredField("_castStateFlow")
-            .apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val castFlow = castFlowField.get(moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager) as
-            kotlinx.coroutines.flow.MutableStateFlow<moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState>
-        val prevCastState = castFlow.value
+        val castFlow = MutableStateFlow(DlnaCastState())
         val prevInitialized = manager.initialized
         val prevSong = manager.currentSongFlow.value
         val prevIsPlaying = manager.isPlayingFlow.value
         val prevPlaybackState = manager.playerPlaybackStateFlow.value
         val prevPosition = manager.playbackPositionFlow.value
+        val previousController = DlnaCastManager.replaceForTest(DlnaCastController(castFlow))
         try {
             // Uninitialized seek guard (!acceptSeekCommand)
             manager.engine.installForTest(initialized = false)
-            castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState()
-            manager.seekToImpl(9_000L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
+            castFlow.value = DlnaCastState()
+            manager.seekTo(9_000L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             org.junit.Assert.assertFalse(manager.isTransportActive())
             org.junit.Assert.assertFalse(manager.isTransportActiveWithoutInitialization())
             org.junit.Assert.assertFalse(manager.shouldRunPlaybackServiceInForeground())
@@ -351,7 +353,7 @@ class DlnaRound3StressAndSecurityTest {
                 location = "http://127.0.0.1:49152/desc.xml",
                 host = "127.0.0.1"
             )
-            castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState(
+            castFlow.value = DlnaCastState(
                 activeDevice = activeDevice,
                 connectionStatus = moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus.CONNECTED,
                 transportState = DlnaTransportState.TRANSITIONING
@@ -364,11 +366,11 @@ class DlnaRound3StressAndSecurityTest {
             // DLNA seek interception updates playback position when initialized
             manager.engine.installForTest(initialized = true)
             manager.nowPlaying.publishCurrentSong(null)
-            manager.seekToImpl(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
+            manager.seekTo(15_432L, moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource.REMOTE_SYNC)
             assertEquals(15_432L, manager.playbackPositionFlow.value)
 
             // Active via local playback owner while DLNA is idle
-            castFlow.value = moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState()
+            castFlow.value = DlnaCastState()
             manager.nowPlaying.publishCurrentSong(moe.ouom.neriplayer.data.model.SongItem(
                 id = 1L,
                 name = "Song",
@@ -385,7 +387,7 @@ class DlnaRound3StressAndSecurityTest {
             assertTrue(manager.shouldRunPlaybackServiceInForeground())
             assertTrue(manager.isTransportBuffering())
         } finally {
-            castFlow.value = prevCastState
+            DlnaCastManager.replaceForTest(previousController)
             manager.engine.installForTest(initialized = prevInitialized)
             manager.nowPlaying.publishCurrentSong(prevSong)
             manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, prevIsPlaying)
@@ -490,12 +492,9 @@ class DlnaRound3StressAndSecurityTest {
         )
 
         // 3. Versioned SimpleCache export file name distinguishes same cacheKey across refreshed cache versions
-        val baseExport = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123")
-        val v1Export = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
-        val v2Export = moe.ouom.neriplayer.core.player.dlna.session.PlayerManagerDlnaAdapter
-            .cacheKeyToExportFileName("netease|song-123", "e5f60718")
+        val baseExport = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123")
+        val v1Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "a1b2c3d4")
+        val v2Export = moe.ouom.neriplayer.core.player.dlna.playback.cacheKeyToExportFileName("netease|song-123", "e5f60718")
         org.junit.Assert.assertNotEquals(baseExport, v1Export)
         org.junit.Assert.assertNotEquals(v1Export, v2Export)
         assertTrue(v1Export.startsWith(baseExport.removeSuffix(".audio") + "_"))

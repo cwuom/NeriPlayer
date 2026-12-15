@@ -13,21 +13,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_PERSIST_DEBOUNCE_MS
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal interface ManagedDownloadSnapshotPersistenceStore {
     suspend fun restore(
         expectedKey: String? = null
-    ): Pair<String, ManagedDownloadStorage.DownloadLibrarySnapshot>?
+    ): Pair<String, DownloadLibrarySnapshot>?
 
     suspend fun persist(
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): Boolean
 
     suspend fun clear()
@@ -40,24 +42,24 @@ internal class ManagedDownloadSnapshotCacheStore(
         { context -> ManagedDownloadSnapshotRoomStore(context) }
 ) {
     data class SnapshotRead(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+        val snapshot: DownloadLibrarySnapshot?,
         val revision: Long,
         val cacheKey: String
     )
 
     data class SnapshotPublication(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        val snapshot: DownloadLibrarySnapshot,
         val published: Boolean
     )
 
     data class SnapshotSelection(
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        val snapshot: DownloadLibrarySnapshot,
         val accepted: Boolean
     )
 
     private data class SnapshotCache(
         val key: String,
-        val snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        val snapshot: DownloadLibrarySnapshot
     )
 
     @Volatile
@@ -90,7 +92,7 @@ internal class ManagedDownloadSnapshotCacheStore(
         return cacheKeyProvider(context.applicationContext)
     }
 
-    fun peekSnapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+    fun peekSnapshot(): DownloadLibrarySnapshot? {
         return synchronized(snapshotMutationLock) { snapshotCache?.snapshot }
     }
 
@@ -125,7 +127,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun cachedSnapshot(
         context: Context,
         restorePersisted: Boolean = true
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+    ): DownloadLibrarySnapshot? {
         val appContext = context.applicationContext
         val cacheKey = currentKey(appContext)
         snapshotCache
@@ -141,7 +143,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun putSnapshot(
         context: Context,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ) {
         synchronized(snapshotMutationLock) {
             putSnapshotLocked(context.applicationContext, cacheKey, snapshot)
@@ -151,7 +153,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun putSnapshotIfUnchanged(
         context: Context,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         expectedRevision: Long
     ): Boolean {
         return publishSnapshotIfUnchanged(
@@ -165,7 +167,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun publishSnapshotIfUnchanged(
         context: Context,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         expectedRevision: Long
     ): SnapshotPublication {
         val appContext = context.applicationContext
@@ -185,7 +187,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun selectSnapshotIfUnchanged(
         context: Context,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         expectedRevision: Long
     ): SnapshotSelection {
         val appContext = context.applicationContext
@@ -203,7 +205,7 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     fun currentSnapshotOrPartial(
         context: Context
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         val appContext = context.applicationContext
         return synchronized(snapshotMutationLock) {
             currentSnapshotOrPartialLocked(currentKey(appContext))
@@ -212,7 +214,7 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private fun currentSnapshotOrPartialLocked(
         activeKey: String
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         return snapshotCache
             ?.takeIf { it.key == activeKey }
             ?.snapshot
@@ -222,7 +224,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     private fun putSnapshotLocked(
         context: Context,
         cacheKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ) {
         replaceSnapshotLocked(SnapshotCache(key = cacheKey, snapshot = snapshot))
         schedulePersist(context.applicationContext, cacheKey)
@@ -252,7 +254,7 @@ internal class ManagedDownloadSnapshotCacheStore(
             hasChangedMetadataCoverReferences(old, new)
     }
 
-    private fun ManagedDownloadStorage.DownloadLibrarySnapshot.hasCoverLookupEntries(): Boolean =
+    private fun DownloadLibrarySnapshot.hasCoverLookupEntries(): Boolean =
         audioEntries.isNotEmpty() || coverEntriesByName.isNotEmpty()
 
     private fun hasSameCoverLookupMetadata(
@@ -283,8 +285,8 @@ internal class ManagedDownloadSnapshotCacheStore(
             metadataEmbeddingState == other.metadataEmbeddingState
 
     private fun hasChangedMetadataCoverReferences(
-        previous: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        replacement: ManagedDownloadStorage.DownloadLibrarySnapshot
+        previous: DownloadLibrarySnapshot,
+        replacement: DownloadLibrarySnapshot
     ): Boolean {
         if (previous.knownReferences.hasSameIterationOrder(replacement.knownReferences) &&
             previous.lyricEntriesByName.values.hasSameIterationOrder(replacement.lyricEntriesByName.values)
@@ -309,7 +311,7 @@ internal class ManagedDownloadSnapshotCacheStore(
     fun restorePersisted(
         context: Context,
         expectedKey: String? = null
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+    ): DownloadLibrarySnapshot? {
         val mainLooper = Looper.getMainLooper()
         if (mainLooper != null && Looper.myLooper() == mainLooper) {
             return null
@@ -354,7 +356,7 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     fun updateAfterMetadataWrite(
         context: Context,
-        metadataEntry: ManagedDownloadStorage.StoredEntry,
+        metadataEntry: StoredEntry,
         metadata: DownloadedAudioMetadata
     ): Boolean {
         val appContext = context.applicationContext
@@ -379,8 +381,8 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     fun updateAfterStoredEntryWrite(
         context: Context,
-        storedEntry: ManagedDownloadStorage.StoredEntry,
-        bucket: ManagedDownloadStorage.SnapshotEntryBucket
+        storedEntry: StoredEntry,
+        bucket: SnapshotEntryBucket
     ): Boolean {
         val appContext = context.applicationContext
         val cacheKey = currentKey(appContext)
@@ -406,7 +408,7 @@ internal class ManagedDownloadSnapshotCacheStore(
      * core 提交发生在首次完整目录扫描之前时，先保留已知条目供播放和收尾使用
      * 目录完整性标记保持为 false，避免把局部快照误当成全量扫描结果
      */
-    private fun partialSnapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    private fun partialSnapshot(): DownloadLibrarySnapshot {
         return ManagedDownloadSnapshotIndex.compose(
             audioEntries = emptyList(),
             metadataEntries = emptyList(),

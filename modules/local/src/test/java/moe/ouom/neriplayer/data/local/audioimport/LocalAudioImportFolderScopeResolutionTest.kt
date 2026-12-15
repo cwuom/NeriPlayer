@@ -29,7 +29,7 @@ class LocalAudioImportFolderScopeResolutionTest {
 
                 assertEquals(
                     ExternalStorageFolderMediaStoreScope(volumeName = "external_primary", relativePath = "Music/Albums/"),
-                    LocalAudioImportManager.resolveExternalStorageFolderMediaStoreScope(context, folder)
+                    resolveExternalStorageFolderMediaStoreScope(context, folder)
                 )
             }
         }
@@ -50,7 +50,7 @@ class LocalAudioImportFolderScopeResolutionTest {
 
                 assertEquals(
                     ExternalStorageFolderMediaStoreScope(volumeName = "1a2b-3c4d", relativePath = "Podcasts/"),
-                    LocalAudioImportManager.resolveExternalStorageFolderMediaStoreScope(context, folder)
+                    resolveExternalStorageFolderMediaStoreScope(context, folder)
                 )
             }
         }
@@ -70,9 +70,9 @@ class LocalAudioImportFolderScopeResolutionTest {
             documents.`when`<String> { DocumentsContract.getTreeDocumentId(missingId) }
                 .thenReturn(null)
 
-            assertNull(LocalAudioImportManager.resolveExternalStorageFolderMediaStoreScope(context, foreign))
-            assertNull(LocalAudioImportManager.resolveExternalStorageFolderMediaStoreScope(context, unresolvable))
-            assertNull(LocalAudioImportManager.resolveExternalStorageFolderMediaStoreScope(context, missingId))
+            assertNull(resolveExternalStorageFolderMediaStoreScope(context, foreign))
+            assertNull(resolveExternalStorageFolderMediaStoreScope(context, unresolvable))
+            assertNull(resolveExternalStorageFolderMediaStoreScope(context, missingId))
             documents.verify { DocumentsContract.getTreeDocumentId(unresolvable) }
             documents.verify { DocumentsContract.getDocumentId(unresolvable) }
         }
@@ -84,27 +84,27 @@ class LocalAudioImportFolderScopeResolutionTest {
 
         assertEquals(
             ExternalStorageFolderMediaStoreScope(volumeName = "1234-ABCD", relativePath = "Music/Live/"),
-            LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope("1234-abcd: /Music/Live// ", volumes)
+            parseExternalStorageFolderMediaStoreScope("1234-abcd: /Music/Live// ", volumes)
         )
         assertEquals(
             ExternalStorageFolderMediaStoreScope(volumeName = "external_primary", relativePath = ""),
-            LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope("PRIMARY:/", volumes)
+            parseExternalStorageFolderMediaStoreScope("PRIMARY:/", volumes)
         )
-        assertNull(LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope(":Music", volumes))
-        assertNull(LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope("Music", volumes))
-        assertNull(LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope("  :Music", volumes))
-        assertNull(LocalAudioImportManager.parseExternalStorageFolderMediaStoreScope("9999-0000:Music", volumes))
+        assertNull(parseExternalStorageFolderMediaStoreScope(":Music", volumes))
+        assertNull(parseExternalStorageFolderMediaStoreScope("Music", volumes))
+        assertNull(parseExternalStorageFolderMediaStoreScope("  :Music", volumes))
+        assertNull(parseExternalStorageFolderMediaStoreScope("9999-0000:Music", volumes))
     }
 
     @Test
     fun `media store rows belong to the selected folder or its children`() {
-        assertTrue(LocalAudioImportManager.isMediaStoreRowInFolderScope("Music/Live/", "Music/Live"))
-        assertTrue(LocalAudioImportManager.isMediaStoreRowInFolderScope(" Music\\Live\\2024 ", "/Music/Live/"))
-        assertFalse(LocalAudioImportManager.isMediaStoreRowInFolderScope("Music/Lively/", "Music/Live"))
-        assertFalse(LocalAudioImportManager.isMediaStoreRowInFolderScope(null, "Music"))
-        assertTrue(LocalAudioImportManager.isMediaStoreRowInFolderScope(null, " / "))
-        assertTrue(LocalAudioImportManager.isMediaStoreRowInFolderScope("/", ""))
-        assertFalse(LocalAudioImportManager.isMediaStoreRowInFolderScope("Music/", ""))
+        assertTrue(isMediaStoreRowInFolderScope("Music/Live/", "Music/Live"))
+        assertTrue(isMediaStoreRowInFolderScope(" Music\\Live\\2024 ", "/Music/Live/"))
+        assertFalse(isMediaStoreRowInFolderScope("Music/Lively/", "Music/Live"))
+        assertFalse(isMediaStoreRowInFolderScope(null, "Music"))
+        assertTrue(isMediaStoreRowInFolderScope(null, " / "))
+        assertTrue(isMediaStoreRowInFolderScope("/", ""))
+        assertFalse(isMediaStoreRowInFolderScope("Music/", ""))
     }
 
     private fun documentUri(authority: String): Uri = mock(Uri::class.java).also { uri ->

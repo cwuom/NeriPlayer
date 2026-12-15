@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationModelsTest {
 
@@ -152,8 +152,8 @@ class ManagedDownloadMigrationModelsTest {
         )
     }
 
-    private fun stored(reference: String, sizeBytes: Long, lastModifiedMs: Long = 1L): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun stored(reference: String, sizeBytes: Long, lastModifiedMs: Long = 1L): StoredEntry {
+        return StoredEntry(
             name = "Song.flac",
             reference = reference,
             mediaUri = reference,

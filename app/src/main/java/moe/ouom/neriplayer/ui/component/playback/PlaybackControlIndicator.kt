@@ -7,6 +7,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -91,6 +92,7 @@ internal fun PlaybackControlIndicator(
     AnimatedContent(
         targetState = visualState,
         modifier = modifier,
+        contentAlignment = Alignment.Center,
         label = "playback_control_indicator",
         transitionSpec = {
             (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut())
@@ -126,7 +128,8 @@ internal fun PlaybackControlIndicator(
 
 @Composable
 private fun PlaybackWaitingIndicator(description: String, waitingDescription: String, color: Color, size: Dp, stroke: Dp) {
-    CircularProgressIndicator(modifier = Modifier.size(size).semantics {
+    // AnimatedContent 把调用方的固定尺寸原样传给子项, 不放宽约束的话细线等待圈会被撑成字形大小
+    CircularProgressIndicator(modifier = Modifier.wrapContentSize().size(size).semantics {
         contentDescription = description
         stateDescription = waitingDescription
     }, color = color, strokeWidth = stroke)

@@ -1,14 +1,25 @@
 package moe.ouom.neriplayer.core.download.policy
 
+import moe.ouom.neriplayer.core.download.artifact.*
+import moe.ouom.neriplayer.core.download.manager.admission.*
+import moe.ouom.neriplayer.core.download.manager.batch.*
+import moe.ouom.neriplayer.core.download.manager.catalog.*
+import moe.ouom.neriplayer.core.download.manager.facade.*
+import moe.ouom.neriplayer.core.download.manager.runtime.*
+import moe.ouom.neriplayer.core.download.manager.state.*
+import moe.ouom.neriplayer.core.player.download.*
 import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriteOutcome
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+
+internal const val LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS = 4_000L
+
+internal const val PLAYBACK_METADATA_HYDRATION_DELAY_MS = 1_500L
 
 /** 标签后处理一次尝试后的收尾动作 */
 internal enum class TagPostProcessingAction {
@@ -294,9 +305,9 @@ internal fun resolveDownloadedPlaybackHydrationDelayMs(
     return if (lyricsChanged) {
         0L
     } else if (shouldUseImmediateDownloadedPlaybackHydration(originalSong, hydratedSong)) {
-        GlobalDownloadManager.PLAYBACK_METADATA_HYDRATION_DELAY_MS
+        PLAYBACK_METADATA_HYDRATION_DELAY_MS
     } else {
-        GlobalDownloadManager.LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS
+        LOCAL_PLAYBACK_METADATA_HYDRATION_DELAY_MS
     }
 }
 

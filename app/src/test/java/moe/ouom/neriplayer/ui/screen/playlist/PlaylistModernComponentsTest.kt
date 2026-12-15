@@ -153,6 +153,11 @@ class PlaylistModernComponentsTest {
         composeRule.onNodeWithText("playing=999 top=300").assertExists()
         composeRule.runOnIdle {
             assertEquals(readsBeforeScroll, reads)
+            playing = tracks.last().copy(name = "Updated title", coverUrl = "content://covers/1")
+        }
+        composeRule.onNodeWithText("playing=999 top=300").assertExists()
+        composeRule.runOnIdle {
+            assertEquals(readsBeforeScroll, reads)
             filtered = true
         }
         composeRule.onNodeWithText("playing=0 top=0").assertExists()

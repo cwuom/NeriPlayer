@@ -15,7 +15,8 @@ class PlayHistorySyncSettingTest {
     fun `platform play history sync switches are opt in and exportable`() {
         listOf(
             AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled,
-            AutoSettingsSchema.playback.biliPlayHistorySyncEnabled
+            AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
+            AutoSettingsSchema.playback.serverPlayHistorySyncEnabled
         ).forEach { setting ->
             val metadata = AutoSettingsMetadata.setting(setting.key)
 

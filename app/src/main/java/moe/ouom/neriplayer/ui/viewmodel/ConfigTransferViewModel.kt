@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
@@ -37,6 +38,18 @@ class ConfigTransferViewModel : ViewModel() {
     private var exportOptions: ConfigExportOptions? = null
     private var exportPassword: CharArray? = null
     private var importJob: Job? = null
+
+    @VisibleForTesting
+    internal fun setConfigFileManagerForTest(manager: ConfigFileManager) {
+        configFileManager = manager
+        strings = ConfigTransferStrings.create()
+    }
+
+    @VisibleForTesting
+    internal fun exportOptionsForTest(): ConfigExportOptions? = exportOptions
+
+    @VisibleForTesting
+    internal fun exportPasswordForTest(): CharArray? = exportPassword
 
     fun initialize(context: Context) {
         val appContext = context.applicationContext

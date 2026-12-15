@@ -1,5 +1,14 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.coverExtensionForMimeType
+import moe.ouom.neriplayer.data.local.media.tags.detectEditableCoverMimeType
+import moe.ouom.neriplayer.data.local.media.tags.editableCoverPictureListsEquivalent
+import moe.ouom.neriplayer.data.local.media.tags.editableMetadataSourceStableKey
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedOneOfTagValues
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedStandardLyrics
+import moe.ouom.neriplayer.data.local.media.tags.hasExpectedTagValue
+import moe.ouom.neriplayer.data.local.media.tags.normalizeEditableCoverMimeType
+import moe.ouom.neriplayer.data.local.media.tags.propertyMapsEquivalent
 import com.kyant.taglib.Picture
 import com.kyant.taglib.PropertyMap
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -18,10 +27,10 @@ class LocalMediaEditableTagReadbackTest {
             "TITLE" to arrayOf("Title")
         ).withNullEntry("UNSET")
 
-        assertTrue(LocalMediaSupport.hasExpectedTagValue(tags, "MISSING", " "))
-        assertTrue(LocalMediaSupport.hasExpectedTagValue(tags, "EMPTY", ""))
-        assertTrue(LocalMediaSupport.hasExpectedTagValue(tags, "UNSET", "\t"))
-        assertFalse(LocalMediaSupport.hasExpectedTagValue(tags, "TITLE", " "))
+        assertTrue(hasExpectedTagValue(tags, "MISSING", " "))
+        assertTrue(hasExpectedTagValue(tags, "EMPTY", ""))
+        assertTrue(hasExpectedTagValue(tags, "UNSET", "\t"))
+        assertFalse(hasExpectedTagValue(tags, "TITLE", " "))
     }
 
     @Test
@@ -32,30 +41,30 @@ class LocalMediaEditableTagReadbackTest {
             "EMPTY" to emptyArray()
         )
 
-        assertTrue(LocalMediaSupport.hasExpectedTagValue(tags, "ARTIST", "Artist "))
-        assertFalse(LocalMediaSupport.hasExpectedTagValue(tags, "ALBUM", "Another album"))
-        assertFalse(LocalMediaSupport.hasExpectedTagValue(tags, "EMPTY", "Album"))
-        assertFalse(LocalMediaSupport.hasExpectedTagValue(tags, "MISSING", "Album"))
+        assertTrue(hasExpectedTagValue(tags, "ARTIST", "Artist "))
+        assertFalse(hasExpectedTagValue(tags, "ALBUM", "Another album"))
+        assertFalse(hasExpectedTagValue(tags, "EMPTY", "Album"))
+        assertFalse(hasExpectedTagValue(tags, "MISSING", "Album"))
     }
 
     @Test
     fun `cleared lyrics require every standard lyric tag to be empty`() {
         assertTrue(
-            LocalMediaSupport.hasExpectedStandardLyrics(
+            hasExpectedStandardLyrics(
                 propertyMap("TITLE" to arrayOf("Title"), "UNSYNCEDLYRICS" to emptyArray()),
                 audioExtension = "mp3",
                 expectedLyrics = null
             )
         )
         assertTrue(
-            LocalMediaSupport.hasExpectedStandardLyrics(
+            hasExpectedStandardLyrics(
                 propertyMap().withNullEntry("LYRICS"),
                 audioExtension = "flac",
                 expectedLyrics = " "
             )
         )
         assertFalse(
-            LocalMediaSupport.hasExpectedStandardLyrics(
+            hasExpectedStandardLyrics(
                 propertyMap("UNSYNCEDLYRICS" to arrayOf("[00:01.00]left over")),
                 audioExtension = "MP3",
                 expectedLyrics = ""
@@ -68,14 +77,14 @@ class LocalMediaEditableTagReadbackTest {
         val lyrics = "[00:01.00]line"
 
         assertTrue(
-            LocalMediaSupport.hasExpectedStandardLyrics(
+            hasExpectedStandardLyrics(
                 propertyMap("DESCRIPTION" to arrayOf(" $lyrics ")),
                 audioExtension = "m4a",
                 expectedLyrics = lyrics
             )
         )
         assertFalse(
-            LocalMediaSupport.hasExpectedStandardLyrics(
+            hasExpectedStandardLyrics(
                 propertyMap("DESCRIPTION" to arrayOf(lyrics)),
                 audioExtension = "flac",
                 expectedLyrics = lyrics
@@ -88,20 +97,20 @@ class LocalMediaEditableTagReadbackTest {
         val left = propertyMap("TITLE" to arrayOf("Title"), "ARTIST" to arrayOf("A", "B"))
 
         assertTrue(
-            LocalMediaSupport.propertyMapsEquivalent(
+            propertyMapsEquivalent(
                 left,
                 propertyMap("ARTIST" to arrayOf("A", "B"), "TITLE" to arrayOf("Title"))
             )
         )
-        assertFalse(LocalMediaSupport.propertyMapsEquivalent(left, propertyMap("TITLE" to arrayOf("Title"))))
+        assertFalse(propertyMapsEquivalent(left, propertyMap("TITLE" to arrayOf("Title"))))
         assertFalse(
-            LocalMediaSupport.propertyMapsEquivalent(
+            propertyMapsEquivalent(
                 left,
                 propertyMap("TITLE" to arrayOf("Title"), "ARTIST" to arrayOf("B", "A"))
             )
         )
         assertFalse(
-            LocalMediaSupport.propertyMapsEquivalent(
+            propertyMapsEquivalent(
                 left,
                 propertyMap("TITLE" to arrayOf("Title"), "ALBUM" to arrayOf("A", "B"))
             )
@@ -113,28 +122,28 @@ class LocalMediaEditableTagReadbackTest {
         val front = picture(byteArrayOf(1), description = "", type = "Front Cover", mime = "image/jpeg")
 
         assertTrue(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(
+            editableCoverPictureListsEquivalent(
                 arrayOf(front),
                 arrayOf(picture(byteArrayOf(1), description = "", type = "front cover", mime = "IMAGE/JPEG")),
                 audioExtension = "flac"
             )
         )
         assertFalse(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(
+            editableCoverPictureListsEquivalent(
                 arrayOf(front),
                 arrayOf(picture(byteArrayOf(1), description = "cover", type = "Front Cover", mime = "image/jpeg")),
                 audioExtension = "flac"
             )
         )
         assertFalse(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(
+            editableCoverPictureListsEquivalent(
                 arrayOf(front),
                 arrayOf(picture(byteArrayOf(1), description = "", type = "Back Cover", mime = "image/jpeg")),
                 audioExtension = "mp3"
             )
         )
         assertFalse(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(
+            editableCoverPictureListsEquivalent(
                 arrayOf(front),
                 arrayOf(picture(byteArrayOf(1), description = "", type = "Front Cover", mime = "image/png")),
                 audioExtension = "mp3"
@@ -147,16 +156,16 @@ class LocalMediaEditableTagReadbackTest {
         val stored = picture(byteArrayOf(1, 2), description = "", type = "Other", mime = "image/png")
         val written = picture(byteArrayOf(1, 2), description = "cover", type = "Front Cover", mime = "image/jpeg")
 
-        assertTrue(LocalMediaSupport.editableCoverPictureListsEquivalent(arrayOf(stored), arrayOf(written), " M4A "))
+        assertTrue(editableCoverPictureListsEquivalent(arrayOf(stored), arrayOf(written), " M4A "))
         assertFalse(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(
+            editableCoverPictureListsEquivalent(
                 arrayOf(stored),
                 arrayOf(picture(byteArrayOf(3), description = "", type = "Other", mime = "image/png")),
                 "mp4"
             )
         )
         assertFalse(
-            LocalMediaSupport.editableCoverPictureListsEquivalent(arrayOf(stored), arrayOf(stored, written), "mp4")
+            editableCoverPictureListsEquivalent(arrayOf(stored), arrayOf(stored, written), "mp4")
         )
     }
 
@@ -164,7 +173,7 @@ class LocalMediaEditableTagReadbackTest {
     fun `editable metadata keeps an explicit source stable key`() {
         val song = song(sourceStableKey = "  local:abc  ")
 
-        assertEquals("local:abc", LocalMediaSupport.editableMetadataSourceStableKey(song))
+        assertEquals("local:abc", editableMetadataSourceStableKey(song))
     }
 
     @Test
@@ -172,23 +181,23 @@ class LocalMediaEditableTagReadbackTest {
         listOf(null, "   ").forEach { sourceKey ->
             val song = song(sourceStableKey = sourceKey)
 
-            assertEquals(song.stableKey(), LocalMediaSupport.editableMetadataSourceStableKey(song))
+            assertEquals(song.stableKey(), editableMetadataSourceStableKey(song))
         }
     }
 
     @Test
     fun `cover mime aliases normalize to canonical types and extensions`() {
-        assertEquals("image/jpeg", LocalMediaSupport.normalizeEditableCoverMimeType("IMAGE/JPG"))
-        assertEquals("image/jpeg", LocalMediaSupport.normalizeEditableCoverMimeType("image/pjpeg"))
-        assertEquals("image/bmp", LocalMediaSupport.normalizeEditableCoverMimeType("image/x-ms-bmp"))
-        assertEquals("image/webp", LocalMediaSupport.normalizeEditableCoverMimeType("Image/WebP"))
+        assertEquals("image/jpeg", normalizeEditableCoverMimeType("IMAGE/JPG"))
+        assertEquals("image/jpeg", normalizeEditableCoverMimeType("image/pjpeg"))
+        assertEquals("image/bmp", normalizeEditableCoverMimeType("image/x-ms-bmp"))
+        assertEquals("image/webp", normalizeEditableCoverMimeType("Image/WebP"))
 
-        assertEquals("png", LocalMediaSupport.coverExtensionForMimeType("image/PNG"))
-        assertEquals("webp", LocalMediaSupport.coverExtensionForMimeType("image/webp"))
-        assertEquals("gif", LocalMediaSupport.coverExtensionForMimeType("image/gif"))
-        assertEquals("bmp", LocalMediaSupport.coverExtensionForMimeType("image/x-ms-bmp"))
-        assertEquals("jpg", LocalMediaSupport.coverExtensionForMimeType("image/pjpeg"))
-        assertEquals("jpg", LocalMediaSupport.coverExtensionForMimeType("image/heic"))
+        assertEquals("png", coverExtensionForMimeType("image/PNG"))
+        assertEquals("webp", coverExtensionForMimeType("image/webp"))
+        assertEquals("gif", coverExtensionForMimeType("image/gif"))
+        assertEquals("bmp", coverExtensionForMimeType("image/x-ms-bmp"))
+        assertEquals("jpg", coverExtensionForMimeType("image/pjpeg"))
+        assertEquals("jpg", coverExtensionForMimeType("image/heic"))
     }
 
     @Test
@@ -196,19 +205,19 @@ class LocalMediaEditableTagReadbackTest {
         val tags = propertyMap("ALBUMARTIST" to arrayOf(" Band "), "EMPTY" to emptyArray())
         val keys = listOf("ALBUM ARTIST", "ALBUMARTIST")
 
-        assertTrue(LocalMediaSupport.hasExpectedOneOfTagValues(tags, keys, "Band "))
-        assertFalse(LocalMediaSupport.hasExpectedOneOfTagValues(tags, keys, "Other"))
-        assertFalse(LocalMediaSupport.hasExpectedOneOfTagValues(tags, keys, " "))
-        assertTrue(LocalMediaSupport.hasExpectedOneOfTagValues(tags, listOf("EMPTY", "MISSING"), "\t"))
+        assertTrue(hasExpectedOneOfTagValues(tags, keys, "Band "))
+        assertFalse(hasExpectedOneOfTagValues(tags, keys, "Other"))
+        assertFalse(hasExpectedOneOfTagValues(tags, keys, " "))
+        assertTrue(hasExpectedOneOfTagValues(tags, listOf("EMPTY", "MISSING"), "\t"))
     }
 
     @Test
     fun `an unspecified tag value is only checked for absence on request`() {
         val tags = propertyMap("COMMENT" to arrayOf("kept")).withNullEntry("UNSET")
 
-        assertTrue(LocalMediaSupport.hasExpectedOneOfTagValues(tags, listOf("COMMENT"), null))
-        assertFalse(LocalMediaSupport.hasExpectedOneOfTagValues(tags, listOf("COMMENT"), null, verifyMissing = true))
-        assertTrue(LocalMediaSupport.hasExpectedOneOfTagValues(tags, listOf("UNSET", "MISSING"), null, verifyMissing = true))
+        assertTrue(hasExpectedOneOfTagValues(tags, listOf("COMMENT"), null))
+        assertFalse(hasExpectedOneOfTagValues(tags, listOf("COMMENT"), null, verifyMissing = true))
+        assertTrue(hasExpectedOneOfTagValues(tags, listOf("UNSET", "MISSING"), null, verifyMissing = true))
     }
 
     @Test
@@ -217,23 +226,23 @@ class LocalMediaEditableTagReadbackTest {
         fun ascii(value: String, size: Int = value.length) = value.toByteArray(Charsets.US_ASCII).copyOf(size)
         val webp = ascii("RIFF", 12).also { "WEBP".toByteArray(Charsets.US_ASCII).copyInto(it, 8) }
 
-        assertEquals("image/jpeg", LocalMediaSupport.detectEditableCoverMimeType(bytes(0xFF, 0xD8, 0xFF)))
-        assertEquals("image/png", LocalMediaSupport.detectEditableCoverMimeType(bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
-        assertEquals("image/gif", LocalMediaSupport.detectEditableCoverMimeType(ascii("GIF87a")))
-        assertEquals("image/gif", LocalMediaSupport.detectEditableCoverMimeType(ascii("GIF89a")))
-        assertEquals("image/bmp", LocalMediaSupport.detectEditableCoverMimeType(ascii("BM")))
-        assertEquals("image/webp", LocalMediaSupport.detectEditableCoverMimeType(webp))
+        assertEquals("image/jpeg", detectEditableCoverMimeType(bytes(0xFF, 0xD8, 0xFF)))
+        assertEquals("image/png", detectEditableCoverMimeType(bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
+        assertEquals("image/gif", detectEditableCoverMimeType(ascii("GIF87a")))
+        assertEquals("image/gif", detectEditableCoverMimeType(ascii("GIF89a")))
+        assertEquals("image/bmp", detectEditableCoverMimeType(ascii("BM")))
+        assertEquals("image/webp", detectEditableCoverMimeType(webp))
     }
 
     @Test
     fun `truncated or unknown cover bytes have no detected type`() {
         val riffWave = "RIFF\u0000\u0000\u0000\u0000WAVE".toByteArray(Charsets.US_ASCII)
 
-        assertNull(LocalMediaSupport.detectEditableCoverMimeType(ByteArray(0)))
-        assertNull(LocalMediaSupport.detectEditableCoverMimeType(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
-        assertNull(LocalMediaSupport.detectEditableCoverMimeType(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)))
-        assertNull(LocalMediaSupport.detectEditableCoverMimeType("GIF88a".toByteArray(Charsets.US_ASCII)))
-        assertNull(LocalMediaSupport.detectEditableCoverMimeType(riffWave))
+        assertNull(detectEditableCoverMimeType(ByteArray(0)))
+        assertNull(detectEditableCoverMimeType(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+        assertNull(detectEditableCoverMimeType(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)))
+        assertNull(detectEditableCoverMimeType("GIF88a".toByteArray(Charsets.US_ASCII)))
+        assertNull(detectEditableCoverMimeType(riffWave))
     }
 
     private fun propertyMap(vararg entries: Pair<String, Array<String>>): PropertyMap = hashMapOf(*entries)

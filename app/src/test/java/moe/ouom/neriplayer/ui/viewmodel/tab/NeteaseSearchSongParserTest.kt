@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.ui.viewmodel.tab
 
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,11 +72,30 @@ class NeteaseSearchSongParserTest {
     }
 
     @Test
-    fun `non success response returns no search results`() {
-        val parsed = parseNeteaseSearchResults(
-            raw = """{"code":500}""",
-            type = NeteaseExploreSearchType.SONG
-        )
+    fun `non success response is reported instead of an empty result`() {
+        val failure = assertThrows(NeteaseApiException::class.java) {
+            parseNeteaseSearchResults(raw = """{"code":500}""", type = NeteaseExploreSearchType.SONG)
+        }
+
+        assertEquals(500, failure.code)
+    }
+
+    @Test
+    fun `risk control response is reported with its code`() {
+        val failure = assertThrows(NeteaseRiskControlException::class.java) {
+            parseNeteaseSearchResults(
+                raw = """{"code":-462,"data":{"blockText":"verify","url":"https://st.music.163.com/encrypt-pages"}}""",
+                type = NeteaseExploreSearchType.PLAYLIST
+            )
+        }
+
+        assertEquals(-462, failure.code)
+        assertEquals("verify", failure.serverMessage)
+    }
+
+    @Test
+    fun `response without a result object still means no results`() {
+        val parsed = parseNeteaseSearchResults(raw = """{"code":200}""", type = NeteaseExploreSearchType.SONG)
 
         assertTrue(parsed.items.isEmpty())
         assertEquals(null, parsed.totalCount)

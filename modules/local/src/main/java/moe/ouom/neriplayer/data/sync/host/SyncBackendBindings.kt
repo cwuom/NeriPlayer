@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.sync.host
 
 import android.content.Context
 import androidx.annotation.StringRes
+import moe.ouom.neriplayer.api.sync.github.GitHubApiClient
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncBackend
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
@@ -27,7 +28,8 @@ internal fun createGitHubSyncBackend(
     context: Context,
     storage: SecureTokenStorage,
     expectedTargetId: String? = null,
-    triggerByAppStartup: Boolean = false
+    triggerByAppStartup: Boolean = false,
+    clientFactory: (Context, String) -> GitHubApiClient = ::createGitHubSyncClient
 ): GitHubSyncBackend {
     val metadataGuard = storage.captureSyncMetadataGuard()
     val configuredOwner = storage.getRepoOwner()
@@ -43,7 +45,7 @@ internal fun createGitHubSyncBackend(
     val target = checkNotNull(capturedTarget)
     val upgrades = SyncProtocolUpgradeRepository(context)
     return GitHubSyncBackend(
-        storage, createGitHubSyncClient(context, token), owner, repo, syncDecoder(context),
+        storage, clientFactory(context, token), owner, repo, syncDecoder(context),
         invalidBackup = { invalidBackup(context, CoreCommonR.string.github_backup_file_invalid) },
         followUp = {
             GitHubSyncWorker.scheduleDelayedSync(context, triggerByUserAction = false, markMutation = false,
@@ -61,7 +63,8 @@ internal fun createGitHubSyncBackend(
 internal fun createWebDavSyncBackend(
     context: Context,
     expectedTargetId: String? = null,
-    triggerByAppStartup: Boolean = false
+    triggerByAppStartup: Boolean = false,
+    clientFactory: (Context, String, String) -> WebDavApiClient = ::createWebDavSyncClient
 ): WebDavSyncBackend {
     val webDavStorage = WebDavStorage(context)
     val metadataGuard = webDavStorage.captureSyncMetadataGuard()
@@ -79,7 +82,7 @@ internal fun createWebDavSyncBackend(
     val target = checkNotNull(capturedTarget)
     val upgrades = SyncProtocolUpgradeRepository(context)
     return WebDavSyncBackend(
-        webDavStorage, createWebDavSyncClient(context, username, password), remoteUrl, syncDecoder(context),
+        webDavStorage, clientFactory(context, username, password), remoteUrl, syncDecoder(context),
         invalidBackup = { invalidBackup(context, CoreCommonR.string.webdav_backup_file_invalid) },
         followUp = {
             WebDavSyncWorker.scheduleDelayedSync(context, triggerByUserAction = false, markMutation = false,

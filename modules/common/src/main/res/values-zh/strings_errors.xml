@@ -15,6 +15,9 @@
     <string name="snackbar_read_failed">读取失败：%s</string>
     <string name="error_bilibili_search">哔哩哔哩搜索失败: %s</string>
     <string name="error_netease_search">网易云搜索失败: %s</string>
+    <string name="error_netease_risk_control">网易云要求安全验证（%1$d），通常由代理、VPN、海外或机房网络触发。请关闭代理或切换到国内网络后重试，登录账号后也不易触发</string>
+    <string name="error_netease_throttled">请求过于频繁（%1$d），请稍后再试</string>
+    <string name="error_netease_api_code">服务器返回错误码 %1$d</string>
     <string name="error_youtube_search">YouTube 搜索失败: %s</string>
     <string name="error_link_recognition">链接识别失败: %s</string>
     <string name="error_load_playlist">加载歌单失败: %s</string>

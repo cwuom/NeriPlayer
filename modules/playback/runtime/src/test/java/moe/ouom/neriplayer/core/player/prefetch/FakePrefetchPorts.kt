@@ -12,6 +12,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.data.model.SongItem
@@ -85,8 +87,10 @@ internal class FakePrefetchCachePort : PrefetchCachePort {
     }
 }
 
+/** [failureKind] 模拟解析器在失败时向重试预算上报的类别，[retryBudgets] 记录每次预取拿到的预算 */
 internal class FakeGenericUrlPrefetchPort(private val scope: CoroutineScope) : GenericUrlPrefetchPort {
     var applicationInitialized = true
+    var currentTrackReady = true
     var shuffleEnabled = false
     var repeat = Player.REPEAT_MODE_OFF
     var index = 0
@@ -96,10 +100,13 @@ internal class FakeGenericUrlPrefetchPort(private val scope: CoroutineScope) : G
     var resolve: suspend (SongItem) -> SongUrlResult = { SongUrlResult.Failure }
     var localFallback: suspend (SongItem) -> SongUrlResult? = { null }
     var cacheKeyOf: (SongItem) -> String = { "key-${it.id}" }
+    var failureKind: SongUrlFailureKind? = null
     val resolvedSongs = mutableListOf<SongItem>()
+    val retryBudgets = mutableListOf<SongUrlRetryBudget>()
 
     override fun ioScope(): CoroutineScope = scope
     override fun isApplicationInitialized(): Boolean = applicationInitialized
+    override fun isCurrentTrackReady(): Boolean = currentTrackReady
     override fun isShuffleEnabled(): Boolean = shuffleEnabled
     override fun repeatMode(): Int = repeat
     override fun currentIndex(): Int = index
@@ -109,15 +116,27 @@ internal class FakeGenericUrlPrefetchPort(private val scope: CoroutineScope) : G
     override fun isDirectStreamUrl(url: String?): Boolean = url?.startsWith("https://") == true
     override fun cacheKey(song: SongItem): String = cacheKeyOf(song)
 
-    override suspend fun resolveForPrefetch(song: SongItem): SongUrlResult {
+    override suspend fun resolveForPrefetch(song: SongItem, retryBudget: SongUrlRetryBudget): SongUrlResult {
         resolvedSongs += song
-        return resolve(song)
+        retryBudgets += retryBudget
+        val result = resolve(song)
+        failureKind?.let { retryBudget.recordFailure(it, retryNumber = 1) }
+        return result
     }
 
     override fun currentTrackDurationMs(): Long = 180_000L
     override fun isNeteaseLocalFallbackEnabled(): Boolean = localFallbackEnabled
     override fun isReadableLocalMediaUri(url: String): Boolean = url in readableLocalUris
     override suspend fun resolveNeteaseMatchedLocalSource(song: SongItem): SongUrlResult? = localFallback(song)
+
+    var refusalPremises = PrefetchRefusalContext(
+        neteaseAccountKey = "account-a",
+        alternateSourcesDeferred = false,
+        localFallbackEnabled = false,
+        autoBiliSourceEnabled = false
+    )
+
+    override fun refusalContext(): PrefetchRefusalContext = refusalPremises
 }
 
 /** 默认播放器尚未初始化，前置检查到此为止；需要走完检查的测试再提供播放器、队列和网络 */

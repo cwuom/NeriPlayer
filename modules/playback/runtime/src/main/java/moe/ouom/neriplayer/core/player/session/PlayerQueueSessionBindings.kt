@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.core.player.session
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
@@ -7,6 +11,11 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateStore) {
+    private val _playlistStarts = MutableStateFlow(0L)
+
+    /** 每次用一张歌单开始新队列时加一，重播同一张歌单也算；队列内的重排和歌曲更新不算 */
+    val playlistStarts: StateFlow<Long> = _playlistStarts.asStateFlow()
+
     fun prepareForNewEngine() {
         // 新 Media3 引擎默认关闭随机模式，持久化模式随后由恢复流程应用
         store.setShuffleMode(false, clearRestore = true)
@@ -22,6 +31,8 @@ internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateSto
         val started = store.startPlayback(
             requested, commandSource != PlaybackCommandSource.REMOTE_SYNC, shuffleRemaining
         )
+        // 队列发布之后才通知，观察方读到的一定是新队列
+        _playlistStarts.update { it + 1 }
         return started.takeUnless { it === requested }
     }
 

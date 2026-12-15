@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -25,10 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.recoverUsbExclusivePlaybackOnForeground
-import moe.ouom.neriplayer.core.player.lifecycle.updateUsbExclusiveForegroundState
 import moe.ouom.neriplayer.core.player.policy.usb.shouldPromptForUsbExclusiveBackgroundPermission
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.startup.player.PlayerStartupAudioFocusRefresher
@@ -80,7 +78,7 @@ internal class UsbBackgroundPermissionPromptState(dialogVisible: MutableState<Bo
     fun blocksGlobalDialogs(
         prefs: NeriAppPreferences,
         lifecycleResumed: Boolean,
-        trafficRiskRequest: GlobalDownloadManager.TrafficRiskDownloadRequest?
+        trafficRiskRequest: TrafficRiskDownloadRequest?
     ): Boolean {
         val checkPending = isCheckPending(prefs, lifecycleResumed)
         return dialogVisible || checkPending || trafficRiskRequest != null

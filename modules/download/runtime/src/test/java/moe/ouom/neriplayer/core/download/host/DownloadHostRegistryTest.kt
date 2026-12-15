@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.host
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -25,6 +26,19 @@ class DownloadHostRegistryTest {
         registry.install(replacement)
         assertSame(replacement, registry.bindings())
         assertSame(first, captured)
+    }
+
+    @Test
+    fun testReplacementHandsBackThePreviousBindings() {
+        val registry = DownloadHostRegistry()
+        val first = bindings()
+        val replacement = bindings()
+
+        assertNull(registry.replace(first))
+        assertSame(first, registry.replace(replacement))
+        assertSame(replacement, registry.bindings())
+        assertSame(replacement, registry.replace(null))
+        assertThrows(IllegalStateException::class.java) { registry.bindings() }
     }
 
     private fun bindings() = DownloadHostBindings(
