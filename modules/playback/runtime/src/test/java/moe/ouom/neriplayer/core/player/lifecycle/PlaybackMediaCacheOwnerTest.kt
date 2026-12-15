@@ -232,6 +232,37 @@ class PlaybackMediaCacheOwnerTest {
     }
 
     @Test
+    fun `a replacement owner waits for a deferred release instead of backing off`() = withStore { directory, provider ->
+        val firstOpened = CountDownLatch(1)
+        val finishFirstOpen = CountDownLatch(1)
+        val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, onCacheOpened = {
+            firstOpened.countDown()
+            finishFirstOpen.await(5, TimeUnit.SECONDS)
+        })
+        // 时钟不前进：一旦把交接记成失败，退避永远不会到期
+        val second = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L, nowMs = { 0L })
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            workers.submit<Any?> { first.acquireCache() }
+            assertTrue(firstOpened.await(5, TimeUnit.SECONDS))
+            first.close()
+            val replacement = workers.submit<Any?> { second.acquireCache() }
+            Thread.sleep(100)
+            assertFalse("the replacement waits for the old store", replacement.isDone)
+
+            finishFirstOpen.countDown()
+
+            assertNotNull(replacement.get(5, TimeUnit.SECONDS))
+            read(second, "one")
+            assertNotNull(second.acquireCache()!!.keys.singleOrNull { it == "one" })
+        } finally {
+            finishFirstOpen.countDown()
+            second.close()
+            workers.shutdownNow()
+        }
+    }
+
+    @Test
     fun `a locked cache is retried after release without deleting its data`() = withStore { directory, provider ->
         var now = 0L
         val first = PlaybackMediaCacheOwner(lazyOf(directory), provider, -1L)
