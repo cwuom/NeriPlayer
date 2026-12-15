@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyStage
 import moe.ouom.neriplayer.core.player.metadata.applyManualSearchMetadata
 import moe.ouom.neriplayer.core.player.metadata.applySelectedSongMetadata
+import moe.ouom.neriplayer.core.player.metadata.SelectedSongMetadataLyrics
 import moe.ouom.neriplayer.core.player.metadata.fetchSelectedSongMetadataLyrics
 import moe.ouom.neriplayer.core.player.metadata.hasUsableLyrics
 import moe.ouom.neriplayer.core.player.metadata.shouldAutoMatchExternalLyrics
@@ -314,16 +315,8 @@ internal class SongMetadataSearch(
             selectedSong.toBasicSongDetails()
         }
         if (options.fetchesLyrics) report(SongMetadataApplyStage.FETCHING_LYRICS)
-        val lyrics = fetchSelectedSongMetadataLyrics(
-            originalSong = originalSong,
-            selectedSong = selectedSong,
-            details = details,
-            options = options,
-            matchLyrics = { repositories().editableLyricsMatcher.matchLyrics(it) },
-            loadRomanized = { id ->
-                PlayerLyricsProvider.getNeteaseRomanizedLyrics(id, neteaseClient(), lyricsCaches.netease)
-            }
-        )
+        val lyrics = fetchManualLyrics(originalSong, selectedSong, details, options)
+        if (!options.applySongInfo && !lyrics.hasUpdates) return rejectLyricsOnlyApplyWithoutLyrics(isLatestRequest)
         if (options.applySongInfo) report(SongMetadataApplyStage.PREPARING_COVER)
         val base = latestManualMetadataSong(originalSong)
         val isLocal = LocalSongSupport.isLocalSong(base, engine.application)
@@ -405,6 +398,33 @@ internal class SongMetadataSearch(
                 true
             }
         }
+    }
+
+    private suspend fun fetchManualLyrics(
+        originalSong: SongItem,
+        selectedSong: SongSearchInfo,
+        details: SongDetails,
+        options: SongMetadataApplyOptions
+    ): SelectedSongMetadataLyrics = fetchSelectedSongMetadataLyrics(
+        originalSong = originalSong,
+        selectedSong = selectedSong,
+        details = details,
+        options = options,
+        matchLyrics = { repositories().editableLyricsMatcher.matchLyrics(it) },
+        loadRomanized = { id ->
+            PlayerLyricsProvider.getNeteaseRomanizedLyrics(id, neteaseClient(), lyricsCaches.netease)
+        }
+    )
+
+    /** 只换歌词却没找到歌词时没有内容可应用，提示用户并按失败处理；被新请求取代时不提示 */
+    private fun rejectLyricsOnlyApplyWithoutLyrics(isLatestRequest: () -> Boolean): Boolean {
+        if (isLatestRequest()) runtimeSession.mainScope.launch {
+            PlayerFeedback.show(
+                context = engine.application,
+                message = port.getLocalizedString(CoreCommonR.string.lyrics_match_empty)
+            )
+        }
+        return false
     }
 
     private fun latestManualMetadataSong(song: SongItem): SongItem =
