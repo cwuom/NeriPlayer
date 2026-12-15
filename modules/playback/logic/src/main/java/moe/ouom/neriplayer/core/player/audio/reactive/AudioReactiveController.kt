@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.pow
 import kotlin.math.max
 import kotlin.math.min
@@ -62,7 +63,7 @@ internal class AudioReactiveController {
             onEnabledChanged?.invoke(value)
             if (!value) {
                 _level.value = 0f
-                _beat.value = 0f
+                resetBeat()
             }
         }
 
@@ -82,6 +83,21 @@ internal class AudioReactiveController {
     val level: StateFlow<Float> = _level
     val beat:  StateFlow<Float> = _beat
 
+    // 渲染端每帧取走两帧之间出现过的最大节拍，不必为每个音频缓冲唤醒主线程；
+    // 节拍值非负，float 位模式与数值同序，可直接按 Int 取最大
+    private val beatPeakBits = AtomicInteger(0)
+
+    fun takeBeatPeak(): Float = Float.fromBits(beatPeakBits.getAndSet(0))
+
+    /** 音频线程只抬高峰值，渲染线程取走后清零；非负 float 的位模式与数值同序，可以直接比较 */
+    private fun holdBeatPeak(value: Float) {
+        val next = value.toRawBits()
+        while (true) {
+            val held = beatPeakBits.get()
+            if (next <= held || beatPeakBits.compareAndSet(held, next)) return
+        }
+    }
+
     val teeSink = object : TeeAudioProcessor.AudioBufferSink {
         override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
             this@AudioReactiveController.sampleRate = sampleRateHz
@@ -91,7 +107,7 @@ internal class AudioReactiveController {
             lastBeatNs = 0L
             lastBeatUpdateNs = 0L
             _level.value = 0f
-            _beat.value = 0f
+            resetBeat()
         }
 
         override fun handleBuffer(buffer: ByteBuffer) {
@@ -150,7 +166,7 @@ internal class AudioReactiveController {
         if (delta > threshold && nowNs - lastBeatNs > MIN_BEAT_GAP_NS) {
             lastBeatNs = nowNs
             lastBeatUpdateNs = nowNs
-            _beat.value = 1f
+            publishBeat(1f)
             newBeat = true
         } else {
             decayBeat(nowNs)
@@ -172,7 +188,17 @@ internal class AudioReactiveController {
         lastBeatNs = 0L
         lastBeatUpdateNs = 0L
         _level.value = 0f
+        resetBeat()
+    }
+
+    private fun publishBeat(value: Float) {
+        _beat.value = value
+        holdBeatPeak(value)
+    }
+
+    private fun resetBeat() {
         _beat.value = 0f
+        beatPeakBits.set(0)
     }
 
     private fun decayBeat(nowNs: Long) {
@@ -184,7 +210,7 @@ internal class AudioReactiveController {
         lastBeatUpdateNs = nowNs
         if (elapsedNs == 0L) return
         val references = elapsedNs.toDouble() / BEAT_DECAY_REFERENCE_NS.toDouble()
-        _beat.value *= BEAT_DECAY_PER_REFERENCE.pow(references).toFloat()
+        publishBeat(_beat.value * BEAT_DECAY_PER_REFERENCE.pow(references).toFloat())
     }
 
     private fun rms8(buf: ByteBuffer): Double {
