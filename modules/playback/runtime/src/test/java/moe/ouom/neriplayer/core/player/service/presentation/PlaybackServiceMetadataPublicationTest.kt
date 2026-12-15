@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.service.presentation
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.media.AudioDeviceInfo
 import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -252,6 +253,27 @@ class PlaybackServiceMetadataPublicationTest {
         assertEquals("Song", port.published.last().getString(MediaMetadata.METADATA_KEY_TITLE))
     }
 
+    @Test
+    fun `a rebuilt session receives the unchanged paused state again`() = runTest {
+        val port = RecordingPort(rejectBitmaps = false)
+        val source = FakeSource().apply { playing = false }
+        val owner = owner(port, source, artworkFor("content://covers/a.jpg"))
+        owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+        owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+        assertEquals("an unchanged state is not sent twice to one session", 1, port.playbackStates.size)
+
+        owner.releaseSessionAfterForegroundFailure("test")
+        // 没有会话期间晚到的更新会重新记下快照
+        owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+        assertEquals(2, port.playbackStates.size)
+        owner.initializeSession(object : MediaSession.Callback() {})
+        owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+
+        assertEquals("the new session gets the paused state", 3, port.playbackStates.size)
+        assertEquals(PlaybackState.STATE_PAUSED, port.playbackStates.last().state)
+        assertTrue(port.playbackStates.last().customActions.isNotEmpty())
+    }
+
     private fun kotlinx.coroutines.test.TestScope.owner(
         port: RecordingPort,
         source: FakeSource,
@@ -289,8 +311,15 @@ class PlaybackServiceMetadataPublicationTest {
         val rejectAll: Boolean = false,
     ) : PlaybackServicePresentationPort by mock(PlaybackServicePresentationPort::class.java) {
         val published = mutableListOf<MediaMetadata>()
+        val playbackStates = mutableListOf<PlaybackState>()
         var attempts = 0
         val port: PlaybackServicePresentationPort get() = this
+
+        override fun setPlaybackState(state: PlaybackState) {
+            playbackStates += state
+        }
+
+        override fun localizedString(resId: Int, arg: String?): String = "label-$resId"
 
         override fun setMetadata(metadata: MediaMetadata) {
             attempts++
@@ -306,6 +335,7 @@ class PlaybackServiceMetadataPublicationTest {
         var payload = ExternalBluetoothLyricPayload()
         var colorOsLyricsEnabled = false
         var colorOsLyricInfo: String? = null
+        var playing = true
 
         override fun playback() = PlaybackServicePlaybackSnapshot(
             song = song,
@@ -313,10 +343,10 @@ class PlaybackServiceMetadataPublicationTest {
             playerPositionMs = 0L,
             roomPositionMs = 0L,
             buffering = false,
-            transportActive = true,
-            enginePlaying = true,
+            transportActive = playing,
+            enginePlaying = playing,
             roomPlaying = false,
-            playbackControlPlaying = true,
+            playbackControlPlaying = playing,
             audioRouteMuted = false,
             playbackSpeed = 1f,
         )

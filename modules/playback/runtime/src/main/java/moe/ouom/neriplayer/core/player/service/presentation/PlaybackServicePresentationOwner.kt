@@ -155,7 +155,7 @@ internal class PlaybackServicePresentationOwner(
 
     fun initializeSession(callback: MediaSession.Callback) {
         port.initializeSession(callback)
-        // 新会话没有任何元数据；释放期间晚到的更新可能又写回了旧快照，这里再清一次
+        // 新会话没有任何播放状态和元数据；释放期间晚到的更新可能又写回了旧快照，这里再清一次
         resetPublishedSessionState()
         metadataModeJob?.cancel()
         metadataModeJob = scope.launch {
@@ -182,8 +182,10 @@ internal class PlaybackServicePresentationOwner(
         port.releaseSessionForDestroy()
     }
 
-    /** 会话被释放或重建后, 已发布的队列和元数据去重快照作废, 新会话要重新下发。 */
+    /** 会话被释放或重建后, 已发布的播放状态、队列和元数据去重快照作废, 新会话要重新下发。 */
     private fun resetPublishedSessionState() {
+        playbackStateThrottler.reset()
+        lastActiveQueueItemId = MediaSession.QueueItem.UNKNOWN_ID.toLong()
         lastMetadataSnapshot = null
         lastPublishedQueueSession = null
         lastPublishedQueueTitle = null
