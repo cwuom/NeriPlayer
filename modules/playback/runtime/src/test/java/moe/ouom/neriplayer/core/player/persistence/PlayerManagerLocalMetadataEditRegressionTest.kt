@@ -816,6 +816,34 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `lyrics-only manual acquisition keeps the file's title and artist`() = runTest {
+        val audio = temporaryFolder.newFile("manual-lyrics-only.mp3").apply { writeText("audio") }
+        val song = localSong(audio.path).copy(
+            durationMs = 120_000L,
+            originalLyric = "", originalTranslatedLyric = "", originalRomanizedLyric = ""
+        )
+        val selected = configureManualSelection()
+        manager.publishCurrentQueue(listOf(song), 0)
+        val songInfoWrites = mutableListOf<Boolean>()
+
+        withSuccessfulAssetWrite(onSongInfoWrite = { songInfoWrites += it }) { writes ->
+            assertTrue(manager.metadataSearch.applyManualMetadataSelection(
+                song, selected,
+                SongMetadataApplyOptions(
+                    lyricSources = setOf(EditableLyricMatchSource.KUGOU),
+                    romanizedLyrics = false, writeLocalMetadata = true, applySongInfo = false
+                ),
+                isLatestRequest = { true }, onProgress = {}
+            ))
+
+            assertEquals("TITLE and ARTIST tags stay as they are", listOf(false), songInfoWrites)
+            assertEquals(song.customName, writes.single().customName)
+            assertEquals(song.customArtist, writes.single().customArtist)
+            assertEquals("[00:01.00]selected lyric", writes.single().matchedLyric)
+        }
+    }
+
+    @Test
     fun `manual acquisition failure does not publish any fetched metadata`() = runTest {
         val audio = temporaryFolder.newFile("manual-failed-write.mp3").apply { writeText("audio") }
         val song = localSong(audio.path)
@@ -1433,12 +1461,14 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         afterFirstWrite: ((SongItem) -> Unit)? = null,
         onWrite: ((SongItem, String?, Boolean, Boolean) -> Unit)? = null,
         writeOutcome: LocalMediaMetadataWriteOutcome = LocalMediaMetadataWriteOutcome.SUCCESS,
+        onSongInfoWrite: ((Boolean) -> Unit)? = null,
         block: suspend (List<SongItem>) -> Unit
     ) = withContext(Dispatchers.IO) {
         val writes = mutableListOf<SongItem>()
-        val previousWrite = manager.localAssets.replaceWriteForTest { target, cover, writeCover, writeLyrics ->
+        val previousWrite = manager.localAssets.replaceWriteForTest { target, cover, writeCover, writeLyrics, writeSongInfo ->
             writes += target
             onWrite?.invoke(target, cover, writeCover, writeLyrics)
+            onSongInfoWrite?.invoke(writeSongInfo)
             if (writes.size == 1) afterFirstWrite?.invoke(target)
             writeOutcome
         }
