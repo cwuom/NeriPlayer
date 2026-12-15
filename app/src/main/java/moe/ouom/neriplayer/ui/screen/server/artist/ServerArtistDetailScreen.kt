@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailAdaptiveLayout
@@ -110,7 +111,7 @@ fun ServerArtistDetailScreen(
         }
     }
     Surface(modifier.fillMaxSize(), color = Color.Transparent) {
-        Scaffold(containerColor = Color.Transparent, topBar = {
+        Scaffold(containerColor = Color.Transparent, contentWindowInsets = NavigationHostPageContentWindowInsets, topBar = {
             TopAppBar(
                 title = { Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {

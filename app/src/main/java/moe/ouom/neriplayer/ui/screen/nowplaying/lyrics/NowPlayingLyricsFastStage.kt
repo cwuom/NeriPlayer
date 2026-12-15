@@ -5,7 +5,6 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.metadata.shouldReadManagedDownloadLyrics
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -15,11 +14,12 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal data class NowPlayingFastLyricsResult(
     val state: LoadedLyricsState,
     val localLyrics: LocalLyricsScanMetadata?,
-    val downloadedLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    val downloadedLyrics: DownloadedLyricsBundle?,
     val isManagedLocalDownload: Boolean,
     val canReadManagedDownloadLyrics: Boolean
 )
@@ -83,7 +83,7 @@ internal class NowPlayingLyricsLoadStages(
     private fun clearBiliCcOriginForSidecar(
         song: SongItem?,
         local: LocalLyricsScanMetadata?,
-        downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?
+        downloaded: DownloadedLyricsBundle?
     ) {
         if (song == null) return
         // 只有原文侧载接管时才清除 CC 来源, 单独的翻译不会改变原文来源
@@ -122,7 +122,7 @@ internal class NowPlayingLyricsLoadStages(
         request: NowPlayingLyricsLoadRequest,
         managed: Boolean,
         local: LocalLyricsScanMetadata?,
-        downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?
+        downloaded: DownloadedLyricsBundle?
     ): LoadedLyricsState = request.cachedPreferredLyrics?.let {
         buildNowPlayingInitialLyricsState(request.song, it)
     }
@@ -131,7 +131,7 @@ internal class NowPlayingLyricsLoadStages(
     private fun readFastDownloaded(
         request: NowPlayingLyricsLoadRequest,
         canRead: Boolean
-    ): ManagedDownloadStorage.DownloadedLyricsBundle? {
+    ): DownloadedLyricsBundle? {
         val song = request.song?.takeIf { canRead } ?: return null
         return runCatching { sources.fastDownloaded(request.context, song) }
             .onFailure { NPLogger.w("NowPlayingLyrics", "下载歌词内存索引读取失败: ${it.message}") }
@@ -170,7 +170,7 @@ internal fun buildFastState(
     song: SongItem?,
     managed: Boolean,
     local: LocalLyricsScanMetadata?,
-    downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?
+    downloaded: DownloadedLyricsBundle?
 ): LoadedLyricsState =
     overlayConfirmedUserLyrics(song, buildNowPlayingFastLyricsState(
         rawLyrics = resolveFastRawLyric(
@@ -200,7 +200,7 @@ internal fun resolveFastRawLyric(
     song: SongItem?,
     managed: Boolean,
     local: LocalLyricsScanMetadata?,
-    downloaded: ManagedDownloadStorage.DownloadedLyricsBundle?,
+    downloaded: DownloadedLyricsBundle?,
     variant: ManagedLyricVariant
 ): String? {
     song.confirmedLyricFor(variant)?.let { return it }
@@ -226,5 +226,5 @@ internal fun SongItem?.storedLyricFor(variant: ManagedLyricVariant): String? =
 internal fun LocalLyricsScanMetadata?.lyricFor(variant: ManagedLyricVariant): String? =
     this?.let(variant.localText)
 
-internal fun ManagedDownloadStorage.DownloadedLyricsBundle?.lyricFor(variant: ManagedLyricVariant): String? =
+internal fun DownloadedLyricsBundle?.lyricFor(variant: ManagedLyricVariant): String? =
     this?.let(variant.downloadedText)

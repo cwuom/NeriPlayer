@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.core.player.usb.recovery
 
 import moe.ouom.neriplayer.core.player.usb.transport.outputFrameBytes
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,10 +54,17 @@ internal interface UsbExclusiveLivenessPort {
     fun configureBufferDuration(durationMs: Int, foreground: Boolean): Boolean
 }
 
+/**
+ * 原生暂停和冲刷停流时会占住句柄锁，最长可达数秒；缓冲重配也要拿这把锁
+ * 生命周期和设置变化都从主线程触发，所以重配放到全局唯一的串行 IO 通道上，主线程不跟着等
+ */
+private val usbNativeBufferDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
 internal class UsbExclusiveLivenessOwner(
     private val scope: CoroutineScope,
     private val port: UsbExclusiveLivenessPort,
-    initialForeground: Boolean = true
+    initialForeground: Boolean = true,
+    private val bufferDispatcher: CoroutineDispatcher = usbNativeBufferDispatcher
 ) {
     @Volatile
     var appInForeground: Boolean = initialForeground
@@ -367,7 +376,12 @@ internal class UsbExclusiveLivenessOwner(
         }
     }
 
+    /** 串行执行且每次都读最新的前后台状态，快速切换时最后生效的总是当前状态 */
     fun applyActiveBuffer(reason: String) {
+        scope.launch(bufferDispatcher) { applyActiveBufferNow(reason) }
+    }
+
+    private fun applyActiveBufferNow(reason: String) {
         val target = port.targetBufferDurationMs(appInForeground)
         val reserved = port.reservedBufferDurationMs()
         val native = port.nativeState()

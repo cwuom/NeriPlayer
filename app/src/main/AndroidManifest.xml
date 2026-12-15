@@ -52,6 +52,18 @@
         android:name=".NeriPlayerApplication"
         tools:targetApi="33">
 
+        <!-- 主界面通过 configChanges 自行切换外屏/内屏布局，向 HyperOS 等系统声明支持应用接续 -->
+        <meta-data
+            android:name="android.supports_size_changes"
+            android:value="true" />
+        <meta-data
+            android:name="miui.supportAppContinuity"
+            android:value="true" />
+        <!-- 大屏横屏已有侧栏和分栏布局，让小米平板/折叠屏内屏直接使用，不进入平行窗口的横屏模式 -->
+        <meta-data
+            android:name="LandscapeForPad"
+            android:value="true" />
+
         <service
             android:name=".core.mcp.ListeningMcpService"
             android:exported="false"
@@ -158,14 +170,6 @@
         <receiver
             android:name=".core.update.install.AppUpdateInstallReceiver"
             android:exported="false" />
-
-        <receiver
-            android:name="androidx.media.session.MediaButtonReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MEDIA_BUTTON" />
-            </intent-filter>
-        </receiver>
 
         <receiver
             android:name=".widget.NeriPlayerPlaybackWidgetProvider"

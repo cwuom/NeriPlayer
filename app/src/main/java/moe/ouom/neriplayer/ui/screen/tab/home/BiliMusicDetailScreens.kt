@@ -67,6 +67,7 @@ import moe.ouom.neriplayer.data.model.bilibili.music.toPlayableRankVideoItems
 import moe.ouom.neriplayer.platform.bilibili.api.image.buildBiliThumbnailUrl
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -143,6 +144,7 @@ internal fun BiliMusicRankDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
@@ -340,6 +342,7 @@ internal fun BiliMusicHotDetailScreen(
     }
 
     Scaffold(
+        contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(

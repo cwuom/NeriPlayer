@@ -1,11 +1,12 @@
 package moe.ouom.neriplayer.core.download.storage.lookup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMetadataCoverFallbackTest {
     @Test
@@ -37,7 +38,7 @@ class ManagedDownloadMetadataCoverFallbackTest {
     }
 
     private fun resolve(
-        covers: List<ManagedDownloadStorage.StoredEntry>,
+        covers: List<StoredEntry>,
         metadata: DownloadedAudioMetadata
     ): String? = ManagedDownloadCoverLookup.resolveMetadataCoverReference(
         snapshot = snapshot(covers),
@@ -45,7 +46,7 @@ class ManagedDownloadMetadataCoverFallbackTest {
         metadata = metadata
     )
 
-    private fun coverEntry(name: String) = ManagedDownloadStorage.StoredEntry(
+    private fun coverEntry(name: String) = StoredEntry(
         name = name,
         reference = "/music/Covers/$name",
         mediaUri = "file:///music/Covers/$name",
@@ -54,8 +55,8 @@ class ManagedDownloadMetadataCoverFallbackTest {
         lastModifiedMs = 1L
     )
 
-    private fun snapshot(covers: List<ManagedDownloadStorage.StoredEntry>) =
-        ManagedDownloadStorage.DownloadLibrarySnapshot(
+    private fun snapshot(covers: List<StoredEntry>) =
+        DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),

@@ -15,8 +15,6 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
-import moe.ouom.neriplayer.core.player.playback.cycleRepeatModeImpl
-import moe.ouom.neriplayer.core.player.playback.setShuffleImpl
 import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
@@ -56,9 +54,9 @@ class PlayerManagerQueueRemovalTest {
             val edits = installRoomQueue(songs, 1)
             val snapshot = manager.currentQueueSnapshot()
 
-            manager.replaceCurrentInQueueAndPlayImpl(song(4))
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.queueCommands.replaceCurrentInQueueAndPlayImpl(song(4))
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertSame(songs[1], manager.currentSongFlow.value)
@@ -82,7 +80,7 @@ class PlayerManagerQueueRemovalTest {
             val edits = installRoomQueue(songs, 1)
             val snapshot = manager.currentQueueSnapshot()
 
-            assertTrue(manager.reorderQueueImpl(listOf(songs[2], songs[0], songs[1]), 2))
+            assertTrue(manager.queueCommands.reorderQueueImpl(listOf(songs[2], songs[0], songs[1]), 2))
 
             val edit = edits.single()
             assertEquals("MOVE", edit.type)
@@ -103,10 +101,10 @@ class PlayerManagerQueueRemovalTest {
         withQueue(songs, currentIndex = 1) { fake, commands ->
             val reordered = listOf(songs[2], songs[1], songs[0])
 
-            assertTrue(manager.reorderQueueImpl(reordered, 1))
+            assertTrue(manager.queueCommands.reorderQueueImpl(reordered, 1))
             assertEquals(reordered, manager.currentPlaylist)
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(songs[1], manager.currentSongFlow.value)
             assertSame(songs[1], manager.currentPlaylist[manager.currentIndex])
@@ -127,10 +125,10 @@ class PlayerManagerQueueRemovalTest {
         withQueue(songs, currentIndex = 1, listenTogether = cloudMember(allowControl = false)) { fake, commands ->
             val snapshot = manager.currentQueueSnapshot()
 
-            manager.replaceCurrentInQueueAndPlayImpl(song(4))
-            assertFalse(manager.reorderQueueImpl(songs.reversed(), 1))
-            manager.cycleRepeatModeImpl()
-            manager.setShuffleImpl(true)
+            manager.queueCommands.replaceCurrentInQueueAndPlayImpl(song(4))
+            assertFalse(manager.queueCommands.reorderQueueImpl(songs.reversed(), 1))
+            manager.cycleRepeatMode()
+            manager.setShuffle(true)
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertSame(songs[1], manager.currentSongFlow.value)
@@ -149,7 +147,7 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             val local = song(4).copy(channelId = "local", mediaUri = "content://media/external/audio/media/4")
 
-            manager.replaceCurrentInQueueAndPlayImpl(local)
+            manager.queueCommands.replaceCurrentInQueueAndPlayImpl(local)
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertSame(songs[0], manager.currentSongFlow.value)
@@ -166,9 +164,9 @@ class PlayerManagerQueueRemovalTest {
             val edits = installRoomQueue(songs, 1)
             val reordered = songs.reversed()
 
-            assertTrue(manager.reorderQueueImpl(reordered, 1, PlaybackCommandSource.REMOTE_SYNC))
-            manager.cycleRepeatModeImpl(PlaybackCommandSource.REMOTE_SYNC)
-            manager.setShuffleImpl(true, PlaybackCommandSource.REMOTE_SYNC)
+            assertTrue(manager.queueCommands.reorderQueueImpl(reordered, 1, PlaybackCommandSource.REMOTE_SYNC))
+            manager.cycleRepeatMode(PlaybackCommandSource.REMOTE_SYNC)
+            manager.setShuffle(true, PlaybackCommandSource.REMOTE_SYNC)
 
             assertEquals(reordered, manager.currentPlaylist)
             assertSame(songs[1], manager.currentSongFlow.value)
@@ -214,7 +212,7 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             LanPlaybackBinding.command = { _, _, _ -> }
             try {
-                manager.removeQueueItemsImpl(setOf(0, 1, 2))
+                manager.queueCommands.removeQueueItemsImpl(setOf(0, 1, 2))
 
                 assertSame(snapshot, manager.currentQueueSnapshot())
                 assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
@@ -232,7 +230,7 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             LanPlaybackBinding.command = { _, _, _ -> }
             try {
-                manager.moveQueueItemImpl(0, 2)
+                manager.queueCommands.moveQueueItemImpl(0, 2)
 
                 assertSame(snapshot, manager.currentQueueSnapshot())
                 assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
@@ -250,8 +248,8 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             LanPlaybackBinding.command = { _, _, _ -> }
             try {
-                manager.addToQueueNextImpl(song(3))
-                manager.addToQueueEndImpl(song(4))
+                manager.queueCommands.addToQueueNextImpl(song(3))
+                manager.queueCommands.addToQueueEndImpl(song(4))
 
                 assertSame(snapshot, manager.currentQueueSnapshot())
                 assertTrue(fake.commands.isEmpty())
@@ -268,7 +266,7 @@ class PlayerManagerQueueRemovalTest {
         withQueue(songs, currentIndex = 250) { fake, commands ->
             val revision = manager.currentQueueDisplayRevisionFlow.value
 
-            manager.removeQueueItemsImpl(songs.indices.toSet())
+            manager.queueCommands.removeQueueItemsImpl(songs.indices.toSet())
 
             assertTrue(manager.currentPlaylist.isEmpty())
             assertEquals(-1, manager.currentIndex)
@@ -296,7 +294,7 @@ class PlayerManagerQueueRemovalTest {
         withQueue(listOf(repeated, second, repeated, last), currentIndex = 2) { fake, commands ->
             val revision = manager.currentQueueDisplayRevisionFlow.value
 
-            manager.removeQueueItemsImpl(setOf(0, 3))
+            manager.queueCommands.removeQueueItemsImpl(setOf(0, 3))
 
             assertEquals(listOf(second, repeated), manager.currentPlaylist)
             assertEquals(1, manager.currentIndex)
@@ -326,7 +324,7 @@ class PlayerManagerQueueRemovalTest {
             fake.isPlaying = false
             fake.playWhenReady = false
 
-            manager.removeQueueItemsImpl(setOf(1, 2))
+            manager.queueCommands.removeQueueItemsImpl(setOf(1, 2))
 
             assertEquals(listOf(songs[0], songs[3]), manager.currentPlaylist)
             assertEquals(1, manager.currentIndex)
@@ -347,8 +345,8 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             val revision = manager.currentQueueDisplayRevisionFlow.value
 
-            manager.removeQueueItemsImpl(emptySet())
-            manager.removeQueueItemsImpl(setOf(-1, songs.size, Int.MAX_VALUE))
+            manager.queueCommands.removeQueueItemsImpl(emptySet())
+            manager.queueCommands.removeQueueItemsImpl(setOf(-1, songs.size, Int.MAX_VALUE))
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertEquals(revision, manager.currentQueueDisplayRevisionFlow.value)
@@ -379,13 +377,42 @@ class PlayerManagerQueueRemovalTest {
             val snapshot = manager.currentQueueSnapshot()
             val revision = manager.currentQueueDisplayRevisionFlow.value
 
-            manager.removeQueueItemsImpl(songs.indices.toSet())
+            manager.queueCommands.removeQueueItemsImpl(songs.indices.toSet())
 
             assertSame(snapshot, manager.currentQueueSnapshot())
             assertEquals(revision, manager.currentQueueDisplayRevisionFlow.value)
             assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
             assertTrue(fake.commands.isEmpty())
             assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `solo queue edits and shuffle retarget the next track prefetch`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val prefetch = manager.genericUrlPrefetch
+            try {
+                manager.queueCommands.moveQueueItemImpl(2, 1)
+                assertEquals("moved", manager.computeCacheKey(songs[2]), prefetch.inFlightKey)
+
+                manager.queueCommands.removeQueueItemImpl(1)
+                assertEquals("removed", manager.computeCacheKey(songs[1]), prefetch.inFlightKey)
+
+                manager.queueCommands.addToQueueNextImpl(song(4))
+                assertEquals("inserted", manager.computeCacheKey(song(4)), prefetch.inFlightKey)
+
+                assertTrue(manager.queueCommands.reorderQueueImpl(listOf(songs[0], songs[1], song(4)), 0))
+                assertEquals("reordered", manager.computeCacheKey(songs[1]), prefetch.inFlightKey)
+
+                // 洗牌后下一首可能碰巧不变，先清空预取槽，才能看出是否重新对准
+                prefetch.cancel("test_before_shuffle")
+                manager.setShuffle(true)
+                val shuffledNext = manager.currentPlaylist[manager.currentIndex + 1]
+                assertEquals("shuffled", manager.computeCacheKey(shuffledNext), prefetch.inFlightKey)
+            } finally {
+                prefetch.release()
+            }
         }
     }
 

@@ -18,7 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_IO_MAX_ATTEMPTS
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_IO_RETRY_DELAY_MS
 import moe.ouom.neriplayer.data.model.download.storage.StorageLookupResult
@@ -27,6 +26,7 @@ import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal data class ManagedMigrationCopyResult(
     val copiedEntry: CopiedMigrationEntry? = null,
@@ -117,9 +117,9 @@ internal class ManagedDownloadMigrationCopyWorker(
         String,
         String,
         InputStream,
-        ManagedDownloadStorage.StoredEntry,
+        StoredEntry,
         Set<String>,
-        ManagedDownloadStorage.StoredEntry?,
+        StoredEntry?,
         ((Long) -> Unit)?
     ) -> StoredWriteResult,
     private val writeSubdirectoryStream: (
@@ -129,9 +129,9 @@ internal class ManagedDownloadMigrationCopyWorker(
         String,
         String,
         InputStream,
-        ManagedDownloadStorage.StoredEntry,
+        StoredEntry,
         Set<String>,
-        ManagedDownloadStorage.StoredEntry?,
+        StoredEntry?,
         ((Long) -> Unit)?
     ) -> StoredWriteResult,
     private val writeReplacementRootStream: (
@@ -140,9 +140,9 @@ internal class ManagedDownloadMigrationCopyWorker(
         String,
         String,
         InputStream,
-        ManagedDownloadStorage.StoredEntry,
+        StoredEntry,
         Set<String>,
-        ManagedDownloadStorage.StoredEntry?,
+        StoredEntry?,
         ManagedMigrationReplacementPlan,
         ((Long) -> Unit)?
     ) -> StoredWriteResult = { _, _, _, _, _, _, _, _, _, _ ->
@@ -157,9 +157,9 @@ internal class ManagedDownloadMigrationCopyWorker(
         String,
         String,
         InputStream,
-        ManagedDownloadStorage.StoredEntry,
+        StoredEntry,
         Set<String>,
-        ManagedDownloadStorage.StoredEntry?,
+        StoredEntry?,
         ManagedMigrationReplacementPlan,
         ((Long) -> Unit)?
     ) -> StoredWriteResult = { _, _, _, _, _, _, _, _, _, _, _ ->
@@ -591,7 +591,7 @@ internal class ManagedDownloadMigrationCopyWorker(
 
     private suspend fun <T> readSourceOrThrow(
         context: Context,
-        entry: ManagedDownloadStorage.StoredEntry,
+        entry: StoredEntry,
         operation: String,
         block: suspend (InputStream) -> T
     ): T {

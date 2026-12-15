@@ -3,17 +3,17 @@ package moe.ouom.neriplayer.core.download.storage.entry
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadStoredEntryMapper {
-    fun fromFile(file: File): ManagedDownloadStorage.StoredEntry {
+    fun fromFile(file: File): StoredEntry {
         val mediaUri = runCatching {
             Uri.fromFile(file).toString()
         }.getOrElse {
             file.toURI().toString()
         }
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = file.name,
             reference = file.absolutePath,
             mediaUri = mediaUri,
@@ -24,7 +24,7 @@ internal object ManagedDownloadStoredEntryMapper {
         )
     }
 
-    fun fromTreeChild(child: QueriedTreeChild): ManagedDownloadStorage.StoredEntry {
+    fun fromTreeChild(child: QueriedTreeChild): StoredEntry {
         return fromTreeChild(
             name = child.name,
             documentReference = child.documentUri.toString(),
@@ -42,8 +42,8 @@ internal object ManagedDownloadStoredEntryMapper {
         lastModifiedMs: Long,
         isDirectory: Boolean,
         sizeKnown: Boolean = true
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = documentReference,
             mediaUri = documentReference,
@@ -61,9 +61,9 @@ internal object ManagedDownloadStoredEntryMapper {
         knownSizeBytes: Long? = null,
         knownLastModifiedMs: Long? = null,
         knownIsDirectory: Boolean? = null
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val displayName = knownName ?: documentFile.name ?: return null
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = displayName,
             reference = documentFile.uri.toString(),
             mediaUri = documentFile.uri.toString(),

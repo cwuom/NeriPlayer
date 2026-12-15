@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.ui.playback.visual.PlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.playback.visual.playbackVisualCoverRequest
 import moe.ouom.neriplayer.ui.playback.visual.rememberPlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.playback.visual.resolveCoverSeedWarmupDelayMillis
+import moe.ouom.neriplayer.ui.playback.visual.resolveLoadedPlaybackCoverSeed
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -360,18 +361,18 @@ internal fun PlaybackCoverSeedEffect(
             delay(warmupDelayMillis.milliseconds)
         }
 
-        CoverArtColorCache.preload(context, playbackVisualCoverUrl, offlineModeState.value)?.let { sample ->
-            currentCoroutineContext().ensureActive()
-            if (
-                latestPlaybackVisualCoverUrl == playbackVisualCoverUrl &&
-                latestPlaybackSongKey == currentSongVisualKey
-            ) {
-                coverSeed = PlaybackCoverSeed(
-                    coverUrl = playbackVisualCoverUrl,
-                    seedHex = sample.seedHex,
-                    songKey = currentSongVisualKey
-                )
-            }
+        val loadedSample = CoverArtColorCache.preload(context, playbackVisualCoverUrl, offlineModeState.value)
+        currentCoroutineContext().ensureActive()
+        if (
+            latestPlaybackVisualCoverUrl == playbackVisualCoverUrl &&
+            latestPlaybackSongKey == currentSongVisualKey
+        ) {
+            coverSeed = resolveLoadedPlaybackCoverSeed(
+                previous = coverSeed,
+                coverUrl = playbackVisualCoverUrl,
+                songKey = currentSongVisualKey,
+                loadedSeedHex = loadedSample?.seedHex
+            )
         }
     }
 }

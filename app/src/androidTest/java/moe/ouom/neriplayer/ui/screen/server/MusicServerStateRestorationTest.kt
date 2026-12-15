@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
@@ -164,14 +165,20 @@ class MusicServerStateRestorationTest {
                 }
             }
         }
-        composeRule.runOnIdle { scope.launch { scroll.listState.scrollToItem(15, 17) } }
+        // 分栏时歌手资料移到侧边，列表里少了一个表头
+        val split = composeRule.onAllNodesWithTag("creatorDetailSplitLayout").fetchSemanticsNodes().isNotEmpty()
+        val index = if (split) 14 else 15
+        val target = albums[14]
+        composeRule.runOnIdle { scope.launch { scroll.listState.scrollToItem(index, 17) } }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Album 14").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("album:${target.id}", scroll.savedPosition().itemKey) }
+        composeRule.onNodeWithText(target.name).assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Back to artist").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals("Album", restoredQuery)
-            assertEquals(15, scroll.listState.firstVisibleItemIndex)
+            assertEquals("album:${target.id}", scroll.savedPosition().itemKey)
+            assertEquals(index, scroll.listState.firstVisibleItemIndex)
             assertEquals(17, scroll.listState.firstVisibleItemScrollOffset)
         }
     }

@@ -104,7 +104,7 @@ class NowPlayingPassiveCoverOwnershipRenderingTest {
                                 key(generation) {
                                     StableNowPlayingCoverImage(
                                         owner, source.coverUrl, source.songKey, LocalContext.current,
-                                        NowPlayingCoverBitmapMaxDimensionPx, false, source.cacheKey,
+                                        NowPlayingCoverHandoffMaxDimensionPx, false, source.cacheKey,
                                         source.contentDescription, Modifier.fillMaxSize(), source.songKeyAliases
                                     )
                                 }
@@ -156,6 +156,9 @@ class NowPlayingPassiveCoverOwnershipRenderingTest {
             assertEquals("真实 B 图片请求不能失败", null, endpoint.failure.get())
             endpoint.release()
             composeRule.waitUntil(10_000L) {
+                // B 在后台缩放后经组合协程发布；时钟暂停时 waitUntil 只在开头执行一次到期任务，
+                // waitForIdle 继续执行到期任务但不推进时钟，发布前后的帧时序与同步发布一致
+                composeRule.waitForIdle()
                 owner.displayedFrame?.let { it.coverUrl == second.coverUrl && it.decodedBitmap != null } == true
             }
             advance(16L)

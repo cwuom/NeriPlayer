@@ -21,10 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -38,7 +40,10 @@ import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 private val NowPlayingCompactLandscapeHeight = 520.dp
 private val NowPlayingExpandedPlayerPaneMaxWidth = 500.dp
 private val NowPlayingCompactPlayerPaneMaxWidth = 340.dp
+// 紧凑横屏给顶栏 56dp、进度和控件 112dp、两段间距 8dp 和一行歌词 32dp
+private val NowPlayingPhoneLandscapeFittedHeight = 208.dp
 private val NowPlayingPhoneLandscapeMinimumContentHeight = 240.dp
+private val NowPlayingShortPortraitHeight = 480.dp
 private val NowPlayingTabletPortraitFixedContentReserve = 480.dp
 private val NowPlayingTabletPortraitCoverMaxSize = 336.dp
 internal val NowPlayingTabletPortraitContentMaxWidth = 560.dp
@@ -55,6 +60,13 @@ private val NowPlayingExpandedBottomGap = 8.dp
 private const val NOW_PLAYING_EXPANDED_CONTROLS_SPACER_WEIGHT = 0.12f
 private const val NOW_PLAYING_TABLET_LANDSCAPE_COVER_WIDTH_FRACTION = 0.72f
 private const val NOW_PLAYING_EXPANDED_TABLET_COVER_WIDTH_FRACTION = 0.88f
+
+internal fun shouldUseShortPortraitToolbar(compactPortrait: Boolean, windowHeight: Dp): Boolean =
+    compactPortrait && windowHeight <= NowPlayingShortPortraitHeight
+
+// 首次测量前 maxValue 为 Int.MAX_VALUE，此时不能让滚动容器抢走播放器手势
+internal fun hasMeasuredPortraitOverflow(maxScrollPx: Int): Boolean =
+    maxScrollPx in 1 until Int.MAX_VALUE
 
 internal fun isNowPlayingPhoneLandscape(
     isLandscape: Boolean,
@@ -139,10 +151,11 @@ internal data class NowPlayingWideLayoutSpec(
 internal fun resolveNowPlayingWideLayoutSpec(
     availableWidth: Dp,
     availableHeight: Dp,
-    phoneLandscape: Boolean = false
+    phoneLandscape: Boolean = false,
+    fontScale: Float = 1f
 ): NowPlayingWideLayoutSpec {
     val compactHeight = phoneLandscape || availableHeight < NowPlayingCompactLandscapeHeight
-    val contentHeight = nowPlayingWideContentHeight(availableHeight, phoneLandscape)
+    val contentHeight = nowPlayingWideContentHeight(availableHeight, phoneLandscape, fontScale)
     val controlAreaOffset = nowPlayingWideControlAreaOffset(phoneLandscape, compactHeight)
     return NowPlayingWideLayoutSpec(
         compactHeight = compactHeight,
@@ -161,8 +174,16 @@ internal fun resolveNowPlayingWideLayoutSpec(
     )
 }
 
-private fun nowPlayingWideContentHeight(availableHeight: Dp, phoneLandscape: Boolean): Dp =
-    if (phoneLandscape) maxOf(availableHeight, NowPlayingPhoneLandscapeMinimumContentHeight) else availableHeight
+private fun nowPlayingWideContentHeight(availableHeight: Dp, phoneLandscape: Boolean, fontScale: Float): Dp {
+    if (!phoneLandscape) return availableHeight
+    // 默认字号下，标题和底栏之间还能放下一行歌词时，不让滚动容器把播放键推到屏外
+    val minimum = if (fontScale > 1f) {
+        NowPlayingPhoneLandscapeMinimumContentHeight
+    } else {
+        NowPlayingPhoneLandscapeFittedHeight
+    }
+    return if (availableHeight >= minimum) availableHeight else NowPlayingPhoneLandscapeMinimumContentHeight
+}
 
 private fun nowPlayingWideControlAreaOffset(phoneLandscape: Boolean, compactHeight: Boolean): Dp = when {
     phoneLandscape -> 0.dp
@@ -330,7 +351,7 @@ internal fun NowPlayingWideLayout(
     phoneTopActions: @Composable () -> Unit
 ) {
     BoxWithConstraints(modifier.testTag("nowPlayingWideLayout")) {
-        val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape)
+        val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape, LocalDensity.current.fontScale)
         if (phoneLandscape) {
             NowPlayingPhoneLandscape(
                 spec, topBar, cover, identity, phoneTopActions,
@@ -492,7 +513,8 @@ private fun NowPlayingPhoneLandscape(
                 horizontalAlignment = Alignment.Start
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().testTag("nowPlayingPhoneHeader"),
+                    // 预排到可视区外的歌词行不能遮住标题栏按钮的无障碍区域
+                    modifier = Modifier.fillMaxWidth().zIndex(1f).testTag("nowPlayingPhoneHeader"),
                     verticalAlignment = Alignment.Top
                 ) {
                     Box(Modifier.weight(1f).padding(end = 8.dp)) { identity(true) }
@@ -605,51 +627,56 @@ private fun NowPlayingWideLyricPane(
     }
 }
 
-/**
- * 手机竖屏先量顶栏、封面下方的歌名到播放键和底部工具栏, 封面在原有尺寸和剩余高度之间取小;
- * 按顺序测量的 Column 在偏矮的竖屏上会让封面占满高度, 最后测量的工具栏被压成没有图标的空底座
- */
+// 普通竖屏为歌词保留中间区域，紧凑和沉浸模式把这部分高度让给封面
 @Composable
-internal fun NowPlayingPhonePortraitLayout(
+internal fun NowPlayingPortraitLayout(
     modifier: Modifier,
     beforeCoverSpacing: Dp,
     topBar: @Composable () -> Unit,
     cover: @Composable () -> Unit,
     leadingContent: @Composable ColumnScope.() -> Unit,
-    middleContent: @Composable ColumnScope.() -> Unit,
+    middleContent: (@Composable ColumnScope.() -> Unit)? = null,
     trailingContent: @Composable ColumnScope.() -> Unit
 ) {
     val viewport = currentNowPlayingCoverViewport()
+    val fillCover = middleContent == null
+    val scroll = rememberScrollState()
     Layout(
-        modifier = modifier.testTag("nowPlayingPhonePortraitLayout"),
+        modifier = modifier
+            .testTag(if (fillCover) "nowPlayingImmersivePortraitLayout" else "nowPlayingPhonePortraitLayout")
+            .fillMaxSize()
+            .verticalScroll(scroll, enabled = hasMeasuredPortraitOverflow(scroll.maxValue)),
         content = {
             Box { topBar() }
-            Box(Modifier.testTag("nowPlayingPhonePortraitCover")) { cover() }
+            Box(Modifier.testTag(if (fillCover) "nowPlayingImmersiveCover" else "nowPlayingPhonePortraitCover")) {
+                cover()
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = leadingContent)
-            Column(horizontalAlignment = Alignment.CenterHorizontally, content = middleContent)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { middleContent?.invoke(this) }
             Column(horizontalAlignment = Alignment.CenterHorizontally, content = trailingContent)
         }
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val childConstraints = Constraints(maxWidth = width)
         val (topBarMeasurable, coverMeasurable, leadingMeasurable, middleMeasurable, trailingMeasurable) =
             measurables
         val topBarPlaceable = topBarMeasurable.measure(childConstraints)
         val leadingPlaceable = leadingMeasurable.measure(childConstraints)
         val trailingPlaceable = trailingMeasurable.measure(childConstraints)
-        val coverTop = topBarPlaceable.height + beforeCoverSpacing.roundToPx()
-        val coverAvailableHeight = (height - coverTop).coerceAtLeast(0)
-        val coverBudget = (coverAvailableHeight - leadingPlaceable.height - trailingPlaceable.height)
-            .coerceAtLeast(0)
-        // 高度充足时保持原来按顶栏以下高度算出的边长, 只有放不下时才收进剩余预算
-        val preferredCoverSize = resolveNowPlayingCoverSize(
-            viewport.wideLandscape, viewport.landscape, viewport.windowWidth,
-            width.toDp(), coverAvailableHeight.toDp()
-        ).roundToPx()
-        val coverPlaceable = coverMeasurable.measure(
-            childConstraints.copy(maxHeight = minOf(preferredCoverSize, coverBudget))
-        )
+        // fillMaxSize 在滚动容器外固定视窗下限，控件本身也放不下时才需要滚动
+        val fixedHeight = topBarPlaceable.height + leadingPlaceable.height + trailingPlaceable.height
+        val height = maxOf(constraints.minHeight, fixedHeight)
+        val spacing = minOf(beforeCoverSpacing.roundToPx(), height - fixedHeight)
+        val coverTop = topBarPlaceable.height + spacing
+        val coverBudget = height - fixedHeight - spacing
+        val maxCoverHeight = if (fillCover) coverBudget else {
+            val preferredSize = resolveNowPlayingCoverSize(
+                viewport.wideLandscape, viewport.landscape, viewport.windowWidth,
+                width.toDp(), (height - coverTop).toDp()
+            )
+            minOf(preferredSize.roundToPx(), coverBudget)
+        }
+        val coverPlaceable = coverMeasurable.measure(childConstraints.copy(maxHeight = maxCoverHeight))
         // 歌词和置底留白共享剩余高度, 和原来 Column 的权重分配一致
         val middleHeight = (coverBudget - coverPlaceable.height).coerceAtLeast(0)
         val middlePlaceable = middleMeasurable.measure(

@@ -87,7 +87,7 @@ internal fun SettingsNeteaseAuthDialogs(
                 MiuixSettingsTextButton(
                     onClick = {
                         onDismissConfirmDialog()
-                        vm.sendCaptcha(ctcode = "86")
+                        vm.sendCaptcha()
                     }
                 ) {
                     Text(stringResource(CoreCommonR.string.action_send))
@@ -158,7 +158,10 @@ internal fun SettingsNeteaseAuthDialogs(
             },
             requiresCompatibilityStorageWarning = authStorage?.requiresCompatibilityWarning ?: false,
             isAuthStoragePersistent = authStorage?.isPersistent ?: false,
-            isAuthStorageReady = authStorage != null
+            isAuthStorageReady = authStorage != null,
+            extraTab = SettingsLoginExtraTab(stringResource(CoreCommonR.string.login_phone)) { requestLogin, loginEnabled ->
+                NeteaseLoginContent(vm, requestLogin, loginEnabled)
+            }
         )
     }
 

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui
 
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -25,6 +24,8 @@ import moe.ouom.neriplayer.ui.banner.managedProcessingTitleResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class AppStatusBannerPolicyTest {
     @Test
@@ -74,17 +75,17 @@ class AppStatusBannerPolicyTest {
         )
 
         val labels = mapOf(
-            ManagedDownloadStorage.MigrationStage.PREPARING to
+            MigrationStage.PREPARING to
                 CoreCommonR.string.settings_download_directory_migrating_stage_preparing,
-            ManagedDownloadStorage.MigrationStage.COPYING to
+            MigrationStage.COPYING to
                 CoreCommonR.string.settings_download_directory_migrating_stage_copying,
-            ManagedDownloadStorage.MigrationStage.REWRITING_METADATA to
+            MigrationStage.REWRITING_METADATA to
                 CoreCommonR.string.settings_download_directory_migrating_stage_rewriting,
-            ManagedDownloadStorage.MigrationStage.VERIFYING to
+            MigrationStage.VERIFYING to
                 CoreCommonR.string.settings_download_directory_migrating_stage_verifying,
-            ManagedDownloadStorage.MigrationStage.CLEANING_UP to
+            MigrationStage.CLEANING_UP to
                 CoreCommonR.string.settings_download_directory_migrating_stage_cleanup,
-            ManagedDownloadStorage.MigrationStage.FINALIZING to
+            MigrationStage.FINALIZING to
                 CoreCommonR.string.settings_download_directory_migrating
         )
         assertNull(managedProcessingStageResource(null))
@@ -94,10 +95,10 @@ class AppStatusBannerPolicyTest {
         assertEquals(HiddenManagedProcessingRow, managedProcessingStageRow(null))
         assertEquals(
             ManagedProcessingStageRow(CoreCommonR.string.settings_download_directory_migrating_stage_copying),
-            managedProcessingStageRow(migration(ManagedDownloadStorage.MigrationStage.COPYING))
+            managedProcessingStageRow(migration(MigrationStage.COPYING))
         )
         assertEquals(HiddenManagedProcessingRow, managedProcessingFileRow(null))
-        val copying = migration(ManagedDownloadStorage.MigrationStage.COPYING)
+        val copying = migration(MigrationStage.COPYING)
         assertEquals(HiddenManagedProcessingRow, managedProcessingFileRow(copying))
         assertEquals(
             HiddenManagedProcessingRow,
@@ -113,7 +114,7 @@ class AppStatusBannerPolicyTest {
     fun migrationStageProgressOverridesTheFallbackCountWithoutResettingTheOverallFraction() {
         val state = running(processed = 7, total = 10)
         val copying = migration(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+            stage = MigrationStage.COPYING,
             copiedFiles = 2,
             copiedBytes = 400,
             totalBytes = 1_000
@@ -132,7 +133,7 @@ class AppStatusBannerPolicyTest {
         )
 
         val verifying = migration(
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING,
+            stage = MigrationStage.VERIFYING,
             verificationFilesProcessed = 1,
             verificationFilesTotal = 4,
             verifiedBytes = 300,
@@ -164,10 +165,10 @@ class AppStatusBannerPolicyTest {
         assertEquals(IndeterminateManagedProcessingIndicator, managedProcessingIndicatorKind(null))
         assertEquals(DeterminateManagedProcessingIndicator, managedProcessingIndicatorKind(0.5f))
         assertNull(managedProcessingBytes(null))
-        assertNull(managedProcessingBytes(migration(stage = ManagedDownloadStorage.MigrationStage.PREPARING)))
+        assertNull(managedProcessingBytes(migration(stage = MigrationStage.PREPARING)))
         assertNull(
             managedProcessingBytes(
-                migration(stage = ManagedDownloadStorage.MigrationStage.COPYING, totalBytes = 0)
+                migration(stage = MigrationStage.COPYING, totalBytes = 0)
             )
         )
     }
@@ -181,7 +182,7 @@ class AppStatusBannerPolicyTest {
     )
 
     private fun migration(
-        stage: ManagedDownloadStorage.MigrationStage,
+        stage: MigrationStage,
         copiedFiles: Int = 0,
         copiedBytes: Long = 0,
         totalBytes: Long = 0,
@@ -189,7 +190,7 @@ class AppStatusBannerPolicyTest {
         verificationFilesTotal: Int = 0,
         verifiedBytes: Long = 0,
         verificationBytesTotal: Long = 0
-    ) = ManagedDownloadStorage.MigrationProgress(
+    ) = MigrationProgress(
         stage = stage,
         totalFiles = 10,
         processedFiles = copiedFiles,

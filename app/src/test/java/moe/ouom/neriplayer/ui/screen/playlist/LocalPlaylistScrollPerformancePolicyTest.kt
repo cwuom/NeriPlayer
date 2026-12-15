@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.ui.util.shouldResolveEmbeddedCoverFallback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,7 +91,7 @@ class LocalPlaylistScrollPerformancePolicyTest {
         val favorite = localSong(id = 1L, audioId = "local-audio")
         val sameSource = localSong(id = 2L, audioId = "local-audio")
 
-        assertTrue(SongIdentityLookup(listOf(favorite)).contains(sameSource))
+        assertTrue(SongIdentityLookup.forSongs(listOf(favorite)).contains(sameSource))
     }
 
     @Test
@@ -98,7 +99,7 @@ class LocalPlaylistScrollPerformancePolicyTest {
         val favorite = localSong(id = 1L, audioId = "local-audio-a")
         val differentSource = localSong(id = 2L, audioId = "local-audio-b")
 
-        assertFalse(SongIdentityLookup(listOf(favorite)).contains(differentSource))
+        assertFalse(SongIdentityLookup.forSongs(listOf(favorite)).contains(differentSource))
     }
 
     private fun localSong(id: Long, audioId: String): SongItem {

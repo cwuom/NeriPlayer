@@ -57,4 +57,21 @@ class YouTubeContentPlaylistCacheTest {
             database.close()
         }
     }
+
+    // #841：详情页请求失败后的兜底读缓存不能因为数据库不可用再抛一次
+    @Test
+    fun unreadableRoomCacheIsTreatedAsMissing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        YouTubeContentSettings.initialize(context)
+        val database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).build()
+        try {
+            val repo = YouTubeMusicPlaylistCacheRepository(context, database)
+            // 表缺失时查询抛 SQLiteException，模拟读库失败
+            database.openHelper.writableDatabase.execSQL("DROP TABLE platform_playlist_cache")
+
+            assertNull(repo.read("VLfixture", includeHiddenTracks = true))
+        } finally {
+            database.close()
+        }
+    }
 }

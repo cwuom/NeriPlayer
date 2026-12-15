@@ -23,19 +23,15 @@ package moe.ouom.neriplayer.platform.netease.api.client
  * Created: 2025/8/10
  */
 
+import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddTracksParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
-import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_URL
-import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_USER_AGENT
+import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobble
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobbleHeader
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobbleLogs
-import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseScrobblePayload
-import moe.ouom.neriplayer.platform.netease.api.request.neteaseScrobbleCookieHeader
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
@@ -125,7 +121,22 @@ internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<Stri
     )
 }
 
+internal fun buildNeteaseSearchParams(
+    keyword: String,
+    limit: Int,
+    offset: Int,
+    type: Int
+): Map<String, Any> = linkedMapOf(
+    "s" to keyword,
+    "type" to type.toString(),
+    "limit" to limit.toString(),
+    "offset" to offset.toString(),
+    "total" to "true"
+)
+
 private const val NETEASE_MAIN_HOST = "music.163.com"
+private const val NETEASE_SEARCH_URL = "https://$NETEASE_MAIN_HOST/weapi/cloudsearch/get/web"
+private const val NETEASE_PC_SEARCH_URL = "https://interface.music.163.com/eapi/cloudsearch/pc"
 private const val NETEASE_REQUEST_OS = "pc"
 private const val NETEASE_REQUEST_APP_VERSION = "8.10.35"
 
@@ -191,15 +202,21 @@ internal class NeteaseRequestSession(
         }
     }
 
-    internal val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+    internal var okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
         // use a dynamic ProxySelector so bypass can be toggled at runtime
         .dns(NetworkDns)
         .proxySelector(DynamicProxySelector)
         .build()
+        private set
     internal val http1RetryClient: OkHttpClient = okHttpClient.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
+
+    @VisibleForTesting
+    internal fun setOkHttpClientForTest(client: OkHttpClient) {
+        okHttpClient = client
+    }
 
     fun hasLogin(): Boolean = synchronized(cookieLock) {
         !persistedCookies["MUSIC_U"].isNullOrBlank()
@@ -387,15 +404,20 @@ internal class NeteaseRequestSessionStore {
     }
 }
 
-class NeteaseClient(
-    private val commentCheckToken: suspend () -> String
+class NeteaseClient internal constructor(
+    private val commentCheckToken: suspend () -> String,
+    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore()
 ) {
+    constructor(commentCheckToken: suspend () -> String) : this(commentCheckToken, NeteaseRequestSessionStore())
+
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
     }
 
-    private val sessionStore = NeteaseRequestSessionStore()
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()
+
+    @VisibleForTesting
+    internal fun sessionStoreForTest(): NeteaseRequestSessionStore = sessionStore
 
     fun evictConnections() {
         sessionStore.currentSession().okHttpClient.connectionPool.evictAll()
@@ -692,45 +714,6 @@ class NeteaseClient(
         return request(url, params, CryptoMode.LINUX, "POST", usePersistedCookies)
     }
 
-    // 认证相关
-    @Throws(IOException::class)
-    fun loginByPhone(phone: String, password: String, countryCode: Int = 86, remember: Boolean = true): String {
-        val params = mutableMapOf<String, Any>(
-            "phone" to phone,
-            "countrycode" to countryCode,
-            "remember" to remember.toString(),
-            "password" to NeteaseCrypto.md5Hex(password),
-            "type" to "1"
-        )
-        return callEApi("/w/login/cellphone", params, usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun sendCaptcha(phone: String, ctcode: Int = 86): String {
-        val url = "https://interface.music.163.com/weapi/sms/captcha/sent"
-        val params = mapOf("cellphone" to phone, "ctcode" to ctcode.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun verifyCaptcha(phone: String, captcha: String, ctcode: Int = 86): String {
-        val url = "https://interface.music.163.com/weapi/sms/captcha/verify"
-        val params = mapOf("cellphone" to phone, "captcha" to captcha, "ctcode" to ctcode.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = false)
-    }
-
-    @Throws(IOException::class)
-    fun loginByCaptcha(phone: String, captcha: String, ctcode: Int = 86, remember: Boolean = true): String {
-        val params = mutableMapOf<String, Any>(
-            "phone" to phone,
-            "countrycode" to ctcode.toString(),
-            "remember" to remember.toString(),
-            "type" to "1",
-            "captcha" to captcha
-        )
-        return callEApi("/w/login/cellphone", params, usePersistedCookies = false)
-    }
-
     // 业务接口
     @Throws(IOException::class)
     fun getRecommendedPlaylists(
@@ -792,6 +775,7 @@ class NeteaseClient(
         return callWeApi("/playlist/list", params, usePersistedCookies = usePersistedCookies)
     }
 
+    /** 海外出口返回的加密结果会在这里解开，调用方拿到的始终是明文结构；网页搜索要求登录时改走 PC 端搜索 */
     @Throws(IOException::class)
     fun searchSongs(
         keyword: String,
@@ -800,17 +784,18 @@ class NeteaseClient(
         type: Int = 1,
         usePersistedCookies: Boolean = true
     ): String {
-        val url = "https://music.163.com/weapi/cloudsearch/get/web"
-        val params = mutableMapOf<String, Any>(
-            "s" to keyword,
-            "type" to type.toString(),
-            "limit" to limit.toString(),
-            "offset" to offset.toString(),
-            "total" to "true"
+        val params = buildNeteaseSearchParams(keyword, limit, offset, type)
+        val web = decodeNeteaseAbroadSearchResponse(
+            request(NETEASE_SEARCH_URL, params, CryptoMode.WEAPI, "POST", usePersistedCookies)
         )
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = usePersistedCookies)
+        if (!isNeteaseWebSearchLoginRequired(web)) return web
+        return decodeNeteaseAbroadSearchResponse(
+            request(NETEASE_PC_SEARCH_URL, params, CryptoMode.EAPI, "POST", usePersistedCookies)
+        )
     }
 
+    /** 业务码非 200 时抛出 [NeteaseApiException]，避免风控、限流被当成“没有结果” */
+    @Throws(IOException::class)
     suspend fun searchSongsCancellable(
         keyword: String,
         limit: Int = 30,
@@ -818,21 +803,15 @@ class NeteaseClient(
         type: Int = 1,
         usePersistedCookies: Boolean = true
     ): String {
-        val url = "https://music.163.com/weapi/cloudsearch/get/web"
-        val params = mutableMapOf<String, Any>(
-            "s" to keyword,
-            "type" to type.toString(),
-            "limit" to limit.toString(),
-            "offset" to offset.toString(),
-            "total" to "true"
+        val params = buildNeteaseSearchParams(keyword, limit, offset, type)
+        val web = decodeNeteaseAbroadSearchResponse(
+            requestCancellable(NETEASE_SEARCH_URL, params, CryptoMode.WEAPI, "POST", usePersistedCookies)
         )
-        return requestCancellable(
-            url = url,
-            params = params,
-            mode = CryptoMode.WEAPI,
-            method = "POST",
-            usePersistedCookies = usePersistedCookies
+        val decoded = if (!isNeteaseWebSearchLoginRequired(web)) web else decodeNeteaseAbroadSearchResponse(
+            requestCancellable(NETEASE_PC_SEARCH_URL, params, CryptoMode.EAPI, "POST", usePersistedCookies)
         )
+        neteaseApiFailureOrNull(JSONObject(decoded))?.let { throw it }
+        return decoded
     }
 
     /**
@@ -1372,6 +1351,54 @@ class NeteaseClient(
         return callWeApi("/radio/like", buildSongLikeParams(songId, like, time), usePersistedCookies = true)
     }
 
+    fun openFavoriteSession(): FavoriteSession? =
+        sessionStore.currentSession().takeIf { it.hasLogin() }?.let { FavoriteSession(it) }
+
+    inner class FavoriteSession internal constructor(private val session: NeteaseRequestSession) {
+        val isCurrent: Boolean
+            get() = sessionStore.currentSession() === session
+
+        fun accountId(): Long = validate {
+            val response = requestFavoriteEndpoint(session, "/w/nuser/account/get", emptyMap())
+            parseCurrentUserId(response).also { check(it > 0L) }
+        }
+
+        fun likedIds(accountId: Long): Set<Long> = validate {
+            val response = JSONObject(
+                requestFavoriteEndpoint(session, "/song/like/get", mapOf("uid" to accountId.toString()))
+            )
+            check(response.optInt("code") == 200) { "Could not read NetEase favorites" }
+            val ids = response.getJSONArray("ids")
+            val result = ArrayList<Long>(ids.length())
+            for (index in 0 until ids.length()) {
+                result.add(ids.getLong(index).also { check(it > 0L) })
+            }
+            result.toSet()
+        }
+
+        fun setLiked(songId: Long, liked: Boolean) = validate {
+            val params = buildSongLikeParams(songId, liked)
+            val response = JSONObject(requestFavoriteEndpoint(session, "/radio/like", params))
+            check(response.optInt("code") == 200) { "Could not update NetEase favorite" }
+        }
+
+        private inline fun <T> validate(request: () -> T): T {
+            check(isCurrent) { "NetEase account changed" }
+            val result = request()
+            check(isCurrent) { "NetEase account changed" }
+            return result
+        }
+    }
+
+    private fun requestFavoriteEndpoint(
+        session: NeteaseRequestSession,
+        path: String,
+        params: Map<String, Any>
+    ): String = requestForSession(
+        session, "https://music.163.com/weapi$path", params, CryptoMode.WEAPI, "POST",
+        usePersistedCookies = true
+    )
+
     internal fun createSongLiker(): (Long) -> String {
         val session = sessionStore.currentSession()
         return { songId ->
@@ -1403,42 +1430,30 @@ class NeteaseClient(
         )
     }
 
-    // 同一进程内保持稳定，服务端按设备聚合客户端日志
-    private val scrobbleDeviceId: String = newNeteaseSessionCookieValue().uppercase(Locale.ROOT)
+    private val scrobbleUploader = NeteaseScrobbleUploader()
 
     /**
      * 听歌打卡，计入网易云的最近播放与听歌排行。
-     * 未登录时直接跳过；非 200 只抛出异常交给调用方记录，不能当作登录失效处理。
+     * 未登录时直接跳过；未被接收只抛出异常交给调用方记录，不能当作登录失效处理。
+     * durationSec 未知时传 0；completed 表示自然播完而不是中途切走；
+     * deviceName 是本机名称，网易云的播放记录按它显示设备。
      */
     @Throws(IOException::class)
-    suspend fun scrobbleSongCancellable(songId: Long, listenedSec: Long) {
+    suspend fun scrobbleSongCancellable(
+        songId: Long,
+        listenedSec: Long,
+        durationSec: Long,
+        completed: Boolean,
+        deviceName: String
+    ) {
         val session = sessionStore.currentSession()
         val musicU = session.persistedCookiesSnapshot()["MUSIC_U"]?.takeIf { it.isNotBlank() } ?: return
         withContext(Dispatchers.IO) { ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true) }
-        val identity = NeteaseScrobbleIdentity(
-            musicU = musicU,
-            csrf = session.requestCookiesForUrl(neteaseMainUrl)["__csrf"].orEmpty(),
-            deviceId = scrobbleDeviceId
-        )
-        // Cookie 必须与 eapi header 一致，不能让会话 CookieJar 覆盖成 os=pc
+        val identity = NeteaseScrobbleIdentity(musicU, session.requestCookiesForUrl(neteaseMainUrl), deviceName)
+        // Cookie 必须与加密元数据里的设备配置一致，不能让会话 CookieJar 混进网页端的 os=pc / appver
         val client = session.okHttpClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
-        val url = NETEASE_SCROBBLE_URL.toHttpUrl()
-        buildNeteaseScrobbleLogs(songId, listenedSec).forEach { log ->
-            val nowMs = System.currentTimeMillis()
-            val header = buildNeteaseScrobbleHeader(identity, nowMs, SecureRandom().nextInt(10_000))
-            val form = FormBody.Builder(StandardCharsets.UTF_8).apply {
-                NeteaseCrypto.eApiEncrypt(url.encodedPath, buildNeteaseScrobblePayload(log, header))
-                    .forEach { (name, value) -> add(name, value) }
-            }.build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", NETEASE_SCROBBLE_USER_AGENT)
-                .header("Cookie", neteaseScrobbleCookieHeader(header))
-                .post(form)
-                .build()
-            val raw = executeRequestCancellable(client, request)
-            val code = runCatching { JSONObject(raw).optInt("code", -1) }.getOrDefault(-1)
-            if (code != 200) throw IOException("NetEase scrobble rejected: code=$code")
+        scrobbleUploader.upload(identity, NeteaseScrobble(songId, listenedSec, durationSec, completed)) { request ->
+            executeRequestCancellable(client, request)
         }
     }
 
@@ -1455,7 +1470,10 @@ class NeteaseClient(
      */
     @Throws(IOException::class)
     fun getCurrentUserId(): Long {
-        val raw = getCurrentUserAccount()
+        return parseCurrentUserId(getCurrentUserAccount())
+    }
+
+    private fun parseCurrentUserId(raw: String): Long {
         val root = JSONObject(raw)
         if (root.optInt("code", -1) != 200) {
             throw IllegalStateException("获取用户信息失败: $raw")

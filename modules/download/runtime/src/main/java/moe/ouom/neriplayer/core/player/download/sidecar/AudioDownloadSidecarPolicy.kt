@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.sidecar
 
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 
 /**
  * 下载旁车引用的合并策略
@@ -9,10 +9,10 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
  */
 internal object AudioDownloadSidecarPolicy {
     internal fun mergeDownloadedSidecarReferences(
-        existing: AudioDownloadManager.DownloadedSidecarReferences?,
-        incoming: AudioDownloadManager.DownloadedSidecarReferences?
-    ): AudioDownloadManager.DownloadedSidecarReferences {
-        return AudioDownloadManager.DownloadedSidecarReferences(
+        existing: DownloadedSidecarReferences?,
+        incoming: DownloadedSidecarReferences?
+    ): DownloadedSidecarReferences {
+        return DownloadedSidecarReferences(
             coverReference = incoming?.coverReference ?: existing?.coverReference,
             lyricContent = mergeSidecarContent(
                 existingReference = existing?.lyricReference,

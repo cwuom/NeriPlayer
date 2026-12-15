@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.toSongItemImpl
 import android.net.Uri
 import moe.ouom.neriplayer.data.model.local.LocalMediaDetails
 import org.junit.Assert.assertEquals
@@ -11,7 +12,7 @@ import java.security.MessageDigest
 class LocalMediaDetailsSongMappingTest {
     @Test
     fun `file backed details keep their path identity and play through the content uri`() {
-        val song = LocalMediaSupport.toSongItemImpl(
+        val song = toSongItemImpl(
             details(source = uri("content://media/external/audio/media/5"), filePath = "/music/a.flac")
         )
 
@@ -31,7 +32,7 @@ class LocalMediaDetailsSongMappingTest {
 
     @Test
     fun `details without a usable path use the source uri as identity and original tags`() {
-        val song = LocalMediaSupport.toSongItemImpl(
+        val song = toSongItemImpl(
             details(
                 source = uri("file:///music/b.flac"),
                 filePath = "  ",
@@ -48,7 +49,7 @@ class LocalMediaDetailsSongMappingTest {
 
     @Test
     fun `details without any reference fall back to the empty source`() {
-        val song = LocalMediaSupport.toSongItemImpl(details(source = uri(""), filePath = null))
+        val song = toSongItemImpl(details(source = uri(""), filePath = null))
 
         assertEquals(stableId(""), song.id)
         assertEquals("", song.mediaUri)
@@ -64,9 +65,9 @@ class LocalMediaDetailsSongMappingTest {
             sourceStableKey = "123|netease|"
         )
 
-        assertEquals(LocalSongSupport.LOCAL_ALBUM_IDENTITY, LocalMediaSupport.toSongItemImpl(fallback).album)
-        assertEquals("Night Album", LocalMediaSupport.toSongItemImpl(managed).album)
-        assertEquals("123|netease|", LocalMediaSupport.toSongItemImpl(managed).sourceStableKey)
+        assertEquals(LocalSongSupport.LOCAL_ALBUM_IDENTITY, toSongItemImpl(fallback).album)
+        assertEquals("Night Album", toSongItemImpl(managed).album)
+        assertEquals("123|netease|", toSongItemImpl(managed).sourceStableKey)
     }
 
     private fun stableId(source: String): Long = MessageDigest.getInstance("SHA-256")

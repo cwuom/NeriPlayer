@@ -64,6 +64,29 @@ class SelectedSongMetadataLyricsTest {
     }
 
     @Test
+    fun `lyrics only keeps the title, artist, cover and custom overrides of a streaming song`() = runTest {
+        val streaming = SongItem(8L, "Platform title", "Platform artist", "album", 0L, 120_000L, "https://cover/platform",
+            customName = "My title", customCoverUrl = "https://cover/mine", matchedLyric = "[00:01.00]previous")
+        val result = fetchSelectedSongMetadataLyrics(streaming, selected, details,
+            SongMetadataApplyOptions(lyricSources = setOf(EditableLyricMatchSource.KUGOU), applySongInfo = false),
+            matchLyrics = { listOf(match(EditableLyricMatchSource.KUGOU)) }, loadRomanized = { emptyList() })
+
+        val updated = applySelectedSongMetadata(streaming, selected, details, "https://cover/selected", result,
+            useCustomOverride = false, lyricRevision = 11L, captureMatchedOriginals = true, applySongInfo = false)
+
+        assertEquals(streaming.copy(
+            matchedLyric = "[00:01.00]new original",
+            matchedTranslatedLyric = "[00:01.00]translation",
+            matchedRomanizedLyric = updated.matchedRomanizedLyric,
+            lyricSyncEdited = true,
+            lyricSyncRevision = 11L,
+            matchedLyricSource = updated.matchedLyricSource,
+            matchedSongId = updated.matchedSongId,
+            originalLyric = "[00:01.00]previous"
+        ), updated)
+    }
+
+    @Test
     fun `unselected sources cannot leak detail lyrics or romanization into the result`() = runTest {
         val result = fetchSelectedSongMetadataLyrics(song, selected,
             details.copy(lyric = "[00:01.00]unselected detail lyric"),

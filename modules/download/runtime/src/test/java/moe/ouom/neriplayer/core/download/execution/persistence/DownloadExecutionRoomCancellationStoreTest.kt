@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore.OperationIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity
 import moe.ouom.neriplayer.data.identity.stableKey
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,7 +17,7 @@ class DownloadExecutionRoomCancellationStoreTest {
     private val fixture = DownloadExecutionRoomFixture()
     private val context get() = fixture.context
     private val database get() = fixture.database
-    private val store = DownloadExecutionRoomCancellationStore
+    private val store = DownloadExecutionRoomStore
 
     @After
     fun tearDown() {
@@ -388,7 +388,7 @@ class DownloadExecutionRoomCancellationStoreTest {
         assertEquals(broken.name, restored.song.name)
         assertFalse(restored.userInitiated)
         assertFalse(restored.requiresWifiNetwork)
-        assertEquals(false, DownloadExecutionRoomStore.cachedNetworkPolicy("op-1"))
+        assertEquals(false, DownloadExecutionRoomStore.readCachedNetworkPolicyForTesting("op-1"))
         assertNull(fixture.read("op-3"))
         assertNull(fixture.read("op-4"))
     }

@@ -80,17 +80,17 @@ class PlayerManagerPlaybackIntentTest {
     fun `playback snapshot resumes while a resume request or play job is pending`() {
         PlayerManager.playbackResume.updateResumeRequested(false)
         PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
-        assertFalse(PlayerManager.shouldResumePlaybackSnapshot())
+        assertFalse(PlayerManager.statePersistence.shouldResumePlaybackSnapshot())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(playJob = Job().apply { complete() }) }
-        assertFalse(PlayerManager.shouldResumePlaybackSnapshot())
+        assertFalse(PlayerManager.statePersistence.shouldResumePlaybackSnapshot())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(playJob = activeJob) }
-        assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
+        assertTrue(PlayerManager.statePersistence.shouldResumePlaybackSnapshot())
 
         PlayerManager.playbackAttempt.overrideForTest { copy(playJob = null) }
         PlayerManager.playbackResume.updateResumeRequested(true)
-        assertTrue(PlayerManager.shouldResumePlaybackSnapshot())
+        assertTrue(PlayerManager.statePersistence.shouldResumePlaybackSnapshot())
     }
 
     @Test

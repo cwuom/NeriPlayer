@@ -5,10 +5,9 @@ import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 
-internal object EmbeddedCoverCacheUsage {
+internal class EmbeddedCoverCacheUsage(private val fileAccessLock: Any) {
     private val retainedPaths = HashSet<String>()
     private val generatedCoverName = Regex("[0-9a-f]{64}\\.jpg")
 
@@ -16,7 +15,7 @@ internal object EmbeddedCoverCacheUsage {
         val file = localReferenceFile(reference) ?: return reference
         if (!generatedCoverName.matches(file.name)) return reference
         val filesDirectory = context.filesDir ?: return reference
-        return synchronized(LocalMediaSupport.embeddedCoverCacheLock) {
+        return synchronized(fileAccessLock) {
             val directory = File(filesDirectory, "local_audio_covers")
             val canonicalFile = file.canonicalFile
             val canonicalDirectory = directory.canonicalFile
@@ -34,7 +33,7 @@ internal object EmbeddedCoverCacheUsage {
         }
     }
 
-    fun isInUse(file: File): Boolean = synchronized(LocalMediaSupport.embeddedCoverCacheLock) {
+    fun isInUse(file: File): Boolean = synchronized(fileAccessLock) {
         file.canonicalPath in retainedPaths
     }
 

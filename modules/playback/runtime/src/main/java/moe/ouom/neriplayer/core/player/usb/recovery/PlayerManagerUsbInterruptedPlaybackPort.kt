@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapshot
-import moe.ouom.neriplayer.core.player.playback.playAtIndex
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.SongItem
@@ -65,19 +64,8 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         return player.playWhenReady to player.isPlaying
     }
 
-    override fun reattachAvailability(): UsbReattachAvailability {
-        val diagnostics = UsbExclusiveDiagnostics.snapshot(PlayerManager.application)
-        return UsbReattachAvailability(
-            canRequestPermission = diagnostics.canRequestPermission,
-            selectedOutputAvailable = diagnostics.selectedUsbOutput != null,
-            selectedHostPermissionGranted = selectedHostPermissionGranted(diagnostics)
-        )
-    }
-
-    private fun selectedHostPermissionGranted(diagnostics: UsbExclusiveDiagnosticsSnapshot): Boolean {
-        val selectedDevice = diagnostics.selectedUsbHostDevice ?: return false
-        return selectedDevice.hasPermission
-    }
+    override fun reattachAvailability(): UsbReattachAvailability =
+        UsbExclusiveDiagnostics.snapshot(PlayerManager.application).toReattachAvailability()
 
     override fun requestPermission(reason: String) {
         UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(PlayerManager.application, reason)
@@ -99,7 +87,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
 
     override fun resumeOnSystemRoute(intent: UsbInterruptedPlaybackIntent) {
         PlayerManager.selectQueueIndex(intent.queueIndex)
-        PlayerManager.playAtIndex(
+        PlayerManager.songPlaybackStart.playAtIndex(
             intent.queueIndex,
             resumePositionMs = intent.positionMs.coerceAtLeast(0L),
             forceStartupProtectionFade = intent.positionMs > 0L
@@ -108,7 +96,7 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
 
     override fun resumeOnUsbRoute(intent: UsbInterruptedPlaybackIntent) {
         PlayerManager.selectQueueIndex(intent.queueIndex)
-        PlayerManager.playAtIndex(
+        PlayerManager.songPlaybackStart.playAtIndex(
             index = intent.queueIndex,
             resumePositionMs = intent.positionMs,
             commandSource = PlaybackCommandSource.LOCAL,
@@ -116,3 +104,12 @@ internal object PlayerManagerUsbInterruptedPlaybackPort : UsbInterruptedPlayback
         )
     }
 }
+
+/** 停用 USB 音频转接时系统不会再发布 DAC 输出，重新插入后以已授权的 host 设备为准 */
+internal fun UsbExclusiveDiagnosticsSnapshot.toReattachAvailability(): UsbReattachAvailability =
+    UsbReattachAvailability(
+        canRequestPermission = canRequestPermission,
+        selectedOutputAvailable = selectedUsbOutput != null || systemUsbAudioRoutingAbsent,
+        // 路由缺失的判定本身只认已授权的 DAC；诊断里的首个音频设备可能是另一台未授权的
+        selectedHostPermissionGranted = systemUsbAudioRoutingAbsent || selectedUsbHostDevice?.hasPermission == true
+    )

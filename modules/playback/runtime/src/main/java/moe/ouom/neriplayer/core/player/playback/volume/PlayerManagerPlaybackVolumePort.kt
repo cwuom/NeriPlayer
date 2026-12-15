@@ -32,6 +32,11 @@ internal object PlayerManagerPlaybackVolumePort : PlaybackVolumePort {
 
     override fun isPlaying(): Boolean = PlayerManager.isPlayingFlow.value
 
+    override suspend fun awaitPlayerPlaying() {
+        // 等引擎自己的 isPlaying：对外播放态在挂起加载、投屏等场景会被别的写入者覆盖
+        if (PlayerManager.isPlayerInitialized()) PlayerManager.player.awaitPlaying()
+    }
+
     override fun isPlaybackActiveForRouteRestore(): Boolean = runCatching {
         PlayerManager.player.playWhenReady || PlayerManager.player.isPlaying
     }.getOrDefault(false) || PlayerManager.isPlayingFlow.value || PlayerManager.playbackAttempt.isPlayJobActive()

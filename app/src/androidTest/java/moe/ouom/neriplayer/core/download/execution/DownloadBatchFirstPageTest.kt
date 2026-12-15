@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.deleteOperationsWithAdmissions
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -13,7 +15,6 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
-import moe.ouom.neriplayer.core.download.manager.admission.stageAndPromotePendingDownloadQueue
 import moe.ouom.neriplayer.core.player.download.network.currentDownloadParallelism
 import moe.ouom.neriplayer.core.player.download.network.publishDownloadParallelism
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -35,7 +36,7 @@ class DownloadBatchFirstPageTest {
             val pages = mutableListOf<List<String>>()
             var firstPageMs = 0L
             val started = SystemClock.elapsedRealtime()
-            val staged = GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+            val staged = GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                 context, songs, userInitiated = true, batchIdentity = batch
             ) { _, page ->
                 pages += page.operationIds
@@ -65,10 +66,10 @@ class DownloadBatchFirstPageTest {
     fun interruptedHandoffKeepsTheWholeSelectionRecoverable() = runBlocking {
         withBatch(70) { songs, batch ->
             val songKeys = songs.map(SongItem::stableKey)
-            GlobalDownloadManager.cancellationForceNewSongKeys.addAll(songKeys)
+            songKeys.forEach(GlobalDownloadManager.downloadCancellation::markForceNew)
             var handedOff = emptyList<String>()
             try {
-                GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 ) { _, page ->
                     handedOff = page.operationIds
@@ -79,7 +80,7 @@ class DownloadBatchFirstPageTest {
             }
             assertEquals(6, handedOff.size)
             assertFalse("整批新意图落库后不能遗留尾部的强制新建标记",
-                songKeys.any(GlobalDownloadManager.cancellationForceNewSongKeys::contains))
+                songKeys.any(GlobalDownloadManager.downloadCancellation::requiresForceNew))
             val db = NeriUserDataDatabase.getInstance(context)
             val reopened = Room.databaseBuilder(context, NeriUserDataDatabase::class.java,
                 checkNotNull(db.openHelper.databaseName)).build()
@@ -100,7 +101,7 @@ class DownloadBatchFirstPageTest {
                 assertEquals(64, DownloadExecutionRoomStore.promoteWaitingStorageMutations(context, tail, reopened))
                 assertTrue(DownloadExecutionRoomStore.readOperationHeaders(context, operationIds, reopened)
                     .values.all { it.state == "QUEUED" })
-                val replay = GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                val replay = GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 )
                 assertEquals("同进程中断后重入应复用已落库的整批任务", operationIds, replay.operationIds)
@@ -124,7 +125,7 @@ class DownloadBatchFirstPageTest {
                 }
             }
             try {
-                GlobalDownloadManager.stageAndPromotePendingDownloadQueue(
+                GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
                     context, songs, userInitiated = true, batchIdentity = batch
                 ) { _, _ -> throw CancellationException("interrupt before reused tail promotion") }
             } catch (_: CancellationException) {
@@ -152,7 +153,7 @@ class DownloadBatchFirstPageTest {
     private suspend fun withBatch(
         count: Int,
         includeLyrics: Boolean = false,
-        block: suspend (List<SongItem>, DownloadExecutionRoomStore.DownloadBatchIdentity) -> Unit
+        block: suspend (List<SongItem>, DownloadBatchIdentity) -> Unit
     ) {
         // 固定队列状态供断言使用，避免应用启动恢复与测试准备并发消费同一批 fixture
         val gate = GlobalDownloadManager.downloadAdmissionGate
@@ -167,7 +168,7 @@ class DownloadBatchFirstPageTest {
     private suspend fun withQuiescentBatch(
         count: Int,
         includeLyrics: Boolean,
-        block: suspend (List<SongItem>, DownloadExecutionRoomStore.DownloadBatchIdentity) -> Unit
+        block: suspend (List<SongItem>, DownloadBatchIdentity) -> Unit
     ) {
         val previousParallelism = currentDownloadParallelism(context)
         val id = SystemClock.elapsedRealtimeNanos()
@@ -186,9 +187,9 @@ class DownloadBatchFirstPageTest {
             block(songs, batch)
         } finally {
             publishDownloadParallelism(previousParallelism)
-            songs.forEach { GlobalDownloadManager.cancellationForceNewSongKeys.remove(it.stableKey()) }
+            songs.forEach { GlobalDownloadManager.downloadCancellation.clearForceNew(it.stableKey()) }
             val ids = db.downloadBatchDao().listMembers(batch.batchId).mapNotNull { it.operationId }
-            DownloadExecutionRoomStore.deleteOperationsWithAdmissions(db, ids)
+            deleteOperationsWithAdmissions(db, ids)
             db.openHelper.writableDatabase.execSQL(
                 "DELETE FROM download_batch_member WHERE batch_id = ?", arrayOf(batch.batchId)
             )

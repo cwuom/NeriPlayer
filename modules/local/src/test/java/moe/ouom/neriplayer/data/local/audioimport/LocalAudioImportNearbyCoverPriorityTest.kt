@@ -7,10 +7,10 @@ import org.junit.Test
 class LocalAudioImportNearbyCoverPriorityTest {
     private val lookups = mapOf<String, (Map<String, String>, Map<String, String>, Map<String, String>) -> String?>(
         "document" to { direct, nested, root ->
-            LocalAudioImportManager.findNearbyDocumentCoverReference(direct, nested, root, "Night Drive")
+            findNearbyDocumentCoverReference(direct, nested, root, "Night Drive")
         },
         "saf" to { direct, nested, root ->
-            LocalAudioImportManager.findNearbySafCoverReference(direct, nested, root, "Night Drive")
+            findNearbySafCoverReference(direct, nested, root, "Night Drive")
         }
     )
 

@@ -47,6 +47,8 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -68,9 +70,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     private val explicitReferences = mutableSetOf<String>()
     private val unknownExplicitReferences = mutableSetOf<String>()
     private var explicitReferencesKnown = true
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access")
-        .apply { isAccessible = true }
-    private var previousMediaAccess: Any? = null
+    private var previousMediaAccess: LocalMediaHostAccess.Binding? = null
     private var previousDirectoryUri: String? = null
     private var externalReadGranted = true
     private var externalAudioMissing = false
@@ -78,7 +78,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     private lateinit var context: Context
     private lateinit var audio: File
     private lateinit var metadata: File
-    private val previousRefreshJob = GlobalDownloadManager.refreshJob
+    private val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
     private val completedReferences = AudioDownloadReferenceRegistry(30_000L, 16)
     private val coordinator = AudioDownloadPlaybackCoordinator(
         completedReferences,
@@ -91,7 +91,7 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @Before
     fun setUp() = runBlocking {
-        previousMediaAccess = mediaAccessField.get(null)
+        previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val resolver = mock(ContentResolver::class.java)
         val files = directory.newFolder("files")
@@ -157,10 +157,10 @@ class AudioDownloadExternalScannedPlaybackTest {
             listOfNotNull(grant(currentRoot, write = true), grant(externalRoot).takeIf { externalReadGranted })
         }.`when`(resolver).persistedUriPermissions
 
-        ManagedDownloadStorage.settings.updateDirectoryUri(currentRoot.toString())
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
-        ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(currentRoot.toString())
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        val snapshot = emptyDownloadLibrarySnapshot()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
             context,
             ManagedDownloadStorage.currentSnapshotRootKey(context),
             snapshot
@@ -174,10 +174,10 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @After
     fun tearDown() = runBlocking {
-        GlobalDownloadManager.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
-        ManagedDownloadStorage.settings.updateDirectoryUri(previousDirectoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        mediaAccessField.set(null, previousMediaAccess)
+        GlobalDownloadManager.catalogRefresh.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
 
@@ -267,13 +267,13 @@ class AudioDownloadExternalScannedPlaybackTest {
         val song = scannedSong()
         configureSelectedRootWithBridge(song)
         val key = song.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousQueries = audioQueries.get()
         try {
             assertUnknown(coordinator.resolvePermittedLocalPlayback(context, song, song.mediaUri))
             assertEquals(previousQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 
@@ -702,7 +702,7 @@ class AudioDownloadExternalScannedPlaybackTest {
     fun `cancelled explicit source stays blocked without probing the provider`() = runBlocking {
         val scanned = scannedSong()
         val key = scanned.stableKey()
-        val added = GlobalDownloadManager.cancelledSongKeys.add(key)
+        val added = GlobalDownloadManager.downloadCancellation.markCancelled(key)
         val previousAudioQueries = audioQueries.get()
         try {
             val result = coordinator.resolvePermittedLocalPlayback(context, scanned, scanned.mediaUri)
@@ -710,7 +710,7 @@ class AudioDownloadExternalScannedPlaybackTest {
             assertTrue(result !is LocalPlaybackReferenceResolution.Playable)
             assertEquals(previousAudioQueries, audioQueries.get())
         } finally {
-            if (added) GlobalDownloadManager.cancelledSongKeys.remove(key)
+            if (added) GlobalDownloadManager.downloadCancellation.unmarkCancelled(key)
         }
     }
 
@@ -830,8 +830,8 @@ class AudioDownloadExternalScannedPlaybackTest {
     }
 
     private fun configureSelectedRootWithBridge(song: SongItem, directoryUri: String? = externalRoot.toString()) {
-        ManagedDownloadStorage.settings.updateDirectoryUri(directoryUri)
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(directoryUri)
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         rememberCurrentBridge(song, alternateAudioUri)
     }
 
@@ -839,7 +839,7 @@ class AudioDownloadExternalScannedPlaybackTest {
         val reference = uri.toString()
         completedReferences.rememberCompletedAudioReference(
             song,
-            ManagedDownloadStorage.StoredEntry(
+            StoredEntry(
                 name = DocumentsContract.getDocumentId(uri).substringAfterLast('/'),
                 reference = reference,
                 mediaUri = reference,

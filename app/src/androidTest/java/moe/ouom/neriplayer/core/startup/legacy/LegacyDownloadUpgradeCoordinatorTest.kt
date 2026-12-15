@@ -27,6 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class LegacyDownloadUpgradeCoordinatorTest {
@@ -188,7 +190,7 @@ class LegacyDownloadUpgradeCoordinatorTest {
     @Test
     fun audioReferenceAliasesKeepOpaqueDocumentIdentity() {
         val uri = "content://opaque.provider/tree/current-root/document/opaque%2Fnode%2BA"
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = "same-name.mp3",
             reference = uri,
             mediaUri = uri,
@@ -1044,7 +1046,7 @@ class LegacyDownloadUpgradeCoordinatorTest {
                     "VALUES (?, ?, 'UNTRUSTWORTHY_STABLE_IDENTITY', 1)",
                 arrayOf(unresolvedKey, payload)
             )
-            val audio = ManagedDownloadStorage.StoredEntry(
+            val audio = StoredEntry(
                 name = "song.mp3",
                 reference = "content://current/song.mp3",
                 mediaUri = "content://current/song.mp3",
@@ -1056,7 +1058,7 @@ class LegacyDownloadUpgradeCoordinatorTest {
                 stableKey = "42|netease|",
                 audioFileName = audio.name
             )
-            val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+            val snapshot = DownloadLibrarySnapshot(
                 audioEntries = listOf(audio),
                 audioEntriesByLookupKey = emptyMap(),
                 metadataEntriesByAudioName = emptyMap(),

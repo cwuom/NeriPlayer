@@ -1,12 +1,12 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.inspection.LocalMediaScanner
 import android.content.ContentResolver
 import android.content.Context
 import android.content.UriPermission
 import android.provider.DocumentsContract
 import java.io.File
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.inspectMetadataOnlyImpl
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
@@ -25,7 +25,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.doReturn
-import org.mockito.Mockito.mockStatic
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -68,7 +67,7 @@ class LocalAudioImportOriginalMetadataTest {
         File(directory.root, "song_trans.lrc").writeText("file translation")
         val detailed = edited.copy(matchedLyric = "file lyrics", matchedTranslatedLyric = "file translation")
 
-        for (hydrated in listOf(hydrate(edited), LocalAudioImportManager.mergeImportedSongMetadata(edited, detailed))) {
+        for (hydrated in listOf(hydrate(edited), mergeImportedSongMetadata(edited, detailed))) {
             assertEquals("app lyrics", hydrated.matchedLyric)
             assertEquals("", hydrated.matchedTranslatedLyric)
             assertEquals(MusicPlatform.QQ_MUSIC, hydrated.matchedLyricSource)
@@ -100,7 +99,7 @@ class LocalAudioImportOriginalMetadataTest {
             )
         }
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFromIndexedMetadataSidecar(
+        val hydrated = hydrateLocalSongFromIndexedMetadataSidecar(
             mockContext, edited, metadata.absolutePath
         )
 
@@ -109,7 +108,7 @@ class LocalAudioImportOriginalMetadataTest {
         assertEquals(edited.customCoverUrl, hydrated.customCoverUrl)
 
         doReturn(true).`when`(permission).isWritePermission
-        val writable = LocalAudioImportManager.hydrateLocalSongFromIndexedMetadataSidecar(
+        val writable = hydrateLocalSongFromIndexedMetadataSidecar(
             mockContext, edited, metadata.absolutePath
         )
         assertEquals(edited.customName, writable.customName)
@@ -117,7 +116,7 @@ class LocalAudioImportOriginalMetadataTest {
         assertEquals(edited.customCoverUrl, writable.customCoverUrl)
 
         val freshImport = edited.copy(customName = null, customArtist = null, customCoverUrl = null)
-        val fromSidecar = LocalAudioImportManager.hydrateLocalSongFromIndexedMetadataSidecar(
+        val fromSidecar = hydrateLocalSongFromIndexedMetadataSidecar(
             mockContext, freshImport, metadata.absolutePath
         )
         assertEquals("Old title", fromSidecar.customName)
@@ -162,11 +161,10 @@ class LocalAudioImportOriginalMetadataTest {
         doReturn("edited translation").`when`(details).translatedLyricContent
         doReturn("edited romanization").`when`(details).romanizedLyricContent
 
-        val hydrated = mockStatic(Class.forName("moe.ouom.neriplayer.data.local.media.LocalMediaSupportFacadeScanKt")).use { scan ->
-            scan.`when`<LocalMediaDetails> {
-                LocalMediaSupport.inspectMetadataOnlyImpl(mockContext, uri, resolveCoverFallback = true)
-            }.thenReturn(details)
-            LocalAudioImportManager.hydrateLocalSongMetadata(mockContext, song, includeEmbeddedAssets = false)
+        val scanner = mock(LocalMediaScanner::class.java)
+        doReturn(details).`when`(scanner).inspectMetadataOnly(mockContext, song, resolveCoverFallback = true)
+        val hydrated = hydrateLocalSongMetadata(mockContext, song, includeEmbeddedAssets = false) { context, target, includeAssets ->
+            if (includeAssets) scanner.inspect(context, target) else scanner.inspectMetadataOnly(context, target)
         }
 
         assertEquals("edited original", hydrated.matchedLyric)
@@ -234,7 +232,7 @@ class LocalAudioImportOriginalMetadataTest {
         val quick = song().copy(originalCoverUrl = "")
         val detailed = quick.copy(coverUrl = "/saved/edited.jpg", originalCoverUrl = "/saved/edited.jpg")
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(quick, detailed)
+        val merged = mergeImportedSongMetadata(quick, detailed)
 
         assertEquals("/saved/edited.jpg", merged.coverUrl)
         assertEquals("", merged.originalCoverUrl)
@@ -245,7 +243,7 @@ class LocalAudioImportOriginalMetadataTest {
         val quick = song()
         val detailed = quick.copy(coverUrl = "/saved/edited.jpg", originalCoverUrl = "")
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(quick, detailed)
+        val merged = mergeImportedSongMetadata(quick, detailed)
 
         assertEquals("/saved/edited.jpg", merged.coverUrl)
         assertEquals("", merged.originalCoverUrl)
@@ -256,7 +254,7 @@ class LocalAudioImportOriginalMetadataTest {
         val edited = directory.newFile("edited.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val song = song().copy(originalCoverUrl = "", customCoverUrl = edited.absolutePath)
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongCoverMetadata(mock(Context::class.java), song)
+        val hydrated = hydrateLocalSongCoverMetadata(mock(Context::class.java), song)
 
         assertEquals(edited.absolutePath, hydrated.coverUrl)
         assertEquals("", hydrated.originalCoverUrl)
@@ -271,7 +269,7 @@ class LocalAudioImportOriginalMetadataTest {
         )
     }
 
-    private fun hydrate(song: SongItem) = LocalAudioImportManager.hydrateLocalSongTextMetadata(
+    private fun hydrate(song: SongItem) = hydrateLocalSongTextMetadata(
         context = mock(Context::class.java), song = song, resolveCoverFallback = false,
         includeEmbeddedFallback = false, includeEmbeddedCoverFallback = false,
         resolveDurationFallback = false

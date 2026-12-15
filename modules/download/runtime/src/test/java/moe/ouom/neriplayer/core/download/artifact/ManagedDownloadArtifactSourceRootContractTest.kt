@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.artifact
 
 import java.io.File
+import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,7 +27,7 @@ class ManagedDownloadArtifactSourceRootContractTest {
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/" +
                 "GlobalDownloadManager.kt"
         )
-        val body = methodBody(source, "recoverPendingAudioWritesFromRoot")
+        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
         val commitIndex = body.indexOf(
             "managedDownloadArtifactCoordinator.markCoreCommitted("
         )

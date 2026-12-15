@@ -890,9 +890,8 @@ class PlaylistUsagePersistenceTest {
     fun `sync waiting for persistence cannot acknowledge after a newer UI generation`() = runTest {
         val room = mockPlaylistUsageRoomStore()
         `when`(room.readIfRoomPrimary()).thenReturn(listOf(entry()))
-        Fixture(this, room).use { fixture ->
-            val mutex = PlaylistUsageRepository::class.java.getDeclaredField("persistenceMutex")
-                .also { it.isAccessible = true }.get(fixture.repository) as Mutex
+        val mutex = Mutex()
+        Fixture(this, room, persistenceMutex = mutex).use { fixture ->
             mutex.lock()
             val pending = async { runCatching { fixture.repository.applyMergedStatsAndPersist(listOf(remote())) } }
             runCurrent()
@@ -1137,12 +1136,8 @@ class PlaylistUsagePersistenceTest {
         return AndroidSyncSnapshotBuilder(storage, playlists, favorites, history, usage, localStats, skip).build(context, 0L)
     }
 
-    private fun realStorage(preferences: RamDiskPreferences): SecureTokenStorage {
-        val constructor = SecureTokenStorage::class.java.getDeclaredConstructor(
-            SharedPreferences::class.java, File::class.java, Function1::class.java
-        )
-        return constructor.newInstance(preferences.preferences, null, null)
-    }
+    private fun realStorage(preferences: RamDiskPreferences): SecureTokenStorage =
+        SecureTokenStorage.forTest(preferences.preferences)
 
     private class RamDiskPreferences(initial: Map<String, Any> = mapOf("device_id" to "usage-fixture-device")) {
         private val values = initial.toMutableMap()
@@ -1228,7 +1223,8 @@ class PlaylistUsagePersistenceTest {
         testScope: TestScope,
         room: PlaylistUsageRoomStore,
         storageOverride: SecureTokenStorage? = null,
-        uiScheduler: TestCoroutineScheduler = testScope.testScheduler
+        uiScheduler: TestCoroutineScheduler = testScope.testScheduler,
+        persistenceMutex: Mutex = Mutex()
     ) : Closeable {
         private val ownedScope = CoroutineScope(SupervisorJob(testScope.backgroundScope.coroutineContext[Job]) + StandardTestDispatcher(uiScheduler))
         val repository: PlaylistUsageRepository
@@ -1240,15 +1236,11 @@ class PlaylistUsagePersistenceTest {
                 `when`(it.getPlaylistUsageDeletions()).thenReturn(emptyMap())
                 `when`(it.getPlaylistUsageDeletionsConfirmed()).thenReturn(emptyMap())
             }
-            repository = PlaylistUsageRepository(context, room)
+            repository = PlaylistUsageRepository(context, room, persistenceMutex, storageFactory = { storage })
             runBlocking { repository.awaitInitialLoad() }
-            val scope = PlaylistUsageRepository::class.java.getDeclaredField("scope").also { it.isAccessible = true }
-            (scope.get(repository) as CoroutineScope).cancel()
-            scope.set(repository, ownedScope)
-            PlaylistUsageRepository::class.java.getDeclaredField("syncStorage\$delegate").also { it.isAccessible = true }.set(repository, lazy { storage })
+            repository.replaceScopeForTest(ownedScope).cancel()
         }
-        fun persistedEntries(): Any = checkNotNull(PlaylistUsageRepository::class.java.getDeclaredField("persistedEntries")
-            .also { it.isAccessible = true }.get(repository))
+        fun persistedEntries(): List<UsageEntry> = repository.persistedEntriesForTest()
         override fun close() = ownedScope.cancel()
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
@@ -153,10 +154,29 @@ class ManualMetadataApplyDialogTest {
             assertTrue(options.romanizedLyrics)
             assertFalse(options.preferWordTimed)
             assertEquals(writeLocalMetadata, options.writeLocalMetadata)
+            assertTrue("local songs keep applying song info by default", options.applySongInfo)
         }
     }
 
-    private fun showOptions(style: UiStyle, onApply: (SongMetadataApplyOptions) -> Unit = {}) {
+    @Test
+    fun `streaming song applies lyrics only until song info is switched on`() {
+        var applied: SongMetadataApplyOptions? = null
+        showOptions(UiStyle.Clean, isLocalSong = false) { applied = it }
+        composeRule.onNodeWithTag("metadata-apply-song-info").assertIsOff()
+        composeRule.onNodeWithTag("metadata-apply-confirm").performClick()
+        composeRule.runOnIdle { assertFalse(requireNotNull(applied).applySongInfo) }
+
+        applied = null
+        composeRule.onNodeWithTag("metadata-apply-song-info").performClick().assertIsOn()
+        composeRule.onNodeWithTag("metadata-apply-confirm").performClick()
+        composeRule.runOnIdle { assertTrue(requireNotNull(applied).applySongInfo) }
+    }
+
+    private fun showOptions(
+        style: UiStyle,
+        isLocalSong: Boolean = true,
+        onApply: (SongMetadataApplyOptions) -> Unit = {}
+    ) {
         composeRule.setContent {
             if (!dialogVisible.value) return@setContent
             NeriTheme(followSystemDark = false, forceDark = darkTheme, dynamicColor = false,
@@ -168,7 +188,7 @@ class ManualMetadataApplyDialogTest {
                         id = "42", songName = "Synthetic song", singer = "Synthetic artist", duration = "03:00",
                         albumName = "Synthetic album", coverUrl = null, source = MusicPlatform.CLOUD_MUSIC
                     ),
-                    isLocalSong = true,
+                    isLocalSong = isLocalSong,
                     initialOptions = SongMetadataApplyOptions(
                         lyricSources = setOf(EditableLyricMatchSource.CLOUD_MUSIC)
                     ),

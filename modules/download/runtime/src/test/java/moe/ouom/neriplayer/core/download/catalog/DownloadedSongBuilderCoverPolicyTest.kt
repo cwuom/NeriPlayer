@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.catalog
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.policy.shouldInspectDownloadedAudioDetails
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
@@ -11,6 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class DownloadedSongBuilderCoverPolicyTest {
 
@@ -73,7 +74,7 @@ class DownloadedSongBuilderCoverPolicyTest {
             coverPath = "content://old-root/Covers/Song.jpg",
             coverUrl = "https://example.com/cover.jpg"
         )
-        val snapshot = ManagedDownloadStorage.DownloadLibrarySnapshot(
+        val snapshot = DownloadLibrarySnapshot(
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),
@@ -255,8 +256,8 @@ class DownloadedSongBuilderCoverPolicyTest {
     private fun storedEntry(
         name: String,
         reference: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,
@@ -268,9 +269,9 @@ class DownloadedSongBuilderCoverPolicyTest {
 
     private fun emptySnapshot(
         knownReferences: Set<String> = emptySet(),
-        coverEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry> = emptyMap()
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+        coverEntriesByName: Map<String, StoredEntry> = emptyMap()
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
@@ -8,29 +7,30 @@ import moe.ouom.neriplayer.core.download.storage.audioExtensions
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal const val DEFAULT_REPLACEMENT_BACKUP_NAMESPACE = "migration"
 
 internal data class ManagedMigrationEntryRef(
     val subdirectory: String?,
-    val entry: ManagedDownloadStorage.StoredEntry
+    val entry: StoredEntry
 )
 
 internal data class ManagedMigrationTargetIndex(
-    val rootEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>,
-    val coverEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>,
-    val lyricEntriesByName: Map<String, ManagedDownloadStorage.StoredEntry>,
+    val rootEntriesByName: Map<String, StoredEntry>,
+    val coverEntriesByName: Map<String, StoredEntry>,
+    val lyricEntriesByName: Map<String, StoredEntry>,
     val metadataByAudioName: Map<String, DownloadedAudioMetadata> = emptyMap(),
     /** 同名目标无法安全绑定到某一个文档时，迁移只能分配新名称 */
     val ambiguousNamesBySubdirectory: Map<String?, Set<String>> = emptyMap()
 ) {
     private val rootEntriesByCanonicalName:
-        Map<String, List<ManagedDownloadStorage.StoredEntry>> by lazy {
+        Map<String, List<StoredEntry>> by lazy {
             rootEntriesByName.values.groupBy { entry ->
                 ManagedDownloadStorageNaming.canonicalNameKey(entry.name)
             }
         }
-    private val entriesByReference: Map<String, ManagedDownloadStorage.StoredEntry> by lazy {
+    private val entriesByReference: Map<String, StoredEntry> by lazy {
         buildMap {
             sequenceOf(rootEntriesByName, coverEntriesByName, lyricEntriesByName)
                 .flatMap { entries -> entries.values.asSequence() }
@@ -42,7 +42,7 @@ internal data class ManagedMigrationTargetIndex(
         }
     }
     private val metadataEntriesByCanonicalAudioName:
-        Map<String, ManagedDownloadStorage.StoredEntry> by lazy {
+        Map<String, StoredEntry> by lazy {
             buildMap {
                 rootEntriesByName.values.forEach { entry ->
                     val audioName = ManagedDownloadTreeNaming.metadataAudioName(entry.name)
@@ -99,7 +99,7 @@ internal data class ManagedMigrationTargetIndex(
         }
     }
 
-    fun entryFor(subdirectory: String?, name: String): ManagedDownloadStorage.StoredEntry? {
+    fun entryFor(subdirectory: String?, name: String): StoredEntry? {
         val canonicalName = ManagedDownloadStorageNaming.canonicalNameKey(name)
         val ambiguousCanonicalNames = when (subdirectory) {
             null -> ambiguousRootCanonicalNames
@@ -119,7 +119,7 @@ internal data class ManagedMigrationTargetIndex(
     fun uniqueEntryForCanonicalName(
         subdirectory: String?,
         name: String
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val canonicalName = ManagedDownloadStorageNaming.canonicalNameKey(name)
         if (subdirectory == null && canonicalName in ambiguousRootCanonicalNames) {
             return null
@@ -130,12 +130,12 @@ internal data class ManagedMigrationTargetIndex(
         }?.singleOrNull()
     }
 
-    fun entryByReference(reference: String?): ManagedDownloadStorage.StoredEntry? {
+    fun entryByReference(reference: String?): StoredEntry? {
         val normalized = reference?.trim()?.takeIf(String::isNotBlank) ?: return null
         return entriesByReference[normalized]
     }
 
-    fun metadataEntryForAudioName(audioName: String): ManagedDownloadStorage.StoredEntry? {
+    fun metadataEntryForAudioName(audioName: String): StoredEntry? {
         val entry = metadataEntriesByCanonicalAudioName[
             ManagedDownloadStorageNaming.canonicalNameKey(audioName)
         ]
@@ -146,8 +146,8 @@ internal data class ManagedMigrationTargetIndex(
     }
 
     private fun compareMetadataEntries(
-        first: ManagedDownloadStorage.StoredEntry,
-        second: ManagedDownloadStorage.StoredEntry,
+        first: StoredEntry,
+        second: StoredEntry,
         audioName: String
     ): Int {
         val firstOrdinal = ManagedDownloadTreeNaming.metadataNameOrdinal(first.name, audioName)
@@ -160,7 +160,7 @@ internal data class ManagedMigrationTargetIndex(
     }
 
     private fun buildAmbiguousCanonicalNames(
-        entriesByName: Map<String, ManagedDownloadStorage.StoredEntry>,
+        entriesByName: Map<String, StoredEntry>,
         exactAmbiguousNames: Set<String>
     ): Set<String> {
         return buildSet {
@@ -186,7 +186,7 @@ internal data class ManagedMigrationTargetIndex(
 
 internal data class ManagedMigrationNamePlan(
     val targetNamesByReference: Map<String, String>,
-    val reusedTargetsByReference: Map<String, ManagedDownloadStorage.StoredEntry> = emptyMap(),
+    val reusedTargetsByReference: Map<String, StoredEntry> = emptyMap(),
     val conflictsByReference: Map<String, String> = emptyMap(),
     val replacementPlansByReference: Map<String, ManagedMigrationReplacementPlan> = emptyMap()
 ) {
@@ -194,7 +194,7 @@ internal data class ManagedMigrationNamePlan(
         return targetNamesByReference[entry.entry.reference] ?: entry.entry.name
     }
 
-    fun reusedTargetFor(entry: ManagedMigrationEntryRef): ManagedDownloadStorage.StoredEntry? {
+    fun reusedTargetFor(entry: ManagedMigrationEntryRef): StoredEntry? {
         return reusedTargetsByReference[entry.entry.reference]
     }
 
@@ -215,7 +215,7 @@ internal object ManagedDownloadMigrationNamePlanner {
         replacementBackupNamespace: String = DEFAULT_REPLACEMENT_BACKUP_NAMESPACE
     ): ManagedMigrationNamePlan {
         val plannedNames = mutableMapOf<String, String>()
-        val reusedTargets = mutableMapOf<String, ManagedDownloadStorage.StoredEntry>()
+        val reusedTargets = mutableMapOf<String, StoredEntry>()
         val conflicts = mutableMapOf<String, String>()
         val replacementPlans = mutableMapOf<String, ManagedMigrationReplacementPlan>()
         val sourceMetadataEntriesByAudioName = buildSourceMetadataEntryIndex(entries)
@@ -280,7 +280,7 @@ internal object ManagedDownloadMigrationNamePlanner {
                             duplicateTarget.name
                         )
                         val metadataReplacementTarget = targetMetadataEntry
-                            ?.takeUnless(ManagedDownloadStorage.StoredEntry::isDirectory)
+                            ?.takeUnless(StoredEntry::isDirectory)
                             ?.takeUnless { target ->
                                 isEquivalentMigrationTarget(metadataEntry.entry, target)
                             }
@@ -333,7 +333,7 @@ internal object ManagedDownloadMigrationNamePlanner {
                 sourceMetadataEntriesByAudioName[audioEntry.entry.name]?.let { metadataEntry ->
                     val targetMetadataEntry = targetIndex.metadataEntryForAudioName(targetName)
                     val metadataReplacementTarget = targetMetadataEntry
-                        ?.takeUnless(ManagedDownloadStorage.StoredEntry::isDirectory)
+                        ?.takeUnless(StoredEntry::isDirectory)
                         ?.takeUnless { target ->
                             isEquivalentMigrationTarget(metadataEntry.entry, target)
                         }
@@ -672,7 +672,7 @@ internal object ManagedDownloadMigrationNamePlanner {
 
     private fun hasDefinitePersistedTargetMismatch(
         source: ManagedMigrationEntryRef,
-        target: ManagedDownloadStorage.StoredEntry
+        target: StoredEntry
     ): Boolean {
         if (ManagedDownloadTreeNaming.isMetadataName(source.entry.name)) return false
         val sourceSize = source.entry.sizeBytes.takeIf { sizeBytes -> sizeBytes > 0L }
@@ -681,16 +681,16 @@ internal object ManagedDownloadMigrationNamePlanner {
     }
 
     fun isEquivalentMigrationTarget(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        targetEntry: ManagedDownloadStorage.StoredEntry
+        sourceEntry: StoredEntry,
+        targetEntry: StoredEntry
     ): Boolean {
         return sourceEntry.reference.isNotBlank() && sourceEntry.reference == targetEntry.reference
     }
 
     private fun resolvePlannedMigrationName(
         desiredName: String,
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        targetEntry: ManagedDownloadStorage.StoredEntry?,
+        sourceEntry: StoredEntry,
+        targetEntry: StoredEntry?,
         reservations: ManagedMigrationNameReservations
     ): String {
         if (targetEntry != null && isEquivalentMigrationTarget(sourceEntry, targetEntry)) {
@@ -748,7 +748,7 @@ internal object ManagedDownloadMigrationNamePlanner {
     }
 
     private fun managedSameNameMatch(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetIndex: ManagedMigrationTargetIndex
     ): ManagedMigrationIdentityMatch? {
         val target = targetIndex.uniqueEntryForCanonicalName(null, sourceEntry.name)
@@ -766,7 +766,7 @@ internal object ManagedDownloadMigrationNamePlanner {
     }
 
     private fun sameNameMatch(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         targetIndex: ManagedMigrationTargetIndex
     ): ManagedMigrationIdentityMatch? {
         val target = sameNameReplacementTarget(
@@ -781,24 +781,24 @@ internal object ManagedDownloadMigrationNamePlanner {
     }
 
     private fun sameNameReplacementTarget(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
         subdirectory: String?,
         targetIndex: ManagedMigrationTargetIndex
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val target = if (subdirectory == null) {
             targetIndex.uniqueEntryForCanonicalName(null, sourceEntry.name)
         } else {
             targetIndex.entryFor(subdirectory, sourceEntry.name)
         }
         return target
-            ?.takeUnless(ManagedDownloadStorage.StoredEntry::isDirectory)
+            ?.takeUnless(StoredEntry::isDirectory)
             ?.takeUnless { candidate ->
                 isEquivalentMigrationTarget(sourceEntry, candidate)
             }
     }
 
     private fun sameNameMatchIdentity(
-        target: ManagedDownloadStorage.StoredEntry
+        target: StoredEntry
     ): String {
         val nameIdentity = ManagedDownloadStorageNaming.stableKeySuffix(
             ManagedDownloadStorageNaming.canonicalNameKey(target.name)
@@ -845,8 +845,8 @@ internal object ManagedDownloadMigrationNamePlanner {
     }
 
     private fun replacementPlanFor(
-        sourceEntry: ManagedDownloadStorage.StoredEntry,
-        targetEntry: ManagedDownloadStorage.StoredEntry,
+        sourceEntry: StoredEntry,
+        targetEntry: StoredEntry,
         subdirectory: String?,
         groupIdentity: String,
         backupNamespace: String
@@ -913,13 +913,13 @@ private data class ManagedMigrationSongIdentity(
 )
 
 private data class ManagedMigrationIdentityMatch(
-    val target: ManagedDownloadStorage.StoredEntry,
+    val target: StoredEntry,
     val identity: String
 )
 
 private class ManagedMigrationTargetIdentityIndex(targetIndex: ManagedMigrationTargetIndex) {
     private val targetsByIdentity:
-        Map<ManagedMigrationSongIdentity, Set<ManagedDownloadStorage.StoredEntry>> = buildMap {
+        Map<ManagedMigrationSongIdentity, Set<StoredEntry>> = buildMap {
             targetIndex.metadataByAudioName.forEach { (audioName, metadata) ->
                 val target = targetIndex.rootEntriesByName[audioName] ?: return@forEach
                 migrationSongIdentities(metadata).forEach { identity ->

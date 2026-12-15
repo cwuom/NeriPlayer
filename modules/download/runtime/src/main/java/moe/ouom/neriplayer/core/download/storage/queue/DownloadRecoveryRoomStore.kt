@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
+import moe.ouom.neriplayer.core.download.execution.persistence.ACTIVE_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.OperationRequestMetadata
+import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.persistence.StateEntry
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import android.content.Context
@@ -21,6 +27,7 @@ import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
 
 internal fun isLegacyQueueImportSuppressed(cutoverState: String?): Boolean {
     return cutoverState == DownloadRecoveryRoomStore.USER_CLEARED_STATE
@@ -82,7 +89,7 @@ internal class DownloadRecoveryRoomStore(
                     context = appContext,
                     songKeys = songKeys,
                     database = database,
-                    states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                    states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserCancelledStops = true,
                     excludedOperationIds = excludedIds
                 )
@@ -101,7 +108,7 @@ internal class DownloadRecoveryRoomStore(
             )
             val existing = readLatestOperationCandidates(
                 songKeys = songKeys,
-                states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
+                states = REUSABLE_OPERATION_STATES,
                 excludeUserStoppedOperations = true,
                 invalidateDuplicates = true,
                 nowMs = nowMs,
@@ -111,7 +118,7 @@ internal class DownloadRecoveryRoomStore(
                 candidate.metadata.operationId
             }
             var nextOrder = database.downloadOperationDao().findMaxActiveQueueOrder(
-                states = DownloadExecutionRoomStore.ACTIVE_OPERATION_STATES
+                states = ACTIVE_OPERATION_STATES
             )?.let { maxOrder -> maxOrder + 1 } ?: 0
             distinctSongs.mapNotNull { song ->
                 val key = song.stableKey()
@@ -158,7 +165,7 @@ internal class DownloadRecoveryRoomStore(
             context = appContext,
             songKey = normalizedKey,
             database = database,
-            states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES
+            states = REUSABLE_OPERATION_STATES
         )
     }
 
@@ -198,7 +205,7 @@ internal class DownloadRecoveryRoomStore(
         downloadAudioQuality: DownloadAudioQualitySelection? = null,
         excludedOperationIds: Collection<String> = emptySet(),
         forceNewOperationForStableKeys: Collection<String> = emptySet(),
-        batchIdentity: DownloadExecutionRoomStore.DownloadBatchIdentity? = null
+        batchIdentity: DownloadBatchIdentity? = null
     ): WaitingStorageMutationBatchResult {
         if (songs.isEmpty()) {
             return WaitingStorageMutationBatchResult(
@@ -254,7 +261,7 @@ internal class DownloadRecoveryRoomStore(
                     context = appContext,
                     songKeys = songKeys,
                     database = database,
-                    states = DownloadExecutionRoomStore.IN_FLIGHT_OPERATION_STATES,
+                    states = IN_FLIGHT_OPERATION_STATES,
                     excludeUserCancelledStops = true,
                     excludedOperationIds = excludedIds
                 )
@@ -264,7 +271,7 @@ internal class DownloadRecoveryRoomStore(
                     context = appContext,
                     songKeys = songKeys,
                     database = database,
-                    states = DownloadExecutionRoomStore.REUSABLE_OPERATION_STATES,
+                    states = REUSABLE_OPERATION_STATES,
                     excludeUserStoppedOperations = true,
                     excludedOperationIds = excludedIds
                 )
@@ -310,7 +317,7 @@ internal class DownloadRecoveryRoomStore(
                     }
                 }
             var nextOrder = (dao.findMaxActiveQueueOrder(
-                states = DownloadExecutionRoomStore.ACTIVE_OPERATION_STATES
+                states = ACTIVE_OPERATION_STATES
             ) ?: -1) + 1
             val requestsByOperationId = linkedMapOf<String, DownloadExecutionRequest>()
             val operationIds = distinctSongs.mapNotNull { song ->
@@ -426,7 +433,7 @@ internal class DownloadRecoveryRoomStore(
         }
     }
 
-    suspend fun listWaitingStorageMutations(): List<DownloadExecutionRoomStore.StateEntry> {
+    suspend fun listWaitingStorageMutations(): List<StateEntry> {
         return DownloadExecutionRoomStore.listByStates(
             context = appContext,
             states = listOf(WAITING_STORAGE_MUTATION_OPERATION_STATE),
@@ -456,7 +463,7 @@ internal class DownloadRecoveryRoomStore(
         )
     }
 
-    suspend fun listPendingQueuedDownloads(): List<ManagedDownloadStorage.PendingDownloadQueueEntry> {
+    suspend fun listPendingQueuedDownloads(): List<PendingDownloadQueueEntry> {
         return DownloadExecutionRoomStore.listByStates(
             context = appContext,
             states = PENDING_QUEUE_VISIBLE_STATES,
@@ -464,7 +471,7 @@ internal class DownloadRecoveryRoomStore(
         )
             .sortedWith(compareBy({ it.queueOrder }, { it.request.operationId }))
             .map { entry ->
-                ManagedDownloadStorage.PendingDownloadQueueEntry(
+                PendingDownloadQueueEntry(
                     stableKey = entry.request.song.stableKey(),
                     song = entry.request.song,
                     order = entry.queueOrder,
@@ -485,7 +492,7 @@ internal class DownloadRecoveryRoomStore(
 
     private data class ReadableOperationCandidate(
         val header: DownloadOperationHeaderRow,
-        val metadata: DownloadExecutionRoomStore.OperationRequestMetadata
+        val metadata: OperationRequestMetadata
     )
 
     private suspend fun operationIdsForStableKeysInTransaction(

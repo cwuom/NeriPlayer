@@ -87,6 +87,7 @@ class LyricsScreenPortraitLayoutTest {
         assertCenteredWidth("lyricsScreenActionToolbar", 400.dp)
         assertTrue(bounds("lyricsScreenReadingPane").height >= logicalPixels(320.dp))
         assertOrderedPanels()
+        assertHeaderSharesOneCenterLine()
         capture("lyrics-tablet-compact-portrait")
     }
 
@@ -99,6 +100,14 @@ class LyricsScreenPortraitLayoutTest {
             "lyricsScreenControlPanel", "lyricsScreenActionToolbar"
         ).forEach { assertCenteredWidth(it, 320.dp) }
         assertOrderedPanels()
+    }
+
+    @Test
+    fun phoneHeaderCoverSharesTheTitleBlockCenterLine() {
+        render(360.dp, 800.dp, smallestScreenWidth = 360)
+
+        assertHeaderSharesOneCenterLine()
+        capture("lyrics-phone-header")
     }
 
     @Test
@@ -236,6 +245,14 @@ class LyricsScreenPortraitLayoutTest {
         assertTrue(bounds("lyricsScreenHeader").bottom <= bounds("lyricsScreenReadingPane").top)
         assertTrue(bounds("lyricsScreenReadingPane").bottom <= bounds("lyricsScreenControlPanel").top)
         assertTrue(bounds("lyricsScreenControlPanel").bottom <= bounds("lyricsScreenActionToolbar").top)
+    }
+
+    private fun assertHeaderSharesOneCenterLine() {
+        val header = bounds("lyricsScreenHeader")
+        val cover = bounds("lyricsScreenHeaderCover")
+        val text = bounds("lyricsScreenHeaderText")
+        assertEquals("顶栏封面不能偏离标题栏中线", header.center.y, cover.center.y, 1f)
+        assertEquals("歌名与作者整体须落在封面中线上", cover.center.y, text.center.y, 1f)
     }
 
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag, useUnmergedTree = true)

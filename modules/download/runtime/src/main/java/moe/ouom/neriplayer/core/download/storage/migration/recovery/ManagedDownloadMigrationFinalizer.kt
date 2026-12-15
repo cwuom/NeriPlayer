@@ -20,7 +20,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.SAF_COMMITTED_SIZE_TOLERANCE_BYTES
@@ -52,6 +51,7 @@ import java.math.BigDecimal
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val SLOW_METADATA_REWRITE_IO_LOG_MS = 1_000L
 
@@ -119,7 +119,7 @@ private data class SafMigrationTargetObservation(
     val parent: StorageReference.SafRef
 )
 
-private fun ManagedDownloadStorage.StoredEntry.safDocumentIdentities(): Set<String> {
+private fun StoredEntry.safDocumentIdentities(): Set<String> {
     return sequenceOf(reference, mediaUri)
         .mapNotNull { value ->
             val uri = runCatching { value.toUri() }.getOrNull()
@@ -162,19 +162,19 @@ internal class ManagedDownloadMigrationFinalizer(
     private val deleteParallelism: (ManagedDownloadRootHandle) -> Int,
     private val readText: (Context, String) -> String?,
     private val entryReader: ManagedMigrationEntryReader,
-    private val writeRootText: (Context, ManagedDownloadRootHandle, String, String) -> ManagedDownloadStorage.StoredEntry?,
+    private val writeRootText: (Context, ManagedDownloadRootHandle, String, String) -> StoredEntry?,
     private val writeRootTextWithKnownEntry: (
         Context,
         ManagedDownloadRootHandle,
         String,
         String,
-        ManagedDownloadStorage.StoredEntry?
-    ) -> ManagedDownloadStorage.StoredEntry? = { context, root, name, content, _ ->
+        StoredEntry?
+    ) -> StoredEntry? = { context, root, name, content, _ ->
         writeRootText(context, root, name, content)
     },
     private val restoreLastModified: (
         Context,
-        ManagedDownloadStorage.StoredEntry,
+        StoredEntry,
         Long
     ) -> Unit = { _, _, _ -> },
     private val deleteReference: suspend (
@@ -1134,7 +1134,7 @@ internal class ManagedDownloadMigrationFinalizer(
 
     private suspend fun sha256ForEntry(
         context: Context,
-        entry: ManagedDownloadStorage.StoredEntry,
+        entry: StoredEntry,
         onProgress: (Long) -> Unit = {}
     ): String? {
         return try {
@@ -1239,8 +1239,8 @@ internal class ManagedDownloadMigrationFinalizer(
         return aliases
     }
 
-    private fun ManagedDownloadStorage.StoredEntry.localFileUriAliases(
-        target: ManagedDownloadStorage.StoredEntry
+    private fun StoredEntry.localFileUriAliases(
+        target: StoredEntry
     ): List<Pair<String, String>> {
         val sourcePath = localFilePath
             ?.takeIf(String::isNotBlank)
@@ -1262,7 +1262,7 @@ internal class ManagedDownloadMigrationFinalizer(
         return toURI().toString().replaceFirst("file:", "file://")
     }
 
-    private fun ManagedDownloadStorage.StoredEntry.metadataReference(): String {
+    private fun StoredEntry.metadataReference(): String {
         return localFilePathForMigrationTarget()
             ?.let(::File)
             ?.toURI()
@@ -1271,7 +1271,7 @@ internal class ManagedDownloadMigrationFinalizer(
             ?: reference
     }
 
-    private fun ManagedDownloadStorage.StoredEntry.localFilePathForMigrationTarget(): String? {
+    private fun StoredEntry.localFilePathForMigrationTarget(): String? {
         return localFilePath
             ?.takeIf(String::isNotBlank)
             ?: reference.takeIf { it.startsWith('/') }
@@ -1309,7 +1309,7 @@ internal class ManagedDownloadMigrationFinalizer(
         return if (result.isCleanupConfirmed()) 0 else 1
     }
 
-    private fun ManagedDownloadStorage.StoredEntry.toTrustedManagedRef(): TrustedManagedRef? {
+    private fun StoredEntry.toTrustedManagedRef(): TrustedManagedRef? {
         val normalizedReference = reference.trim().takeIf(String::isNotBlank) ?: return null
         val uri = runCatching { normalizedReference.toUri() }.getOrNull()
         return when {

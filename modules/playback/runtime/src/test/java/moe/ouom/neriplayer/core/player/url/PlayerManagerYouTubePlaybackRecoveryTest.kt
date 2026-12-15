@@ -12,6 +12,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.player.url.cache.offlineCacheKeyFromUrl
+import moe.ouom.neriplayer.core.player.url.refresh.isMissingLocalPlaybackError
+import moe.ouom.neriplayer.core.player.url.refresh.resolveYouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAdvanceAfterStuckTrackEnd
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAttemptCachedPlaybackRepair
+import moe.ouom.neriplayer.core.player.url.refresh.shouldAttemptYouTubePlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheAfterPlaybackFailure
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCacheForPlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldInvalidateCachedResourceForPlaybackRecovery
+import moe.ouom.neriplayer.core.player.url.refresh.shouldRecoverMissingLocalPlayback
+import moe.ouom.neriplayer.core.player.url.refresh.shouldTreatPlaybackFailureAsTrackEnd
+import moe.ouom.neriplayer.core.player.url.refresh.youtubePlaybackRecoveryStrategyForError
 
 class PlayerManagerYouTubePlaybackRecoveryTest {
 
@@ -140,7 +152,7 @@ class PlayerManagerYouTubePlaybackRecoveryTest {
 
     @Test
     fun `non youtube song does not receive youtube recovery strategy`() {
-        val strategy = PlayerManager.youtubePlaybackRecoveryStrategyForError(
+        val strategy = youtubePlaybackRecoveryStrategyForError(
             error = playbackError(PlaybackException.ERROR_CODE_DECODING_FAILED),
             song = song(mediaUri = null),
             isOfflineCache = false

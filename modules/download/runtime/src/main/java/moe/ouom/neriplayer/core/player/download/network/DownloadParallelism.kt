@@ -1,21 +1,23 @@
 package moe.ouom.neriplayer.core.player.download.network
 
-import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
-import moe.ouom.neriplayer.core.download.policy.settings.normalizeDownloadParallelism as normalizeDownloadParallelismPreference
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.host.DownloadHosts
+import moe.ouom.neriplayer.core.download.policy.settings.normalizeDownloadParallelism as normalizeDownloadParallelismPreference
+import moe.ouom.neriplayer.core.download.resource.permit.DownloadTransferPermitRegistry
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.autoSettingFlow
 import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapDownloadParallelism
 import moe.ouom.neriplayer.data.settings.bootstrap.warmBootstrapSettingsSnapshot
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 
 const val MAX_DOWNLOAD_PARALLELISM =
     moe.ouom.neriplayer.core.download.policy.settings.MAX_DOWNLOAD_PARALLELISM
@@ -44,29 +46,20 @@ internal fun resolveInitialDownloadParallelism(
 }
 
 /** 在各调度后端之间共享设置，避免每次入队都发生阻塞 */
-fun currentDownloadParallelism(context: Context): Int {
-    return DownloadParallelismCache.current(context)
-}
+fun currentDownloadParallelism(context: Context): Int =
+    AudioDownloadManager.currentDownloadParallelism(context)
 
 internal data class DownloadParallelismSnapshot(
     val value: Int,
     val revision: Long
 )
 
-internal fun currentDownloadParallelismSnapshot(context: Context): DownloadParallelismSnapshot {
-    return DownloadParallelismCache.snapshot(context)
-}
+fun publishDownloadParallelism(configuredValue: Int) =
+    AudioDownloadManager.publishDownloadParallelism(configuredValue)
 
-fun publishDownloadParallelism(configuredValue: Int) {
-    val normalizedValue = normalizeDownloadParallelism(configuredValue)
-    val revision = DownloadParallelismCache.publish(normalizedValue)
-    AudioDownloadManager.onConfiguredDownloadParallelismChanged(
-        configuredValue = normalizedValue,
-        configurationRevision = revision
-    )
-}
-
-private object DownloadParallelismCache {
+internal class DownloadParallelismController(
+    private val transferPermitRegistry: DownloadTransferPermitRegistry
+) {
     private val value = AtomicInteger(INITIAL_DOWNLOAD_PARALLELISM)
     private val revision = AtomicLong(0L)
     private val bootstrapLoadAttempted = AtomicBoolean(false)
@@ -93,12 +86,21 @@ private object DownloadParallelismCache {
         }
     }
 
-    fun publish(configuredValue: Int): Long {
-        synchronized(bootstrapLoadLock) {
-            value.set(normalizeDownloadParallelism(configuredValue))
+    fun publish(configuredValue: Int) {
+        val normalizedValue = normalizeDownloadParallelism(configuredValue)
+        val configurationRevision = synchronized(bootstrapLoadLock) {
+            value.set(normalizedValue)
             bootstrapLoadAttempted.set(true)
-            return revision.incrementAndGet()
+            revision.incrementAndGet()
         }
+        transferPermitRegistry.updateConfiguredParallelism(
+            requestedParallelism = normalizedValue,
+            reason = "user_setting",
+            configurationRevision = configurationRevision
+        )
+        GlobalDownloadManager.wakeDownloadExecutionPumpAfterParallelismChanged(
+            DownloadHosts.environment.applicationContext
+        )
     }
 
     private fun loadBootstrapValue(context: Context) {
@@ -123,11 +125,21 @@ private object DownloadParallelismCache {
         scope.launch {
             runCatching {
                 appContext.autoSettingFlow(setting).collect { configuredValue ->
-                    publishDownloadParallelism(configuredValue)
+                    publish(configuredValue)
                 }
             }.onFailure {
                 observerStarted.set(false)
             }
         }
     }
+}
+
+internal fun resolveBatchDownloadWorkerCountImpl(
+    songCount: Int,
+    requestedParallelism: Int
+): Int {
+    if (songCount <= 0) {
+        return 0
+    }
+    return normalizeDownloadParallelism(requestedParallelism).coerceAtMost(songCount)
 }

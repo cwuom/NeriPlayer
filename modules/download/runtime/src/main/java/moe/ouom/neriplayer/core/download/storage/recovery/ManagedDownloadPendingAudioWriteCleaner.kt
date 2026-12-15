@@ -2,13 +2,13 @@ package moe.ouom.neriplayer.core.download.storage.recovery
 
 import android.content.Context
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 
 internal object ManagedDownloadPendingAudioWriteCleaner {
     fun cleanup(
@@ -19,7 +19,7 @@ internal object ManagedDownloadPendingAudioWriteCleaner {
         deleteTreeChild: (QueriedTreeChild) -> StorageMutationResult,
         preserveEntry: (String) -> Boolean = { false },
         tag: String
-    ): ManagedDownloadStorage.StartupRecoveryResult {
+    ): StartupRecoveryResult {
         return runCatching {
             val pendingEntries = when (root) {
                 is ManagedDownloadRootHandle.FileRoot -> root.dir.listFiles()
@@ -42,14 +42,14 @@ internal object ManagedDownloadPendingAudioWriteCleaner {
             result
         }.onFailure {
             NPLogger.w(tag, "清理下载提交残留失败: ${it.message}")
-        }.getOrDefault(ManagedDownloadStorage.StartupRecoveryResult())
+        }.getOrDefault(StartupRecoveryResult())
     }
 
     private fun deletePendingEntries(
         pendingEntries: List<Any>,
         deleteTreeChild: (QueriedTreeChild) -> StorageMutationResult,
         preserveEntry: (String) -> Boolean
-    ): ManagedDownloadStorage.StartupRecoveryResult {
+    ): StartupRecoveryResult {
         var cleanedCount = 0
         var failedCount = 0
         pendingEntries.forEach { entry ->
@@ -79,7 +79,7 @@ internal object ManagedDownloadPendingAudioWriteCleaner {
                 failedCount++
             }
         }
-        return ManagedDownloadStorage.StartupRecoveryResult(
+        return StartupRecoveryResult(
             cleanedCount = cleanedCount,
             failedCount = failedCount
         )

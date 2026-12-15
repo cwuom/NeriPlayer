@@ -113,9 +113,7 @@ import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryEntry
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertResult
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistorySummary
-import moe.ouom.neriplayer.data.playlist.history.rollbackHistoryBefore
 import moe.ouom.neriplayer.data.playlist.history.selectLocalPlaylistRollbackEntries
-import moe.ouom.neriplayer.data.playlist.history.undoHistoryEntry
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton

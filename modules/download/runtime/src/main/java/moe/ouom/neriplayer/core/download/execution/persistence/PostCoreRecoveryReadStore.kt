@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
-import android.content.Context
 import androidx.room.withTransaction
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadOperationHeaderRow
@@ -60,31 +59,5 @@ internal object PostCoreRecoveryReadStore {
             selected += header
         }
         return selected
-    }
-
-    suspend fun entries(
-        context: Context,
-        ids: Collection<String>,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<DownloadExecutionRoomStore.StateEntry> {
-        if (ids.isEmpty()) return emptyList()
-        return database.withTransaction {
-            val dao = database.downloadOperationDao()
-            dao.findAllHeadersByOperationIds(ids.distinct()).mapNotNull { header ->
-                if (header.state !in states || header.stopRequestedByUser) return@mapNotNull null
-                val decoded = DownloadExecutionRoomStore.Access.readRequestFromHeader(dao, header)
-                val request = decoded.request
-                if (request == null) {
-                    if (decoded.payloadWasRead) {
-                        DownloadExecutionRoomStore.Access.invalidateMalformedPayloadInTransaction(database, header)
-                    }
-                    return@mapNotNull null
-                }
-                DownloadExecutionRoomStore.StateEntry(
-                    request, header.queueOrder, header.createdAtMs, header.state, header.updatedAtMs,
-                    header.retryCount, header.nextRetryAtMs, header.lastErrorCode
-                )
-            }
-        }
     }
 }

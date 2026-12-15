@@ -151,8 +151,8 @@ internal fun NowPlayingPresentationEffects(
     keepScreenOn: Boolean
 ) {
     DisposableEffect(showNowPlaying, audioReactiveEnabled, lifecycleResumed) {
-        AudioReactive.enabled = showNowPlaying && audioReactiveEnabled && lifecycleResumed
-        onDispose { AudioReactive.enabled = false }
+        AudioReactive.setEnabled(showNowPlaying && audioReactiveEnabled && lifecycleResumed)
+        onDispose { AudioReactive.setEnabled(false) }
     }
 
     DisposableEffect(showNowPlaying, lifecycleResumed) {

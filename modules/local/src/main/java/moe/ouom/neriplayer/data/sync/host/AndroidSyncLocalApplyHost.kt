@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.sync.mapping.toFavoritePlaylist
 import moe.ouom.neriplayer.data.sync.mapping.SyncLocalRestoreMapping
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalApplyHost
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 
 internal class AndroidSyncLocalApplyHost(
     appContext: Context,
@@ -25,6 +26,13 @@ internal class AndroidSyncLocalApplyHost(
     private val playlistUsageRepo: PlaylistUsageRepository,
     private val localPlaylistPlaybackStatsRepo: LocalPlaylistPlaybackStatsRepository,
     private val biliVideoSkipRepo: BiliVideoSkipRepository,
+    /**
+     * 名单仓库。
+     *
+     * 给默认值是为了让既有测试的构造调用保持可用：那些测试只关心歌单与统计，
+     * 名单对它们没有意义，传 null 时落地步骤直接跳过。
+     */
+    private val dislikedSongRepo: DislikedSongRepository? = null,
     private val readLocalizedContext: () -> Context = { LanguageManager.applyLanguage(appContext) }
 ) : SyncLocalApplyHost {
     override suspend fun applyPlaylists(data: SyncData, expectedMutationVersion: Long): Boolean {
@@ -116,6 +124,12 @@ internal class AndroidSyncLocalApplyHost(
             return false
         }
         return true
+    }
+
+    override suspend fun applyDislikeEntries(data: SyncData) {
+        val repo = dislikedSongRepo ?: return
+        // 名单仓库会在写入事务中与最新本地状态合并，保留同步期间的本地编辑
+        repo.applySyncedEntries(data.dislikeEntries, data.dislikeDeletions)
     }
 
     private companion object {

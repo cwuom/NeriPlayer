@@ -1,10 +1,34 @@
 package moe.ouom.neriplayer.platform.youtube.api.web
 
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeSessionRotationRequest
+
+/**
+ * 后台 WebView 只借用存档里的会话, 不许自己续期
+ *
+ * 页面脚本续出来的新 *PSIDTS 只会留在 WebView, 存档拿着被顶掉的旧值继续发请求,
+ * 两条线并存一段时间后 Google 会让其中一方失效, 表现就是登录态莫名其妙掉了;
+ * 续期统一走 HTTP 轮换, 结果写回存档再同步给 WebView
+ */
+fun interceptYouTubeSessionRotation(request: WebResourceRequest?): WebResourceResponse? {
+    val url = request?.url ?: return null
+    if (!isYouTubeSessionRotationRequest(url.host, url.path)) return null
+    return WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        204,
+        "No Content",
+        emptyMap(),
+        ByteArrayInputStream(ByteArray(0))
+    )
+}
 
 internal val YOUTUBE_BACKGROUND_WEBVIEW_GUARD_ORIGIN_RULES: Set<String> = setOf(
     "https://www.youtube.com",

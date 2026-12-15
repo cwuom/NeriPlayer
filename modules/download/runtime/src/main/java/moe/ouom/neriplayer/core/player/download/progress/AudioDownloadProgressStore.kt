@@ -1,14 +1,18 @@
 package moe.ouom.neriplayer.core.player.download.progress
-
-import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
-import moe.ouom.neriplayer.data.model.download.DownloadProgress
-import moe.ouom.neriplayer.data.model.download.DownloadStage
-
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.download.resource.permit.DownloadTransferPermitRegistry
+import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
+import moe.ouom.neriplayer.core.player.download.PublishedProgressState
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
+import moe.ouom.neriplayer.data.model.download.DownloadProgress
+import moe.ouom.neriplayer.data.model.download.DownloadStage
+import moe.ouom.neriplayer.data.model.stableKey
 
 /** 集中管理下载进度和批次可见状态，避免传输协程直接交叉操作多个 Flow */
 internal class AudioDownloadProgressStore(
@@ -22,7 +26,7 @@ internal class AudioDownloadProgressStore(
     private val progressPublishLock = Any()
     private val lastPublishedProgressBySongKey = mutableMapOf<
         String,
-        AudioDownloadManager.PublishedProgressState
+        PublishedProgressState
     >()
     private val latestProgressByOperationValues = mutableMapOf<
         String,
@@ -106,7 +110,7 @@ internal class AudioDownloadProgressStore(
             )
             if (shouldPublishNow) {
                 lastPublishedProgressBySongKey[progress.songKey] =
-                    AudioDownloadManager.PublishedProgressState(
+                    PublishedProgressState(
                         attemptId = effectiveProgress.attemptId,
                         operationId = effectiveProgress.operationId,
                         bytesRead = effectiveProgress.bytesRead,
@@ -306,5 +310,107 @@ internal class AudioDownloadProgressStore(
     ): Boolean {
         return (expectedAttemptId == null || attemptId == expectedAttemptId) &&
             (expectedOperationId == null || operationId == expectedOperationId)
+    }
+}
+
+internal class AudioDownloadProgressPublisher(
+    private val operationRegistry: AudioDownloadOperationRegistry,
+    private val progressStore: AudioDownloadProgressStore,
+    private val transferPermitRegistry: DownloadTransferPermitRegistry
+) {
+    internal fun publishProgress(
+        progress: DownloadProgress,
+        force: Boolean = false
+    ) {
+        val normalizedOperationId = progress.operationId
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+        if (
+            normalizedOperationId != null &&
+                !operationRegistry.allowsReference(
+                    songKey = progress.songKey,
+                    operationId = normalizedOperationId,
+                    attemptId = progress.attemptId
+                )
+        ) {
+            // 取消和重下交错时，已经在路上的旧回调不能污染替代任务的进度
+            NPLogger.d(
+                AUDIO_DOWNLOAD_TAG,
+                "忽略过期下载进度: songKey=${progress.songKey}, " +
+                    "operationId=$normalizedOperationId, attemptId=${progress.attemptId}"
+            )
+            return
+        }
+        val transferGeneration = progress.transferGeneration
+        if (
+            progress.stage == DownloadStage.TRANSFERRING &&
+                transferGeneration != null
+        ) {
+            transferPermitRegistry.recordProgress(
+                ownerKey = DownloadTransferPermitRegistry.ownerKey(
+                    operationId = progress.operationId,
+                    attemptId = progress.attemptId,
+                    stableKey = progress.songKey
+                ),
+                generation = transferGeneration,
+                absoluteBytes = progress.bytesRead
+            )
+        }
+        progressStore.publish(
+            progress = progress.forPublication(),
+            nowNs = System.nanoTime(),
+            force = force
+        )
+    }
+
+    internal fun publishRetryWaitingProgress(
+        songId: Long,
+        songKey: String,
+        fileName: String,
+        bytesRead: Long,
+        totalBytes: Long,
+        attemptId: Long? = null,
+        operationId: String? = null
+    ) {
+        publishProgress(
+            DownloadProgress(
+                songKey = songKey,
+                songId = songId,
+                fileName = fileName,
+                bytesRead = bytesRead.coerceAtLeast(0L),
+                totalBytes = totalBytes.coerceAtLeast(0L),
+                speedBytesPerSec = 0L,
+                stage = DownloadStage.WAITING_RETRY,
+                attemptId = attemptId,
+                operationId = operationId
+            ),
+            force = true
+        )
+    }
+
+    internal fun publishStageProgress(
+        songId: Long,
+        songKey: String,
+        fileName: String,
+        stage: DownloadStage,
+        attemptId: Long? = null,
+        operationId: String? = null,
+        bytesRead: Long = 0L,
+        totalBytes: Long = 0L
+    ) {
+        publishProgress(
+            DownloadProgress(
+                songKey = songKey,
+                songId = songId,
+                fileName = fileName,
+                bytesRead = bytesRead.coerceAtLeast(0L),
+                totalBytes = totalBytes.coerceAtLeast(0L),
+                speedBytesPerSec = 0L,
+                stage = stage,
+                attemptId = attemptId,
+                operationId = operationId
+            ),
+            force = true
+        )
     }
 }

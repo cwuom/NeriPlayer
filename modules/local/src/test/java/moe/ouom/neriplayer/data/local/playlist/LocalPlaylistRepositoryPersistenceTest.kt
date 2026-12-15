@@ -52,7 +52,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertEquals(staleText, storage.primary)
         assertEquals(staleText, storage.backup)
         assertEquals(0L, syncStore.mutationVersion)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         verify(room, never()).importLegacyAndPromote(anyList(), anyString())
         verify(room, never()).writeIncremental(anyList(), anyList(), anyString(), anyLong())
         verify(room, never()).markLegacyJsonPrimary(anyString(), anyLong())
@@ -79,7 +79,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertEquals(0, storage.primaryReads)
         assertEquals(0, storage.backupReads)
         assertEquals(0, storage.commitCount)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         verify(room, never()).importLegacyAndPromote(anyList(), anyString())
         verify(room, never()).writeIncremental(anyList(), anyList(), anyString(), anyLong())
         verify(room, never()).markLegacyJsonPrimary(anyString(), anyLong())
@@ -114,7 +114,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertTrue(repository.initializationReadyFlow.value)
         assertEquals(originalPrimary, repository.playlists.value)
         assertEquals(2, repository.playlistCount.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
         repository.renamePlaylist(2, "recovered")
         assertEquals(setOf(2L, 3L), primary.map { it.id }.toSet())
         assertEquals("recovered", primary.single { it.id == 2L }.name)
@@ -151,7 +151,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertEquals(primaryReadsBeforePreview, storage.primaryReads)
         assertEquals(backupReadsBeforePreview, storage.backupReads)
         assertTrue(repository.playlists.value.isEmpty())
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
     }
 
     @Test
@@ -174,7 +174,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertEquals(primaryReadsBeforePreview, storage.primaryReads)
         assertEquals(backupReadsBeforePreview, storage.backupReads)
         assertEquals(primary, repository.playlists.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
     }
 
     @Test
@@ -198,7 +198,7 @@ class LocalPlaylistRepositoryPersistenceTest : LocalPlaylistRepositoryTestSuppor
         assertEquals(cancellation.message, result?.message)
         assertEquals(primaryReadsBeforePreview, storage.primaryReads)
         assertEquals(primary, repository.playlists.value)
-        assertTrue(repository.roomStorageEnabled)
+        assertTrue(repository.isRoomStorageEnabledForTest())
     }
 
     private fun playlist(id: Long, name: String) = LocalPlaylist(

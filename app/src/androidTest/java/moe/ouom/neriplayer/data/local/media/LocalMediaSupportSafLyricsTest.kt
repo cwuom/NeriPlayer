@@ -24,6 +24,9 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.facade.resolveManagedAudioDisplayName
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(AndroidJUnit4::class)
 class LocalMediaSupportSafLyricsTest {
@@ -88,7 +91,7 @@ class LocalMediaSupportSafLyricsTest {
             )
             assertEquals(
                 Issue339LyricsTestDocumentProvider.AUDIO_NAME,
-                ManagedDownloadStorage.resolveManagedAudioDisplayName(targetContext, song)
+                resolveManagedAudioDisplayName(targetContext, song)
             )
             val localFast = LocalMediaSupport.inspectLyricsFast(
                 context = targetContext,
@@ -473,7 +476,7 @@ class LocalMediaSupportSafLyricsTest {
             treeUri, Issue339LyricsTestDocumentProvider.METADATA_ID
         )
         val audioName = Issue339LyricsTestDocumentProvider.AUDIO_NAME
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = audioName,
             reference = audioUri.toString(),
             mediaUri = audioUri.toString(),
@@ -502,10 +505,10 @@ class LocalMediaSupportSafLyricsTest {
                 providerUri, Issue339LyricsTestDocumentProvider.CREATE_EMPTY_METADATA, null, null
             )
             ManagedDownloadStorage.primeSettings(treeUri.toString(), "Issue 339")
-            ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+            ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
                 context = targetContext,
                 cacheKey = ManagedDownloadStorage.currentSnapshotCacheKey(targetContext),
-                snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+                snapshot = emptyDownloadLibrarySnapshot().copy(
                     audioEntries = listOf(audio),
                     audioEntriesByLookupKey = mapOf(audio.reference to audio),
                     metadataEntriesByAudioName = mapOf(audioName to metadata)
@@ -563,7 +566,7 @@ class LocalMediaSupportSafLyricsTest {
             treeUri, Issue339LyricsTestDocumentProvider.METADATA_ID
         )
         val audioName = Issue339LyricsTestDocumentProvider.AUDIO_NAME
-        val audio = ManagedDownloadStorage.StoredEntry(
+        val audio = StoredEntry(
             name = audioName,
             reference = audioUri.toString(),
             mediaUri = audioUri.toString(),
@@ -596,10 +599,10 @@ class LocalMediaSupportSafLyricsTest {
                 providerUri, Issue339LyricsTestDocumentProvider.CLEAR_LYRICS, null, null
             )
             ManagedDownloadStorage.primeSettings(treeUri.toString(), "Issue 339")
-            ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+            ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
                 context = targetContext,
                 cacheKey = ManagedDownloadStorage.currentSnapshotCacheKey(targetContext),
-                snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+                snapshot = emptyDownloadLibrarySnapshot().copy(
                     audioEntries = listOf(audio),
                     audioEntriesByLookupKey = mapOf(audio.reference to audio),
                     metadataEntriesByAudioName = mapOf(audioName to metadata)
@@ -617,10 +620,7 @@ class LocalMediaSupportSafLyricsTest {
                 navigation.treeUri ?: navigation.baseUri,
                 parentId
             )
-            synchronized(LocalMediaSupport.documentChildrenCache) {
-                val cached = LocalMediaSupport.documentChildrenCache[cacheKey]!!
-                LocalMediaSupport.documentChildrenCache[cacheKey] = cached.copy(cachedAtMs = 0L)
-            }
+            LocalMediaSupport.expireDocumentChildrenCacheEntry(cacheKey)
             val before = musicChildQueryCount()
 
             val outcome = LocalMediaSupport.writeEditableMetadata(
@@ -645,10 +645,10 @@ class LocalMediaSupportSafLyricsTest {
                 reference = romanizedUri.toString(),
                 mediaUri = romanizedUri.toString()
             )
-            ManagedDownloadStorage.snapshotCacheStore.putSnapshot(
+            ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
                 context = targetContext,
                 cacheKey = ManagedDownloadStorage.currentSnapshotCacheKey(targetContext),
-                snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+                snapshot = emptyDownloadLibrarySnapshot().copy(
                     audioEntries = listOf(audio),
                     audioEntriesByLookupKey = mapOf(audio.reference to audio),
                     metadataEntriesByAudioName = mapOf(audioName to metadata),

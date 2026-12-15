@@ -45,7 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -55,19 +54,17 @@ import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
-import moe.ouom.neriplayer.core.player.persistence.PlaybackQueueRoomStore
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.core.player.persistence.stats.flushPlaybackStatsPendingWrites
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
-import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
-import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCursor
 import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
+import moe.ouom.neriplayer.testing.SavedPlaybackQueue
 import moe.ouom.neriplayer.testing.TestComposeActivity
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
@@ -248,10 +245,8 @@ class NowPlayingQueueBulkRemovalTest {
             if (!AppContainer.isInitialized()) AppContainer.initialize(composeRule.activity.application)
             PlayerManager.release()
         }
-        val writerMutex = persistenceWriterMutex()
-        val savedQueue = runBlocking {
-            withTimeout(UiTimeoutMs) { writerMutex.withLock { SavedQueue.read(context) } }
-        }
+        val writerMutex = SavedPlaybackQueue.persistenceWriterMutex()
+        val savedQueue = runBlocking { SavedPlaybackQueue.read(context, UiTimeoutMs) }
         val expectedLegacy = savedQueue.legacy.mapValues { (name, bytes) ->
             bytes ?: if (name == "last_playlist.json") "[]\n".toByteArray() else "{}\n".toByteArray()
         }
@@ -348,7 +343,7 @@ class NowPlayingQueueBulkRemovalTest {
         assumeFalse("已有播放时不干预播放器", PlayerManager.isPlayingFlow.value ||
             PlayerManager.playWhenReadyFlow.value || PlayerManager.playbackControlPlayingFlow.value)
         assumeFalse("安全模式不创建播放服务", PlayerDependencies.presentation.shouldEnterSafeMode(context))
-        val savedQueue = runBlocking { SavedQueue.read(context) }
+        val savedQueue = runBlocking { SavedPlaybackQueue.read(context, UiTimeoutMs) }
         val languagePreferences = context.getSharedPreferences("language_settings", Context.MODE_PRIVATE)
         val savedLanguage = languagePreferences.getString("selected_language", null)
         val savedDefaultLocale = Locale.getDefault()
@@ -650,42 +645,7 @@ class NowPlayingQueueBulkRemovalTest {
         }
     }
 
-    private data class SavedQueue(val roomPrimary: Boolean, val state: PersistedState?, val legacy: Map<String, ByteArray?>) {
-        suspend fun restore(context: Context, onWriterBarrierReached: () -> Unit = {}) {
-            onWriterBarrierReached()
-            // release 只取消旧写入，恢复前仍需等待同步 I/O 完成
-            withTimeout(UiTimeoutMs) {
-                persistenceWriterMutex().withLock {
-                    val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-                    if (roomPrimary && state != null) store.replaceSnapshot(state) else store.clear()
-                    legacy.forEach { (name, bytes) ->
-                        val file = File(context.filesDir, name)
-                        if (bytes != null) file.writeBytes(bytes) else check(!file.exists() || file.delete())
-                    }
-                    if (!roomPrimary) store.markLegacyJsonPrimary(System.currentTimeMillis())
-                }
-            }
-        }
-
-        companion object {
-            suspend fun read(context: Context): SavedQueue {
-                val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-                return SavedQueue(store.isRoomPrimary(), store.readIfRoomPrimary(),
-                    listOf("last_playlist.json", "last_playback_state.json").associateWith {
-                        File(context.filesDir, it).takeIf(File::exists)?.readBytes()
-                    })
-            }
-        }
-    }
-
     private companion object {
-        fun persistenceWriterMutex(): Mutex {
-            val coordinator = PlayerManager::class.java.getDeclaredField("statePersistenceCoordinator")
-                .apply { isAccessible = true }.get(PlayerManager)
-            return coordinator.javaClass.getDeclaredField("writerMutex").apply { isAccessible = true }
-                .get(coordinator) as Mutex
-        }
-
         const val UiTimeoutMs = 15_000L
         const val SessionQueueWindowSize = 100
         const val FixtureAlbum = "Queue regression album"

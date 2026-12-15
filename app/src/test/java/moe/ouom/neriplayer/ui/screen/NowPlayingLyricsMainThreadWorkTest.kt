@@ -11,7 +11,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.StandardTestDispatcher
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -36,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NowPlayingLyricsMainThreadWorkTest {
@@ -160,7 +160,7 @@ class NowPlayingLyricsMainThreadWorkTest {
                 sourceThreads += Thread.currentThread()
                 return false
             }
-            override fun fastDownloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle? {
+            override fun fastDownloaded(context: Context, song: SongItem): DownloadedLyricsBundle? {
                 sourceThreads += Thread.currentThread()
                 return null
             }

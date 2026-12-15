@@ -132,16 +132,13 @@ class AppPlaybackStatsWritePortTest {
         val injectedPlaylist = mock(LocalPlaylistPlaybackStatsRepository::class.java)
         val singletonStats = mock(PlaybackStatsRepository::class.java)
         val singletonPlaylist = mock(LocalPlaylistPlaybackStatsRepository::class.java)
-        private val registry = requireNotNull(field(PlayerDependencies::class.java, "registry").get(null))
-        private val environment = field(registry.javaClass, "environment")
         private val applicationField = field(AppPlaybackStatsWritePort::class.java, "application")
         private val statsSingleton = field(PlaybackStatsRepository::class.java, "INSTANCE")
         private val playlistSingleton = field(LocalPlaylistPlaybackStatsRepository::class.java, "instance")
-        private val previous = listOf(environment.get(registry), applicationField.get(null),
-            statsSingleton.get(null), playlistSingleton.get(null))
+        private val previousEnvironment = PlayerDependencies.replaceForTest(null)
+        private val previous = listOf(applicationField.get(null), statsSingleton.get(null), playlistSingleton.get(null))
 
         init {
-            environment.set(registry, null)
             applicationField.set(null, null)
             statsSingleton.set(null, singletonStats)
             playlistSingleton.set(null, singletonPlaylist)
@@ -176,10 +173,10 @@ class AppPlaybackStatsWritePortTest {
         }
 
         override fun close() {
-            environment.set(registry, previous[0])
-            applicationField.set(null, previous[1])
-            statsSingleton.set(null, previous[2])
-            playlistSingleton.set(null, previous[3])
+            PlayerDependencies.replaceForTest(previousEnvironment)
+            applicationField.set(null, previous[0])
+            statsSingleton.set(null, previous[1])
+            playlistSingleton.set(null, previous[2])
         }
 
         private fun field(type: Class<*>, name: String): Field = type.getDeclaredField(name).apply { isAccessible = true }

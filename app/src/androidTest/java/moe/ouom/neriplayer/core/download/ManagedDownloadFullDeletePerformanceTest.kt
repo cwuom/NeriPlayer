@@ -12,8 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeletePlanner
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.json.JSONObject
 import org.junit.After
@@ -57,16 +55,15 @@ class ManagedDownloadFullDeletePerformanceTest {
     @Test
     fun thousandSongsArePhysicallyDeletedWithinFiveSecondsOnLocalProvider() = runBlocking {
         val fixture = seedLibrary()
-        val planner = ManagedDownloadDeletePlanner()
         val before = counters()
         val startedAt = SystemClock.elapsedRealtime()
-        val plan = planner.buildFullLibraryDeletePlan(context)
+        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
         val plannedAt = SystemClock.elapsedRealtime()
         assertTrue(plan.snapshotComplete)
         assertEquals(3_000, plan.requestedReferences.size)
         val deleted = ManagedDownloadStorage.deleteFullLibraryReferences(context, plan.requestedReferences)
         val deletedAt = SystemClock.elapsedRealtime()
-        val verification = planner.buildFullLibraryDeletePlan(context)
+        val verification = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
         val elapsedMs = SystemClock.elapsedRealtime() - startedAt
         val after = counters()
         val report = "songs=1000 references=3000 planMs=${plannedAt - startedAt} " +
@@ -83,14 +80,14 @@ class ManagedDownloadFullDeletePerformanceTest {
 
     @Test
     fun publicFullDeleteFinishesThousandSongsAndDurableCleanupWithinBudget() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 val fixture = seedLibrary()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-                val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-                val previousReconcile = GlobalDownloadManager.catalogReconcileJob
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+                val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
+                val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
                 try {
-                    GlobalDownloadManager.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, fixture.songs, persistCatalog = false)
                     val startedAt = SystemClock.elapsedRealtime()
                     val result = withTimeout(30_000.milliseconds) {
                         GlobalDownloadManager.deleteDownloadedSongsWithResult(context, fixture.songs, true)
@@ -104,18 +101,18 @@ class ManagedDownloadFullDeletePerformanceTest {
                     assertTrue(result.failedSongs.isEmpty())
                     assertFalse(result.physicalCleanupPending)
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertPhysicalDeletion(fixture)
                     assertTrue(
                         "public full deletion exceeded ${publicFullDeleteBudgetMs()} ms: $report",
                         elapsedMs <= publicFullDeleteBudgetMs()
                     )
                 } finally {
-                    if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                        GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                    if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                     }
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
                 }
             }
         }
@@ -156,8 +153,8 @@ class ManagedDownloadFullDeletePerformanceTest {
             songs += DownloadedSong(index.toLong(), "performance-$index", "artist", "album",
                 audio.uri.toString(), 10, 1, stableKey = "performance-$index")
         }
-        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-        ManagedDownloadStorage.treeChildRegistry.clear()
+        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        ManagedDownloadStorage.treeChildRegistryForTest().clear()
         return Fixture(root, covers, songs)
     }
 

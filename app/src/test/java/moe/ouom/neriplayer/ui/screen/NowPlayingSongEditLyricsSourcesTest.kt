@@ -5,7 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.EditSongEmbeddedReadResult
@@ -22,6 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowPlayingSongEditLyricsSourcesTest {
@@ -209,7 +209,7 @@ class NowPlayingSongEditLyricsSourcesTest {
     private fun bundle(
         lyric: String?, translated: String?, romanized: String?,
         original: Boolean = false, translation: Boolean = false, romanization: Boolean = false
-    ) = ManagedDownloadStorage.DownloadedLyricsBundle(
+    ) = DownloadedLyricsBundle(
         lyric, translated, romanized, original, translation, romanization
     )
 
@@ -229,7 +229,7 @@ class NowPlayingSongEditLyricsSourcesTest {
 
     private class FakeReader : EditSongLyricsSourceReader {
         var managed = false
-        var downloadedValue: ManagedDownloadStorage.DownloadedLyricsBundle? = null
+        var downloadedValue: DownloadedLyricsBundle? = null
         var localValue: LocalLyricsScanMetadata? = null
         var embeddedValue: LocalLyricsScanMetadata? = null
         var downloadedFailure: Exception? = null
@@ -238,7 +238,7 @@ class NowPlayingSongEditLyricsSourcesTest {
         var embeddedCalls = 0
 
         override fun isManagedLocalDownload(song: SongItem) = managed
-        override fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle? {
+        override fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle? {
             downloadedCalls++
             downloadedFailure?.let { throw it }
             return downloadedValue

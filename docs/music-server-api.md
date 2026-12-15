@@ -3,7 +3,7 @@
 > [!WARNING]
 > 自建音乐服务器功能为预览版本，缺乏充分测试。不同服务器、曲库和网络环境下的兼容性与稳定性仍需验证。
 
-本文记录 Navidrome / OpenSubsonic 接入的 HTTP 请求、模型映射与客户端仓库约定。基础参数使用 Subsonic 1.16.1，优先读取可选的 `songLyrics` 扩展，并兼容标准歌词接口。接入范围是本文列出的端点，不覆盖完整 OpenSubsonic。
+本文记录 Navidrome / OpenSubsonic 接入的 HTTP 请求、模型映射与客户端仓库约定。基础参数使用 Subsonic 1.16.1，优先读取可选的 `songLyrics` 扩展并兼容标准歌词接口，缺失时可在客户端匹配在线歌词；接入范围是本文列出的端点，不覆盖完整 OpenSubsonic。
 
 用户操作见 [README](../README.md#连接音乐服务器)，核心文件职责见 [平台模块说明](../modules/platform/README.md#音乐服务器接入--music-server-integration)。
 
@@ -169,7 +169,8 @@
 | --- | --- | --- | --- |
 | ping | 无 | 响应根 | 连接检查 |
 | getOpenSubsonicExtensions | 无 | openSubsonicExtensions[] | name、versions[] |
-| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页 |
+| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页与探索发现（`alphabeticalByName`、`newest`、`recent`、`frequent`） |
+| getRandomSongs | size | randomSongs.song[] | 探索页随机单曲歌单（`discover-random`） |
 | getAlbum | id | album，album.song[] | 专辑和完整曲目列表 |
 | getArtists | 无 | artists.index[].artist[] | 按 ID3 歌手分类，保留原始歌手 ID |
 | getArtist | id | artist，artist.album[] | 指定歌手的专辑，不预取各专辑的歌曲 |
@@ -212,7 +213,7 @@
 - 各服务器、分类、关键词分别保存状态。
 - 切分类保留已提交关键词，进入专辑清空详情筛选，返回时恢复父列表和位置。
 - 本地筛选保留目录顺序，不做相关性重排。
-- 限制：不支持跨服务器综合搜索。
+- 探索页在至少启用 1 个服务器时展示“音乐服务器”标签页：空关键词按 `ServerAlbumDiscovery`（`newest` / `recent` / `frequent` 专辑网格，以及 `random` 调用 `getRandomSongs` 生成可连播的随机单曲歌单）发现内容，输入关键词按服务器并发搜索单曲、专辑或歌手；各服务器独立分页、刷新与重试。
 - 服务器不提供可靠的全库变更校验标记，客户端不用文件系统索引的修改时间推断 ID3 元数据未变化。
 
 ### 4.2 歌曲映射
@@ -361,10 +362,11 @@ fragment 的解析与认证：
 | 音频 | Media3 播放缓存，完整引用 + raw 表示 | 普通播放和预取共用，认证 salt 不改变缓存键 |
 | 图片 | Coil/系统封面链路，配置 + coverArt ID + 引用版本 | 请求固定 600 像素 |
 | 完整曲库 | SubsonicBrowseCache + PlatformPlaylistCacheRoomStore | 按 profile/revision 保存专辑、单曲、歌手三类完整快照，复用 24 小时 |
-| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页与专辑曲目 60 秒，歌手专辑 24 小时 |
+| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页、探索发现（`discover-*` 仅存内存）与专辑曲目 60 秒，歌手专辑 24 小时 |
 | 搜索 | 页面筛选完整目录；仓库保留分页搜索 | 页面搜索不发额外请求，仓库搜索页只存内存 |
 | 音频元数据 | getSong / 曲目映射的短期缓存 | 最多 256 项，5 分钟，按配置 revision，forceRefresh 绕过 |
 | 歌词 | SubsonicLyricsCache，完整歌曲引用 + revision | 最多 32 首，非空成功 10 分钟，确定的空结果 60 秒 |
+| 播放器服务器歌词结果 | ServerLyricsResolver，完整身份 + 元数据 + 逐字偏好 + 歌词缓存代次 + 配置 revision | 服务端原文或在线匹配的原文/翻译/内嵌音译一起复用，最多 40 首，60 秒；请求失败不缓存；未命中只供翻译、音译复用，原文查询每次重新匹配；未实现并发请求合并 |
 | 扩展能力 | lyricVersions，profileId + revision | 仅进程内，配置更新时失效 |
 
 补充规则：
@@ -464,7 +466,8 @@ fragment 的解析与认证：
 - synced=false 使用普通歌词转换器，人为分配的显示时间不是服务端准确时间轴。
 - 空集合表示无歌词，不支持表示能力缺失，超时表示错误。
 - 播放器对不可展示结果降级，暂无独立状态 UI。
-- 手动保存的歌词和明确的歌词源偏好优先，没有明确偏好时读取服务器歌词。
+- 手动保存的歌词、显式清空和明确的歌词源偏好优先；自动模式先读取服务器歌词。服务器无词、不支持或读取失败时，使用本地歌曲批量匹配同一个 `EditableLyricsMatcher`，以歌名、歌手、专辑、时长及逐字偏好请求网易云、QQ、酷狗、LRCLIB。只有高置信度、标题/歌手/时长匹配且时间轴未越界的可解析候选才自动使用；元数据不足则保留手动匹配入口。
+- 自动匹配的原文和翻译取自同一候选；优先使用候选内嵌音译，缺少时沿用现有网易云音译匹配回退。服务端已有歌词，或原文已手动保存/清空、已有下载的原文文件时，不自动另配在线翻译和音译。若服务端读取失败且在线无可用候选，保留原失败供播放页重试；取消不会触发新匹配。所有匹配仅影响客户端，不改写服务器曲库文件。
 - 其他来源的手动匹配走既有入口，不改写曲库文件。
 - 翻译/罗马音只展示真实保存或匹配的结果，不以服务器歌曲代理 ID 请求网易云。
 
@@ -483,7 +486,7 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 - 服务器返回的正值 Retry-After 会保留到网络恢复和进程重启之后，用户显式重试沿用原有恢复语义。
 - 音频提交后的歌词或封面失败交给后处理恢复，不删除已提交音频。
 - 一起听在 UI 及操作路径上拒绝服务器歌曲，不导出认证直链。
-- 限制：探索综合搜索/发现、推荐、上传与配置迁移未接入。
+- 限制：服务端推荐、上传与配置迁移未接入。
 
 ## 8. 客户端仓库契约
 
@@ -506,7 +509,7 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 | cachedLyrics / lyrics | SongItem；lyrics 可指定 forceRefresh=false | 缓存读取 / `List<LyricEntry>`，按配置 revision 隔离，强制刷新绕过该歌曲缓存 |
 
 - 页面使用 catalog 获取完整分类后本地筛选。
-- browse 提供 ALBUMS、SONGS、ARTISTS 分类的兼容分页查询。
+- browse 提供 ALBUMS、SONGS、ARTISTS 分类与探索发现（`ServerAlbumDiscovery.cacheKind`）的兼容分页查询。
 - 配置移除使用 accounts.remove。
 
 调用顺序：

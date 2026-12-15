@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.widget
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.TextAppearanceSpan
@@ -48,7 +47,7 @@ internal fun applyTransparentPlaybackWidgetStyle(
     controls.forEach { views.setInt(it, "setColorFilter", Color.WHITE) }
     if (hasProgress) {
         views.setTextColor(R.id.widget_elapsed, Color.WHITE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (usesResponsivePlaybackWidgetRemoteViews()) {
             views.setColorStateList(R.id.widget_progress, "setProgressTintList", ColorStateList.valueOf(Color.WHITE))
             views.setColorStateList(R.id.widget_progress, "setProgressBackgroundTintList",
                 ColorStateList.valueOf(0x66FFFFFF))

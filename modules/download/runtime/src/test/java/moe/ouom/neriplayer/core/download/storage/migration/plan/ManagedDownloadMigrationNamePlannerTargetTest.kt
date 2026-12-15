@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -8,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationNamePlannerTargetTest {
 
@@ -267,7 +267,7 @@ class ManagedDownloadMigrationNamePlannerTargetTest {
         reference: String,
         sizeBytes: Long = 42L,
         localFilePath: String? = reference.takeIf { it.startsWith('/') }
-    ) = ManagedDownloadStorage.StoredEntry(
+    ) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = reference,

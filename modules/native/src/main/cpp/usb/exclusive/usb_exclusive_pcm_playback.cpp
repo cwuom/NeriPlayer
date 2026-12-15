@@ -646,6 +646,24 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
 
 extern "C"
 JNIEXPORT jboolean JNICALL
+Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeSetPlayerBalance(
+    JNIEnv* env,
+    jclass /*clazz*/,
+    jlong handleValue,
+    jfloat balance
+) {
+    static_cast<void>(env);
+    const auto holder = acquireHandle(handleValue);
+    if (holder == nullptr || holder->recovery.closing.load()) {
+        return JNI_FALSE;
+    }
+    // 只写原子量，掉线期间也可以更新，恢复后的首包直接按新平衡输出
+    holder->player.pcmPipeline.setChannelBalance(static_cast<float>(balance));
+    return JNI_TRUE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
 Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeSetPlayerBitPerfect(
     JNIEnv* env,
     jclass /*clazz*/,

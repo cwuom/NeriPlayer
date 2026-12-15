@@ -34,7 +34,7 @@ class LocalAudioImportDocumentTimestampQueryTest {
         val cursor = documentCursor(lastModified = 1_700_000_000_000L)
         stubQuery(cursor)
 
-        val info = LocalAudioImportManager.queryExternalDocumentTimestamp(context, uri)
+        val info = queryExternalDocumentTimestamp(context, uri)
 
         assertEquals(ExternalProviderTimestampInfo(documentLastModifiedMs = 1_700_000_000_000L), info)
         verify(resolver).query(
@@ -58,7 +58,7 @@ class LocalAudioImportDocumentTimestampQueryTest {
         listOf(missingColumn, nullValue, zeroValue, farFuture).forEach { cursor ->
             stubQuery(cursor)
 
-            assertEquals(unknown, LocalAudioImportManager.queryExternalDocumentTimestamp(context, uri))
+            assertEquals(unknown, queryExternalDocumentTimestamp(context, uri))
             verify(cursor).close()
         }
     }
@@ -67,15 +67,15 @@ class LocalAudioImportDocumentTimestampQueryTest {
     fun `empty rows missing cursors and provider failures give no timestamp info`() {
         val emptyCursor = mock(Cursor::class.java)
         stubQuery(emptyCursor)
-        assertNull(LocalAudioImportManager.queryExternalDocumentTimestamp(context, uri))
+        assertNull(queryExternalDocumentTimestamp(context, uri))
         verify(emptyCursor).close()
 
         stubQuery(null)
-        assertNull(LocalAudioImportManager.queryExternalDocumentTimestamp(context, uri))
+        assertNull(queryExternalDocumentTimestamp(context, uri))
 
         doThrow(SecurityException("grant revoked")).`when`(resolver)
             .query(any(), any(), any(), any(), any())
-        assertNull(LocalAudioImportManager.queryExternalDocumentTimestamp(context, uri))
+        assertNull(queryExternalDocumentTimestamp(context, uri))
     }
 
     private fun stubQuery(cursor: Cursor?) {

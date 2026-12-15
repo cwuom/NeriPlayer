@@ -106,7 +106,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalConfiguration
@@ -142,6 +141,8 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingFavorite
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalOnlyNowPlayingFavorite
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
@@ -197,7 +198,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
-import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
@@ -429,12 +429,6 @@ fun LyricsScreen(
         animationSpec = spring(dampingRatio = 0.8f),
         label = "cover_scale"
     )
-    // 垂直偏移控制在标题栏内 (约-8dp) , 避免飞出界面
-    val coverOffsetY = animateFloatAsState(
-        targetValue = if (isLyricsMode) -8f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f),
-        label = "cover_offset_y"
-    )
 
     // 播放控件动画 - 轻微上浮/下沉, 保持常驻在安全区域内
 
@@ -505,9 +499,7 @@ fun LyricsScreen(
                     .size((64 * coverScale.value).dp)
                     .then(
                         if (coverFlight != null) {
-                            Modifier.nowPlayingLyricsCoverFlightEndpoint(
-                                coverFlight, coverScale, coverOffsetY
-                            )
+                            Modifier.nowPlayingLyricsCoverFlightEndpoint(coverFlight, coverScale)
                         } else if (sharedTransitionScope != null && animatedContentScope != null) {
                             with(sharedTransitionScope) {
                                 Modifier.sharedElement(
@@ -520,8 +512,8 @@ fun LyricsScreen(
                             }
                         } else Modifier
                     )
-                    .graphicsLayer { translationY = coverOffsetY.value }
                     .clip(RoundedCornerShape(10.dp))
+                    .testTag("lyricsScreenHeaderCover")
             ) {
                 if (coverArtwork != null) {
                     // 两端共用已解码封面，避免共享层接管时等待新的图片请求
@@ -548,7 +540,7 @@ fun LyricsScreen(
 
             // 标题区始终占用剩余空间, 避免挤出边界
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("lyricsScreenHeaderText"),
                 horizontalAlignment = Alignment.Start
             ) {
                 BoxWithConstraints {
@@ -628,40 +620,16 @@ fun LyricsScreen(
                 }
             }
 
-            // 收藏按钮 (与 NowPlaying 保持一致的逻辑)
-            val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
-            val localPlaylistsReady by playbackSource.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-            val isFavoriteComputed = remember(currentSong, playlists) {
-                val song = currentSong
-                if (song == null) {
-                    false
-                } else {
-                    val fav = playlists.firstOrNull { FavoritesPlaylist.isSystemPlaylist(it, context) }
-                    fav?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true
-                }
-            }
-            var favOverride by remember(currentSong) { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(isFavoriteComputed) {
-                if (favOverride == isFavoriteComputed) {
-                    favOverride = null
-                }
-            }
-            val isFavorite = favOverride ?: isFavoriteComputed
+            // 收藏按钮 (与 NowPlaying 共用收藏目标和状态)
+            val favoriteState = LocalNowPlayingFavorite.current
+                ?: rememberLocalOnlyNowPlayingFavorite(currentSong, playbackSource)
+            val isFavorite = favoriteState.liked
 
             HapticIconButton(
-                onClick = {
-                    val song = currentSong ?: return@HapticIconButton
-                    val willFav = nextFavoriteStateAfterTap(isFavorite)
-                    launchWithLocalSyncWarning(
-                        song = song,
-                        actionLabel = CoreCommonR.string.favorite_add,
-                        warnForLocalSync = shouldConfirmFavoriteSync(song, willFav, context)
-                    ) {
-                        favOverride = willFav
-                        playbackSource.toggleCurrentFavorite()
-                    }
-                },
-                enabled = localPlaylistsReady,
+                onClick = favoriteState.onClick(
+                    currentSong, context, ::launchWithLocalSyncWarning, playbackSource::toggleCurrentFavorite
+                ),
+                enabled = favoriteState.enabled,
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
                         if (sharedTransitionScope != null && animatedContentScope != null) {

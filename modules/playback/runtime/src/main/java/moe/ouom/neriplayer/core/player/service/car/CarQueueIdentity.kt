@@ -15,10 +15,18 @@ internal class CarQueueIdentityCache {
 
     @Synchronized
     fun entries(songs: List<SongItem>): List<CarQueueEntry> {
-        if (source === songs) return entries
-        entries = buildCarQueueEntries(songs)
+        if (!holdsSameSongs(songs)) entries = buildCarQueueEntries(songs)
         source = songs
         return entries
+    }
+
+    // 队列快照每次发布都会复制歌单，只认列表引用必然失配；逐个比较歌曲引用远比整表重算 SHA-256 便宜
+    private fun holdsSameSongs(songs: List<SongItem>): Boolean {
+        val previous = source ?: return false
+        if (previous === songs) return true
+        if (previous.size != songs.size) return false
+        val cached = previous.iterator()
+        return songs.all { it === cached.next() }
     }
 
     @Synchronized

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.cleanup
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.storage.StorageReference
 import moe.ouom.neriplayer.core.download.storage.backend.TrustedManagedRef
 import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadDeletePolicy
@@ -20,7 +19,7 @@ class ManagedDownloadTrustedReferenceComplexityTest {
                 override fun next(): TrustedManagedRef { visits++; return delegate.next() }
             }
         }
-        val resolved = ManagedDownloadStorage.resolveTrustedManagedReferences(entries.map { it.externalReference },
+        val resolved = resolveTrustedManagedReferences(entries.map { it.externalReference },
             ManagedDownloadDeletePolicy(listOf("/library"), emptyList(), counted))
         assertEquals(entries, resolved)
         assertEquals(5000, visits)

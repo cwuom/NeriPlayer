@@ -22,22 +22,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.io.File
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadDeletePlanner
 import moe.ouom.neriplayer.core.download.manager.admission.isDownloadClearFenceActive
-import moe.ouom.neriplayer.core.download.manager.catalog.isDownloadedSongDeletionActive
-import moe.ouom.neriplayer.core.download.manager.catalog.beginDownloadedSongDeleteSession
-import moe.ouom.neriplayer.core.download.manager.catalog.deleteDownloadedSongsOnIo
-import moe.ouom.neriplayer.core.download.manager.catalog.endDownloadedSongDeletion
-import moe.ouom.neriplayer.core.download.manager.catalog.awaitAllDownloadedSongDeletions
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
-import moe.ouom.neriplayer.core.download.manager.catalog.reloadDownloadedSongs
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshPreserveReason
-import moe.ouom.neriplayer.core.download.manager.batch.replayFullLibraryDeleteWithoutCatalog
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
-import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import kotlin.time.Duration.Companion.milliseconds
 
 @RunWith(AndroidJUnit4::class)
@@ -65,12 +55,12 @@ class ManagedDownloadScanDeleteSafetyTest {
             if (recoverInterrupted) {
                 ManagedDownloadStorage.updateCustomDirectoryUri(treeUri.toString())
                 runBlocking {
-                    GlobalDownloadManager.startupRecoveryMutex.withLock {
+                    GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                         val intent = requireNotNull(PersistentDownloadedSongDeleteIntentStore.read(context))
                         assertEquals(ManagedDownloadStorage.currentSnapshotCacheKey(context), intent.rootKey)
-                        assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
+                        assertTrue(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
                         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                        assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
+                        assertFalse(isDownloadClearFenceActive(context))
                     }
                 }
             }
@@ -92,11 +82,11 @@ class ManagedDownloadScanDeleteSafetyTest {
 
     @Test fun scannedCatalogKeepsExplicitOpaqueCoverBeforeFullDelete() = runBlocking {
         val fixture = deletionFixture()
-        val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+        val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
         try {
-            assertTrue(GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+            assertTrue(GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
                 is ManagedLibraryRefreshOutcome.Published)
-            val song = GlobalDownloadManager.downloadedSongsMutable.value.single()
+            val song = GlobalDownloadManager.downloadedSongCatalog.songs.value.single()
             val line = "opaque cover selected=${song.coverPath} owned=${fixture.cover.uri} foreign=" +
                 fixture.foreign.joinToString { "${it.name}:${it.uri}" }
             android.util.Log.i("NeriScanDeleteSafety", line)
@@ -104,33 +94,33 @@ class ManagedDownloadScanDeleteSafetyTest {
             assertEquals("catalog must preserve explicit cover identity", DocumentsContract.getDocumentId(fixture.cover.uri),
                 DocumentsContract.getDocumentId(android.net.Uri.parse(requireNotNull(song.coverPath))))
         } finally {
-            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-            GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+            GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
         }
     }
 
     @Test fun largeLibraryForcedScansAndFullDeletePreserveIdentityAndForeignFiles() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
-            GlobalDownloadManager.pendingDownloadRecoverySlot.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
                 withTimeout(15_000.milliseconds) {
-                    while (GlobalDownloadManager.finalizedCoverRepairActive.get() ||
-                        GlobalDownloadManager.catalogReconcileJob?.isActive == true ||
-                        GlobalDownloadManager.refreshJob?.isActive == true
+                    while (GlobalDownloadManager.startupRecoveryState.finalizedCoverRepair.isActive ||
+                        GlobalDownloadManager.catalogPersistence.reconcileJob?.isActive == true ||
+                        GlobalDownloadManager.catalogRefresh.refreshJob?.isActive == true
                     ) delay(25.milliseconds)
                 }
-                GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-                val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+                GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+                val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
                 val fixture = deletionFixture()
                 var deletionStarted = false
                 repeat(4095) { seed("large-$it") }
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 try {
                     val firstCounters = counts()
                     val firstStart = System.nanoTime()
-                    assertTrue(GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+                    assertTrue(GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
                         is ManagedLibraryRefreshOutcome.Published)
-                    val first = GlobalDownloadManager.downloadedSongsMutable.value
+                    val first = GlobalDownloadManager.downloadedSongCatalog.songs.value
                     assertEquals("missing=" + ((setOf("a") + (0 until 4095).map { "large-$it" }) - first.map { it.name }.toSet()) +
                         " cover=" + fixture.cover.uri + " snapshotCovers=" + ManagedDownloadStorage.cachedDownloadLibrarySnapshot(context)?.coverEntriesByName,
                         4096, first.size)
@@ -138,9 +128,9 @@ class ManagedDownloadScanDeleteSafetyTest {
                     reportCounters("large library=4096 firstScan elapsedMs=${(System.nanoTime() - firstStart) / 1_000_000}", firstCounters)
                     val secondCounters = counts()
                     val secondStart = System.nanoTime()
-                    assertTrue(GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+                    assertTrue(GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
                         is ManagedLibraryRefreshOutcome.Published)
-                    val second = GlobalDownloadManager.downloadedSongsMutable.value
+                    val second = GlobalDownloadManager.downloadedSongCatalog.songs.value
                     assertEquals(first.associateBy { it.stableKey }, second.associateBy { it.stableKey })
                     reportCounters("large library=4096 secondForcedScan elapsedMs=${(System.nanoTime() - secondStart) / 1_000_000}", secondCounters)
                     val deleteCounters = counts()
@@ -149,7 +139,7 @@ class ManagedDownloadScanDeleteSafetyTest {
                     GlobalDownloadManager.deleteDownloadedSongsWithResult(context, second, true)
                     awaitFixtureDeleteSettled()
                     reportCounters("large library=4096 fullDelete elapsedMs=${(System.nanoTime() - deleteStart) / 1_000_000}", deleteCounters)
-                    assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                     assertFalse(fixture.cover.exists())
                     fixture.foreign.forEach { assertTrue("foreign must survive: ${it.uri}", it.exists()) }
@@ -163,17 +153,17 @@ class ManagedDownloadScanDeleteSafetyTest {
                             throw failure
                         }
                     }
-                    GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-                    GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+                    GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
                 }
             }
         }
     }
 
     private suspend fun awaitFixtureDeleteSettled() = withTimeout(300_000.milliseconds) {
-        while (GlobalDownloadManager.isDownloadedSongDeletionActive() ||
+        while (GlobalDownloadManager.catalogDeletion.isDownloadedSongDeletionActive() ||
             PersistentDownloadedSongDeleteIntentStore.hasPending(context) ||
-            GlobalDownloadManager.isDownloadClearFenceActive(context)
+            isDownloadClearFenceActive(context)
         ) delay(50.milliseconds)
     }
 
@@ -205,40 +195,40 @@ class ManagedDownloadScanDeleteSafetyTest {
         seed("c")
         val refreshed = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         assertEquals(setOf("b.mp3", "c.mp3"), refreshed.metadataByAudioName.keys)
-        val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+        val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
         try {
-            val outcome = GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true)
+            val outcome = GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true)
             assertTrue(outcome.toString(), outcome is ManagedLibraryRefreshOutcome.Published)
-            assertEquals(setOf("b", "c"), GlobalDownloadManager.downloadedSongsMutable.value.map { it.name }.toSet())
+            assertEquals(setOf("b", "c"), GlobalDownloadManager.downloadedSongCatalog.songs.value.map { it.name }.toSet())
         } finally {
-            GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
         }
     }
 
     @Test fun forcedUnavailableScanPreservesCatalogWithoutSchedulingRetryLoop() = runBlocking {
         val metadataA = seed("a")
         seed("b")
-        val original = GlobalDownloadManager.downloadedSongsMutable.value
+        val original = GlobalDownloadManager.downloadedSongCatalog.songs.value
         val rows = listOf("a", "b").map { name ->
             DownloadedSong(name.hashCode().toLong(), name, "artist", "album",
                 requireNotNull(root.findFile("$name.mp3")).uri.toString(), 7, 1, stableKey = name)
         }
-        GlobalDownloadManager.publishDownloadedSongs(context, rows, persistCatalog = false)
+        GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, rows, persistCatalog = false)
         ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         write(metadataA, metadata("a").put("customName", "force new read").toString())
         context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.METADATA_READ_FAULT,
             metadataA.uri.toString(), Bundle().apply { putString("fault", "permission"); putInt("remaining", 2) })
-        val originalReconcile = GlobalDownloadManager.catalogReconcileJob
+        val originalReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
         try {
             repeat(2) {
                 assertEquals(ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.INCOMPLETE_METADATA_READ),
-                    GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true))
-                assertEquals(rows, GlobalDownloadManager.downloadedSongsMutable.value)
-                assertSame(originalReconcile, GlobalDownloadManager.catalogReconcileJob)
+                    GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true))
+                assertEquals(rows, GlobalDownloadManager.downloadedSongCatalog.songs.value)
+                assertSame(originalReconcile, GlobalDownloadManager.catalogPersistence.reconcileJob)
             }
             assertEquals(2, counts().getInt("metadataReadFaults"))
         } finally {
-            GlobalDownloadManager.publishDownloadedSongs(context, original, persistCatalog = false)
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, original, persistCatalog = false)
         }
     }
 
@@ -246,9 +236,9 @@ class ManagedDownloadScanDeleteSafetyTest {
         val fixture = deletionFixture()
         val orphanMetadata = seed("orphan")
         val orphanAudio = requireNotNull(root.findFile("orphan.mp3"))
-        val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
+        val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-        GlobalDownloadManager.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
+        GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
         val callbackEntered = CountDownLatch(1)
         val callbackRelease = CountDownLatch(1)
         val operationId = "scan-delete-callback-gate"
@@ -272,7 +262,7 @@ class ManagedDownloadScanDeleteSafetyTest {
             val result = withTimeout(20_000.milliseconds) { deletion.await() }
             assertFalse(result.physicalCleanupPending)
             assertTrue(result.failedSongs.isEmpty())
-            assertTrue(withTimeout(20_000.milliseconds) { GlobalDownloadManager.awaitAllDownloadedSongDeletions() })
+            assertTrue(withTimeout(20_000.milliseconds) { GlobalDownloadManager.catalogDeletion.awaitAllDownloadedSongDeletions() })
             assertFalse(fixture.audio.exists())
             assertFalse(fixture.metadata.exists())
             assertFalse(fixture.cover.exists())
@@ -284,23 +274,23 @@ class ManagedDownloadScanDeleteSafetyTest {
         } finally {
             callbackRelease.countDown()
             GlobalDownloadManager.assetEnrichmentCoordinator.cancelAndJoin(setOf(operationId), "test cleanup", 5_000)
-            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-            GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+            GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
         }
     }
 
     @Test fun durableExactSidecarsReplayWithoutAudioMetadataOrCatalog() = runBlocking {
-        val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+        val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
         try {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台回放使用删除锁，持久意图必须在同一把锁内建立和消费
-                GlobalDownloadManager.downloadedSongDeleteMutex.withLock deleteReplay@{
+                GlobalDownloadManager.downloadedSongDeletes.mutex.withLock deleteReplay@{
                     if (deletePhase != "recover") {
                         val fixture = deletionFixture()
                         val rootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
                         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                         assertTrue(PersistentDownloadedSongDeleteIntentStore.begin(context, rootKey, listOf(fixture.song)))
-                        val plan = ManagedDownloadDeletePlanner().buildFullLibraryDeletePlan(context)
+                        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
                         assertTrue(plan.snapshotComplete)
                         assertTrue(PersistentDownloadedSongDeleteIntentStore.mergeOwnedReferences(context, rootKey, plan.requestedReferences))
                         val core = setOf(fixture.audio.uri.toString(), fixture.metadata.uri.toString())
@@ -319,19 +309,19 @@ class ManagedDownloadScanDeleteSafetyTest {
                     if (deletePhase == "recover") {
                         assertNotEquals("recovery requires a fresh target process", state.getInt("pid"), android.os.Process.myPid())
                     }
-                    ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                    ManagedDownloadStorage.treeChildRegistry.clear()
+                    ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                    ManagedDownloadStorage.treeChildRegistryForTest().clear()
                     val before = counts()
                     val startedAt = System.nanoTime()
                     val waitingProgress = DownloadedSongDeleteProgress(
-                        deleteId = GlobalDownloadManager.downloadedSongDeleteIdGenerator.incrementAndGet(),
+                        deleteId = GlobalDownloadManager.downloadedSongDeletes.nextDeleteId(),
                         phase = DownloadedSongDeletePhase.WAITING_FOR_DOWNLOADS,
                         requestedSongCount = 1,
                         fullLibraryDelete = true
                     )
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = waitingProgress
-                    assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
-                    val finishedProgress = requireNotNull(GlobalDownloadManager.downloadedSongDeleteProgressMutable.value)
+                    GlobalDownloadManager.downloadedSongDeletes.publishProgress(waitingProgress)
+                    assertTrue(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
+                    val finishedProgress = requireNotNull(GlobalDownloadManager.downloadedSongDeletes.progress.value)
                     assertEquals(waitingProgress.deleteId, finishedProgress.deleteId)
                     assertEquals(DownloadedSongDeletePhase.COMPLETED, finishedProgress.phase)
                     assertEquals(0, finishedProgress.failedReferenceCount)
@@ -343,21 +333,21 @@ class ManagedDownloadScanDeleteSafetyTest {
                     }
                     assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                     val deleteCount = counts().getInt("deleteCalls")
-                    assertFalse("no durable intent remains to replay", GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
+                    assertFalse("no durable intent remains to replay", GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
                     assertEquals("repeat replay must not delete anything", deleteCount, counts().getInt("deleteCalls"))
                     reportCounters("replay phase=$deletePhase seedPid=${state.getInt("pid")} recoverPid=${android.os.Process.myPid()} elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}", before)
                     assertTrue(deleteMarker.delete())
                 }
             }
         } finally {
-            GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+            GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
         }
     }
 
     @Test fun partialDeleteKeepsSameBasenameForeignSidecars() = runBlocking {
         val fixture = deletionFixture()
         ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
-        val plan = ManagedDownloadDeletePlanner().buildDeletePlans(context, listOf(fixture.song)).single()
+        val plan = ManagedDownloadStorage.buildDeletePlans(context, listOf(fixture.song)).single()
         assertEquals(plan.requestedReferences, ManagedDownloadStorage.deleteReferences(context, plan.requestedReferences))
         assertFalse(fixture.audio.exists())
         assertFalse(fixture.cover.exists())
@@ -373,7 +363,7 @@ class ManagedDownloadScanDeleteSafetyTest {
         }
         ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
         val before = counts()
-        val plans = ManagedDownloadDeletePlanner().buildDeletePlans(context, songs)
+        val plans = ManagedDownloadStorage.buildDeletePlans(context, songs)
         assertEquals("one raw root query must serve the whole batch", 1,
             counts().getInt("count") - before.getInt("count"))
         assertEquals(listOf(2, 2), plans.map { it.requestedReferences.size })
@@ -421,13 +411,13 @@ class ManagedDownloadScanDeleteSafetyTest {
         assertEquals(DocumentsContract.getDocumentId(audioA.uri),
             DocumentsContract.getDocumentId(android.net.Uri.parse(snapshot.audioEntries.single().reference)))
         assertTrue(snapshot.coverEntriesByName.containsKey("B.jpg"))
-        val cachedAudio = requireNotNull(ManagedDownloadStorage.treeDirectories.cachedRootEntries(
+        val cachedAudio = requireNotNull(ManagedDownloadStorage.treeDirectoriesForTest().cachedRootEntries(
             ManagedDownloadStorage.resolveRootBlocking(context))).entries.single { it.name == "song.mp3" }
         assertEquals(DocumentsContract.getDocumentId((if (cacheWinnerIsA) audioA else audioB).uri),
             DocumentsContract.getDocumentId(android.net.Uri.parse(cachedAudio.reference)))
         val song = DownloadedSong(1, "song", "artist", "album", audioA.uri.toString(), 32, 1,
             stableKey = "song", coverPath = cover.uri.toString())
-        val plan = ManagedDownloadDeletePlanner().buildDeletePlans(context, listOf(song)).single()
+        val plan = ManagedDownloadStorage.buildDeletePlans(context, listOf(song)).single()
         assertEquals("only selected opaque audio may be planned", setOf(snapshot.audioEntries.single().reference), plan.requestedReferences)
         assertEquals(plan.requestedReferences, ManagedDownloadStorage.deleteReferences(context, plan.requestedReferences))
         assertFalse(audioA.exists())
@@ -442,7 +432,7 @@ class ManagedDownloadScanDeleteSafetyTest {
         val cover = requireNotNull(root.createFile("image/jpeg", "explicit.jpg")).also { write(it, "owned") }
         val foreign = requireNotNull(root.createFile("image/jpeg", "flat.jpg")).also { write(it, "foreign") }
         write(receipt, metadata("flat").put("coverPath", cover.uri.toString()).toString())
-        val plan = ManagedDownloadDeletePlanner().buildFullLibraryDeletePlan(context)
+        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
         assertTrue(plan.snapshotComplete)
         assertEquals(3, plan.requestedReferences.size)
         assertEquals(plan.requestedReferences, ManagedDownloadStorage.deleteFullLibraryReferences(context, plan.requestedReferences))
@@ -453,16 +443,16 @@ class ManagedDownloadScanDeleteSafetyTest {
 
     @Test fun intentExpansionFailurePreventsPhysicalExecutor() = runBlocking {
         val fixture = deletionFixture()
-        val originalSongs = GlobalDownloadManager.downloadedSongsMutable.value
+        val originalSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-        GlobalDownloadManager.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
-        val session = GlobalDownloadManager.beginDownloadedSongDeleteSession(context, listOf(fixture.song), true)
+        GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
+        val session = GlobalDownloadManager.catalogDeletion.beginDownloadedSongDeleteSession(context, listOf(fixture.song), true)
         val journal = File(context.filesDir, "downloaded_song_delete_intent_v1.json")
         val durableIntent = journal.readText()
         assertTrue(journal.delete())
         assertTrue(journal.mkdir())
         try {
-            val result = GlobalDownloadManager.deleteDownloadedSongsOnIo(context, session)
+            val result = GlobalDownloadManager.catalogDeleteFiles.deleteDownloadedSongsOnIo(context, session)
             assertEquals(listOf(fixture.song), result.failedSongs)
             assertEquals(0, counts().getInt("deleteCalls"))
             assertTrue(fixture.audio.exists())
@@ -470,10 +460,10 @@ class ManagedDownloadScanDeleteSafetyTest {
         } finally {
             assertTrue(journal.delete())
             journal.writeText(durableIntent)
-            GlobalDownloadManager.endDownloadedSongDeletion(session.deletionKeys, context)
-            assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
-            GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-            GlobalDownloadManager.publishDownloadedSongs(context, originalSongs, persistCatalog = false)
+            GlobalDownloadManager.catalogDeletion.endDownloadedSongDeletion(session.deletionKeys, context)
+            assertTrue(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
+            GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+            GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, originalSongs, persistCatalog = false)
         }
     }
 
@@ -531,7 +521,7 @@ class ManagedDownloadScanDeleteSafetyTest {
         val stale = fixture.song.copy(coverPath = fixture.foreign.first().uri.toString())
         context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.METADATA_READ_FAULT,
             fixture.metadata.uri.toString(), Bundle().apply { putString("fault", "permission"); putInt("remaining", 1) })
-        val plan = ManagedDownloadDeletePlanner().buildFullLibraryDeletePlan(context, listOf(stale))
+        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context, listOf(stale))
         assertFalse(plan.snapshotComplete)
         assertEquals(1, plan.requestedReferences.size)
         assertEquals(DocumentsContract.getDocumentId(fixture.audio.uri),
@@ -553,7 +543,7 @@ class ManagedDownloadScanDeleteSafetyTest {
         val healthyReceipt = seed("healthy")
         val healthyAudio = requireNotNull(root.findFile("healthy.mp3"))
 
-        val plan = ManagedDownloadDeletePlanner().buildFullLibraryDeletePlan(context)
+        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context)
 
         assertFalse(plan.snapshotComplete)
         assertEquals(2, plan.requestedReferences.size)
@@ -568,18 +558,18 @@ class ManagedDownloadScanDeleteSafetyTest {
     }
 
     @Test fun fullDeleteWithUnknownPendingDoesNotRepublishPhysicallyDeletedSong() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val fixture = deletionFixture()
             val temporary = requireNotNull(root.findFile(".tmp"))
             val unknownPending = requireNotNull(temporary.createFile(
                 "application/octet-stream", "unknown.mp3.npdl_pending.test-owner.pending"
             ))
             write(unknownPending, "unconfirmed test core")
-            val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-            val previousProgress = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
-            val previousReconcile = GlobalDownloadManager.catalogReconcileJob
+            val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+            val previousProgress = GlobalDownloadManager.downloadedSongDeletes.progress.value
+            val previousReconcile = GlobalDownloadManager.catalogPersistence.reconcileJob
             try {
-                GlobalDownloadManager.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, listOf(fixture.song), persistCatalog = false)
                 val result = withTimeout(20_000.milliseconds) {
                     GlobalDownloadManager.deleteDownloadedSongsWithResult(context, listOf(fixture.song), true)
                 }
@@ -591,27 +581,27 @@ class ManagedDownloadScanDeleteSafetyTest {
                 assertFalse(fixture.cover.exists())
                 assertTrue(unknownPending.exists())
                 assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
-                assertFalse(GlobalDownloadManager.isDownloadClearFenceActive(context))
+                assertFalse(isDownloadClearFenceActive(context))
                 assertEquals(DownloadedSongDeletePhase.FAILED,
-                    GlobalDownloadManager.downloadedSongDeleteProgressMutable.value?.phase)
-                assertTrue(GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
-                withTimeout(20_000.milliseconds) { GlobalDownloadManager.reloadDownloadedSongs(context, forceRefresh = true) }
-                assertTrue("refresh cannot resurrect the physically deleted song", GlobalDownloadManager.downloadedSongsMutable.value.isEmpty())
+                    GlobalDownloadManager.downloadedSongDeletes.progress.value?.phase)
+                assertTrue(GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
+                withTimeout(20_000.milliseconds) { GlobalDownloadManager.catalogScan.reloadDownloadedSongs(context, forceRefresh = true) }
+                assertTrue("refresh cannot resurrect the physically deleted song", GlobalDownloadManager.downloadedSongCatalog.songs.value.isEmpty())
                 fixture.foreign.forEach { assertTrue("foreign must survive: ${it.uri}", it.exists()) }
                 assertTrue(unknownPending.delete())
                 assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
             } finally {
                 if (PersistentDownloadedSongDeleteIntentStore.hasPending(context)) {
                     if (unknownPending.exists()) unknownPending.delete()
-                    if (!GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context)) {
+                    if (!GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context)) {
                         keepActiveDeleteFixture = true
                     }
                 }
-                if (GlobalDownloadManager.catalogReconcileJob !== previousReconcile) {
-                    GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
+                if (GlobalDownloadManager.catalogPersistence.reconcileJob !== previousReconcile) {
+                    GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
                 }
-                GlobalDownloadManager.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
-                GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = previousProgress
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(context, previousSongs, persistCatalog = false)
+                GlobalDownloadManager.downloadedSongDeletes.publishProgress(previousProgress)
             }
         }
     }
@@ -640,16 +630,16 @@ class ManagedDownloadScanDeleteSafetyTest {
             val otherReceipt = seed("unselected")
             val otherAudio = requireNotNull(root.findFile("unselected.mp3"))
             ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
-            val plan = ManagedDownloadDeletePlanner().buildDeletePlans(context, listOf(stale)).single()
+            val plan = ManagedDownloadStorage.buildDeletePlans(context, listOf(stale)).single()
             assertFalse("catalog cover is not a receipt", plan.requestedReferences.any { isDocument(it, foreignCover) })
             assertEquals(receiptOwnsCover, plan.requestedReferences.any { isDocument(it, fixture.cover) })
             assertEquals(plan.requestedReferences, ManagedDownloadStorage.deleteReferences(context, plan.requestedReferences))
             assertTrue(otherReceipt.exists())
             assertTrue(otherAudio.exists())
         } else {
-            GlobalDownloadManager.startupRecoveryMutex.withLock {
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
                 // 后台恢复会接管持久意图，fixture 也要在同一把锁内完成删除
-                GlobalDownloadManager.downloadedSongDeleteMutex.withLock {
+                GlobalDownloadManager.downloadedSongDeletes.mutex.withLock {
                     val rootKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
                     val catalogDirectory = File(context.cacheDir, "catalog-cover-${java.util.UUID.randomUUID()}").apply { mkdirs() }
                     val catalogContext = object : android.content.ContextWrapper(context) {
@@ -666,7 +656,7 @@ class ManagedDownloadScanDeleteSafetyTest {
                         assertEquals(stale.coverPath, restored.coverPath)
                         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                         assertTrue(PersistentDownloadedSongDeleteIntentStore.begin(context, rootKey, listOf(restored)))
-                        val plan = ManagedDownloadDeletePlanner().buildFullLibraryDeletePlan(context, listOf(restored))
+                        val plan = ManagedDownloadStorage.buildFullLibraryDeletePlan(context, listOf(restored))
                         assertTrue(plan.snapshotComplete)
                         assertFalse("catalog cover is not a receipt", plan.requestedReferences.any { isDocument(it, foreignCover) })
                         assertEquals(receiptOwnsCover, plan.requestedReferences.any { isDocument(it, fixture.cover) })
@@ -680,9 +670,9 @@ class ManagedDownloadScanDeleteSafetyTest {
                         assertEquals(core, ManagedDownloadStorage.deleteFullLibraryReferences(context, core))
                         assertFalse(fixture.audio.exists())
                         if (receiptOwnsCover) assertFalse(fixture.metadata.exists())
-                        ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                        ManagedDownloadStorage.treeChildRegistry.clear()
-                        assertTrue(GlobalDownloadManager.replayFullLibraryDeleteWithoutCatalog(context))
+                        ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                        ManagedDownloadStorage.treeChildRegistryForTest().clear()
+                        assertTrue(GlobalDownloadManager.clearRecovery.replayFullLibraryDeleteWithoutCatalog(context))
                         assertFalse(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
                     } finally {
                         assertTrue(PersistentDownloadedSongDeleteIntentStore.clear(context))

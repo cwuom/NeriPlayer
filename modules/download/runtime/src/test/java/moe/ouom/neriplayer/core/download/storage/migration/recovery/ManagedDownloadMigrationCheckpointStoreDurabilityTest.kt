@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
 import android.content.SharedPreferences
 import java.security.MessageDigest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.DownloadExecutionHostTestSupport
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
@@ -29,6 +28,9 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationCheckpointStoreDurabilityTest {
     private val preferences = DownloadExecutionHostTestSupport.StatefulSharedPreferences()
@@ -159,7 +161,7 @@ class ManagedDownloadMigrationCheckpointStoreDurabilityTest {
         preferences.values[key] =
             """{"stage":" COPYING ","totalFiles":2,"processedFiles":5,"copiedFiles":-3,"currentFileName":"  "}"""
         val progress = requireNotNull(store.readProgress("work"))
-        assertEquals(ManagedDownloadStorage.MigrationStage.COPYING, progress.stage)
+        assertEquals(MigrationStage.COPYING, progress.stage)
         assertEquals(2, progress.processedFiles)
         assertEquals(0, progress.copiedFiles)
         assertNull(progress.currentFileName)
@@ -399,9 +401,9 @@ class ManagedDownloadMigrationCheckpointStoreDurabilityTest {
         )
     }
 
-    private fun progress(currentFileName: String? = "track.mp3"): ManagedDownloadStorage.MigrationProgress {
-        return ManagedDownloadStorage.MigrationProgress(
-            stage = ManagedDownloadStorage.MigrationStage.COPYING,
+    private fun progress(currentFileName: String? = "track.mp3"): MigrationProgress {
+        return MigrationProgress(
+            stage = MigrationStage.COPYING,
             totalFiles = 3,
             processedFiles = 1,
             copiedFiles = 1,
@@ -415,8 +417,8 @@ class ManagedDownloadMigrationCheckpointStoreDurabilityTest {
         )
     }
 
-    private fun target(): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun target(): StoredEntry {
+        return StoredEntry(
             name = "audio.mp3",
             reference = "content://target/audio",
             mediaUri = "content://target/audio",
@@ -428,7 +430,7 @@ class ManagedDownloadMigrationCheckpointStoreDurabilityTest {
 
     private fun receipt(
         sourceReference: String = SOURCE,
-        targetEntry: ManagedDownloadStorage.StoredEntry = target()
+        targetEntry: StoredEntry = target()
     ): ManagedMigrationCopyReceipt {
         return ManagedMigrationCopyReceipt(
             sourceReference = sourceReference,

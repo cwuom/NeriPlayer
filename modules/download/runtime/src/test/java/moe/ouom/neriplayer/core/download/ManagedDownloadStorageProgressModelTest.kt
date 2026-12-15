@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,13 +9,13 @@ import org.junit.Test
 class ManagedDownloadStorageProgressModelTest {
     @Test
     fun `startup recovery reports work only when entries were cleaned or failed`() {
-        assertFalse(ManagedDownloadStorage.StartupRecoveryResult().hasRecoveredEntries)
+        assertFalse(StartupRecoveryResult().hasRecoveredEntries)
         assertFalse(
-            ManagedDownloadStorage.StartupRecoveryResult(protectedCount = 3, externalSignalRequiredCount = 1)
+            StartupRecoveryResult(protectedCount = 3, externalSignalRequiredCount = 1)
                 .hasRecoveredEntries
         )
-        assertTrue(ManagedDownloadStorage.StartupRecoveryResult(cleanedCount = 1).hasRecoveredEntries)
-        assertTrue(ManagedDownloadStorage.StartupRecoveryResult(failedCount = 2).hasRecoveredEntries)
+        assertTrue(StartupRecoveryResult(cleanedCount = 1).hasRecoveredEntries)
+        assertTrue(StartupRecoveryResult(failedCount = 2).hasRecoveredEntries)
     }
 
     @Test
@@ -29,7 +28,7 @@ class ManagedDownloadStorageProgressModelTest {
 
     @Test
     fun `migration stage progress reads the counters of the active stage`() {
-        val progress = ManagedDownloadStorage.MigrationProgress(
+        val progress = MigrationProgress(
             stage = MigrationStage.PREPARING,
             totalFiles = 10,
             processedFiles = 4,
@@ -59,7 +58,7 @@ class ManagedDownloadStorageProgressModelTest {
         }
     }
 
-    private fun fingerprint(etag: String?) = ManagedDownloadStorage.WorkingResumeFingerprint(
+    private fun fingerprint(etag: String?) = WorkingResumeFingerprint(
         sourceUrl = "https://cdn.example/song.flac",
         etag = etag
     )

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -18,6 +17,8 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.visibleProc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
 
 class SettingsDownloadDirectoryPresentationTest {
     @Test
@@ -61,12 +62,12 @@ class SettingsDownloadDirectoryPresentationTest {
     @Test
     fun `migration stages retain their distinct labels`() {
         val labels = mapOf(
-            ManagedDownloadStorage.MigrationStage.PREPARING to CoreCommonR.string.settings_download_directory_migrating_stage_preparing,
-            ManagedDownloadStorage.MigrationStage.COPYING to CoreCommonR.string.settings_download_directory_migrating_stage_copying,
-            ManagedDownloadStorage.MigrationStage.REWRITING_METADATA to CoreCommonR.string.settings_download_directory_migrating_stage_rewriting,
-            ManagedDownloadStorage.MigrationStage.VERIFYING to CoreCommonR.string.settings_download_directory_migrating_stage_verifying,
-            ManagedDownloadStorage.MigrationStage.CLEANING_UP to CoreCommonR.string.settings_download_directory_migrating_stage_cleanup,
-            ManagedDownloadStorage.MigrationStage.FINALIZING to CoreCommonR.string.settings_download_directory_migrating
+            MigrationStage.PREPARING to CoreCommonR.string.settings_download_directory_migrating_stage_preparing,
+            MigrationStage.COPYING to CoreCommonR.string.settings_download_directory_migrating_stage_copying,
+            MigrationStage.REWRITING_METADATA to CoreCommonR.string.settings_download_directory_migrating_stage_rewriting,
+            MigrationStage.VERIFYING to CoreCommonR.string.settings_download_directory_migrating_stage_verifying,
+            MigrationStage.CLEANING_UP to CoreCommonR.string.settings_download_directory_migrating_stage_cleanup,
+            MigrationStage.FINALIZING to CoreCommonR.string.settings_download_directory_migrating
         )
         labels.forEach { (stage, label) ->
             assertEquals(label, migrationStageLabelId(stage))
@@ -105,7 +106,7 @@ class SettingsDownloadDirectoryPresentationTest {
             total = 8
         )
         val verifying = progress(
-            stage = ManagedDownloadStorage.MigrationStage.VERIFYING,
+            stage = MigrationStage.VERIFYING,
             copiedFiles = 4
         )
         assertEquals(4 to 10, managedLibraryProcessingCount(state, verifying))
@@ -146,7 +147,7 @@ class SettingsDownloadDirectoryPresentationTest {
 
         val verifying = downloadDirectoryMigrationBytes(
             progress(
-                stage = ManagedDownloadStorage.MigrationStage.VERIFYING, verifiedBytes = 12,
+                stage = MigrationStage.VERIFYING, verifiedBytes = 12,
                 verificationBytesTotal = 20, totalBytes = 100
             )
         )
@@ -158,13 +159,13 @@ class SettingsDownloadDirectoryPresentationTest {
         assertNull(
             downloadDirectoryMigrationBytes(
                 progress(
-                    stage = ManagedDownloadStorage.MigrationStage.VERIFYING
+                    stage = MigrationStage.VERIFYING
                 )
             )
         )
         assertEquals(0L, downloadDirectoryMigrationBytes(
             progress(
-                stage = ManagedDownloadStorage.MigrationStage.VERIFYING,
+                stage = MigrationStage.VERIFYING,
                 verifiedBytes = -2,
                 verificationBytesTotal = 20
             )
@@ -180,19 +181,19 @@ class SettingsDownloadDirectoryPresentationTest {
 
         val active = progress(copiedFiles = 5).copy(currentFileName = "song.flac")
         val presentation = downloadDirectoryMigrationDialogPresentation(active)
-        assertEquals(ManagedDownloadStorage.MigrationStage.COPYING, presentation.stage)
+        assertEquals(MigrationStage.COPYING, presentation.stage)
         assertEquals(active.fraction, presentation.fraction)
         assertEquals("song.flac", presentation.currentFileName)
     }
 
     private fun progress(
-        stage: ManagedDownloadStorage.MigrationStage = ManagedDownloadStorage.MigrationStage.COPYING,
+        stage: MigrationStage = MigrationStage.COPYING,
         copiedFiles: Int = 0,
         copiedBytes: Long = 0,
         totalBytes: Long = 0,
         verifiedBytes: Long = 0,
         verificationBytesTotal: Long = 0
-    ) = ManagedDownloadStorage.MigrationProgress(
+    ) = MigrationProgress(
         stage = stage,
         totalFiles = 10,
         processedFiles = copiedFiles,

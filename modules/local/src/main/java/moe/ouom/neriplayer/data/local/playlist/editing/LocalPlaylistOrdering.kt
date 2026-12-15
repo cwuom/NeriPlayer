@@ -1,0 +1,894 @@
+package moe.ouom.neriplayer.data.local.playlist.editing
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
+import moe.ouom.neriplayer.data.local.playlist.SongDuplicateIndex
+import moe.ouom.neriplayer.data.local.playlist.SongMatchIndex
+import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstrap
+import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistPublication
+import moe.ouom.neriplayer.data.local.playlist.persistence.isLocalFilesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
+import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
+
+internal const val PLAYLIST_NAME_LIMIT = 10
+
+internal class LocalPlaylistOrdering(
+    private val context: Context,
+    private val state: LocalPlaylistStateStore,
+    private val bootstrap: LocalPlaylistBootstrap,
+    private val publication: LocalPlaylistPublication,
+    private val membership: LocalPlaylistMembership,
+    private val metadata: LocalPlaylistMetadata
+) {
+    suspend fun createPlaylist(name: String) {
+        withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                val list = state.playlists.value.toMutableList()
+                list.add(
+                    LocalPlaylist(
+                        id = nextPlaylistId(list),
+                        name = sanitizePlaylistName(name),
+                        modifiedAt = System.currentTimeMillis(),
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                )
+                publication.publishLocked(list)
+            }
+        }
+    }
+
+    suspend fun createPlaylistWithSongs(name: String, songs: List<SongItem>): LocalPlaylist {
+        return createPlaylistWithSongs(
+            name = name,
+            songs = songs,
+            hydrateLocalMetadata = true
+        )
+    }
+
+    suspend fun createPlaylistWithScannedSongs(name: String, songs: List<SongItem>): LocalPlaylist = withScanImportHint {
+        createPlaylistWithSongs(
+            name = name,
+            songs = metadata.hydrateScannedSongIdentitiesForPersistence(songs),
+            hydrateLocalMetadata = false,
+            preserveScannedSourceAddedAt = true
+        )
+    }
+
+    suspend fun createPlaylistWithPreparedSongs(name: String, songs: List<SongItem>): LocalPlaylist {
+        return createPlaylistWithSongs(
+            name = name,
+            songs = songs,
+            hydrateLocalMetadata = false
+        )
+    }
+
+    suspend fun addToFavorites(song: SongItem) {
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val hydratedSong = metadata.hydrateLocalSongsForPersistence(listOf(song)).first()
+            bootstrap.commitPlaylistMutation {
+                val list = state.playlists.value.toMutableList()
+                val index = list.indexOfFirst { FavoritesPlaylist.isSystemPlaylist(it, context) }
+                if (index == -1) return@commitPlaylistMutation
+
+                val favorites = list[index]
+                if (
+                    favorites.songs.any { FavoritesPlaylist.matchesSong(it, hydratedSong) } ||
+                    hasExistingSong(
+                        existingSongs = favorites.songs,
+                        candidate = hydratedSong,
+                        includeLocalMetadataFallback = true
+                    )
+                ) {
+                    return@commitPlaylistMutation
+                }
+
+                val stampedSong = membership.stampSongsForPlaylistInsert(
+                    songs = listOf(hydratedSong),
+                    addedAt = nextPlaylistSongAddedAt(favorites, now)
+                ).first()
+                val syncMutation = membership.buildPlaylistSongDeletionRemoval(
+                    favorites.id,
+                    listOf(hydratedSong)
+                )
+                list[index] = favorites.copy(
+                    songs = mergeNewSongsFirst(favorites.songs, listOf(stampedSong)),
+                    modifiedAt = now,
+                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                )
+                publication.publishLocked(list, syncMutation = syncMutation)
+            }
+        }
+    }
+
+    suspend fun removeFromFavorites(song: SongItem) {
+        withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                val list = state.playlists.value.toMutableList()
+                val index = list.indexOfFirst { FavoritesPlaylist.isSystemPlaylist(it, context) }
+                if (index == -1) return@commitPlaylistMutation
+
+                val favorites = list[index]
+                val removedSongs = favorites.songs.filter { FavoritesPlaylist.matchesSong(it, song) }
+                val updatedSongs = favorites.songs.filterNot { FavoritesPlaylist.matchesSong(it, song) }.toMutableList()
+                if (updatedSongs.size == favorites.songs.size) return@commitPlaylistMutation
+
+                val deletedAt = System.currentTimeMillis()
+                val syncMutation = membership.buildPlaylistSongDeletionMutation(
+                    favorites.id,
+                    removedSongs,
+                    deletedAt
+                )
+                list[index] = favorites.copy(
+                    songs = updatedSongs,
+                    modifiedAt = deletedAt,
+                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                )
+                publication.publishLocked(list, syncMutation = syncMutation)
+            }
+        }
+    }
+
+    suspend fun renamePlaylist(playlistId: Long, newName: String) {
+        withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId || SystemLocalPlaylists.isSystemPlaylist(playlist, context)) {
+                        playlist
+                    } else {
+                        playlist.copy(
+                            name = sanitizePlaylistName(newName, excludedPlaylistId = playlistId),
+                            modifiedAt = System.currentTimeMillis()
+                        )
+                    }
+                }
+                publication.publishLocked(updated)
+            }
+        }
+    }
+
+    suspend fun removeSongsFromPlaylistByIdentity(playlistId: Long, songs: List<SongItem>) {
+        removeSongsFromPlaylistByIdentityWithResult(playlistId, songs)
+    }
+
+    suspend fun removeSongsFromPlaylistByIdentityWithResult(
+        playlistId: Long,
+        songs: List<SongItem>
+    ): List<LocalPlaylistSongDeleteResult> {
+        return withContext(Dispatchers.IO) {
+            if (songs.isEmpty()) return@withContext emptyList()
+            val toRemove = songSet(songs)
+            bootstrap.commitPlaylistMutation {
+                var syncMutation = LocalPlaylistSyncMutation()
+                var deletedSongs = emptyList<LocalPlaylistSongDeleteResult>()
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId) return@map playlist
+                    val removedSongs = playlist.songs.withIndex()
+                        .filter { it.value.identity() in toRemove }
+                    val filtered = playlist.songs.filterNot { it.identity() in toRemove }.toMutableList()
+                    if (filtered.size == playlist.songs.size) {
+                        playlist
+                    } else {
+                        val deletedAt = System.currentTimeMillis()
+                        deletedSongs = removedSongs.map { indexedSong ->
+                            LocalPlaylistSongDeleteResult(
+                                playlistId = playlist.id,
+                                song = indexedSong.value,
+                                index = indexedSong.index
+                            )
+                        }
+                        syncMutation += membership.buildPlaylistSongDeletionMutation(
+                            playlist.id,
+                            deletedSongs.map { it.song },
+                            deletedAt
+                        )
+                        playlist.copy(
+                            songs = filtered,
+                            modifiedAt = deletedAt,
+                            songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                        )
+                    }
+                }
+                publication.publishLocked(updated, syncMutation = syncMutation)
+                deletedSongs
+            }
+        }
+    }
+
+    suspend fun clearPlaylistSongsWithResult(
+        playlistId: Long
+    ): List<LocalPlaylistSongDeleteResult> {
+        return withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                var changed = false
+                var syncMutation = LocalPlaylistSyncMutation()
+                var deletedSongs = emptyList<LocalPlaylistSongDeleteResult>()
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId || playlist.songs.isEmpty()) {
+                        return@map playlist
+                    }
+                    changed = true
+                    val deletedAt = System.currentTimeMillis()
+                    deletedSongs = playlist.songs.mapIndexed { index, song ->
+                        LocalPlaylistSongDeleteResult(
+                            playlistId = playlist.id,
+                            song = song,
+                            index = index
+                        )
+                    }
+                    syncMutation += membership.buildPlaylistSongDeletionMutation(
+                        playlist.id,
+                        playlist.songs,
+                        deletedAt
+                    )
+                    playlist.copy(
+                        songs = mutableListOf(),
+                        modifiedAt = deletedAt,
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                }
+                if (!changed) return@commitPlaylistMutation emptyList()
+                publication.publishLocked(updated, syncMutation = syncMutation)
+                deletedSongs
+            }
+        }
+    }
+
+    suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
+        restoreDeletedSongs(deleteResults, allowFavorites = false)
+
+    /**
+     * [allowFavorites] 只给操作记录的撤销用：收藏平时走 addToFavorites，那里会把添加时间改成现在，
+     * 撤销删除要保留原来的添加时间，同时照常换新同步成员令牌
+     */
+    suspend fun restoreDeletedSongs(
+        deleteResults: List<LocalPlaylistSongDeleteResult>,
+        allowFavorites: Boolean
+    ): Boolean {
+        return withContext(Dispatchers.IO) {
+            if (deleteResults.isEmpty()) return@withContext false
+            bootstrap.commitPlaylistMutation {
+                val current = state.playlists.value
+                val restoreResults = deleteResults
+                    .distinctBy { it.playlistId to it.index to it.song.identity() }
+                    .sortedBy { it.index }
+                val playlistId = restoreResults.firstOrNull()?.playlistId
+                    ?: return@commitPlaylistMutation false
+                if (restoreResults.any { it.playlistId != playlistId }) {
+                    return@commitPlaylistMutation false
+                }
+
+                val currentPlaylist = current.firstOrNull { it.id == playlistId }
+                    ?: return@commitPlaylistMutation false
+                val restoringFavorites = allowFavorites && FavoritesPlaylist.isSystemPlaylist(currentPlaylist, context)
+                if (
+                    !restoringFavorites &&
+                    !isLocalFilesPlaylist(context, currentPlaylist.id, currentPlaylist.name) &&
+                    SystemLocalPlaylists.isSystemPlaylist(currentPlaylist, context)
+                ) {
+                    return@commitPlaylistMutation false
+                }
+                if (restoreResults.any { result ->
+                        currentPlaylist.songs.any { it.sameIdentityAs(result.song) }
+                    }
+                ) {
+                    return@commitPlaylistMutation false
+                }
+
+                val readdedSongs = membership.renewSongsForPlaylistRestore(
+                    restoreResults.map(LocalPlaylistSongDeleteResult::song)
+                )
+                val restoredSongs = currentPlaylist.songs.toMutableList()
+                restoreResults.zip(readdedSongs).forEach { (result, song) ->
+                    val insertIndex = result.index.coerceIn(0, restoredSongs.size)
+                    restoredSongs.add(insertIndex, song)
+                }
+                val modifiedAt = System.currentTimeMillis()
+                val updated = current.map { playlist ->
+                    if (playlist.id != playlistId) {
+                        playlist
+                    } else {
+                        playlist.copy(
+                            songs = restoredSongs,
+                            modifiedAt = modifiedAt,
+                            songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                        )
+                    }
+                }
+                publication.publishLocked(
+                    playlists = updated,
+                    syncMutation = membership.buildPlaylistSongDeletionRemoval(
+                        playlistId = playlistId,
+                        songs = readdedSongs
+                    )
+                )
+                true
+            }
+        }
+    }
+
+    suspend fun removeSongsFromPlaylistById(playlistId: Long, songIds: List<Long>) {
+        withContext(Dispatchers.IO) {
+            if (songIds.isEmpty()) return@withContext
+            bootstrap.commitPlaylistMutation {
+                var syncMutation = LocalPlaylistSyncMutation()
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId) return@map playlist
+                    val removedSongs = playlist.songs.filter { it.id in songIds }
+                    val filtered = playlist.songs.filterNot { it.id in songIds }.toMutableList()
+                    if (filtered.size == playlist.songs.size) {
+                        return@map playlist
+                    }
+                    val deletedAt = System.currentTimeMillis()
+                    syncMutation += membership.buildPlaylistSongDeletionMutation(
+                        playlist.id,
+                        removedSongs,
+                        deletedAt
+                    )
+                    playlist.copy(
+                        songs = filtered,
+                        modifiedAt = deletedAt,
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                }
+                publication.publishLocked(updated, syncMutation = syncMutation)
+            }
+        }
+    }
+
+    suspend fun deletePlaylist(playlistId: Long): Boolean {
+        return deletePlaylistWithResult(playlistId) != null
+    }
+
+    suspend fun deletePlaylistWithResult(playlistId: Long): LocalPlaylistDeleteResult? {
+        return deletePlaylistsWithResult(listOf(playlistId)).firstOrNull()
+    }
+
+    suspend fun deletePlaylistsWithResult(
+        playlistIds: List<Long>
+    ): List<LocalPlaylistDeleteResult> {
+        return withContext(Dispatchers.IO) {
+            if (playlistIds.isEmpty()) return@withContext emptyList()
+            val requestedIds = playlistIds.toSet()
+            bootstrap.commitPlaylistMutation {
+                val current = state.playlists.value
+                val deleted = current.mapIndexedNotNull { index, playlist ->
+                    if (
+                        playlist.id in requestedIds &&
+                        !SystemLocalPlaylists.isSystemPlaylist(playlist, context)
+                    ) {
+                        LocalPlaylistDeleteResult(playlist = playlist, index = index)
+                    } else {
+                        null
+                    }
+                }
+                if (deleted.isEmpty()) {
+                    return@commitPlaylistMutation emptyList()
+                }
+
+                val deletedIds = deleted.map { it.playlist.id }
+                val updated = current.filterNot { it.id in deletedIds }
+                publication.publishLocked(
+                    playlists = updated,
+                    syncMutation = LocalPlaylistSyncMutation(
+                        deletedPlaylistIds = deletedIds,
+                        clearedPlaylistDeletionIds = deletedIds
+                    )
+                )
+                deleted
+            }
+        }
+    }
+
+    suspend fun restoreDeletedPlaylists(
+        deleteResults: List<LocalPlaylistDeleteResult>
+    ): Boolean {
+        return withContext(Dispatchers.IO) {
+            if (deleteResults.isEmpty()) return@withContext false
+            bootstrap.commitPlaylistMutation {
+                val current = state.playlists.value
+                val restoreResults = deleteResults
+                    .distinctBy { it.playlist.id }
+                    .sortedBy { it.index }
+                if (restoreResults.any { result ->
+                        current.any { it.id == result.playlist.id } ||
+                            SystemLocalPlaylists.isSystemPlaylist(result.playlist, context)
+                    }
+                ) {
+                    return@commitPlaylistMutation false
+                }
+
+                val restoredModifiedAt = System.currentTimeMillis()
+                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
+                val restored = current.toMutableList()
+                restoreResults.forEach { result ->
+                    val insertIndex = result.index.coerceIn(0, restored.size)
+                    restored.add(
+                        insertIndex,
+                        result.playlist.copy(
+                            modifiedAt = maxOf(
+                                restoredModifiedAt,
+                                result.playlist.modifiedAt
+                                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
+                            )
+                        )
+                    )
+                }
+                publication.publishLocked(
+                    playlists = restored,
+                    syncMutation = LocalPlaylistSyncMutation(
+                        restoredPlaylistIds = restoreResults.map { it.playlist.id }
+                    )
+                )
+                true
+            }
+        }
+    }
+
+    suspend fun moveSong(playlistId: Long, fromIndex: Int, toIndex: Int) {
+        withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId) return@map playlist
+                    if (fromIndex !in playlist.songs.indices || toIndex !in playlist.songs.indices) return@map playlist
+
+                    val songs = playlist.songs.toMutableList().apply {
+                        val song = removeAt(fromIndex)
+                        add(toIndex, song)
+                    }
+                    val modifiedAt = System.currentTimeMillis()
+                    playlist.copy(
+                        songs = stampSongsForDisplayOrder(songs, modifiedAt),
+                        modifiedAt = modifiedAt,
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                }
+                publication.publishLocked(updated)
+            }
+        }
+    }
+
+    suspend fun reorderSongs(
+        playlistId: Long,
+        newOrder: List<SongIdentity>,
+        expectedOrder: List<SongIdentity>? = null
+    ): Boolean {
+        return withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                if (expectedOrder != null) {
+                    val currentOrder = state.playlists.value.firstOrNull { it.id == playlistId }
+                        ?.songs?.map { it.identity() }
+                    // 预览快照与顺序写入共用提交锁，避免确认期间覆盖其他修改
+                    if (currentOrder != expectedOrder) return@commitPlaylistMutation false
+                    val orderedIdentities = newOrder.toSet()
+                    if (newOrder.size != expectedOrder.size ||
+                        orderedIdentities.size != newOrder.size ||
+                        orderedIdentities != expectedOrder.toSet()
+                    ) {
+                        return@commitPlaylistMutation false
+                    }
+                }
+                val updated = state.playlists.value.map { playlist ->
+                    if (playlist.id != playlistId) return@map playlist
+                    val byIdentity = playlist.songs.associateBy { it.identity() }
+                    val ordered = newOrder.mapNotNull { byIdentity[it] }.toMutableList()
+                    val orderedIndex = SongDuplicateIndex(
+                        includeLocalMetadataFallback = false
+                    ).apply {
+                        ordered.forEach(::add)
+                    }
+                    playlist.songs.forEach { song ->
+                        if (!orderedIndex.contains(song)) {
+                            ordered += song
+                            orderedIndex.add(song)
+                        }
+                    }
+                    val modifiedAt = System.currentTimeMillis()
+                    playlist.copy(
+                        songs = stampSongsForDisplayOrder(ordered, modifiedAt),
+                        modifiedAt = modifiedAt,
+                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                    )
+                }
+                publication.publishLocked(updated)
+                true
+            }
+        }
+    }
+
+    suspend fun addSongsToPlaylist(playlistId: Long, songs: List<SongItem>) {
+        addSongsToPlaylistAndCount(playlistId, songs)
+    }
+
+    suspend fun addSongsToPlaylistAndCount(playlistId: Long, songs: List<SongItem>): Int {
+        return addSongsToPlaylistWithResult(
+            playlistId = playlistId,
+            songs = songs,
+            hydrateLocalMetadata = true
+        ).addedCount
+    }
+
+    suspend fun addSongsToPlaylistWithResult(
+        playlistId: Long,
+        songs: List<SongItem>
+    ): LocalPlaylistSongAddResult {
+        return addSongsToPlaylistWithResult(
+            playlistId = playlistId,
+            songs = songs,
+            hydrateLocalMetadata = true
+        )
+    }
+
+    suspend fun addScannedSongsToPlaylistAndCount(playlistId: Long, songs: List<SongItem>): Int {
+        return addScannedSongsToPlaylistWithResult(playlistId, songs).addedCount
+    }
+
+    suspend fun addScannedSongsToPlaylistWithResult(
+        playlistId: Long,
+        songs: List<SongItem>
+    ): LocalPlaylistSongAddResult = withScanImportHint {
+        addSongsToPlaylistWithResult(
+            playlistId = playlistId,
+            songs = metadata.hydrateScannedSongIdentitiesForPersistence(songs),
+            hydrateLocalMetadata = false,
+            includeLocalMetadataFallback = true,
+            preserveScannedSourceAddedAt = true
+        )
+    }
+
+    suspend fun addPreparedSongsToPlaylist(playlistId: Long, songs: List<SongItem>) {
+        addPreparedSongsToPlaylistAndCount(playlistId, songs)
+    }
+
+    suspend fun addPreparedSongsToPlaylistAndCount(playlistId: Long, songs: List<SongItem>): Int {
+        return addPreparedSongsToPlaylistWithResult(playlistId, songs).addedCount
+    }
+
+    suspend fun addPreparedSongsToPlaylistWithResult(
+        playlistId: Long,
+        songs: List<SongItem>
+    ): LocalPlaylistSongAddResult {
+        return addSongsToPlaylistWithResult(
+            playlistId = playlistId,
+            songs = songs,
+            hydrateLocalMetadata = false
+        )
+    }
+
+    suspend fun addSongsToLocalFilesPlaylist(songs: List<SongItem>) {
+        addSongsToLocalFilesPlaylistAndCount(songs)
+    }
+
+    suspend fun addSongsToLocalFilesPlaylistAndCount(songs: List<SongItem>): Int {
+        return addSongsToLocalFilesPlaylistWithResult(
+            songs = songs,
+            hydrateLocalMetadata = true
+        ).addedCount
+    }
+
+    suspend fun addScannedSongsToLocalFilesPlaylistAndCount(songs: List<SongItem>): Int {
+        return addScannedSongsToLocalFilesPlaylistWithResult(songs).addedCount
+    }
+
+    suspend fun addScannedSongsToLocalFilesPlaylistWithResult(
+        songs: List<SongItem>
+    ): LocalPlaylistSongAddResult = withScanImportHint {
+        addSongsToLocalFilesPlaylistWithResult(
+            songs = metadata.hydrateScannedSongIdentitiesForPersistence(songs),
+            hydrateLocalMetadata = false,
+            preserveScannedSourceAddedAt = true
+        )
+    }
+
+    /** 扫描导入在操作记录里单独标注；外层已有标注（例如撤销）时不覆盖 */
+    private suspend fun <T> withScanImportHint(block: suspend () -> T): T {
+        if (currentCoroutineContext()[LocalPlaylistHistoryHint] != null) return block()
+        return withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_SCAN, block)
+    }
+
+    suspend fun addSongToPlaylist(playlistId: Long, song: SongItem) {
+        addSongsToPlaylist(playlistId, listOf(song))
+    }
+
+    suspend fun removeSongFromPlaylist(playlistId: Long, song: SongItem) {
+        removeSongsFromPlaylistByIdentity(playlistId, listOf(song))
+    }
+
+    suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
+        removeSongsFromPlaylistById(playlistId, listOf(songId))
+    }
+
+    suspend fun exportSongsToPlaylistByIdentity(sourcePlaylistId: Long, targetPlaylistId: Long, songs: List<SongItem>) {
+        withContext(Dispatchers.IO) {
+            val wanted = songSet(songs)
+            val now = System.currentTimeMillis()
+            bootstrap.commitPlaylistMutation {
+                val source = state.playlists.value.firstOrNull { it.id == sourcePlaylistId }
+                    ?: return@commitPlaylistMutation
+                val inSourceOrder = source.songs.filter { it.identity() in wanted }
+                addStampedSongsToPlaylistLocked(targetPlaylistId, inSourceOrder, now)
+            }
+        }
+    }
+
+    suspend fun reorderPlaylists(newOrder: List<Long>) {
+        withContext(Dispatchers.IO) {
+            bootstrap.commitPlaylistMutation {
+                val current = state.playlists.value
+                val system = current.filter { SystemLocalPlaylists.isSystemPlaylist(it, context) }
+                val others = current.filterNot { SystemLocalPlaylists.isSystemPlaylist(it, context) }
+                if (others.size <= 1) return@commitPlaylistMutation
+
+                val byId = others.associateBy { it.id }
+                val ordered = newOrder.mapNotNull { byId[it] }.toMutableList()
+                others.forEach { playlist ->
+                    if (ordered.none { it.id == playlist.id }) ordered += playlist
+                }
+                if (ordered.map(LocalPlaylist::id) == others.map(LocalPlaylist::id)) {
+                    return@commitPlaylistMutation
+                }
+
+                val modifiedAt = System.currentTimeMillis()
+                val reordered = ordered.map { playlist ->
+                    // 歌单顺序属于全局状态，重排后统一刷新 modifiedAt，便于同步层感知顺序变化
+                    playlist.copy(modifiedAt = modifiedAt)
+                }
+                publication.publishLocked(reordered + system)
+            }
+        }
+    }
+
+    /** [reservedNames] 是同一批次里已经分配出去、还没写入的名字（小写），批量恢复时避免彼此重名 */
+    fun sanitizePlaylistName(
+        name: String,
+        excludedPlaylistId: Long? = null,
+        reservedNames: Set<String> = emptySet()
+    ): String {
+        val defaultName = context.getString(CoreCommonR.string.playlist_create)
+        // 限制歌单名长度，保证重名处理时也不会超出最大字数
+        val base = name.trim().ifBlank { defaultName }.take(PLAYLIST_NAME_LIMIT)
+        val occupiedNames = state.playlists.value
+            .asSequence()
+            .filter { playlist -> excludedPlaylistId == null || playlist.id != excludedPlaylistId }
+            .map { it.name.lowercase() }
+            .toSet() + reservedNames
+
+        var candidate = base
+        var index = 2
+        while (
+            SystemLocalPlaylists.matchesReservedName(candidate, context) ||
+            candidate.lowercase() in occupiedNames
+        ) {
+            val suffix = "_$index"
+            val allowed = (PLAYLIST_NAME_LIMIT - suffix.length).coerceAtLeast(0)
+            candidate = (base.take(allowed) + suffix).take(PLAYLIST_NAME_LIMIT)
+            index++
+        }
+        return candidate
+    }
+
+    suspend fun createPlaylistWithSongs(
+        name: String,
+        songs: List<SongItem>,
+        hydrateLocalMetadata: Boolean,
+        preserveScannedSourceAddedAt: Boolean = false
+    ): LocalPlaylist {
+        return withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val distinctSongs = distinctPlaylistSongs(
+                membership.stampSongsForPlaylistInsert(
+                    songs = metadata.hydrateLocalSongsForPersistence(songs, hydrateLocalMetadata),
+                    addedAt = now,
+                    preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
+                )
+            )
+            bootstrap.commitPlaylistMutation {
+                val list = state.playlists.value.toMutableList()
+                val playlist = LocalPlaylist(
+                    id = nextPlaylistId(list),
+                    name = sanitizePlaylistName(name),
+                    songs = distinctSongs,
+                    modifiedAt = now,
+                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                )
+                list.add(playlist)
+                publication.publishLocked(list)
+                playlist
+            }
+        }
+    }
+
+    suspend fun addSongsToPlaylistWithResult(
+        playlistId: Long,
+        songs: List<SongItem>,
+        hydrateLocalMetadata: Boolean,
+        includeLocalMetadataFallback: Boolean = false,
+        preserveScannedSourceAddedAt: Boolean = false
+    ): LocalPlaylistSongAddResult {
+        return withContext(Dispatchers.IO) {
+            if (songs.isEmpty()) return@withContext LocalPlaylistSongAddResult(emptyList())
+            val now = System.currentTimeMillis()
+            val hydratedSongs = metadata.hydrateLocalSongsForPersistence(songs, hydrateLocalMetadata)
+            bootstrap.commitPlaylistMutation {
+                LocalPlaylistSongAddResult(
+                    addedSongs = addStampedSongsToPlaylistLocked(
+                        playlistId = playlistId,
+                        songs = hydratedSongs,
+                        now = now,
+                        includeLocalMetadataFallback = includeLocalMetadataFallback,
+                        preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun addStampedSongsToPlaylistLocked(
+        playlistId: Long,
+        songs: List<SongItem>,
+        now: Long,
+        includeLocalMetadataFallback: Boolean = false,
+        preserveScannedSourceAddedAt: Boolean = false
+    ): List<SongItem> {
+        if (songs.isEmpty()) {
+            return emptyList()
+        }
+
+        var addedSongs = emptyList<SongItem>()
+        var syncMutation = LocalPlaylistSyncMutation()
+        val updated = state.playlists.value.map { playlist ->
+            if (playlist.id != playlistId) return@map playlist
+            if (isLocalFilesPlaylist(context, playlist.id, playlist.name)) {
+                return@map playlist
+            }
+
+            val scannedMetadata = if (preserveScannedSourceAddedAt) {
+                mergeScannedMetadataIntoExistingSongs(playlist, songs, now)
+            } else {
+                ScannedPlaylistMetadataMerge(playlist.songs)
+            }
+            val existingSongs = scannedMetadata.songs
+            syncMutation += scannedMetadata.syncMutation
+            val newSongs = filterNewSongs(
+                existingSongs = existingSongs,
+                candidates = songs,
+                includeLocalMetadataFallback = includeLocalMetadataFallback
+            )
+            if (newSongs.isEmpty()) {
+                if (existingSongs == playlist.songs) playlist else playlist.copy(
+                    songs = existingSongs,
+                    modifiedAt = if (scannedMetadata.syncMutation.isEmpty) playlist.modifiedAt else now,
+                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                )
+            } else {
+                val toAdd = membership.stampSongsForPlaylistInsert(
+                    songs = newSongs,
+                    addedAt = nextPlaylistSongAddedAt(playlist, now),
+                    preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
+                )
+                addedSongs = toAdd
+                syncMutation += membership.buildPlaylistSongDeletionRemoval(playlist.id, toAdd)
+                playlist.copy(
+                    songs = mergeNewSongsFirst(existingSongs, toAdd),
+                    modifiedAt = now,
+                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                )
+            }
+        }
+        publication.publishLocked(updated, syncMutation = syncMutation)
+        return addedSongs
+    }
+
+    private suspend fun addSongsToLocalFilesPlaylistWithResult(
+        songs: List<SongItem>,
+        hydrateLocalMetadata: Boolean,
+        preserveScannedSourceAddedAt: Boolean = false
+    ): LocalPlaylistSongAddResult {
+        return withContext(Dispatchers.IO) {
+            if (songs.isEmpty()) return@withContext LocalPlaylistSongAddResult(emptyList())
+            val now = System.currentTimeMillis()
+            val hydratedSongs = metadata.hydrateLocalSongsForPersistence(songs, hydrateLocalMetadata)
+            bootstrap.commitPlaylistMutation {
+                var addedSongs = emptyList<SongItem>()
+                var syncMutation = LocalPlaylistSyncMutation()
+                val updated = state.playlists.value.map { playlist ->
+                    if (!isLocalFilesPlaylist(context, playlist.id, playlist.name)) {
+                        return@map playlist
+                    }
+
+                    val scannedMetadata = if (preserveScannedSourceAddedAt) {
+                        mergeScannedMetadataIntoExistingSongs(playlist, hydratedSongs, now)
+                    } else {
+                        ScannedPlaylistMetadataMerge(playlist.songs)
+                    }
+                    val existingSongs = scannedMetadata.songs
+                    syncMutation += scannedMetadata.syncMutation
+                    val newSongs = filterNewSongs(
+                        existingSongs = existingSongs,
+                        candidates = hydratedSongs,
+                        includeLocalMetadataFallback = true
+                    )
+                    if (newSongs.isEmpty()) {
+                        if (existingSongs == playlist.songs) playlist else playlist.copy(
+                            songs = existingSongs,
+                            modifiedAt = now,
+                            songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                        )
+                    } else {
+                        val toAdd = membership.stampSongsForPlaylistInsert(
+                            songs = newSongs,
+                            addedAt = nextPlaylistSongAddedAt(playlist, now),
+                            preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
+                        )
+                        addedSongs = toAdd
+                        // 扫描结果已经按用户看到的顺序排列，新歌置于歌单最前
+                        // 既保留批次顺序，也不重排用户已经手动调整的旧歌
+                        val normalizedSongs = mergeNewSongsFirst(existingSongs, toAdd)
+                        playlist.copy(
+                            songs = normalizedSongs.toMutableList(),
+                            modifiedAt = now,
+                            songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+                        )
+                    }
+                }
+                publication.publishLocked(updated, syncMutation = syncMutation)
+                LocalPlaylistSongAddResult(addedSongs)
+            }
+        }
+    }
+
+    private fun mergeScannedMetadataIntoExistingSongs(
+        playlist: LocalPlaylist,
+        scannedSongs: List<SongItem>,
+        now: Long
+    ): ScannedPlaylistMetadataMerge {
+        if (playlist.songs.isEmpty() || scannedSongs.isEmpty()) {
+            return ScannedPlaylistMetadataMerge(playlist.songs.toMutableList())
+        }
+        val scannedSongIndex = SongMatchIndex(
+            songs = scannedSongs,
+            includeLocalMetadataFallback = true
+        )
+        var syncMutation = LocalPlaylistSyncMutation()
+        val songs = playlist.songs.mapTo(mutableListOf()) existingSong@{ existingSong ->
+            val scannedSong = scannedSongIndex.firstMatch(existingSong)
+                ?: return@existingSong existingSong
+            val metadataUpdate = metadata.prepareFavoriteMetadataMembership(
+                playlist = playlist,
+                currentSong = existingSong,
+                mergedSong = mergeSongMetadataForPersistence(
+                    existingSong,
+                    scannedSong,
+                    allowScannedSourceReplacement = true
+                ),
+                triggerSync = false,
+                now = now
+            )
+            syncMutation += metadataUpdate.syncMutation
+            metadataUpdate.song
+        }
+        return ScannedPlaylistMetadataMerge(songs, syncMutation)
+    }
+}
+
+internal data class ScannedPlaylistMetadataMerge(
+    val songs: MutableList<SongItem>,
+    val syncMutation: LocalPlaylistSyncMutation = LocalPlaylistSyncMutation()
+)

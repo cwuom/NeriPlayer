@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App update -->
+    <plurals name="app_update_notes_more">
+        <item quantity="other">另有 %d 项更新</item>
+    </plurals>
+</resources>

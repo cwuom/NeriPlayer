@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.enrichment
 
+import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
@@ -22,7 +23,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import kotlin.time.Duration.Companion.milliseconds
 
 class AssetEnrichmentCoordinatorTest {
@@ -215,7 +215,7 @@ class AssetEnrichmentCoordinatorTest {
         val started = AtomicInteger()
         val allStarted = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val waveSize = AudioDownloadManager.MAX_CONCURRENT_DOWNLOADS_LIMIT
+        val waveSize = MAX_DOWNLOAD_PARALLELISM
         try {
             val jobs = (0 until waveSize).map { index ->
                 coordinator.tryEnqueue("wave-$index") {

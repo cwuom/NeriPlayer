@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.storage.operation.directoryIdentity
 
 class ManagedDownloadStorageDirectoryIdentityTest {
 
@@ -12,7 +13,7 @@ class ManagedDownloadStorageDirectoryIdentityTest {
         val rawUri =
             "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FNeriPlayer/document/primary%3AMusic%2FNeriPlayer"
 
-        val identity = ManagedDownloadStorage.directoryIdentity(rawUri)
+        val identity = directoryIdentity(rawUri)
 
         assertEquals(
             "tree:com.android.externalstorage.documents:primary:Music/NeriPlayer",
@@ -25,7 +26,7 @@ class ManagedDownloadStorageDirectoryIdentityTest {
         val rawUri =
             "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FNeriPlayer?persisted=true#anchor"
 
-        val identity = ManagedDownloadStorage.directoryIdentity(rawUri)
+        val identity = directoryIdentity(rawUri)
 
         assertEquals(
             "tree:com.android.externalstorage.documents:primary:Music/NeriPlayer",

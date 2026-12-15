@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.core.player.usb.device
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -11,6 +13,18 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 
 private const val TAG = "UsbExclusiveDeviceAccess"
+
+// 没有授权或选中的 DAC 暂不可用时，不能把已连接的设备当作不存在
+internal fun hasNoUsbAudioDevice(context: Context): Boolean = runCatching {
+    val app = context.applicationContext
+    val audio = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+    if (audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.isSink && it.isUsbAudioDeviceType() }) {
+        return false
+    }
+    val usb = app.getSystemService(Context.USB_SERVICE) as? UsbManager
+        ?: return !app.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
+    usb.deviceList.values.none { it.hasAudioStreamingInterface() }
+}.getOrDefault(false)
 
 internal fun hasPermittedUsbAudioOutput(
     context: Context,
@@ -26,9 +40,10 @@ internal fun hasPermittedUsbAudioOutput(
     }
     val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         ?: return false
+    if (isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)) return true
     val outputs = runCatching {
         audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .filter { it.isSink && it.isUsbExclusiveOutput() }
+            .filter { it.isSink && it.isUsbAudioDeviceType() }
             .sortedBy(AudioDeviceInfo::getId)
             .groupBy { normalizeUsbExclusiveDeviceLabel(it.productName?.toString().orEmpty()) }
             .values
@@ -40,6 +55,41 @@ internal fun hasPermittedUsbAudioOutput(
         allowSingleFallback = true
     ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }.outcome ==
         UsbExclusiveDeviceSelectionOutcome.SELECTED
+}
+
+/**
+ * 开发者选项"停用 USB 音频转接"打开后，系统不再为 DAC 发布任何 USB 音频设备，
+ * AudioManager 的输入输出里都找不到它；native 独占本来就绕开系统音频，
+ * 这时以 UsbManager 中已授权、带播放端点的选中设备为准。
+ * 系统列出了 USB 录音设备而没有播放设备时转接仍然开着，只是这台设备不能播放，不算缺席
+ */
+internal fun isSystemUsbAudioRoutingAbsent(
+    context: Context,
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+): Boolean {
+    val appContext = context.applicationContext ?: context
+    val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        ?: return false
+    val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
+        ?: return false
+    return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+}
+
+private fun isSystemUsbAudioRoutingAbsent(
+    audioManager: AudioManager,
+    usbManager: UsbManager,
+    selectedDeviceKey: String
+): Boolean {
+    // 查询失败或拿不到列表时不能断定系统没有发布 USB 设备
+    val systemDevices = runCatching {
+        audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS or AudioManager.GET_DEVICES_OUTPUTS)
+    }
+        .getOrNull()
+        ?: return false
+    if (systemDevices.any { it.isUsbAudioDeviceType() }) return false
+    val selection = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey)
+    if (selection.outcome != UsbExclusiveDeviceSelectionOutcome.SELECTED) return false
+    return selection.device?.hasAudioStreamingOutputEndpoint() == true
 }
 
 internal fun openPermittedUsbAudioDevice(
@@ -88,13 +138,26 @@ private fun selectPermittedUsbAudioDevice(
 
 private fun UsbDevice.hasAudioStreamingInterface(): Boolean {
     return (0 until interfaceCount).any { index ->
-        val usbInterface = getInterface(index)
-        usbInterface.interfaceClass == UsbConstants.USB_CLASS_AUDIO &&
-            usbInterface.interfaceSubclass == 0x02
+        getInterface(index).isAudioStreamingInterface()
     }
 }
 
-private fun AudioDeviceInfo.isUsbExclusiveOutput(): Boolean {
+private fun UsbDevice.hasAudioStreamingOutputEndpoint(): Boolean {
+    return (0 until interfaceCount).any { index ->
+        val usbInterface = getInterface(index)
+        usbInterface.isAudioStreamingInterface() &&
+            (0 until usbInterface.endpointCount).any { endpointIndex ->
+                val endpoint = usbInterface.getEndpoint(endpointIndex)
+                endpoint.direction == UsbConstants.USB_DIR_OUT &&
+                    endpoint.type == UsbConstants.USB_ENDPOINT_XFER_ISOC
+            }
+    }
+}
+
+private fun UsbInterface.isAudioStreamingInterface(): Boolean =
+    interfaceClass == UsbConstants.USB_CLASS_AUDIO && interfaceSubclass == 0x02
+
+private fun AudioDeviceInfo.isUsbAudioDeviceType(): Boolean {
     return type == AudioDeviceInfo.TYPE_USB_DEVICE ||
         type == AudioDeviceInfo.TYPE_USB_ACCESSORY ||
         type == AudioDeviceInfo.TYPE_USB_HEADSET

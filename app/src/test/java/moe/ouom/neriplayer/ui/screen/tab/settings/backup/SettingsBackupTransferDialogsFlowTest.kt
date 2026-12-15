@@ -104,7 +104,7 @@ class SettingsBackupTransferDialogsFlowTest {
 
     @Test
     fun `import pickers report unavailable instead of crashing without DocumentsUI`() {
-        installManager(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
+        config.setConfigFileManagerForTest(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
         pickerFailure = ActivityNotFoundException("no DocumentsUI")
         render(UiStyle.Clean)
 
@@ -127,7 +127,7 @@ class SettingsBackupTransferDialogsFlowTest {
 
     @Test
     fun `export picker failure clears the pending export selection and reports unavailable`() {
-        installManager(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
+        config.setConfigFileManagerForTest(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
         pickerFailure = ActivityNotFoundException("no DocumentsUI")
         render(UiStyle.Material)
         expectFreshFeedback()
@@ -139,8 +139,8 @@ class SettingsBackupTransferDialogsFlowTest {
             assertEquals(string(CoreCommonR.string.error_no_app_for_action), ShadowToast.getTextOfLatestToast())
             assertEquals(emptyList<String>(), documentNames)
             assertFalse(config.uiState.value.showExportOptions)
-            assertNull(privateField("exportOptions"))
-            assertNull(privateField("exportPassword"))
+            assertNull(config.exportOptionsForTest())
+            assertNull(config.exportPasswordForTest())
         }
     }
 
@@ -192,7 +192,7 @@ class SettingsBackupTransferDialogsFlowTest {
     }
 
     private fun verifyExportSelection(style: UiStyle) {
-        installManager(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
+        config.setConfigFileManagerForTest(ConfigFileManager(context, ioDispatcher = Dispatchers.Main.immediate))
         render(style)
         composeRule.runOnIdle { controller.exportConfig() }
         composeRule.onNodeWithText(string(CoreCommonR.string.action_cancel)).performClick()
@@ -238,36 +238,15 @@ class SettingsBackupTransferDialogsFlowTest {
     private fun prepareImport(raw: String, youtube: YouTubeAuthRepository? = null): Uri {
         val source = folder.newFile("config.json").apply { writeText(raw) }
         val manager = ConfigFileManager(context, youTubeAuthRepo = youtube, ioDispatcher = Dispatchers.Main.immediate)
-        installManager(manager)
+        config.setConfigFileManagerForTest(manager)
         return Uri.fromFile(source)
-    }
-
-    private fun installManager(manager: ConfigFileManager) {
-        for ((name, value) in listOf(
-            "configFileManager" to manager,
-            "strings" to ConfigTransferViewModel.ConfigTransferStrings.create()
-        )) {
-            ConfigTransferViewModel::class.java.getDeclaredField(name).apply {
-                isAccessible = true
-                set(config, value)
-            }
-        }
     }
 
     // AppFeedback 按时间全局去重同一文案，而 Robolectric 每个用例都会重置时钟，需要清掉上一次的去重记录
     private fun expectFreshFeedback() {
-        AppFeedback::class.java.getDeclaredField("lastToastDedupState").apply {
-            isAccessible = true
-            set(AppFeedback, null)
-        }
+        AppFeedback.clearToastDedupForTest()
         ShadowToast.reset()
     }
-
-    private fun privateField(name: String): Any? =
-        ConfigTransferViewModel::class.java.getDeclaredField(name).run {
-            isAccessible = true
-            get(config)
-        }
 
     private fun defaultKey(type: Class<*>) = "androidx.lifecycle.ViewModelProvider.DefaultKey:${type.canonicalName}"
 

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 
+import moe.ouom.neriplayer.api.sync.github.GitHubApiClient
 import moe.ouom.neriplayer.api.sync.github.GitHubApiException
 import moe.ouom.neriplayer.api.sync.github.TokenExpiredException
 
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.data.sync.host.createGitHubSyncClient
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,7 +60,9 @@ import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableExceptio
 /**
  * GitHub 同步 ViewModel
  */
-class GitHubSyncViewModel : ViewModel() {
+class GitHubSyncViewModel @JvmOverloads constructor(
+    private val createApiClient: (Context, String) -> GitHubApiClient = ::createGitHubSyncClient
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GitHubSyncUiState())
     val uiState: StateFlow<GitHubSyncUiState> = _uiState
@@ -70,8 +74,21 @@ class GitHubSyncViewModel : ViewModel() {
     private var syncJob: Job? = null
     private var completionTimeJob: Job? = null
     private var configurationJob: Job? = null
+
+    @VisibleForTesting
+    internal fun configurationJobForTest(): Job? = configurationJob
+
     private var autoSyncJob: Job? = null
     @Volatile private var configurationGeneration = 0L
+
+    /** 测试用：预置存储，生产路径仍在首次访问时于 IO 线程创建 */
+    @VisibleForTesting
+    internal constructor(
+        storage: SecureTokenStorage,
+        createApiClient: (Context, String) -> GitHubApiClient = ::createGitHubSyncClient
+    ) : this(createApiClient) {
+        this.storage = storage
+    }
 
     fun initialize(context: Context) {
         val appContext = context.applicationContext
@@ -165,7 +182,7 @@ class GitHubSyncViewModel : ViewModel() {
         configurationJob = viewModelScope.launch {
             try {
                 accessStorage(appContext) { }
-                val result = withContext(ioDispatcher) { createGitHubSyncClient(appContext, normalizedToken).validateToken() }
+                val result = withContext(ioDispatcher) { createApiClient(appContext, normalizedToken).validateToken() }
                 coroutineContext.ensureActive()
                 if (generation != configurationGeneration) return@launch
                 if (result.isSuccess) {
@@ -252,7 +269,7 @@ class GitHubSyncViewModel : ViewModel() {
                     _uiState.update { it.copy(tokenValid = false, errorMessage = feedbackText(CoreCommonR.string.github_token_required)) }
                     return@launch
                 }
-                val result = withContext(ioDispatcher) { createGitHubSyncClient(appContext, token).createRepository(repoName) }
+                val result = withContext(ioDispatcher) { createApiClient(appContext, token).createRepository(repoName) }
                 coroutineContext.ensureActive()
                 if (generation != configurationGeneration) return@launch
                 if (result.isSuccess) {
@@ -305,7 +322,7 @@ class GitHubSyncViewModel : ViewModel() {
                     _uiState.update { it.copy(tokenValid = false, errorMessage = feedbackText(CoreCommonR.string.github_token_required)) }
                     return@launch
                 }
-                val result = withContext(ioDispatcher) { createGitHubSyncClient(appContext, token).checkRepository(owner, repo) }
+                val result = withContext(ioDispatcher) { createApiClient(appContext, token).checkRepository(owner, repo) }
                 coroutineContext.ensureActive()
                 if (generation != configurationGeneration) return@launch
                 if (result.isSuccess) {

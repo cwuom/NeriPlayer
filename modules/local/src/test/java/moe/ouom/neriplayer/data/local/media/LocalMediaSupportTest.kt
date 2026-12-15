@@ -1,5 +1,31 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverCacheLookupKeysImpl
+import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverCacheSampleSizeImpl
+import moe.ouom.neriplayer.data.local.media.cover.mediaStoreAlbumArtUri
+import moe.ouom.neriplayer.data.local.media.cover.resolveCoverReferenceByPriorityImpl
+import moe.ouom.neriplayer.data.local.media.document.buildExternalStorageDocumentIdImpl
+import moe.ouom.neriplayer.data.local.media.document.hasReachedDocumentChildrenQueryLimit
+import moe.ouom.neriplayer.data.local.media.document.resolveSidecarSourceDocumentId
+import moe.ouom.neriplayer.data.local.media.inspection.selectQuickLocalMetadataImpl
+import moe.ouom.neriplayer.data.local.media.lyrics.resolveEffectiveLocalLyricContent
+import moe.ouom.neriplayer.data.local.media.lyrics.resolveEffectiveLocalLyricPath
+import moe.ouom.neriplayer.data.local.media.lyrics.resolveLocalLyricsTargetDirectoryImpl
+import moe.ouom.neriplayer.data.local.media.lyrics.shouldRebuildLyricSidecarsImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.buildEditableLocalMetadataJsonImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.buildLocalLyricsMetadataJsonImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.containsExactDocumentSource
+import moe.ouom.neriplayer.data.local.media.sidecar.findNearbyLyricFilesImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.isManagedSidecarDirectoryNameImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNameImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.matchesDocumentPathParentImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.parseLocalMetadataSidecarImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.shouldProbeAbsoluteMetadataSidecarImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.shouldProbeRetrieverTextMetadataImpl
+import moe.ouom.neriplayer.data.local.media.sidecar.sidecarNameMatchesImpl
+import moe.ouom.neriplayer.data.local.media.tags.readEditableCoverBytesImpl
+import moe.ouom.neriplayer.data.local.media.tags.readTextFileImpl
+import moe.ouom.neriplayer.data.local.media.metadata.shouldSkipLocalCoverSidecar
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -45,19 +71,19 @@ class LocalMediaSupportTest {
     fun `document sidecar mutation requires the exact source document id`() {
         val children = listOf("primary:Music/other.mp3")
         assertFalse(
-            LocalMediaSupport.containsExactDocumentSource(
+            containsExactDocumentSource(
                 documentIds = children,
                 sourceDocumentId = "primary:Music/song.mp3"
             )
         )
         assertFalse(
-            LocalMediaSupport.containsExactDocumentSource(
+            containsExactDocumentSource(
                 documentIds = children,
                 sourceDocumentId = null
             )
         )
         assertTrue(
-            LocalMediaSupport.containsExactDocumentSource(
+            containsExactDocumentSource(
                 documentIds = children + "primary:Music/song.mp3",
                 sourceDocumentId = "primary:Music/song.mp3"
             )
@@ -71,7 +97,7 @@ class LocalMediaSupportTest {
         `when`(mediaStoreSource.scheme).thenReturn("content")
         `when`(mediaStoreSource.authority).thenReturn("media")
 
-        val mirror = LocalMediaSupport.resolveSidecarSourceDocumentId(
+        val mirror = resolveSidecarSourceDocumentId(
             sourceUri = mediaStoreSource,
             parentDocumentId = "primary:Music/Album",
             displayName = "01 Song.mp3"
@@ -79,19 +105,19 @@ class LocalMediaSupportTest {
 
         assertEquals("primary:Music/Album/01 Song.mp3", mirror)
         assertTrue(
-            LocalMediaSupport.containsExactDocumentSource(
+            containsExactDocumentSource(
                 documentIds = listOf("primary:Music/Album/01 Song.mp3", "primary:Music/Album/cover.jpg"),
                 sourceDocumentId = mirror
             )
         )
         assertFalse(
-            LocalMediaSupport.containsExactDocumentSource(
+            containsExactDocumentSource(
                 documentIds = listOf("primary:Music/Album/02 Other.mp3"),
                 sourceDocumentId = mirror
             )
         )
         assertNull(
-            LocalMediaSupport.resolveSidecarSourceDocumentId(mediaStoreSource, "primary:Music", "../escape.mp3")
+            resolveSidecarSourceDocumentId(mediaStoreSource, "primary:Music", "../escape.mp3")
         )
     }
 
@@ -99,7 +125,7 @@ class LocalMediaSupportTest {
     fun `sidecar cover wins over embedded and remote fallback references`() {
         assertEquals(
             "file:///music/Covers/song.jpg",
-            LocalMediaSupport.resolveCoverReferenceByPriority(
+            resolveCoverReferenceByPriorityImpl(
                 sidecarReference = " file:///music/Covers/song.jpg ",
                 embeddedReference = "file:///cache/embedded.jpg",
                 fallbackReference = "https://example.com/cover.jpg"
@@ -107,7 +133,7 @@ class LocalMediaSupportTest {
         )
         assertEquals(
             "file:///cache/embedded.jpg",
-            LocalMediaSupport.resolveCoverReferenceByPriority(
+            resolveCoverReferenceByPriorityImpl(
                 sidecarReference = null,
                 embeddedReference = "file:///cache/embedded.jpg",
                 fallbackReference = "https://example.com/cover.jpg"
@@ -180,7 +206,7 @@ class LocalMediaSupportTest {
     @Test
     fun `missing lyric sidecar is repaired only for variants that have content`() {
         assertTrue(
-            LocalMediaSupport.shouldRebuildLyricSidecars(
+            shouldRebuildLyricSidecarsImpl(
                 expectedOriginal = true,
                 expectedTranslated = true,
                 expectedRomanized = true,
@@ -190,7 +216,7 @@ class LocalMediaSupportTest {
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldRebuildLyricSidecars(
+            shouldRebuildLyricSidecarsImpl(
                 expectedOriginal = true,
                 expectedTranslated = false,
                 expectedRomanized = false,
@@ -204,13 +230,13 @@ class LocalMediaSupportTest {
     @Test
     fun `sidecar name matching accepts provider numbering before extension`() {
         assertTrue(
-            LocalMediaSupport.sidecarNameMatches(
+            sidecarNameMatchesImpl(
                 actualName = "言って。 - Neri - 言って。 - netease.mp3.npmeta (1).json",
                 canonicalName = "言って。 - Neri - 言って。 - netease.mp3.npmeta.json"
             )
         )
         assertTrue(
-            LocalMediaSupport.sidecarNameMatches(
+            sidecarNameMatchesImpl(
                 actualName = "言って。 - Neri - 言って。 - netease-837d410c (1).jpg",
                 canonicalName = "言って。 - Neri - 言って。 - netease-837d410c.jpg"
             )
@@ -220,19 +246,19 @@ class LocalMediaSupportTest {
     @Test
     fun `sidecar name matching accepts provider text suffix variants`() {
         assertTrue(
-            LocalMediaSupport.sidecarNameMatches(
+            sidecarNameMatchesImpl(
                 actualName = "song_roma.lrc.txt",
                 canonicalName = "song_roma.lrc"
             )
         )
         assertTrue(
-            LocalMediaSupport.sidecarNameMatches(
+            sidecarNameMatchesImpl(
                 actualName = "song_roma.lrc (13).txt",
                 canonicalName = "song_roma.lrc"
             )
         )
         assertTrue(
-            LocalMediaSupport.sidecarNameMatches(
+            sidecarNameMatchesImpl(
                 actualName = "song_roma (2).lrc.txt",
                 canonicalName = "song_roma.lrc"
             )
@@ -242,7 +268,7 @@ class LocalMediaSupportTest {
     @Test
     fun `direct document probe accepts an omitted child when parent path matches`() {
         assertTrue(
-            LocalMediaSupport.matchesDocumentPathParent(
+            matchesDocumentPathParentImpl(
                 path = listOf("primary:", "primary:Music", "primary:Music/song.mp3"),
                 parentDocumentId = "primary:Music",
                 sourceDocumentId = "primary:Music/song.mp3",
@@ -251,7 +277,7 @@ class LocalMediaSupportTest {
             )
         )
         assertFalse(
-            LocalMediaSupport.matchesDocumentPathParent(
+            matchesDocumentPathParentImpl(
                 path = listOf("primary:", "primary:Other", "primary:Other/song.mp3"),
                 parentDocumentId = "primary:Music",
                 sourceDocumentId = "primary:Other/song.mp3",
@@ -264,7 +290,7 @@ class LocalMediaSupportTest {
     @Test
     fun `opaque document ids are compared exactly without path fabrication`() {
         assertTrue(
-            LocalMediaSupport.matchesDocumentPathParent(
+            matchesDocumentPathParentImpl(
                 path = listOf("opaque-root", "opaque/parent", "opaque/child/token"),
                 parentDocumentId = "opaque/parent",
                 sourceDocumentId = "opaque/child/token",
@@ -273,7 +299,7 @@ class LocalMediaSupportTest {
             )
         )
         assertFalse(
-            LocalMediaSupport.matchesDocumentPathParent(
+            matchesDocumentPathParentImpl(
                 path = listOf("opaque-root", "opaque/parent", "opaque/child/token"),
                 parentDocumentId = "opaque/parent",
                 sourceDocumentId = "opaque/CHILD/token",
@@ -377,19 +403,19 @@ class LocalMediaSupportTest {
         val localFile = tempFolder.newFile("resolved-song.mp3")
 
         assertTrue(
-            LocalMediaSupport.shouldSkipLocalCoverSidecar(
+            shouldSkipLocalCoverSidecar(
                 sourceReference = "content://media/external/audio/media/1",
                 file = null
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldSkipLocalCoverSidecar(
+            shouldSkipLocalCoverSidecar(
                 sourceReference = "content://media/external/audio/media/1",
                 file = localFile
             )
         )
         assertFalse(
-            LocalMediaSupport.shouldSkipLocalCoverSidecar(
+            shouldSkipLocalCoverSidecar(
                 sourceReference = "content://com.example.documents/document/1",
                 file = null
             )
@@ -401,7 +427,7 @@ class LocalMediaSupportTest {
     fun `local cover sidecar naming keeps legacy name without identity`() {
         assertEquals(
             "Artist - Song.jpg",
-            LocalMediaSupport.localCoverSidecarName(
+            localCoverSidecarNameImpl(
                 baseName = "Artist - Song",
                 extension = "jpg",
                 stableIdentityKey = null
@@ -428,13 +454,13 @@ class LocalMediaSupportTest {
     @Test
     fun `managed sidecar directory matching reuses numbered directory`() {
         assertTrue(
-            LocalMediaSupport.isManagedSidecarDirectoryName(
+            isManagedSidecarDirectoryNameImpl(
                 actualName = "Lyrics (1)",
                 desiredName = "Lyrics"
             )
         )
         assertFalse(
-            LocalMediaSupport.isManagedSidecarDirectoryName(
+            isManagedSidecarDirectoryNameImpl(
                 actualName = "Lyrics (draft)",
                 desiredName = "Lyrics"
             )
@@ -449,11 +475,11 @@ class LocalMediaSupportTest {
         }
         val shareDir = File(tempFolder.root, "cache/shared_media_exports").apply { mkdirs() }
 
-        val stagedFile = LocalMediaSupport.prepareShareableFileInDirectory(sourceFile, shareDir)
+        val stagedFile = prepareShareableFileInDirectoryImpl(sourceFile, shareDir)
 
         assertEquals(shareDir.canonicalPath, stagedFile.parentFile?.canonicalPath)
         assertEquals(
-            LocalMediaSupport.shareableStageFileName(sourceFile),
+            shareableStageFileName(sourceFile),
             stagedFile.name
         )
         assertNotEquals(sourceFile.canonicalPath, stagedFile.canonicalPath)
@@ -469,7 +495,7 @@ class LocalMediaSupportTest {
             setLastModified(3_000L)
         }
 
-        val preparedFile = LocalMediaSupport.prepareShareableFileInDirectory(stagedSource, shareDir)
+        val preparedFile = prepareShareableFileInDirectoryImpl(stagedSource, shareDir)
 
         assertEquals(stagedSource.canonicalPath, preparedFile.canonicalPath)
         assertEquals("already-staged", preparedFile.readText())
@@ -482,12 +508,12 @@ class LocalMediaSupportTest {
             setLastModified(4_000L)
         }
         val shareDir = File(tempFolder.root, "cache/shared_media_exports").apply { mkdirs() }
-        val stagedFile = File(shareDir, LocalMediaSupport.shareableStageFileName(sourceFile)).apply {
+        val stagedFile = File(shareDir, shareableStageFileName(sourceFile)).apply {
             writeText("stale-audio")
             setLastModified(1_000L)
         }
 
-        val preparedFile = LocalMediaSupport.prepareShareableFileInDirectory(sourceFile, shareDir)
+        val preparedFile = prepareShareableFileInDirectoryImpl(sourceFile, shareDir)
 
         assertEquals(stagedFile.canonicalPath, preparedFile.canonicalPath)
         assertEquals("fresh-audio", preparedFile.readText())
@@ -500,7 +526,7 @@ class LocalMediaSupportTest {
         val shareDir = File(tempFolder.root, "cache/shared_media_exports").apply { mkdirs() }
 
         assertThrows(IllegalArgumentException::class.java) {
-            LocalMediaSupport.prepareShareableFileInDirectory(sourceDir, shareDir)
+            prepareShareableFileInDirectoryImpl(sourceDir, shareDir)
         }
     }
 
@@ -508,7 +534,7 @@ class LocalMediaSupportTest {
     fun `embedded cover cache sampling bounds oversized images`() {
         assertEquals(
             8,
-            LocalMediaSupport.embeddedCoverCacheSampleSize(
+            embeddedCoverCacheSampleSizeImpl(
                 width = 4096,
                 height = 3072
             )
@@ -519,7 +545,7 @@ class LocalMediaSupportTest {
     fun `embedded cover cache sampling keeps small images unchanged`() {
         assertEquals(
             1,
-            LocalMediaSupport.embeddedCoverCacheSampleSize(
+            embeddedCoverCacheSampleSizeImpl(
                 width = 512,
                 height = 320
             )
@@ -530,7 +556,7 @@ class LocalMediaSupportTest {
     fun `MediaStore album art uri uses the stable external audio endpoint`() {
         assertEquals(
             "content://media/external/audio/albumart/42",
-            LocalMediaSupport.mediaStoreAlbumArtUri(42L)
+            mediaStoreAlbumArtUri(42L)
         )
     }
 
@@ -541,7 +567,7 @@ class LocalMediaSupportTest {
         )
 
         assertFalse(
-            LocalMediaSupport.shouldProbeAbsoluteMetadataSidecar(
+            shouldProbeAbsoluteMetadataSidecarImpl(
                 sourceUri = Uri.parse("content://media/external/audio/media/42"),
                 metadataFile = deniedMetadata
             )
@@ -555,7 +581,7 @@ class LocalMediaSupportTest {
         )
 
         assertFalse(
-            LocalMediaSupport.shouldProbeAbsoluteMetadataSidecar(
+            shouldProbeAbsoluteMetadataSidecarImpl(
                 sourceUri = Uri.parse(
                     "content://com.android.externalstorage.documents/" +
                         "tree/primary%3Aneriplayer-download/document/" +
@@ -586,13 +612,13 @@ class LocalMediaSupportTest {
     fun `media store fallback builds a safe external storage document id`() {
         assertEquals(
             "primary:neriplayer-download/Artist - Song.mp3",
-            LocalMediaSupport.buildExternalStorageDocumentId(
+            buildExternalStorageDocumentIdImpl(
                 parentDocumentId = "primary:neriplayer-download",
                 displayName = "Artist - Song.mp3"
             )
         )
         assertNull(
-            LocalMediaSupport.buildExternalStorageDocumentId(
+            buildExternalStorageDocumentIdImpl(
                 parentDocumentId = "primary:neriplayer-download",
                 displayName = "invalid/name.mp3"
             )
@@ -602,7 +628,7 @@ class LocalMediaSupportTest {
     @Test
     fun `media store fallback rejects unsafe external storage document names`() {
         assertNull(
-            LocalMediaSupport.buildExternalStorageDocumentId(
+            buildExternalStorageDocumentIdImpl(
                 parentDocumentId = "primary:neriplayer-download",
                 displayName = "invalid\\name.mp3"
             )
@@ -612,13 +638,13 @@ class LocalMediaSupportTest {
     @Test
     fun `retriever probe skips MediaStore rows without a readable file`() {
         assertFalse(
-            LocalMediaSupport.shouldProbeRetrieverTextMetadata(
+            shouldProbeRetrieverTextMetadataImpl(
                 sourceReference = "content://media/external/audio/media/42",
                 file = null
             )
         )
         assertTrue(
-            LocalMediaSupport.shouldProbeRetrieverTextMetadata(
+            shouldProbeRetrieverTextMetadataImpl(
                 sourceReference = "content://com.example.documents/audio/42",
                 file = null
             )
@@ -645,7 +671,7 @@ class LocalMediaSupportTest {
                 "/storage/emulated/0/Music/song.flac",
                 "content://com.example.documents/document/song.flac"
             ),
-            LocalMediaSupport.embeddedCoverCacheLookupKeys(song)
+            embeddedCoverCacheLookupKeysImpl(song)
         )
     }
 
@@ -691,7 +717,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `selectQuickLocalMetadata falls back to defaults when query metadata is sparse`() {
-        val selection = LocalMediaSupport.selectQuickLocalMetadata(
+        val selection = selectQuickLocalMetadataImpl(
             title = "Track Name",
             queriedArtist = "   ",
             queriedAlbum = null,
@@ -709,7 +735,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `selectQuickLocalMetadata keeps explicit metadata and clamps negative duration`() {
-        val selection = LocalMediaSupport.selectQuickLocalMetadata(
+        val selection = selectQuickLocalMetadataImpl(
             title = "Track Name",
             queriedArtist = "Artist",
             queriedAlbum = "Album",
@@ -726,7 +752,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `selectQuickLocalMetadata ignores provider placeholders`() {
-        val selection = LocalMediaSupport.selectQuickLocalMetadata(
+        val selection = selectQuickLocalMetadataImpl(
             title = "Track Name",
             queriedArtist = "<unknown>",
             queriedAlbum = "unknown album",
@@ -749,7 +775,7 @@ class LocalMediaSupportTest {
         val lyricsDir = File(sourceDir, "Lyrics").apply { mkdirs() }
         val translated = File(lyricsDir, "song_trans.lrc").apply { writeText("translated") }
 
-        val found = LocalMediaSupport.findNearbyLyricFiles(audioFile)
+        val found = findNearbyLyricFilesImpl(audioFile)
 
         assertEquals(original.canonicalPath, found.original?.canonicalPath)
         assertEquals(translated.canonicalPath, found.translated?.canonicalPath)
@@ -860,7 +886,7 @@ class LocalMediaSupportTest {
         val missingCover = File(tempFolder.root, "missing-cover.jpg")
 
         assertNull(
-            LocalMediaSupport.readEditableCoverBytes(
+            readEditableCoverBytesImpl(
                 context = mock(Context::class.java),
                 reference = missingCover.absolutePath
             )
@@ -872,7 +898,7 @@ class LocalMediaSupportTest {
         val emptyCover = tempFolder.newFile("empty-cover.jpg")
 
         assertNull(
-            LocalMediaSupport.readEditableCoverBytes(
+            readEditableCoverBytesImpl(
                 context = mock(Context::class.java),
                 reference = emptyCover.absolutePath
             )
@@ -935,12 +961,12 @@ class LocalMediaSupportTest {
             channelId = "local"
         )
 
-        val nearby = LocalMediaSupport.findNearbyLyricFiles(audioFile)
+        val nearby = findNearbyLyricFilesImpl(audioFile)
         assertEquals(
             File(sourceDir, "song.lrc").canonicalPath,
             nearby.original?.canonicalPath
         )
-        assertEquals("[00:01.00]local", LocalMediaSupport.readTextFile(nearby.original!!))
+        assertEquals("[00:01.00]local", readTextFileImpl(nearby.original!!))
         val lyrics = LocalMediaSupport.inspectLyricsFast(song)
 
         assertEquals("[00:01.00]local", lyrics.lyric)
@@ -1186,7 +1212,7 @@ class LocalMediaSupportTest {
         val audioFile = File(sourceDir, "song.flac").apply { writeText("audio") }
         val translated = File(sourceDir, "song_trans.lrc.txt").apply { writeText("translated") }
 
-        val found = LocalMediaSupport.findNearbyLyricFiles(audioFile)
+        val found = findNearbyLyricFilesImpl(audioFile)
 
         assertEquals(translated.canonicalPath, found.translated?.canonicalPath)
     }
@@ -1198,7 +1224,7 @@ class LocalMediaSupportTest {
         val lyricsDir = File(sourceDir, "Lyrics").apply { mkdirs() }
         val romanized = File(lyricsDir, "song_roma.lrc").apply { writeText("romanized") }
 
-        val found = LocalMediaSupport.findNearbyLyricFiles(audioFile)
+        val found = findNearbyLyricFilesImpl(audioFile)
 
         assertEquals(romanized.canonicalPath, found.romanized?.canonicalPath)
     }
@@ -1207,21 +1233,21 @@ class LocalMediaSupportTest {
     fun `resolveEffectiveLocalLyricContent keeps blank sidecar as an explicit clear`() {
         assertEquals(
             "  \n",
-            LocalMediaSupport.resolveEffectiveLocalLyricContent(
+            resolveEffectiveLocalLyricContent(
                 sidecarContent = "  \n",
                 embeddedContent = "[00:00.00]embedded"
             )
         )
         assertEquals(
             "[00:00.00]sidecar",
-            LocalMediaSupport.resolveEffectiveLocalLyricContent(
+            resolveEffectiveLocalLyricContent(
                 sidecarContent = "[00:00.00]sidecar",
                 embeddedContent = "[00:00.00]embedded"
             )
         )
         assertEquals(
             "",
-            LocalMediaSupport.resolveEffectiveLocalLyricContent(
+            resolveEffectiveLocalLyricContent(
                 sidecarContent = "",
                 embeddedContent = " "
             )
@@ -1232,14 +1258,14 @@ class LocalMediaSupportTest {
     fun `resolveEffectiveLocalLyricPath keeps readable empty sidecar references`() {
         assertEquals(
             "content://lyrics/empty",
-            LocalMediaSupport.resolveEffectiveLocalLyricPath(
+            resolveEffectiveLocalLyricPath(
                 reference = "content://lyrics/empty",
                 content = "  \n"
             )
         )
         assertEquals(
             "content://lyrics/readable",
-            LocalMediaSupport.resolveEffectiveLocalLyricPath(
+            resolveEffectiveLocalLyricPath(
                 reference = "content://lyrics/readable",
                 content = "[00:01.00]line"
             )
@@ -1249,7 +1275,7 @@ class LocalMediaSupportTest {
     @Test
     fun `resolveEffectiveLocalLyricPath ignores embedded fallback content`() {
         assertNull(
-            LocalMediaSupport.resolveEffectiveLocalLyricPath(
+            resolveEffectiveLocalLyricPath(
                 reference = "content://lyrics/empty",
                 content = null
             )
@@ -1266,7 +1292,7 @@ class LocalMediaSupportTest {
         File(lyricsDir, "song.lrc").writeText("nested original")
         File(lyricsDir, "song_trans.lrc").writeText("nested translation")
 
-        val found = LocalMediaSupport.findNearbyLyricFiles(audioFile)
+        val found = findNearbyLyricFilesImpl(audioFile)
 
         assertEquals(File(lyricsDir, "song.lrc").canonicalPath, found.original?.canonicalPath)
         assertEquals(
@@ -1281,7 +1307,7 @@ class LocalMediaSupportTest {
         val audioFile = File(sourceDir, "song.flac").apply { writeText("audio") }
         val lyricsDirectory = File(sourceDir, "Lyrics").apply { mkdirs() }
 
-        val target = LocalMediaSupport.resolveLocalLyricsTargetDirectory(
+        val target = resolveLocalLyricsTargetDirectoryImpl(
             file = audioFile,
             nearby = NearbyLyricFiles(null, null, null)
         )
@@ -1296,7 +1322,7 @@ class LocalMediaSupportTest {
         val audioFile = File(audioDirectory, "song.flac").apply { writeText("audio") }
         val expectedLyricsDirectory = File(managedRoot, "Lyrics")
 
-        val target = LocalMediaSupport.resolveLocalLyricsTargetDirectory(
+        val target = resolveLocalLyricsTargetDirectoryImpl(
             file = audioFile,
             nearby = NearbyLyricFiles(null, null, null),
             legacyRoot = managedRoot,
@@ -1338,7 +1364,7 @@ class LocalMediaSupportTest {
             {"matchedLyric":"matched","originalLyric":"original",
              "matchedRomanizedLyric":"romanized","custom":"keep"}
         """.trimIndent()
-        val updated = LocalMediaSupport.buildLocalLyricsMetadataJson(
+        val updated = buildLocalLyricsMetadataJsonImpl(
             existingRaw = existing,
             song = SongItem(
                 id = 1L,
@@ -1352,7 +1378,7 @@ class LocalMediaSupportTest {
                 matchedTranslatedLyric = "new translated"
             )
         )
-        val parsed = LocalMediaSupport.parseLocalMetadataSidecar("/tmp/song.npmeta.json", updated)
+        val parsed = parseLocalMetadataSidecarImpl("/tmp/song.npmeta.json", updated)
 
         assertEquals("new matched", parsed?.matchedLyric)
         assertEquals("original", parsed?.originalLyric)
@@ -1364,7 +1390,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `editable local metadata sidecar keeps identity and writes all lyric variants`() {
-        val updated = LocalMediaSupport.buildEditableLocalMetadataJson(
+        val updated = buildEditableLocalMetadataJsonImpl(
             existingRaw = "{\"custom\":\"keep\",\"coverPath\":\"old-cover\"}",
             song = SongItem(
                 id = 8L,
@@ -1383,7 +1409,7 @@ class LocalMediaSupportTest {
             coverReference = "new-cover",
             clearCoverReference = false
         )
-        val parsed = LocalMediaSupport.parseLocalMetadataSidecar(
+        val parsed = parseLocalMetadataSidecarImpl(
             "/tmp/song.mp3.npmeta.json",
             updated
         )
@@ -1400,7 +1426,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `metadata-only edit retains the existing cover sidecar reference`() {
-        val updated = LocalMediaSupport.buildEditableLocalMetadataJson(
+        val updated = buildEditableLocalMetadataJsonImpl(
             existingRaw = """{"coverPath":"existing-cover","custom":"keep"}""",
             song = SongItem(
                 id = 8L,
@@ -1416,7 +1442,7 @@ class LocalMediaSupportTest {
             clearCoverReference = false
         )
 
-        val parsed = LocalMediaSupport.parseLocalMetadataSidecar(
+        val parsed = parseLocalMetadataSidecarImpl(
             "/tmp/song.mp3.npmeta.json", updated
         )
         assertEquals("existing-cover", parsed?.coverPath)
@@ -1426,7 +1452,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `download metadata sidecar preserves identity fields for local scans`() {
-        val parsed = LocalMediaSupport.parseLocalMetadataSidecar(
+        val parsed = parseLocalMetadataSidecarImpl(
             "/tmp/song.mp3.npmeta.json",
             """
                 {
@@ -1619,7 +1645,7 @@ class LocalMediaSupportTest {
 
     @Test
     fun `local metadata sidecar accepts explicit blank lyric overrides`() {
-        val updated = LocalMediaSupport.buildLocalLyricsMetadataJson(
+        val updated = buildLocalLyricsMetadataJsonImpl(
             existingRaw = "{\"matchedLyric\":\"old\",\"originalLyric\":\"base\"}",
             song = SongItem(
                 id = 2L,
@@ -1633,7 +1659,7 @@ class LocalMediaSupportTest {
                 matchedTranslatedLyric = ""
             )
         )
-        val parsed = LocalMediaSupport.parseLocalMetadataSidecar("/tmp/song.npmeta.json", updated)
+        val parsed = parseLocalMetadataSidecarImpl("/tmp/song.npmeta.json", updated)
 
         assertEquals("", parsed?.matchedLyric)
         assertEquals("base", parsed?.originalLyric)

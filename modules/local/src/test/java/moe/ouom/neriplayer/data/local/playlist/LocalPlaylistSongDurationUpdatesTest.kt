@@ -21,7 +21,7 @@ class LocalPlaylistSongDurationUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val (missing, stillUnknown, known) = playlist(repository, 1L).songs
         val gym = playlist(repository, 2L)
 
-        repository.applySongDurationUpdates(
+        repository.applySongDurationUpdatesForTest(
             listOf(
                 missing to missing.copy(durationMs = 200_000L, name = "ignored title"),
                 stillUnknown to stillUnknown.copy(durationMs = 0L),
@@ -42,8 +42,8 @@ class LocalPlaylistSongDurationUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val (unknown, known) = playlist(repository, 1L).songs
         val commits = storage.commitCount
 
-        repository.applySongDurationUpdates(emptyList())
-        repository.applySongDurationUpdates(
+        repository.applySongDurationUpdatesForTest(emptyList())
+        repository.applySongDurationUpdatesForTest(
             listOf(unknown to unknown.copy(durationMs = -1L), known to known.copy(durationMs = 120_000L))
         )
 

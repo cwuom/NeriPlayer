@@ -6,19 +6,10 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.updateAudioOffloadPreferences
-import moe.ouom.neriplayer.core.player.persistence.scheduleStatePersist
-import moe.ouom.neriplayer.core.player.playback.preparePlayerForManagedStart
-import moe.ouom.neriplayer.core.player.playback.startPlayerPlaybackWithFade
-import moe.ouom.neriplayer.core.player.playback.startProgressUpdates
 import moe.ouom.neriplayer.core.player.policy.command.resolvePlaybackStartPlan
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
-import moe.ouom.neriplayer.core.player.url.invalidateCachedResourceForPlaybackRecovery
-import moe.ouom.neriplayer.core.player.url.refreshCurrentSongUrlImpl
 import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenTogetherStreamCandidate
-import moe.ouom.neriplayer.core.player.url.synchronizeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.watchdog.shouldInvalidateStalePlaybackCache
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
@@ -47,7 +38,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
         cacheKeyToInvalidateBeforeResolve: String?,
         failedNeteaseAutoBiliCandidateId: String
     ) {
-        PlayerManager.refreshCurrentSongUrlImpl(
+        PlayerManager.urlRefresher.refreshCurrentSongUrlImpl(
             resumePositionMs = resumePositionMs,
             allowFallback = false,
             reason = reason,
@@ -89,7 +80,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
                 resolvedAudioInfo = null,
                 existingAudioInfo = currentMedia.audioInfo.value
             )
-            val cacheSynchronization = synchronizeCachedPlaybackDescriptor(
+            val cacheSynchronization = playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
                 cacheKey = cacheKey,
                 ownerSong = song,
                 audioInfo = selectedAudioInfo,
@@ -99,7 +90,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
             )
             if (requestToken != playbackRequestToken) return
             currentMedia.publishAudioInfo(selectedAudioInfo)
-            updateAudioOffloadPreferences("playback_candidate_source")
+            PlayerManager.updateAudioOffloadPreferences("playback_candidate_source")
             val mediaItem = buildMediaItem(
                 song = song,
                 url = candidate.url,
@@ -107,7 +98,7 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
                 mimeType = candidate.mimeType,
                 allowCustomCacheKey = cacheSynchronization.allowsCustomCacheKey()
             )
-            preparePlayerForManagedStart(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
+            managedStart.preparePlayerForManagedStart(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
             playbackAttempt.resetTrackEndDeduplication()
             applyWakeModeForPlaybackUrl(candidate.url)
             player.setMediaItem(mediaItem)
@@ -124,9 +115,9 @@ internal object PlayerManagerPlaybackCandidatePort : PlaybackCandidateFailoverPo
             clearPendingSeekPosition()
             currentMedia.publishResolvedMediaUrl(candidate.url, SystemClock.elapsedRealtime())
             player.prepare()
-            startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
-            startProgressUpdates()
-            scheduleStatePersist(positionMs = resumePositionMs, shouldResumePlayback = true)
+            managedStart.startPlayerPlaybackWithFade(resolvePlaybackStartPlan(shouldFadeIn = false, fadeDurationMs = 0L))
+            progressUpdates.startProgressUpdates()
+            statePersistence.scheduleStatePersist(positionMs = resumePositionMs, shouldResumePlayback = true)
             playbackStartupWatchdog.schedule(reason = "candidate_switch")
         }
     }

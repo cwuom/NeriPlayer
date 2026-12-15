@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedLibraryRebuilderTest {
     @Test
@@ -168,7 +169,7 @@ class ManagedLibraryRebuilderTest {
     @Test
     fun `finalized metadata with a known accessible required cover remains in the plan`() {
         val audio = audio(lastModifiedMs = 77L)
-        val cover = ManagedDownloadStorage.StoredEntry(
+        val cover = StoredEntry(
             name = "song.cover.jpg",
             reference = "/library/covers/song.cover.jpg",
             mediaUri = "/library/covers/song.cover.jpg",
@@ -251,10 +252,10 @@ class ManagedLibraryRebuilderTest {
     }
 
     private fun snapshot(
-        audio: ManagedDownloadStorage.StoredEntry,
+        audio: StoredEntry,
         metadata: DownloadedAudioMetadata?
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = listOf(audio),
             audioEntriesByLookupKey = mapOf(audio.reference to audio),
             metadataEntriesByAudioName = emptyMap(),
@@ -270,8 +271,8 @@ class ManagedLibraryRebuilderTest {
         )
     }
 
-    private fun audio(lastModifiedMs: Long): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun audio(lastModifiedMs: Long): StoredEntry {
+        return StoredEntry(
             name = "song.mp3",
             reference = "/library/song.mp3",
             mediaUri = "/library/song.mp3",

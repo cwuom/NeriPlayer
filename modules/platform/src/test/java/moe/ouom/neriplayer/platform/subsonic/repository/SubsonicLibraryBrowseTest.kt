@@ -106,4 +106,57 @@ class SubsonicLibraryBrowseTest {
         assertEquals(page, store.read(key))
         assertEquals("songs", stored?.kind)
     }
+
+    @Test fun `discovery requests use distinct types offsets and transient cache keys`() = runTest {
+        for (mode in ServerAlbumDiscovery.entries) {
+            val isRandom = mode == ServerAlbumDiscovery.RANDOM
+            val repo = repository(SubsonicBrowseCache(scope = backgroundScope)) { url ->
+                if (isRandom) {
+                    assertEquals("/rest/getRandomSongs.view", url.encodedPath)
+                    assertEquals("1", url.queryParameter("size"))
+                    """"randomSongs":{"song":[{"id":"song","title":"Random Track","artist":"Artist","album":"Album"}]}"""
+                } else {
+                    assertEquals("/rest/getAlbumList2.view", url.encodedPath)
+                    assertEquals(mode.apiType, url.queryParameter("type"))
+                    assertEquals("30", url.queryParameter("offset"))
+                    assertEquals("1", url.queryParameter("size"))
+                    """"albumList2":{"album":[{"id":"album","name":"Album"}]}"""
+                }
+            }
+            val key = ServerBrowseKey(profile.id, profile.revision, mode.cacheKind, offset = 30, size = 1)
+            val page = repo.browse(key)
+            assertFalse(key.persistent)
+            if (isRandom) {
+                assertEquals("Random Track", page.songs.single().name)
+                assertTrue(page.albums.isEmpty())
+            } else {
+                assertEquals("Album", page.albums.single().name)
+                assertTrue(page.songs.isEmpty())
+            }
+            assertEquals(!isRandom, page.hasMore)
+        }
+    }
+
+    @Test fun `random refresh fetches a new batch without pretending to page a fixed order`() = runTest {
+        var calls = 0
+        val repo = repository(SubsonicBrowseCache(scope = backgroundScope)) {
+            calls++
+            """"randomSongs":{"song":[{"id":"$calls","title":"Track $calls","artist":"Artist","album":"Album"}]}"""
+        }
+        val key = ServerBrowseKey(profile.id, profile.revision, ServerAlbumDiscovery.RANDOM.cacheKind, size = 1)
+        assertEquals("Track 1", repo.browse(key).songs.single().name)
+        assertEquals("Track 1", repo.browse(key).songs.single().name)
+        val refreshed = repo.browse(key, force = true)
+        assertEquals("Track 2", refreshed.songs.single().name)
+        assertFalse(refreshed.hasMore)
+        assertEquals(2, calls)
+    }
+
+    @Test fun `unknown browse kind cannot silently return alphabetical albums`() = runTest {
+        val repo = repository(SubsonicBrowseCache(scope = backgroundScope)) { error("must not issue a request") }
+        try {
+            repo.browse(ServerBrowseKey(profile.id, profile.revision, "unknown"))
+            fail("unknown kind accepted")
+        } catch (_: IllegalArgumentException) { }
+    }
 }

@@ -132,7 +132,7 @@ class LocalAudioImportMediaStoreSafReferenceTest {
                 .thenReturn(setOf(MediaStore.VOLUME_EXTERNAL_PRIMARY))
 
             val result = requireNotNull(
-                LocalAudioImportManager.scanExternalStorageFolderWithMediaStore(
+                scanExternalStorageFolderWithMediaStore(
                     context,
                     folder,
                     LocalAudioScanProgressEmitter(scanId = 1L, startedAt = 0L) {}
@@ -143,7 +143,7 @@ class LocalAudioImportMediaStoreSafReferenceTest {
             assertEquals(files.map(File::getAbsolutePath).toSet(), result.songs.map { it.localFilePath }.toSet())
             val mediaStoreCollection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             val expectedIds = files.mapIndexed { index, file ->
-                file.name to LocalAudioImportManager.computeStableSongId(
+                file.name to computeStableSongId(
                     Uri.withAppendedPath(mediaStoreCollection, (index + 1).toString()).toString()
                 )
             }.toMap()

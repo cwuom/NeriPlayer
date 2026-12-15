@@ -25,7 +25,7 @@ class DownloadProgressPagePresentationTest {
 
     @Test
     fun `clear progress bar animates between durable updates`() {
-        val source = source("app/src/main/java/moe/ouom/neriplayer/ui/screen/download/DownloadProgressScreen.kt")
+        val source = source("app/src/main/java/moe/ouom/neriplayer/ui/screen/download/DownloadProgressScreenTaskCards.kt")
         val summary = source
             .substringAfter("private fun DownloadClearProgressSummary(")
             .substringBefore("@OptIn(ExperimentalMaterial3Api::class)")

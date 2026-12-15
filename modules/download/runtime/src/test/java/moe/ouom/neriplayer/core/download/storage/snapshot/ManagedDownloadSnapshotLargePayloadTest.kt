@@ -5,7 +5,6 @@ import java.io.File
 import java.net.URLClassLoader
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -16,6 +15,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotLargePayloadTest {
     @get:Rule
@@ -68,7 +68,7 @@ object ManagedDownloadSnapshotLargePayloadProcess {
         val audio = List(2_400) { index ->
             val name = "song-$index.mp3"
             val reference = "/downloads/$name"
-            ManagedDownloadStorage.StoredEntry(name, reference, "file://$reference", reference, 42L, 1L)
+            StoredEntry(name, reference, "file://$reference", reference, 42L, 1L)
         }
         val snapshot = ManagedDownloadSnapshotIndex.compose(
             audioEntries = audio,

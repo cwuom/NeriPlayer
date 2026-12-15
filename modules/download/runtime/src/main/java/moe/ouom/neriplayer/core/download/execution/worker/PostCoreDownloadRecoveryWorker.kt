@@ -22,11 +22,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.admission.isDownloadAdmissionTicketCurrent
 import moe.ouom.neriplayer.core.download.manager.runtime.PostCoreDownloadRecoveryResult
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -49,7 +47,7 @@ class PostCoreDownloadRecoveryWorker(
             }
             GlobalDownloadManager.initialize(appContext)
             val startupReady = withTimeoutOrNull(STARTUP_RESTORE_WAIT_MS.milliseconds) {
-                GlobalDownloadManager.startupProgressRestoreReady.await()
+                GlobalDownloadManager.awaitStartupDownloadProgressRestore()
                 true
             } == true
             if (!startupReady || ForegroundDownloadWorker.isPumpBlocked(appContext)) {
@@ -129,24 +127,24 @@ class PostCoreDownloadRecoveryWorker(
         fun wake(context: Context): Boolean {
             val appContext = context.applicationContext
             if (ForegroundDownloadWorker.isPumpBlocked(appContext)) return false
-            val admissionTicket = GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull()
+            val admissionTicket = GlobalDownloadManager.openDownloadRecoveryTicket()
                 ?: return false
             val generation = scheduleCoordinator.reserveImmediate() ?: return true
             enqueue(appContext, initialDelayMs = 0L, retryEnqueue = true, reservedGeneration = generation)
-            GlobalDownloadManager.scope.launch {
+            GlobalDownloadManager.launchDownloadRecovery {
                 var result = PostCoreDownloadRecoveryResult.BLOCKED
                 var completed = false
                 try {
                     GlobalDownloadManager.initialize(appContext)
                     val ready = withTimeoutOrNull(STARTUP_RESTORE_WAIT_MS.milliseconds) {
-                        GlobalDownloadManager.startupProgressRestoreReady.await()
+                        GlobalDownloadManager.awaitStartupDownloadProgressRestore()
                         true
                     } == true
                     if (ready && !ForegroundDownloadWorker.isPumpBlocked(appContext)) {
                         while (true) {
                             result = runImmediateRecovery(isCurrent = {
                                 scheduleCoordinator.isImmediateOwner(generation) &&
-                                    GlobalDownloadManager.isDownloadAdmissionTicketCurrent(
+                                    GlobalDownloadManager.isDownloadRecoveryTicketCurrent(
                                         appContext, admissionTicket
                                     )
                             }) {
@@ -278,7 +276,7 @@ class PostCoreDownloadRecoveryWorker(
             if (!scheduleCoordinator.failEnqueue(generation)) return
             NPLogger.w("NERI-PostCoreRecovery", "持久收尾入队未确认，保留 Room 凭据", error)
             if (retryEnqueue) {
-                GlobalDownloadManager.scope.launch {
+                GlobalDownloadManager.launchDownloadRecovery {
                     delay(1_000L.milliseconds)
                     if (scheduleCoordinator.canRetry(generation)) {
                         enqueue(context, initialDelayMs = 0L, retryEnqueue = false)

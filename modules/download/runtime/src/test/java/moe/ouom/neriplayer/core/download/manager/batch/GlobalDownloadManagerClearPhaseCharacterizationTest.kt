@@ -7,7 +7,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.DownloadClearSettlement
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearPhase
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearProgress
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
@@ -45,7 +45,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
     private val manager get() = harness.manager
     private val context: Context get() = harness.context
     private val gate get() = manager.downloadAdmissionGate
-    private val visibility get() = manager.downloadClearVisibility
+    private val visibility get() = manager.downloadClear.visibility
     private val progressStore = PersistentDownloadClearProgressStore
     private val usedSongKeys = linkedSetOf<String>()
 
@@ -65,8 +65,8 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         harness.fixture.upsert(request(before), "QUEUED", createdAtMs = 1_000L)
         harness.fixture.upsert(request(after), "QUEUED", createdAtMs = 3_000L)
 
-        val capture = manager.captureDownloadClearOwnership(context, clearStartedAtMs = 2_000L)
-        val unbounded = manager.captureDownloadClearOwnership(context, clearStartedAtMs = 0L)
+        val capture = captureDownloadClearOwnership(context, clearStartedAtMs = 2_000L)
+        val unbounded = captureDownloadClearOwnership(context, clearStartedAtMs = 0L)
 
         assertEquals(setOf("op-94001"), capture.operationIds)
         assertEquals(setOf(before.stableKey()), capture.stableKeys)
@@ -86,7 +86,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         try {
             visibility.begin(token, affectedItemCount = 1)
 
-            val completed = manager.runFastTaskClearPhase(
+            val completed = manager.clearCoordinator.runFastTaskClearPhase(
                 context = context,
                 token = token,
                 visibleTasks = emptyList(),
@@ -119,7 +119,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         try {
             visibility.begin(token)
 
-            manager.runFastTaskClearPhase(
+            manager.clearCoordinator.runFastTaskClearPhase(
                 context = context,
                 token = token,
                 visibleTasks = emptyList(),
@@ -141,9 +141,9 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val ownedOperationId = "op-deadline-owned"
         val otherOperationId = "op-deadline-other"
         val coordinator = manager.assetEnrichmentCoordinator
-        val previousEscalatedEpoch = manager.lastEscalatedTaskClearEpoch.get()
+        val previousEscalatedEpoch = manager.downloadClear.lastEscalatedTaskClearEpoch()
         try {
-            assertFalse("没有任务清空时不能升级", manager.escalateExpiredTaskClear(context))
+            assertFalse("没有任务清空时不能升级", manager.clearRecovery.escalateExpiredTaskClear(context))
             val ownership = DownloadClearOwnership(setOf(ownedOperationId), setOf(key))
             val epoch = PersistentDownloadClearFenceStore.beginClear(
                 DownloadClearPurpose.TASK_PROGRESS,
@@ -151,25 +151,25 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
             )
             assertTrue(PersistentDownloadClearFenceStore.activate(context, ownership))
             assertTrue(PersistentDownloadClearFenceStore.setOwnership(context, epoch, ownership))
-            assertFalse("未到硬截止时不能升级", manager.escalateExpiredTaskClear(context))
+            assertFalse("未到硬截止时不能升级", manager.clearRecovery.escalateExpiredTaskClear(context))
 
             val owned = startEnrichment(ownedOperationId)
             val other = startEnrichment(otherOperationId)
             expireTaskClearDeadline()
 
-            assertTrue(manager.escalateExpiredTaskClear(context))
+            assertTrue(manager.clearRecovery.escalateExpiredTaskClear(context))
             withTimeout(2_000L) { owned.join() }
             assertTrue("只停止已捕获 owner 的执行", owned.isCancelled)
             assertTrue(other.isActive)
-            assertEquals(epoch, manager.lastEscalatedTaskClearEpoch.get())
+            assertEquals(epoch, manager.downloadClear.lastEscalatedTaskClearEpoch())
 
             awaitEnrichmentReleased(ownedOperationId)
             val replacement = startEnrichment(ownedOperationId)
-            assertTrue(manager.escalateExpiredTaskClear(context))
+            assertTrue(manager.clearRecovery.escalateExpiredTaskClear(context))
             assertTrue("同一 epoch 只升级一次", replacement.isActive)
         } finally {
             coordinator.cancelAndJoin(setOf(ownedOperationId, otherOperationId))
-            manager.lastEscalatedTaskClearEpoch.set(previousEscalatedEpoch)
+            manager.downloadClear.restoreLastEscalatedTaskClearEpochForTest(previousEscalatedEpoch)
         }
     }
 
@@ -188,9 +188,9 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
                 completedItemCount = 1,
                 totalItemCount = 3
             )
-            manager.persistDownloadClearProgress(context, follower)
+            manager.clearProgress.persistDownloadClearProgress(context, follower)
             assertNull("非 owner 不能覆盖持久进度", progressStore.read(context))
-            manager.persistDownloadClearProgress(context, owner)
+            manager.clearProgress.persistDownloadClearProgress(context, owner)
             visibility.progress.value.also { progress ->
                 assertEquals(progress, progressStore.read(context))
             }
@@ -203,9 +203,9 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val restarted = gate.beginClear()
         try {
             visibility.begin(restarted)
-            manager.restoreDownloadClearProgress(context, restarted)
+            manager.clearProgress.restoreDownloadClearProgress(context, restarted)
             assertEquals(saved, visibility.progress.value)
-            manager.clearPersistedDownloadClearProgress(context)
+            clearPersistedDownloadClearProgress(context)
             assertNull(progressStore.read(context))
         } finally {
             visibility.finish(restarted)
@@ -219,7 +219,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         try {
             visibility.begin(token, affectedItemCount = 10, totalItemCount = 10)
 
-            manager.updateDownloadClearSettlementProgress(
+            manager.clearProgress.updateDownloadClearSettlementProgress(
                 context = context,
                 token = token,
                 affectedItemCount = 4,
@@ -255,7 +255,7 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         val token = gate.beginClear()
         try {
             visibility.begin(token, affectedItemCount = 20)
-            val report = manager.createDownloadClearProgressReporter(token, affectedItemCount = 20)
+            val report = manager.clearProgress.createDownloadClearProgressReporter(token, affectedItemCount = 20)
 
             report(1, 20)
             assertEquals(1, visibility.progress.value?.completedItemCount)

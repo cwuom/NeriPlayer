@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.usb.recovery
 
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -141,7 +142,11 @@ class UsbExclusiveLivenessOwnerTest {
     @Test
     fun `buffer changes use transfer window while streaming and resize when stopped`() {
         val port = RecordingPort()
-        val owner = UsbExclusiveLivenessOwner(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), port)
+        val owner = UsbExclusiveLivenessOwner(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            port,
+            bufferDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
+        )
 
         port.currentNative = port.currentNative.copy(streaming = true, bufferDurationMs = 100)
         owner.applyActiveBuffer("streaming")
@@ -154,9 +159,29 @@ class UsbExclusiveLivenessOwnerTest {
     }
 
     @Test
+    fun `lifecycle buffer changes leave the calling thread and apply the latest foreground state`() = runTest {
+        val port = RecordingPort()
+        val bufferLane = StandardTestDispatcher(testScheduler)
+        val owner = UsbExclusiveLivenessOwner(backgroundScope, port, bufferDispatcher = bufferLane)
+
+        owner.updateForegroundState(false, "screen_off")
+        owner.updateForegroundState(true, "screen_on")
+        // 原生锁可能被暂停占住，调用线程不能直接去重配
+        assertEquals(0, port.transferWindowChanges)
+
+        runCurrent()
+
+        assertEquals(listOf(200, 200), port.transferWindows)
+    }
+
+    @Test
     fun `returning to the foreground never shrinks the reserved ring`() {
         val port = RecordingPort()
-        val owner = UsbExclusiveLivenessOwner(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), port)
+        val owner = UsbExclusiveLivenessOwner(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            port,
+            bufferDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
+        )
 
         port.currentNative = port.currentNative.copy(streaming = false, bufferDurationMs = 300)
         owner.applyActiveBuffer("lifecycle_resume")
@@ -194,6 +219,7 @@ class UsbExclusiveLivenessOwnerTest {
         var focusApplications = 0
         var stableMarks = 0
         var transferWindowChanges = 0
+        val transferWindows = mutableListOf<Int>()
         var bufferChanges = 0
 
         override fun snapshot(): UsbExclusiveLivenessSnapshot = currentSnapshot
@@ -221,6 +247,7 @@ class UsbExclusiveLivenessOwnerTest {
         override fun reservedBufferDurationMs(): Int = 300
         override fun configureTransferWindow(durationMs: Int, foreground: Boolean): Boolean {
             transferWindowChanges++
+            transferWindows += durationMs
             return true
         }
         override fun configureBufferDuration(durationMs: Int, foreground: Boolean): Boolean {

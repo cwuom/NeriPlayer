@@ -16,10 +16,10 @@ fun resolvePlaybackSoundConfigForEngine(
             volumeBalance = normalizePlaybackVolumeBalance(baseConfig.volumeBalance)
         )
     if (usbExclusivePlaybackEnabled) {
+        // 原生 USB 管线按声道增益处理平衡；变速变调和响度均衡仍只在系统音频链里实现
         return normalizedBaseConfig.copy(
             speed = 1f,
             pitch = 1f,
-            volumeBalance = 0f,
             volumeNormalizationEnabled = false
         )
     }

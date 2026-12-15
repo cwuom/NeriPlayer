@@ -6,7 +6,6 @@ import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.lanltw.core.LanClock
 import moe.ouom.neriplayer.lanltw.protocol.LanCodec
 import okhttp3.OkHttpClient
-import org.java_websocket.WebSocket
 import org.java_websocket.WebSocketImpl
 import org.java_websocket.drafts.Draft_6455
 import org.java_websocket.handshake.HandshakeImpl1Client
@@ -14,27 +13,19 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.ConcurrentHashMap
 
 class LanWebSocketTransportTest {
     @Test fun destroyingTheRoomSurvivesTheLastPeerLeavingWhileThePeerCountIsRead() {
-        val fixture = TransportFixture()
-        val socket = fixture.open()
-        val field = LanWebSocketServer::class.java.getDeclaredField("peers").apply { isAccessible = true }
-        val original = field.get(fixture.server) as Map<*, *>
-        val shrinking = object : ConcurrentHashMap<WebSocket, Any>() {
-            private var firstRead = true
-            override val size: Int get() {
-                if (firstRead) {
-                    firstRead = false
-                    clear()
-                    return 1
-                }
-                return super.size
+        var shrinkOnRead = false
+        val fixture = TransportFixture { size, clear ->
+            if (shrinkOnRead) {
+                shrinkOnRead = false
+                clear()
             }
+            size
         }
-        shrinking[socket] = requireNotNull(original[socket])
-        field.set(fixture.server, shrinking)
+        val socket = fixture.open()
+        shrinkOnRead = true
 
         fixture.server.destroyRoom()
 
@@ -87,12 +78,12 @@ class LanWebSocketTransportTest {
         }
     }
 
-    private class TransportFixture {
+    private class TransportFixture(peerCountForTest: ((Int, () -> Unit) -> Int)? = null) {
         var now = 1_000.0
         val joined = mutableListOf<String>()
         val left = mutableListOf<String>()
         val server = LanWebSocketServer("room", "secret", LanClock { now },
-            { id, _, _, _ -> joined.add(id) }, { _, _ -> }, left::add, {})
+            { id, _, _, _ -> joined.add(id) }, { _, _ -> }, left::add, {}, peerCountForTest)
 
         fun open(authenticate: Boolean = true): BlockedSocket {
             val socket = BlockedSocket(server)

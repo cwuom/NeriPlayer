@@ -4,6 +4,7 @@ import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -67,6 +68,7 @@ fun resolveKnownNeteaseLyricSongId(song: SongItem): Long? {
     if (song.matchedLyricSource == MusicPlatform.CLOUD_MUSIC) {
         song.matchedSongId?.toLongOrNull()?.takeIf { it > 0L }?.let { return it }
     }
+    if (song.isServerSong()) return null
     val directNetease = song.album.startsWith(SongSourceTags.NETEASE) ||
         song.channelId.equals("netease", ignoreCase = true) ||
         song.mediaUri?.startsWith("https://music.163.com/") == true

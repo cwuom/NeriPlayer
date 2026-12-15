@@ -3,13 +3,13 @@ package moe.ouom.neriplayer.core.download.storage.operation.content
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
 
 class ManagedDownloadSnapshotRootKeyTest {
     @Test
@@ -18,26 +18,26 @@ class ManagedDownloadSnapshotRootKeyTest {
 
         assertEquals(
             "file:${directory.absolutePath}",
-            ManagedDownloadStorage.rootKeyForResolvedRoot(ManagedDownloadRootHandle.FileRoot(directory))
+            rootKeyForResolvedRoot(ManagedDownloadRootHandle.FileRoot(directory))
         )
     }
 
     @Test
     fun `tree roots share one key across equivalent uri spellings`() {
-        val key = ManagedDownloadStorage.rootKeyForResolvedRoot(
+        val key = rootKeyForResolvedRoot(
             treeRoot("content://com.android.externalstorage.documents/tree/primary%3AMusic")
         )
 
         assertEquals("tree:tree:com.android.externalstorage.documents:primary:Music", key)
         assertEquals(
             key,
-            ManagedDownloadStorage.rootKeyForResolvedRoot(
+            rootKeyForResolvedRoot(
                 treeRoot("content://com.android.externalstorage.documents/tree/primary%3AMusic/?mode=write#top")
             )
         )
         assertNotEquals(
             key,
-            ManagedDownloadStorage.rootKeyForResolvedRoot(
+            rootKeyForResolvedRoot(
                 treeRoot("content://com.android.externalstorage.documents/tree/primary%3APodcasts")
             )
         )

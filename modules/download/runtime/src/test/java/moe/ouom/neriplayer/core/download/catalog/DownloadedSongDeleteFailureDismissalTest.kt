@@ -26,15 +26,16 @@ class DownloadedSongDeleteFailureDismissalTest {
         `when`(preferences.edit()).thenReturn(editor)
         `when`(preferences.getBoolean("failure_dismissed", false)).thenReturn(true)
 
-        val original = GlobalDownloadManager.downloadedSongDeleteProgressMutable.value
+        val original = GlobalDownloadManager.downloadedSongDeletes.progress.value
         try {
             GlobalDownloadManager.restoreDownloadedSongDeleteFailureDismissal(context)
             assertTrue(GlobalDownloadManager.downloadedSongDeleteFailureDismissed.value)
             GlobalDownloadManager.resetDownloadedSongDeleteFailureDismissal(context)
             assertFalse(GlobalDownloadManager.downloadedSongDeleteFailureDismissed.value)
 
-            GlobalDownloadManager.downloadedSongDeleteProgressMutable.value =
+            GlobalDownloadManager.downloadedSongDeletes.publishProgress(
                 DownloadedSongDeleteProgress(7L, DownloadedSongDeletePhase.FAILED, 1)
+            )
             GlobalDownloadManager.dismissDownloadedSongDeleteFailure(context, 8L)
             assertFalse(GlobalDownloadManager.downloadedSongDeleteFailureDismissed.value)
 
@@ -46,7 +47,7 @@ class DownloadedSongDeleteFailureDismissalTest {
             assertFalse(GlobalDownloadManager.downloadedSongDeleteFailureDismissed.value)
             verify(editor, org.mockito.Mockito.atLeastOnce()).putBoolean("failure_dismissed", false)
         } finally {
-            GlobalDownloadManager.downloadedSongDeleteProgressMutable.value = original
+            GlobalDownloadManager.downloadedSongDeletes.publishProgress(original)
             GlobalDownloadManager.resetDownloadedSongDeleteFailureDismissal(context)
         }
     }

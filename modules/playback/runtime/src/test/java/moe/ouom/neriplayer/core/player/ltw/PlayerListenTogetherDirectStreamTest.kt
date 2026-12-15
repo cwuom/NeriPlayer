@@ -1,14 +1,35 @@
 package moe.ouom.neriplayer.core.player.ltw
 
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.url.resolve.ShareableListenTogetherStreamResolution
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerListenTogetherDirectStreamTest {
+    @Test
+    fun `direct stream checks stop when the host has no current song`() {
+        val host = object : ListenTogetherStreamPlayerHost {
+            override fun currentSong(): SongItem? = null
+            override fun currentMediaUrl(): String? = error("unexpected media read")
+            override fun currentCandidateIsPreview(): Boolean? = error("unexpected candidate read")
+            override suspend fun resolveShareableStream(song: SongItem): ShareableListenTogetherStreamResolution =
+                error("unexpected stream resolution")
+        }
+        val track = ListenTogetherTrack("netease|42", "netease", "42", name = "song", artist = "artist")
+
+        assertFalse(ListenTogetherStreamAccess(host).hasUsableLocalDirectStream(track))
+    }
+
+    @Test
+    fun `room host preserves player flow identity`() {
+        assertSame(PlayerManager.currentSongFlow, PlayerManagerListenTogetherHost.currentSongFlow)
+    }
+
     @Test
     fun `local direct stream bridge rejects missing mismatched and preview playback`() {
         val previousSong = PlayerManager.currentSongFlow.value

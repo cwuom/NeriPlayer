@@ -16,7 +16,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_FILE_NAME
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
@@ -32,6 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadSnapshotPersistenceLifecycleTest {
@@ -215,7 +216,7 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
         repeat(2) { assertSnapshot(replacement, checkNotNull(coldRestore("root-a"))) }
     }
 
-    private fun writeLegacySnapshot(file: File, snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot) {
+    private fun writeLegacySnapshot(file: File, snapshot: DownloadLibrarySnapshot) {
         file.bufferedWriter(Charsets.UTF_8).use { writer ->
             ManagedDownloadSnapshotJsonCodec.write(writer, "root-a", snapshot)
         }
@@ -241,8 +242,8 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
     }
 
     private fun assertSnapshot(
-        expected: ManagedDownloadStorage.DownloadLibrarySnapshot,
-        actual: ManagedDownloadStorage.DownloadLibrarySnapshot
+        expected: DownloadLibrarySnapshot,
+        actual: DownloadLibrarySnapshot
     ) {
         assertEquals(expected.audioEntries, actual.audioEntries)
         assertEquals(expected.audioEntriesByRemoteTrackKey, actual.audioEntriesByRemoteTrackKey)
@@ -259,8 +260,8 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
         assertEquals(expectedMetadata.originalRomanizedLyric, actualMetadata.originalRomanizedLyric)
     }
 
-    private fun snapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        val audio = ManagedDownloadStorage.StoredEntry(
+    private fun snapshot(): DownloadLibrarySnapshot {
+        val audio = StoredEntry(
             name = "snapshot-lifecycle.flac",
             reference = "content://snapshot.fixture/document/opaque%2Faudio",
             mediaUri = "content://snapshot.fixture/document/opaque%2Faudio",

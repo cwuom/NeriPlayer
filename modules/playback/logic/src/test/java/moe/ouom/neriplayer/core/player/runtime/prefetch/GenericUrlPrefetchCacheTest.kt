@@ -105,6 +105,33 @@ class GenericUrlPrefetchCacheTest {
     }
 
     @Test
+    fun definitiveFailure_blocksPrefetchUntilExpiryWithoutBeingHandedOver() {
+        val cache = GenericUrlPrefetchCache(ttlMs = 90L)
+
+        cache.putDefinitiveFailure(key = "track", nowMs = 10L)
+
+        assertTrue(cache.containsFresh(key = "track", nowMs = 99L))
+        assertTrue(cache.isDefinitiveFailure(key = "track", nowMs = 99L))
+        assertNull(cache.consume(key = "track", nowMs = 99L))
+        assertTrue("consume keeps the refusal", cache.isDefinitiveFailure(key = "track", nowMs = 99L))
+        assertFalse(cache.isDefinitiveFailure(key = "track", nowMs = 100L))
+        assertFalse(cache.containsFresh(key = "track", nowMs = 100L))
+    }
+
+    @Test
+    fun definitiveFailure_isReplacedByAResolvedUrl() {
+        val cache = GenericUrlPrefetchCache(ttlMs = 90L)
+        val result = SongUrlResult.Success(url = "https://audio.example/track")
+        cache.putDefinitiveFailure(key = "track", nowMs = 10L)
+
+        cache.put(key = "track", result = result, nowMs = 20L)
+
+        assertFalse(cache.isDefinitiveFailure(key = "track", nowMs = 21L))
+        assertEquals(result, cache.consume(key = "track", nowMs = 21L))
+        assertFalse(cache.isDefinitiveFailure(key = "missing", nowMs = 21L))
+    }
+
+    @Test
     fun constructor_rejectsNonPositiveTtl() {
         assertThrows(IllegalArgumentException::class.java) {
             GenericUrlPrefetchCache(ttlMs = 0L)

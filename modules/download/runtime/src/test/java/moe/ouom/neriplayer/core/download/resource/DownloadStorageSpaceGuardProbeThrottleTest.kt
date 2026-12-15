@@ -6,6 +6,7 @@ import java.nio.file.Files
 import moe.ouom.neriplayer.common.units.MEBIBYTE_BYTES
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadStorageSpaceGuardProbeThrottleTest {
@@ -63,15 +64,37 @@ class DownloadStorageSpaceGuardProbeThrottleTest {
         first.close()
     }
 
+    @Test
+    fun `a removed staging directory of a finished operation does not hide free space`() = withRoot { root ->
+        val volume = FakeVolume(usableBytes = 4_096 * MEBIBYTE_BYTES)
+        val guard = volume.guard()
+        val running = File(root, "operation-running").apply { mkdirs() }
+        val finished = File(root, "operation-finished").apply { mkdirs() }
+        val guarded = guard.guardOutput(ByteArrayOutputStream(), running, "running")
+        guard.reserve(finished, "finished").close()
+        // 结束的 operation 删除工作文件时会顺带删掉空的暂存目录
+        assertTrue(finished.delete())
+        volume.nowNanos += DownloadStorageSpaceGuard.SPARE_PROBE_WINDOW_NANOS
+        val probesBefore = volume.probes
+
+        guarded.write(ByteArray(1024))
+
+        assertEquals(probesBefore + 1, volume.probes)
+        guarded.close()
+    }
+
     private class FakeVolume(var usableBytes: Long) {
         var probes = 0
         var nowNanos = 1_000L
 
         fun guard() = DownloadStorageSpaceGuard(
-            usableSpaceOf = {
+            usableSpaceOf = { root ->
                 probes++
+                // 与 StatFs 一致：路径不存在时直接失败
+                require(root.isDirectory) { "Invalid path: $root" }
                 usableBytes
             },
+            storageVolumeKeyOf = { "volume" },
             nanoTime = { nowNanos }
         )
     }

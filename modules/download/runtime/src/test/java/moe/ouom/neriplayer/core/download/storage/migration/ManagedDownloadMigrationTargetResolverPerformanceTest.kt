@@ -4,11 +4,11 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationTargetResolverPerformanceTest {
     @Test
@@ -86,8 +86,8 @@ class ManagedDownloadMigrationTargetResolverPerformanceTest {
         }
     }
 
-    private fun storedEntry(name: String, reference: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun storedEntry(name: String, reference: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = reference,

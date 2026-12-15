@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSou
 import moe.ouom.neriplayer.core.player.engine.datasource.SpaceAwareCacheDataSink
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lifecycle.shouldUsePlaybackMediaCache
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.runtime.prefetch.canPrefetchServerMedia
 import moe.ouom.neriplayer.core.player.runtime.prefetch.serverMediaPrefetchBytes
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
@@ -141,22 +142,19 @@ internal class ServerMediaPrefetcher(
     suspend fun canStartServerPrefetch(cacheKey: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!port.isPlayerInitialized() || demand.shouldYieldPrefetch(cacheKey)) return@withContext false
         val player = port.player()
-        if (isNonSequentialPlayback(player) || nextServerCacheKey() != cacheKey) return@withContext false
+        if (nextServerCacheKey(player.shuffleModeEnabled) != cacheKey) return@withContext false
         canPrefetchWithPlayerState(player)
     }
 
-    private fun isNonSequentialPlayback(player: ExoPlayer): Boolean =
-        player.shuffleModeEnabled || port.repeatMode() == Player.REPEAT_MODE_ONE
-
-    private fun nextServerCacheKey(): String? {
-        val nextIndex = sequentialNextIndex()
-        return port.currentPlaylist().getOrNull(nextIndex)?.let(ServerSongRef::from)?.cacheKey
-    }
-
-    private fun sequentialNextIndex(): Int = when {
-        port.currentIndex() + 1 in port.currentPlaylist().indices -> port.currentIndex() + 1
-        port.repeatMode() == Player.REPEAT_MODE_ALL && port.currentPlaylist().size > 1 -> 0
-        else -> -1
+    /** 随机播放已物理重排队列，下一首同样按队列顺序取；单曲循环和随机回绕时没有确定的下一首 */
+    private fun nextServerCacheKey(shuffleEnabled: Boolean): String? {
+        val playlist = port.currentPlaylist()
+        return PlayerQueueNavigationOwner.prefetchNextIndex(
+            queueSize = playlist.size,
+            currentIndex = port.currentIndex(),
+            repeatMode = port.repeatMode(),
+            shuffleEnabled = shuffleEnabled
+        )?.let(playlist::getOrNull)?.let(ServerSongRef::from)?.cacheKey
     }
 
     private fun canPrefetchWithPlayerState(player: ExoPlayer): Boolean {

@@ -27,7 +27,7 @@ class LocalAudioFolderScanMergeTest {
     fun `missing media store results keep the document scan result`() {
         val saf = result(listOf(safSong(1, "Song.flac", 1_000L)))
 
-        assertSame(saf, LocalAudioImportManager.mergeFolderScanResults(null, saf))
+        assertSame(saf, mergeFolderScanResults(null, saf))
     }
 
     @Test
@@ -35,7 +35,7 @@ class LocalAudioFolderScanMergeTest {
         val media = mediaSong(1, "Song.FLAC", 180_000L)
         val saf = safSong(2, " song.flac ", 180_000L, title = "Detailed Title")
 
-        val merged = LocalAudioImportManager.mergeFolderScanResults(
+        val merged = mergeFolderScanResults(
             result(listOf(media), failed = 1, completed = false),
             result(listOf(saf), failed = 2)
         )
@@ -62,7 +62,7 @@ class LocalAudioFolderScanMergeTest {
             safSong(14, " ", 60_000L)
         )
 
-        val merged = LocalAudioImportManager.mergeFolderScanResults(result(media), result(saf))
+        val merged = mergeFolderScanResults(result(media), result(saf))
 
         assertEquals((media + saf).map(SongItem::mediaUri), merged.songs.map(SongItem::mediaUri))
     }

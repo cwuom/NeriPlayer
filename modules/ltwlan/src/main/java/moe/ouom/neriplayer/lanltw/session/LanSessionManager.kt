@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.lanltw.session
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -45,6 +46,9 @@ class LanSessionManager(
     private var queueSender: LanQueueSender? = null
     private var connectionInbox: Channel<Pair<LanMessage, Double>>? = null
     private var connectionReceiver: Job? = null
+    @VisibleForTesting
+    internal fun connectionReceiverForTest(): Job = checkNotNull(connectionReceiver)
+
     private val serverQueueSenders = mutableMapOf<String, LanQueueSender>()
     private val queueReceiver = LanQueueAssembler()
     private val deferredQueueControls = ArrayDeque<LanMessage>()
@@ -70,6 +74,9 @@ class LanSessionManager(
         send = ::transportQueueMessage,
         dispatch = { peer, message -> engine?.request(peer, message) })
     private var client: LanWebSocketClient? = null
+    @VisibleForTesting
+    internal fun cancelClientSocketForTest() = checkNotNull(client).cancelSocketForTest()
+
     private var estimator: LanNtpEstimator? = null
     private var scheduler: LanPlaybackScheduler? = null
     private var offset = 0.0
@@ -78,9 +85,15 @@ class LanSessionManager(
     private var connected = false
     private var sleepingOutput = false
     private var attempts = 0
+    @VisibleForTesting
+    internal fun setReconnectAttemptsForTest(value: Int) { attempts = value }
+
     private var pendingPlaybackRevision = -1L
     private var targetUrl = ""
     private var hello = LanMessage("HELLO")
+    @VisibleForTesting
+    internal fun reconnectRoomIdForTest(): String? = hello.roomId
+
     @Volatile private var responseAt = 0.0
     private var probeCounter = 0
     private val pendingProbes = linkedMapOf<Pair<Int, Int>, Double>()
@@ -454,6 +467,9 @@ class LanSessionManager(
         connectionInbox?.close(); connectionInbox = null
         connectionReceiver?.cancel(); connectionReceiver = null
     }
+
+    @VisibleForTesting
+    internal fun loseConnectionForTest() = lost()
 
     private fun lost() {
         if (sessionScope == null || reconnect?.isActive == true) return

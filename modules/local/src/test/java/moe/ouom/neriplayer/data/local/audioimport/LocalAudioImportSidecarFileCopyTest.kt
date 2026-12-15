@@ -17,7 +17,7 @@ class LocalAudioImportSidecarFileCopyTest {
         val source = temporaryFolder.newFile("song.lrc").apply { writeText(LYRICS) }
         val target = File(temporaryFolder.root, "library/Night Drive/song.lrc")
 
-        LocalAudioImportManager.copyIfExists(source, target)
+        copyIfExists(source, target)
 
         assertEquals(LYRICS, target.readText())
         assertEquals(LYRICS, source.readText())
@@ -26,12 +26,12 @@ class LocalAudioImportSidecarFileCopyTest {
     @Test
     fun `missing sources and existing targets are left untouched`() {
         val target = File(temporaryFolder.root, "copied.lrc")
-        LocalAudioImportManager.copyIfExists(File(temporaryFolder.root, "missing.lrc"), target)
+        copyIfExists(File(temporaryFolder.root, "missing.lrc"), target)
         assertFalse(target.exists())
 
         val source = temporaryFolder.newFile("song.lrc").apply { writeText(LYRICS) }
         val existing = temporaryFolder.newFile("existing.lrc").apply { writeText("[00:00.00]kept") }
-        LocalAudioImportManager.copyIfExists(source, existing)
+        copyIfExists(source, existing)
         assertEquals("[00:00.00]kept", existing.readText())
     }
 
@@ -41,7 +41,7 @@ class LocalAudioImportSidecarFileCopyTest {
         val blocker = temporaryFolder.newFile("library")
         val target = File(blocker, "song.lrc")
 
-        LocalAudioImportManager.copyIfExists(source, target)
+        copyIfExists(source, target)
 
         assertFalse(target.exists())
         assertTrue(blocker.isFile)

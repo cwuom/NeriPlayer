@@ -1,0 +1,91 @@
+package moe.ouom.neriplayer.data.local.playlist.editing
+
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.playlist.SongDuplicateIndex
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+
+internal fun nextPlaylistSongAddedAt(playlist: LocalPlaylist, now: Long): Long {
+    val latestExistingMembershipAt = playlist.songs.maxOfOrNull { song ->
+        maxOf(song.membershipAddedAtMs ?: 0L, song.addedAt)
+    } ?: 0L
+    // membership 时间必须单调递增，即使两次导入落在同一毫秒也不能让新歌沉底
+    return maxOf(now, latestExistingMembershipAt + 1L)
+}
+
+internal fun stampSongsForDisplayOrder(
+    songs: List<SongItem>,
+    newestAt: Long
+): MutableList<SongItem> {
+    return songs.mapIndexedTo(mutableListOf()) { index, song ->
+        song.copy(addedAt = (newestAt - index).coerceAtLeast(1L))
+    }
+}
+
+internal fun mergeNewSongsFirst(
+    existingSongs: List<SongItem>,
+    newSongs: List<SongItem>
+): MutableList<SongItem> {
+    return (newSongs + existingSongs).toMutableList()
+}
+
+internal fun hasExistingSong(
+    existingSongs: List<SongItem>,
+    candidate: SongItem,
+    includeLocalMetadataFallback: Boolean = false
+): Boolean {
+    return existingSongs.any { existing ->
+        existing.sameIdentityAs(candidate) ||
+            LocalSongSupport.hasSameLocalSource(
+                first = existing,
+                second = candidate,
+                includeMetadataFallback = includeLocalMetadataFallback
+            )
+    }
+}
+
+internal fun distinctPlaylistSongs(
+    songs: List<SongItem>,
+    includeLocalMetadataFallback: Boolean = false
+): MutableList<SongItem> {
+    val duplicateIndex = SongDuplicateIndex(includeLocalMetadataFallback)
+    val distinct = mutableListOf<SongItem>()
+    songs.forEach { song ->
+        if (duplicateIndex.contains(song)) return@forEach
+        duplicateIndex.add(song)
+        distinct += song
+    }
+    return distinct
+}
+
+internal fun filterNewSongs(
+    existingSongs: List<SongItem>,
+    candidates: List<SongItem>,
+    includeLocalMetadataFallback: Boolean = false
+): List<SongItem> {
+    val accepted = SongDuplicateIndex(includeLocalMetadataFallback).apply {
+        existingSongs.forEach(::add)
+    }
+    return candidates.filter { candidate ->
+        if (accepted.contains(candidate)) {
+            false
+        } else {
+            accepted.add(candidate)
+            true
+        }
+    }
+}
+
+internal fun nextPlaylistId(existing: List<LocalPlaylist>): Long {
+    val usedIds = existing.mapTo(HashSet(existing.size)) { it.id }
+    var candidate = System.currentTimeMillis()
+    while (candidate in usedIds) {
+        candidate++
+    }
+    return candidate
+}
+
+internal fun songSet(songs: List<SongItem>): Set<SongIdentity> = songs.map { it.identity() }.toSet()

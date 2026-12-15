@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
@@ -14,11 +13,12 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalMetadataSidecar
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal interface EditSongBaselineReader {
     suspend fun metadata(context: Context, song: SongItem): ManagedDownloadRestorableMetadata?
     suspend fun cover(context: Context, metadata: ManagedDownloadRestorableMetadata): String?
-    suspend fun sidecar(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle?
+    suspend fun sidecar(context: Context, song: SongItem): DownloadedLyricsBundle?
     suspend fun local(context: Context, song: SongItem): LocalLyricsScanMetadata?
 }
 
@@ -74,7 +74,7 @@ internal fun LocalMetadataSidecar.toEditSongRestorableMetadata() = ManagedDownlo
 internal data class ManagedEditSongBaselineSnapshot(
     val metadata: ManagedDownloadRestorableMetadata,
     val coverReference: String?,
-    val sidecarLyrics: ManagedDownloadStorage.DownloadedLyricsBundle?
+    val sidecarLyrics: DownloadedLyricsBundle?
 )
 
 internal suspend fun readManagedEditSongBaselineSnapshot(
@@ -123,7 +123,7 @@ private suspend inline fun <T> readEditSongRestoreValue(
 }
 
 private fun LocalLyricsScanMetadata.asDownloadedLyricsBundle() =
-    ManagedDownloadStorage.DownloadedLyricsBundle(
+    DownloadedLyricsBundle(
         lyric = lyric,
         translatedLyric = translatedLyric,
         romanizedLyric = romanizedLyric,

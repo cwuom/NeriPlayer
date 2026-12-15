@@ -27,6 +27,9 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.json.JSONObject
+import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationCheckpointStoreTest {
     @Test
@@ -111,8 +114,8 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         `when`(editor.putString(eq(key), anyString())).thenReturn(editor)
         `when`(editor.commit()).thenReturn(true)
         val store = ManagedDownloadMigrationCheckpointStore(preferences)
-        val progress = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationProgress(
-            stage = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage.CLEANING_UP,
+        val progress = moe.ouom.neriplayer.core.download.MigrationProgress(
+            stage = moe.ouom.neriplayer.core.download.MigrationStage.CLEANING_UP,
             totalFiles = 42,
             processedFiles = 39,
             copiedFiles = 42,
@@ -156,7 +159,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         `when`(editor.remove(anyString())).thenReturn(editor)
         `when`(editor.commit()).thenReturn(true)
         val store = ManagedDownloadMigrationCheckpointStore(preferences)
-        val target = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry(
+        val target = moe.ouom.neriplayer.core.download.StoredEntry(
             name = "audio.mp3",
             reference = "content://target/audio",
             mediaUri = "content://target/audio",
@@ -285,7 +288,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         val key = "${ManagedDownloadMigrationCheckpointStore.PROGRESS_KEY_PREFIX}retry"
         val durable = JSONObject().apply {
             put("version", ManagedDownloadMigrationCheckpointStore.CURRENT_MIGRATION_PROGRESS_VERSION)
-            put("stage", moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage.CLEANING_UP.name)
+            put("stage", moe.ouom.neriplayer.core.download.MigrationStage.CLEANING_UP.name)
             put("totalFiles", 100)
             put("processedFiles", 96)
             put("copiedFiles", 100)
@@ -302,8 +305,8 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         `when`(editor.putString(eq(key), anyString())).thenReturn(editor)
         `when`(editor.commit()).thenReturn(true)
         val store = ManagedDownloadMigrationCheckpointStore(preferences)
-        val preflight = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationProgress(
-            stage = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage.PREPARING,
+        val preflight = moe.ouom.neriplayer.core.download.MigrationProgress(
+            stage = moe.ouom.neriplayer.core.download.MigrationStage.PREPARING,
             totalFiles = 100,
             processedFiles = 0,
             copiedFiles = 0,
@@ -319,7 +322,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         val recorded = store.recordProgress("retry", preflight)
 
         assertEquals(
-            moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage.CLEANING_UP,
+            moe.ouom.neriplayer.core.download.MigrationStage.CLEANING_UP,
             recorded.stage
         )
         assertEquals(96, recorded.processedFiles)
@@ -363,7 +366,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         ).thenReturn(editor)
         `when`(editor.commit()).thenReturn(true)
         val store = ManagedDownloadMigrationCheckpointStore(preferences)
-        val target = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry(
+        val target = moe.ouom.neriplayer.core.download.StoredEntry(
             name = "track.mp3",
             reference = "content://target/track",
             mediaUri = "content://target/track",
@@ -1058,8 +1061,8 @@ class ManagedDownloadMigrationCheckpointStoreTest {
         `when`(preferences.getString(requestKey, null)).thenReturn(activeRequest)
         `when`(preferences.edit()).thenReturn(editor)
         val store = ManagedDownloadMigrationCheckpointStore(preferences)
-        val progress = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationProgress(
-            stage = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.MigrationStage.COPYING,
+        val progress = moe.ouom.neriplayer.core.download.MigrationProgress(
+            stage = moe.ouom.neriplayer.core.download.MigrationStage.COPYING,
             totalFiles = 1,
             processedFiles = 1,
             copiedFiles = 1,
@@ -1262,7 +1265,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
 
     private fun copyReceiptFixture(sourceReference: String): ManagedMigrationCopyReceipt {
         val targetReference = sourceReference.replace("source", "target")
-        val target = moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry(
+        val target = moe.ouom.neriplayer.core.download.StoredEntry(
             name = "audio.mp3",
             reference = targetReference,
             mediaUri = targetReference,

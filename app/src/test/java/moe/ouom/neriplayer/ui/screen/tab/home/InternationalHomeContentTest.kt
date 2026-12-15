@@ -134,7 +134,8 @@ class InternationalHomeContentTest {
             val shelves = buildInternationalHomeShelves(snapshot.ytMusicHomeShelves.items)
             val env = HomeMajorSectionEnv(ui = snapshot, showContinue = false, showTrending = false,
                 showRadar = false, showRecommended = false, showBiliMusic = false, showOnlineFeeds = true,
-                radarPlaylistListState = rememberLazyListState(), loadingText = "Loading", registerKey = { it },
+                continueListState = rememberLazyListState(), radarPlaylistListState = rememberLazyListState(),
+                loadingText = "Loading", registerKey = { it },
                 onSongClick = { songs, index -> action = "$index:" + songs.joinToString(",") { it.name } })
             LazyVerticalGrid(columns = GridCells.Fixed(2)) {
                 addInternationalHome(env, shelves, InternationalHomeFeed(shelves, snapshot.internationalHomeLayout, kind), {}, { action = "refresh" },

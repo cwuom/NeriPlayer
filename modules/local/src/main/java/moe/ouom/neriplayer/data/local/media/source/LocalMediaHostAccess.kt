@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.source
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import java.io.File
 import moe.ouom.neriplayer.data.model.download.naming.ParsedManagedDownloadFileName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -35,17 +36,25 @@ fun interface CrashLogCleanup {
 }
 
 object LocalMediaHostAccess {
-    private data class Access(
+    class Binding(
         val downloads: LocalMediaDownloadAccess,
         val covers: LocalMediaCoverAccess,
         val crashLogs: CrashLogCleanup
     )
 
     @Volatile
-    private var access: Access? = null
+    private var access: Binding? = null
 
     fun bind(downloads: LocalMediaDownloadAccess, covers: LocalMediaCoverAccess, crashLogs: CrashLogCleanup) {
-        access = Access(downloads, covers, crashLogs)
+        access = Binding(downloads, covers, crashLogs)
+    }
+
+    /** 测试用：换掉当前绑定并返回旧值，测试结束时传回旧值还原，`null` 表示清空 */
+    @VisibleForTesting
+    fun replaceForTest(binding: Binding?): Binding? {
+        val previous = access
+        access = binding
+        return previous
     }
 
     val downloads: LocalMediaDownloadAccess
@@ -57,7 +66,7 @@ object LocalMediaHostAccess {
     val crashLogs: CrashLogCleanup
         get() = requireAccess().crashLogs
 
-    private fun requireAccess(): Access = checkNotNull(access) {
+    private fun requireAccess(): Binding = checkNotNull(access) {
         "Local media host access has not been bound"
     }
 }

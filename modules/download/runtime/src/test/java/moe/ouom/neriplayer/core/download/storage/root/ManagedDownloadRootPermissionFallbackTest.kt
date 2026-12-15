@@ -82,7 +82,7 @@ class ManagedDownloadRootPermissionFallbackTest {
 
     @Test
     fun `persisted write permission needs read and write grants for the same tree`() {
-        val resolver = ManagedDownloadRootResolver(ConcurrentHashMap())
+        val resolver = ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks())
         val otherTree = "content://com.android.externalstorage.documents/tree/primary%3APodcasts"
 
         assertFalse(resolver.hasPersistedWritePermission(permissionContext(grant(musicTree, write = false)), musicTree))
@@ -110,14 +110,14 @@ class ManagedDownloadRootPermissionFallbackTest {
         val context = mock(Context::class.java)
         doReturn(contentResolver).`when`(context).contentResolver
 
-        assertFalse(ManagedDownloadRootResolver(ConcurrentHashMap()).hasPersistedWritePermission(context, musicTree))
+        assertFalse(ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks()).hasPersistedWritePermission(context, musicTree))
     }
 
     @Test
     fun `blank directory configuration never consults persisted permissions`() {
         val context = mock(Context::class.java)
 
-        assertFalse(ManagedDownloadRootResolver(ConcurrentHashMap()).hasPersistedWritePermission(context, " "))
+        assertFalse(ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks()).hasPersistedWritePermission(context, " "))
         verifyNoInteractions(context)
     }
 
@@ -127,14 +127,14 @@ class ManagedDownloadRootPermissionFallbackTest {
 
         assertSame(
             ManagedDownloadRootProbeResult.Accessible,
-            ManagedDownloadRootResolver(ConcurrentHashMap()).probeTreeRoot(context, "  ")
+            ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks()).probeTreeRoot(context, "  ")
         )
         verifyNoInteractions(context)
     }
 
     @Test
     fun `probe of a tree that cannot be opened reports it unavailable`() {
-        val resolver = ManagedDownloadRootResolver(ConcurrentHashMap())
+        val resolver = ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks())
 
         assertSame(
             ManagedDownloadRootProbeResult.Unavailable,
@@ -151,7 +151,7 @@ class ManagedDownloadRootPermissionFallbackTest {
             }
         }
 
-        val result = ManagedDownloadRootResolver(locks)
+        val result = ManagedDownloadRootResolver(ManagedDownloadTreeDirectoryLocks(locks))
             .probeTreeRoot(permissionContext(grant(musicTree)), musicTree)
 
         assertTrue(result is ManagedDownloadRootProbeResult.ProviderFailure)

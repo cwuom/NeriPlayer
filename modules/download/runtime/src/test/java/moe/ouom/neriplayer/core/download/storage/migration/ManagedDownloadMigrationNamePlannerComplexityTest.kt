@@ -3,10 +3,10 @@ package moe.ouom.neriplayer.core.download.storage.migration
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationNamePlanner
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntryRef
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationTargetIndex
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationNamePlannerComplexityTest {
     @Test
@@ -39,9 +39,9 @@ class ManagedDownloadMigrationNamePlannerComplexityTest {
         )
     }
 
-    private fun storedEntry(name: String): ManagedDownloadStorage.StoredEntry {
+    private fun storedEntry(name: String): StoredEntry {
         val reference = "/source/$name"
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = "file://$reference",

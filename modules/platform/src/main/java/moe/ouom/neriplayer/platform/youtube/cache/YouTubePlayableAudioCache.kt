@@ -41,6 +41,10 @@ internal class YouTubePlayableAudioCache {
 
     fun clear() = synchronized(entries) { entries.clear() }
 
+    fun removeVideo(videoId: String) = synchronized(entries) {
+        entries.keys.removeAll { it.substringBefore('|') == videoId }
+    }
+
     fun get(
         videoId: String,
         preferredQualityKey: String,

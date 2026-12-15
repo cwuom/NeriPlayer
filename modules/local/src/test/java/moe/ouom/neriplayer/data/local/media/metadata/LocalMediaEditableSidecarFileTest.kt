@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.data.local.media.metadata
 
 import android.content.Context
 import android.net.Uri
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -23,8 +22,8 @@ class LocalMediaEditableSidecarFileTest {
         val document = uri("content", "com.android.externalstorage.documents")
         val mediaStore = uri("CONTENT", "media")
 
-        assertNull(LocalMediaSupport.resolveEditableSidecarFile(context, document))
-        assertNull(LocalMediaSupport.resolveEditableSidecarFile(context, mediaStore))
+        assertNull(resolveEditableSidecarFile(context, document))
+        assertNull(resolveEditableSidecarFile(context, mediaStore))
         verifyNoInteractions(context)
     }
 
@@ -32,13 +31,13 @@ class LocalMediaEditableSidecarFileTest {
     fun `existing file sources resolve to the audio file itself`() {
         val audio = temporaryFolder.newFile("song.flac")
 
-        assertEquals(audio, LocalMediaSupport.resolveEditableSidecarFile(context, uri("file", null, audio.absolutePath)))
+        assertEquals(audio, resolveEditableSidecarFile(context, uri("file", null, audio.absolutePath)))
         verifyNoInteractions(context)
     }
 
     @Test
     fun `remote sources resolve to no file`() {
-        assertNull(LocalMediaSupport.resolveEditableSidecarFile(context, uri("https", "cdn.example.com", "/song.flac")))
+        assertNull(resolveEditableSidecarFile(context, uri("https", "cdn.example.com", "/song.flac")))
     }
 
     private fun uri(scheme: String, authority: String?, path: String? = null): Uri = mock(Uri::class.java).also {

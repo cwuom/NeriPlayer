@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.metadata.resolveCreatedAtConfidence
 import moe.ouom.neriplayer.data.local.database.entity.DownloadSnapshotEntryEntity
 import moe.ouom.neriplayer.data.local.database.entity.DownloadSnapshotMetadataEntity
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadSnapshotRoomMapper {
     const val BUCKET_AUDIO = "audio"
@@ -15,7 +16,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
 
     fun toEntryEntities(
         rootKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): List<DownloadSnapshotEntryEntity> {
         return buildList {
             addAll(
@@ -42,7 +43,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
 
     fun toMetadataEntities(
         rootKey: String,
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot
+        snapshot: DownloadLibrarySnapshot
     ): List<DownloadSnapshotMetadataEntity> {
         return snapshot.metadataByAudioName
             .entries
@@ -96,7 +97,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
         metadata: List<DownloadSnapshotMetadataEntity>,
         coverEntries: List<DownloadSnapshotEntryEntity>,
         lyricEntries: List<DownloadSnapshotEntryEntity>
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         val storedAudioEntries = audioEntries.map { it.toStoredEntry() }
         return ManagedDownloadSnapshotIndex.compose(
             audioEntries = storedAudioEntries,
@@ -110,12 +111,12 @@ internal object ManagedDownloadSnapshotRoomMapper {
             rootEntriesComplete = false,
             sidecarEntriesComplete = false,
             pendingAudioEntries = storedAudioEntries.filter(
-                ManagedDownloadStorage.StoredEntry::isPendingAudioWrite
+                StoredEntry::isPendingAudioWrite
             )
         )
     }
 
-    private fun List<ManagedDownloadStorage.StoredEntry>.toEntryEntities(
+    private fun List<StoredEntry>.toEntryEntities(
         rootKey: String,
         bucket: String
     ): List<DownloadSnapshotEntryEntity> {
@@ -137,7 +138,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
             }
     }
 
-    private fun DownloadSnapshotEntryEntity.toStoredEntry(): ManagedDownloadStorage.StoredEntry {
+    private fun DownloadSnapshotEntryEntity.toStoredEntry(): StoredEntry {
         // 旧 Room 行可能只保存了 reference。保持与旧 JSON 解码器一致，
         // 但不把 https 等远端地址伪装成本地播放引用
         val restoredMediaUri = mediaUri
@@ -153,7 +154,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
                     value.startsWith("file:", ignoreCase = true)
             }
             ?: mediaUri
-        return ManagedDownloadStorage.StoredEntry(
+        return StoredEntry(
             name = name,
             reference = reference,
             mediaUri = restoredMediaUri,
@@ -206,7 +207,7 @@ internal object ManagedDownloadSnapshotRoomMapper {
         )
     }
 
-    private fun entryKey(entry: ManagedDownloadStorage.StoredEntry): String {
+    private fun entryKey(entry: StoredEntry): String {
         entry.reference.takeIf(String::isNotBlank)?.let { return it }
         entry.mediaUri.takeIf(String::isNotBlank)?.let { return "uri:$it" }
         return "name:${entry.name}"

@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.core.download.storage.commit
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedMigrationSafIdentityMatchTest {
     private val documentId = "primary%3AMusic%2FNeriPlayer%2Fsong.flac"
@@ -34,7 +34,7 @@ class ManagedMigrationSafIdentityMatchTest {
         }
     }
 
-    private fun entry(reference: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(reference: String) = StoredEntry(
         name = "song.flac",
         reference = reference,
         mediaUri = reference,

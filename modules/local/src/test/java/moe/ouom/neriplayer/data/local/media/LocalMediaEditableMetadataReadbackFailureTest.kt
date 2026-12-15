@@ -1,11 +1,15 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.inspection.QueriedContentInfo
+import moe.ouom.neriplayer.data.local.media.inspection.ResolvedInspectableLocalMedia
+import moe.ouom.neriplayer.data.local.media.tags.EditableCoverWritePlan
+import moe.ouom.neriplayer.data.local.media.tags.EditableMetadataSnapshot
+import moe.ouom.neriplayer.data.local.media.tags.verifyEditableMetadataReadback
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import com.kyant.taglib.PropertyMap
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.EditableCoverWritePlan
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -32,7 +36,7 @@ class LocalMediaEditableMetadataReadbackFailureTest {
     fun `local files that cannot be reopened fail readback after one attempt`() {
         val source = uri("file", "file:///music/Night%20Drive.flac")
 
-        val verified = LocalMediaSupport.verifyEditableMetadataReadback(
+        val verified = verifyEditableMetadataReadback(
             context = context,
             song = song,
             sourceUri = source,
@@ -49,7 +53,7 @@ class LocalMediaEditableMetadataReadbackFailureTest {
         val source = uri("content", "content://com.android.externalstorage.documents/document/night-drive")
 
         mockStatic(SystemClock::class.java).use { clock ->
-            val verified = LocalMediaSupport.verifyEditableMetadataReadback(
+            val verified = verifyEditableMetadataReadback(
                 context = context,
                 song = song,
                 sourceUri = source,
@@ -64,7 +68,7 @@ class LocalMediaEditableMetadataReadbackFailureTest {
         }
     }
 
-    private fun snapshotWithComments() = LocalMediaSupport.EditableMetadataSnapshot(
+    private fun snapshotWithComments() = EditableMetadataSnapshot(
         existingProperties = propertyMap("TITLE" to "Old Title"),
         updatedProperties = propertyMap(
             "TITLE" to "Night Drive",
@@ -79,8 +83,8 @@ class LocalMediaEditableMetadataReadbackFailureTest {
         requiredEmbeddedPropertyKeys = setOf("TITLE")
     )
 
-    private fun resolved(source: Uri) = LocalMediaSupport.ResolvedInspectableLocalMedia(
-        queried = LocalMediaSupport.QueriedContentInfo(
+    private fun resolved(source: Uri) = ResolvedInspectableLocalMedia(
+        queried = QueriedContentInfo(
             displayName = "Night Drive.flac",
             sizeBytes = null,
             mimeType = "audio/flac",

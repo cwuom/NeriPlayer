@@ -37,6 +37,8 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 class LocalAudioImportManagerTest {
     @Before
@@ -263,7 +265,7 @@ class LocalAudioImportManagerTest {
             fileName = "new-copy.mp3"
         )
 
-        val merged = LocalAudioImportManager.mergeFolderScanResults(
+        val merged = mergeFolderScanResults(
             mediaStoreResult = LocalAudioImportResult(listOf(indexed), 0),
             safResult = LocalAudioImportResult(listOf(indexedFromSaf, safOnly), 0)
         )
@@ -360,9 +362,9 @@ class LocalAudioImportManagerTest {
         fun gate(
             metadata: DownloadedAudioMetadata?,
             rootEntriesComplete: Boolean = true,
-            audio: ManagedDownloadStorage.StoredEntry = completedAudio
+            audio: StoredEntry = completedAudio
         ): ManagedDownloadCandidatePublicationGate {
-            val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+            val snapshot = emptyDownloadLibrarySnapshot().copy(
                 audioEntries = listOf(audio),
                 metadataEntriesByAudioName = mapOf(
                     audio.name to managedAudioEntry(name = "${audio.name}.npmeta.json")
@@ -379,7 +381,7 @@ class LocalAudioImportManagerTest {
         fun publication(
             metadata: DownloadedAudioMetadata?,
             rootEntriesComplete: Boolean = true,
-            audio: ManagedDownloadStorage.StoredEntry = completedAudio
+            audio: StoredEntry = completedAudio
         ): ManagedDownloadCandidatePublication {
             return gate(metadata, rootEntriesComplete, audio).evaluateRelativePath(
                 relativePath = "neriplayer-download/",
@@ -489,7 +491,7 @@ class LocalAudioImportManagerTest {
             managedAudioEntry("netease - 鹿乃 - 夜明けと蛍 (1).flac"),
             managedAudioEntry("netease - Yael Naim - New Soul.flac")
         )
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = audioEntries
         )
         val gate = ManagedDownloadCandidatePublicationGate(
@@ -516,7 +518,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `standalone audio discovered after a complete snapshot remains scannable`() {
         val gate = ManagedDownloadCandidatePublicationGate(
-            snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot(),
+            snapshot = emptyDownloadLibrarySnapshot(),
             treeDocumentId = "primary:neriplayer-download"
         )
 
@@ -533,7 +535,7 @@ class LocalAudioImportManagerTest {
     fun `missing or incomplete snapshot cannot prove managed sidecars are absent`() {
         listOf(
             null,
-            ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(rootEntriesComplete = false)
+            emptyDownloadLibrarySnapshot().copy(rootEntriesComplete = false)
         ).forEach { snapshot ->
             val gate = ManagedDownloadCandidatePublicationGate(
                 snapshot = snapshot,
@@ -549,7 +551,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `pending audio without sidecars cannot be published as standalone audio`() {
         val pending = managedAudioEntry("song.flac.npdl_pending.001.pending")
-        val snapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val snapshot = emptyDownloadLibrarySnapshot().copy(
             pendingAudioEntries = listOf(pending)
         )
         val gate = ManagedDownloadCandidatePublicationGate(
@@ -570,7 +572,7 @@ class LocalAudioImportManagerTest {
     @Test
     fun `unreadable or pending metadata cannot be mistaken for an absent sidecar`() {
         val audio = managedAudioEntry("Song.FLAC")
-        val emptySnapshot = ManagedDownloadStorage.emptyDownloadLibrarySnapshot().copy(
+        val emptySnapshot = emptyDownloadLibrarySnapshot().copy(
             audioEntries = listOf(audio)
         )
         listOf(
@@ -784,7 +786,7 @@ class LocalAudioImportManagerTest {
             .`when`(resolver)
             .openInputStream(uri)
 
-        LocalAudioImportManager.copyExternalAudioToTarget(context, uri, target, 5L)
+        copyExternalAudioToTarget(context, uri, target, 5L)
 
         assertEquals("fresh", target.readText())
         assertEquals("recoverable", backup.readText())
@@ -796,19 +798,19 @@ class LocalAudioImportManagerTest {
             writeBytes(ByteArray(100))
         }
 
-        assertFalse(LocalAudioImportManager.shouldCopyExternalAudio(target, 100L))
-        assertTrue(LocalAudioImportManager.shouldCopyExternalAudio(target, 99L))
-        assertTrue(LocalAudioImportManager.shouldCopyExternalAudio(target, 101L))
-        assertFalse(LocalAudioImportManager.shouldCopyExternalAudio(target, null))
+        assertFalse(shouldCopyExternalAudio(target, 100L))
+        assertTrue(shouldCopyExternalAudio(target, 99L))
+        assertTrue(shouldCopyExternalAudio(target, 101L))
+        assertFalse(shouldCopyExternalAudio(target, null))
     }
 
     @Test
     fun `external audio copy rejects tolerated short or empty streams`() {
-        assertTrue(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 100L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 99L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(100L, 0L))
-        assertTrue(LocalAudioImportManager.isExternalAudioCopySizeComplete(null, 100L))
-        assertFalse(LocalAudioImportManager.isExternalAudioCopySizeComplete(null, 0L))
+        assertTrue(isExternalAudioCopySizeComplete(100L, 100L))
+        assertFalse(isExternalAudioCopySizeComplete(100L, 99L))
+        assertFalse(isExternalAudioCopySizeComplete(100L, 0L))
+        assertTrue(isExternalAudioCopySizeComplete(null, 100L))
+        assertFalse(isExternalAudioCopySizeComplete(null, 0L))
     }
 
     @Test
@@ -1777,8 +1779,8 @@ class LocalAudioImportManagerTest {
 
     private fun managedAudioEntry(
         name: String
-    ): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    ): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "/storage/emulated/0/neriplayer-download/$name",
             mediaUri = "file:///storage/emulated/0/neriplayer-download/$name",

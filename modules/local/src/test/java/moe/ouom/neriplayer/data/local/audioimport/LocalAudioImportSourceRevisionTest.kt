@@ -61,7 +61,7 @@ class LocalAudioImportSourceRevisionTest {
         val target = importSource("take-1", modifiedAt = FIRST_MODIFIED_AT)
         val backup = File(
             target.parentFile,
-            ".${target.name}.${LocalAudioImportManager.stableKey(uri.toString()).take(8)}.backup"
+            ".${target.name}.${stableKey(uri.toString()).take(8)}.backup"
         )
         check(target.renameTo(backup))
 
@@ -73,7 +73,7 @@ class LocalAudioImportSourceRevisionTest {
 
     private fun importSource(content: String, modifiedAt: Long?): File {
         sourceBytes = content.toByteArray()
-        val stabilized = LocalAudioImportManager.stabilizeExternalUri(
+        val stabilized = stabilizeExternalUri(
             context = context,
             uri = uri,
             copyInfo = ExternalAudioCopyInfo(

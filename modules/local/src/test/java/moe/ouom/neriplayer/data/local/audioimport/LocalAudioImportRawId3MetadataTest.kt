@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.tags.parseId3FileMetadataImpl
 import android.content.Context
 import android.content.ContentResolver
 import android.content.res.AssetFileDescriptor
@@ -12,7 +14,6 @@ import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
@@ -51,8 +52,7 @@ import org.robolectric.annotation.Config
 class LocalAudioImportRawId3MetadataTest {
     @get:Rule val directory = TemporaryFolder()
     private val context = mock(Context::class.java)
-    private val mediaAccessField = LocalMediaHostAccess::class.java.getDeclaredField("access").apply { isAccessible = true }
-    private val previousMediaAccess = mediaAccessField.get(null)
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
 
     @Before
     fun bindMediaHost() {
@@ -63,20 +63,20 @@ class LocalAudioImportRawId3MetadataTest {
 
     @After
     fun restoreMediaHost() {
-        mediaAccessField.set(null, previousMediaAccess)
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
 
     @Test
     fun `raw ID3 identity replaces a MediaStore snapshot in displayed and original metadata`() {
         val quick = quickSong(taggedFile("track.mp3"), 1L)
-        val parsed = requireNotNull(LocalMediaSupport.parseId3FileMetadata(quick.localFilePath!!.let(::File)))
+        val parsed = requireNotNull(parseId3FileMetadataImpl(quick.localFilePath!!.let(::File)))
         val detailed = quick.copy(
             name = requireNotNull(parsed.title), artist = requireNotNull(parsed.artist), album = requireNotNull(parsed.album),
             originalName = parsed.title, originalArtist = parsed.artist
         )
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(quick, detailed)
+        val merged = mergeImportedSongMetadata(quick, detailed)
 
         assertEquals("散场电影", merged.name)
         assertEquals("许嵩", merged.artist)
@@ -93,7 +93,7 @@ class LocalAudioImportRawId3MetadataTest {
         )
         val detailed = quick.copy(name = "散场电影", artist = "许嵩", originalName = "散场电影", originalArtist = "许嵩")
 
-        val merged = LocalAudioImportManager.mergeImportedSongMetadata(quick, detailed)
+        val merged = mergeImportedSongMetadata(quick, detailed)
 
         assertEquals("retained title", merged.originalName)
         assertEquals("retained artist", merged.originalArtist)
@@ -107,7 +107,7 @@ class LocalAudioImportRawId3MetadataTest {
         val quick = quickSong(audio, 20L)
         File(audio.path + ".npmeta.json").writeText(identitySnapshot(quick).toString())
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, quick)
+        val hydrated = hydrateLocalSongFastIdentity(context, quick)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("许嵩", hydrated.artist)
@@ -127,7 +127,7 @@ class LocalAudioImportRawId3MetadataTest {
             if (custom) metadata.put("customName", "manual title").put("customArtist", "manual artist")
             File(audio.path + ".npmeta.json").writeText(metadata.toString())
 
-            val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, quick)
+            val hydrated = hydrateLocalSongFastIdentity(context, quick)
 
             assertEquals(if (custom) "manual title" else "散场电影", hydrated.name)
             assertEquals(if (custom) "manual artist" else "许嵩", hydrated.artist)
@@ -151,7 +151,7 @@ class LocalAudioImportRawId3MetadataTest {
             .put("originalArtist", "retained artist")
             .toString())
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, quick)
+        val hydrated = hydrateLocalSongFastIdentity(context, quick)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("散场电影", hydrated.originalName)
@@ -164,7 +164,7 @@ class LocalAudioImportRawId3MetadataTest {
     fun `deferred scans read raw ID3 identity even when MediaStore Unicode looks readable`() = runBlocking {
         val songs = (1L..257L).map { id -> quickSong(taggedFile("track$id.mp3"), id) }
 
-        val result = LocalAudioImportManager.completeScannedSongs(
+        val result = completeScannedSongs(
             context = context,
             songs = songs,
             progress = LocalAudioScanProgressEmitter(scanId = 1L, startedAt = 0L, onProgress = {}),
@@ -197,7 +197,7 @@ class LocalAudioImportRawId3MetadataTest {
         result.songs.forEachIndexed { index, song -> assertEquals(songs[index], song) }
         verifyNoInteractions(resolver)
 
-        val hydrated = result.songs.map { LocalAudioImportManager.hydrateLocalSongIdentityMetadata(context, it) }
+        val hydrated = result.songs.map { hydrateLocalSongIdentityMetadata(context, it) }
 
         assertEquals(257, hydrated.size)
         hydrated.forEach { song ->
@@ -262,7 +262,7 @@ class LocalAudioImportRawId3MetadataTest {
         doThrow(cancellation).`when`(resolver).openInputStream(Uri.parse(reference))
 
         val failure = runCatching {
-            LocalAudioImportManager.hydrateLocalSongFromIndexedMetadataSidecar(context, song, reference)
+            hydrateLocalSongFromIndexedMetadataSidecar(context, song, reference)
         }.exceptionOrNull()
 
         assertSame(cancellation, failure)
@@ -281,11 +281,11 @@ class LocalAudioImportRawId3MetadataTest {
             .put("originalCoverUrl", original.toURI().toString()).toString().toByteArray()
         doReturn(resolver).`when`(context).contentResolver
         doAnswer { ByteArrayInputStream(metadata) }.`when`(resolver).openInputStream(Uri.parse(reference))
-        val preview = LocalAudioImportManager.hydrateLocalSongFromIndexedMetadataSidecar(
+        val preview = hydrateLocalSongFromIndexedMetadataSidecar(
             context, quickSong(taggedFile("preview.mp3"), 9L), reference
         )
         val cache = LocalImportCache(
-            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
             isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
         ) { LocalMediaSupport.clearCoverLookupCache() }
 
@@ -305,7 +305,7 @@ class LocalAudioImportRawId3MetadataTest {
         doReturn(resolver).`when`(context).contentResolver
         doAnswer { audio.inputStream() }.`when`(resolver).openInputStream(any(Uri::class.java))
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("许嵩", hydrated.artist)
@@ -317,7 +317,7 @@ class LocalAudioImportRawId3MetadataTest {
     fun `fast identity skips a large preceding cover frame to read raw text`() {
         val song = quickSong(taggedFile("large-cover.mp3", largeCoverFrame()), 10L)
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("许嵩", hydrated.artist)
@@ -330,7 +330,7 @@ class LocalAudioImportRawId3MetadataTest {
         val audio = taggedFile("deferred-large-cover.mp3", largeCoverFrame())
         val songs = (1L..257L).map { quickSong(audio, it) }
 
-        val result = LocalAudioImportManager.completeScannedSongs(
+        val result = completeScannedSongs(
             context = context,
             songs = songs,
             progress = LocalAudioScanProgressEmitter(scanId = 1L, startedAt = 0L, onProgress = {}),
@@ -356,7 +356,7 @@ class LocalAudioImportRawId3MetadataTest {
         doAnswer { ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY) }
             .`when`(resolver).openFileDescriptor(any(Uri::class.java), eq("r"))
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("许嵩", hydrated.artist)
@@ -373,7 +373,7 @@ class LocalAudioImportRawId3MetadataTest {
             .`when`(resolver).openFileDescriptor(any(Uri::class.java), eq("r"))
         doAnswer { audio.inputStream() }.`when`(resolver).openInputStream(any(Uri::class.java))
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals("许嵩", hydrated.artist)
@@ -391,7 +391,7 @@ class LocalAudioImportRawId3MetadataTest {
         cases.forEachIndexed { index, (version, extendedHeader) ->
             val audio = taggedFile("version$index.mp3", largeCoverFrame(version), version, extendedHeader)
 
-            val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, quickSong(audio, index.toLong()))
+            val hydrated = hydrateLocalSongFastIdentity(context, quickSong(audio, index.toLong()))
 
             assertEquals("version $version", "散场电影", hydrated.name)
             assertEquals("version $version", "许嵩", hydrated.artist)
@@ -406,13 +406,13 @@ class LocalAudioImportRawId3MetadataTest {
                 tagFlags = if (version == 2) 0x40 else 0x80)
             val song = quickSong(audio, version.toLong())
 
-            assertEquals(song.name, LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song).name)
+            assertEquals(song.name, hydrateLocalSongFastIdentity(context, song).name)
         }
         listOf(3, 4).forEach { version ->
             val audio = taggedFile("flagged$version.mp3", version = version, formatFlags = 0x80)
             val song = quickSong(audio, version.toLong())
 
-            assertEquals(song.name, LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song).name)
+            assertEquals(song.name, hydrateLocalSongFastIdentity(context, song).name)
         }
     }
 
@@ -448,7 +448,7 @@ class LocalAudioImportRawId3MetadataTest {
                 .createInputStream()
         }.`when`(resolver).openInputStream(any(Uri::class.java))
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals("散场电影", hydrated.name)
         assertEquals(song.artist, hydrated.artist)
@@ -469,14 +469,14 @@ class LocalAudioImportRawId3MetadataTest {
             }
         }.`when`(resolver).openInputStream(any(Uri::class.java))
 
-        val hydrated = LocalAudioImportManager.hydrateLocalSongFastIdentity(context, song)
+        val hydrated = hydrateLocalSongFastIdentity(context, song)
 
         assertEquals(song.name, hydrated.name)
         assertEquals(song.artist, hydrated.artist)
         assertTrue("non seekable reads must remain bounded: $bytesRead", bytesRead <= 64 * 1024)
     }
 
-    private fun quickSong(audio: File, id: Long): SongItem = LocalAudioImportManager.buildQuickImportedSong(
+    private fun quickSong(audio: File, id: Long): SongItem = buildQuickImportedSong(
         seed = QuickImportedSongSeed(
             sourceRef = "content://media/external/audio/media/$id", displayName = audio.name,
             title = "ミ泣ャ title", artist = "ミ泣ャ", album = "ミ泣ャ album", durationMs = 1000L,
@@ -494,7 +494,7 @@ class LocalAudioImportRawId3MetadataTest {
     }
 
     private suspend fun completeContentRows(songs: List<SongItem>, metadataReference: String?): CompletedScanSongs =
-        LocalAudioImportManager.completeScannedSongs(
+        completeScannedSongs(
             context = context,
             songs = songs,
             progress = LocalAudioScanProgressEmitter(scanId = 1L, startedAt = 0L, onProgress = {}),

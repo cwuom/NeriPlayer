@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
  */
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -51,6 +52,10 @@ class WebDavSyncManager private constructor(context: Context) {
 
     companion object {
         private val instance = SyncServiceInstance<WebDavSyncManager>()
+
+        @VisibleForTesting
+        internal fun replaceForTest(replacement: WebDavSyncManager?): WebDavSyncManager? =
+            instance.replaceForTest(replacement)
 
         fun getInstance(context: Context): WebDavSyncManager =
             instance.get { WebDavSyncManager(context.applicationContext) }

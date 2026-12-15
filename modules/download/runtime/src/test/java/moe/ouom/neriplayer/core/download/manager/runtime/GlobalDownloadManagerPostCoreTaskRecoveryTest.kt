@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.ConnectivityManager
@@ -12,19 +15,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
-import moe.ouom.neriplayer.core.download.host.DownloadHostRegistry
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
-import moe.ouom.neriplayer.core.download.manager.batch.markSongCancelled
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -46,28 +48,26 @@ import org.robolectric.annotation.Config
 class GlobalDownloadManagerPostCoreTaskRecoveryTest {
     private val fixture = DownloadExecutionRoomFixture()
     private val manager = GlobalDownloadManager
+    private val runtimeWiring by lazy {
+        val audio = buildAudioDownloadCollaborators()
+        val catalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog)
+        GlobalDownloadManagerRuntimeWiring(audio, DownloadRuntimeDependencies(audio, catalogEntry))
+    }
     private val song = testSong(637L)
     private val operationId = "post-core-task-recovery"
-    private val databaseField = NeriUserDataDatabase::class.java.getDeclaredField("instance")
-        .apply { isAccessible = true }
-    private val registry = DownloadHosts::class.java.getDeclaredField("registry")
-        .apply { isAccessible = true }.get(null)
-    private val installed = DownloadHostRegistry::class.java.getDeclaredField("installed")
-        .apply { isAccessible = true }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousJobs = emptySet<Job>()
 
     @Before
     fun installFixture() {
-        previousDatabase = databaseField.get(null) as NeriUserDataDatabase?
-        previousHosts = installed.get(registry) as DownloadHostBindings?
         previousJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        databaseField.set(null, fixture.database)
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val environment = mock(DownloadEnvironment::class.java)
         `when`(environment.applicationContext).thenReturn(fixture.context)
         `when`(environment.instrumentationTestActive).thenReturn(true)
-        DownloadHosts.install(DownloadHostBindings(environment, mock(DownloadSourceServices::class.java),
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
+            environment, mock(DownloadSourceServices::class.java),
             mock(DownloadLyricServices::class.java), mock(DownloadCredentials::class.java),
             mock(DownloadedPlaybackHost::class.java)))
     }
@@ -80,10 +80,10 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
                 .toList().forEach { it.cancelAndJoin() }
             manager.taskStore.removeDownloadTask(song.stableKey())
             manager.clearSongCancelled(song.stableKey())
-            AudioDownloadManager.clearNetworkPolicyPause(setOf(song.stableKey()))
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(song.stableKey()))
         } finally {
-            installed.set(registry, previousHosts)
-            databaseField.set(null, previousDatabase)
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
     }
@@ -106,7 +106,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         fixture.upsert(request(song, operationId = operationId, attemptId = 71L), "ASSETS_ENRICHING")
         fixture.rewrite(operationId) { it.copy(nextRetryAtMs = Long.MAX_VALUE, bytesWritten = 512L, totalBytes = 1024L) }
 
-        manager.scheduleUserDownload(fixture.context, song, skipTrafficRiskPrompt = true)
+        runtimeWiring.downloadUserRequests.scheduleUserDownload(fixture.context, song, skipTrafficRiskPrompt = true)
 
         withTimeout(5_000L) {
             while (manager.taskStore.findTask(song.stableKey())?.progress == null) delay(10L)
@@ -153,7 +153,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
                 }
             }
 
-            manager.restorePostCoreDownloadTask(settlingContext, requireNotNull(fixture.read(operationId)),
+            runtimeWiring.downloadPostCoreOperationRecovery.restorePostCoreDownloadTask(settlingContext, requireNotNull(fixture.read(operationId)),
                 requireNotNull(manager.downloadAdmissionGate.openTicketOrNull()))
 
             assertEquals(DownloadStage.WAITING_RETRY,
@@ -208,7 +208,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         manager.taskStore.ensureDownloadTasks(listOf(song), status = DownloadStatus.FAILED,
             durableAttemptIds = mapOf(song.stableKey() to 71L))
         withActiveEnrichment(attemptId = null) {
-            manager.scheduleUserDownload(fixture.context, song, skipTrafficRiskPrompt = true,
+            runtimeWiring.downloadUserRequests.scheduleUserDownload(fixture.context, song, skipTrafficRiskPrompt = true,
                 replacingAttemptId = 71L, manualRetry = true)
 
             withTimeout(5_000L) {
@@ -240,7 +240,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         manager.taskStore.ensureDownloadTasks(listOf(song),
             durableAttemptIds = mapOf(song.stableKey() to 71L))
 
-        assertEquals(71L, manager.settleAndRemoveRecoveredTask(song.stableKey(), 71L, promoteStatus = true))
+        assertEquals(71L, runtimeWiring.downloadPostCoreOperationRecovery.settleAndRemoveRecoveredTask(song.stableKey(), 71L, promoteStatus = true))
         assertNull(manager.taskStore.findTask(song.stableKey()))
     }
 
@@ -250,7 +250,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
             durableAttemptIds = mapOf(song.stableKey() to 72L))
         val newer = manager.taskStore.findTask(song.stableKey())
 
-        assertNull(manager.settleAndRemoveRecoveredTask(song.stableKey(), 71L, promoteStatus = true))
+        assertNull(runtimeWiring.downloadPostCoreOperationRecovery.settleAndRemoveRecoveredTask(song.stableKey(), 71L, promoteStatus = true))
         assertEquals(newer, manager.taskStore.findTask(song.stableKey()))
     }
 
@@ -271,11 +271,11 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         manager.taskStore.ensureDownloadTasks(listOf(song), status = DownloadStatus.FAILED,
             durableAttemptIds = mapOf(song.stableKey() to 71L))
         val cancellingContext = onNetworkRead {
-            manager.markSongCancelled(song.stableKey())
+            manager.downloadCancellation.markCancelled(song.stableKey())
             manager.taskStore.removeDownloadTask(song.stableKey(), 71L)
         }
 
-        manager.restorePostCoreDownloadTask(cancellingContext, requireNotNull(fixture.read(operationId)),
+        runtimeWiring.downloadPostCoreOperationRecovery.restorePostCoreDownloadTask(cancellingContext, requireNotNull(fixture.read(operationId)),
             requireNotNull(manager.downloadAdmissionGate.openTicketOrNull()))
 
         assertNull(manager.taskStore.findTask(song.stableKey()))
@@ -291,7 +291,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
                 durableAttemptIds = mapOf(song.stableKey() to 72L))
         }
 
-        manager.restorePostCoreDownloadTask(replacingContext, requireNotNull(fixture.read(operationId)),
+        runtimeWiring.downloadPostCoreOperationRecovery.restorePostCoreDownloadTask(replacingContext, requireNotNull(fixture.read(operationId)),
             requireNotNull(manager.downloadAdmissionGate.openTicketOrNull()))
 
         val task = manager.taskStore.findTask(song.stableKey())
@@ -310,7 +310,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
             manager.taskStore.updateTaskStatus(song.stableKey(), DownloadStatus.COMPLETED, 71L)
         }
 
-        manager.restorePostCoreDownloadTask(finalizingContext, requireNotNull(fixture.read(operationId)),
+        runtimeWiring.downloadPostCoreOperationRecovery.restorePostCoreDownloadTask(finalizingContext, requireNotNull(fixture.read(operationId)),
             requireNotNull(manager.downloadAdmissionGate.openTicketOrNull()))
 
         assertEquals(DownloadStatus.COMPLETED, manager.taskStore.findTask(song.stableKey())?.status)
@@ -327,7 +327,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
             manager.taskStore.removeDownloadTask(song.stableKey(), 71L)
         }
 
-        manager.restorePostCoreDownloadTask(finalizingContext, requireNotNull(fixture.read(operationId)),
+        runtimeWiring.downloadPostCoreOperationRecovery.restorePostCoreDownloadTask(finalizingContext, requireNotNull(fixture.read(operationId)),
             requireNotNull(manager.downloadAdmissionGate.openTicketOrNull()))
 
         assertNull(manager.taskStore.findTask(song.stableKey()))

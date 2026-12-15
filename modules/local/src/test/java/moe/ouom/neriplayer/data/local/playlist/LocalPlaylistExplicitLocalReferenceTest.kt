@@ -95,7 +95,7 @@ class LocalPlaylistExplicitLocalReferenceTest : LocalPlaylistRepositoryTestSuppo
             normalizePlaylists = { throw IOException("unconfirmed source") },
             syncMutationStore = RecordingSyncMutationStore()
         )
-        repository._playlists.value = listOf(playlist(LocalFilesPlaylist.SYSTEM_ID, member))
+        repository.seedCachedPlaylistsForTest(listOf(playlist(LocalFilesPlaylist.SYSTEM_ID, member)))
         storage.rejectAccess = true
 
         assertNull(repository.containsExplicitLocalFileReferenceCached(reference))

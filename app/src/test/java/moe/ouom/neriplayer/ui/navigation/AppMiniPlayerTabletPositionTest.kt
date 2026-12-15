@@ -1,11 +1,12 @@
 package moe.ouom.neriplayer.ui.navigation
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,9 +29,26 @@ class AppMiniPlayerTabletPositionTest {
         composeRule.setContent {
             val current = playbackPositionWhileVisible(visible, position)
             SideEffect { compositions++ }
-            Text("position $current")
+            PositionLabel { current.value }
         }
         composeRule.waitForIdle()
+    }
+
+    @Composable
+    private fun PositionLabel(readPosition: () -> Long) {
+        Text("position ${readPosition()}")
+    }
+
+    @Test
+    fun `visible ticks update the reader without recomposing the actions host`() {
+        render()
+        val initialCompositions = compositions
+        repeat(10) { tick ->
+            position.value = 1_100L + tick * 100L
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("position 2000").assertExists()
+        assertEquals(initialCompositions, compositions)
     }
 
     @Test

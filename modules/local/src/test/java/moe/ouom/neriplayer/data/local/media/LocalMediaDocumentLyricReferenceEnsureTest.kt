@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
+import moe.ouom.neriplayer.data.local.media.document.DocumentLyricReferenceResolution
+import moe.ouom.neriplayer.data.local.media.lyrics.LyricKind
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -7,11 +10,6 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentChild
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.DocumentLyricReferenceResolution
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.LyricKind
-import moe.ouom.neriplayer.data.local.media.metadata.ensureDocumentLyricReferences
-import moe.ouom.neriplayer.data.local.media.metadata.writeLocalLyricsSidecars
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
@@ -36,6 +34,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
 class LocalMediaDocumentLyricReferenceEnsureTest {
+    private val media = LocalMediaTestGraph()
+
     private val resolver = mock(ContentResolver::class.java)
     private val context = mock(Context::class.java).also { doReturn(resolver).`when`(it).contentResolver }
     private val treeUri = uri(TREE)
@@ -57,7 +57,7 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
     @Before
     @After
     fun clearSafCaches() {
-        LocalMediaSupport.invalidateSafReadCaches()
+        media.documentCache.invalidateSafReadCaches()
     }
 
     @Test
@@ -167,7 +167,7 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
     @Test
     fun `empty document variants need no sidecar directory`() {
         val written = withDocumentTree {
-            LocalMediaSupport.writeLocalLyricsSidecars(
+            media.sidecarWriter.writeLocalLyricsSidecars(
                 context = context,
                 sourceUri = sourceUri,
                 file = null,
@@ -191,9 +191,9 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
         stubListing(lyricsChildrenUri)
 
         val resolution = withCachedLyricsAccess {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory, adjacent))
-            val cached = requireNotNull(LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac"))
-            LocalMediaSupport.ensureDocumentLyricReferences(
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory, adjacent))
+            val cached = requireNotNull(media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac"))
+            media.documentSidecarWriter.ensureDocumentLyricReferences(
                 context, sourceUri, "Song.flac", setOf(LyricKind.ORIGINAL),
                 cached.lyricReferences, cached.mutationParentChildren
             )
@@ -206,8 +206,8 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
     @Test
     fun `incomplete parent caches fall back before deciding adjacent lyrics are absent`() {
         val cached = withCachedLyricsAccess {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory), isComplete = false)
-            LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory), isComplete = false)
+            media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
         }
 
         assertNull(cached)
@@ -216,8 +216,8 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
     @Test
     fun `cached Lyrics folders outside the audio parent are rejected`() {
         val cached = withCachedLyricsAccess(directoryParentId = "other-parent") {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
-            LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
+            media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
         }
 
         assertNull(cached)
@@ -226,8 +226,8 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
     @Test
     fun `a renamed cached folder cannot borrow validation from another indexed Lyrics folder`() {
         val cached = withCachedLyricsAccess(cachedDirectoryName = "Covers", indexedLyrics = true) {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
-            LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
+            media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
         }
 
         assertNull(cached)
@@ -246,10 +246,10 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
         stubListing(lyricsChildrenUri)
 
         val resolution = withCachedLyricsAccess(cachedOriginalName = "Other.lrc") {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory, adjacent))
-            val references = LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
-                ?: LocalMediaSupport.resolveContentSidecarReferences(context, sourceUri, "Song.flac", forMutation = true)
-            LocalMediaSupport.ensureDocumentLyricReferences(
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory, adjacent))
+            val references = media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac")
+                ?: media.sidecarLookup.resolveContentSidecarReferences(context, sourceUri, "Song.flac", forMutation = true)
+            media.documentSidecarWriter.ensureDocumentLyricReferences(
                 context, sourceUri, "Song.flac", setOf(LyricKind.ORIGINAL),
                 references.lyricReferences, references.mutationParentChildren
             )
@@ -270,9 +270,9 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
         stubListing(lyricsChildrenUri)
 
         val resolution = withCachedLyricsAccess {
-            LocalMediaSupport.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
-            val cached = requireNotNull(LocalMediaSupport.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac"))
-            LocalMediaSupport.ensureDocumentLyricReferences(
+            media.documentCache.cacheDocumentChildren(treeUri, TREE_ID, listOf(source, lyricsDirectory))
+            val cached = requireNotNull(media.sidecarLookup.resolveCachedEditableLyricsReferences(context, sourceUri, "Song.flac"))
+            media.documentSidecarWriter.ensureDocumentLyricReferences(
                 context, sourceUri, "Song.flac", setOf(LyricKind.ORIGINAL),
                 cached.lyricReferences, cached.mutationParentChildren
             )
@@ -335,7 +335,7 @@ class LocalMediaDocumentLyricReferenceEnsureTest {
         uri: Uri,
         kinds: Set<LyricKind>,
         parentChildren: List<DocumentChild>? = null
-    ): DocumentLyricReferenceResolution = LocalMediaSupport.ensureDocumentLyricReferences(
+    ): DocumentLyricReferenceResolution = media.documentSidecarWriter.ensureDocumentLyricReferences(
         context = context,
         uri = uri,
         displayName = "Song.flac",

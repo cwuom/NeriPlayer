@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.naming.candidateManagedDownloadBaseNames
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
@@ -9,6 +8,7 @@ import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadManagedAu
 import moe.ouom.neriplayer.core.download.storage.naming.ManagedDownloadStorageNaming
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 internal object ManagedDownloadMigrationEntryCollector {
     internal data class PendingArtifactClassification(
@@ -26,7 +26,7 @@ internal object ManagedDownloadMigrationEntryCollector {
      * 放到 .tmp。迁移不能把这些文件当成正式媒体复制，否则重启后可能把
      * 半成品发布到媒体库；调用方应先让下载恢复流程收敛，再重新迁移
      */
-    fun isPendingArtifact(entry: ManagedDownloadStorage.StoredEntry): Boolean {
+    fun isPendingArtifact(entry: StoredEntry): Boolean {
         if (entry.isDirectory) return false
         if (entry.isPendingAudioWrite) return true
         val audioName = ManagedDownloadTreeNaming.metadataAudioName(entry.name)
@@ -44,16 +44,16 @@ internal object ManagedDownloadMigrationEntryCollector {
      * 收集器保留，但不能要求仅处理音频的恢复器反复重试
      */
     fun classifyPendingArtifacts(
-        rootEntries: Collection<ManagedDownloadStorage.StoredEntry>,
-        temporaryEntries: Collection<ManagedDownloadStorage.StoredEntry> = emptyList()
+        rootEntries: Collection<StoredEntry>,
+        temporaryEntries: Collection<StoredEntry> = emptyList()
     ): PendingArtifactClassification {
         val pendingEntries = (rootEntries.asSequence() + temporaryEntries.asSequence())
             .filter(::isPendingArtifact)
             .toList()
         val pendingAudioNames = pendingEntries
             .asSequence()
-            .filter(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
-            .map(ManagedDownloadStorage.StoredEntry::logicalName)
+            .filter(StoredEntry::isPendingAudioWrite)
+            .map(StoredEntry::logicalName)
             .filter(String::isNotBlank)
             .toSet()
         val blockingNames = pendingEntries
@@ -62,17 +62,17 @@ internal object ManagedDownloadMigrationEntryCollector {
                 entry.isPendingAudioWrite ||
                     ManagedDownloadTreeNaming.metadataAudioName(entry.name) in pendingAudioNames
             }
-            .map(ManagedDownloadStorage.StoredEntry::name)
+            .map(StoredEntry::name)
             .distinct()
             .sorted()
             .toList()
         val metadataOnlyNames = pendingEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isPendingAudioWrite)
+            .filterNot(StoredEntry::isPendingAudioWrite)
             .filter { entry ->
                 ManagedDownloadTreeNaming.metadataAudioName(entry.name) !in pendingAudioNames
             }
-            .map(ManagedDownloadStorage.StoredEntry::name)
+            .map(StoredEntry::name)
             .distinct()
             .sorted()
             .toList()
@@ -86,28 +86,28 @@ internal object ManagedDownloadMigrationEntryCollector {
      * 返回根目录和 .tmp 中的 pending 名称，名称只用于诊断和有界重试日志
      */
     fun pendingArtifactNames(
-        rootEntries: Collection<ManagedDownloadStorage.StoredEntry>,
-        temporaryEntries: Collection<ManagedDownloadStorage.StoredEntry> = emptyList()
+        rootEntries: Collection<StoredEntry>,
+        temporaryEntries: Collection<StoredEntry> = emptyList()
     ): List<String> {
         return classifyPendingArtifacts(rootEntries, temporaryEntries).allNames
     }
 
     fun hasPendingArtifacts(
-        rootEntries: Collection<ManagedDownloadStorage.StoredEntry>,
-        temporaryEntries: Collection<ManagedDownloadStorage.StoredEntry> = emptyList()
+        rootEntries: Collection<StoredEntry>,
+        temporaryEntries: Collection<StoredEntry> = emptyList()
     ): Boolean {
         return classifyPendingArtifacts(rootEntries, temporaryEntries).allNames.isNotEmpty()
     }
 
     fun hasBlockingPendingArtifacts(
-        rootEntries: Collection<ManagedDownloadStorage.StoredEntry>,
-        temporaryEntries: Collection<ManagedDownloadStorage.StoredEntry> = emptyList()
+        rootEntries: Collection<StoredEntry>,
+        temporaryEntries: Collection<StoredEntry> = emptyList()
     ): Boolean {
         return classifyPendingArtifacts(rootEntries, temporaryEntries).blockingNames.isNotEmpty()
     }
 
     fun requiresSidecarEvidence(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
         allowMetadataLessAudio: Boolean
     ): Boolean {
         if (allowMetadataLessAudio) {
@@ -127,14 +127,14 @@ internal object ManagedDownloadMigrationEntryCollector {
     }
 
     fun hasAnyManagedEntry(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
+        coverEntries: List<StoredEntry>,
+        lyricEntries: List<StoredEntry>,
         allowMetadataLessAudio: Boolean
     ): Boolean {
         val metadataAudioNames = rootEntries
             .asSequence()
-            .filterNot(ManagedDownloadStorage.StoredEntry::isDirectory)
+            .filterNot(StoredEntry::isDirectory)
             .mapNotNull { entry ->
                 ManagedDownloadTreeNaming.metadataAudioName(entry.name)
             }
@@ -143,9 +143,9 @@ internal object ManagedDownloadMigrationEntryCollector {
             return true
         }
         val coverEntryNames = coverEntries
-            .mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::name)
+            .mapTo(linkedSetOf(), StoredEntry::name)
         val lyricEntryNames = lyricEntries
-            .mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::name)
+            .mapTo(linkedSetOf(), StoredEntry::name)
         val managedAudioNameIndex = ManagedDownloadManagedAudioPolicy.buildNameIndex(
             metadataAudioNames = metadataAudioNames,
             coverEntryNames = coverEntryNames,
@@ -163,9 +163,9 @@ internal object ManagedDownloadMigrationEntryCollector {
     }
 
     fun collect(
-        rootEntries: List<ManagedDownloadStorage.StoredEntry>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
-        lyricEntries: List<ManagedDownloadStorage.StoredEntry>,
+        rootEntries: List<StoredEntry>,
+        coverEntries: List<StoredEntry>,
+        lyricEntries: List<StoredEntry>,
         parsedMetadataByAudioName: Map<String, DownloadedAudioMetadata>,
         allowMetadataLessAudio: Boolean
     ): List<ManagedMigrationEntry> {
@@ -186,8 +186,8 @@ internal object ManagedDownloadMigrationEntryCollector {
                     )
                 )!!.second
             }
-        val coverEntryNames = coverEntries.mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::name)
-        val lyricEntryNames = lyricEntries.mapTo(linkedSetOf(), ManagedDownloadStorage.StoredEntry::name)
+        val coverEntryNames = coverEntries.mapTo(linkedSetOf(), StoredEntry::name)
+        val lyricEntryNames = lyricEntries.mapTo(linkedSetOf(), StoredEntry::name)
         val managedAudioNameIndex = ManagedDownloadManagedAudioPolicy.buildNameIndex(
             metadataAudioNames = metadataEntriesByAudioName.keys,
             coverEntryNames = coverEntryNames,
@@ -251,9 +251,9 @@ internal object ManagedDownloadMigrationEntryCollector {
     }
 
     private fun managedCoverNames(
-        managedAudioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        managedAudioEntries: List<StoredEntry>,
         metadataAudioNames: Set<String>,
-        coverEntries: List<ManagedDownloadStorage.StoredEntry>,
+        coverEntries: List<StoredEntry>,
         parsedMetadataByAudioName: Map<String, DownloadedAudioMetadata>
     ): Set<String> {
         val managedAudioNames = managedAudioEntries.mapTo(hashSetOf()) {
@@ -325,7 +325,7 @@ internal object ManagedDownloadMigrationEntryCollector {
     }
 
     private fun managedLyricNames(
-        managedAudioEntries: List<ManagedDownloadStorage.StoredEntry>,
+        managedAudioEntries: List<StoredEntry>,
         parsedMetadataByAudioName: Map<String, DownloadedAudioMetadata>,
         metadataAudioNames: Set<String>
     ): Set<String> {

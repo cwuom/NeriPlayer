@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "usb/control/usb_sample_rate_readback.h"
+#include "usb/exclusive/usb_exclusive_bus_speed_probe.h"
 #include "usb/exclusive/usb_streaming_interface_lifecycle.h"
 #include "usb/feedback/usb_feedback_rate_math.h"
 
@@ -663,6 +664,14 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
+    // 事件循环因停顿或错误自行退出时 running 已是 false，但等时传输、事件线程和反馈 URB
+    // 可能还没回收；先走完整停止流程，再切换接口和传输计划
+    if (streamResourcesPending(handle) && !stopStreamingInternal(handle)) {
+        if (error != nullptr) {
+            *error = "reconfigure_stream_not_drained";
+        }
+        return false;
+    }
     if (sampleRate <= 0 || channelCount <= 0 || bitsPerSample <= 0 || subslotBytes <= 0 ||
         bitsPerSample > subslotBytes * 8) {
         if (error != nullptr) {
@@ -1100,7 +1109,10 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
         }
 #endif
 
-        handle->device.usbSpeed = libusb_get_device_speed(libusb_get_device(handle->device.devh));
+        const UsbBusSpeedResolution busSpeed = probeUsbBusSpeed(handle->device.devh);
+        handle->device.usbSpeed = busSpeed.speed;
+        handle->device.usbSpeedSource = busSpeed.source;
+        LOGI("nativeOpen usb speed=%d source=%s", busSpeed.speed, busSpeed.source);
         StreamingAltSelection selection;
         std::string selectionFailure;
         if (!findStreamingAlt(

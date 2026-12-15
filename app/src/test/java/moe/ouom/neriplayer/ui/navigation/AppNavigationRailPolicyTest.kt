@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import android.content.res.Configuration
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.BottomBarLayoutInsets
 import org.junit.Assert.assertEquals
@@ -8,6 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppNavigationRailPolicyTest {
+    @Test
+    fun `car windows use available width even with a short screen or night mode`() {
+        val car = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_YES
+        assertTrue(shouldUseAppNavigationRail(360, 800.dp, car, 360.dp))
+        assertTrue(shouldUseAppNavigationRail(320, 533.dp, car, 320.dp))
+        assertTrue(shouldUseAppNavigationRail(320, 416.dp, car, 320.dp))
+        assertFalse(shouldUseAppNavigationRail(320, 415.dp, car, 320.dp))
+        assertFalse(shouldUseAppNavigationRail(480, 480.dp, car, 720.dp))
+        assertFalse(shouldUseAppNavigationRail(360, 800.dp, Configuration.UI_MODE_TYPE_NORMAL, 360.dp))
+    }
+
     @Test
     fun `only sufficiently wide tablet windows use the rail`() {
         assertTrue(shouldUseAppNavigationRail(800, 1280.dp))

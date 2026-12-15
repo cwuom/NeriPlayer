@@ -155,6 +155,8 @@ internal class PlaybackServicePresentationOwner(
 
     fun initializeSession(callback: MediaSession.Callback) {
         port.initializeSession(callback)
+        // 新会话没有任何播放状态和元数据；释放期间晚到的更新可能又写回了旧快照，这里再清一次
+        resetPublishedSessionState()
         metadataModeJob?.cancel()
         metadataModeJob = scope.launch {
             source.bluetoothMetadataModes().collect { mode ->
@@ -170,18 +172,21 @@ internal class PlaybackServicePresentationOwner(
 
     fun releaseSessionAfterForegroundFailure(reason: String) {
         stopNotificationUpdates()
-        resetPublishedQueueState()
+        resetPublishedSessionState()
         port.releaseSessionAfterForegroundFailure(reason)
     }
 
     fun releaseSessionForDestroy() {
         stopNotificationUpdates()
-        resetPublishedQueueState()
+        resetPublishedSessionState()
         port.releaseSessionForDestroy()
     }
 
-    /** 会话被释放后, 已发布的队列状态作废, 新会话要重新下发。 */
-    private fun resetPublishedQueueState() {
+    /** 会话被释放或重建后, 已发布的播放状态、队列和元数据去重快照作废, 新会话要重新下发。 */
+    private fun resetPublishedSessionState() {
+        playbackStateThrottler.reset()
+        lastActiveQueueItemId = MediaSession.QueueItem.UNKNOWN_ID.toLong()
+        lastMetadataSnapshot = null
         lastPublishedQueueSession = null
         lastPublishedQueueTitle = null
         lastPublishedQueueSubtitle = null
@@ -199,6 +204,8 @@ internal class PlaybackServicePresentationOwner(
     ): Notification = port.buildNotification(withShareUrl(prepareNotification(lyricState, floatingLyricsEnabled).renderInputs))
 
     fun dispatchMediaButtonIntent(intent: Intent?) = port.dispatchMediaButtonIntent(intent)
+
+    fun isPlaybackControlPlaying(): Boolean = servicePlaybackControlPlaying(source.playback())
 
     fun invalidateMetadataSnapshot() {
         lastMetadataSnapshot = null

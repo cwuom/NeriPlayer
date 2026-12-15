@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.lan.track.LanLocalIdentity
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lan.track.lanServerTrack
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lan.lanSharedCoverUrl
@@ -17,6 +16,8 @@ private const val MAX_LAN_DISPLAY_LENGTH = 512
 
 /** Player-owned command boundary. The LAN library receives values, never PlayerManager internals. */
 internal object LanPlaybackBinding {
+    private val playerHost: LanPlayerHost = PlayerManagerLanHostPort
+
     @Volatile var externalAudio: Boolean = false
     private val mutableActive = MutableStateFlow(false)
     val activeFlow = mutableActive.asStateFlow()
@@ -46,7 +47,7 @@ internal object LanPlaybackBinding {
     fun routeLossInterruptOrSuppress(shouldMute: Boolean, reason: String) {
         if (!shouldMute) return
         if (interrupt()) return
-        PlayerManager.playbackVolume.suppressPlaybackForAudioRouteLoss(reason)
+        playerHost.suppressPlaybackForAudioRouteLoss(reason)
     }
     /** 服务销毁回调转发，保持 LanPlaybackBinding 与服务生命周期的单向依赖。 */
     fun notifyServiceStopped() { stopped?.invoke() }
@@ -66,7 +67,7 @@ internal object LanPlaybackBinding {
                 coverUrl = sequenceOf(track.coverUrl, item.coverUrl, item.originalCoverUrl)
                     .firstNotNullOfOrNull { lanSharedCoverUrl(track.copy(coverUrl = it)) }) }
     }
-    fun route(intent: String, source: PlaybackCommandSource, song: SongItem? = PlayerManager.currentSongFlow.value, position: Double = PlayerManager.playbackPositionFlow.value / 1000.0): Boolean {
+    fun route(intent: String, source: PlaybackCommandSource, song: SongItem? = playerHost.currentSongFlow.value, position: Double = playerHost.playbackPositionFlow.value / 1000.0): Boolean {
         if (source != PlaybackCommandSource.LOCAL) return false
         val callback = command ?: return false
         if (intent == "NEXT") queueOffers.clear()
@@ -85,20 +86,20 @@ internal object LanPlaybackBinding {
         if (!active || source != PlaybackCommandSource.LOCAL) return false
         if (LanPlayerQueueBinding.step(direction, force, source)) return true
         if (!isHost()) return route("STEP", source, position = direction.toDouble())
-        val queue = PlayerManager.currentQueueFlow.value
-        val index = if (direction > 0) PlayerQueueNavigationOwner.nextStep(queue.size, PlayerManager.currentIndex, PlayerManager.repeatModeSetting, force)?.index
-            else PlayerQueueNavigationOwner.previousIndex(queue.size, PlayerManager.currentIndex, PlayerManager.repeatModeSetting)
+        val queue = playerHost.currentQueueFlow.value
+        val index = if (direction > 0) PlayerQueueNavigationOwner.nextStep(queue.size, playerHost.currentIndex, playerHost.repeatModeSetting, force)?.index
+            else PlayerQueueNavigationOwner.previousIndex(queue.size, playerHost.currentIndex, playerHost.repeatModeSetting)
         if (index != null && index in queue.indices) playlist(queue, index, source, fromCurrentQueue = true) else route("PAUSE", source)
         return true
     }
     fun ended(): Boolean {
         if (!active) return false
         if (isHost()) {
-            val queue = PlayerManager.currentQueueFlow.value
-            val lastInPlaylist = PlayerManager.currentIndex >= queue.lastIndex
+            val queue = playerHost.currentQueueFlow.value
+            val lastInPlaylist = playerHost.currentIndex >= queue.lastIndex
             checkEndTimer(lastInPlaylist)
             val plan = queue.takeIf { it.isNotEmpty() }?.let {
-                PlayerQueueNavigationOwner.listenTogetherFinishPlan(it.size, PlayerManager.currentIndex, PlayerManager.repeatModeSetting)
+                PlayerQueueNavigationOwner.listenTogetherFinishPlan(it.size, playerHost.currentIndex, playerHost.repeatModeSetting)
             }
             val index = plan?.takeIf { it.shouldAdvance }?.nextIndex
             val next = index?.let { nextIndex ->
@@ -113,7 +114,7 @@ internal object LanPlaybackBinding {
     }
 
     fun checkEndTimer(lastInPlaylist: Boolean) {
-        val timer = PlayerManager.sleepTimerManager
+        val timer = playerHost.trackEndSleepTimer()
         if (timer.shouldStopOnTrackEnd(lastInPlaylist)) {
             interrupt("SLEEP_TIMER")
             timer.cancel()

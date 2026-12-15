@@ -109,9 +109,9 @@ Architecture, startup flow, and tests are covered in [docs/implementation_EN.md]
 1. Under Settings → Third-party platform sign-in → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
 3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
-4. Switching categories keeps your query; searching inside an album filters only that album.
+4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
-6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint.
+6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
 7. Long-press a song or select several, then choose Download to local. If the server allows it, files keep their original format, with progress and retries in the download manager.
 8. Finished downloads appear under Local music → Downloaded and stay playable offline or after you remove the profile.
 
@@ -177,6 +177,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 
 ### 🔄 Sync, stats, and backup
 
+- In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
 - **Traffic stats**: split into Wi-Fi, mobile, and roaming.
@@ -447,7 +448,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 ### Other
 
 - Long-audio position memory never overrides a start position you set, and is not itself written back to third-party platform history.
-- Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes; Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
+- Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
 - Bilibili SponsorBlock queries a public API and is disabled in Listen Together rooms.
 
 ---
@@ -457,9 +458,10 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 - No public cloud media distribution service, and no ad, third-party analytics, or crash-reporting SDKs.
 - You choose and own the sync target; personal media data is never collected on a maintainer-controlled platform.
 - Cache, downloads, local playlists, history, playback stats, settings, and auth data are stored on the device.
-- Metadata such as playlists, favorites, history, and playback stats syncs only when you enable GitHub or WebDAV sync.
+- Enabling GitHub or WebDAV sync sends metadata such as playlists, favorites, history, and playback stats to the remote you configure.
+- Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorites and send changes to that account.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
-- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account.
+- Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.
 - Access logs and risk-control policies on third-party platforms are handled under those platforms' own privacy policies.

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.policy.DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -30,7 +31,6 @@ import moe.ouom.neriplayer.core.download.policy.buildPendingWorkingProgressSnaps
 import moe.ouom.neriplayer.core.download.policy.recoveredDownloadTaskPresentation
 import moe.ouom.neriplayer.core.download.policy.resolveRecoveredDownloadProgress
 import moe.ouom.neriplayer.core.download.execution.clear.DIRECTORY_CHANGE_DOWNLOAD_DEFERRED_ERROR
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
@@ -91,7 +91,7 @@ class DownloadProgressPresentationTest {
             stopRequestedByUser = false,
             batchStateBits = DownloadBatchState.OPEN,
             nextRetryAtMs = 60_000L,
-            lastErrorCode = GlobalDownloadManager.DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE,
+            lastErrorCode = DOWNLOAD_NETWORK_UNAVAILABLE_ERROR_CODE,
             nowMs = 1L
         )?.status)
     }

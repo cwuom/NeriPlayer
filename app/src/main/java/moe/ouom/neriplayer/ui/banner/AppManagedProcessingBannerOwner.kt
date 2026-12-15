@@ -4,13 +4,13 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.core.download.MigrationProgress
 
 internal data class AppManagedProcessingBannerPresentation(
     val active: Boolean,
     val state: ManagedLibraryProcessingState,
-    val progress: ManagedDownloadStorage.MigrationProgress?,
+    val progress: MigrationProgress?,
     val collapsed: Boolean
 ) {
     val visible: Boolean get() = active && !collapsed
@@ -23,9 +23,9 @@ internal class AppManagedProcessingBannerOwner(
     private var displayState by mutableStateOf<ManagedLibraryProcessingState>(
         ManagedLibraryProcessingState.Idle
     )
-    private var displayProgress by mutableStateOf<ManagedDownloadStorage.MigrationProgress?>(null)
+    private var displayProgress by mutableStateOf<MigrationProgress?>(null)
 
-    fun observe(state: ManagedLibraryProcessingState, progress: ManagedDownloadStorage.MigrationProgress?) {
+    fun observe(state: ManagedLibraryProcessingState, progress: MigrationProgress?) {
         if (state != ManagedLibraryProcessingState.Idle) {
             displayState = state
             displayProgress = progress
@@ -50,7 +50,7 @@ internal class AppManagedProcessingBannerOwner(
 
     fun presentation(
         state: ManagedLibraryProcessingState,
-        progress: ManagedDownloadStorage.MigrationProgress?
+        progress: MigrationProgress?
     ): AppManagedProcessingBannerPresentation {
         val active = state != ManagedLibraryProcessingState.Idle
         return AppManagedProcessingBannerPresentation(

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.activity
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.content.ClipboardManager
 import android.content.Context
@@ -184,6 +185,8 @@ import moe.ouom.neriplayer.util.platform.applyOnePlusHighDensityDisplayCorrectio
 import moe.ouom.neriplayer.util.platform.AMBIENT_REFRESH_RATE_IDLE_MS
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
 import moe.ouom.neriplayer.util.platform.isAmbientRefreshRateIdle
+import moe.ouom.neriplayer.util.platform.isCarUiMode
+import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
@@ -295,7 +298,7 @@ private fun MainActivity.setNeriContent(
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
     private val startupCrashReportManager by lazy { StartupCrashReportManager(applicationContext) }
     private var externalAudioImportJob: Job? = null
@@ -317,6 +320,7 @@ class MainActivity : ComponentActivity() {
     }
     private var safeModeActive = false
     private var nowPlayingOrientationState = NowPlayingOrientationState()
+    private var temporaryOrientation: Int? = null
     private var preferHighRefreshRate = false
     private var nowPlayingShownForRefreshRate = false
     private var powerPressureForRefreshRate = false
@@ -329,7 +333,7 @@ class MainActivity : ComponentActivity() {
     private val refreshRateCheck = Runnable { updateWindowRefreshRate() }
 
     override fun attachBaseContext(newBase: Context) {
-        val localizedContext = LanguageManager.applyLanguage(newBase)
+        val localizedContext = LanguageManager.applyLanguage(newBase, refreshPlatformLocales = true)
         super.attachBaseContext(applyOnePlusHighDensityDisplayCorrection(localizedContext))
     }
 
@@ -790,7 +794,7 @@ class MainActivity : ComponentActivity() {
     /** 启动期挂在阶段之上的弹窗：移动数据下载中断、GitHub 同步配置警告和上次的崩溃报告 */
     @Composable
     private fun StartupRootDialogs(
-        mobileDataRequest: GlobalDownloadManager.MobileDataDownloadInterruptionRequest?,
+        mobileDataRequest: MobileDataDownloadInterruptionRequest?,
         showTokenWarningDialog: Boolean,
         onTokenWarningDialogClosed: () -> Unit,
         pendingStartupCrashReport: CrashReportStore.PendingCrashReport?,
@@ -1132,6 +1136,7 @@ class MainActivity : ComponentActivity() {
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
+        var appUpdatePromptAllowed by remember { mutableStateOf(false) }
         val reduceRefreshUnderPressure =
             rememberSystemPowerPressure().reduceOptionalEffects
         LaunchedEffect(reduceRefreshUnderPressure) {
@@ -1166,17 +1171,18 @@ class MainActivity : ComponentActivity() {
                     nowPlayingOrientationState.onPlayerOpenChanged(open)
                 applyNowPlayingOrientation()
             },
-            onPhoneLandscapeBack = {
-                nowPlayingOrientationState =
-                    nowPlayingOrientationState.returnToPortrait()
-                applyNowPlayingOrientation()
-            },
+            // 车机横屏返回应直接收起播放页，不能等待一次不会发生的旋转
+            onPhoneLandscapeBack = if (isCarUiMode(LocalConfiguration.current.uiMode)) null else ::returnPlayerToPortrait,
             onGlobalDialogVisibilityChanged = {
                 appGlobalDialogVisible = it
             },
             canShowGlobalDialogs = externalStartupDialogsAvailable &&
                 appGlobalDialogVisible,
-            onLanguageChanged = onLanguageChanged
+            onLanguageChanged = onLanguageChanged,
+            // 更新提醒出现在应用就绪之后，放进应用主题才能用上用户的主题色和界面风格
+            themedOverlay = {
+                StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
+            }
         )
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
             !appGlobalDialogVisible
@@ -1190,10 +1196,9 @@ class MainActivity : ComponentActivity() {
             canShowDialog = startupDialogsAvailable &&
                 !debugBuildWarningPending && !previewThemePromptPending
         )
-        StartupAppUpdatePrompt(
-            canShowDialog = startupDialogsAvailable &&
-                !debugBuildWarningPending && !previewThemePromptPending
-        )
+        val appUpdatePromptReady = startupDialogsAvailable &&
+            !debugBuildWarningPending && !previewThemePromptPending
+        SideEffect { appUpdatePromptAllowed = appUpdatePromptReady }
     }
 
     /** 一起听会话变化时同步状态提示，房间结束后清理邀请缓存，房间通知按版本去重后提示 */
@@ -1318,9 +1323,24 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun setTemporaryOrientation(orientation: Int?) {
+        temporaryOrientation = orientation
+        applyNowPlayingOrientation()
+    }
+
+    private fun returnPlayerToPortrait() {
+        nowPlayingOrientationState = nowPlayingOrientationState.returnToPortrait()
+        applyNowPlayingOrientation()
+    }
+
     private fun applyNowPlayingOrientation() {
-        val orientation = nowPlayingOrientationState.requestedOrientation(
-            resources.configuration.smallestScreenWidthDp
+        // 临时方向优先，否则手机竖屏锁会在转屏后的配置回调里把它改回去
+        val orientation = resolveActivityOrientation(
+            policyOrientation = nowPlayingOrientationState.requestedOrientation(
+                orientationPolicySmallestWidthDp(),
+                resources.configuration.uiMode
+            ),
+            temporaryOrientation = temporaryOrientation
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
@@ -1404,6 +1424,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
+        lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
         startPendingExternalAudioServiceIfNeeded()
     }
 

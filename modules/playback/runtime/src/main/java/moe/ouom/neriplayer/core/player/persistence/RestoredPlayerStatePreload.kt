@@ -4,41 +4,31 @@ package moe.ouom.neriplayer.core.player.persistence
 
 import android.app.Application
 import androidx.media3.common.Player
+import com.google.gson.Gson
 import java.io.File
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.initializeImpl
+import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.playback.PersistedState
-import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
-import kotlin.coroutines.coroutineContext
+
+internal val playbackStateGson = Gson()
 
 sealed interface RestoredPlayerStatePreload {
     data class Completed(val snapshot: RestoredPlayerStateSnapshot?) : RestoredPlayerStatePreload
 
     data object NeedsFallback : RestoredPlayerStatePreload
 }
-
-fun PlayerManager.initializePreloadedRestoration(
-    app: Application,
-    startupPlaybackPreferences: PlaybackPreferenceSnapshot,
-    restorationPreload: RestoredPlayerStatePreload
-) = initializeImpl(
-    app = app,
-    maxCacheSize = startupPlaybackPreferences.maxCacheSizeBytes,
-    startupPlaybackPreferences = startupPlaybackPreferences,
-    restorationPreload = restorationPreload
-)
 
 internal data class PlaybackQueueLegacySnapshot(
     val state: PersistedState,
@@ -53,7 +43,7 @@ private fun readLegacyPlaybackStateSnapshot(
         val legacyStore = PlaybackQueueLegacyStore(
             stateFile = stateFile,
             playbackStateFile = playbackStateFile,
-            gson = PlayerManager.gson
+            gson = playbackStateGson
         )
         val state = legacyStore.read() ?: return@runCatching null
         PlaybackQueueLegacySnapshot(
@@ -92,16 +82,6 @@ private fun buildRestoredStateSnapshot(
 ): RestoredPlayerStateSnapshot? {
     return runCatching {
         val playlist = data.playlist.map { persistedSong -> persistedSong.toSongItem() }
-        val currentlyUnreadableLocalCount = playlist.count { song ->
-            LocalSongSupport.isLocalSong(song, app) &&
-                !PlayerManager.isRestorableLocalSong(song, app)
-        }
-        if (currentlyUnreadableLocalCount > 0) {
-            NPLogger.w(
-                "NERI-PlayerManager",
-                "restoreState: keeping $currentlyUnreadableLocalCount local songs even though they are not readable yet"
-            )
-        }
         val preferredSong = data.playlist.getOrNull(data.index)?.toSongItem()
         val currentIndex = when {
             playlist.isEmpty() -> -1
@@ -114,6 +94,11 @@ private fun buildRestoredStateSnapshot(
             else -> 0
         }
         val currentSong = playlist.getOrNull(currentIndex)
+        // 只探测马上要准备的那一首：逐首打开文件或查 URI 授权会随队列长度变慢，而恢复可能在主线程上等待
+        if (currentSong != null && LocalSongSupport.isLocalSong(currentSong, app) &&
+            !LocalPlaybackMediaResolver.isRestorableSong(currentSong, app)) {
+            NPLogger.w("NERI-PlayerManager", "restoreState: keeping the current local song even though it is not readable yet")
+        }
         val currentMediaUrl = if (currentSong == null) {
             null
         } else {
@@ -123,7 +108,7 @@ private fun buildRestoredStateSnapshot(
                         it.startsWith("content://") ||
                         it.startsWith("android.resource://") ||
                         it.startsWith("/")
-                !isPersistedLocalMediaUrl || PlayerManager.isRestorableLocalMediaUri(it, app)
+                !isPersistedLocalMediaUrl || LocalPlaybackMediaResolver.isRestorable(it, app)
             }
         }
         val repeatMode = if (keepPlaybackModeStateEnabled) {
@@ -225,7 +210,7 @@ internal suspend fun preloadRestoredPlayerState(
             PlaybackQueueLegacyStore(
                 stateFile = startupStateFile,
                 playbackStateFile = startupPlaybackStateFile,
-                gson = PlayerManager.gson
+                gson = playbackStateGson
             ).lastModified() >= roomSnapshot.updatedAt
         ) {
             readLegacyPlaybackStateSnapshot(
@@ -320,7 +305,7 @@ internal fun loadRestoredStateSnapshot(
                 PlaybackQueueLegacyStore(
                     stateFile = stateFile,
                     playbackStateFile = playbackStateFile,
-                    gson = PlayerManager.gson
+                    gson = playbackStateGson
                 ).lastModified() >= roomSnapshot.updatedAt
             ) {
                 readLegacyPlaybackStateSnapshot(
@@ -375,5 +360,20 @@ internal fun completeInitialRestoration(
     when (restorationPreload) {
         is RestoredPlayerStatePreload.Completed -> restorationPreload.snapshot?.let(applySnapshot)
         RestoredPlayerStatePreload.NeedsFallback -> restoreState()
+    }
+}
+
+suspend fun preloadRestoredStateSnapshot(
+    app: Application,
+    keepLastPlaybackProgressEnabled: Boolean,
+    keepPlaybackModeStateEnabled: Boolean
+): RestoredPlayerStateSnapshot? {
+    return when (val preload = preloadRestoredPlayerState(
+        app = app,
+        keepLastPlaybackProgressEnabled = keepLastPlaybackProgressEnabled,
+        keepPlaybackModeStateEnabled = keepPlaybackModeStateEnabled
+    )) {
+        is RestoredPlayerStatePreload.Completed -> preload.snapshot
+        RestoredPlayerStatePreload.NeedsFallback -> null
     }
 }

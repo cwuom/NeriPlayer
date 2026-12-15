@@ -23,6 +23,8 @@ import org.mockito.Mockito.mockStatic
 import java.io.File
 
 class LocalMediaSongCandidateInspectionTest {
+    private val media = LocalMediaTestGraph()
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -60,7 +62,7 @@ class LocalMediaSongCandidateInspectionTest {
 
     @Test
     fun `metadata only inspection names the file candidate and reads its nearby lyric`() {
-        val details = withFileUri { LocalMediaSupport.inspectMetadataOnly(context, song, resolveCoverFallback = false) }
+        val details = withFileUri { media.scanner.inspectMetadataOnly(context, song, resolveCoverFallback = false) }
 
         assertEquals(
             listOf<Any?>(
@@ -73,7 +75,7 @@ class LocalMediaSongCandidateInspectionTest {
 
     @Test
     fun `full inspection names the file candidate and reads its nearby lyric`() {
-        val details = withFileUri { LocalMediaSupport.inspect(context, song) }
+        val details = withFileUri { media.scanner.inspect(context, song) }
 
         assertEquals(
             listOf<Any?>(
@@ -92,8 +94,8 @@ class LocalMediaSongCandidateInspectionTest {
         mockStatic(Log::class.java).use { log ->
             val results = withFileUri {
                 listOf(
-                    LocalMediaSupport.inspect(context, song),
-                    LocalMediaSupport.inspectMetadataOnly(context, song, resolveCoverFallback = false)
+                    media.scanner.inspect(context, song),
+                    media.scanner.inspectMetadataOnly(context, song, resolveCoverFallback = false)
                 )
             }
 

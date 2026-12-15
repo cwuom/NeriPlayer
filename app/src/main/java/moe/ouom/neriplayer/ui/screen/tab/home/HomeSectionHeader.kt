@@ -30,11 +30,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +54,34 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /** LargeTopAppBar 自带的标题水平内边距，首页大标题据此补齐到卡片左边缘 */
-internal val TopAppBarTitleInset = 16.dp
+private val TopAppBarTitleInset = 16.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomeTitleBar(
+    title: String,
+    gridSpec: HomeGridSpec,
+    scrollBehavior: TopAppBarScrollBehavior,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val state = scrollBehavior.state
+    val inset = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
+    NeriLargeTopAppBar(
+        title = { Text(title, modifier = Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
+        modifier = modifier,
+        actions = actions,
+        scrollBehavior = scrollBehavior,
+        windowInsets = WindowInsets(0)
+    )
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        HomeGreetingLine(
+            text = rememberHomeGreeting(),
+            collapsedFraction = { state.collapsedFraction },
+            modifier = Modifier.widthIn(max = 1240.dp).padding(horizontal = inset)
+        )
+    }
+}
 
 /**
  * 分区标题图标与网格卡片左边缘对齐。
@@ -59,82 +93,45 @@ internal fun SectionHeader(icon: ImageVector, title: String, onClick: (() -> Uni
     } else {
         Modifier
     }
-    if (NeriDesign.isClean) {
-        // clean style carries hierarchy by weight alone; the accent stays reserved for actions
-        if (onClick == null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 18.dp, bottom = 10.dp)
-            )
-            return
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = clickableModifier.padding(top = 18.dp, bottom = 10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        return
-    }
-    // Material: 标题用正文墨色压住层级, 图标收进小色调圆点, 主色只做点缀
+    val clean = NeriDesign.isClean
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 8.dp)
+        modifier = clickableModifier
+            .heightIn(min = if (onClick == null) 36.dp else 48.dp)
+            .padding(top = if (onClick == null) 0.dp else 8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (onClick != null) {
+        if (!clean) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .then(clickableModifier),
+                    .size(28.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = title,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(20.dp)
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(16.dp)
                 )
             }
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = if (clean) null else FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = if (clean) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

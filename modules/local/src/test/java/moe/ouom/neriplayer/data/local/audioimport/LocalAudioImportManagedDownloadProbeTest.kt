@@ -39,19 +39,19 @@ class LocalAudioImportManagedDownloadProbeTest {
 
     @Test
     fun `only configured tree uris yield a managed download tree document id`() {
-        assertNull(LocalAudioImportManager.configuredManagedDownloadTreeDocumentId())
+        assertNull(configuredManagedDownloadTreeDocumentId())
 
         downloads.configuredUri = "  "
-        assertNull(LocalAudioImportManager.configuredManagedDownloadTreeDocumentId())
+        assertNull(configuredManagedDownloadTreeDocumentId())
 
         downloads.configuredUri = "content://media/external/audio/media/7"
-        assertNull(LocalAudioImportManager.configuredManagedDownloadTreeDocumentId())
+        assertNull(configuredManagedDownloadTreeDocumentId())
 
         downloads.configuredUri = DocumentsContract.buildTreeDocumentUri(
             "com.android.externalstorage.documents",
             "primary:Music/NeriPlayer"
         ).toString()
-        assertEquals("primary:Music/NeriPlayer", LocalAudioImportManager.configuredManagedDownloadTreeDocumentId())
+        assertEquals("primary:Music/NeriPlayer", configuredManagedDownloadTreeDocumentId())
     }
 
     @Test
@@ -61,9 +61,9 @@ class LocalAudioImportManagedDownloadProbeTest {
         val opaque = Uri.parse("content://media")
         downloads.managedAnswer = { song -> song.localFilePath != null }
 
-        assertTrue(LocalAudioImportManager.isManagedExternalAudioCandidate(context, document, file))
-        assertFalse(LocalAudioImportManager.isManagedExternalAudioCandidate(context, document, null))
-        assertFalse(LocalAudioImportManager.isManagedExternalAudioCandidate(context, opaque, null))
+        assertTrue(isManagedExternalAudioCandidate(context, document, file))
+        assertFalse(isManagedExternalAudioCandidate(context, document, null))
+        assertFalse(isManagedExternalAudioCandidate(context, opaque, null))
 
         val (fromFile, fromSegment, fromUri) = downloads.probes
         assertEquals("Artist - Song.flac", fromFile.name)
@@ -82,7 +82,7 @@ class LocalAudioImportManagedDownloadProbeTest {
         downloads.managedAnswer = { throw IOException("index unavailable") }
 
         assertFalse(
-            LocalAudioImportManager.isManagedExternalAudioCandidate(
+            isManagedExternalAudioCandidate(
                 context,
                 Uri.parse("content://media/external/audio/media/1"),
                 null
@@ -95,7 +95,7 @@ class LocalAudioImportManagedDownloadProbeTest {
         val cached = snapshot(rootComplete = true, sidecarComplete = true)
         downloads.cached = { cached }
 
-        assertSame(cached, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context))
+        assertSame(cached, loadManagedDownloadSnapshotForScan(context))
         assertEquals(0, downloads.builds)
     }
 
@@ -105,13 +105,13 @@ class LocalAudioImportManagedDownloadProbeTest {
         downloads.built = { rebuilt }
 
         downloads.cached = { snapshot(rootComplete = false, sidecarComplete = true) }
-        assertSame(rebuilt, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context))
+        assertSame(rebuilt, loadManagedDownloadSnapshotForScan(context))
         downloads.cached = { snapshot(rootComplete = true, sidecarComplete = false) }
-        assertSame(rebuilt, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context))
+        assertSame(rebuilt, loadManagedDownloadSnapshotForScan(context))
         downloads.cached = { throw IOException("cache unreadable") }
-        assertSame(rebuilt, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context))
+        assertSame(rebuilt, loadManagedDownloadSnapshotForScan(context))
         downloads.cached = { snapshot(rootComplete = true, sidecarComplete = true) }
-        assertSame(rebuilt, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context, forceRefresh = true))
+        assertSame(rebuilt, loadManagedDownloadSnapshotForScan(context, forceRefresh = true))
 
         assertEquals(4, downloads.builds)
         assertEquals(3, downloads.cacheReads)
@@ -126,7 +126,7 @@ class LocalAudioImportManagedDownloadProbeTest {
         downloads.cached = { null }
         downloads.built = { rebuilt }
 
-        assertSame(rebuilt, LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context, progress))
+        assertSame(rebuilt, loadManagedDownloadSnapshotForScan(context, progress))
 
         assertEquals(1, downloads.cacheReads)
         assertEquals(1, downloads.builds)
@@ -139,7 +139,7 @@ class LocalAudioImportManagedDownloadProbeTest {
         downloads.cached = { null }
         downloads.built = { throw IOException("tree revoked") }
 
-        assertNull(LocalAudioImportManager.loadManagedDownloadSnapshotForScan(context))
+        assertNull(loadManagedDownloadSnapshotForScan(context))
         assertEquals(1, downloads.builds)
     }
 

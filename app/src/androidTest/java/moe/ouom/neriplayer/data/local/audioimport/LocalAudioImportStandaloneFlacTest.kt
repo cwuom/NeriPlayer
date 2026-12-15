@@ -601,7 +601,7 @@ class LocalAudioImportStandaloneFlacTest {
         )
         try {
             audio.writeBytes(Base64.decode(SILENT_FLAC, Base64.DEFAULT))
-            val song = LocalAudioImportManager.buildQuickImportedSong(context, Uri.fromFile(audio))
+            val song = buildQuickImportedSong(context, Uri.fromFile(audio))
             assertTrue(audio.isFile)
             assertTrue(ManagedDownloadStorage.isLikelyManagedDownloadSongFast(context, song))
             assertEquals(

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal interface NowPlayingLyricsSources {
     val cacheGeneration: Long get() = 0L
@@ -22,8 +23,8 @@ internal interface NowPlayingLyricsSources {
 
     fun hasManagedDownload(song: SongItem): Boolean
     fun scheduleManagedRefresh(context: Context)
-    fun fastDownloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle?
-    fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle?
+    fun fastDownloaded(context: Context, song: SongItem): DownloadedLyricsBundle?
+    fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle?
     fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean): LocalLyricsScanMetadata?
     suspend fun preferred(song: SongItem, source: LyricSourcePreference): PreferredLyricSourceResult?
     suspend fun neteaseOriginal(songId: Long): String
@@ -54,13 +55,13 @@ internal object PlatformNowPlayingLyricsSources : NowPlayingLyricsSources {
     override fun fastDownloaded(
         context: Context,
         song: SongItem
-    ): ManagedDownloadStorage.DownloadedLyricsBundle? =
+    ): DownloadedLyricsBundle? =
         AudioDownloadManager.getLyricsBundleFast(context, song, allowColdSafProbe = false)
 
     override fun downloaded(
         context: Context,
         song: SongItem
-    ): ManagedDownloadStorage.DownloadedLyricsBundle? = AudioDownloadManager.getLyricsBundle(context, song)
+    ): DownloadedLyricsBundle? = AudioDownloadManager.getLyricsBundle(context, song)
 
     override fun inspectLocal(
         context: Context,

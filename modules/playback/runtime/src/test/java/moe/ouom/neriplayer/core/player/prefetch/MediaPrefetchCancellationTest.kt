@@ -73,9 +73,7 @@ class MediaPrefetchCancellationTest {
     private val previousCache = PlayerManager.cache
     private val previousFactory = PlayerManager.conditionalHttpFactory
     private val previousApplication = PlayerManager.engine.applicationForTest
-    private val registry = PlayerDependencies::class.java.getDeclaredField("registry").apply { isAccessible = true }.get(null)
-    private val environmentField = registry.javaClass.getDeclaredField("environment").apply { isAccessible = true }
-    private val previousEnvironment = environmentField.get(registry)
+    private val previousEnvironment = PlayerDependencies.replaceForTest(null)
 
     @Before
     fun start() {
@@ -103,7 +101,6 @@ class MediaPrefetchCancellationTest {
         val repositories = mock(PlayerRepositoryDependencies::class.java)
         `when`(repositories.sharedOkHttpClient).thenReturn(client)
         `when`(repositories.trafficStatsRepo).thenReturn(mock(TrafficStatsRepository::class.java))
-        environmentField.set(registry, null)
         PlayerDependencies.install(PlayerEnvironment(app, repositories,
             mock(PlayerDownloadAccess::class.java), mock(PlayerListenTogetherAccess::class.java),
             mock(PlayerPresentationHost::class.java), { false }, { Job().apply { complete() } }))
@@ -124,7 +121,7 @@ class MediaPrefetchCancellationTest {
             conditionalHttpFactory = previousFactory,
             application = previousApplication
         )
-        environmentField.set(registry, previousEnvironment)
+        PlayerDependencies.replaceForTest(previousEnvironment)
         cache.release()
         database.close()
         client.connectionPool.evictAll()

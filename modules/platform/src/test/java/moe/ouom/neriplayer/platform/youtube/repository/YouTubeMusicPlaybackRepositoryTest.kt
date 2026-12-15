@@ -21,8 +21,13 @@ import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.platform.youtube.api.playback.YouTubePoTokenUnavailableException
 import moe.ouom.neriplayer.platform.youtube.api.playback.YouTubePoTokenUnavailableReason
+import moe.ouom.neriplayer.platform.youtube.api.playback.YouTubeStreamRejections
 import moe.ouom.neriplayer.platform.youtube.api.playback.satisfiesYouTubePlaybackQuality
+import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubeGvsPoTokenSession
 import moe.ouom.neriplayer.platform.youtube.api.potoken.YouTubePoTokenProvider
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_TV_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveAuthorizationHeader
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
@@ -51,6 +56,12 @@ class YouTubeMusicPlaybackRepositoryTest {
         NewPipeFallbackTracker.reset()
     }
 
+    @Before
+    fun resetStreamRejections() {
+        // 进程级的被拒记录不能在用例之间串
+        YouTubeStreamRejections.reset()
+    }
+
     private class FakePoTokenProvider(
         private val queuedTokens: MutableList<String?> = mutableListOf(),
         private val delayMs: Long = 0L,
@@ -63,20 +74,24 @@ class YouTubeMusicPlaybackRepositoryTest {
         val gvsTokenCancellations = AtomicInteger(0)
         var warmSessionCount = 0
 
-        override suspend fun warmSession() {
+        override suspend fun warmSession(): Boolean? {
             warmSessionCount += 1
             if (warmSessionDelayMs > 0L) {
                 delay(warmSessionDelayMs.milliseconds)
             }
+            return true
         }
+
+        val sessions = mutableListOf<YouTubeGvsPoTokenSession>()
+        val invalidatedTokens = mutableListOf<String>()
 
         override suspend fun getWebRemixGvsPoToken(
             videoId: String,
-            visitorData: String,
-            remoteHost: String,
+            session: YouTubeGvsPoTokenSession,
             forceRefresh: Boolean
         ): String? {
             gvsTokenCalls.incrementAndGet()
+            sessions += session
             forceRefreshCalls += forceRefresh
             return try {
                 val token = gvsTokenResultGate?.await() ?: run {
@@ -96,6 +111,10 @@ class YouTubeMusicPlaybackRepositoryTest {
                 gvsTokenCancellations.incrementAndGet()
                 throw error
             }
+        }
+
+        override fun invalidateGvsPoToken(token: String) {
+            invalidatedTokens += token
         }
     }
 
@@ -1348,13 +1367,24 @@ class YouTubeMusicPlaybackRepositoryTest {
                     val request = chain.request()
                     requests += request
                     when {
-                        request.url.host == "rr1---sn.googlevideo.com" -> {
+                        request.url.host == "rr1---sn.googlevideo.com" &&
+                            request.url.queryParameter("id") == "audio-web-remix-forbidden" -> {
                             Response.Builder()
                                 .request(request)
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(403)
                                 .message("Forbidden")
                                 .body("forbidden".toResponseBody("text/plain".toMediaType()))
+                                .build()
+                        }
+                        // 带 pot 的 WEB_CREATOR 流交出去之前会探一次末尾字节
+                        request.url.host == "rr1---sn.googlevideo.com" -> {
+                            Response.Builder()
+                                .request(request)
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(206)
+                                .message("Partial Content")
+                                .body("x".toResponseBody("application/octet-stream".toMediaType()))
                                 .build()
                         }
                         else -> {
@@ -1442,7 +1472,7 @@ class YouTubeMusicPlaybackRepositoryTest {
     }
 
     @Test
-    fun getBestPlayableAudio_strictDirectPathFallsBackAfterRangeProbeReadZeroBytes() = runBlocking {
+    fun getBestPlayableAudio_strictDirectPathRejectsTokenlessWebRemixWithoutRangeProbe() = runBlocking {
         val requests = mutableListOf<okhttp3.Request>()
         val bootstrapHtml = """
             <html>
@@ -1503,12 +1533,13 @@ class YouTubeMusicPlaybackRepositoryTest {
                     requests += request
                     when {
                         request.url.host == "rr1---sn.googlevideo.com" -> {
+                            // 没有 pot 的流开头几个字节照样放行, 0-0 探测看不出后面会 403
                             Response.Builder()
                                 .request(request)
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(206)
                                 .message("Partial Content")
-                                .body("".toResponseBody("application/octet-stream".toMediaType()))
+                                .body("x".toResponseBody("application/octet-stream".toMediaType()))
                                 .build()
                         }
                         else -> {
@@ -1569,12 +1600,7 @@ class YouTubeMusicPlaybackRepositoryTest {
         assertEquals("audio-tv-fallback", selectedUrl?.queryParameter("id"))
         assertEquals("TVHTML5", selectedUrl?.queryParameter("c"))
         assertFalse(selectedUrl?.queryParameter("id") == "audio-web-remix-empty-range")
-        assertTrue(
-            requests.any {
-                it.url.host == "rr1---sn.googlevideo.com" &&
-                    it.header("Range") == "bytes=0-0"
-            }
-        )
+        assertFalse(requests.any { it.url.host == "rr1---sn.googlevideo.com" })
         val webRemixPlayerRequestIndex = requests.indexOfFirst { request ->
             request.url.encodedPath.contains("/youtubei/v1/player") &&
                 request.header("X-YouTube-Client-Name") == "67"
@@ -3888,7 +3914,8 @@ class YouTubeMusicPlaybackRepositoryTest {
 
     private class MissingPotFallbackFixture(
         val repository: YouTubeMusicPlaybackRepository,
-        val playerRequestClientIds: MutableList<String>
+        val playerRequestClientIds: MutableList<String>,
+        val probedStreamIds: List<String>
     )
 
     /**
@@ -3902,6 +3929,8 @@ class YouTubeMusicPlaybackRepositoryTest {
         poTokenProvider: FakePoTokenProvider,
         playerResponses: Map<String, String> = emptyMap(),
         cipherSolved: Boolean = true,
+        tailProbeCode: Int = 206,
+        embeddedWebRemixPot: String? = null,
         onPlayerRequest: (String) -> Unit = {}
     ): MissingPotFallbackFixture {
         val bootstrapHtml = """
@@ -3926,7 +3955,7 @@ class YouTubeMusicPlaybackRepositoryTest {
                 "adaptiveFormats":[
                   {
                     "mimeType":"audio/webm; codecs=\"opus\"",
-                    "url":"https://rr1---sn.googlevideo.com/videoplayback?id=audio-web-remix-direct&source=youtube&c=WEB_REMIX&n=resolved-web&sig=web-signature",
+                    "url":"https://rr1---sn.googlevideo.com/videoplayback?id=audio-web-remix-direct&source=youtube&c=WEB_REMIX&n=resolved-web&sig=web-signature${embeddedWebRemixPot?.let { "&pot=$it" }.orEmpty()}",
                     "bitrate":149000,
                     "audioSampleRate":"48000",
                     "contentLength":"3586688",
@@ -3940,12 +3969,26 @@ class YouTubeMusicPlaybackRepositoryTest {
         val unplayableResponse =
             """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"reload required"}}"""
         val playerRequestClientIds = mutableListOf<String>()
+        val probedStreamIds = mutableListOf<String>()
         val client = OkHttpClient.Builder()
             .addInterceptor(
                 Interceptor { chain ->
                     val request = chain.request()
                     if (request.url.host == "rr1---sn.googlevideo.com") {
-                        fail("missing-pot fallback must not probe googlevideo: ${request.url}")
+                        // 交出去之前只探一次末尾字节; 缺 pot 的 WEB_REMIX 直链直接丢弃, 不该探
+                        val tokenlessWebRemix = request.url.queryParameter("pot").isNullOrBlank() &&
+                            request.url.queryParameter("c") == YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME
+                        if (tokenlessWebRemix || request.header("Range") != "bytes=3586687-3586687") {
+                            fail("missing-pot fallback must not probe googlevideo: ${request.url}")
+                        }
+                        synchronized(probedStreamIds) { probedStreamIds += request.url.queryParameter("id").orEmpty() }
+                        return@Interceptor Response.Builder()
+                            .request(request)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(tailProbeCode)
+                            .message("Probe")
+                            .body("x".toResponseBody("application/octet-stream".toMediaType()))
+                            .build()
                     }
                     val body = when {
                         request.url.host == "music.youtube.com" && request.url.encodedPath == "/" -> {
@@ -3956,7 +3999,7 @@ class YouTubeMusicPlaybackRepositoryTest {
                             synchronized(playerRequestClientIds) { playerRequestClientIds += clientId }
                             onPlayerRequest(clientId)
                             val json = when (clientId) {
-                                "67" -> webRemixDirectResponse
+                                "67" -> playerResponses["67"] ?: webRemixDirectResponse
                                 else -> playerResponses[clientId] ?: unplayableResponse
                             }
                             json to "application/json; charset=utf-8"
@@ -3996,7 +4039,8 @@ class YouTubeMusicPlaybackRepositoryTest {
                     null
                 }
             ),
-            playerRequestClientIds = playerRequestClientIds
+            playerRequestClientIds = playerRequestClientIds,
+            probedStreamIds = probedStreamIds
         )
     }
 
@@ -4069,6 +4113,245 @@ class YouTubeMusicPlaybackRepositoryTest {
     }
 
     @Test
+    fun getBestPlayableAudio_tailProbeRejectedWebRemixTokenFallsBackToVisionOs() = runBlocking {
+        // #852: 只有开头 1MB 放行的 pot 交出去, 下载第一个分片就 403, 播放一分钟左右开始卡
+        val poTokenProvider = FakePoTokenProvider(mutableListOf("rejected-token"))
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("101" to visionOsDirectResponse()),
+            tailProbeCode = 403
+        )
+
+        val playableAudio = fixture.repository.getBestPlayableAudio(
+            videoId = "demo-video",
+            forceRefresh = true,
+            requireDirect = true
+        )
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals(listOf("rejected-token"), poTokenProvider.invalidatedTokens)
+        assertTrue(
+            YouTubeStreamRejections.deprioritizedClients("demo-video")
+                .contains(YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME)
+        )
+    }
+
+    @Test
+    fun getBestPlayableAudio_tailProbeAlsoChecksPotAlreadyInPlayerUrl() = runBlocking {
+        // 链接自带 pot 时不用新铸, 但一样可能只放行开头 1MB
+        val poTokenProvider = FakePoTokenProvider()
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("101" to visionOsDirectResponse()),
+            tailProbeCode = 403,
+            embeddedWebRemixPot = "embedded-token"
+        )
+
+        val playableAudio = fixture.repository.getBestPlayableAudio(
+            videoId = "demo-video",
+            forceRefresh = true,
+            requireDirect = true
+        )
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals(listOf("embedded-token"), poTokenProvider.invalidatedTokens)
+        // 换 locale 还是同一条带坏 pot 的直链, 不该再请求一次 /player 再探一次
+        assertEquals(1, fixture.playerRequestClientIds.count { it == "67" })
+    }
+
+    @Test
+    fun getBestPlayableAudio_rejectedWebCreatorTokenSkipsItsOtherLocalesAndCoolsDown() = runBlocking {
+        // 登录态实测: WEB_CREATOR 也挂会话 GVS token, 被拒后换 locale 再问一遍只是多付一次探测
+        val poTokenProvider = FakePoTokenProvider(mutableListOf("rejected-token", "rejected-again", "spare-token"))
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("62" to webCreatorDirectResponse(), "101" to visionOsDirectResponse()),
+            tailProbeCode = 403
+        )
+
+        val playableAudio = fixture.repository.getBestPlayableAudio(
+            videoId = "demo-video",
+            forceRefresh = true,
+            requireDirect = true
+        )
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals("player requests=${fixture.playerRequestClientIds}", 1, fixture.playerRequestClientIds.count { it == "62" })
+        // WEB_REMIX 与 WEB_CREATOR 各被拒一次, 已是同一会话 token 连续两次被拒
+        assertTrue(YouTubeStreamRejections.isGvsCoolingDown())
+    }
+
+    @Test
+    fun getBestPlayableAudio_tokenlessWebCreatorRejectedAtTheTailFallsBackToVisionOs() = runBlocking {
+        // 登录态冷启动 token 还没铸好: 不带 pot 的 WEB_CREATOR 直链实测放到约 1MB 处 403, 不能不经校验交给播放器
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = FakePoTokenProvider(mutableListOf()),
+            playerResponses = mapOf("62" to webCreatorDirectResponse(), "101" to visionOsDirectResponse()),
+            tailProbeCode = 403
+        )
+
+        val playableAudio = withTimeout(5_000.milliseconds) {
+            fixture.repository.getBestPlayableAudio(videoId = "demo-video", forceRefresh = false)
+        }
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals(listOf("audio-web-creator-direct"), fixture.probedStreamIds)
+        // 会话拿不出可用 token 时, 后面的歌先问不需要 token 的 client, 省掉每首几秒的等待和探测
+        assertEquals(
+            setOf(
+                YOUTUBE_PLAYER_WEB_CREATOR_CLIENT_NAME,
+                YOUTUBE_PLAYER_WEB_REMIX_CLIENT_NAME,
+                YOUTUBE_PLAYER_TV_CLIENT_NAME
+            ),
+            YouTubeStreamRejections.deprioritizedClients("another-video")
+        )
+        // 没带 token 的流被拒说明不了会话 token 不好, 不计入带 token 被拒的冷却
+        assertFalse(YouTubeStreamRejections.isGvsCoolingDown())
+    }
+
+    @Test
+    fun getBestPlayableAudio_visionOsWithoutAudioAheadOfTvDoesNotSkipWebCreator() = runBlocking {
+        suspend fun resolve(tokenlessFirst: Boolean): Pair<String?, List<String>> {
+            YouTubeStreamRejections.reset()
+            if (tokenlessFirst) YouTubeStreamRejections.recordGvsTokenUnavailable()
+            val fixture = missingPotFallbackFixture(
+                poTokenProvider = FakePoTokenProvider(mutableListOf()),
+                playerResponses = mapOf(
+                    "101" to """{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[]}}""",
+                    "67" to """{"playabilityStatus":{"status":"UNPLAYABLE","reason":"reload required"}}""",
+                    "62" to webCreatorDirectResponse()
+                )
+            )
+            val audio = withTimeout(5_000.milliseconds) {
+                fixture.repository.getBestPlayableAudio(videoId = "demo-video", forceRefresh = false)
+            }
+            return audio?.url?.toHttpUrl()?.queryParameter("id") to fixture.playerRequestClientIds.toList()
+        }
+
+        // 对照: 平时 TV 排在 VISIONOS 前面, TV 被拒时还没有谁 OK 却解不出流
+        val (tvFirst, tvFirstRequests) = resolve(tokenlessFirst = false)
+        assertEquals("player requests=$tvFirstRequests", "audio-web-creator-direct", tvFirst)
+        // tokenless 优先时 VISIONOS 先回 OK 却没有音频, 它不解签名, 不能据此在 TV 被拒后跳过 WEB_CREATOR
+        val (visionOsFirst, visionOsFirstRequests) = resolve(tokenlessFirst = true)
+        assertEquals("101", visionOsFirstRequests.first())
+        assertEquals("player requests=$visionOsFirstRequests", "audio-web-creator-direct", visionOsFirst)
+    }
+
+    @Test
+    fun getBestPlayableAudio_tokenlessWebCreatorServingItsTailIsStillUsed() = runBlocking {
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = FakePoTokenProvider(mutableListOf()),
+            playerResponses = mapOf("62" to webCreatorDirectResponse(), "101" to visionOsDirectResponse())
+        )
+
+        val playableAudio = withTimeout(5_000.milliseconds) {
+            fixture.repository.getBestPlayableAudio(videoId = "demo-video", forceRefresh = false)
+        }
+
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-web-creator-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        assertEquals(listOf("audio-web-creator-direct"), fixture.probedStreamIds)
+    }
+
+    @Test
+    fun getBestPlayableAudio_tailProbeAcceptedKeepsTokenizedWebRemix() = runBlocking {
+        val poTokenProvider = FakePoTokenProvider(mutableListOf("accepted-token"))
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("101" to visionOsDirectResponse())
+        )
+
+        val playableAudio = fixture.repository.getBestPlayableAudio(
+            videoId = "demo-video",
+            forceRefresh = true,
+            requireDirect = true
+        )
+
+        val selectedUrl = playableAudio?.url?.toHttpUrl()
+        assertEquals("audio-web-remix-direct", selectedUrl?.queryParameter("id"))
+        assertEquals("accepted-token", selectedUrl?.queryParameter("pot"))
+        assertTrue(poTokenProvider.invalidatedTokens.isEmpty())
+    }
+
+    @Test
+    fun reportRejectedStream_dropsTokenAndCacheAndAsksTokenlessClientFirst() = runBlocking {
+        val poTokenProvider = FakePoTokenProvider(mutableListOf("first-token"))
+        val fixture = missingPotFallbackFixture(
+            poTokenProvider = poTokenProvider,
+            playerResponses = mapOf("101" to visionOsDirectResponse())
+        )
+        val first = fixture.repository.getBestPlayableAudio(videoId = "demo-video", requireDirect = true)
+        assertEquals("audio-web-remix-direct", first?.url?.toHttpUrl()?.queryParameter("id"))
+        val requestsBeforeReport = fixture.playerRequestClientIds.size
+
+        // 下载拿这条链接撞上 403 之后交回来
+        fixture.repository.reportRejectedStream("demo-video", checkNotNull(first).url)
+        val second = fixture.repository.getBestPlayableAudio(videoId = "demo-video", requireDirect = true)
+
+        assertEquals(listOf("first-token"), poTokenProvider.invalidatedTokens)
+        assertEquals("audio-visionos-direct", second?.url?.toHttpUrl()?.queryParameter("id"))
+        // 缓存里的坏链接已经丢掉, 重新解析时先问不需要 token 的 VISIONOS
+        assertEquals("101", fixture.playerRequestClientIds.getOrNull(requestsBeforeReport))
+    }
+
+    private fun webCreatorDirectResponse(): String = """
+        {
+          "playabilityStatus":{"status":"OK"},
+          "streamingData":{
+            "adaptiveFormats":[
+              {
+                "mimeType":"audio/webm; codecs=\"opus\"",
+                "url":"https://rr1---sn.googlevideo.com/videoplayback?id=audio-web-creator-direct&source=youtube&c=WEB_CREATOR",
+                "bitrate":149000,
+                "audioSampleRate":"48000",
+                "contentLength":"3586688",
+                "approxDurationMs":"223041"
+              }
+            ]
+          },
+          "videoDetails":{"lengthSeconds":"223"}
+        }
+    """.trimIndent()
+
+    private fun visionOsDirectResponse(): String = """
+        {
+          "playabilityStatus":{"status":"OK"},
+          "streamingData":{
+            "adaptiveFormats":[
+              {
+                "mimeType":"audio/webm; codecs=\"opus\"",
+                "url":"https://rr2---sn.googlevideo.com/videoplayback?id=audio-visionos-direct&source=youtube&c=VISIONOS",
+                "bitrate":149000,
+                "audioSampleRate":"48000",
+                "contentLength":"3586688",
+                "approxDurationMs":"223041"
+              }
+            ]
+          },
+          "videoDetails":{"lengthSeconds":"223"}
+        }
+    """.trimIndent()
+
+    @Test
     fun getBestPlayableAudio_emptyPoTokenStillStopsRetryAfterTerminalTv() = runBlocking {
         val poTokenProvider = FakePoTokenProvider(mutableListOf())
         val fixture = missingPotFallbackFixture(poTokenProvider = poTokenProvider)
@@ -4083,9 +4366,28 @@ class YouTubeMusicPlaybackRepositoryTest {
     }
 
     @Test
-    fun getBestPlayableAudio_cipherFailureStillStopsAtTerminalTv() = runBlocking {
+    fun getBestPlayableAudio_cipherFailureStillAsksTokenlessClientsAfterTerminalTv() = runBlocking {
+        val visionOsDirectResponse = """
+            {
+              "playabilityStatus":{"status":"OK"},
+              "streamingData":{
+                "adaptiveFormats":[
+                  {
+                    "mimeType":"audio/webm; codecs=\"opus\"",
+                    "url":"https://rr2---sn.googlevideo.com/videoplayback?id=audio-visionos-direct&source=youtube&c=VISIONOS",
+                    "bitrate":149000,
+                    "audioSampleRate":"48000",
+                    "contentLength":"3586688",
+                    "approxDurationMs":"223041"
+                  }
+                ]
+              },
+              "videoDetails":{"lengthSeconds":"223"}
+            }
+        """.trimIndent()
         val fixture = missingPotFallbackFixture(
             poTokenProvider = FakePoTokenProvider(mutableListOf()),
+            playerResponses = mapOf("101" to visionOsDirectResponse),
             cipherSolved = false
         )
 
@@ -4096,9 +4398,13 @@ class YouTubeMusicPlaybackRepositoryTest {
             )
         }
 
-        assertNull("player requests=${fixture.playerRequestClientIds}", playableAudio)
-        // sig/n 解不开时 TV 是最后的补救, 被拒后照旧停止, 不扩大请求面
-        assertEquals(listOf("67", "7"), fixture.playerRequestClientIds)
+        assertEquals(
+            "player requests=${fixture.playerRequestClientIds}",
+            "audio-visionos-direct",
+            playableAudio?.url?.toHttpUrl()?.queryParameter("id")
+        )
+        // 同样要解 sig/n 的 WEB_CREATOR 和另一个 TV 变体不再问; VISIONOS 的流不用解签名, TV 被拒说明不了它
+        assertEquals(listOf("67", "7", "101"), fixture.playerRequestClientIds)
     }
 
     @Test

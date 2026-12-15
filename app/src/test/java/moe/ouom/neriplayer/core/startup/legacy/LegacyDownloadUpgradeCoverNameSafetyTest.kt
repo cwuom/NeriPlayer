@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.startup.legacy
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,9 +7,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class LegacyDownloadUpgradeCoverNameSafetyTest {
-    private val managedCover = ManagedDownloadStorage.StoredEntry(
+    private val managedCover = StoredEntry(
         name = "Song.jpg",
         reference = "content://managed/Covers/document-1",
         mediaUri = "content://media/document-1",

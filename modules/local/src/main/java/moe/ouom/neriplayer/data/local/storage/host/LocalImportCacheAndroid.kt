@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.storage.host
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import android.content.Context
 import androidx.room.withTransaction
 import com.google.gson.JsonElement
@@ -13,7 +14,6 @@ import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.PLAYBACK_QUEUE_MAIN
 import moe.ouom.neriplayer.data.local.database.entity.PLAYBACK_QUEUE_SHUFFLE_RESTORE
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.metadata.LocalMediaMetadataRecoveryStore
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -34,7 +34,7 @@ internal fun androidLocalImportCache(context: Context, additionalSongs: () -> Li
     return LocalImportCache(
         File(context.filesDir, "local_audio_covers"), references::read,
         referenceSnapshotValid = references::isSnapshotValid,
-        fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+        fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
         isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse,
         clearReadCaches = LocalMediaSupport::clearCoverLookupCache
     )

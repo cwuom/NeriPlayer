@@ -184,15 +184,15 @@ class PlayerManagerAudioRouteMuteTest {
         manager.runtimeSession.installForTest(mainScope = backgroundScope)
         val running = Job()
         manager.playbackProgressTicker.restoreForTest(running)
-        manager.stopProgressUpdatesImpl()
+        manager.stopProgressUpdates()
         assertTrue(running.isCancelled)
         assertNull(manager.playbackProgressTicker.jobForTest())
 
         manager.playbackProgressTicker.restoreForTest(Job().apply { complete() })
-        manager.stopProgressUpdatesImpl()
+        manager.stopProgressUpdates()
         assertNull(manager.playbackProgressTicker.jobForTest())
 
-        manager.stopProgressUpdatesImpl()
+        manager.stopProgressUpdates()
         assertNull(manager.playbackProgressTicker.jobForTest())
     }
 

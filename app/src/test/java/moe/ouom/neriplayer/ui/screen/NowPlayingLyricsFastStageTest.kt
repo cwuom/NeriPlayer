@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen
 import android.content.Context
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
@@ -17,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingLyricsFastStageTest {
     private val context = Mockito.mock(Context::class.java)
@@ -101,7 +101,7 @@ class NowPlayingLyricsFastStageTest {
                 override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
                     LocalLyricsScanMetadata("local old", "local translation", "local romanized")
                 override fun fastDownloaded(context: Context, song: SongItem) =
-                    ManagedDownloadStorage.DownloadedLyricsBundle("download old", "download translation", "download romanized")
+                    DownloadedLyricsBundle("download old", "download translation", "download romanized")
             }
             val stages = NowPlayingLyricsLoadStages(sources, StandardTestDispatcher(testScheduler))
             val base = localSong.copy(lyricSyncEdited = true, lyricSyncRevision = 20)
@@ -172,13 +172,13 @@ class NowPlayingLyricsFastStageTest {
                 error("ordinary local probe must not run")
             }
             override fun fastDownloaded(context: Context, song: SongItem) =
-                ManagedDownloadStorage.DownloadedLyricsBundle(
+                DownloadedLyricsBundle(
                     lyric = "[00:01.00]indexed", translatedLyric = null,
                     romanizedLyric = null, hasOriginalSidecar = true
                 )
-            override fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle {
+            override fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle {
                 fullReads++
-                return ManagedDownloadStorage.DownloadedLyricsBundle(
+                return DownloadedLyricsBundle(
                     lyric = "[00:01.00]complete",
                     translatedLyric = "[00:01.00]translation",
                     romanizedLyric = "[00:01.00]phonetic",
@@ -239,11 +239,11 @@ class NowPlayingLyricsFastStageTest {
         val sources = object : FakeNowPlayingLyricsSources() {
             override fun hasManagedDownload(song: SongItem) = true
             override fun fastDownloaded(context: Context, song: SongItem) =
-                ManagedDownloadStorage.DownloadedLyricsBundle(
+                DownloadedLyricsBundle(
                     lyric = "[00:01.00]indexed", translatedLyric = null, romanizedLyric = null,
                     hasOriginalSidecar = true
                 )
-            override fun downloaded(context: Context, song: SongItem): ManagedDownloadStorage.DownloadedLyricsBundle {
+            override fun downloaded(context: Context, song: SongItem): DownloadedLyricsBundle {
                 error("provider unavailable")
             }
         }
@@ -263,7 +263,7 @@ class NowPlayingLyricsFastStageTest {
                 override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
                     LocalLyricsScanMetadata("[00:01.00]sidecar", null, null)
                 override fun fastDownloaded(context: Context, song: SongItem) =
-                    ManagedDownloadStorage.DownloadedLyricsBundle("[00:01.00]sidecar", null, null)
+                    DownloadedLyricsBundle("[00:01.00]sidecar", null, null)
                 override fun clearBiliCcSubtitleLyricsOrigin(song: SongItem) {
                     assertEquals(localSong, song)
                     subtitleOrigin = false
@@ -287,7 +287,7 @@ class NowPlayingLyricsFastStageTest {
                     override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
                         LocalLyricsScanMetadata(original, "[00:01.00]translation", null)
                     override fun fastDownloaded(context: Context, song: SongItem) =
-                        ManagedDownloadStorage.DownloadedLyricsBundle(original, "[00:01.00]translation", null)
+                        DownloadedLyricsBundle(original, "[00:01.00]translation", null)
                     override fun clearBiliCcSubtitleLyricsOrigin(song: SongItem) {
                         subtitleOrigin = false
                     }

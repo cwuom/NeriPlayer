@@ -9,7 +9,6 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndex
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexShardReadResult
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexShardWriteResult
@@ -26,6 +25,10 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.facade.isDocumentWithinManagedTree
+import moe.ouom.neriplayer.core.download.storage.facade.isDurableCoreMetadata
+import moe.ouom.neriplayer.core.download.storage.facade.isMissingReplacementBackup
 
 class ManagedDownloadStorageLookupHelpersTest {
     @get:Rule
@@ -36,21 +39,21 @@ class ManagedDownloadStorageLookupHelpersTest {
 
     @Test
     fun `core metadata is durable once finalized or in a durable artifact state`() {
-        assertTrue(storage.isDurableCoreMetadata(DownloadedAudioMetadata(downloadFinalized = true)))
-        assertTrue(storage.isDurableCoreMetadata(DownloadedAudioMetadata(artifactState = " core_committed ")))
+        assertTrue(isDurableCoreMetadata(DownloadedAudioMetadata(downloadFinalized = true)))
+        assertTrue(isDurableCoreMetadata(DownloadedAudioMetadata(artifactState = " core_committed ")))
         assertFalse(
-            storage.isDurableCoreMetadata(DownloadedAudioMetadata(downloadFinalized = false, artifactState = "STAGED"))
+            isDurableCoreMetadata(DownloadedAudioMetadata(downloadFinalized = false, artifactState = "STAGED"))
         )
-        assertFalse(storage.isDurableCoreMetadata(DownloadedAudioMetadata()))
+        assertFalse(isDurableCoreMetadata(DownloadedAudioMetadata()))
     }
 
     @Test
     fun `missing manifest failures carry the shard of a known stable key`() {
-        val keyed = storage.missingFastIndexManifestResult("1|netease|")
+        val keyed = missingFastIndexManifestResult("1|netease|")
 
         assertEquals(ManagedLibraryFastIndex.shardFor("1|netease|"), keyed.shard)
         assertEquals("managed library manifest is unavailable", keyed.error.message)
-        assertEquals("", storage.missingFastIndexManifestResult("  ").shard)
+        assertEquals("", missingFastIndexManifestResult("  ").shard)
     }
 
     @Test
@@ -58,23 +61,23 @@ class ManagedDownloadStorageLookupHelpersTest {
         val directory = temporaryFolder.newFolder("library")
         assertEquals(
             "file:${directory.canonicalPath}",
-            storage.fastIndexRootIdentity(ManagedDownloadRootHandle.FileRoot(directory))
+            fastIndexRootIdentity(ManagedDownloadRootHandle.FileRoot(directory))
         )
 
         val treeUri = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
         assertEquals(
             "tree:${ManagedDownloadDirectoryIdentity.directoryIdentity(treeUri)}",
-            storage.fastIndexRootIdentity(treeRoot(treeUri))
+            fastIndexRootIdentity(treeRoot(treeUri))
         )
-        assertEquals("tree:", storage.fastIndexRootIdentity(treeRoot("")))
+        assertEquals("tree:", fastIndexRootIdentity(treeRoot("")))
     }
 
     @Test
     fun `shard storage only touches the root it was created for`() = runTest {
         val root = ManagedDownloadRootHandle.FileRoot(temporaryFolder.newFolder("library"))
-        val identity = storage.fastIndexRootIdentity(root)
-        val stale = storage.fastIndexShardStorage(context, root, expectedRootIdentity = "file:/previous-root")
-        val current = storage.fastIndexShardStorage(context, root, expectedRootIdentity = identity)
+        val identity = fastIndexRootIdentity(root)
+        val stale = storage.fastIndexForTest().fastIndexShardStorage(context, root, expectedRootIdentity = "file:/previous-root")
+        val current = storage.fastIndexForTest().fastIndexShardStorage(context, root, expectedRootIdentity = identity)
 
         assertTrue(stale.readShard("file:/previous-root", "00") is ManagedLibraryFastIndexShardReadResult.Unavailable)
         assertTrue(stale.writeShard("file:/previous-root", "00", "{}") is ManagedLibraryFastIndexShardWriteResult.Unavailable)
@@ -97,7 +100,7 @@ class ManagedDownloadStorageLookupHelpersTest {
         val rootDir = temporaryFolder.newFolder("library")
         File(rootDir, MANAGED_LIBRARY_INDEX_DIR_NAME).writeText("not a directory")
 
-        val result = storage.writeFastIndexShardBlocking(
+        val result = storage.fastIndexForTest().writeFastIndexShardBlocking(
             context,
             ManagedDownloadRootHandle.FileRoot(rootDir),
             shard = "00",
@@ -119,9 +122,9 @@ class ManagedDownloadStorageLookupHelpersTest {
         val outside = temporaryFolder.newFile("outside.mp3")
         outside.delete()
 
-        assertTrue(storage.isMissingReplacementBackup(context, root, backup(File(rootDir, "gone.mp3").absolutePath)))
-        assertFalse(storage.isMissingReplacementBackup(context, root, backup(" ${existing.absolutePath} ")))
-        assertFalse(storage.isMissingReplacementBackup(context, root, backup(outside.absolutePath)))
+        assertTrue(isMissingReplacementBackup(context, root, backup(File(rootDir, "gone.mp3").absolutePath)))
+        assertFalse(isMissingReplacementBackup(context, root, backup(" ${existing.absolutePath} ")))
+        assertFalse(isMissingReplacementBackup(context, root, backup(outside.absolutePath)))
     }
 
     @Test
@@ -137,24 +140,24 @@ class ManagedDownloadStorageLookupHelpersTest {
             documentsContract.`when`<DocumentsContract.Path?> {
                 DocumentsContract.findDocumentPath(resolver, songUri)
             }.thenReturn(documentPath)
-            assertTrue(storage.isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
-            assertFalse(storage.isDocumentWithinManagedTree(providerContext, songUri, "primary:Other"))
+            assertTrue(isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
+            assertFalse(isDocumentWithinManagedTree(providerContext, songUri, "primary:Other"))
 
             documentsContract.`when`<DocumentsContract.Path?> {
                 DocumentsContract.findDocumentPath(resolver, songUri)
             }.thenReturn(null)
-            assertFalse(storage.isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
+            assertFalse(isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
 
             documentsContract.`when`<DocumentsContract.Path?> {
                 DocumentsContract.findDocumentPath(resolver, songUri)
             }.thenThrow(IllegalArgumentException("unsupported provider"))
-            assertFalse(storage.isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
+            assertFalse(isDocumentWithinManagedTree(providerContext, songUri, "primary:Music"))
 
             documentsContract.`when`<DocumentsContract.Path?> {
                 DocumentsContract.findDocumentPath(resolver, songUri)
             }.thenThrow(SecurityException("revoked"))
             assertThrows(SecurityException::class.java) {
-                storage.isDocumentWithinManagedTree(providerContext, songUri, "primary:Music")
+                isDocumentWithinManagedTree(providerContext, songUri, "primary:Music")
             }
         }
     }

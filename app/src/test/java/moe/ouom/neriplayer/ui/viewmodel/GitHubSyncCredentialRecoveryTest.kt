@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -35,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.`when`
@@ -42,7 +42,6 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
-import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -63,45 +62,39 @@ class GitHubSyncCredentialRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
         doAnswer { throw SyncStorageUnavailableException(IOException("local credential write failed")) }.`when`(storage).saveToken("fresh-token")
-        val viewModel = viewModel(storage)
         val api = mock(GitHubApiClient::class.java)
         `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val viewModel = viewModelWithApi(api, "fresh-token", storage)
 
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "fresh-token") }.thenReturn(api)
-            viewModel.validateToken(context, "fresh-token")
-            testScheduler.runCurrent()
+        viewModel.validateToken(context, "fresh-token")
+        testScheduler.runCurrent()
 
-            assertFalse(viewModel.uiState.value.isValidating)
-            assertFalse(viewModel.uiState.value.tokenValid)
-            assertEquals(UiText.Resource(CoreCommonR.string.sync_secure_storage_unavailable), viewModel.uiState.value.errorMessage)
-            assertEquals(null, viewModel.uiState.value.successMessage)
-            assertEquals("existing-token", storage.getToken())
-        }
+        assertFalse(viewModel.uiState.value.isValidating)
+        assertFalse(viewModel.uiState.value.tokenValid)
+        assertEquals(UiText.Resource(CoreCommonR.string.sync_secure_storage_unavailable), viewModel.uiState.value.errorMessage)
+        assertEquals(null, viewModel.uiState.value.successMessage)
+        assertEquals("existing-token", storage.getToken())
     }
 
     @Test
     fun `token validation before initialization persists the credential before reporting success`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val viewModel = viewModel()
         val api = mock(GitHubApiClient::class.java)
         `when`(api.validateToken()).thenReturn(Result.success("octocat"))
         var savedToken: String? = null
+        val viewModel = viewModelWithApi(api, "fresh-token")
 
         mockConstruction(SecureTokenStorage::class.java) { storage, _ ->
             `when`(storage.isPersistent).thenReturn(true)
             `when`(storage.getToken()).thenAnswer { savedToken }
             doAnswer { savedToken = it.getArgument(0); null }.`when`(storage).saveToken("fresh-token")
         }.use {
-            mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "fresh-token") }.thenReturn(api)
-                viewModel.validateToken(context, "fresh-token")
-                testScheduler.runCurrent()
+            viewModel.validateToken(context, "fresh-token")
+            testScheduler.runCurrent()
 
-                assertEquals("fresh-token", savedToken)
-                assertTrue(viewModel.uiState.value.tokenValid)
-                assertFalse(viewModel.uiState.value.isValidating)
-            }
+            assertEquals("fresh-token", savedToken)
+            assertTrue(viewModel.uiState.value.tokenValid)
+            assertFalse(viewModel.uiState.value.isValidating)
         }
     }
 
@@ -124,35 +117,32 @@ class GitHubSyncCredentialRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
         doAnswer { throw SyncStorageUnavailableException(IOException("temporarily unavailable")) }.`when`(storage).isConfigured()
-        val viewModel = viewModel(storage)
+        val api = mock(GitHubApiClient::class.java)
+        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val viewModel = viewModelWithApi(api, "fresh-token", storage)
         viewModel.initialize(context)
         testScheduler.runCurrent()
         assertNotNull(viewModel.uiState.value.errorMessage)
         doReturn(true).`when`(storage).isConfigured()
-        val api = mock(GitHubApiClient::class.java)
-        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
 
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "fresh-token") }.thenReturn(api)
-            viewModel.validateToken(context, "fresh-token")
-            testScheduler.runCurrent()
+        viewModel.validateToken(context, "fresh-token")
+        testScheduler.runCurrent()
 
-            assertTrue(viewModel.uiState.value.tokenValid)
-            assertTrue(viewModel.uiState.value.isConfigured)
-            assertEquals("octocat", viewModel.uiState.value.repoOwner)
-            assertEquals("backup", viewModel.uiState.value.repoName)
-            assertEquals(123L, viewModel.uiState.value.lastSyncTime)
-            assertEquals(null, viewModel.uiState.value.errorMessage)
-            verify(storage).saveToken("fresh-token")
-        }
+        assertTrue(viewModel.uiState.value.tokenValid)
+        assertTrue(viewModel.uiState.value.isConfigured)
+        assertEquals("octocat", viewModel.uiState.value.repoOwner)
+        assertEquals("backup", viewModel.uiState.value.repoName)
+        assertEquals(123L, viewModel.uiState.value.lastSyncTime)
+        assertEquals(null, viewModel.uiState.value.errorMessage)
+        verify(storage).saveToken("fresh-token")
     }
 
     @Test
     fun `a failed storage constructor can recover on the next validation attempt`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val viewModel = viewModel()
         val api = mock(GitHubApiClient::class.java)
         `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val viewModel = viewModelWithApi(api, "fresh-token")
         var attempts = 0
         var savedToken: String? = null
         mockConstruction(SecureTokenStorage::class.java) { storage, _ ->
@@ -163,16 +153,13 @@ class GitHubSyncCredentialRecoveryTest {
             viewModel.initialize(context)
             testScheduler.runCurrent()
             assertEquals(UiText.Resource(CoreCommonR.string.sync_secure_storage_unavailable), viewModel.uiState.value.errorMessage)
-            mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "fresh-token") }.thenReturn(api)
-                viewModel.validateToken(context, "fresh-token")
-                testScheduler.runCurrent()
+            viewModel.validateToken(context, "fresh-token")
+            testScheduler.runCurrent()
 
-                assertEquals("fresh-token", savedToken)
-                assertTrue(viewModel.uiState.value.tokenValid)
-                assertFalse(viewModel.uiState.value.isValidating)
-                assertEquals(null, viewModel.uiState.value.errorMessage)
-            }
+            assertEquals("fresh-token", savedToken)
+            assertTrue(viewModel.uiState.value.tokenValid)
+            assertFalse(viewModel.uiState.value.isValidating)
+            assertEquals(null, viewModel.uiState.value.errorMessage)
         }
     }
 
@@ -204,29 +191,25 @@ class GitHubSyncCredentialRecoveryTest {
                 .body("""{"login":"octocat"}""".toResponseBody()).build()
         }.build()
         val storage = storage()
-        val viewModel = viewModel(storage)
         val api = GitHubApiClient("old-token", client, "expired")
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "old-token") }.thenReturn(api)
-            try {
-                viewModel.validateToken(context, "old-token")
-                testScheduler.runCurrent()
-                withContext(Dispatchers.IO) { assertTrue(started.await(5, TimeUnit.SECONDS)) }
-                val pending = GitHubSyncViewModel::class.java.getDeclaredField("configurationJob")
-                    .apply { isAccessible = true }.get(viewModel) as Job
+        val viewModel = viewModelWithApi(api, "old-token", storage)
+        try {
+            viewModel.validateToken(context, "old-token")
+            testScheduler.runCurrent()
+            withContext(Dispatchers.IO) { assertTrue(started.await(5, TimeUnit.SECONDS)) }
+            val pending = checkNotNull(viewModel.configurationJobForTest())
 
-                viewModel.resetTokenValidation()
-                release.countDown()
-                pending.join()
-                testScheduler.runCurrent()
+            viewModel.resetTokenValidation()
+            release.countDown()
+            pending.join()
+            testScheduler.runCurrent()
 
-                assertFalse(viewModel.uiState.value.tokenValid)
-                assertFalse(viewModel.uiState.value.isValidating)
-                assertEquals(null, viewModel.uiState.value.successMessage)
-                verify(storage, never()).saveToken("old-token")
-            } finally {
-                release.countDown()
-            }
+            assertFalse(viewModel.uiState.value.tokenValid)
+            assertFalse(viewModel.uiState.value.isValidating)
+            assertEquals(null, viewModel.uiState.value.successMessage)
+            verify(storage, never()).saveToken("old-token")
+        } finally {
+            release.countDown()
         }
     }
 
@@ -261,25 +244,22 @@ class GitHubSyncCredentialRecoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
         doAnswer { throw SyncStorageUnavailableException(IOException("local repository write failed")) }.`when`(storage).saveRepository("octocat", "replacement")
-        val viewModel = viewModel(storage)
-        viewModel.initialize(context)
-        testScheduler.runCurrent()
         val api = mock(GitHubApiClient::class.java)
         `when`(api.checkRepository("octocat", "replacement")).thenReturn(Result.success(
             GitHubRepositoryInfo(1, "replacement", "octocat/replacement", true, "main")
         ))
+        val viewModel = viewModelWithApi(api, "existing-token", storage)
+        viewModel.initialize(context)
+        testScheduler.runCurrent()
 
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "existing-token") }.thenReturn(api)
-            viewModel.useExistingRepository(context, "octocat/replacement")
-            testScheduler.runCurrent()
+        viewModel.useExistingRepository(context, "octocat/replacement")
+        testScheduler.runCurrent()
 
-            assertFalse(viewModel.uiState.value.isCheckingRepo)
-            assertEquals("backup", viewModel.uiState.value.repoName)
-            assertEquals(123L, viewModel.uiState.value.lastSyncTime)
-            assertNotNull(viewModel.uiState.value.errorMessage)
-            assertEquals(null, viewModel.uiState.value.successMessage)
-        }
+        assertFalse(viewModel.uiState.value.isCheckingRepo)
+        assertEquals("backup", viewModel.uiState.value.repoName)
+        assertEquals(123L, viewModel.uiState.value.lastSyncTime)
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertEquals(null, viewModel.uiState.value.successMessage)
     }
 
     @Test
@@ -358,35 +338,32 @@ class GitHubSyncCredentialRecoveryTest {
     fun `an old sync authentication failure cannot overwrite newly verified credentials`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
-        val viewModel = viewModel(storage)
+        val api = mock(GitHubApiClient::class.java)
+        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val viewModel = viewModelWithApi(api, "replacement-token", storage)
         viewModel.initialize(context)
         testScheduler.runCurrent()
         val complete = CompletableDeferred<Unit>()
         viewModel.syncOperation = { complete.await(); Result.failure(TokenExpiredException("old credential rejected")) }
         viewModel.performSync(context)
         testScheduler.runCurrent()
-        val api = mock(GitHubApiClient::class.java)
-        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
 
-        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-            clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "replacement-token") }.thenReturn(api)
-            try {
-                viewModel.validateToken(context, "replacement-token")
-                testScheduler.runCurrent()
-                assertTrue(viewModel.uiState.value.tokenValid)
+        try {
+            viewModel.validateToken(context, "replacement-token")
+            testScheduler.runCurrent()
+            assertTrue(viewModel.uiState.value.tokenValid)
 
-                complete.complete(Unit)
-                testScheduler.runCurrent()
+            complete.complete(Unit)
+            testScheduler.runCurrent()
 
-                assertTrue(viewModel.uiState.value.tokenValid)
-                assertTrue(viewModel.uiState.value.autoSyncEnabled)
-                assertEquals(null, viewModel.uiState.value.errorMessage)
-                assertFalse(viewModel.uiState.value.isSyncing)
-                verify(storage, never()).setAutoSyncEnabled(false)
-                verify(storage, never()).clearToken()
-            } finally {
-                complete.complete(Unit)
-            }
+            assertTrue(viewModel.uiState.value.tokenValid)
+            assertTrue(viewModel.uiState.value.autoSyncEnabled)
+            assertEquals(null, viewModel.uiState.value.errorMessage)
+            assertFalse(viewModel.uiState.value.isSyncing)
+            verify(storage, never()).setAutoSyncEnabled(false)
+            verify(storage, never()).clearToken()
+        } finally {
+            complete.complete(Unit)
         }
     }
 
@@ -394,7 +371,9 @@ class GitHubSyncCredentialRecoveryTest {
     fun `authentication storage work released after token replacement cannot disable the new configuration`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val storage = storage()
-        val viewModel = viewModel(storage)
+        val api = mock(GitHubApiClient::class.java)
+        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val viewModel = viewModelWithApi(api, "replacement-token", storage)
         viewModel.initialize(context)
         testScheduler.runCurrent()
         val pendingStorage = mutableListOf<Runnable>()
@@ -407,30 +386,25 @@ class GitHubSyncCredentialRecoveryTest {
             viewModel.ioDispatcher = holdingDispatcher
             Result.failure(TokenExpiredException("old credential rejected"))
         }
-        val api = mock(GitHubApiClient::class.java)
-        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
 
         mockConstruction(Class.forName("moe.ouom.neriplayer.data.sync.work.SyncWorkScheduler")).use { schedulers ->
-            mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "replacement-token") }.thenReturn(api)
-                viewModel.performSync(context)
-                testScheduler.runCurrent()
-                assertEquals(1, pendingStorage.size)
-                viewModel.ioDispatcher = Dispatchers.Main
-                viewModel.validateToken(context, "replacement-token")
-                testScheduler.runCurrent()
-                assertTrue(viewModel.uiState.value.tokenValid)
+            viewModel.performSync(context)
+            testScheduler.runCurrent()
+            assertEquals(1, pendingStorage.size)
+            viewModel.ioDispatcher = Dispatchers.Main
+            viewModel.validateToken(context, "replacement-token")
+            testScheduler.runCurrent()
+            assertTrue(viewModel.uiState.value.tokenValid)
 
-                pendingStorage.removeAt(0).run()
-                testScheduler.runCurrent()
+            pendingStorage.removeAt(0).run()
+            testScheduler.runCurrent()
 
-                assertTrue(viewModel.uiState.value.tokenValid)
-                assertTrue(viewModel.uiState.value.autoSyncEnabled)
-                assertEquals(null, viewModel.uiState.value.errorMessage)
-                assertFalse(viewModel.uiState.value.isSyncing)
-                verify(storage, never()).setAutoSyncEnabled(false)
-                assertTrue(schedulers.constructed().flatMap { mockingDetails(it).invocations }.isEmpty())
-            }
+            assertTrue(viewModel.uiState.value.tokenValid)
+            assertTrue(viewModel.uiState.value.autoSyncEnabled)
+            assertEquals(null, viewModel.uiState.value.errorMessage)
+            assertFalse(viewModel.uiState.value.isSyncing)
+            verify(storage, never()).setAutoSyncEnabled(false)
+            assertTrue(schedulers.constructed().flatMap { mockingDetails(it).invocations }.isEmpty())
         }
     }
 
@@ -452,35 +426,32 @@ class GitHubSyncCredentialRecoveryTest {
             guard
         }
         val first = viewModel(storage)
-        val second = viewModel(storage)
+        val api = mock(GitHubApiClient::class.java)
+        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
+        val second = viewModelWithApi(api, "replacement-token", storage)
         first.initialize(context)
         testScheduler.runCurrent()
         val complete = CompletableDeferred<Unit>()
         first.syncOperation = { complete.await(); Result.failure(TokenExpiredException("old credential rejected")) }
         first.performSync(context)
         testScheduler.runCurrent()
-        val api = mock(GitHubApiClient::class.java)
-        `when`(api.validateToken()).thenReturn(Result.success("octocat"))
 
         mockConstruction(Class.forName("moe.ouom.neriplayer.data.sync.work.SyncWorkScheduler")).use { schedulers ->
-            mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                clients.`when`<GitHubApiClient> { createGitHubSyncClient(context, "replacement-token") }.thenReturn(api)
-                try {
-                    second.validateToken(context, "replacement-token")
-                    testScheduler.runCurrent()
-                    assertTrue(second.uiState.value.tokenValid)
-                    complete.complete(Unit)
-                    testScheduler.runCurrent()
+            try {
+                second.validateToken(context, "replacement-token")
+                testScheduler.runCurrent()
+                assertTrue(second.uiState.value.tokenValid)
+                complete.complete(Unit)
+                testScheduler.runCurrent()
 
-                    assertEquals("replacement-token", storedToken)
-                    assertTrue(first.uiState.value.autoSyncEnabled)
-                    assertEquals(null, first.uiState.value.errorMessage)
-                    assertTrue(second.uiState.value.tokenValid)
-                    verify(storage, never()).setAutoSyncEnabled(false)
-                    assertTrue(schedulers.constructed().flatMap { mockingDetails(it).invocations }.isEmpty())
-                } finally {
-                    complete.complete(Unit)
-                }
+                assertEquals("replacement-token", storedToken)
+                assertTrue(first.uiState.value.autoSyncEnabled)
+                assertEquals(null, first.uiState.value.errorMessage)
+                assertTrue(second.uiState.value.tokenValid)
+                verify(storage, never()).setAutoSyncEnabled(false)
+                assertTrue(schedulers.constructed().flatMap { mockingDetails(it).invocations }.isEmpty())
+            } finally {
+                complete.complete(Unit)
             }
         }
     }
@@ -537,15 +508,29 @@ class GitHubSyncCredentialRecoveryTest {
         }
     }
 
-    private fun viewModel(storage: SecureTokenStorage? = null): GitHubSyncViewModel =
-        GitHubSyncViewModel().also { viewModel ->
-            viewModels += viewModel
-            viewModel.ioDispatcher = Dispatchers.Main
-            if (storage != null) {
-                GitHubSyncViewModel::class.java.getDeclaredField("storage")
-                    .apply { isAccessible = true }.set(viewModel, storage)
-            }
+    private fun viewModelWithApi(
+        api: GitHubApiClient,
+        token: String,
+        storage: SecureTokenStorage? = null
+    ): GitHubSyncViewModel = viewModel(storage) { actualContext, actualToken ->
+        assertSame(context, actualContext)
+        assertEquals(token, actualToken)
+        api
+    }
+
+    private fun viewModel(
+        storage: SecureTokenStorage? = null,
+        createApiClient: (Context, String) -> GitHubApiClient = ::createGitHubSyncClient
+    ): GitHubSyncViewModel {
+        val viewModel = if (storage != null) {
+            GitHubSyncViewModel(storage, createApiClient)
+        } else {
+            GitHubSyncViewModel(createApiClient = createApiClient)
         }
+        viewModels += viewModel
+        viewModel.ioDispatcher = Dispatchers.Main
+        return viewModel
+    }
 
     private fun storage(): SecureTokenStorage = mock(SecureTokenStorage::class.java).also {
         `when`(it.isPersistent).thenReturn(true)

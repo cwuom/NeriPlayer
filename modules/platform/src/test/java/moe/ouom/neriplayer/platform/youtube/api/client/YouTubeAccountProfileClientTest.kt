@@ -19,7 +19,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -43,7 +42,9 @@ class YouTubeAccountProfileClientTest {
         }
         try {
             assertEquals(
-                YouTubeAccountProfile("Fixture User", "https://yt3.ggpht.com/avatar=s88"),
+                YouTubeAccountProfileResult.Loaded(
+                    YouTubeAccountProfile("Fixture User", "https://yt3.ggpht.com/avatar=s88")
+                ),
                 YouTubeAccountProfileClient(http).getAccountProfile(auth)
             )
             assertEquals(2, requests.size)
@@ -87,7 +88,10 @@ class YouTubeAccountProfileClientTest {
         var requests = 0
         val http = fixtureHttpClient { request -> requests++; response(request, PROFILE) }
         try {
-            assertNull(YouTubeAccountProfileClient(http).getAccountProfile(YouTubeAuthBundle()))
+            assertEquals(
+                YouTubeAccountProfileResult.Unavailable,
+                YouTubeAccountProfileClient(http).getAccountProfile(YouTubeAuthBundle())
+            )
             assertEquals(0, requests)
         } finally {
             http.closeFixture()
@@ -95,14 +99,30 @@ class YouTubeAccountProfileClientTest {
     }
 
     @Test
-    fun `signed out bootstrap never requests an account menu`() = runBlocking {
+    fun `signed out bootstrap is reported as signed out without requesting an account menu`() = runBlocking {
         var requests = 0
         val http = fixtureHttpClient { request ->
             requests++
             response(request, BOOTSTRAP.replace("\"LOGGED_IN\":true", "\"LOGGED_IN\":false"))
         }
         try {
-            assertNull(YouTubeAccountProfileClient(http).getAccountProfile(AUTH))
+            assertEquals(YouTubeAccountProfileResult.SignedOut, YouTubeAccountProfileClient(http).getAccountProfile(AUTH))
+            assertEquals(1, requests)
+        } finally {
+            http.closeFixture()
+        }
+    }
+
+    @Test
+    fun `bootstrap without a login flag is a read failure rather than a sign out`() = runBlocking {
+        var requests = 0
+        val http = fixtureHttpClient { request ->
+            requests++
+            response(request, BOOTSTRAP.replace("\"LOGGED_IN\":true,", ""))
+        }
+        try {
+            val error = runCatching { YouTubeAccountProfileClient(http).getAccountProfile(AUTH) }.exceptionOrNull()
+            assertTrue(error is IOException)
             assertEquals(1, requests)
         } finally {
             http.closeFixture()
@@ -162,7 +182,7 @@ class YouTubeAccountProfileClientTest {
             response(request, if (request.url.encodedPath == "/") BOOTSTRAP else "{}")
         }
         try {
-            assertNull(YouTubeAccountProfileClient(http).getAccountProfile(AUTH))
+            assertEquals(YouTubeAccountProfileResult.Unavailable, YouTubeAccountProfileClient(http).getAccountProfile(AUTH))
         } finally {
             http.closeFixture()
         }

@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,13 +42,13 @@ private enum class MiniPlayerSheet { Volume, ListenTogether, Queue }
 // 进度每秒多次更新，隐藏时停止上游收集，避免播放页打开期间持续重组底层迷你播放器
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-internal fun playbackPositionWhileVisible(visible: Boolean, positionFlow: StateFlow<Long>): Long {
+internal fun playbackPositionWhileVisible(visible: Boolean, positionFlow: StateFlow<Long>): State<Long> {
     val visibleState = rememberUpdatedState(visible)
     val gatedPosition = remember(positionFlow) {
         snapshotFlow { visibleState.value }.flatMapLatest { shown -> if (shown) positionFlow else emptyFlow() }
     }
     val initialPosition = remember(positionFlow) { positionFlow.value }
-    return gatedPosition.collectAsStateWithLifecycle(initialValue = initialPosition).value
+    return gatedPosition.collectAsStateWithLifecycle(initialValue = initialPosition)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,7 +118,7 @@ internal fun rememberMiniPlayerTabletActions(
     val trackKey = currentSong?.stableKey()
     return MiniPlayerTabletControls(
         trackKey = trackKey,
-        positionMs = position,
+        positionMs = { position.value },
         durationMs = duration,
         seekEnabled = seekEnabled,
         shuffleEnabled = shuffle,

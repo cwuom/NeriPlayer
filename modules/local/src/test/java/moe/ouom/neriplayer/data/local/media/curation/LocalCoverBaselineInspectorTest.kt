@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.local.media.document.DocumentChild
 import android.content.ContentResolver
 import android.content.Context
 import android.database.MatrixCursor
@@ -14,8 +16,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.cacheDocumentChildren
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -31,6 +31,7 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -54,9 +55,7 @@ class LocalCoverBaselineInspectorTest {
         File(audio.parentFile, "Covers").mkdirs()
         File(audio.parentFile, "unrelated.jpg").writeText("another song")
 
-        withRawPictures(song(audio), true) {
-            assertTrue(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song(audio)))
-        }
+        assertTrue(inspectWithRawPictures(context, song(audio), true))
     }
 
     @Test
@@ -64,25 +63,27 @@ class LocalCoverBaselineInspectorTest {
         val audio = audio()
         File(audio.path + ".npmeta.json").writeText("""{"name":"Song","originalCoverUrl":""}""")
 
-        withRawPictures(song(audio), true) {
-            assertTrue(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song(audio)))
-        }
+        assertTrue(inspectWithRawPictures(context, song(audio), true))
     }
 
     @Test
     fun `raw picture read failure is unknown rather than no artwork`() {
         val song = song(audio())
-        withRawPictures(song, null) {
-            assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
-        }
+        assertFalse(inspectWithRawPictures(context, song, null))
+    }
+
+    @Test
+    fun `public cover inspection leaves artwork unknown when a SAF descriptor cannot open`() = withSaf(mockRaw = false) { fixture ->
+        fixture.descriptorFailure = SecurityException("descriptor permission revoked")
+
+        assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(fixture.context, fixture.song))
+        fixture.verifyAudioDescriptorOpenAttempted()
     }
 
     @Test
     fun `any raw picture including an undecodable one prevents an empty baseline`() {
         val song = song(audio())
-        withRawPictures(song, false) {
-            assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
-        }
+        assertFalse(inspectWithRawPictures(context, song, false))
     }
 
     @Test
@@ -90,9 +91,7 @@ class LocalCoverBaselineInspectorTest {
         val base = song(audio())
         for (song in listOf(base.copy(originalCoverUrl = "/missing/original.jpg"),
             base.copy(customCoverUrl = "/missing/custom.jpg"), base.copy(coverUrl = "https://cover.example/song.jpg"))) {
-            withRawPictures(song, true) {
-                assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
-            }
+            assertFalse(inspectWithRawPictures(context, song, true))
         }
     }
 
@@ -100,13 +99,9 @@ class LocalCoverBaselineInspectorTest {
     fun `a raw inspection cancellation is propagated`() {
         val song = song(audio())
         val cancellation = CancellationException("cover baseline cancelled")
-        mockStatic(Class.forName(RAW_READER_CLASS)).use { reader ->
-            reader.`when`<Boolean?> { readRawLocalCoverPicturesEmpty(context, song) }.thenThrow(cancellation)
-
-            assertSame(cancellation, runCatching {
-                LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song)
-            }.exceptionOrNull())
-        }
+        assertSame(cancellation, runCatching {
+            LocalCoverBaselineInspector.hasConfirmedNoOriginalCoverForTest(context, song) { _, _ -> throw cancellation }
+        }.exceptionOrNull())
     }
 
     @Test
@@ -169,14 +164,14 @@ class LocalCoverBaselineInspectorTest {
     @Test
     fun `legacy MediaStore sources use a freshly mapped readable file to confirm no artwork`() {
         withMediaStoreSource(audio(), providerFailure = null) { context, song ->
-            assertTrue(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
+            assertTrue(inspectWithRawPictures(context, song, true))
         }
     }
 
     @Test
     fun `failed MediaStore queries cannot confirm absence through a retained local path`() {
         withMediaStoreSource(audio(), providerFailure = SecurityException("media permission revoked")) { context, song ->
-            assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
+            assertFalse(inspectWithRawPictures(context, song, true))
         }
     }
 
@@ -189,8 +184,8 @@ class LocalCoverBaselineInspectorTest {
 
     @Test
     fun `a new SAF cover cannot be hidden by a previous complete empty cache`() = withSaf { fixture ->
-        LocalMediaSupport.cacheDocumentChildren(fixture.tree, ROOT_ID, listOf(fixture.audioChild, fixture.coversChild))
-        LocalMediaSupport.cacheDocumentChildren(fixture.tree, COVERS_ID, emptyList())
+        LocalMediaSupport.cacheDocumentChildrenForTest(fixture.tree, ROOT_ID, listOf(fixture.audioChild, fixture.coversChild))
+        LocalMediaSupport.cacheDocumentChildrenForTest(fixture.tree, COVERS_ID, emptyList())
         fixture.coverName = "Song.jpg"
 
         assertFalse(fixture.inspect())
@@ -275,9 +270,7 @@ class LocalCoverBaselineInspectorTest {
 
     private fun assertFileSourceUnknown(audio: File) {
         val song = song(audio)
-        withRawPictures(song, true) {
-            assertFalse(LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song))
-        }
+        assertFalse(inspectWithRawPictures(context, song, true))
     }
 
     private fun audio() = temporaryFolder.newFile("Song.flac").apply { writeText("audio") }
@@ -286,12 +279,6 @@ class LocalCoverBaselineInspectorTest {
         1L, "Song", "Artist", "__local_files__", 0L, 1000L, null,
         mediaUri = Uri.fromFile(audio).toString(), localFilePath = audio.path, localFileName = audio.name
     )
-
-    private fun <T> withRawPictures(song: SongItem, empty: Boolean?, block: () -> T): T =
-        mockStatic(Class.forName(RAW_READER_CLASS)).use { reader ->
-            reader.`when`<Boolean?> { readRawLocalCoverPicturesEmpty(context, song) }.thenReturn(empty)
-            block()
-        }
 
     private fun withMediaStoreSource(audio: File, providerFailure: RuntimeException?, block: (Context, SongItem) -> Unit) {
         val resolver = mock(ContentResolver::class.java)
@@ -308,15 +295,12 @@ class LocalCoverBaselineInspectorTest {
                 addRow(arrayOf(audio.name, audio.absolutePath, "audio/flac"))
             }
         }.`when`(resolver).query(any(), any(), any(), any(), any())
-        mockStatic(Class.forName(RAW_READER_CLASS)).use { raw ->
-            raw.`when`<Boolean?> { readRawLocalCoverPicturesEmpty(context, song) }.thenReturn(true)
-            block(context, song)
-            assertTrue(queries > 0)
-        }
+        block(context, song)
+        assertTrue(queries > 0)
     }
 
     private fun withSaf(mockRaw: Boolean = true, block: (SafFixture) -> Unit) {
-        val fixture = SafFixture()
+        val fixture = SafFixture(mockRaw)
         mockStatic(DocumentsContract::class.java).use { documents ->
             documents.`when`<String> { DocumentsContract.getTreeDocumentId(any()) }.thenReturn(ROOT_ID)
             documents.`when`<String> { DocumentsContract.getDocumentId(any()) }.thenAnswer { invocation ->
@@ -333,15 +317,12 @@ class LocalCoverBaselineInspectorTest {
                     doReturn(listOf(ROOT_ID, AUDIO_ID)).`when`(path).path
                 } }
             mockStatic(DocumentFile::class.java).use {
-                if (mockRaw) mockStatic(Class.forName(RAW_READER_CLASS)).use { raw ->
-                    raw.`when`<Boolean?> { readRawLocalCoverPicturesEmpty(fixture.context, fixture.song) }.thenReturn(true)
-                    block(fixture)
-                } else block(fixture)
+                block(fixture)
             }
         }
     }
 
-    private class SafFixture {
+    private class SafFixture(private val mockRaw: Boolean) {
         val tree: Uri = Uri.parse("content://$AUTHORITY/tree/${Uri.encode(ROOT_ID)}")
         val context = mock(Context::class.java)
         private val resolver = mock(ContentResolver::class.java)
@@ -361,7 +342,7 @@ class LocalCoverBaselineInspectorTest {
         var descriptorFailure: RuntimeException? = null
         var parentQueries = 0
         var coverQueries = 0
-        val children: List<LocalMediaSupport.DocumentChild>
+        val children: List<DocumentChild>
             get() = listOf(audioChild, coversChild) + listOfNotNull(
                 coverName?.let { child("opaque-image", it) },
                 metadata?.let { child("opaque-metadata", "Song.flac.npmeta.json") }
@@ -396,16 +377,21 @@ class LocalCoverBaselineInspectorTest {
                 .`when`(resolver).openFileDescriptor(any(), anyString())
         }
 
-        fun inspect() = LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song)
+        fun inspect() = if (mockRaw) inspectWithRawPictures(context, song, true)
+            else LocalCoverBaselineInspector.hasConfirmedNoOriginalCover(context, song)
+
+        fun verifyAudioDescriptorOpenAttempted() {
+            verify(resolver).openFileDescriptor(Uri.parse(audioChild.uri), "r")
+        }
 
         fun documentUri(id: String): Uri = Uri.parse("$tree/document/${Uri.encode(id)}")
 
         fun childrenUri(id: String): Uri = Uri.parse("${documentUri(id)}/children")
 
         private fun child(id: String, name: String, directory: Boolean = false) =
-            LocalMediaSupport.DocumentChild(id, name, directory, documentUri(id).toString())
+            DocumentChild(id, name, directory, documentUri(id).toString())
 
-        private fun cursor(rows: List<LocalMediaSupport.DocumentChild>, loading: Boolean = false, malformedColumn: String? = null) =
+        private fun cursor(rows: List<DocumentChild>, loading: Boolean = false, malformedColumn: String? = null) =
             MatrixCursor(arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)).apply {
                 rows.forEach { row -> addRow(arrayOf(row.documentId, row.displayName,
@@ -420,7 +406,13 @@ class LocalCoverBaselineInspectorTest {
     }
 
     private companion object {
-        const val RAW_READER_CLASS = "moe.ouom.neriplayer.data.local.media.curation.LocalCoverBaselineInspectorKt"
+        private fun inspectWithRawPictures(context: Context, song: SongItem, empty: Boolean?): Boolean =
+            LocalCoverBaselineInspector.hasConfirmedNoOriginalCoverForTest(context, song) { actualContext, actualSong ->
+                assertSame(context, actualContext)
+                assertSame(song, actualSong)
+                empty
+            }
+
         const val AUTHORITY = "test.local.cover-baseline"
         const val ROOT_ID = "opaque-root@1"
         const val AUDIO_ID = "opaque-track@7"

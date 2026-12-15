@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.ContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.parseContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.readId3v2FileMetadata
 import java.io.File
 import java.io.RandomAccessFile
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.ContainerMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -19,7 +21,7 @@ class LocalMediaContainerFileMetadataTest {
 
         assertEquals(
             ContainerMetadata(title = "Title", artist = "Artist"),
-            RandomAccessFile(file, "r").use { LocalMediaSupport.readId3v2FileMetadata(it) }
+            RandomAccessFile(file, "r").use { readId3v2FileMetadata(it) }
         )
     }
 
@@ -31,7 +33,7 @@ class LocalMediaContainerFileMetadataTest {
             file("empty-tag.mp3", header(tagSize = 0) + ByteArray(16)),
             file("header-only.mp3", header(tagSize = 20))
         ).forEach { file ->
-            assertNull(file.name, RandomAccessFile(file, "r").use { LocalMediaSupport.readId3v2FileMetadata(it) })
+            assertNull(file.name, RandomAccessFile(file, "r").use { readId3v2FileMetadata(it) })
         }
     }
 
@@ -41,7 +43,7 @@ class LocalMediaContainerFileMetadataTest {
         val expected = ContainerMetadata(title = "Tagged", album = "Album")
 
         listOf("song.MP3", "song.aac", "song.flac").forEach { name ->
-            assertEquals(name, expected, LocalMediaSupport.parseContainerMetadata(file(name, tag)))
+            assertEquals(name, expected, parseContainerMetadata(file(name, tag)))
         }
     }
 
@@ -49,14 +51,14 @@ class LocalMediaContainerFileMetadataTest {
     fun `wave files are parsed as riff containers instead of raw id3`() {
         val tag = id3v23(frame("TIT2", "Tagged"))
 
-        assertNull(LocalMediaSupport.parseContainerMetadata(file("song.wav", tag)))
-        assertNull(LocalMediaSupport.parseContainerMetadata(file("song.WAVE", tag)))
+        assertNull(parseContainerMetadata(file("song.wav", tag)))
+        assertNull(parseContainerMetadata(file("song.WAVE", tag)))
     }
 
     @Test
     fun `missing files and directories have no container metadata`() {
-        assertNull(LocalMediaSupport.parseContainerMetadata(File(temporaryFolder.root, "missing.mp3")))
-        assertNull(LocalMediaSupport.parseContainerMetadata(temporaryFolder.newFolder("album.mp3")))
+        assertNull(parseContainerMetadata(File(temporaryFolder.root, "missing.mp3")))
+        assertNull(parseContainerMetadata(temporaryFolder.newFolder("album.mp3")))
     }
 
     private fun file(name: String, bytes: ByteArray): File = File(temporaryFolder.root, name).apply { writeBytes(bytes) }

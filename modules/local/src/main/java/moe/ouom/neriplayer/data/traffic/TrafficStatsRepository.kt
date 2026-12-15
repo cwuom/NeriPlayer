@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficStatsBucket
 import moe.ouom.neriplayer.data.model.traffic.TrafficUsageSource
 
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -57,11 +58,17 @@ class TrafficStatsRepository internal constructor(
     private var persistenceSuspended = false
     private val _dailyStats = MutableStateFlow(emptyList<TrafficStatsBucket>())
     private var persistedStats = emptyList<TrafficStatsBucket>()
+    @VisibleForTesting
+    internal fun persistedStatsForTest(): List<TrafficStatsBucket> = persistedStats
+
     private var roomNeedsFullWrite = false
     private var persistJob: Job? = null
     private var persistDeferredSinceMs = 0L
     @Volatile
     private var persistGeneration = 0L
+    @VisibleForTesting
+    internal fun persistGenerationForTest(): Long = persistGeneration
+
     // 首次访问常在主线程，Room 与旧 JSON 读取放到后台；写入先等待加载完成再叠加
     private val initialLoad: Job = scope.launch {
         val loaded = loadInitialStats()
@@ -219,6 +226,10 @@ class TrafficStatsRepository internal constructor(
         NPLogger.e(TAG, message, error)
         return emptyList()
     }
+
+    @VisibleForTesting
+    internal suspend fun persistSnapshotForTest(snapshot: List<TrafficStatsBucket>, generation: Long) =
+        persistSnapshot(snapshot, generation)
 
     private suspend fun persistSnapshot(
         snapshot: List<TrafficStatsBucket>,

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen
 
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.lyrics.LyricsEditorSeed
 import moe.ouom.neriplayer.data.model.lyrics.LyricsEditorSource
@@ -22,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingManagedRestoreBaselineTest {
     @Test
@@ -178,7 +178,7 @@ class NowPlayingManagedRestoreBaselineTest {
             current = current,
             metadata = null,
             coverReference = null,
-            sidecarLyrics = ManagedDownloadStorage.DownloadedLyricsBundle(
+            sidecarLyrics = DownloadedLyricsBundle(
                 lyric = "sidecar lyric",
                 translatedLyric = "sidecar translation",
                 romanizedLyric = "sidecar romanization",

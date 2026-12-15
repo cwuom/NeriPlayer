@@ -15,7 +15,7 @@
     "moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationOwner.kt",
     "moe/ouom/neriplayer/core/player/service/presentation/PlaybackServicePresentationSource.kt",
     "moe/ouom/neriplayer/core/player/service/presentation/AndroidPlaybackServicePresentationPort.kt",
-    "moe/ouom/neriplayer/core/player/persistence/PlayerManagerQueueCommandExtensions.kt",
+    "moe/ouom/neriplayer/core/player/persistence/PlaybackQueueCommands.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/UsbExclusivePcmWriter.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveSinkVolumeOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/AndroidUsbExclusiveSinkVolumePort.kt",
@@ -23,6 +23,8 @@
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionOpenGate.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionResources.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionReusePolicy.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/UsbExclusivePlayerPcmProgress.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/UsbPlayerFocusMute.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionStateProjection.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSelectedDeviceKeyPort.kt",
     "moe/ouom/neriplayer/core/player/media/LocalPlaybackMediaResolver.kt",
@@ -30,7 +32,7 @@
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackConfirmationOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackSnapshotSource.kt",
     "moe/ouom/neriplayer/core/player/playback/PlaybackStatsWritePort.kt",
-    "moe/ouom/neriplayer/core/player/playback/PlayerManagerQueueNavigationExtensions.kt",
+    "moe/ouom/neriplayer/core/player/playback/PlaybackQueueNavigation.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/UsbExclusiveLivenessOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/PlayerManagerUsbExclusiveLivenessPort.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/UsbInterruptedPlaybackOwner.kt",
@@ -83,6 +85,7 @@
     "moe/ouom/neriplayer/core/player/state/PlaybackResumeOwner.kt",
     "moe/ouom/neriplayer/core/player/state/PlaybackStatePersistClock.kt",
     "moe/ouom/neriplayer/core/player/state/PlayerEventChannels.kt",
+    "moe/ouom/neriplayer/core/player/url/cache/PlaybackMediaItems.kt",
     "moe/ouom/neriplayer/core/player/url/refresh/CurrentPlaybackMediaOwner.kt",
     "moe/ouom/neriplayer/core/player/url/refresh/PlaybackUrlRefreshState.kt",
     "moe/ouom/neriplayer/core/player/watchdog/PlaybackProgressTicker.kt",
@@ -172,11 +175,10 @@
         "applyPlaybackSoundConfigIfChanged$runtime",
         "scheduleQualityRefresh$runtime",
         "applyWakeModeForPlaybackUrl$runtime",
-        "applyInitialPlaybackWakeMode$runtime",
         "syncPlaybackStatsPlayingState$runtime",
         "drainPlaybackStatsPersistJobBlocking$runtime",
-        "flushPlaybackStatsBlockingImpl$runtime",
-        "flushPlaybackStatsAsyncImpl$runtime",
+        "flushPlaybackStatsBlocking$runtime",
+        "flushPlaybackStatsAsync",
         "getUsbExclusiveAppInForeground$runtime",
         "getUsbExclusiveInterruptedPlaybackIntent$runtime",
         "getUsbRouteTransitionOwner$runtime",
@@ -191,96 +193,130 @@
         "rejectRoomControlRestriction",
         "activeRoomControlRestriction",
         "usbAudioSinkReconfigurationSnapshot$runtime",
-        "cancelUsbAudioSinkReconfiguration$runtime"
+        "cancelUsbAudioSinkReconfiguration$runtime",
+        "retryUsbExclusivePlayback$runtime",
+        "scheduleUsbExclusiveTransportRecovery$runtime",
+        "markUsbExclusiveNativePathActive$runtime",
+        "tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure$runtime",
+        "stopPlaybackAfterUsbExclusiveNativeFailure$runtime",
+        "updateUsbExclusiveForegroundState",
+        "recoverUsbExclusivePlaybackOnForeground",
+        "recoverUsbExclusivePlaybackIfUnhealthy$runtime",
+        "scheduleUsbExclusivePlaybackResumeAfterDeviceAttach$runtime",
+        "scheduleUsbAudioSinkReconfiguration$runtime"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/PlayerManager.kt",
-      "class": "moe.ouom.neriplayer.core.player.PlayerManagerKt",
+      "source": "moe/ouom/neriplayer/core/player/PlayerSongTransitionPolicy.kt",
+      "class": "moe.ouom.neriplayer.core.player.PlayerSongTransitionPolicyKt",
       "methods": [
         "previousSongForLongFormProgress",
         "localPlaylistIdForSong"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlayerManagerLifecycleExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlayerManagerLifecycleExtensionsKt",
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlayerInitialization.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlayerInitialization",
       "methods": [
         "initializeImpl",
-        "initializationIgnoreReason",
         "prepareInitializationSession",
-        "applyInitialPlaybackPreferences",
-        "initializeLyriconIfEnabled",
-        "initializeLyriconWhenNeeded",
-        "initializePlaybackEngine",
-        "createPlaybackDataSourceFactory",
-        "shouldUsePlaybackMediaCache",
-        "shouldEnableFloatPlaybackOutput",
-        "createCachedPlaybackDataSourceFactory",
-        "observePlaybackSettings",
         "completeInitialization",
         "initialAudioDeviceDescription",
         "rollbackInitialization",
-        "rollbackInitializationStep",
-        "finishInitializationAttempt",
+        "finishInitializationAttempt"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlayerInitialization.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlayerInitializationKt",
+      "methods": [
+        "initializationIgnoreReason",
+        "rollbackInitializationStep"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/settings/PlayerStartupPreferences.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerStartupPreferences",
+      "methods": [
+        "applyInitialPlaybackPreferences",
+        "initializeLyriconIfEnabled"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/settings/PlayerStartupPreferences.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerStartupPreferencesKt",
+      "methods": [
+        "initializeLyriconWhenNeeded"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/engine/PlaybackEngineFactory.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackEngineFactory",
+      "methods": [
+        "initializePlaybackEngine",
+        "createCachedPlaybackDataSourceFactory",
+        "attachPlaybackAudioOutput"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/engine/PlaybackEngineFactory.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackEngineFactoryKt",
+      "methods": [
+        "shouldEnableFloatPlaybackOutput"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlaybackCacheClearing.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlaybackCacheClearingKt",
+      "methods": [
+        "shouldUsePlaybackMediaCache"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/settings/PlayerSettingsObservers.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerSettingsObservers",
+      "methods": [
+        "observePlaybackSettings"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/lifecycle/PlayerRelease.kt",
+      "class": "moe.ouom.neriplayer.core.player.lifecycle.PlayerRelease",
+      "methods": [
         "releaseImpl",
         "logPlaybackReleaseBegin",
-        "cancelJobForRelease",
         "preparePlaybackRelease",
         "stopPlaybackForRelease",
         "releaseUsbSessionsAndJobs",
         "releaseMediaJobsAndLyrics",
         "releasePlayerEngine",
         "clearPlaybackStateAfterRelease",
-        "finishPlaybackRelease",
-        "handleAudioBecomingNoisyImpl",
-        "handleUsbExclusivePlaybackSettingChanged",
-        "handleUsbExclusivePreferencesChanged",
-        "retryUsbExclusivePlayback",
-        "scheduleUsbExclusiveTransportRecovery",
-        "markUsbExclusiveNativePathActive",
-        "tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure",
-        "stopPlaybackAfterUsbExclusiveNativeFailure",
-        "prepareUsbExclusiveRouteForManualPlayback",
-        "updateUsbExclusiveForegroundState",
-        "recoverUsbExclusivePlaybackOnForeground",
-        "recoverUsbExclusivePlaybackIfUnhealthy",
-        "cancelUsbExclusiveRecovery",
-        "resumeInterruptedUsbExclusivePlaybackIfNeeded",
-        "scheduleUsbExclusivePlaybackResumeAfterDeviceAttach",
-        "clearUsbExclusiveInterruptedPlaybackIntent",
-        "applyUsbExclusivePlaybackPolicy",
-        "scheduleUsbAudioSinkReconfiguration"
+        "finishPlaybackRelease"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt$startProgressUpdates$1",
+      "source": "moe/ouom/neriplayer/core/player/audio/route/PlaybackAudioRouteControl.kt",
+      "class": "moe.ouom.neriplayer.core.player.audio.route.PlaybackAudioRouteControl",
+      "methods": [
+        "handleAudioBecomingNoisyImpl",
+        "handleUsbExclusivePlaybackSettingChanged",
+        "cancelUsbExclusiveRecovery"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdates$startProgressUpdates$1",
       "methods": [
         "invokeSuspend"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerPlaybackExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackExtensionsKt",
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdates",
       "methods": [
-        "handleTrackEndedIfNeededImpl",
-        "currentTrackEndKey",
-        "admitTrackEnd",
-        "acceptTrackEndIdentity",
-        "isDuplicateTrackEnd",
-        "acceptTrackEndTiming",
         "maybePersistPlaybackStatsProgress",
-        "pauseInternal",
         "startProgressUpdates",
         "maybePersistLongFormPlaybackProgress",
-        "stopPlaybackPreservingQueueImpl",
-        "expectedPauseDuration",
-        "pausePlayerOutput",
-        "pauseLyriconIfEnabled",
-        "flushShortLocalSongIfNeeded",
-        "flushLocalShortSongIfNeeded",
-        "flushShortSongIfNeeded",
         "shouldStartProgressUpdatesNow",
         "isProgressJobRunning",
         "hasProgressMediaItem",
@@ -300,10 +336,31 @@
         "reportProgressStats",
         "applyPlaybackAutoSkip",
         "showPlaybackAutoSkipPrompt",
+        "currentSongNameForProgressLog"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackProgressUpdates.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdatesKt",
+      "methods": [
+        "<clinit>"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackTransport.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackTransport",
+      "methods": [
+        "pauseInternal",
+        "stopPlaybackPreservingQueueImpl",
+        "expectedPauseDuration",
+        "pausePlayerOutput",
+        "pauseLyriconIfEnabled",
+        "flushShortLocalSongIfNeeded",
+        "flushLocalShortSongIfNeeded",
+        "flushShortSongIfNeeded",
         "logQueueStopStart",
         "currentSongNameForProgressLog",
         "hasQueueStopMediaUrl",
-        "hasNonBlankMediaUrl",
         "cancelActivePlayForQueueStop",
         "cancelPrefetchForQueueStop",
         "stopPlayerForQueuePreservation",
@@ -311,13 +368,19 @@
         "clearEmptyQueueAfterStop",
         "restoreNonemptyQueueAfterStop",
         "clearQueueStopMediaUrl",
-        "logQueueStopComplete",
-        "<clinit>"
+        "logQueueStopComplete"
       ]
     },
     {
-      "source": "moe/ouom/neriplayer/core/player/playback/PlayerManagerSeekExtensions.kt",
-      "class": "moe.ouom.neriplayer.core.player.playback.PlayerManagerSeekExtensionsKt",
+      "source": "moe/ouom/neriplayer/core/player/playback/PlaybackTransport.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.PlaybackTransportKt",
+      "methods": [
+        "hasNonBlankMediaUrl"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/playback/seek/PlaybackSeek.kt",
+      "class": "moe.ouom.neriplayer.core.player.playback.seek.PlaybackSeek",
       "methods": [
         "seekToImpl",
         "logSeekRequested",
@@ -527,11 +590,10 @@
         "onDestroy",
         "shouldPreservePlaybackForRestart",
         "releaseServiceOwnedResources",
-        "unregisterNoisyReceiverForDestroy",
-        "unregisterInitializedNoisyReceiver",
+        "unregisterNoisyReceiverForDestroy$runtime",
         "closeArtworkOwnerForDestroy",
-        "releaseMediaSessionForDestroy",
-        "releasePlayerRuntimeAfterServiceStop",
+        "releaseMediaSessionForDestroy$runtime",
+        "releasePlayerRuntimeAfterServiceStop$runtime",
         "releasePlayerRuntimeUnlessKept",
         "suspendPlayerRuntimeForRestart",
         "releasePlayerRuntimeForDestroy",
@@ -541,7 +603,7 @@
         "updateUsbExclusiveBackgroundAudioAnchor",
         "updateUsbExclusiveServiceKeepAlive",
         "requestUsbExclusiveBackgroundForegroundReassert",
-        "releaseServiceResourcesAfterForegroundFailure",
+        "releaseServiceResourcesAfterForegroundFailure$runtime",
         "cancelUsbKeepAliveAfterForegroundFailure",
         "releaseMediaSessionAfterForegroundFailure",
         "releasePlayerAfterForegroundFailure",

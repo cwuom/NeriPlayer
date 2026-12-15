@@ -21,8 +21,8 @@ import android.media.AudioManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
-import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.lifecycle.retryUsbExclusivePlayback
+import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
+import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKeyMatchesLabel
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
+import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
@@ -43,6 +44,7 @@ object UsbExclusiveDiagnostics {
     private const val USB_SUBCLASS_AUDIO_STREAMING = 0x02
     private const val PERMISSION_REQUEST_COOLDOWN_MS = 3_000L
 
+    private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort
     private val receiverRegistered = AtomicBoolean(false)
     @Volatile
     private var lastPermissionEvent: UsbPermissionDebugEvent? = null
@@ -58,21 +60,21 @@ object UsbExclusiveDiagnostics {
         val audioOutputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .map { it.toDebugInfo() }
         val usbHostDevices = queryUsbHostDevices(appContext)
-        val currentDevice = PlayerManager.currentAudioDeviceFlow.value
+        val currentDevice = host.currentAudioDeviceFlow.value
         val nativeState = UsbExclusiveSessionController.state.value
         val pathState = UsbExclusiveAudioPathTracker.state.value
-        val usbPreferences = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.playerPreferences.output.usbExclusivePreferences
+        val usbPreferences = if (host.isPlayerInitialized()) {
+            host.usbExclusivePreferences
         } else {
             settings.toUsbExclusivePreferences()
         }
-        val usbExclusiveEnabled = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.usbExclusivePlaybackEnabled
+        val usbExclusiveEnabled = if (host.isPlayerInitialized()) {
+            host.usbExclusivePlaybackEnabled
         } else {
             settings.usbExclusivePlayback
         }
-        val allowMixedPlayback = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled
+        val allowMixedPlayback = if (host.isPlayerInitialized()) {
+            host.allowMixedPlaybackEnabled
         } else {
             settings.allowMixedPlayback
         }
@@ -85,13 +87,14 @@ object UsbExclusiveDiagnostics {
             it.hasAudioInterface &&
                 (selectedDeviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || it.deviceKey == selectedDeviceKey)
         }
-        val systemRouteSummary = if (selectedUsbOutput != null && usbExclusiveEnabled) {
-            "SYSTEM_USB_AUDIO_ROUTE"
-        } else if (usbExclusiveEnabled) {
-            "WAITING_FOR_USB_AUDIO_OUTPUT"
-        } else {
-            "DISABLED"
-        }
+        val systemUsbAudioRoutingAbsent = usbAudioOutputs.isEmpty() &&
+            isSystemUsbAudioRoutingAbsent(appContext, selectedDeviceKey)
+        val systemRouteSummary = usbExclusiveSystemRouteSummary(
+            usbExclusiveEnabled = usbExclusiveEnabled,
+            selectedUsbOutputAvailable = selectedUsbOutput != null,
+            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent
+        )
+        val liveOpenGateReason = UsbExclusiveSessionController.playerPcmOpenGateReason()
         val nativeExclusiveSummary = when {
             nativeState.streaming -> "NATIVE_EXCLUSIVE_STREAMING"
             nativeState.opened -> "NATIVE_EXCLUSIVE_OPENED"
@@ -112,8 +115,8 @@ object UsbExclusiveDiagnostics {
             channelCompatibility = usbPreferences.channelCompatibilityEnabled,
             foregroundBufferMs = usbPreferences.foregroundBufferMs,
             backgroundBufferMs = usbPreferences.backgroundBufferMs,
-            playerInitialized = PlayerManager.isPlayerInitialized(),
-            playerPlaying = PlayerManager.isPlayingFlow.value,
+            playerInitialized = host.isPlayerInitialized(),
+            playerPlaying = host.isPlayingFlow.value,
             currentPlayerDeviceName = currentDevice?.name,
             currentPlayerDeviceType = currentDevice?.type,
             audioOutputs = audioOutputs,
@@ -154,7 +157,11 @@ object UsbExclusiveDiagnostics {
             inputFormat = pathState.inputFormat,
             requestedOutputFormat = nativeState.requestedOutputFormat,
             requestedPlaybackParameters = pathState.requestedPlaybackParameters,
-            requestedVolume = pathState.requestedVolume
+            requestedVolume = pathState.requestedVolume,
+            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent,
+            nativeOpenGateReason = liveOpenGateReason,
+            nativeOpenFailureCause = listOf(pathState.fallbackReason, nativeState.lastError, liveOpenGateReason)
+                .firstNotNullOfOrNull(::usbExclusiveOpenFailure)
         )
     }
 
@@ -170,8 +177,8 @@ object UsbExclusiveDiagnostics {
         }
         ensurePermissionReceiverRegistered(appContext)
 
-        val selectedDeviceKey = if (PlayerManager.isPlayerInitialized()) {
-            PlayerManager.playerPreferences.output.usbExclusivePreferences.selectedDeviceKey
+        val selectedDeviceKey = if (host.isPlayerInitialized()) {
+            host.usbExclusivePreferences.selectedDeviceKey
         } else {
             readPlaybackPreferenceSnapshotSync(appContext)
                 .toUsbExclusivePreferences()
@@ -257,7 +264,7 @@ object UsbExclusiveDiagnostics {
                 "USB permission result: granted=$granted, device=${device?.describeForLog() ?: "none"}"
             )
             if (granted) {
-                PlayerManager.retryUsbExclusivePlayback("usb_permission_granted")
+                host.retryUsbExclusivePlayback("usb_permission_granted")
             }
             logSnapshot(context, "permission_result")
         }

@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.buildDownloadedSongCatalogIndex
 import moe.ouom.neriplayer.core.download.manager.batch.BatchDownloadPreflightProbe
-import moe.ouom.neriplayer.core.download.manager.batch.findFastCompletedBatchSongKeys
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -29,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 
 @RunWith(AndroidJUnit4::class)
 class DownloadBatchPreflightPerformanceTest {
@@ -43,11 +43,11 @@ class DownloadBatchPreflightPerformanceTest {
                 ManagedDownloadReferenceLookup.inspectWithSize(context, reference)
             }
             val startedNs = SystemClock.elapsedRealtimeNanos()
-            val firstCompleted = GlobalDownloadManager.findFastCompletedBatchSongKeys(
+            val firstCompleted = GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(
                 context, songs, catalogIndex = catalog, preflightProbe = probe
             )
             val firstStats = call("stats")
-            val secondCompleted = GlobalDownloadManager.findFastCompletedBatchSongKeys(
+            val secondCompleted = GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(
                 context, songs, alreadyCompletedSongKeys = firstCompleted,
                 catalogIndex = catalog, preflightProbe = probe
             )
@@ -80,7 +80,7 @@ class DownloadBatchPreflightPerformanceTest {
         withFixture(List(3) { "present" }) { songs, catalog ->
             call("reset")
             assertEquals(songs.map(SongItem::stableKey).toSet(),
-                GlobalDownloadManager.findFastCompletedBatchSongKeys(context, songs, catalogIndex = catalog))
+                GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(context, songs, catalogIndex = catalog))
             val stats = call("stats")
             assertEquals(3, stats.getInt("queries"))
             assertEquals(3, stats.getInt("opens"))
@@ -94,7 +94,7 @@ class DownloadBatchPreflightPerformanceTest {
             call("reset")
             assertEquals(
                 emptySet<String>(),
-                GlobalDownloadManager.findFastCompletedBatchSongKeys(
+                GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(
                     context,
                     songs,
                     catalogIndex = catalog
@@ -112,7 +112,7 @@ class DownloadBatchPreflightPerformanceTest {
         withFixture(listOf("present")) { songs, _ ->
             call("reset")
             assertEquals(setOf(songs.single().stableKey()),
-                GlobalDownloadManager.findFastCompletedBatchSongKeys(
+                GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(
                     context, songs, catalogIndex = buildDownloadedSongCatalogIndex(emptyList())))
             assertEquals(1, call("stats").getInt("queries"))
         }
@@ -122,7 +122,7 @@ class DownloadBatchPreflightPerformanceTest {
     fun unknownAndMissingReferencesNeverBecomeInitiallyCompleted() = runBlocking {
         withFixture(listOf("permission", "failure", "missing", "present")) { songs, catalog ->
             call("reset")
-            val completed = GlobalDownloadManager.findFastCompletedBatchSongKeys(
+            val completed = GlobalDownloadManager.batchPresentation.findFastCompletedBatchSongKeys(
                 context, songs, catalogIndex = catalog
             )
             assertFalse(songs[0].stableKey() in completed)
@@ -157,7 +157,7 @@ class DownloadBatchPreflightPerformanceTest {
         assertTrue(songs.all { catalog.find(it) != null })
         val db = NeriUserDataDatabase.getInstance(context)
         val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
-        val snapshotCache = ManagedDownloadStorage.snapshotCacheStore
+        val snapshotCache = ManagedDownloadStorage.snapshotCacheStoreForTest()
         val cacheKey = snapshotCache.currentKey(context)
         val previousSnapshot = snapshotCache.cachedSnapshot(context, restorePersisted = true)
         db.withTransaction {
@@ -175,7 +175,7 @@ class DownloadBatchPreflightPerformanceTest {
             }
         }
         try {
-            val snapshot = previousSnapshot ?: ManagedDownloadStorage.emptyDownloadLibrarySnapshot()
+            val snapshot = previousSnapshot ?: emptyDownloadLibrarySnapshot()
             snapshotCache.putSnapshot(context, cacheKey, snapshot.copy(
                 knownReferences = snapshot.knownReferences + references,
                 rootEntriesComplete = true

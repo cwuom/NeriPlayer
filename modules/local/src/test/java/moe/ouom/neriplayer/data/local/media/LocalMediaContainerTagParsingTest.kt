@@ -1,8 +1,13 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.tags.ContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.mergeContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.parseContainerMetadata
+import moe.ouom.neriplayer.data.local.media.tags.parseId3Metadata
+import moe.ouom.neriplayer.data.local.media.tags.parseWaveInfoMetadata
+import moe.ouom.neriplayer.data.local.media.tags.readId3v1FileMetadata
 import java.io.File
 import java.io.RandomAccessFile
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport.ContainerMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -16,7 +21,7 @@ class LocalMediaContainerTagParsingTest {
 
     @Test
     fun `id3 frames keep the first usable value of each field`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(
+        val metadata = parseId3Metadata(
             id3(
                 3,
                 frame("TIT2", "First"),
@@ -53,7 +58,7 @@ class LocalMediaContainerTagParsingTest {
 
     @Test
     fun `id3 v22 tags use three character frame ids`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(
+        val metadata = parseId3Metadata(
             id3(
                 2,
                 frame("TT2", "Title", version = 2),
@@ -76,7 +81,7 @@ class LocalMediaContainerTagParsingTest {
 
     @Test
     fun `id3 v24 frames use synchsafe sizes`() {
-        val metadata = LocalMediaSupport.parseId3Metadata(id3(4, frame("TIT2", "Synchsafe", version = 4)))
+        val metadata = parseId3Metadata(id3(4, frame("TIT2", "Synchsafe", version = 4)))
 
         assertEquals(ContainerMetadata(title = "Synchsafe"), metadata)
     }
@@ -87,23 +92,23 @@ class LocalMediaContainerTagParsingTest {
         val emptyFrame = id3(3, frame("TIT2", "Before empty"), header("TPE1", 0), frame("TALB", "After empty"))
         val overlong = id3(3, frame("TIT2", "Before overlong"), header("TPE1", 100) + byteArrayOf(0, 'x'.code.toByte()))
 
-        assertEquals(ContainerMetadata(title = "Before padding"), LocalMediaSupport.parseId3Metadata(padded))
-        assertEquals(ContainerMetadata(title = "Before empty"), LocalMediaSupport.parseId3Metadata(emptyFrame))
-        assertEquals(ContainerMetadata(title = "Before overlong"), LocalMediaSupport.parseId3Metadata(overlong))
+        assertEquals(ContainerMetadata(title = "Before padding"), parseId3Metadata(padded))
+        assertEquals(ContainerMetadata(title = "Before empty"), parseId3Metadata(emptyFrame))
+        assertEquals(ContainerMetadata(title = "Before overlong"), parseId3Metadata(overlong))
     }
 
     @Test
     fun `id3 frame sizes that overflow the tag stop parsing instead of failing`() {
         val bytes = id3(3, frame("TIT2", "Before overflow"), header("TPE1", Int.MAX_VALUE) + byteArrayOf(0, 'x'.code.toByte()))
 
-        assertEquals(ContainerMetadata(title = "Before overflow"), LocalMediaSupport.parseId3Metadata(bytes))
+        assertEquals(ContainerMetadata(title = "Before overflow"), parseId3Metadata(bytes))
     }
 
     @Test
     fun `bytes without a usable id3 tag have no id3 metadata`() {
-        assertNull(LocalMediaSupport.parseId3Metadata(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte())))
-        assertNull(LocalMediaSupport.parseId3Metadata(ByteArray(32)))
-        assertNull(LocalMediaSupport.parseId3Metadata(id3(3, frame("COMM", "comment only"))))
+        assertNull(parseId3Metadata(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte())))
+        assertNull(parseId3Metadata(ByteArray(32)))
+        assertNull(parseId3Metadata(id3(3, frame("COMM", "comment only"))))
     }
 
     @Test
@@ -111,13 +116,13 @@ class LocalMediaContainerTagParsingTest {
         val tooSmall = id3Header(3, flags = 0x40, size = 14) + integer(2) + ByteArray(10)
         val truncated = id3Header(4, flags = 0x40, size = 2) + byteArrayOf(0, 0)
 
-        assertNull(LocalMediaSupport.parseId3Metadata(tooSmall))
-        assertNull(LocalMediaSupport.parseId3Metadata(truncated))
+        assertNull(parseId3Metadata(tooSmall))
+        assertNull(parseId3Metadata(truncated))
     }
 
     @Test
     fun `wave info chunks keep first values and honour odd chunk padding`() {
-        val metadata = LocalMediaSupport.parseWaveInfoMetadata(
+        val metadata = parseWaveInfoMetadata(
             info("INAM", "Song") +
                 info("IART", "Art") +
                 info("IPRD", "Album") +
@@ -141,9 +146,9 @@ class LocalMediaContainerTagParsingTest {
     fun `wave info chunk sizes are clamped to the available bytes`() {
         val truncated = "INAM".toByteArray(Charsets.US_ASCII) + littleEndian(1_000) + "Title".toByteArray(Charsets.ISO_8859_1)
 
-        assertEquals(ContainerMetadata(title = "Title"), LocalMediaSupport.parseWaveInfoMetadata(truncated))
-        assertNull(LocalMediaSupport.parseWaveInfoMetadata(ByteArray(0)))
-        assertNull(LocalMediaSupport.parseWaveInfoMetadata(info("ISFT", "Encoder")))
+        assertEquals(ContainerMetadata(title = "Title"), parseWaveInfoMetadata(truncated))
+        assertNull(parseWaveInfoMetadata(ByteArray(0)))
+        assertNull(parseWaveInfoMetadata(info("ISFT", "Encoder")))
     }
 
     @Test
@@ -164,14 +169,14 @@ class LocalMediaContainerTagParsingTest {
         }
         val audio = file("ambiguous-gb18030.mp3", ByteArray(64) + trailer)
 
-        assertEquals("楼", LocalMediaSupport.parseContainerMetadata(audio)?.title)
+        assertEquals("楼", parseContainerMetadata(audio)?.title)
     }
 
     @Test
     fun `wave raw info parser retains a scored gb18030 title whose bytes are also utf8 symbols`() {
         val chunk = "INAM".toByteArray(Charsets.US_ASCII) + littleEndian(2) + byteArrayOf(0xC2.toByte(), 0xA5.toByte())
 
-        assertEquals("楼", LocalMediaSupport.parseWaveInfoMetadata(chunk)?.title)
+        assertEquals("楼", parseWaveInfoMetadata(chunk)?.title)
     }
 
     @Test
@@ -194,7 +199,7 @@ class LocalMediaContainerTagParsingTest {
 
         assertEquals(
             ContainerMetadata(title = "V2 Title", artist = "Artist", album = "Album", year = 1987, trackNumber = 2),
-            LocalMediaSupport.parseContainerMetadata(file)
+            parseContainerMetadata(file)
         )
     }
 
@@ -215,14 +220,14 @@ class LocalMediaContainerTagParsingTest {
 
         assertEquals(
             fallback.copy(title = "Primary", year = 2001),
-            LocalMediaSupport.mergeContainerMetadata(primary, fallback)
+            mergeContainerMetadata(primary, fallback)
         )
-        assertSame(fallback, LocalMediaSupport.mergeContainerMetadata(null, fallback))
-        assertSame(primary, LocalMediaSupport.mergeContainerMetadata(primary, null))
-        assertNull(LocalMediaSupport.mergeContainerMetadata(null, null))
+        assertSame(fallback, mergeContainerMetadata(null, fallback))
+        assertSame(primary, mergeContainerMetadata(primary, null))
+        assertNull(mergeContainerMetadata(null, null))
     }
 
-    private fun readId3v1(file: File) = RandomAccessFile(file, "r").use { LocalMediaSupport.readId3v1FileMetadata(it) }
+    private fun readId3v1(file: File) = RandomAccessFile(file, "r").use { readId3v1FileMetadata(it) }
 
     private fun file(name: String, bytes: ByteArray): File = File(temporaryFolder.root, name).apply { writeBytes(bytes) }
 

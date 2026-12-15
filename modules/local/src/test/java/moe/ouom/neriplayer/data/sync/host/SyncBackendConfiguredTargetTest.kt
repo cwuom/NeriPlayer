@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.sync.archive.SyncArchiveRepository
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -22,7 +23,6 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
-import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
@@ -56,25 +56,21 @@ class SyncBackendConfiguredTargetTest {
             }.use { storages ->
                 mockConstruction(SecureTokenStorage::class.java).use {
                     mockConstruction(SyncProtocolUpgradeRepository::class.java).use { upgrades ->
-                        mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                            clients.`when`<WebDavApiClient> {
-                                createWebDavSyncClient(context, username, "test-password")
-                            }.thenReturn(api)
-
-                            val backend = createWebDavSyncBackend(context, expectedTarget)
-                            val snapshot = backend.fetch().getOrThrow()
-
-                            assertNull(snapshot.dataset)
-                            assertTrue(snapshot.version.createOnly)
-                            assertTrue(backend.isFirstSync)
-                            verify(api).getArchiveFileContent(manifestUrl, null)
-                            verify(api).getArchiveFileContent(remoteUrl, null)
-                            verify(upgrades.constructed().single()).markCurrent(target)
-                            verify(storages.constructed().single()).getPassword()
-                            clients.verify {
-                                createWebDavSyncClient(context, username, "test-password")
-                            }
+                        val clientArguments = mutableListOf<Triple<Context, String, String>>()
+                        val backend = createWebDavSyncBackend(context, expectedTarget) { clientContext, user, password ->
+                            clientArguments += Triple(clientContext, user, password)
+                            api
                         }
+                        val snapshot = backend.fetch().getOrThrow()
+
+                        assertNull(snapshot.dataset)
+                        assertTrue(snapshot.version.createOnly)
+                        assertTrue(backend.isFirstSync)
+                        verify(api).getArchiveFileContent(manifestUrl, null)
+                        verify(api).getArchiveFileContent(remoteUrl, null)
+                        verify(upgrades.constructed().single()).markCurrent(target)
+                        verify(storages.constructed().single()).getPassword()
+                        assertEquals(listOf(Triple(context, username, "test-password")), clientArguments)
                     }
                 }
             }
@@ -132,20 +128,23 @@ class SyncBackendConfiguredTargetTest {
                 `when`(storage.getUsername()).thenReturn(username)
                 `when`(storage.getPassword()).thenReturn(password)
             }.use { storages ->
-                mockStatic(Class.forName("moe.ouom.neriplayer.data.sync.host.SyncApiClientsKt")).use { clients ->
-                    val failure = assertThrows(IllegalStateException::class.java) {
-                        createWebDavSyncBackend(context)
+                var clientCreated = false
+                val api = mock(WebDavApiClient::class.java)
+                val failure = assertThrows(IllegalStateException::class.java) {
+                    createWebDavSyncBackend(context) { _, _, _ ->
+                        clientCreated = true
+                        api
                     }
+                }
 
-                    assertEquals(NotConfigured, failure.message)
-                    clients.verifyNoInteractions()
-                    verify(context).getString(CoreCommonR.string.webdav_not_configured)
-                    val storage = storages.constructed().single()
-                    if (server.isNullOrBlank() || username == null) {
-                        verify(storage, never()).getPassword()
-                    } else {
-                        verify(storage).getPassword()
-                    }
+                assertEquals(NotConfigured, failure.message)
+                assertFalse(clientCreated)
+                verify(context).getString(CoreCommonR.string.webdav_not_configured)
+                val storage = storages.constructed().single()
+                if (server.isNullOrBlank() || username == null) {
+                    verify(storage, never()).getPassword()
+                } else {
+                    verify(storage).getPassword()
                 }
             }
         }

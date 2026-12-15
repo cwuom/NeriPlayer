@@ -30,6 +30,8 @@ class HomeHostRuntimeStateTest {
         assertEquals(0, state.gridState.firstVisibleItemScrollOffset)
         assertEquals(0, state.radarPlaylistListState.firstVisibleItemIndex)
         assertEquals(0, state.radarPlaylistListState.firstVisibleItemScrollOffset)
+        assertEquals(0, state.continueListState.firstVisibleItemIndex)
+        assertEquals(0, state.continueListState.firstVisibleItemScrollOffset)
         assertEquals(0f, state.topAppBarState.heightOffset, 0f)
         assertEquals(0f, state.topAppBarState.contentOffset, 0f)
         assertNull(state.pendingGridRestoreIndex)
@@ -53,5 +55,6 @@ class HomeHostRuntimeStateTest {
         assertFalse(nextState.pendingGridRestoreArmed)
         assertEquals(0, nextState.radarPlaylistListState.firstVisibleItemIndex)
         assertEquals(0, nextState.radarPlaylistListState.firstVisibleItemScrollOffset)
+        assertEquals(0, nextState.continueListState.firstVisibleItemIndex)
     }
 }

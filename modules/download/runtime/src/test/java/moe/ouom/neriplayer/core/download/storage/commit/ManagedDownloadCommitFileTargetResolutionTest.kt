@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.commit
 
 import java.io.File
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +12,7 @@ import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadCommitFileTargetResolutionTest {
     @get:Rule
@@ -104,7 +104,7 @@ class ManagedDownloadCommitFileTargetResolutionTest {
         assertEquals("Other.flac.npmeta.json", fresh.entry.name)
     }
 
-    private fun entry(name: String, reference: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = "file://$reference",

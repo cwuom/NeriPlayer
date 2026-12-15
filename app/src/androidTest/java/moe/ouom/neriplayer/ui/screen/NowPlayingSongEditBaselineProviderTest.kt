@@ -41,7 +41,7 @@ class NowPlayingSongEditBaselineProviderTest {
 
     @Test
     fun nullRootCursorKeepsCurrentEditorBaselineEditable() = runBlocking {
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
             val ownerJob = SupervisorJob()
             val ownerScope = CoroutineScope(ownerJob + Dispatchers.Main.immediate)

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.sidecar.findNearbyLyricFilesImpl
 import moe.ouom.neriplayer.data.model.download.DownloadLibraryEntry
 import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
@@ -16,7 +17,6 @@ import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedAudioEntry
 import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 import moe.ouom.neriplayer.data.local.media.localMediaUri
@@ -174,10 +174,10 @@ fun shouldHydrateLocalSongFastIdentity(
     val source = song.localMediaUri()
     if (source != null) {
         return !isMediaStoreUri(source) ||
-            LocalAudioImportManager.needsLocalIdentityMetadataProbe(song)
+            needsLocalIdentityMetadataProbe(song)
     }
     return if (isMediaStoreSourceReference(song.mediaUri)) {
-        LocalAudioImportManager.needsLocalIdentityMetadataProbe(song)
+        needsLocalIdentityMetadataProbe(song)
     } else {
         true
     }
@@ -1212,7 +1212,7 @@ fun buildNearbySidecarCopyPlans(
             }
         }
 
-        val nearbyLyricFiles = LocalMediaSupport.findNearbyLyricFiles(
+        val nearbyLyricFiles = findNearbyLyricFilesImpl(
             file = sourceFile,
             extensions = lyricExtensions
         )

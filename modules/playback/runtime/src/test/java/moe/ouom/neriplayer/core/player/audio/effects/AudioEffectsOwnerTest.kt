@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsProfile
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsResolution
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
@@ -75,12 +76,12 @@ class AudioEffectsOwnerTest {
         )
         assertTrue(publisher.resolutions.last().active)
 
-        owner.onRouteChanged(AudioOutputRoute.BLUETOOTH)
-        owner.onRouteChanged(AudioOutputRoute.BLUETOOTH)
+        owner.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.BLUETOOTH))
+        owner.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.BLUETOOTH))
 
         assertFalse(publisher.resolutions.last().active)
         assertEquals(2, publisher.resolutions.size)
-        assertEquals(AudioOutputRoute.BLUETOOTH, owner.route.value)
+        assertEquals(AudioOutputRoute.BLUETOOTH, owner.output.value.route)
         assertEquals(listOf(true, false), port.activeChanges)
     }
 
@@ -107,6 +108,19 @@ class AudioEffectsOwnerTest {
         owner.update(persist = false) { it }
 
         assertEquals(1, publisher.resolutions.size)
+    }
+
+    @Test
+    fun `switching between named Bluetooth outputs publishes the bound sound without saving`() = runTest {
+        val port = FakePort()
+        val publisher = RecordingPublisher()
+        val owner = AudioEffectsOwner(backgroundScope, port, publisher)
+        val buds = AudioEffectsOutput(AudioOutputRoute.BLUETOOTH, "Buds")
+        val car = buds.copy(displayName = "Car")
+        owner.restore(AudioEffectsSettings(perOutputEnabled = true, deviceProfiles = mapOf("bluetooth:Buds" to bassBoost)))
+        listOf(buds, car, car, buds).forEach(owner::onRouteChanged)
+        assertEquals(listOf(false, true, false, true), publisher.resolutions.map { it.active })
+        assertTrue(port.persisted.isEmpty())
     }
 
     private class FakePort : AudioEffectsPort {

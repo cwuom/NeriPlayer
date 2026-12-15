@@ -1,13 +1,13 @@
 package moe.ouom.neriplayer.core.download.storage.sidecar
 
 import android.content.Context
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
 class ManagedDownloadLyricStoreTest {
     private val context = mock(Context::class.java)
@@ -90,8 +90,8 @@ class ManagedDownloadLyricStoreTest {
 
     private fun emptySnapshot(
         knownReferences: Set<String> = emptySet()
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
-        return ManagedDownloadStorage.DownloadLibrarySnapshot(
+    ): DownloadLibrarySnapshot {
+        return DownloadLibrarySnapshot(
             audioEntries = emptyList(),
             audioEntriesByLookupKey = emptyMap(),
             metadataEntriesByAudioName = emptyMap(),

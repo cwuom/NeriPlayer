@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +7,9 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadSnapshotIndexMaintenanceTest {
 
@@ -27,7 +29,7 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
             val updated = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(
                 snapshot,
                 replacement,
-                ManagedDownloadStorage.SnapshotEntryBucket.COVER
+                SnapshotEntryBucket.COVER
             )
 
             assertEquals(mapOf("cover.jpg" to replacement), updated.coverEntriesByName)
@@ -37,7 +39,7 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
         val unshared = ManagedDownloadSnapshotIndex.applyStoredEntryWrite(
             compose(covers = listOf(oldCover)),
             replacement,
-            ManagedDownloadStorage.SnapshotEntryBucket.COVER
+            SnapshotEntryBucket.COVER
         )
         assertEquals(setOf(replacement.reference), unshared.knownReferences)
     }
@@ -113,7 +115,7 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
         assertFalse(renamedFile.audioEntriesWithoutMetadata.contains(audio))
     }
 
-    private fun indexedSnapshot(): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    private fun indexedSnapshot(): DownloadLibrarySnapshot {
         return ManagedDownloadSnapshotIndex.compose(
             audioEntries = listOf(entry(AUDIO_NAME, "content://provider/audio")),
             metadataEntries = listOf(metadataEntry),
@@ -124,19 +126,19 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
     }
 
     private fun rewrite(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         metadata: DownloadedAudioMetadata
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+    ): DownloadLibrarySnapshot {
         return ManagedDownloadSnapshotIndex.applyMetadataWrite(snapshot, metadataEntry, metadata)
     }
 
     private fun compose(
-        audio: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        pendingAudio: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        metadata: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        covers: List<ManagedDownloadStorage.StoredEntry> = emptyList(),
-        lyrics: List<ManagedDownloadStorage.StoredEntry> = emptyList()
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot {
+        audio: List<StoredEntry> = emptyList(),
+        pendingAudio: List<StoredEntry> = emptyList(),
+        metadata: List<StoredEntry> = emptyList(),
+        covers: List<StoredEntry> = emptyList(),
+        lyrics: List<StoredEntry> = emptyList()
+    ): DownloadLibrarySnapshot {
         return ManagedDownloadSnapshotIndex.compose(
             audioEntries = audio,
             metadataEntries = metadata,
@@ -147,7 +149,7 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
         )
     }
 
-    private fun entry(name: String, reference: String) = ManagedDownloadStorage.StoredEntry(
+    private fun entry(name: String, reference: String) = StoredEntry(
         name = name,
         reference = reference,
         mediaUri = reference,
@@ -158,7 +160,7 @@ class ManagedDownloadSnapshotIndexMaintenanceTest {
 
     private companion object {
         const val AUDIO_NAME = "Artist - Song.flac"
-        val metadataEntry = ManagedDownloadStorage.StoredEntry(
+        val metadataEntry = StoredEntry(
             name = "$AUDIO_NAME.npmeta.json",
             reference = "content://provider/metadata",
             mediaUri = "content://provider/metadata",

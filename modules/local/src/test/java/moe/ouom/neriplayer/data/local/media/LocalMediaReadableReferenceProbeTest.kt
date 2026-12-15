@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media
 
+import moe.ouom.neriplayer.data.local.media.metadata.isReadableLocalReference
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -47,9 +48,9 @@ class LocalMediaReadableReferenceProbeTest {
         val directory = tempFolder.newFolder("Song.flac.npmeta.d")
         val missing = File(tempFolder.root, "missing.npmeta.json")
 
-        assertTrue(LocalMediaSupport.isReadableLocalReference(context, sidecar.absolutePath))
-        assertFalse(LocalMediaSupport.isReadableLocalReference(context, missing.absolutePath))
-        assertFalse(LocalMediaSupport.isReadableLocalReference(context, directory.absolutePath))
+        assertTrue(isReadableLocalReference(context, sidecar.absolutePath))
+        assertFalse(isReadableLocalReference(context, missing.absolutePath))
+        assertFalse(isReadableLocalReference(context, directory.absolutePath))
         verifyNoInteractions(context)
     }
 
@@ -64,8 +65,8 @@ class LocalMediaReadableReferenceProbeTest {
                 documents.`when`<Boolean> { DocumentsContract.isDocumentUri(context, mediaItem) }
                     .thenReturn(false)
 
-                assertFalse(LocalMediaSupport.isReadableLocalReference(context, REJECTED_REFERENCE))
-                assertFalse(LocalMediaSupport.isReadableLocalReference(context, MEDIA_REFERENCE))
+                assertFalse(isReadableLocalReference(context, REJECTED_REFERENCE))
+                assertFalse(isReadableLocalReference(context, MEDIA_REFERENCE))
                 documents.verify { DocumentsContract.isDocumentUri(context, mediaItem) }
             }
         }
@@ -117,7 +118,7 @@ class LocalMediaReadableReferenceProbeTest {
             mockStatic(DocumentsContract::class.java).use { documents ->
                 documents.`when`<Boolean> { DocumentsContract.isDocumentUri(context, documentUri) }
                     .thenReturn(true)
-                LocalMediaSupport.isReadableLocalReference(context, DOCUMENT_REFERENCE)
+                isReadableLocalReference(context, DOCUMENT_REFERENCE)
             }
         }
     }

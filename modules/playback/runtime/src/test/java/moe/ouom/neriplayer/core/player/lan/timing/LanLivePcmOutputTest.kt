@@ -190,16 +190,9 @@ class LanLivePcmOutputTest {
                 recordSilence(28_800)
                 check(commit(24_000, now - 100, now, now - 100))
             }
-            set("prerollTicket", ticket)
-            set("preroll", frames)
-            set("queuedBytes", 38_400 * 2L)
+            output.primePrerollForTest(ticket, frames, queuedBytes = 38_400 * 2L)
         }
 
-        fun queuedBytes(): Long = LanHardwareAudioOutput::class.java.getDeclaredField("queuedBytes")
-            .apply { isAccessible = true }.getLong(output)
-
-        private fun set(name: String, value: Any) {
-            LanHardwareAudioOutput::class.java.getDeclaredField(name).apply { isAccessible = true }.set(output, value)
-        }
+        fun queuedBytes(): Long = output.queuedBytesForTest
     }
 }

@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.data.sync.work
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ListenableWorker.Result as WorkResult
@@ -15,19 +18,49 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncWorkerOutcome
+import moe.ouom.neriplayer.data.sync.github.GitHubSyncManager
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.schedule.SyncWorkerHost
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
+import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
+import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncManager
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 
 class SyncWorkerExecutionBoundaryTest {
+    @Test
+    fun `default GitHub worker runs the GitHub backend with the startup origin`() = runBlocking(Dispatchers.IO) {
+        withReadyBackends { context, gitHub, webDav ->
+            val worker = GitHubSyncWorker(context, workerParameters(startupInput()))
+
+            assertEquals(WorkResult.success(), worker.doWork())
+            verify(gitHub).performSync(true)
+            verifyNoInteractions(webDav)
+        }
+    }
+
+    @Test
+    fun `default WebDAV worker runs the WebDAV backend with the startup origin`() = runBlocking(Dispatchers.IO) {
+        withReadyBackends { context, gitHub, webDav ->
+            val worker = WebDavSyncWorker(context, workerParameters(startupInput()))
+
+            assertEquals(WorkResult.success(), worker.doWork())
+            verify(webDav).performSync(true)
+            verifyNoInteractions(gitHub)
+        }
+    }
+
     @Test
     fun `real workers pass startup input to the host and execute during playback while ordinary work defers`() = runBlocking(Dispatchers.IO) {
         for (provider in Provider.entries) {
@@ -143,6 +176,65 @@ class SyncWorkerExecutionBoundaryTest {
 
     private fun startupInput(): Data = Data.Builder().putBoolean("trigger_by_app_startup", true).build()
 
+    private fun workerParameters(input: Data): WorkerParameters =
+        mock(WorkerParameters::class.java).also { `when`(it.inputData).thenReturn(input) }
+
+    private suspend fun withReadyBackends(
+        action: suspend (Context, GitHubSyncManager, WebDavSyncManager) -> Unit
+    ) {
+        val context = contextWithValidatedNetwork()
+        val gitHub = mock(GitHubSyncManager::class.java)
+        val webDav = mock(WebDavSyncManager::class.java)
+        val result = Result.success(SyncResult(true, "synced"))
+        `when`(gitHub.performSync(true)).thenReturn(result)
+        `when`(gitHub.performSync()).thenReturn(result)
+        `when`(webDav.performSync(true)).thenReturn(result)
+        `when`(webDav.performSync()).thenReturn(result)
+
+        val previousGitHub = GitHubSyncManager.replaceForTest(gitHub)
+        val previousWebDav = WebDavSyncManager.replaceForTest(webDav)
+        try {
+            // 两个测试都从 IO 进入，以便实际 Worker 读取同线程的构造替身
+            mockConstruction(SecureTokenStorage::class.java) { storage, _ ->
+                `when`(storage.isConfigured()).thenReturn(true)
+                `when`(storage.isAutoSyncEnabled()).thenReturn(true)
+                `when`(storage.getRepoOwner()).thenReturn("owner")
+                `when`(storage.getRepoName()).thenReturn("repo")
+            }.use {
+                mockConstruction(WebDavStorage::class.java) { storage, _ ->
+                    `when`(storage.isConfigured()).thenReturn(true)
+                    `when`(storage.isAutoSyncEnabled()).thenReturn(true)
+                    `when`(storage.getServerUrl()).thenReturn("https://dav.example.test/")
+                    `when`(storage.getBasePath()).thenReturn("sync")
+                    `when`(storage.getUsername()).thenReturn("user")
+                }.use {
+                    mockConstruction(SyncProtocolUpgradeRepository::class.java) { upgrades, _ ->
+                        runBlocking { `when`(upgrades.canSyncTarget(anyString())).thenReturn(true) }
+                    }.use {
+                        action(context, gitHub, webDav)
+                    }
+                }
+            }
+        } finally {
+            WebDavSyncManager.replaceForTest(previousWebDav)
+            GitHubSyncManager.replaceForTest(previousGitHub)
+        }
+    }
+
+    private fun contextWithValidatedNetwork(): Context {
+        val context = mock(Context::class.java)
+        val connectivity = mock(ConnectivityManager::class.java)
+        val network = mock(Network::class.java)
+        val capabilities = mock(NetworkCapabilities::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(ConnectivityManager::class.java)).thenReturn(connectivity)
+        `when`(connectivity.activeNetwork).thenReturn(network)
+        `when`(connectivity.getNetworkCapabilities(network)).thenReturn(capabilities)
+        `when`(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)).thenReturn(true)
+        `when`(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)).thenReturn(true)
+        return context
+    }
+
     private suspend fun withWorker(
         provider: Provider,
         input: Data,
@@ -150,33 +242,23 @@ class SyncWorkerExecutionBoundaryTest {
         action: suspend (CoroutineWorker) -> Unit
     ) {
         val context = mock(Context::class.java)
-        val parameters = mock(WorkerParameters::class.java)
-        `when`(parameters.inputData).thenReturn(input)
+        val parameters = workerParameters(input)
         val startup = input.getBoolean("trigger_by_app_startup", false)
         val passedOrigins = mutableListOf<Boolean>()
-        // 静态替身与真实 doWork 使用同一 IO 上下文，保留生产调度并避免线程局部替身失效
-        mockStatic(Class.forName(provider.factoryClass)).use { factory ->
-            val binding = when (provider) {
-                Provider.GITHUB -> factory.`when`<SyncWorkerHost> { createGitHubWorkerHost(context, startup) }
-                Provider.WEBDAV -> factory.`when`<SyncWorkerHost> { createWebDavWorkerHost(context, startup) }
-            }
-            binding.thenAnswer { invocation ->
-                passedOrigins += invocation.getArgument<Boolean>(1)
-                host
-            }
-            val worker = when (provider) {
-                Provider.GITHUB -> GitHubSyncWorker(context, parameters)
-                Provider.WEBDAV -> WebDavSyncWorker(context, parameters)
-            }
-            action(worker)
-            assertEquals(listOf(startup), passedOrigins)
+        val hostFactory: (Context, Boolean) -> SyncWorkerHost = { actualContext, actualStartup ->
+            assertEquals(context, actualContext)
+            passedOrigins += actualStartup
+            host
         }
+        val worker = when (provider) {
+            Provider.GITHUB -> GitHubSyncWorker(context, parameters, hostFactory)
+            Provider.WEBDAV -> WebDavSyncWorker(context, parameters, hostFactory)
+        }
+        action(worker)
+        assertEquals(listOf(startup), passedOrigins)
     }
 
-    private enum class Provider(val factoryClass: String) {
-        GITHUB("moe.ouom.neriplayer.data.sync.work.GitHubSyncWorkerHostKt"),
-        WEBDAV("moe.ouom.neriplayer.data.sync.work.WebDavSyncWorkerHostKt")
-    }
+    private enum class Provider { GITHUB, WEBDAV }
 
     private class RecordingHost : SyncWorkerHost {
         val calls = mutableListOf<String>()

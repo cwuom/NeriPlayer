@@ -12,7 +12,7 @@ class PlayerManagerTrafficQualityExtensionsTest {
         val previousQuality = PlayerManager.playbackQualityOwner.youtubePreferredQuality
         PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, "very_high")
         try {
-            assertEquals("very_high", PlayerManager.effectiveYouTubeQuality())
+            assertEquals("very_high", PlayerManager.trafficAwarePlaybackQuality.effectiveYouTubeQuality())
         } finally {
             PlayerManager.playbackQualityOwner.setPreferredQuality(PlaybackAudioSource.YOUTUBE_MUSIC, previousQuality)
         }

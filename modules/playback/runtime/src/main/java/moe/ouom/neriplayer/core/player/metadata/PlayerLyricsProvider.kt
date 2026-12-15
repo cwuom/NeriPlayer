@@ -169,9 +169,7 @@ fun resolveLyricTextForPlayback(
     }
 }
 
-internal fun shouldLoadRemoteLyrics(song: SongItem): Boolean {
-    return !song.isLocalSong() && !song.isServerSong()
-}
+internal fun shouldLoadRemoteLyrics(song: SongItem): Boolean = !song.isLocalSong() && !song.isServerSong()
 
 fun shouldReadManagedDownloadLyrics(
     song: SongItem,
@@ -341,6 +339,7 @@ object PlayerLyricsProvider {
             lyricsCacheGeneration.incrementAndGet()
             amllLyricsCache.evictAll()
             preferredLyricSourceCache.evictAll()
+            clearServerLyricsCache()
             biliSubtitleLyricsCache.evictAll()
             BiliSubtitleLyricsLoader.clearCachedTracks()
             LocalMediaSupport.clearLyricsLookupCache()
@@ -357,6 +356,7 @@ object PlayerLyricsProvider {
             lyricsCacheGeneration.incrementAndGet()
             amllLyricsCache.evictAll()
             preferredLyricSourceCache.evictAll()
+            clearServerLyricsCache()
             biliSubtitleLyricsCache.evictAll()
             BiliSubtitleLyricsLoader.clearCachedTracks()
             LocalMediaSupport.clearLyricsLookupCache()
@@ -966,9 +966,8 @@ object PlayerLyricsProvider {
                 NPLogger.w("NERI-PlayerManager", "已忽略下载的 YouTube 全零翻译时间轴: ${song.name}")
             }
 
-            if (!shouldLoadRemoteLyrics(song)) {
-                return@withContext emptyList()
-            }
+            if (song.isServerSong()) return@withContext resolveServerTranslatedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher)
+            if (!shouldLoadRemoteLyrics(song)) return@withContext emptyList()
             if (isYouTubeMusicTrack) {
                 val storedLyric = resolveStoredLyricText(
                     currentLyric = song.matchedLyric,
@@ -1102,6 +1101,7 @@ object PlayerLyricsProvider {
                 durationMs = song.durationMs,
                 logPrefix = "已存音译歌词读取失败"
             )?.let { return@withContext it }
+            if (song.isServerSong()) return@withContext resolveServerRomanizedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
             if (!shouldLoadRemoteLyrics(song)) {
                 return@withContext emptyList()
             }
@@ -1234,10 +1234,7 @@ object PlayerLyricsProvider {
                     return@withContext entries
                 }
             }
-            if (song.isServerSong()) {
-                // Server failures must reach the existing lyric load owner, not look like no lyrics.
-                return@withContext PlayerDependencies.repositories.subsonicRepository?.lyrics(song).orEmpty()
-            }
+            if (song.isServerSong()) return@withContext resolveServerLyrics(song, preferWordTimedLyrics, editableLyricsMatcher).lyrics
             if (song.isLocalSong()) {
                 return@withContext emptyList()
             }

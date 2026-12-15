@@ -93,6 +93,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButto
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.HeartbeatDislikeOverlays
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.heartbeatDetailPageItems
+import moe.ouom.neriplayer.ui.screen.tab.settings.heartbeat.rememberHeartbeatDislikePageState
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsGitHubDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsPreferenceDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.SettingsWebDavDialogs
@@ -102,6 +105,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.LocalSettingsPageNavigato
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.XiaomiSuperIslandSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.LyricsPageCards
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.ExternalLyricsPageCards
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.floatingLyricsDetailPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsHeader
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsHomeScaffold
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsResponsiveDetailScaffold
@@ -122,9 +126,10 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingBackgroun
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsLyricsAppearanceContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationBackgroundCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationControlsCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHighlight
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationRepositories
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationPlaybackInfoCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationStartCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.settingsPersonalizationPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeColorSpecSelector
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ThemeModeSelectorListItem
@@ -304,9 +309,7 @@ internal fun SettingsScreen(
         storageDetailsController.requestIfDetailsPage(activeSettingsPage)
     }
     ObserveSettingsBackupPlaylistCount(activeSettingsPage, context, backupTransfer)
-    val homeTopAppBarState = navigation.homeTopAppBarState
-    val detailTopAppBarStates = navigation.detailTopAppBarStates
-    val detailListStates = navigation.detailListStates
+    val heartbeatDislikeState = rememberHeartbeatDislikePageState(activeSettingsPage)
     val settingsHighlightTargetId by navigation.highlightTargetState
     val settingsHighlightPulse by navigation.highlightPulseState
     val onSettingsHighlightFinished: () -> Unit = navigation::clearHighlight
@@ -341,7 +344,7 @@ internal fun SettingsScreen(
             home = {
                 MiuixSettingsHomeScaffold(
                     listState = listState,
-                    topAppBarState = homeTopAppBarState,
+                    topAppBarState = navigation.homeTopAppBarState,
                     title = settingsHomeTitle,
                     content = settingsHomeContent
                 )
@@ -356,7 +359,7 @@ internal fun SettingsScreen(
 
                     settingsStorageProcessingItem(selectedPage, downloadDirectorySettings)
 
-                    val pageItems = mapOf<SettingsPage, LazyListScope.() -> Unit>(
+                    val pageItems = floatingLyricsDetailPageItems(lyricsState, lyricsActions) + heartbeatDetailPageItems(heartbeatDislikeState) + mapOf<SettingsPage, LazyListScope.() -> Unit>(
                         SettingsPage.General to {
                             miuixSettingsSectionCardItem("${selectedPage.name}:content") {
                                 AutoSettingsSwitchItems(
@@ -588,30 +591,18 @@ internal fun SettingsScreen(
                         },
 
                         SettingsPage.Personalization to {
-                            item(key = "${selectedPage.name}:card:0") {
-                                SettingsPersonalizationStartCard(
-                                    autoSettingsRepository = autoSettingsRepository,
-                                    scope = scope,
-                                    defaultStartDestinationLabel = defaultStartDestinationLabel,
-                                    onOpenDefaultStartDestination = {
-                                        showDefaultStartDestinationDialog = true
-                                    },
-                                    highlightTargetId = settingsHighlightTargetId,
-                                    highlightPulse = settingsHighlightPulse,
-                                    onHighlightFinished = onSettingsHighlightFinished
+                            settingsPersonalizationPageItems(
+                                repositories = SettingsPersonalizationRepositories(autoSettingsRepository, repository),
+                                scope = scope,
+                                otherState = otherState,
+                                homeStartAvailable = homeStartAvailable,
+                                defaultStartDestinationLabel = defaultStartDestinationLabel,
+                                onOpenDefaultStartDestination = { showDefaultStartDestinationDialog = true },
+                                homeActions = homeActions,
+                                highlight = SettingsPersonalizationHighlight(
+                                    settingsHighlightTargetId, settingsHighlightPulse, onSettingsHighlightFinished
                                 )
-                            }
-                            item(key = "${selectedPage.name}:card:1") {
-                                SettingsPersonalizationHomeCard(
-                                    internationalEnabled = otherState.internationalizationEnabled,
-                                    homeStartAvailable = homeStartAvailable,
-                                    state = otherState.homeCards,
-                                    actions = homeActions,
-                                    highlightTargetId = settingsHighlightTargetId,
-                                    highlightPulse = settingsHighlightPulse,
-                                    onHighlightFinished = onSettingsHighlightFinished
-                                )
-                            }
+                            )
                         },
 
                         SettingsPage.NowPlaying to {
@@ -934,7 +925,6 @@ internal fun SettingsScreen(
                                 )
                             }
                         },
-
                         SettingsPage.XiaomiSuperIsland to {
                             item(key = "${selectedPage.name}:content") {
                                 XiaomiSuperIslandSettingsPage(
@@ -1213,18 +1203,20 @@ internal fun SettingsScreen(
                 MiuixSettingsResponsiveDetailScaffold(
                     title = stringResource(requestedDetailPage.titleRes),
                     onBack = ::navigateBackFromActiveSettingsPage,
-                    listState = detailListStates.getValue(requestedDetailPage),
-                    topAppBarState = detailTopAppBarStates.getValue(requestedDetailPage),
+                    listState = navigation.detailListStates.getValue(requestedDetailPage),
+                    topAppBarState = navigation.detailTopAppBarStates.getValue(requestedDetailPage),
                     splitLayout = isSettingsSplitLayout,
                     showSplitDetailBackButton = showSplitDetailBackButton,
                     selectedPage = requestedDetailPage,
                     homeListState = listState,
-                    homeTopAppBarState = homeTopAppBarState,
+                    homeTopAppBarState = navigation.homeTopAppBarState,
                     homeTitle = settingsHomeTitle,
                     homeContent = settingsHomeContent,
                     detailContent = settingsDetailContent,
-                    detailListStates = detailListStates,
-                    detailTopAppBarStates = detailTopAppBarStates
+                    detailListStates = navigation.detailListStates,
+                    detailTopAppBarStates = navigation.detailTopAppBarStates,
+                    // 名单页多选时的操作条与面板画在详情区外层，不随列表滚动
+                    overlay = { HeartbeatDislikeOverlays(heartbeatDislikeState, it == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)) }
                 ) {
                     settingsDetailContent(requestedDetailPage)
                 }

@@ -9,7 +9,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
-import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomReadStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -69,7 +68,7 @@ class DownloadRetryExhaustionTest {
             }
             assertEquals(DownloadBatchMemberTerminal.FAILED,
                 db.downloadBatchDao().listMembers(batch.batchId).single().terminalBits)
-            assertTrue(DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertTrue(DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db, nowMs = Long.MAX_VALUE).requests.isEmpty())
         } finally {
             db.close()
@@ -190,14 +189,14 @@ class DownloadRetryExhaustionTest {
             DownloadExecutionRoomStore.upsert(context, request, "QUEUED", database = db)
             DownloadExecutionRoomStore.requeueOrphanedRunningOperations(context, database = db)
             assertEquals("INVALID", db.downloadOperationDao().find(request.operationId)?.state)
-            assertTrue(DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+            assertTrue(DownloadExecutionRoomStore.listSchedulableForPumpPage(
                 context, null, 10, db, nowMs = Long.MAX_VALUE
             ).requests.isEmpty())
             val manualRetry = request.copy(operationId = "explicit-new-attempt", attemptId = 8L,
                 batchId = null, batchGeneration = null, userInitiated = true)
             DownloadExecutionRoomStore.upsert(context, manualRetry, "QUEUED", queueOrder = 4, database = db)
             assertEquals(listOf(manualRetry.operationId),
-                DownloadExecutionRoomReadStore.listSchedulableForPumpPage(
+                DownloadExecutionRoomStore.listSchedulableForPumpPage(
                     context, null, 10, db, nowMs = Long.MAX_VALUE
                 ).requests.map { it.operationId })
         } finally {

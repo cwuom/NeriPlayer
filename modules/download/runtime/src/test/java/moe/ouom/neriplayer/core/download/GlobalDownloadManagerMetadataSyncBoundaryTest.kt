@@ -5,7 +5,6 @@ import moe.ouom.neriplayer.core.download.policy.runDownloadedSongMetadataSyncSaf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,11 +62,11 @@ class GlobalDownloadManagerMetadataSyncBoundaryTest {
     @Test
     fun `successful metadata task keeps its outcome`(): Unit = runBlocking {
         val outcome = runDownloadedSongMetadataSyncSafely(
-            block = { GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.SUCCESS },
+            block = { DownloadedSongMetadataSyncOutcome.SUCCESS },
             onFailure = { error -> throw AssertionError("unexpected failure", error) }
         )
 
-        assertEquals(GlobalDownloadManager.DownloadedSongMetadataSyncOutcome.SUCCESS, outcome)
+        assertEquals(DownloadedSongMetadataSyncOutcome.SUCCESS, outcome)
     }
 
     @Test

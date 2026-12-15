@@ -24,6 +24,8 @@ abstract class NeriPlayerBaseWidgetProvider(
             AudioPlayerService.dispatchPlaybackWidgetAction(context, serviceAction)
             return
         }
+        // 其余广播都来自小部件的增删、恢复、改尺寸或应用升级，已放置的 id 可能已经变了
+        PlaybackWidgetUpdater.invalidateInstalledWidgetIds(javaClass)
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             refreshWidgets(

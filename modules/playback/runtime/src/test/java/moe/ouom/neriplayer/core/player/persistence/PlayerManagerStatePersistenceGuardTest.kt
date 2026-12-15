@@ -48,7 +48,7 @@ class PlayerManagerStatePersistenceGuardTest {
 
         assertTrue(LanPlayerQueueBinding.moveEntry("2", null, "prepend"))
         assertTrue(LanPlaybackBinding.pendingQueueEdits)
-        assertNull(PlayerManager.prepareStatePersist(positionMs = 0, shouldResumePlayback = false))
+        assertNull(PlayerManager.statePersistence.prepareStatePersist(positionMs = 0, shouldResumePlayback = false))
 
         LanPlayerQueueBinding.clearPendingMoves()
         assertFalse(LanPlaybackBinding.pendingQueueEdits)
@@ -59,12 +59,12 @@ class PlayerManagerStatePersistenceGuardTest {
         assertFalse(PlayerManager.initialized)
 
         PlayerManager.publishCurrentQueue(emptyList(), -1)
-        assertFalse(PlayerManager.persistStateNow(reason = "empty_queue"))
+        assertFalse(PlayerManager.statePersistence.persistStateNow(reason = "empty_queue"))
 
         PlayerManager.publishCurrentQueue(listOf(song(7L)), 0)
-        assertFalse(PlayerManager.persistStateNow(reason = "queued"))
+        assertFalse(PlayerManager.statePersistence.persistStateNow(reason = "queued"))
         assertFalse(
-            PlayerManager.persistStateNow(
+            PlayerManager.statePersistence.persistStateNow(
                 positionMs = 1_000L,
                 shouldResumePlayback = true,
                 reason = "explicit"
@@ -78,10 +78,10 @@ class PlayerManagerStatePersistenceGuardTest {
         PlayerManager.statePersistClock.markPersisted(123L)
 
         PlayerManager.publishCurrentQueue(emptyList(), -1)
-        PlayerManager.persistState()
+        PlayerManager.statePersistence.persistStateImpl()
         PlayerManager.publishCurrentQueue(listOf(song(8L)), 0)
-        PlayerManager.persistState()
-        PlayerManager.persistState(positionMs = 5_000L, shouldResumePlayback = false)
+        PlayerManager.statePersistence.persistStateImpl()
+        PlayerManager.statePersistence.persistStateImpl(positionMs = 5_000L, shouldResumePlayback = false)
 
         assertEquals(123L, PlayerManager.statePersistClock.lastPersistAtMs)
     }

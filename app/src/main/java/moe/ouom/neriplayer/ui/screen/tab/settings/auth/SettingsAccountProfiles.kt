@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,14 +11,16 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAccountProfile
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileClient
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeAccountProfileResult
+import moe.ouom.neriplayer.platform.youtube.api.transport.accountSessionIdentity
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONObject
@@ -26,6 +29,19 @@ internal data class SettingsAccountProfile(
     val nickname: String,
     val avatarUrl: String?
 )
+
+/** 资料读取结果; 只有平台明确判定登录失效时才是 [SignedOut], 网络失败不算 */
+internal sealed interface SettingsAccountProfileLoad {
+    data class Loaded(val profile: SettingsAccountProfile) : SettingsAccountProfileLoad
+    data object SignedOut : SettingsAccountProfileLoad
+    data object Unavailable : SettingsAccountProfileLoad
+}
+
+internal fun SettingsAccountProfile?.asProfileLoad(): SettingsAccountProfileLoad =
+    this?.let(SettingsAccountProfileLoad::Loaded) ?: SettingsAccountProfileLoad.Unavailable
+
+internal fun SettingsAccountProfileLoad.profileOrNull(): SettingsAccountProfile? =
+    (this as? SettingsAccountProfileLoad.Loaded)?.profile
 
 internal data class SettingsAccountProfileRequest(
     val hasSavedAuthorization: Boolean,
@@ -58,21 +74,10 @@ private fun authorizationIdentity(cookies: Map<String, String>): String =
     }.encodeUtf8().sha256().hex()
 
 internal class SettingsYouTubeAccountAuthorizationSnapshot(auth: YouTubeAuthBundle) {
-    private val values = auth.normalized()
-    val savedAt: Long = values.savedAt
-    val identity: String = listOf(
-        authorizationIdentity(values.cookies),
-        values.authorization,
-        values.xGoogAuthUser,
-        values.origin,
-        values.userAgent,
-        values.savedAt.toString()
-    ).joinToString(separator = "") { "${it.length}:$it" }.encodeUtf8().sha256().hex()
+    // 续期每十分钟换一次 *PSIDTS/*SIDCC, 身份只认账号会话, 否则每次续期都会作废资料重读
+    val identity: String = youtubeAccountIdentity(auth)
 
-    fun matches(auth: YouTubeAuthBundle): Boolean = identity == SettingsYouTubeAccountAuthorizationSnapshot(auth).identity
-
-    suspend fun loadProfile(client: YouTubeAccountProfileClient): YouTubeAccountProfile? =
-        client.getAccountProfile(values)
+    fun matches(auth: YouTubeAuthBundle): Boolean = identity == youtubeAccountIdentity(auth)
 
     override fun equals(other: Any?): Boolean =
         other is SettingsYouTubeAccountAuthorizationSnapshot && identity == other.identity
@@ -82,9 +87,13 @@ internal class SettingsYouTubeAccountAuthorizationSnapshot(auth: YouTubeAuthBund
     override fun toString(): String = "SettingsYouTubeAccountAuthorizationSnapshot"
 }
 
+private fun youtubeAccountIdentity(auth: YouTubeAuthBundle): String =
+    auth.normalized().accountSessionIdentity().encodeUtf8().sha256().hex()
+
 internal data class SettingsAccountProfileState(
     val profile: SettingsAccountProfile? = null,
-    val loading: Boolean = false
+    val loading: Boolean = false,
+    val signedOut: Boolean = false
 )
 
 @Composable
@@ -92,6 +101,15 @@ internal fun rememberSettingsAccountProfile(
     request: SettingsAccountProfileRequest,
     isActive: Boolean,
     loadProfile: suspend () -> SettingsAccountProfile?
+): SettingsAccountProfileState = rememberSettingsAccountProfileLoad(request, isActive) {
+    loadSettingsAccountProfileSafely(loadProfile).asProfileLoad()
+}
+
+@Composable
+internal fun rememberSettingsAccountProfileLoad(
+    request: SettingsAccountProfileRequest,
+    isActive: Boolean,
+    loadProfile: suspend () -> SettingsAccountProfileLoad
 ): SettingsAccountProfileState {
     var state by remember(request) { mutableStateOf(SettingsAccountProfileState()) }
     var loaded by remember(request) { mutableStateOf(false) }
@@ -109,10 +127,13 @@ internal fun rememberSettingsAccountProfile(
         activeLoad = loadToken
         state = state.copy(loading = true)
         try {
-            val profile = loadSettingsAccountProfileSafely(currentLoader)
+            val result = currentLoader()
             currentCoroutineContext().ensureActive()
-            state = SettingsAccountProfileState(profile = profile)
-            loaded = profile != null
+            state = SettingsAccountProfileState(
+                profile = result.profileOrNull(),
+                signedOut = result == SettingsAccountProfileLoad.SignedOut
+            )
+            loaded = result !is SettingsAccountProfileLoad.Unavailable
         } finally {
             if (activeLoad === loadToken) {
                 activeLoad = null
@@ -162,23 +183,80 @@ internal suspend fun loadNeteaseAccountProfile(
 
 internal suspend fun loadYouTubeAccountProfile(
     authorization: SettingsYouTubeAccountAuthorizationSnapshot
-): SettingsAccountProfile? = loadYouTubeAccountProfileIfCurrent(
+): SettingsAccountProfileLoad = loadYouTubeAccountProfileIfCurrent(
     authorization = authorization,
     readCurrentAuth = AppContainer.youtubeAuthRepo::getAuthOnce,
     isEnabled = YouTubeFeatureGate::isEnabled
-) { authorization.loadProfile(AppContainer.youtubeAccountProfileClient) }
+) { currentAuth -> AppContainer.youtubeAccountProfileClient.getAccountProfile(currentAuth) }
+
+/** 失败后的重读间隔; 代理或网络抖一下不该让资料一直显示不可用 */
+internal val YOUTUBE_ACCOUNT_PROFILE_RETRY_DELAYS_MS = listOf(2_000L, 5_000L)
+
+/** 同一账号最近一次读到的资料, 只在网络失败时顶上, 平台判定登录失效时立即作废 */
+private object YouTubeAccountProfileMemory {
+    @Volatile
+    private var last: Pair<String, SettingsAccountProfile>? = null
+
+    fun remember(identity: String, profile: SettingsAccountProfile) {
+        last = identity to profile
+    }
+
+    fun recall(identity: String): SettingsAccountProfile? = last?.takeIf { it.first == identity }?.second
+
+    fun forget() {
+        last = null
+    }
+}
+
+@VisibleForTesting
+internal fun clearYouTubeAccountProfileMemoryForTest() = YouTubeAccountProfileMemory.forget()
 
 internal suspend fun loadYouTubeAccountProfileIfCurrent(
     authorization: SettingsYouTubeAccountAuthorizationSnapshot,
     readCurrentAuth: () -> YouTubeAuthBundle,
     isEnabled: () -> Boolean,
-    loadProfile: suspend () -> YouTubeAccountProfile?
-): SettingsAccountProfile? {
-    if (!isEnabled() || !authorization.matches(readCurrentAuth())) return null
-    val profile = loadProfile() ?: return null
-    currentCoroutineContext().ensureActive()
-    if (!isEnabled() || !authorization.matches(readCurrentAuth())) return null
-    return settingsAccountProfile(profile.nickname, profile.avatarUrl.orEmpty())
+    retryDelaysMs: List<Long> = YOUTUBE_ACCOUNT_PROFILE_RETRY_DELAYS_MS,
+    loadProfile: suspend (YouTubeAuthBundle) -> YouTubeAccountProfileResult
+): SettingsAccountProfileLoad {
+    val attempts = retryDelaysMs.size + 1
+    var consecutiveGuestPages = 0
+    for (attempt in 0 until attempts) {
+        if (attempt > 0) delay(retryDelaysMs[attempt - 1])
+        // 用读取时的最新存档发请求, 快照里的 *PSIDTS 可能已经续期作废
+        val current = readCurrentAuth()
+        if (!isEnabled() || !authorization.matches(current)) return SettingsAccountProfileLoad.Unavailable
+        val result = try {
+            loadProfile(current)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        currentCoroutineContext().ensureActive()
+        if (!isEnabled() || !authorization.matches(readCurrentAuth())) return SettingsAccountProfileLoad.Unavailable
+        when (result) {
+            is YouTubeAccountProfileResult.Loaded -> {
+                val profile = settingsAccountProfile(result.profile.nickname, result.profile.avatarUrl.orEmpty())
+                    ?: return SettingsAccountProfileLoad.Unavailable
+                YouTubeAccountProfileMemory.remember(authorization.identity, profile)
+                return SettingsAccountProfileLoad.Loaded(profile)
+            }
+            YouTubeAccountProfileResult.SignedOut -> {
+                // 单次游客页可能撞上续期或风控抖动, 必须紧挨着读到两次才算登录失效;
+                // 重试用完时只有一次也不算, 按读取失败处理
+                consecutiveGuestPages++
+                if (consecutiveGuestPages >= 2) {
+                    YouTubeAccountProfileMemory.forget()
+                    return SettingsAccountProfileLoad.SignedOut
+                }
+            }
+            YouTubeAccountProfileResult.Unavailable -> return SettingsAccountProfileLoad.Unavailable
+            null -> consecutiveGuestPages = 0
+        }
+    }
+    return YouTubeAccountProfileMemory.recall(authorization.identity)
+        ?.let(SettingsAccountProfileLoad::Loaded)
+        ?: SettingsAccountProfileLoad.Unavailable
 }
 
 internal fun parseNeteaseAccountProfile(raw: String): SettingsAccountProfile? {

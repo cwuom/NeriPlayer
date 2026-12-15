@@ -27,6 +27,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
 | [Kotlin helpers](docs/kotlin-helpers_EN.md) | Usage and boundaries of helpers for request generations, units, player reads, and coroutine results. |
 | [Music server API](docs/music-server-api.md) | **Preview feature, not sufficiently tested.** HTTP endpoints, authentication, source identity, and cache contracts (Chinese). |
+| [Heartbeat dislike list](docs/heartbeat-dislike-management_EN.md) | Data contract, matching, expiry and purge, sync and backup boundaries of the dislike list. |
 | [Quality gates](tools_pub/quality/README_EN.md) | Scope, commands, and verification limits of the CRAP, source ownership, and dependency checks. |
 | [Native source licensing](modules/native/src/main/cpp/README.md) | Alternative-license scope of NeriPlayer-owned native source, third-party exclusions, and the dual-license statement for external contributions. |
 | [Native USB host gate](modules/native/src/main/cpp/tests/usb/config/host-gate-contract.md) | USB host gate, CI coverage, and real-device verification boundary. |
@@ -386,7 +387,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 - PCM channel balance, loudness normalization, and audio visualization live in `audio/processing` and `audio/reactive`. `audio/processing` depends only on `media3.common`; the per-track loudness cache, ReplayGain / R128 tag reading, and the `AudioSink` wrapper that reads the tags live in `audio/loudness` of `:playback:runtime`. The cache stores measurements keyed by stable track identity plus the actual playing source, not gains, so old entries follow later changes to the boost limit or source offsets.
 - `runtime/stats`, `runtime/progress`, `runtime/transport`, and `runtime/quality` handle stat collection, playback progress, transport, and quality control. The host provides side effects through the matching Ports.
-- Playback commands and queue advancement live in `playback/PlayerManagerPlaybackExtensions.kt`.
+- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
 
 **Queue state (`queue/state` and `queue/policy` in `:playback:logic`)**
 
@@ -435,7 +436,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 **Playback startup, fallback, and compatibility**
 
-- `watchdog/PlayerManagerStartupWatchdogExtensions.kt` and `lifecycle/PlayerManagerLifecycleExtensions.kt`: startup watchdog, foreground / background health audit, failure recovery, and USB exclusive fallback.
+- `lifecycle/PlayerInitialization.kt` handles initialization and rollback; `watchdog/PlaybackStartupWatchdog.kt`, `watchdog/PlaybackRuntimeWatchdog.kt` and `usb/route/UsbPlaybackRouteOwner.kt` handle the startup watchdog, foreground / background health audit, failure recovery, and USB exclusive route recovery.
 - `resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`: switches to Bilibili playback fallback when a NetEase track is restricted, has no playable result, or returns only a preview.
 - YouTube Music playback compatibility:
   - `YouTubeGoogleVideoRangeSupport.kt` lives in `platform/youtube/api/transport/range/` of `:platform`.
@@ -641,7 +642,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - Listening history sync (`core/player/report`):
   - NetEase and Bilibili each have a switch, off by default, shown on the accounts page rather than playback settings.
   - It only observes `currentSongFlow`, `isPlayingFlow`, and `playbackPositionFlow`; do not add report calls inside the playback core.
-  - NetEase uses the clientlog eapi endpoint as `os=osx`; the old weapi weblog returns success but is dropped server side, so do not switch back.
+  - NetEase uploads desktop-client NCBL logs (`_plv` / `_pld`, Zstandard frame) named after the phone (`Settings.Global.DEVICE_NAME`, or maker + model when unset), with a device ID derived from the login and that name, so one account on two phones shows two devices and renaming the phone starts a new one. A test-account run on 2026-12-05 showed the old eapi weblog (`os=osx`, random device ID) listed as an unknown device in the full listening device history and missing from the weekly ranking, and the web weapi weblog listed as web and also missing from the weekly ranking, so do not switch back to either (#858).
   - Bilibili heartbeats use the same parameters as PiliPlus and are skipped while the account has history paused.
   - Failed reports are only logged, never retried, and must not be treated as an expired login.
 - 32-bit high-resolution system output keeps the high-precision pipeline of regular system output and bypasses loudness normalization, channel balance, audio visualization, and in-app speed. When changing it, check the settings copy and tests together.
@@ -712,7 +713,7 @@ Use this for cover, lyrics, and track info completion.
 
 #### 4. Modify NetEase playback fallback
 
-1. The entry point is the NetEase URL resolution flow in `core/player/url/PlayerManagerUrlExtensions.kt`.
+1. The entry point is the NetEase URL resolution flow in `core/player/url/resolve/NeteasePlaybackUrls.kt`; the order in which sources are tried is in `SongUrlResolver.kt` next to it.
 2. Matching and scoring live in `core/player/resolver/netease/PlayerManagerNeteaseAutoSourceSwitch.kt`.
 3. The fallback handles only NetEase tracks that are restricted, have no playable result, or return a preview. Do not extend it into cross-platform aggregate search.
 4. When changing the matching strategy, consider title, artist, video part, duration tolerance, and cache key stability together.
@@ -747,8 +748,8 @@ Use this for cover, lyrics, and track info completion.
    - `core/player/usb/transport/`
    - `core/player/usb/session/`
    - `core/player/policy/usb/UsbAudioSinkReconfigurationCoordinator.kt`
-   - `core/player/watchdog/PlayerManagerStartupWatchdogExtensions.kt`
-   - `core/player/lifecycle/PlayerManagerLifecycleExtensions.kt`
+   - `core/player/watchdog/PlaybackStartupWatchdog.kt`
+   - `core/player/audio/route/PlaybackAudioRouteControl.kt` and `core/player/usb/recovery/UsbExclusiveLivenessOwner.kt`
    - related tests
 2. The current implementation covers **UAC1.0** and compatible **UAC2.0 Type I PCM** devices. When extending to more complex UAC2.0 topologies or non-Type-I PCM devices, update the docs, boundaries, diagnostics, and compatibility assumptions together.
 3. Consider together:
@@ -907,7 +908,7 @@ Verification commands:
 #### 15. Modify home-screen widgets, launcher shortcuts, or global feedback
 
 1. The widget entry is `widget/PlaybackWidgetProviders.kt`, and state and color extraction are in `PlaybackWidgetState.kt` and `PlaybackWidgetVisuals.kt`.
-2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent.
+2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews.
 3. Playback actions end up in `AudioPlayerService`. A new action needs a check of foreground-service start policy, MediaSession state refresh, and feedback when there is no song or it is buffering.
 4. Launcher shortcuts are mapped by `navigation/LauncherShortcuts.kt`. When adding one, update `res/xml/shortcuts.xml`, localized strings, and `LauncherShortcutsTest`.
 5. Global Snackbars go through `AppFeedback` / `ViewSnackbar`. Pages do not each hold a SnackbarHost that cannot show across overlays.
@@ -1081,6 +1082,7 @@ Function length and allowlists:
 - Split functions by responsibility, not mechanically to get under the limit.
 - `config/quality/domain-dependencies/` holds the bytecode allowlist, one file per module. Entries without a reason are capped by `config/quality/domain-dependency-budget.json` and may only decrease; explain every new entry in the domain's `reasons`, for example `"reasons": {"java.net.*": "why"}`. After removing entries, run `python3 -B tools_pub/quality/domain_dependency_budget.py --tighten`.
 - The [module graph](docs/architecture/module-graph.md) is generated by `python3 -B tools_pub/quality/module_graph.py --write`. Regenerate it after changing module dependencies or the first paragraph of a module README; `verifyModuleBoundaries` fails when it is stale.
+- Test lookups of non-public members by name (`getDeclaredField`, `declaredMemberProperties`, ...) are capped per module by `config/quality/test-reflection-budget.json` and may only decrease. When a test needs to swap global state, give the class under test a `@VisibleForTesting` hook; the global hosts already have `replaceForTest`. After removing reflection, run `python3 -B tools_pub/quality/reflection_budget.py --tighten`.
 - Changes to `config/quality/` and `tools_pub/quality/` need maintainer approval (see `.github/CODEOWNERS`).
 
 #### Splitting conventions

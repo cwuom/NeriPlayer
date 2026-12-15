@@ -15,7 +15,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.composeSnapshot
-import moe.ouom.neriplayer.core.download.storage.operation.resolveRootBlocking
 import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import org.junit.Assert.assertEquals
@@ -36,7 +35,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val result = ManagedDownloadStorage.queryStoredEntry(context, audio.reference)
             assertEquals(audio.name, result?.name)
             assertEquals(audio.reference, result?.reference)
-            assertNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -53,7 +52,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             assertEquals(DocumentsContract.getDocumentId(Uri.parse(audio.reference)), DocumentsContract.getDocumentId(returnedUri))
             assertEquals(DocumentsContract.getTreeDocumentId(treeUri), DocumentsContract.getTreeDocumentId(returnedUri))
             assertEquals(0, counters().getInt("count") - before.getInt("count"))
-            assertNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -78,7 +77,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val result = ManagedDownloadStorage.queryStoredEntry(context, audio.reference)
             assertTrue(result?.isPendingAudioWrite == true)
             assertEquals("pending song.mp3", result?.logicalName)
-            assertNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -100,10 +99,10 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val audio = createPendingAudio()
             assertTrue(audio.isPendingAudioWrite)
             warm(audio)
-            val snapshot = ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)
+            val snapshot = ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false)
             assertTrue(File(audio.reference).delete())
             assertNull(ManagedDownloadStorage.queryStoredEntry(context, audio.reference))
-            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -113,12 +112,12 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val audio = createPendingAudio()
             assertTrue(audio.isPendingAudioWrite)
             warm(audio)
-            val snapshot = ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)
+            val snapshot = ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false)
             DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(audio.reference))
             val before = counters()
             assertNull(ManagedDownloadStorage.queryStoredEntry(context, audio.reference))
             assertEquals(0, counters().getInt("count") - before.getInt("count"))
-            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -129,7 +128,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val before = counters()
             assertNull(ManagedDownloadStorage.queryStoredEntry(context, missing.toString()))
             assertEquals(0, counters().getInt("count") - before.getInt("count"))
-            assertNull(ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertNull(ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
     }
 
@@ -186,8 +185,8 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             var count = 0
             val costs = listOf(0, 64, 512).map { total ->
                 while (count < total) createAudio("background-${count++}.mp3")
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 val before = counters()
                 repeat(8) { assertNotNull(ManagedDownloadStorage.queryStoredEntry(context, audio.reference)) }
                 val after = counters()
@@ -202,8 +201,8 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
         }
     }
 
-    private suspend fun Fixture.assertUnknownDoesNotEnumerate(audio: ManagedDownloadStorage.StoredEntry) {
-        val snapshot = ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)
+    private suspend fun Fixture.assertUnknownDoesNotEnumerate(audio: StoredEntry) {
+        val snapshot = ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false)
         for (fault in listOf("null", "permission", "failure")) {
             context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.REFERENCE_QUERY_FAULT, audio.reference, Bundle().apply { putString("fault", fault) })
             val before = counters()
@@ -211,14 +210,14 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val after = counters()
             assertTrue("fault must reach exact-reference query", after.getInt("referenceQueryFaults") > 0)
             assertEquals(0, after.getInt("count") - before.getInt("count"))
-            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStore.cachedSnapshot(context, restorePersisted = false))
+            assertSame(snapshot, ManagedDownloadStorage.snapshotCacheStoreForTest().cachedSnapshot(context, restorePersisted = false))
         }
         context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.REFERENCE_QUERY_FAULT, null, null)
         assertTrue(context.contentResolver.openInputStream(Uri.parse(audio.reference))!!.use { it.readBytes() }.contentEquals(PAYLOAD))
     }
 
     private suspend fun withStorage(saf: Boolean, block: suspend Fixture.() -> Unit) =
-        GlobalDownloadManager.startupRecoveryMutex.withLock {
+        GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.withLock {
             val base = InstrumentationRegistry.getInstrumentation().targetContext
             val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
             val directory = File(base.cacheDir, "stored-reference-${UUID.randomUUID()}").apply { check(mkdirs()) }
@@ -232,21 +231,21 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, ManagedDownloadMigrationTestDocumentProvider.ROOT_ID)
             if (saf) context.contentResolver.call(tree, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
             ManagedDownloadStorage.primeSettings(if (saf) tree.toString() else null, null)
-            ManagedDownloadStorage.snapshotCacheStore.invalidate()
-            ManagedDownloadStorage.treeChildRegistry.clear()
+            ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+            ManagedDownloadStorage.treeChildRegistryForTest().clear()
             try {
                 Fixture(context, tree, ManagedDownloadStorage.resolveRootBlocking(context)).block()
             } finally {
                 ManagedDownloadStorage.primeSettings(previousDirectory, null)
-                ManagedDownloadStorage.snapshotCacheStore.invalidate()
-                ManagedDownloadStorage.treeChildRegistry.clear()
+                ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+                ManagedDownloadStorage.treeChildRegistryForTest().clear()
                 if (saf) context.contentResolver.call(tree, ManagedDownloadMigrationTestDocumentProvider.RESET, null, null)
                 directory.deleteRecursively()
             }
         }
 
     private class Fixture(val context: Context, val treeUri: Uri, val root: ManagedDownloadRootHandle) {
-        fun createPendingAudio(): ManagedDownloadStorage.StoredEntry {
+        fun createPendingAudio(): StoredEntry {
             val name = ManagedDownloadPendingAudioWriteNames().buildPendingAudioWriteName("pending song.mp3")
             return when (root) {
                 is ManagedDownloadRootHandle.FileRoot -> {
@@ -262,7 +261,7 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             }
         }
 
-        fun createAudio(name: String): ManagedDownloadStorage.StoredEntry = when (root) {
+        fun createAudio(name: String): StoredEntry = when (root) {
             is ManagedDownloadRootHandle.FileRoot -> ManagedDownloadStoredEntryMapper.fromFile(File(root.dir, name).apply { writeBytes(PAYLOAD) })
             is ManagedDownloadRootHandle.TreeRoot -> {
                 val document = requireNotNull(root.tree.createFile("audio/mpeg", name))
@@ -271,9 +270,9 @@ class ManagedDownloadStoredReferenceInstrumentedTest {
             }
         }
 
-        fun warm(audio: ManagedDownloadStorage.StoredEntry) {
-            val snapshot = ManagedDownloadStorage.composeSnapshot(listOf(audio), emptyList(), emptyMap(), emptyList(), emptyList())
-            ManagedDownloadStorage.snapshotCacheStore.putSnapshot(context, ManagedDownloadStorage.snapshotCacheStore.currentKey(context), snapshot)
+        fun warm(audio: StoredEntry) {
+            val snapshot = composeSnapshot(listOf(audio), emptyList(), emptyMap(), emptyList(), emptyList())
+            ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(context, ManagedDownloadStorage.snapshotCacheStoreForTest().currentKey(context), snapshot)
         }
 
         fun counters(): Bundle = requireNotNull(context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.QUERY_COUNT, null, null))

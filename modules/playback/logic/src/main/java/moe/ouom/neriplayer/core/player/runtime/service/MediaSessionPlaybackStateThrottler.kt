@@ -39,6 +39,11 @@ class MediaSessionPlaybackStateThrottler(
 
     private var lastSnapshot: MediaSessionPlaybackStateSnapshot? = null
 
+    /** 会话换了就忘掉上次下发的状态, 否则内容没变时连 force 也不会发给新会话 */
+    fun reset() {
+        lastSnapshot = null
+    }
+
     fun shouldDispatch(
         playbackState: Int,
         positionMs: Long,

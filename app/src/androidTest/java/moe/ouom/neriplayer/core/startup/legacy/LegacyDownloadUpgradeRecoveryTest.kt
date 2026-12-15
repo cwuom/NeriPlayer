@@ -33,8 +33,6 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
-import moe.ouom.neriplayer.core.download.manager.catalog.cancelScheduledDownloadedSongsCatalogPersist
-import moe.ouom.neriplayer.core.download.manager.catalog.publishDownloadedSongs
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadCoverAssetStore
@@ -483,7 +481,7 @@ class LegacyDownloadUpgradeRecoveryTest {
         val published = GlobalDownloadManager.scanLocalFilesAwait(fixture.context, forceRefresh = true)
         assertTrue("scan=$published", published is ManagedLibraryRefreshOutcome.Published)
         assertEquals(expectedSongCount, (published as ManagedLibraryRefreshOutcome.Published).songCount)
-        assertEquals(expectedSongCount, GlobalDownloadManager.downloadedSongsMutable.value.size)
+        assertEquals(expectedSongCount, GlobalDownloadManager.downloadedSongCatalog.songs.value.size)
         assertProcessingStateAfterUpgrade(fixture.context, operationId, expectRebuild = false)
     }
 
@@ -493,19 +491,18 @@ class LegacyDownloadUpgradeRecoveryTest {
         block: suspend () -> Unit
     ) {
         awaitGlobalCatalogWork()
-        val previousSongs = GlobalDownloadManager.downloadedSongsMutable.value
-        val previousPresenceVersion = GlobalDownloadManager.downloadPresenceVersionMutable.value
-        val previousCatalogRevision = GlobalDownloadManager.downloadedSongCatalogPersistenceRevision.get()
-        val previousMetadataRevision = GlobalDownloadManager.downloadedSongMetadataRevision.get()
-        val previousEmptySequence = GlobalDownloadManager.emptyScanSequence.get()
-        val previousCatalogGeneration = GlobalDownloadManager.catalogPersistGeneration.get()
-        val previousManager = capturePrivateState(
-            GlobalDownloadManager,
-            "downloadedSongCatalogIndex", "downloadedSongCatalogReady", "downloadedSongCatalogRootKey",
-            "refreshJob", "catalogPersistJob", "catalogReconcileJob", "fastIndexPersistenceJob",
-            "pendingRefresh", "pendingForceRefresh", "activeRefreshForceRefresh",
-            "pendingCatalogReconcileForceRefresh", "pendingFastIndexPersistence"
-        )
+        val previousSongs = GlobalDownloadManager.downloadedSongCatalog.songs.value
+        val previousPresenceVersion = GlobalDownloadManager.downloadedSongCatalog.presenceVersion.value
+        val previousCatalogRevision = GlobalDownloadManager.downloadedSongCatalog.persistenceRevision()
+        val previousMetadataRevision = GlobalDownloadManager.downloadedSongCatalog.metadataRevision()
+        val previousEmptySequence = GlobalDownloadManager.catalogRefresh.scanSequence()
+        val previousCatalogGeneration = GlobalDownloadManager.catalogPersistence.persistGeneration()
+        val restoreCatalog = GlobalDownloadManager.downloadedSongCatalog.captureIndexStateForTest()
+        val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
+        val previousPendingRefresh = GlobalDownloadManager.catalogRefresh.pendingRefresh
+        val previousPendingForceRefresh = GlobalDownloadManager.catalogRefresh.pendingForceRefresh
+        val previousActiveForceRefresh = GlobalDownloadManager.catalogRefresh.activeForceRefresh
+        val restorePersistence = GlobalDownloadManager.catalogPersistence.captureScheduledWorkForTest()
         val previousReconciler = capturePrivateState(
             GlobalDownloadManager.managedLibraryReconciler,
             "pendingEmpty", "lastCompleteEmpty"
@@ -533,44 +530,54 @@ class LegacyDownloadUpgradeRecoveryTest {
             )
         )
         fixture.databaseInstanceField.set(null, database)
-        GlobalDownloadManager.publishDownloadedSongs(fixture.context, emptyList(), persistCatalog = false)
-        GlobalDownloadManager.downloadedSongCatalogRootKey =
+        GlobalDownloadManager.catalogPublication.publishDownloadedSongs(fixture.context, emptyList(), persistCatalog = false)
+        GlobalDownloadManager.downloadedSongCatalog.updateRootKey(
             ManagedDownloadStorage.currentSnapshotCacheKey(fixture.context)
+        )
         GlobalDownloadManager.managedLibraryReconciler.reset()
         try {
             block()
         } finally {
             withContext(NonCancellable) {
-                GlobalDownloadManager.refreshJob?.join()
-                GlobalDownloadManager.fastIndexPersistenceJob?.join()
-                GlobalDownloadManager.catalogReconcileJob?.cancelAndJoin()
-                val fixturePersistJob = GlobalDownloadManager.catalogPersistJob
-                GlobalDownloadManager.cancelScheduledDownloadedSongsCatalogPersist()
+                GlobalDownloadManager.catalogRefresh.refreshJob?.join()
+                GlobalDownloadManager.catalogPersistence.fastIndexJob?.join()
+                GlobalDownloadManager.catalogPersistence.reconcileJob?.cancelAndJoin()
+                val fixturePersistJob = GlobalDownloadManager.catalogPersistence.persistJob
+                GlobalDownloadManager.catalogPublication.cancelScheduledDownloadedSongsCatalogPersist()
                 fixturePersistJob?.join()
                 awaitSnapshotPersistence()
-                GlobalDownloadManager.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
-                previousManager.restore()
+                GlobalDownloadManager.catalogPublication.publishDownloadedSongs(fixture.baseContext, previousSongs, persistCatalog = false)
+                restoreCatalog()
+                GlobalDownloadManager.catalogRefresh.overrideForTest(
+                    refreshJob = previousRefreshJob,
+                    activeForceRefresh = previousActiveForceRefresh,
+                    pendingRefresh = previousPendingRefresh,
+                    pendingForceRefresh = previousPendingForceRefresh
+                )
+                restorePersistence()
                 previousReconciler.restore()
-                GlobalDownloadManager.downloadedSongCatalogPersistenceRevision.set(previousCatalogRevision)
-                GlobalDownloadManager.downloadedSongMetadataRevision.set(previousMetadataRevision)
-                GlobalDownloadManager.emptyScanSequence.set(previousEmptySequence)
-                GlobalDownloadManager.catalogPersistGeneration.set(previousCatalogGeneration)
-                GlobalDownloadManager.downloadPresenceVersionMutable.value = previousPresenceVersion
+                GlobalDownloadManager.downloadedSongCatalog.restoreCountersForTest(
+                    persistenceRevision = previousCatalogRevision,
+                    metadataRevision = previousMetadataRevision,
+                    presenceVersion = previousPresenceVersion
+                )
+                GlobalDownloadManager.catalogRefresh.restoreScanSequenceForTest(previousEmptySequence)
+                GlobalDownloadManager.catalogPersistence.restorePersistGenerationForTest(previousCatalogGeneration)
                 DownloadHosts.install(previousHosts)
             }
         }
     }
 
     private suspend fun awaitGlobalCatalogWork() {
-        GlobalDownloadManager.catalogReconcileJob?.join()
-        GlobalDownloadManager.refreshJob?.join()
-        GlobalDownloadManager.fastIndexPersistenceJob?.join()
-        GlobalDownloadManager.catalogPersistJob?.join()
+        GlobalDownloadManager.catalogPersistence.reconcileJob?.join()
+        GlobalDownloadManager.catalogRefresh.refreshJob?.join()
+        GlobalDownloadManager.catalogPersistence.fastIndexJob?.join()
+        GlobalDownloadManager.catalogPersistence.persistJob?.join()
         awaitSnapshotPersistence()
     }
 
     private suspend fun awaitSnapshotPersistence() {
-        val store = ManagedDownloadStorage.snapshotCacheStore
+        val store = ManagedDownloadStorage.snapshotCacheStoreForTest()
         for (name in arrayOf("snapshotClearJob", "snapshotPersistJob")) {
             val field = store.javaClass.getDeclaredField(name).apply { isAccessible = true }
             (field.get(store) as? Job)?.join()
@@ -761,14 +768,14 @@ class LegacyDownloadUpgradeRecoveryTest {
         var startupLocked = false
         var recoveryLocked = false
         try {
-            GlobalDownloadManager.startupRecoveryMutex.lock()
+            GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.lock()
             startupLocked = true
-            GlobalDownloadManager.pendingDownloadRecoverySlot.lock()
+            GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.lock()
             recoveryLocked = true
             return createLockedStorageFixture(schedulerReservation)
         } catch (error: Throwable) {
-            if (recoveryLocked) GlobalDownloadManager.pendingDownloadRecoverySlot.unlock()
-            if (startupLocked) GlobalDownloadManager.startupRecoveryMutex.unlock()
+            if (recoveryLocked) GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.unlock()
+            if (startupLocked) GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.unlock()
             schedulerReservation.close()
             throw error
         }
@@ -826,13 +833,13 @@ class LegacyDownloadUpgradeRecoveryTest {
         }
         val previousDatabase = databaseInstanceField.get(null)
         val previousSettings = capturePrivateState(
-            ManagedDownloadStorage.settings,
+            ManagedDownloadStorage.settingsForTest(),
             "customDirectoryUri", "customDirectoryLabel"
         )
         val previousFileNameTemplate = ManagedDownloadStorage.currentDownloadFileNameTemplate()
-        val previousRoot = capturePrivateState(ManagedDownloadStorage.rootResolver, "cachedTreeRoot")
+        val previousRoot = capturePrivateState(ManagedDownloadStorage.rootResolverForTest(), "cachedTreeRoot")
         val previousSnapshot = capturePrivateState(
-            ManagedDownloadStorage.snapshotCacheStore,
+            ManagedDownloadStorage.snapshotCacheStoreForTest(),
             "snapshotCache", "snapshotRevision", "snapshotGeneration", "snapshotClearInFlight",
             "snapshotPersistJob", "snapshotClearJob"
         )
@@ -879,8 +886,8 @@ class LegacyDownloadUpgradeRecoveryTest {
                 context.deletePreferences()
                 sandbox.deleteRecursively()
             } finally {
-                GlobalDownloadManager.pendingDownloadRecoverySlot.unlock()
-                GlobalDownloadManager.startupRecoveryMutex.unlock()
+                GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.unlock()
+                GlobalDownloadManager.startupRecoveryState.startupRecoveryMutex.unlock()
                 schedulerReservation.close()
             }
         }

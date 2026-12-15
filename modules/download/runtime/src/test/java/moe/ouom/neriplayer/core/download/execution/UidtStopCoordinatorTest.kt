@@ -43,7 +43,7 @@ class UidtStopCoordinatorTest {
 
         val hostSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHost.kt"
+                "DownloadExecutionHostCancellation.kt"
         ).readText()
         val prepareStop = methodBody(
             hostSource,
@@ -52,11 +52,12 @@ class UidtStopCoordinatorTest {
         assertFalse(prepareStop.contains("runBlocking"))
         assertFalse(prepareStop.contains("operationStore"))
         assertFalse(prepareStop.contains("GlobalDownloadManager"))
-        assertTrue(
-            prepareStop.contains("AudioDownloadManager.pauseOperationDownloadForExecutionHost")
-        )
-        assertTrue(prepareStop.contains("isCoreCommittedOperation"))
-        assertTrue(prepareStop.contains("clearOperationPauseForExecutionHost"))
+        val committedCheckIndex = prepareStop.indexOf("if (audioOperations().isCoreCommitted(")
+        val clearPauseIndex = prepareStop.indexOf("audioCancellation().clearOperationPauseForExecutionHost(")
+        val requestPauseIndex = prepareStop.indexOf("audioCancellation().pauseOperationDownloadForExecutionHost(")
+        assertTrue(committedCheckIndex >= 0)
+        assertTrue(clearPauseIndex > committedCheckIndex)
+        assertTrue(requestPauseIndex > clearPauseIndex)
 
         val workerSource = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +

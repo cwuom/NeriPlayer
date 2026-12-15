@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.worker
 
+import moe.ouom.neriplayer.core.player.download.wiring.AudioDownloadManagerExecutionHostPort
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
@@ -39,7 +40,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -58,7 +58,7 @@ class ForegroundDownloadWorker(
         }
         currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
-                operationId?.let(AudioDownloadManager::pauseOperationDownloadForExecutionHost)
+                operationId?.let(AudioDownloadManagerExecutionHostPort::pauseOperationDownloadForExecutionHost)
             }
         }
         if (

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -10,6 +9,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.PendingDownloadQueueEntry
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
 class ManagedDownloadStorageJsonCodecTest {
     @Test
@@ -19,7 +21,7 @@ class ManagedDownloadStorageJsonCodecTest {
             mediaUri = "ytmusic://video/example", channelId = "youtubeMusic", youtubeContentLabel = YouTubeContentLabel.MUSIC_VIDEO
         )
         val codec = ManagedDownloadStorageJsonCodec
-        val pending = ManagedDownloadStorage.PendingDownloadQueueEntry("key", song, order = 0, queuedAtMs = 10L)
+        val pending = PendingDownloadQueueEntry("key", song, order = 0, queuedAtMs = 10L)
         val queue = codec.serializePendingDownloadQueuePayload(listOf(pending), updatedAtMs = 11L)
         assertEquals(song.youtubeContentLabel, codec.parsePendingDownloadQueuePayload(queue).single().song.youtubeContentLabel)
         val resume = codec.workingResumeMetadataToJson(song)
@@ -33,7 +35,7 @@ class ManagedDownloadStorageJsonCodecTest {
 
     @Test
     fun `stored entries skip non objects and entries without a name or reference`() {
-        val entry = ManagedDownloadStorage.StoredEntry(
+        val entry = StoredEntry(
             name = "Song.flac",
             reference = "content://tree/song",
             mediaUri = "content://media/song",
@@ -48,7 +50,7 @@ class ManagedDownloadStorageJsonCodecTest {
 
         assertEquals(listOf(entry), ManagedDownloadStorageJsonCodec.storedEntriesFromJsonArray(array))
         assertEquals(
-            emptyList<ManagedDownloadStorage.StoredEntry>(),
+            emptyList<StoredEntry>(),
             ManagedDownloadStorageJsonCodec.storedEntriesFromJsonArray(null)
         )
     }
@@ -62,14 +64,14 @@ class ManagedDownloadStorageJsonCodecTest {
 
         val merged = ManagedDownloadStorageJsonCodec.mergeWorkingResumeFingerprint(
             raw,
-            ManagedDownloadStorage.WorkingResumeFingerprint(etag = "\"new\"", expectedContentLength = 0L)
+            WorkingResumeFingerprint(etag = "\"new\"", expectedContentLength = 0L)
         )
 
         assertEquals("op-1", merged.getString("operationId"))
         assertEquals("\"new\"", merged.getJSONObject("resumeFingerprint").getString("etag"))
         assertFalse(merged.getJSONObject("resumeFingerprint").has("expectedContentLength"))
         assertEquals(
-            ManagedDownloadStorage.WorkingResumeFingerprint(etag = "\"new\""),
+            WorkingResumeFingerprint(etag = "\"new\""),
             ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(merged.toString())
         )
     }
@@ -87,11 +89,11 @@ class ManagedDownloadStorageJsonCodecTest {
 
         val emptyFingerprint = ManagedDownloadStorageJsonCodec.mergeWorkingResumeFingerprint(
             raw,
-            ManagedDownloadStorage.WorkingResumeFingerprint(sourceUrl = " ", expectedContentLength = -1L)
+            WorkingResumeFingerprint(sourceUrl = " ", expectedContentLength = -1L)
         )
         assertFalse(emptyFingerprint.has("resumeFingerprint"))
 
-        val fingerprint = ManagedDownloadStorage.WorkingResumeFingerprint(sourceUrl = "https://example.com/a")
+        val fingerprint = WorkingResumeFingerprint(sourceUrl = "https://example.com/a")
         listOf(null, "  ", "{broken").forEach { unreadable ->
             val rebuilt = ManagedDownloadStorageJsonCodec.mergeWorkingResumeFingerprint(unreadable, fingerprint)
             assertEquals(listOf("resumeFingerprint"), rebuilt.keys().asSequence().toList())

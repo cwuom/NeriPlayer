@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.lanltw.transport
 
+import androidx.annotation.VisibleForTesting
 import okhttp3.*
 import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.lanltw.core.LanClock
@@ -9,6 +10,9 @@ internal const val LAN_ROOM_DESTROYED_CLOSE_CODE = 4000
 
 class LanWebSocketClient(private val http: OkHttpClient, private val clock: LanClock) {
     @Volatile private var socket: WebSocket? = null
+    @VisibleForTesting
+    internal fun cancelSocketForTest() = checkNotNull(socket).cancel()
+
     private val generations = java.util.concurrent.atomic.AtomicLong()
     fun connect(url: String, hello: LanMessage, onOpen: () -> Unit, onMessage: (LanMessage, Double) -> Unit, onFailure: () -> Unit,
         onRoomClosed: () -> Unit = {}) {

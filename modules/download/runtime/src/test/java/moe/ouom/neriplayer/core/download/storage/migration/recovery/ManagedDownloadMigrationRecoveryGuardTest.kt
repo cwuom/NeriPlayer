@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
@@ -13,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadMigrationRecoveryGuardTest {
 
@@ -230,8 +230,8 @@ class ManagedDownloadMigrationRecoveryGuardTest {
         )
     }
 
-    private fun targetEntry(name: String): ManagedDownloadStorage.StoredEntry {
-        return ManagedDownloadStorage.StoredEntry(
+    private fun targetEntry(name: String): StoredEntry {
+        return StoredEntry(
             name = name,
             reference = "content://target/$name",
             mediaUri = "content://target/$name",

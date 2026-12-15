@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.toJson
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.IOException
@@ -57,6 +58,20 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
     private val _authHealthFlow: MutableStateFlow<YouTubeAuthHealth>
     private val authMutationLock = Any()
     private var authGeneration = Any()
+
+    @VisibleForTesting
+    internal fun setEncryptedPrefsForTest(preferences: SharedPreferences) {
+        synchronized(authMutationLock) { encryptedPrefs = preferences }
+    }
+
+    @VisibleForTesting
+    internal fun setRecoveryStorageForTest(preferences: SharedPreferences) {
+        synchronized(authMutationLock) {
+            encryptedPrefs = preferences
+            usingCompatibilityStorage = false
+            usingRecoveryStorage = true
+        }
+    }
 
     val authFlow: StateFlow<YouTubeAuthBundle>
         get() = _authFlow.asStateFlow()

@@ -183,6 +183,10 @@ class HomeHostRuntimeState {
         firstVisibleItemIndex = 0,
         firstVisibleItemScrollOffset = 0
     )
+    val continueListState: LazyListState = LazyListState(
+        firstVisibleItemIndex = 0,
+        firstVisibleItemScrollOffset = 0
+    )
     val topAppBarState: TopAppBarState = TopAppBarState(
         initialHeightOffsetLimit = -Float.MAX_VALUE,
         initialHeightOffset = 0f,
@@ -195,7 +199,6 @@ class HomeHostRuntimeState {
     var pendingRadarPlaylistRestoreIndex by mutableStateOf<Int?>(null)
     var pendingRadarPlaylistRestoreOffset by mutableIntStateOf(0)
     var homeScrollAnchorIndexes by mutableStateOf<Map<String, Int>>(emptyMap())
-    var continuePagerPage by mutableIntStateOf(0)
     /**
      * 「更多歌单」分类页的列表滚动状态，按分类缓存。
      *
@@ -452,10 +455,7 @@ internal fun HomeHostScreen(
                                 usageEntries = homeUsageEntries,
                                 usageLoaded = homeUsageLoaded,
                                 offlineMode = offlineMode,
-                                continuePagerPage = runtimeState.continuePagerPage,
-                                onContinuePagerPageChanged = { page ->
-                                    runtimeState.continuePagerPage = page
-                                },
+                                continueListState = runtimeState.continueListState,
                                 gridState = gridState,
                                 radarPlaylistListState = runtimeState.radarPlaylistListState,
                                 topAppBarState = runtimeState.topAppBarState,

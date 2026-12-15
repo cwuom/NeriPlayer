@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.manager.batch.startBatchDownload
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,7 +22,7 @@ class LocalSongDownloadAdmissionTest {
             song(1).copy(mediaUri = "content://test.documents/document/local"),
             song(2).copy(localFilePath = "/synthetic/local.flac")
         )
-        val beforePresentationId = GlobalDownloadManager.batchDownloadPresentationIdGenerator.get()
+        val beforePresentationId = GlobalDownloadManager.batchPresentations.lastPresentationIdForTest()
         val startupJob = GlobalDownloadManager.startBatchDownload(
             context = context,
             songs = localSongs,
@@ -37,7 +36,7 @@ class LocalSongDownloadAdmissionTest {
             assertEquals(
                 "local sources must not allocate a batch presentation",
                 beforePresentationId,
-                GlobalDownloadManager.batchDownloadPresentationIdGenerator.get()
+                GlobalDownloadManager.batchPresentations.lastPresentationIdForTest()
             )
         } finally {
             startupJob?.cancelAndJoin()

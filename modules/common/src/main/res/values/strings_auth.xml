@@ -17,6 +17,13 @@
     <string name="login_save_cookie">导入 Cookie 并登录</string>
     <string name="login_sending">发送中…</string>
     <string name="login_logging_in">登录中…</string>
+    <string name="login_phone">手机号登录</string>
+    <string name="login_phone_mode_sms">验证码</string>
+    <string name="login_phone_mode_password">密码</string>
+    <string name="login_country_code">区号</string>
+    <string name="login_phone_number">手机号</string>
+    <string name="login_password">密码</string>
+    <string name="login_phone_privacy_hint">手机号和密码只发送给网易云音乐官方接口，本机不保存密码</string>
     <string name="settings_cookie_cancelled">已取消读取 Cookie</string>
     <string name="settings_bili_login_success">哔哩哔哩登录成功</string>
     <string name="settings_netease_login_success">网易云登录成功</string>
@@ -108,6 +115,7 @@
     <string name="settings_youtube_login_browser_warning">Google 可能提示“此浏览器可能不安全”或直接拦截登录；若失败，请切换到上方的“Cookie 导入”标签。</string>
     <string name="login_paste_bili_cookie_hint">粘贴 Cookie（例如：SESSDATA=…; bili_jct=…）</string>
     <string name="login_paste_youtube_cookie_hint">粘贴 Cookie 或浏览器请求头（需包含 Cookie）</string>
+    <string name="settings_youtube_cookie_session_hint">导入的 Cookie 与导出它的浏览器共用同一个登录会话，两边各自续期会互相挤掉登录。请在浏览器的无痕窗口登录并导出，随后直接关闭该窗口（不要退出登录）；导出时浏览器最好与本机走同一个代理出口。每台设备单独导出一份，不要把同一份 Cookie 用在多台设备上。用内置网页登录时每台设备都是独立会话，互不影响。</string>
     <string name="settings_cookie_input_hint">请输入 Cookie</string>
     <string name="settings_account_authorization_saved">已保存授权</string>
     <string name="settings_account_authorization_missing">未保存授权</string>
@@ -115,10 +123,12 @@
     <string name="settings_account_last_updated">最近更新于 %1$s</string>
     <string name="settings_account_profile_loading">正在读取账号资料…</string>
     <string name="settings_account_profile_unavailable">账号资料暂不可用</string>
+    <string name="settings_account_profile_signed_out">登录已失效，请重新登录</string>
     <string name="settings_account_sign_in_hint">登录后可使用平台相关功能</string>
     <string name="settings_account_sign_in_again">重新登录</string>
     <string name="settings_account_avatar">%1$s 账号头像</string>
     <string name="web_login_webview_unavailable">系统 WebView 不可用，无法打开网页登录。请在系统设置中启用或更新 Android System WebView 后重试</string>
+    <string name="web_login_renderer_gone">网页登录页意外中断，已关闭。请重新打开网页登录</string>
     <string name="auth_storage_checking">正在检查账号存储…</string>
     <string name="auth_storage_compatibility_title">账号存储保护已降级</string>
     <string name="auth_storage_compatibility_message">此设备的系统安全存储不可用。继续后，账号凭据将改用软件加密保存在应用私有目录中，重启后仍可使用，但缺少系统 Keystore 和硬件级密钥保护。请仅在信任此设备时继续。</string>
@@ -127,11 +137,24 @@
     <string name="auth_storage_unavailable_message">系统安全存储和兼容加密存储均不可用，当前无法在重启后保留账号。已阻止此次登录或导入，请恢复设备存储与系统安全服务后重试。</string>
     <string name="auth_storage_save_failed">无法保存账号凭据，请检查设备存储与系统安全服务后重试</string>
     <string name="auth_storage_clear_failed">无法清除已保存的账号，请检查设备存储后重试</string>
-    <string name="settings_play_history_sync_title">播放记录同步</string>
-    <string name="settings_play_history_sync_desc">把在 NeriPlayer 里的收听同步到平台账号，平台的听歌排行、周报和历史记录不会因此断档。默认关闭</string>
+    <string name="settings_cross_platform_sync_title">跨平台同步</string>
+    <string name="settings_cross_platform_sync_desc">将播放记录和歌曲收藏同步到已登录的平台账号。</string>
     <string name="settings_play_history_sync_netease">同步到网易云音乐</string>
     <string name="settings_play_history_sync_netease_desc">一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行</string>
     <string name="settings_play_history_sync_bili">同步到哔哩哔哩</string>
     <string name="settings_play_history_sync_bili_desc">播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效</string>
+    <string name="settings_play_history_sync_server">同步到音乐服务器</string>
+    <string name="settings_play_history_sync_server_desc">一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行</string>
     <string name="settings_play_history_sync_sign_in_required">登录对应平台后才能开启</string>
+    <string name="settings_play_history_sync_server_required">添加并启用音乐服务器后才能开启</string>
+    <string name="favorite_target_title">网易云收藏同步</string>
+    <string name="favorite_target_description">收藏或取消收藏网易云歌曲时，同步到网易云音乐账号。</string>
+    <string name="favorite_target_local">仅本地</string>
+    <string name="favorite_target_netease">仅网易云</string>
+    <string name="favorite_target_both">本地和网易云</string>
+    <string name="favorite_target_sync_description">两边同步会先合并已有收藏，之后同步新增和取消收藏。</string>
+    <string name="favorite_netease_sync_now">立即同步</string>
+    <string name="favorite_netease_sync_in_progress">正在同步收藏</string>
+    <string name="favorite_netease_sync_complete">收藏已同步</string>
+    <string name="favorite_netease_sync_failed">网易云收藏同步失败，请检查登录状态和网络后重试。</string>
 </resources>

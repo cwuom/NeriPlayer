@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.ui.dialog.formatTrafficRiskDownloadMessage
@@ -13,7 +13,7 @@ class AppGlobalDialogsPolicyTest {
     @Test
     fun riskMessageUsesTheSongNameForOneDownloadAndCountForBatches() {
         val song = SongItem(1, "Track", "Artist", "Album", 1, 1_000, null)
-        fun request(songs: List<SongItem>) = GlobalDownloadManager.TrafficRiskDownloadRequest(
+        fun request(songs: List<SongItem>) = TrafficRiskDownloadRequest(
             id = 1,
             songs = songs,
             networkType = TrafficNetworkType.MOBILE,

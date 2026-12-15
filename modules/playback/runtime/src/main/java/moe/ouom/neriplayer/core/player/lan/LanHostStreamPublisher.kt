@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lan.relay.LanCompleteAudioSnapshot
@@ -30,17 +29,10 @@ import moe.ouom.neriplayer.core.player.lan.media.LanHostAudioPublication
 import moe.ouom.neriplayer.core.player.lan.relay.LanRelayOrigin
 import moe.ouom.neriplayer.core.player.lan.relay.LanPlaybackCacheSnapshot
 import moe.ouom.neriplayer.core.player.lan.relay.openLanNeteaseFallback
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseMatchedLocalSource
-import moe.ouom.neriplayer.core.player.resolver.netease.tryResolveNeteaseAutoBiliSource
-import moe.ouom.neriplayer.core.player.url.currentListenTogetherShareableStreamUrls
-import moe.ouom.neriplayer.core.player.url.currentPlaybackCacheKeyForRecovery
-import moe.ouom.neriplayer.core.player.url.isPlaybackCacheKeyUnsafe
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityKeyFromStreamUrl
 import moe.ouom.neriplayer.core.player.url.lanPlayableStreamUrls
 import moe.ouom.neriplayer.core.player.url.listenTogetherYouTubeRecoveryForHttpStatus
-import moe.ouom.neriplayer.core.player.url.resolveShareableListenTogetherStreamUrls
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
-import moe.ouom.neriplayer.core.player.url.tryReadVerifiedOfflineCacheResult
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
@@ -57,7 +49,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.lanltw.media.*
 import moe.ouom.neriplayer.lanltw.playback.LanPreparedSource
 
-internal class LanHostStreamPublisher {
+internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = PlayerManagerLanHostPort) {
     @Volatile var server: LanMediaServer? = null
     var onInvalidated: (String, String) -> Unit = { _, _ -> }
     var onProgress: (Long, Long?, () -> Boolean) -> Unit = { _, _, _ -> }
@@ -70,9 +62,9 @@ internal class LanHostStreamPublisher {
     private var initial: InitialSource? = null
 
     fun captureCurrentSource() {
-        val track = LanPlaybackBinding.track(PlayerManager.currentSongFlow.value) ?: return
+        val track = LanPlaybackBinding.track(playerHost.currentSongFlow.value) ?: return
         initial = InitialSource(track.stableKey, trustedListenTogetherStreamUrls(track.channelId,
-            PlayerManager.currentListenTogetherShareableStreamUrls()), PlayerManager.currentPlaybackCacheKeyForRecovery())
+            playerHost.currentShareableStreamUrls()), playerHost.currentPlaybackCacheKeyForRecovery())
     }
 
     suspend fun offer(track: ListenTogetherTrack, song: SongItem, refresh: Boolean): LanPreparedSource {
@@ -105,8 +97,8 @@ internal class LanHostStreamPublisher {
                 cached.audioInfo.qualityKey
             } else if (local != null) {
                 withContext(Dispatchers.IO) {
-                    opened = LanRelayOrigin.open(DefaultDataSource.Factory(PlayerManager.application),
-                        local, PlayerManager.application.contentResolver.getType(local))
+                    opened = LanRelayOrigin.open(DefaultDataSource.Factory(playerHost.application),
+                        local, playerHost.application.contentResolver.getType(local))
                 }
                 null
             } else if (track.channelId == ServerSongRef.CHANNEL) {
@@ -114,10 +106,10 @@ internal class LanHostStreamPublisher {
                 val result = PlayerDependencies.repositories.subsonicRepository?.playback(song, refresh) as? SongUrlResult.Success
                     ?: error("SOURCE")
                 check(result.url == ref.resourceUrl()) { "SOURCE" }
-                val factory = checkNotNull(PlayerManager.conditionalHttpFactory) { "SOURCE" }
+                val factory = checkNotNull(playerHost.lanRelayDataSourceFactory()) { "SOURCE" }
                 opened = LanRelayOrigin.openRemote(factory::forLanRelay,
                     PlayerDependencies.repositories.sharedOkHttpClient, result.url.toUri(),
-                    PlayerManager.application.cacheDir, result.mimeType, invalidate)
+                    playerHost.application.cacheDir, result.mimeType, invalidate)
                 result.audioInfo?.qualityKey
             } else {
                 selectCandidate(track, song, renew, invalidate) { opened = it }
@@ -153,14 +145,17 @@ internal class LanHostStreamPublisher {
     private suspend fun readCachedSnapshot(
         track: ListenTogetherTrack, song: SongItem, host: LanMediaServer, report: (Long, Long?) -> Unit,
     ): CachedSource? {
-        val cache = PlayerManager.engine.awaitPlaybackMediaCache() ?: return null
-        val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: PlayerManager.computeCacheKey(song)
+        val cache = playerHost.awaitPlaybackMediaCache() ?: return null
+        val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: playerHost.computeCacheKey(song)
         if (key.startsWith("netease-preview-v1-")) return null
         val operation = currentCoroutineContext()
-        val current = { operation.isActive && host === server && PlayerManager.cache === cache && !PlayerManager.isPlaybackCacheKeyUnsafe(key) }
+        val current = {
+            operation.isActive && host === server && playerHost.currentPlaybackCache === cache &&
+                !playerHost.isPlaybackCacheKeyUnsafe(key)
+        }
         val cached = try {
             withContext(Dispatchers.IO) {
-                PlayerManager.tryReadVerifiedOfflineCacheResult(key, song, shouldApplyCacheMutation = { false })
+                playerHost.readVerifiedCacheForRoom(key, song)
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
@@ -170,7 +165,7 @@ internal class LanHostStreamPublisher {
         } ?: return null
         val info = cached.audioInfo ?: return null
         val ready = LanPlaybackCacheSnapshot.create(cache, key,
-            File(PlayerManager.application.cacheDir, "lan-complete-audio"), info,
+            File(playerHost.application.cacheDir, "lan-complete-audio"), info,
             cached.expectedContentLength, cached.representationIdentity, current, report) ?: return null
         return CachedSource(ready, info)
     }
@@ -179,7 +174,7 @@ internal class LanHostStreamPublisher {
         invalidate: (String) -> Unit, onOpen: (LanRelayOrigin) -> Unit): String? {
         val attempted = mutableSetOf<String>()
         var youtubeRecovery: YouTubePlaybackRecoveryStrategy? = null
-        val factory = checkNotNull(PlayerManager.conditionalHttpFactory) { "SOURCE" }
+        val factory = checkNotNull(playerHost.lanRelayDataSourceFactory()) { "SOURCE" }
         suspend fun tryUrls(urls: List<String>): String? {
             for (url in lanPlayableStreamUrls(track.channelId, urls)) {
                 val origin = stripListenTogetherStreamQualityMetadata(url)
@@ -187,7 +182,7 @@ internal class LanHostStreamPublisher {
                 try {
                     onOpen(LanRelayOrigin.openRemote(factory::forLanRelay,
                         PlayerDependencies.repositories.sharedOkHttpClient, origin.toUri(),
-                        PlayerManager.application.cacheDir, onInvalidated = invalidate))
+                        playerHost.application.cacheDir, onInvalidated = invalidate))
                     return url
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
@@ -202,30 +197,30 @@ internal class LanHostStreamPublisher {
         val captured = initial?.takeIf { it.trackKey == track.stableKey }?.urls.orEmpty()
         initial = null
         tryUrls(captured)?.let { return quality(it) }
-        val resolved = PlayerManager.resolveShareableListenTogetherStreamUrls(song, progressiveRelay = true,
+        val resolved = playerHost.resolveRoomStreamUrls(song,
             firstQualityOnly = true, forceRefresh = renew || youtubeRecovery != null, youtubeRecovery = youtubeRecovery)
         var previewOnly = resolved.isPreviewOnly
         tryUrls(resolved.streamUrls)?.let { return quality(it) }
         if (resolved.streamUrls.isNotEmpty()) {
-            val alternatives = PlayerManager.resolveShareableListenTogetherStreamUrls(song, progressiveRelay = true,
+            val alternatives = playerHost.resolveRoomStreamUrls(song,
                 forceRefresh = true, youtubeRecovery = youtubeRecovery)
             previewOnly = previewOnly || alternatives.isPreviewOnly
             tryUrls(alternatives.streamUrls)?.let { return quality(it) }
         }
         val fallback = openLanNeteaseFallback(track.channelId, {
-            withContext(Dispatchers.IO) { PlayerManager.tryResolveNeteaseMatchedLocalSource(song) }
+            withContext(Dispatchers.IO) { playerHost.resolveNeteaseMatchedLocalSource(song) }
         }, {
-            withContext(Dispatchers.IO) { PlayerManager.tryResolveNeteaseAutoBiliSource(song) }
+            withContext(Dispatchers.IO) { playerHost.resolveNeteaseAutoBiliSource(song) }
         }, { candidate ->
             if (candidate.local) {
                 withContext(Dispatchers.IO) {
-                    LanRelayOrigin.open(DefaultDataSource.Factory(PlayerManager.application),
+                    LanRelayOrigin.open(DefaultDataSource.Factory(playerHost.application),
                         candidate.url.toUri(), candidate.mimeType).also(onOpen)
                 }
             } else {
                 LanRelayOrigin.openRemote(factory::forLanRelay,
                     PlayerDependencies.repositories.sharedOkHttpClient, candidate.url.toUri(),
-                    PlayerManager.application.cacheDir, candidate.mimeType, invalidate).also(onOpen)
+                    playerHost.application.cacheDir, candidate.mimeType, invalidate).also(onOpen)
             }
         }, { logFailure("NETEASE_FALLBACK", it, null) })
         if (fallback != null) return fallback.audioInfo.qualityKey
@@ -251,9 +246,9 @@ internal class LanHostStreamPublisher {
         val shared = active?.takeIf { it.source.streamResource.mediaId == mediaId &&
             it.source.track.stableKey == track.stableKey } ?: return@flow
         val initial = LanSharedPresentation(song.displayName(), song.displayArtist(),
-            song.displayAlbum(PlayerManager.application), lyricOffsetMs = song.userLyricOffsetMs)
+            song.displayAlbum(playerHost.application), lyricOffsetMs = song.userLyricOffsetMs)
         emitAll(lanPresentationUpdates(initial, {
-            try { resolveLanSharedLyrics(song) }
+            try { resolveLanSharedLyrics(song, playerHost) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { initial }
         }, coverUpdates(shared, song)))
@@ -274,7 +269,7 @@ internal class LanHostStreamPublisher {
     }
 
     private suspend fun loadFallbackCover(song: SongItem): Bitmap? {
-        val app = PlayerManager.application
+        val app = playerHost.application
         return try {
             val ref = withContext(Dispatchers.IO) { song.displayCoverUrl(app) } ?: return null
             PlayerDependencies.presentation.loadArtwork(app, ref, 512)

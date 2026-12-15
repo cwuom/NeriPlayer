@@ -64,11 +64,30 @@ internal fun AudioEffectsPresetCategory?.tabLabelRes(): Int = when (this) {
     null -> AppR.string.audio_effects_preset_tab_mine
 }
 
+// 独立的 Audio 标签需要带空格的分隔符，以免截断 Audio-Technica 等品牌名。
+private val usbNamePrefix = Regex(
+    """^(?:USB(?:[\s-]+Audio)?\s*-\s*|Audio(?:\s+-\s*|-\s+))""",
+    RegexOption.IGNORE_CASE
+)
+private val hdmiNamePrefix = Regex("""^HDMI-(?:(?:eARC|ARC|Audio)-)?""", RegexOption.IGNORE_CASE)
+private val bluetoothNamePrefix = Regex("""^(?:Bluetooth(?:-Audio)?|蓝牙)-""", RegexOption.IGNORE_CASE)
+
+internal fun deviceBindingLabel(route: AudioOutputRoute, productName: String): String {
+    val prefix = when (route) {
+        AudioOutputRoute.USB -> usbNamePrefix
+        AudioOutputRoute.HDMI -> hdmiNamePrefix
+        AudioOutputRoute.BLUETOOTH -> bluetoothNamePrefix
+        else -> return productName
+    }
+    return prefix.replaceFirst(productName, "").trim().ifEmpty { productName }
+}
+
 internal fun AudioOutputRoute.labelRes(): Int = when (this) {
     AudioOutputRoute.SPEAKER -> AppR.string.audio_effects_route_speaker
     AudioOutputRoute.WIRED -> AppR.string.audio_effects_route_wired
     AudioOutputRoute.BLUETOOTH -> AppR.string.audio_effects_route_bluetooth
     AudioOutputRoute.USB -> AppR.string.audio_effects_route_usb
+    AudioOutputRoute.HDMI -> AppR.string.audio_effects_route_hdmi
     AudioOutputRoute.OTHER -> AppR.string.audio_effects_route_other
 }
 
@@ -125,12 +144,15 @@ internal fun shouldShowLimiterNotice(stats: AudioEffectsRuntimeStats): Boolean =
     stats.active && stats.limiterReductionDb >= 0.5f
 
 internal fun formatSampleRateKhz(sampleRate: Int): String {
-    val khz = sampleRate / 1000f
-    return if (abs(khz - khz.roundToInt()) < 0.05f) {
-        "${khz.roundToInt()} kHz"
-    } else {
-        String.format(Locale.US, "%.1f kHz", khz)
-    }
+    if (sampleRate <= 0) return "0 Hz"
+    if (sampleRate < 1_000) return "$sampleRate Hz"
+    if (sampleRate % 1_000 == 0) return "${sampleRate / 1_000} kHz"
+    // 22050/11025 这类速率与最近整数只差 0.05/0.025, 原来的 0.05f 阈值会把它们压成
+    // "22 kHz"/"11 kHz", 直接丢掉真实的亚 kHz 部分
+    val khz = String.format(Locale.US, "%.3f", sampleRate / 1_000.0)
+        .trimEnd('0')
+        .trimEnd('.')
+    return "$khz kHz"
 }
 
 internal fun formatCpuLoad(percent: Float): String = when {

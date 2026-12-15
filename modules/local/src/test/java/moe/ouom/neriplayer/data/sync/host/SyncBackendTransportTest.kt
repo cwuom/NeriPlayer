@@ -705,9 +705,8 @@ class SyncBackendTransportTest {
         assertFalse(fixture.backend.isConflict(null))
     }
 
-    private fun tokenStorage(): SecureTokenStorage = SecureTokenStorage::class.java.getDeclaredConstructor(
-        SharedPreferences::class.java, File::class.java, Function1::class.java
-    ).newInstance(VolatileSharedPreferences.shared("backend-credentials-${UUID.randomUUID()}"), null, null)
+    private fun tokenStorage(): SecureTokenStorage =
+        SecureTokenStorage.forTest(VolatileSharedPreferences.shared("backend-credentials-${UUID.randomUUID()}"))
 
     private inner class GitHubFixture(
         val cacheDirectory: File = temporary.newFolder(),

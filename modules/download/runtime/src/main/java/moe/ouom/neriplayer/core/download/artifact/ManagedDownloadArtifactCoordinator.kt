@@ -18,6 +18,9 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEntity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
 /** 批量删除结果，用于把竞态和真正的“已不存在”区分开 */
 internal data class ManagedDownloadArtifactBatchDeleteResult(
@@ -577,7 +580,7 @@ internal class ManagedDownloadArtifactCoordinator {
     suspend fun markCoreCommitted(
         context: Context,
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         expectedLeaseId: String? = null,
         rootKeyOverride: String? = null
     ): ManagedDownloadArtifactMutationResult {
@@ -686,7 +689,7 @@ internal class ManagedDownloadArtifactCoordinator {
     suspend fun markFinalized(
         context: Context,
         song: SongItem,
-        storedAudio: ManagedDownloadStorage.StoredEntry,
+        storedAudio: StoredEntry,
         expectedLeaseId: String? = null
     ): ManagedDownloadArtifactMutationResult {
         val appContext = context.applicationContext
@@ -1332,7 +1335,7 @@ internal class ManagedDownloadArtifactCoordinator {
         context: Context,
         current: ManagedDownloadArtifactEntity,
         stableKey: String
-    ): ManagedDownloadStorage.StoredEntry? {
+    ): StoredEntry? {
         val snapshot = runCatching {
             ManagedDownloadStorage.buildDownloadLibrarySnapshot(
                 context = context,
@@ -1344,9 +1347,9 @@ internal class ManagedDownloadArtifactCoordinator {
         val candidates = (
             snapshot.audioEntriesByStableKey[stableKey].orEmpty() +
                 artifactReconciliationAudioEntries(snapshot)
-        ).distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        ).distinctBy(StoredEntry::reference)
         return candidates.firstOrNull { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim() == stableKey
         } ?: current.audioName?.let { audioName ->
@@ -1372,9 +1375,9 @@ internal class ManagedDownloadArtifactCoordinator {
         val candidates = (
             snapshot.audioEntriesByStableKey[stableKey].orEmpty() +
                 artifactReconciliationAudioEntries(snapshot)
-        ).distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        ).distinctBy(StoredEntry::reference)
         val matchingByIdentity = candidates.filter { entry ->
-            ManagedDownloadStorage.metadataForAudioEntry(snapshot, entry)
+            metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim() == stableKey
         }
@@ -1394,7 +1397,7 @@ internal class ManagedDownloadArtifactCoordinator {
 
     private suspend fun loadDiscoverySnapshot(
         context: Context
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+    ): DownloadLibrarySnapshot? {
         return runCatching {
             ManagedDownloadStorage.buildDownloadLibrarySnapshot(
                 context = context,
@@ -1407,7 +1410,7 @@ internal class ManagedDownloadArtifactCoordinator {
 
     private suspend fun loadLiveFinalizationSnapshot(
         context: Context
-    ): ManagedDownloadStorage.DownloadLibrarySnapshot? {
+    ): DownloadLibrarySnapshot? {
         return runCatching {
             ManagedDownloadStorage.buildDownloadLibrarySnapshot(
                 context = context,
@@ -1430,7 +1433,7 @@ internal class ManagedDownloadArtifactCoordinator {
     }
 
     private fun finalizedArtifactCompletionDisposition(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot?,
+        snapshot: DownloadLibrarySnapshot?,
         artifact: ManagedDownloadArtifactEntity,
         stableKey: String
     ): ManagedDownloadArtifactFinalizationDisposition {
@@ -1485,10 +1488,10 @@ internal class ManagedDownloadArtifactCoordinator {
     }
 
     private fun liveArtifactAudioCandidates(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         artifact: ManagedDownloadArtifactEntity,
         stableKey: String
-    ): List<ManagedDownloadStorage.StoredEntry> {
+    ): List<StoredEntry> {
         val references = listOfNotNull(
             artifact.audioReference?.trim()?.takeIf(String::isNotBlank),
             artifact.audioName?.trim()?.takeIf(String::isNotBlank)
@@ -1496,10 +1499,9 @@ internal class ManagedDownloadArtifactCoordinator {
         val candidates = (
             snapshot.audioEntriesByStableKey[stableKey].orEmpty() +
                 artifactReconciliationAudioEntries(snapshot)
-        ).distinctBy(ManagedDownloadStorage.StoredEntry::reference)
+        ).distinctBy(StoredEntry::reference)
         return candidates.filter { entry ->
-            val metadataStableKey = ManagedDownloadStorage
-                .metadataForAudioEntry(snapshot, entry)
+            val metadataStableKey = metadataForAudioEntry(snapshot, entry)
                 ?.stableKey
                 ?.trim()
             entry in snapshot.audioEntriesByStableKey[stableKey].orEmpty() ||
@@ -1513,13 +1515,13 @@ internal class ManagedDownloadArtifactCoordinator {
     }
 
     private fun discoverExistingAudio(
-        snapshot: ManagedDownloadStorage.DownloadLibrarySnapshot,
+        snapshot: DownloadLibrarySnapshot,
         song: SongItem
     ): DiscoveredAudio? {
         val audio = ManagedDownloadStorage.findDownloadedAudioIncludingMetadataLess(snapshot, song)
             ?: ManagedDownloadStorage.findPendingDownloadedAudio(snapshot, song)
             ?: return null
-        val metadata = ManagedDownloadStorage.metadataForAudioEntry(snapshot, audio)
+        val metadata = metadataForAudioEntry(snapshot, audio)
         val finalized = isFinalizedDownloadedAudioEntry(
             rootEntriesComplete = snapshot.rootEntriesComplete,
             isPendingAudioWrite = audio.isPendingAudioWrite,

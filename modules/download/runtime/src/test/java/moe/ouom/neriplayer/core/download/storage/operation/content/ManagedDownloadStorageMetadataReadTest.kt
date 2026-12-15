@@ -4,7 +4,6 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadUnavailableException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
+import moe.ouom.neriplayer.core.download.StoredEntry
 
 class ManagedDownloadStorageMetadataReadTest {
     @get:Rule
@@ -35,7 +35,7 @@ class ManagedDownloadStorageMetadataReadTest {
 
         assertEquals(
             listOf(pendingMetadata, songMetadata),
-            storage.metadataEntriesForPendingArtifacts(
+            metadataEntriesForPendingArtifacts(
                 listOf(
                     pendingAudio,
                     blankPendingAudio,
@@ -49,7 +49,7 @@ class ManagedDownloadStorageMetadataReadTest {
             )
         )
         assertTrue(
-            storage.metadataEntriesForPendingArtifacts(listOf(songMetadata, unrelatedMetadata, finishedAudio)).isEmpty()
+            metadataEntriesForPendingArtifacts(listOf(songMetadata, unrelatedMetadata, finishedAudio)).isEmpty()
         )
     }
 
@@ -59,7 +59,7 @@ class ManagedDownloadStorageMetadataReadTest {
         val malformed = metadataFile("Broken.mp3.npmeta.json", "{broken")
         val missing = entry("Missing.mp3.npmeta.json", File(temporaryFolder.root, "Missing.mp3.npmeta.json").absolutePath)
 
-        val parsed = storage.parseDownloadedAudioMetadataEntriesBatch(context, listOf(valid, malformed, missing))
+        val parsed = storage.metadataForTest().parseDownloadedAudioMetadataEntriesBatch(context, listOf(valid, malformed, missing))
 
         assertEquals(listOf(valid, malformed, missing), parsed.map { it.first })
         assertEquals("1|netease|", parsed[0].second?.stableKey)
@@ -74,8 +74,8 @@ class ManagedDownloadStorageMetadataReadTest {
         val missing = entry("Missing.mp3.npmeta.json", File(temporaryFolder.root, "Missing.mp3.npmeta.json").absolutePath)
         val unsupported = entry("Orphan.mp3.npmeta.json", "Orphan.mp3.npmeta.json")
 
-        assertTrue(storage.parseDownloadedAudioMetadataBatch(context, emptyList(), requireAvailable = true).isEmpty())
-        val byName = storage.parseDownloadedAudioMetadataBatch(
+        assertTrue(storage.metadataForTest().parseDownloadedAudioMetadataBatch(context, emptyList(), requireAvailable = true).isEmpty())
+        val byName = storage.metadataForTest().parseDownloadedAudioMetadataBatch(
             context,
             listOf("Song.mp3" to valid, "Missing.mp3" to missing),
             requireAvailable = true
@@ -84,9 +84,9 @@ class ManagedDownloadStorageMetadataReadTest {
         assertEquals("Song", byName["Song.mp3"]?.name)
         assertNull(byName["Missing.mp3"])
 
-        assertNull(storage.parseDownloadedAudioMetadataBatch(context, listOf("Orphan.mp3" to unsupported))["Orphan.mp3"])
+        assertNull(storage.metadataForTest().parseDownloadedAudioMetadataBatch(context, listOf("Orphan.mp3" to unsupported))["Orphan.mp3"])
         val failure = assertThrows(ManagedMetadataReadUnavailableException::class.java) {
-            storage.parseDownloadedAudioMetadataBatch(
+            storage.metadataForTest().parseDownloadedAudioMetadataBatch(
                 context,
                 listOf("Orphan.mp3" to unsupported),
                 requireAvailable = true

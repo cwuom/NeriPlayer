@@ -10,7 +10,6 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import java.io.IOException
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.validateAndSanitizeNeteaseCookies
@@ -37,9 +36,8 @@ class DebugCookieImportReceiverFailureTest {
         doAnswer { throw IOException("Cannot persist $SYNTHETIC_COOKIE") }
             .`when`(repository).saveCookies(anyMap(), anyLong())
 
-        withRepository("biliCookieRepo", repository) {
-            assertStorageFailure(send(DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "bili", SYNTHETIC_COOKIE))
-        }
+        val receiver = DebugCookieImportReceiver(biliCookieRepo = { repository })
+        assertStorageFailure(send(receiver, DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "bili", SYNTHETIC_COOKIE))
     }
 
     @Test
@@ -47,9 +45,8 @@ class DebugCookieImportReceiverFailureTest {
         val repository = mock(BiliCookieRepository::class.java)
         doAnswer { throw IOException("Cannot clear $SYNTHETIC_COOKIE") }.`when`(repository).clear()
 
-        withRepository("biliCookieRepo", repository) {
-            assertStorageFailure(send(DebugCookieImportReceiver.ACTION_CLEAR_AUTH, "bili"))
-        }
+        val receiver = DebugCookieImportReceiver(biliCookieRepo = { repository })
+        assertStorageFailure(send(receiver, DebugCookieImportReceiver.ACTION_CLEAR_AUTH, "bili"))
     }
 
     @Test
@@ -60,20 +57,19 @@ class DebugCookieImportReceiverFailureTest {
         }
         `when`(repository.saveCookies(anyMap(), anyLong())).thenReturn(false)
 
-        withRepository("neteaseCookieRepo", repository) {
-            assertStorageFailure(send(DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "netease", "MUSIC_U=synthetic"))
-        }
+        val receiver = DebugCookieImportReceiver(neteaseCookieRepo = { repository })
+        assertStorageFailure(send(receiver, DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "netease", "MUSIC_U=synthetic"))
     }
 
     @Test
     fun `successful bili import still returns success and only cookie names`() {
-        withRepository("biliCookieRepo", mock(BiliCookieRepository::class.java)) {
-            val result = send(DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "bili", SYNTHETIC_COOKIE)
+        val repository = mock(BiliCookieRepository::class.java)
+        val receiver = DebugCookieImportReceiver(biliCookieRepo = { repository })
+        val result = send(receiver, DebugCookieImportReceiver.ACTION_IMPORT_AUTH, "bili", SYNTHETIC_COOKIE)
 
-            assertEquals(Activity.RESULT_OK, result.code)
-            assertEquals("imported bili cookies: SESSDATA", result.data)
-            assertFalse(result.data.contains("synthetic-private-cookie"))
-        }
+        assertEquals(Activity.RESULT_OK, result.code)
+        assertEquals("imported bili cookies: SESSDATA", result.data)
+        assertFalse(result.data.contains("synthetic-private-cookie"))
     }
 
     private fun assertStorageFailure(result: BroadcastResult) {
@@ -82,9 +78,13 @@ class DebugCookieImportReceiverFailureTest {
         assertFalse(result.data.contains("synthetic-private-cookie"))
     }
 
-    private fun send(action: String, platform: String, cookie: String? = null): BroadcastResult {
+    private fun send(
+        receiver: DebugCookieImportReceiver,
+        action: String,
+        platform: String,
+        cookie: String? = null
+    ): BroadcastResult {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val receiver = DebugCookieImportReceiver()
         val filter = IntentFilter(action)
         var result: BroadcastResult? = null
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -111,19 +111,6 @@ class DebugCookieImportReceiverFailureTest {
             return checkNotNull(result)
         } finally {
             context.unregisterReceiver(receiver)
-        }
-    }
-
-    private fun withRepository(name: String, repository: Any, block: () -> Unit) {
-        val delegate = AppContainer::class.java.getDeclaredField("$name\$delegate")
-            .apply { isAccessible = true }.get(null)
-        val value = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
-        val previous = value.get(delegate)
-        try {
-            value.set(delegate, repository)
-            block()
-        } finally {
-            value.set(delegate, previous)
         }
     }
 
