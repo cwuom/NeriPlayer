@@ -49,6 +49,32 @@ class UsbExclusiveSinkVolumeOwnerTest {
     }
 
     @Test
+    fun `channel balance reaches native output on open and on the next write after a change`() {
+        val port = RecordingVolumePort(channelBalance = -0.3f)
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.nativeWriteVolume()
+            assertTrue(port.nativeChannelBalances.isEmpty())
+
+            owner.setNativeHandle(7L)
+            owner.nativeWriteVolume()
+            assertEquals(listOf(7L to -0.3f), port.nativeChannelBalances)
+
+            port.channelBalance = 0.5f
+            owner.nativeWriteVolume()
+            owner.nativeWriteVolume()
+            assertEquals(listOf(7L to -0.3f, 7L to 0.5f), port.nativeChannelBalances)
+
+            // 新句柄的原生管线默认居中，重开后必须重新下发
+            owner.setNativeHandle(0L)
+            owner.setNativeHandle(9L)
+            assertEquals(9L to 0.5f, port.nativeChannelBalances.last())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
     fun `system volume changes update native gain without changing player volume`() {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
@@ -273,8 +299,10 @@ class UsbExclusiveSinkVolumeOwnerTest {
     private class RecordingVolumePort(
         var bitPerfect: Boolean = false,
         private val hardwareVolume: Boolean = false,
+        var channelBalance: Float = 0f,
     ) : UsbExclusiveSinkVolumePort {
         val nativeBitPerfect = mutableListOf<Pair<Long, Boolean>>()
+        val nativeChannelBalances = mutableListOf<Pair<Long, Float>>()
         val nativeVolumes = mutableListOf<Pair<Long, Float>>()
         val fallbackVolumes = mutableListOf<Float>()
         val publishedVolumes = mutableListOf<Float>()
@@ -295,6 +323,12 @@ class UsbExclusiveSinkVolumeOwnerTest {
 
         override fun setNativeBitPerfect(handle: Long, enabled: Boolean) {
             nativeBitPerfect += handle to enabled
+        }
+
+        override fun channelBalance(): Float = channelBalance
+
+        override fun setNativeChannelBalance(handle: Long, balance: Float) {
+            nativeChannelBalances += handle to balance
         }
 
         override fun setNativeVolume(handle: Long, volume: Float) {

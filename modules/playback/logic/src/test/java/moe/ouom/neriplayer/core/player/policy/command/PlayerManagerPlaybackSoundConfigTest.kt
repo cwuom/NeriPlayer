@@ -38,7 +38,7 @@ class PlayerManagerPlaybackSoundConfigTest {
     }
 
     @Test
-    fun `usb exclusive disables processing for the active engine only`() {
+    fun `usb exclusive keeps channel balance and disables rate and loudness processing`() {
         val effectiveConfig = resolvePlaybackSoundConfigForEngine(
             baseConfig = PlaybackSoundConfig(
                 speed = 1.25f,
@@ -52,7 +52,7 @@ class PlayerManagerPlaybackSoundConfigTest {
 
         assertEquals(1.0f, effectiveConfig.speed, 0.0001f)
         assertEquals(1.0f, effectiveConfig.pitch, 0.0001f)
-        assertEquals(0f, effectiveConfig.volumeBalance, 0.0001f)
+        assertEquals(0.4f, effectiveConfig.volumeBalance, 0.0001f)
         assertEquals(false, effectiveConfig.volumeNormalizationEnabled)
     }
 }

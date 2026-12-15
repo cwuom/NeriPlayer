@@ -264,6 +264,14 @@ internal object UsbExclusiveNativeBridge {
         }
     }
 
+    fun setPlayerBalance(handle: Long, balance: Float): Boolean {
+        if (handle == 0L || !ensureLoaded()) return false
+        val normalizedBalance = if (balance.isFinite()) balance.coerceIn(-1f, 1f) else 0f
+        return callNativeBoolean("nativeSetPlayerBalance", { "handle=$handle balance=$normalizedBalance" }) {
+            nativeSetPlayerBalance(handle, normalizedBalance)
+        }
+    }
+
     fun setPlayerBitPerfect(handle: Long, enabled: Boolean): Boolean {
         if (handle == 0L || !ensureLoaded()) return false
         return callNativeBoolean("nativeSetPlayerBitPerfect", { "handle=$handle enabled=$enabled" }) {
@@ -449,6 +457,9 @@ internal object UsbExclusiveNativeBridge {
     private external fun nativeSetPlayerVolume(handle: Long, volume: Float): Boolean
     private external fun nativeSetHardwareVolume(handle: Long, fraction: Float): Boolean
     private external fun nativeHasHardwareVolume(handle: Long): Boolean
+
+    @JvmStatic
+    private external fun nativeSetPlayerBalance(handle: Long, balance: Float): Boolean
 
     @JvmStatic
     private external fun nativeSetPlayerBitPerfect(handle: Long, enabled: Boolean): Boolean
