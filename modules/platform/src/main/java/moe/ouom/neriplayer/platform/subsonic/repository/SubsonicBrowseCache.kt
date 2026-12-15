@@ -19,13 +19,19 @@ enum class ServerLibraryCategory {
     }
 }
 
+enum class ServerAlbumDiscovery(val apiType: String) {
+    NEWEST("newest"), RECENT("recent"), FREQUENT("frequent"), RANDOM("random");
+
+    val cacheKind: String get() = "discover-$apiType"
+}
+
 /** Include category, page and configuration revision; album/song searches never share a page. */
 data class ServerBrowseKey(
     val profileId: String, val revision: Long, val kind: String,
     val value: String = "", val offset: Int = 0, val size: Int = 30
 ) {
     val cacheKey: String get() = "$profileId:$revision:$kind:${ServerSongRef.encode(value)}:$offset:$size"
-    val persistent: Boolean get() = !kind.startsWith("search")
+    val persistent: Boolean get() = !kind.startsWith("search") && !kind.startsWith("discover-")
     val isCatalog: Boolean get() = kind in SERVER_CATALOG_KINDS
     val freshnessMs: Long get() = if (isCatalog || kind == "artist") 86_400_000L else 60_000L
 }

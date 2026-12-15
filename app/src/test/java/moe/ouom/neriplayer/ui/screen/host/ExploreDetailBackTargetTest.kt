@@ -3,11 +3,14 @@ package moe.ouom.neriplayer.ui.screen.host
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSection
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -82,5 +85,22 @@ class ExploreDetailBackTargetTest {
             )
         )
         assertNull(resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.YouTubeMusicCreator(creator)))
+    }
+
+    @Test
+    fun `server album opened from its artist returns to that artist`() {
+        val serverArtist = ServerArtist("profile", "artist", "Artist", null, 2)
+        val serverAlbum = ServerAlbum("profile", "album", "Album", "Artist", null, 10)
+        assertNull(resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.Album(serverAlbum)))
+        assertNull(resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.Artist(serverArtist)))
+        assertEquals(
+            ExploreSelectedItem.Server.Artist(serverArtist),
+            resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.ArtistAlbum(serverArtist, serverAlbum))
+        )
+        // 同一张专辑从两个入口打开时动画内容键不同，返回歌手页不会复用专辑页
+        assertNotEquals(
+            ExploreSelectedItem.Server.Album(serverAlbum).contentKey,
+            ExploreSelectedItem.Server.ArtistAlbum(serverArtist, serverAlbum).contentKey
+        )
     }
 }

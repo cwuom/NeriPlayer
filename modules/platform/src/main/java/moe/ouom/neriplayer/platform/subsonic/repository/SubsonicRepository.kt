@@ -155,8 +155,16 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 "search-artists" -> fetchArtistSearch(key.profileId, key.value, key.offset, key.size).let {
                     ServerBrowsePage(artists = it, hasMore = it.size == key.size)
                 }
-                else -> fetchAlbums(key.profileId, key.offset, key.size).let {
-                    ServerBrowsePage(albums = it, hasMore = it.size == key.size)
+                else -> {
+                    val discovery = ServerAlbumDiscovery.entries.firstOrNull { it.cacheKind == key.kind }
+                    require(key.kind == "albums" || discovery != null) { "Unknown server browse kind" }
+                    if (discovery == ServerAlbumDiscovery.RANDOM) {
+                        ServerBrowsePage(songs = fetchRandomSongs(key.profileId, key.size), hasMore = false)
+                    } else {
+                        fetchAlbums(key.profileId, key.offset, key.size, discovery?.apiType ?: "alphabeticalByName").let {
+                            ServerBrowsePage(albums = it, hasMore = it.size == key.size)
+                        }
+                    }
                 }
             }
             requireRevision(key)
@@ -201,12 +209,16 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     suspend fun albums(profileId: String, offset: Int, size: Int = 30): List<ServerAlbum> =
         browse(browseKey(profileId, offset = offset, size = size)).albums
 
-    private suspend fun fetchAlbums(profileId: String, offset: Int, size: Int): List<ServerAlbum> {
-        val data = call(profileId, "getAlbumList2", mapOf("type" to "alphabeticalByName",
+    private suspend fun fetchAlbums(profileId: String, offset: Int, size: Int, type: String = "alphabeticalByName"): List<ServerAlbum> {
+        val data = call(profileId, "getAlbumList2", mapOf("type" to type,
             "offset" to offset.toString(), "size" to size.toString()))
             .requiredCollection("albumList2").collectionRows("album")
         return data.map { mapAlbum(profileId, it) }
     }
+
+    private suspend fun fetchRandomSongs(profileId: String, size: Int): List<SongItem> =
+        call(profileId, "getRandomSongs", mapOf("size" to size.toString()))
+            .requiredCollection("randomSongs").collectionRows("song").map { mapSong(profileId, it) }
 
     suspend fun albumSongs(profileId: String, albumId: String): List<SongItem> =
         browse(browseKey(profileId, albumId = albumId)).songs

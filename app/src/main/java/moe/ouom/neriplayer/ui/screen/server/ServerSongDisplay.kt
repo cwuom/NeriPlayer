@@ -10,6 +10,30 @@ internal fun resolveServerDisplaySongs(
     queuedSongs: List<SongItem>,
     currentSong: SongItem?
 ): List<SongItem> {
+    if (songs.isEmpty()) return emptyList()
+    val metadata = buildServerSongMetadataIndex(savedSongs, queuedSongs, currentSong)
+    if (metadata.isEmpty()) return songs
+    return applyServerSongMetadata(songs, metadata)
+}
+
+/** 批量为多服务端分区解析本地覆写元数据，仅构建一次索引 */
+internal fun resolveServerDisplaySongSections(
+    sections: Map<String, List<SongItem>>,
+    savedSongs: List<SongItem>,
+    queuedSongs: List<SongItem>,
+    currentSong: SongItem?
+): Map<String, List<SongItem>> {
+    if (sections.values.all { it.isEmpty() }) return sections
+    val metadata = buildServerSongMetadataIndex(savedSongs, queuedSongs, currentSong)
+    if (metadata.isEmpty()) return sections
+    return sections.mapValues { (_, songs) -> applyServerSongMetadata(songs, metadata) }
+}
+
+private fun buildServerSongMetadataIndex(
+    savedSongs: List<SongItem>,
+    queuedSongs: List<SongItem>,
+    currentSong: SongItem?
+): Map<ServerSongRef, SongItem> {
     val metadata = mutableMapOf<ServerSongRef, SongItem>()
     for (saved in savedSongs) {
         ServerSongRef.from(saved)?.let { metadata.putIfAbsent(it, saved) }
@@ -22,6 +46,14 @@ internal fun resolveServerDisplaySongs(
     currentSong?.let { current -> ServerSongRef.from(current)?.let {
         if (it !in metadata || current.hasUserMetadata()) metadata[it] = current
     } }
+    return metadata
+}
+
+private fun applyServerSongMetadata(
+    songs: List<SongItem>,
+    metadata: Map<ServerSongRef, SongItem>
+): List<SongItem> {
+    if (songs.isEmpty() || metadata.isEmpty()) return songs
     return songs.map { source ->
         val saved = metadata[ServerSongRef.from(source)] ?: return@map source
         source.copy(
