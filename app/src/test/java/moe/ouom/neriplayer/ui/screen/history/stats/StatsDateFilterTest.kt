@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.history.stats
 
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
@@ -41,6 +43,30 @@ class StatsDateFilterTest {
         val previous = week.shifted(-1, today, monday)
         assertEquals(LocalDate.of(2024, 3, 4)..LocalDate.of(2024, 3, 10), previous.dates(today, monday))
         assertEquals(week, previous.shifted(1, today, monday))
+    }
+
+    @Test
+    fun anchoredPeriodsStillOpenReportsAfterCrossingTheDateLineBackwards() {
+        val instant = Instant.parse("2024-01-01T11:00:00Z")
+        val yesterday = instant.atZone(ZoneId.of("+14:00")).toLocalDate().minusDays(1)
+        val zone = ZoneId.of("-12:00")
+        val newToday = instant.atZone(zone).toLocalDate()
+        for (period in listOf(PlaybackStatsPeriod.DAY, PlaybackStatsPeriod.WEEK, PlaybackStatsPeriod.MONTH, PlaybackStatsPeriod.YEAR)) {
+            val selection = StatsDateFilter(period, anchorDay = yesterday.toEpochDay())
+            val window = ListeningReportWindow(period, selection.dates(newToday, monday), zone)
+            assertEquals(StatsDateFilter(period).dates(newToday, monday), window.dates)
+            assertEquals(newToday, window.dates?.endInclusive)
+        }
+    }
+
+    @Test
+    fun customDatesAreClippedWhenTodayMovesBackwards() {
+        val selection = StatsDateFilter(anchorDay = today.minusDays(3).toEpochDay(), customEndDay = today.toEpochDay())
+        val newToday = today.minusDays(1)
+        assertEquals(today.minusDays(3)..newToday, selection.dates(newToday, monday))
+        val beforeStart = today.minusDays(4)
+        assertEquals(beforeStart..beforeStart, selection.dates(beforeStart, monday))
+        assertEquals(today.minusDays(3)..today, selection.dates(today, monday))
     }
 
     @Test

@@ -5,11 +5,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.TimeZone
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.stats.PlaybackStatsRoomStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
+import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsSyncCounterSnapshot
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsTimeRange
 import org.junit.Assert.assertEquals
@@ -84,6 +87,10 @@ class PlaybackListeningHoursRoomTest {
             assertEquals(5_000L, repo.readHourlyListening(nextDay).sum())
             assertEquals(0L, repo.readHourlyListening(query.copy(requirePlayCount = true)).sum())
             assertEquals(30_000L, repo.readSummary(query).totalListenMs)
+            val window = ListeningReportWindow(PlaybackStatsPeriod.ALL, null, ZoneOffset.UTC)
+            val mixedReport = repo.readListeningReport(window)
+            assertEquals(false, mixedReport.hasCompleteHourlyBreakdown)
+            assertEquals(hours, mixedReport.rhythm.hourlyListenMs)
             val frozen = store.freezeSnapshot()
             store.commitFrozenSnapshot(frozen.id, frozen.revision)
             store.releaseSnapshot(frozen.id)
@@ -96,6 +103,7 @@ class PlaybackListeningHoursRoomTest {
             assertEquals(0L, repo.readHourlyListening(query).sum())
             repo.recordListenDeltaNow(song, 10_000, 0, false, "fresh", midnight + 15_000, observedClearedAt = clear.clearedAt, playedZone = "UTC")
             assertEquals(10_000L, repo.readHourlyListening(query).sum())
+            assertEquals(true, repo.readListeningReport(window).hasCompleteHourlyBreakdown)
         } finally {
             database.close()
         }
