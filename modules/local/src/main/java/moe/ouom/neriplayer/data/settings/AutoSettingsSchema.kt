@@ -1480,7 +1480,15 @@ object AutoSettingsSchema {
         )
     }
 
-    @AutoSettingsSection(order = 70)
+    /*
+     * 网络
+     *
+     * 放会影响网络栈启动快照的开关
+     * 这些值可能在进程早期读取, 写入时必须同步 bootstrap snapshot
+     */
+    @AutoSettingsSection(
+        order = 70
+    )
     object network {
         val metadata = autoSettingsSection(
             titleRes = CoreCommonR.string.settings_network,
