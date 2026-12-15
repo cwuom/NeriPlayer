@@ -26,6 +26,37 @@ internal class PlaylistMatches<K>(
     }
 }
 
+/**
+ * 多选只作用于搜索完成后显示的行
+ *
+ * 新搜索返回前列表仍是上一批结果，这些行不能选中；结果换成另一批后，
+ * 不在屏幕上的旧选中项也不能计数或交给批量删除
+ */
+internal class PlaylistSelection<K>(
+    private val selected: Set<K>,
+    private val displayedKeys: List<K>,
+    val pending: Boolean
+) {
+    /** 当前可以计数、高亮和删除的选中项 */
+    val keys: Set<K> = if (pending) emptySet() else selected.intersect(displayedKeys.toSet())
+    val allSelected: Boolean = keys.isNotEmpty() && keys.size == displayedKeys.size
+
+    fun toggle(key: K): Set<K> = when {
+        pending -> selected
+        key in keys -> keys - key
+        else -> keys + key
+    }
+
+    fun toggleAll(): Set<K> = when {
+        pending -> selected
+        allSelected -> emptySet()
+        else -> displayedKeys.toSet()
+    }
+}
+
+internal fun <K> PlaylistMatches<K>.selection(selected: Set<K>, displayedKeys: List<K>): PlaylistSelection<K> =
+    PlaylistSelection(selected, displayedKeys, pending)
+
 @Composable
 internal fun rememberLocalPlaylistMatches(
     playlists: List<LocalPlaylist>,
