@@ -94,6 +94,7 @@ object UsbExclusiveDiagnostics {
             selectedUsbOutputAvailable = selectedUsbOutput != null,
             systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent
         )
+        val liveOpenGateReason = UsbExclusiveSessionController.playerPcmOpenGateReason()
         val nativeExclusiveSummary = when {
             nativeState.streaming -> "NATIVE_EXCLUSIVE_STREAMING"
             nativeState.opened -> "NATIVE_EXCLUSIVE_OPENED"
@@ -157,7 +158,10 @@ object UsbExclusiveDiagnostics {
             requestedOutputFormat = nativeState.requestedOutputFormat,
             requestedPlaybackParameters = pathState.requestedPlaybackParameters,
             requestedVolume = pathState.requestedVolume,
-            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent
+            systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent,
+            nativeOpenGateReason = liveOpenGateReason,
+            nativeOpenFailureCause = listOf(pathState.fallbackReason, nativeState.lastError, liveOpenGateReason)
+                .firstNotNullOfOrNull(::usbExclusiveOpenFailure)
         )
     }
 

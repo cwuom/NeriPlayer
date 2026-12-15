@@ -32,6 +32,11 @@ internal fun resolveUsbStatus(
     val waitingReason = snapshot.fallbackReason
         ?: snapshot.nativeExclusiveError
         ?: snapshot.nativeExclusiveRuntime
+    val openGate = usbOpenGatePresentation(
+        waitingReason = waitingReason,
+        liveGateReason = snapshot.nativeOpenGateReason,
+        openFailureCause = snapshot.nativeOpenFailureCause
+    )
     return when {
         !enabled -> UsbStatusPresentation(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_disabled),
@@ -58,7 +63,7 @@ internal fun resolveUsbStatus(
                 icon = Icons.Outlined.HourglassTop,
                 color = colorScheme.tertiary
             )
-        enabled && isUsbExclusiveWaitingReason(waitingReason) -> UsbStatusPresentation(
+        enabled && openGate == UsbOpenGatePresentation.Waiting -> UsbStatusPresentation(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_waiting),
             description = stringResource(CoreCommonR.string.settings_usb_exclusive_issue_cooldown),
             icon = Icons.Outlined.HourglassTop,
@@ -83,6 +88,19 @@ internal fun resolveUsbStatus(
             icon = Icons.Outlined.GraphicEq,
             color = colorScheme.tertiary
         )
+        enabled && openGate == UsbOpenGatePresentation.Failed -> UsbStatusPresentation(
+            title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_error),
+            description = usbExclusiveIssueLabel(snapshot.nativeOpenFailureCause),
+            icon = Icons.Outlined.ErrorOutline,
+            color = colorScheme.error
+        )
+        enabled && openGate == UsbOpenGatePresentation.Expired && nativeState.available ->
+            UsbStatusPresentation(
+                title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_ready),
+                description = stringResource(CoreCommonR.string.settings_usb_exclusive_status_ready_desc),
+                icon = Icons.Outlined.Memory,
+                color = colorScheme.secondary
+            )
         enabled &&
             snapshot.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_SYSTEM &&
             (
@@ -141,8 +159,6 @@ internal fun usbExclusiveIssueLabel(reason: String?): String {
             stringResource(CoreCommonR.string.settings_usb_exclusive_issue_bit_depth)
         normalized.containsUsbExclusivePendingIdle() ->
             stringResource(CoreCommonR.string.settings_usb_exclusive_issue_pending_idle)
-        normalized.startsWith("native_reconfiguration_cooldown") ->
-            stringResource(CoreCommonR.string.settings_usb_exclusive_issue_cooldown)
         normalized.startsWith("native_open_deferred") ||
             normalized.startsWith("native_reopen_cooling_down") ->
             stringResource(CoreCommonR.string.settings_usb_exclusive_issue_cooldown)
@@ -167,8 +183,24 @@ private fun String?.containsUsbExclusivePendingIdle(): Boolean {
 private fun isUsbExclusiveWaitingReason(reason: String?): Boolean {
     val normalized = reason?.trim()?.takeUnless { it.isBlank() || it == "none" } ?: return false
     return normalized.startsWith("native_open_deferred") ||
-        normalized.startsWith("native_reopen_cooling_down") ||
-        normalized.startsWith("native_reconfiguration_cooldown")
+        normalized.startsWith("native_reopen_cooling_down")
+}
+
+internal enum class UsbOpenGatePresentation { None, Waiting, Failed, Expired }
+
+/**
+ * 路径状态里的冷却字符串不会随冷却到期而清掉，直接拿它判断会一直显示"等待 USB 稳定"。
+ * 冷却包着真实的打开失败时如实显示失败；只有冷却仍在生效时才算等待，过期后等下次播放重试
+ */
+internal fun usbOpenGatePresentation(
+    waitingReason: String?,
+    liveGateReason: String?,
+    openFailureCause: String?
+): UsbOpenGatePresentation = when {
+    !openFailureCause.isNullOrBlank() -> UsbOpenGatePresentation.Failed
+    !isUsbExclusiveWaitingReason(waitingReason) -> UsbOpenGatePresentation.None
+    liveGateReason != null -> UsbOpenGatePresentation.Waiting
+    else -> UsbOpenGatePresentation.Expired
 }
 
 internal fun Int.formatSampleRate(): String {
