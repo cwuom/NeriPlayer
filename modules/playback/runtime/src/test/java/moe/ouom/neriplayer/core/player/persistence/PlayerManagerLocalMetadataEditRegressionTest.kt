@@ -8,6 +8,7 @@ import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.system.Os
@@ -38,6 +39,7 @@ import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
 import moe.ouom.neriplayer.core.player.service.presentation.serviceMetadataText
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
 import moe.ouom.neriplayer.core.player.host.PlayerListenTogetherAccess
@@ -75,6 +77,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -94,9 +97,12 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.spy
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 import java.io.File
@@ -844,6 +850,51 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `lyrics-only manual acquisition without lyrics fails and changes nothing`() = runTest {
+        val audio = temporaryFolder.newFile("manual-no-lyrics.mp3").apply { writeText("audio") }
+        val song = localSong(audio.path).copy(durationMs = 120_000L)
+        manager.publishCurrentQueue(listOf(song), 0)
+        val options = SongMetadataApplyOptions(
+            lyricSources = setOf(EditableLyricMatchSource.KUGOU), writeLocalMetadata = true, applySongInfo = false
+        )
+        val lookups = listOf<() -> List<RankedEditableLyricMatch>>({ emptyList() }, { error("lyric source is down") })
+
+        for (lookup in lookups) {
+            val selected = configureManualSelection(lookup)
+            withSuccessfulAssetWrite { writes ->
+                assertFalse(manager.metadataSearch.applyManualMetadataSelection(
+                    song, selected, options, isLatestRequest = { true }, onProgress = {}
+                ))
+
+                assertTrue("nothing was found, so the file stays untouched", writes.isEmpty())
+                assertEquals(song, manager.currentPlaylist.single())
+            }
+        }
+
+        shadowOf(Looper.getMainLooper()).idle()
+        verify(PlayerDependencies.presentation, times(lookups.size))
+            .showFeedback(application, application.getString(CoreCommonR.string.lyrics_match_empty), false)
+    }
+
+    @Test
+    fun `manual acquisition with song info still succeeds when no lyrics are found`() = runTest {
+        val audio = temporaryFolder.newFile("manual-info-no-lyrics.mp3").apply { writeText("audio") }
+        val song = localSong(audio.path).copy(durationMs = 120_000L)
+        val selected = configureManualSelection { emptyList() }
+        manager.publishCurrentQueue(listOf(song), 0)
+
+        withSuccessfulAssetWrite { writes ->
+            assertTrue(manager.metadataSearch.applyManualMetadataSelection(
+                song, selected,
+                SongMetadataApplyOptions(lyricSources = setOf(EditableLyricMatchSource.KUGOU), writeLocalMetadata = true),
+                isLatestRequest = { true }, onProgress = {}
+            ))
+
+            assertEquals("Selected", writes.single().customName)
+        }
+    }
+
+    @Test
     fun `manual acquisition failure does not publish any fetched metadata`() = runTest {
         val audio = temporaryFolder.newFile("manual-failed-write.mp3").apply { writeText("audio") }
         val song = localSong(audio.path)
@@ -1405,21 +1456,24 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         romanizedLyrics = "replacement romanization"
     )
 
-    private suspend fun configureManualSelection(): SongSearchInfo {
+    private fun selectedLyricMatches(): List<RankedEditableLyricMatch> = listOf(RankedEditableLyricMatch(
+        candidate = EditableLyricMatchCandidate(
+            id = "kugou-42", source = EditableLyricMatchSource.KUGOU,
+            title = "Selected", artist = "Singer", durationMs = 120_000L,
+            lyrics = "[00:01.00]selected lyric", translatedLyrics = "[00:01.00]selected translation"
+        ),
+        score = 100, durationDeltaMs = 0L, confidence = EditableLyricMatchConfidence.HIGH
+    ))
+
+    private suspend fun configureManualSelection(
+        findMatches: () -> List<RankedEditableLyricMatch> = ::selectedLyricMatches
+    ): SongSearchInfo {
         val selected = SongSearchInfo("42", "Selected", "Singer", "02:00", MusicPlatform.CLOUD_MUSIC, null, null)
         val api = mock(CloudMusicSearchApi::class.java)
         `when`(repositories.cloudMusicSearchApi).thenReturn(api)
         `when`(api.getSongMetadataOnly("42")).thenReturn(SongDetails("42", "Selected", "Singer", "Album", null, null))
-        val matches = listOf(RankedEditableLyricMatch(
-            candidate = EditableLyricMatchCandidate(
-                id = "kugou-42", source = EditableLyricMatchSource.KUGOU,
-                title = "Selected", artist = "Singer", durationMs = 120_000L,
-                lyrics = "[00:01.00]selected lyric", translatedLyrics = "[00:01.00]selected translation"
-            ),
-            score = 100, durationDeltaMs = 0L, confidence = EditableLyricMatchConfidence.HIGH
-        ))
         val matcher = mock(EditableLyricsMatcher::class.java, Answer { invocation ->
-            if (invocation.method.name == "matchLyrics") matches else Answers.RETURNS_DEFAULTS.answer(invocation)
+            if (invocation.method.name == "matchLyrics") findMatches() else Answers.RETURNS_DEFAULTS.answer(invocation)
         })
         `when`(repositories.editableLyricsMatcher).thenReturn(matcher)
         return selected
