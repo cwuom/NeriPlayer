@@ -54,6 +54,51 @@ class LocalMediaMetadataWritePolicyTest {
     }
 
     @Test
+    fun `lyrics-only update keeps existing title and artist values exactly`() {
+        val original = hashMapOf(
+            "TITLE" to arrayOf("File title"),
+            "ARTIST" to arrayOf("Artist A", "Artist B"),
+            "ALBUM" to arrayOf("Album")
+        )
+
+        val updated = applyEditableMetadataImpl(
+            propertyMap = original,
+            title = null,
+            artist = null,
+            lyrics = "[00:01.00]new lyrics",
+            translatedLyrics = null,
+            audioExtension = "mp3",
+            writeLyrics = true
+        )
+
+        assertArrayEquals(arrayOf("File title"), updated["TITLE"])
+        assertArrayEquals(arrayOf("Artist A", "Artist B"), updated["ARTIST"])
+        assertArrayEquals(arrayOf("[00:01.00]new lyrics"), updated["NERI_LYRICS_ORIGINAL"])
+        val untitled = applyEditableMetadataImpl(
+            propertyMap = hashMapOf("ALBUM" to arrayOf("Album")),
+            title = null,
+            artist = null,
+            lyrics = "[00:01.00]new lyrics",
+            translatedLyrics = null,
+            audioExtension = "mp3",
+            writeLyrics = true
+        )
+        assertFalse("a missing TITLE stays missing", "TITLE" in untitled)
+        assertFalse("a missing ARTIST stays missing", "ARTIST" in untitled)
+        assertTrue(
+            "readback does not compare kept tags with the app's display names",
+            hasExpectedEditableMetadataImpl(
+                propertyMap = updated,
+                title = null,
+                artist = null,
+                lyrics = "[00:01.00]new lyrics",
+                translatedLyrics = null,
+                audioExtension = "mp3"
+            )
+        )
+    }
+
+    @Test
     fun `missing lyric values preserve existing embedded lyrics`() {
         val original = hashMapOf(
             "TITLE" to arrayOf("Song"),
