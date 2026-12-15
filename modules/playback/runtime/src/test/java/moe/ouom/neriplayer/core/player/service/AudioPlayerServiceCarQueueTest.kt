@@ -3,12 +3,9 @@ package moe.ouom.neriplayer.core.player.service
 import android.app.Application
 import android.media.session.MediaSession
 import android.os.Looper
-import java.lang.reflect.InvocationTargetException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.service.car.clearCarQueueIdentityCache
-import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationPort
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -86,7 +83,7 @@ class AudioPlayerServiceCarQueueTest {
         assertEquals(2, publications.size)
         val queueBeforeRelease = publications.last()
 
-        invokeService("releaseMediaSessionForDestroy")
+        service.releaseMediaSessionForDestroy()
         verify(replacementSession).release()
         val recreatedSession = newSession()
         attachSession(recreatedSession)
@@ -105,8 +102,8 @@ class AudioPlayerServiceCarQueueTest {
         val failure = IllegalStateException("Session rejected queue")
         nextPublicationFailure = failure
 
-        val thrown = assertThrows(InvocationTargetException::class.java) { updateQueue() }
-        assertSame(failure, thrown.cause)
+        val thrown = assertThrows(IllegalStateException::class.java) { updateQueue() }
+        assertSame(failure, thrown)
         assertEquals(0, publications.size)
 
         updateQueue()
@@ -120,11 +117,8 @@ class AudioPlayerServiceCarQueueTest {
 
     private class CarQueueFixture : AutoCloseable {
         private val previousQueue = PlayerManager.currentQueueSnapshot()
-        private val service = Robolectric.buildService(AudioPlayerService::class.java).get()
-        private val port = (serviceField("presentationPortDelegate").get(service) as Lazy<*>)
-            .value as AndroidPlaybackServicePresentationPort
-        private val sessionField = AndroidPlaybackServicePresentationPort::class.java
-            .getDeclaredField("mediaSession").apply { isAccessible = true }
+        val service = Robolectric.buildService(AudioPlayerService::class.java).get()
+        private val port = service.presentationPortDelegate.value
         val publications = mutableListOf<List<MediaSession.QueueItem>>()
         var nextPublicationFailure: RuntimeException? = null
 
@@ -144,18 +138,14 @@ class AudioPlayerServiceCarQueueTest {
             }.`when`(session).setQueue(anyList())
         }
 
-        fun attachSession(session: MediaSession?) = sessionField.set(port, session)
-
-        fun updateQueue() = invokeService("updateCarQueue")
-
-        fun invokeService(name: String) {
-            AudioPlayerService::class.java.getDeclaredMethod(name).apply {
-                isAccessible = true
-            }.invoke(service)
+        fun attachSession(session: MediaSession?) {
+            port.mediaSession = session
         }
 
+        fun updateQueue() = service.updateCarQueue()
+
         override fun close() {
-            (serviceField("serviceScope").get(service) as CoroutineScope).cancel()
+            service.serviceScope.cancel()
             clearCarQueueIdentityCache()
             PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         }
@@ -166,9 +156,5 @@ class AudioPlayerServiceCarQueueTest {
             id = id, name = "Song $id", artist = "Artist", album = "Album", albumId = 1L,
             durationMs = 1_000L, coverUrl = null, mediaUri = "https://example.test/$id.mp3",
         )
-
-        fun serviceField(name: String) = AudioPlayerService::class.java.getDeclaredField(name).apply {
-            isAccessible = true
-        }
     }
 }
