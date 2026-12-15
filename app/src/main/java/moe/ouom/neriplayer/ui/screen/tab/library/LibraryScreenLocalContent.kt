@@ -230,16 +230,6 @@ internal fun LocalPlaylistList(
         showDeleteSelectedConfirm = false
     }
 
-    fun toggleSelection(playlistId: Long) {
-        selectedIds =
-            if (selectedIds.contains(playlistId)) selectedIds - playlistId else selectedIds + playlistId
-    }
-
-    fun deleteSelected() {
-        if (selectedIds.isEmpty()) return
-        showDeleteSelectedConfirm = true
-    }
-
     BackHandler(enabled = selectionMode) { exitSelection() }
 
     LaunchedEffect(editablePlaylists) {
@@ -279,19 +269,14 @@ internal fun LocalPlaylistList(
     val localFilesPlaylist = playlists.firstOrNull { LocalFilesPlaylist.isSystemPlaylist(it, context) }
 
     val showingLocalPlaylists = selectedLocalCategory == LOCAL_CATEGORY_PLAYLIST
-    val displayedFavoritesPlaylist = favoritesPlaylist
-        ?.takeIf { playlist ->
-            showingLocalPlaylists && playlist.matchesLocalPlaylistSearch(localSearchQuery, context)
-        }
-    val displayedLocalFilesPlaylist = localFilesPlaylist
-        ?.takeIf { playlist ->
-            showingLocalPlaylists && playlist.matchesLocalPlaylistSearch(localSearchQuery, context)
-        }
+    val playlistQuery = if (showingLocalPlaylists) localSearchQuery else ""
+    val matches = rememberLocalPlaylistMatches(playlists, playlistQuery)
+    val displayedFavoritesPlaylist = favoritesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
+    val displayedLocalFilesPlaylist = localFilesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
     val displayedPlaylists = if (showingLocalPlaylists) {
-        reorderablePlaylists.filter { playlist -> playlist.matchesLocalPlaylistSearch(localSearchQuery, context) }
-    } else {
-        emptyList()
-    }
+        matches.inDisplayOrder(reorderablePlaylists.toList()) { it.id }
+    } else emptyList()
+    val selection = matches.selection(selectedIds, displayedPlaylists.map { it.id })
     val hasPlaylistSearchMatches =
         displayedFavoritesPlaylist != null ||
             displayedPlaylists.isNotEmpty() ||
@@ -397,8 +382,6 @@ internal fun LocalPlaylistList(
         } else {
                 if (selectionMode) {
                     item(key = "local_playlist_selection_header") {
-                        val allSelected =
-                            selectedIds.size == displayedPlaylists.size && displayedPlaylists.isNotEmpty()
                 Card(
                     shape = cardShape,
                     colors = CardDefaults.cardColors(
@@ -414,8 +397,8 @@ internal fun LocalPlaylistList(
                             Text(
                                 pluralStringResource(
                                     AppR.plurals.common_selected_count,
-                                    selectedIds.size,
-                                    selectedIds.size
+                                    selection.keys.size,
+                                    selection.keys.size
                                 )
                             )
                         },
@@ -433,16 +416,11 @@ internal fun LocalPlaylistList(
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 HapticTextButton(
-                                    onClick = {
-                                        selectedIds = if (allSelected) {
-                                            emptySet()
-                                        } else {
-                                            displayedPlaylists.map { it.id }.toSet()
-                                        }
-                                    }
+                                    enabled = !selection.pending,
+                                    onClick = { selectedIds = selection.toggleAll() }
                                 ) {
                                     Text(
-                                        if (allSelected) {
+                                        if (selection.allSelected) {
                                             stringResource(CoreCommonR.string.action_deselect_all)
                                         } else {
                                             stringResource(CoreCommonR.string.action_select_all)
@@ -453,8 +431,8 @@ internal fun LocalPlaylistList(
                                 Spacer(modifier = Modifier.width(8.dp))
 
                                 HapticTextButton(
-                                    enabled = selectedIds.isNotEmpty(),
-                                    onClick = { deleteSelected() }
+                                    enabled = selection.keys.isNotEmpty(),
+                                    onClick = { showDeleteSelectedConfirm = true }
                                 ) {
                                     Text(stringResource(CoreCommonR.string.common_delete_selected))
                                 }
@@ -561,40 +539,10 @@ internal fun LocalPlaylistList(
                     }
                 )
             }
-
-            if (showDeleteSelectedConfirm) {
-                AlertDialog(
-                    onDismissRequest = { showDeleteSelectedConfirm = false },
-                    title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-                    text = {
-                        Text(
-                            pluralStringResource(
-                                AppR.plurals.library_delete_selected_confirm,
-                                selectedIds.size,
-                                selectedIds.size
-                            )
-                        )
-                    },
-                    confirmButton = {
-                        HapticTextButton(
-                            onClick = {
-                                val idsToDelete = selectedIds.toList()
-                                exitSelection()
-                                onDelete(idsToDelete)
-                            }
-                        ) { Text(stringResource(CoreCommonR.string.action_delete)) }
-                    },
-                    dismissButton = {
-                        HapticTextButton(
-                            onClick = { showDeleteSelectedConfirm = false }
-                        ) { Text(stringResource(CoreCommonR.string.action_cancel)) }
-                    }
-                )
-            }
             }
         }
 
-        if (localSearchQuery.isNotBlank() && !hasPlaylistSearchMatches) {
+        if (localSearchQuery.isNotBlank() && !matches.pending && !hasPlaylistSearchMatches) {
             item(key = "local_playlist_search_empty") {
                 LibrarySearchEmptyCard(
                     titleResId = CoreCommonR.string.library_local_search_empty,
@@ -677,7 +625,7 @@ internal fun LocalPlaylistList(
                 val systemPlaylist = SystemLocalPlaylists.resolve(pl.id, pl.name, context)
                 val displayName = systemPlaylist?.currentName ?: pl.name
                 val isSystemPlaylist = systemPlaylist != null
-                val isSelected = selectionMode && selectedIds.contains(pl.id)
+                val isSelected = selectionMode && pl.id in selection.keys
                 val rowContainerColor = if (isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
                 } else {
@@ -707,13 +655,13 @@ internal fun LocalPlaylistList(
                         .combinedClickable(
                             onClick = {
                                 if (selectionMode) {
-                                    toggleSelection(pl.id)
+                                    selectedIds = selection.toggle(pl.id)
                                 } else {
                                     onClick(pl)
                                 }
                             },
                             onLongClick = {
-                                if (!selectionMode && !isSystemPlaylist) {
+                                if (!selectionMode && !isSystemPlaylist && !selection.pending) {
                                     selectionMode = true
                                     selectedIds = setOf(pl.id)
                                 }
@@ -743,9 +691,9 @@ internal fun LocalPlaylistList(
                                     Checkbox(
                                         checked = isSelected,
                                         onCheckedChange = {
-                                            if (!isSystemPlaylist) toggleSelection(pl.id)
+                                            if (!isSystemPlaylist) selectedIds = selection.toggle(pl.id)
                                         },
-                                        enabled = !isSystemPlaylist
+                                        enabled = !isSystemPlaylist && !selection.pending
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
@@ -930,6 +878,37 @@ internal fun LocalPlaylistList(
             }
         }
     }
+    }
+    // 删除确认不能放在新建歌单那一项里：搜索时那一项不存在，确认框也就弹不出来
+    if (showDeleteSelectedConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedConfirm = false },
+            title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
+            text = {
+                Text(
+                    pluralStringResource(
+                        AppR.plurals.library_delete_selected_confirm,
+                        selection.keys.size,
+                        selection.keys.size
+                    )
+                )
+            },
+            confirmButton = {
+                HapticTextButton(
+                    enabled = selection.keys.isNotEmpty(),
+                    onClick = {
+                        val idsToDelete = selection.keys.toList()
+                        exitSelection()
+                        onDelete(idsToDelete)
+                    }
+                ) { Text(stringResource(CoreCommonR.string.action_delete)) }
+            },
+            dismissButton = {
+                HapticTextButton(
+                    onClick = { showDeleteSelectedConfirm = false }
+                ) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+            }
+        )
     }
     }
 }

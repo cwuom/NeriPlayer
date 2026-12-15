@@ -1,16 +1,20 @@
 package moe.ouom.neriplayer.ui.screen
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -19,8 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideLyrics
@@ -30,6 +36,8 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingSyncedLyricActio
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingSyncedLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingSyncedLyricPlayback
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,6 +57,52 @@ class NowPlayingWideLyricsRenderingTest {
     private val readingLine = LyricEntry("Tablet lyrics fixture", 6_000L, 10_000L)
     private val lines = listOf(LyricEntry("Previous fixture line", 1_000L, 5_000L), readingLine)
     private val position = MutableStateFlow(1_500L)
+
+    @Test
+    fun shortPhoneShowsTheWholeEmptyLyricsLabelBesideTheIcon() {
+        render(240.dp, height = 32.dp, phone = true, lyrics = emptyList())
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val label = context.getString(CoreCommonR.string.lyrics_no_lyrics)
+        val layouts = mutableListOf<TextLayoutResult>()
+        val text = composeRule.onNodeWithText(label).assertIsDisplayed()
+        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val result = layouts.single()
+        val bounds = text.fetchSemanticsNode().boundsInRoot
+        // 语义树按父布局的最大宽度重排段落，实际可见区域要和文字本身的宽度比较
+        assertEquals(1, result.lineCount)
+        assertEquals(label.length, result.getLineEnd(0, visibleEnd = true))
+        assertFalse(result.isLineEllipsized(0))
+        assertFalse(result.didOverflowHeight)
+        assertTrue(result.multiParagraph.maxIntrinsicWidth <= bounds.width + 1f)
+        assertTrue(result.getLineBottom(0) <= bounds.height + 1f)
+    }
+
+    @Test
+    fun shortPhoneKeepsCurrentAdvancedLineInsideThePane() {
+        assertCurrentLineFits(advanced = true)
+    }
+
+    @Test
+    fun shortPhoneKeepsCurrentStandardLineInsideThePane() {
+        assertCurrentLineFits(advanced = false)
+    }
+
+    private fun assertCurrentLineFits(advanced: Boolean) {
+        advancedEnabled.value = advanced
+        val lyrics = listOf(
+            LyricEntry("Earlier", 0L, 1_000L),
+            LyricEntry("Current", 1_000L, 3_000L),
+            LyricEntry("Later", 3_000L, 5_000L)
+        )
+        render(240.dp, height = 32.dp, phone = true, lyrics = lyrics)
+
+        val current = composeRule.onAllNodesWithText("Current", useUnmergedTree = true)
+        composeRule.waitUntil(5_000L) { current.fetchSemanticsNodes().isNotEmpty() }
+        val pane = composeRule.onNodeWithTag("pane").getUnclippedBoundsInRoot()
+        val line = current[0].assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("line=$line pane=$pane", line.top >= pane.top && line.bottom <= pane.bottom)
+    }
 
     @Test
     fun narrowTabletKeepsTheFullReadingStyleAndFollowsTheAdvancedPreference() {
@@ -102,24 +156,29 @@ class NowPlayingWideLyricsRenderingTest {
         return result
     }
 
-    private fun render(width: Dp) {
+    private fun render(
+        width: Dp,
+        height: Dp = 600.dp,
+        phone: Boolean = false,
+        lyrics: List<LyricEntry> = lines
+    ) {
         composeRule.setContent {
             MaterialTheme {
-                Box(Modifier.requiredSize(width, 600.dp)) {
+                Box(Modifier.requiredSize(width, height).testTag("pane")) {
                     NowPlayingWideLyrics(
                         fullPage = fullPage.value,
-                        compactHeight = false,
-                        phoneLandscape = false,
+                        compactHeight = phone,
+                        phoneLandscape = phone,
                         availableWidth = width,
                         content = NowPlayingWideLyricsContent(
-                            lyrics = lines,
+                            lyrics = lyrics,
                             translatedLyrics = emptyList(),
                             phoneticLyrics = emptyList(),
                             plainTranslatedLyrics = emptyList(),
                             rawLyrics = null,
                             rawTranslatedLyrics = null,
                             synced = NowPlayingSyncedLyricContent(
-                                lines, null, false, "tablet-rendering-fixture", 0L
+                                lyrics, null, false, "tablet-rendering-fixture", 0L
                             )
                         ),
                         preferences = NowPlayingWideLyricsPreferences(

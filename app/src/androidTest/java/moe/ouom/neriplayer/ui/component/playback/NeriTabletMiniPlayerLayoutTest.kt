@@ -367,7 +367,7 @@ class NeriTabletMiniPlayerLayoutTest {
                                 val state = playback.value
                                 val controls = MiniPlayerTabletControls(
                                     trackKey = state.trackKey,
-                                    positionMs = state.positionMs,
+                                    positionMs = { state.positionMs },
                                     durationMs = state.durationMs,
                                     seekEnabled = state.seekEnabled,
                                     shuffleEnabled = false,

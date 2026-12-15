@@ -23,7 +23,7 @@
     "SyncedLyricsView(List<LyricEntry>,Long,Modifier,Color,Float,Float,Float,Float,TextUnit,Dp,LyricVisualSpec,Long,Boolean,Float,((LyricEntry)->Unit)?,((LyricEntry)->Unit)?,List<LyricEntry>?,TextUnit,Boolean,Float,Boolean,Boolean,Boolean,Dp,Boolean,String?,Boolean,Boolean)": 368
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/NeriMiniPlayer.kt": {
-    "NeriMiniPlayer(String,String,String?,Boolean,Modifier,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,Boolean,MiniPlayerTabletControls?,Boolean,Shape?,Boolean)": 665
+    "NeriMiniPlayer(String,String,String?,Boolean,Modifier,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,Boolean,MiniPlayerTabletControls?,Boolean,Shape?,Boolean)": 657
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/NowPlayingCoverPreviewDialog.kt": {
     "NowPlayingCoverPreviewDialog(String,String,Boolean,()->Unit,()->Unit)": 317
@@ -92,7 +92,7 @@
     "LocalScanPreviewScreen(Boolean,LocalAudioScanProgress,List<SongItem>,String,(String)->Unit,Boolean,((Boolean)->Unit)?,Boolean,((Boolean)->Unit)?,Set<String>,Boolean,((Boolean)->Unit)?,Set<String>,Set<String>,Set<String>,(Set<String>)->Unit,SnackbarHostState,()->Unit,()->Unit,(()->Unit)?,String?,((Int)->String)?,String?,String?,String?,Boolean)": 466
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/LocalPlaylistDetailScreen.kt": {
-    "LocalPlaylistDetailScreen(Long,()->Unit,()->Unit,(List<SongItem>,Int)->Unit,Boolean,(VideoBasicInfo,Int,String)->Unit)": 1462
+    "LocalPlaylistDetailScreen(Long,()->Unit,()->Unit,(List<SongItem>,Int)->Unit,Boolean,(VideoBasicInfo,Int,String)->Unit)": 1459
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/NeteaseCloudScreen.kt": {
     "NeteaseCloudScreen(()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 469
@@ -125,13 +125,13 @@
     "NeteaseHomeSongListScreen(NeteaseHomeSongSource,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 359
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreen.kt": {
-    "LibraryScreen(LibraryTab?,(LibraryTab)->Unit,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,TopAppBarState,(LocalPlaylist)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,(LocalArtistSummary)->Unit,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,()->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliPlaylist)->Unit,(BiliPlaylist)->Unit,()->Unit,()->Unit,Boolean,MainTabReselectRequests?)": 261
+    "LibraryScreen(LibraryTab?,(LibraryTab)->Unit,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,LazyListState,TopAppBarState,(LocalPlaylist)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,(LocalArtistSummary)->Unit,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,()->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliPlaylist)->Unit,(BiliPlaylist)->Unit,()->Unit,()->Unit,Boolean,MainTabReselectRequests?)": 258
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenFavoriteContent.kt": {
-    "FavoritePlaylistList(LazyListState,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliPlaylist)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,Boolean,FollowedArtistImportViewModel)": 585
+    "FavoritePlaylistList(LazyListState,(PlaybackStatsPeriod)->Unit,(PlaylistSummary)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliPlaylist)->Unit,(YouTubeMusicPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,Boolean,FollowedArtistImportViewModel)": 576
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenLocalContent.kt": {
-    "LocalPlaylistList(List<LocalPlaylist>,LazyListState,(String)->Unit,(LocalPlaylist)->Unit,(LocalArtistSummary)->Unit,(Long,String)->Unit,(List<Long>)->Unit,(List<Long>)->Unit,Boolean)": 780
+    "LocalPlaylistList(List<LocalPlaylist>,LazyListState,(String)->Unit,(LocalPlaylist)->Unit,(LocalArtistSummary)->Unit,(Long,String)->Unit,(List<Long>)->Unit,(List<Long>)->Unit,Boolean)": 760
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenRemotePlaylistContent.kt": {
     "YouTubeMusicPlaylistList(List<YouTubeMusicPlaylist>,String?,LazyListState,(YouTubeMusicPlaylist)->Unit,()->Unit,Boolean)": 228

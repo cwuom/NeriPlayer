@@ -169,7 +169,7 @@ class NeriMiniPlayerHighResolutionArtworkTest {
                             tabletControls = if (tablet) {
                                 MiniPlayerTabletControls(
                                     trackKey = cover.ownerKey,
-                                    positionMs = 0L,
+                                    positionMs = { 0L },
                                     durationMs = 60_000L,
                                     seekEnabled = true,
                                     shuffleEnabled = false,

@@ -44,16 +44,13 @@ import moe.ouom.neriplayer.activity.MainActivity
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.persistence.PlaybackQueueRoomStore
 import moe.ouom.neriplayer.core.player.persistence.stats.flushPlaybackStatsPendingWrites
 import moe.ouom.neriplayer.core.startup.debug.DebugBuildWarningRepository
 import moe.ouom.neriplayer.core.startup.debug.debugBuildWarningDataStore
-import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
-import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
@@ -65,6 +62,7 @@ import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.testing.ManualInstrumentedTest
+import moe.ouom.neriplayer.testing.SavedPlaybackQueue
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import org.junit.Assume.assumeTrue
@@ -95,7 +93,7 @@ class NowPlayingManualPerformanceReplayTest {
         val uiStyle = UiStyle.entries.singleOrNull { it.name.equals(requestedStyle, ignoreCase = true) }
             ?: error("未知主题: $requestedStyle")
         val restoreSettings = runBlocking { saveSettings(settings) }
-        val savedQueue = runBlocking { SavedQueue.read(context) }
+        val savedQueue = runBlocking { SavedPlaybackQueue.read(context, UiTimeoutMs) }
         val promptKey = booleanPreferencesKey("preview_theme_prompt_answered")
         val densityKey = floatPreferencesKey("ui_density_scale")
         val warningKey = booleanPreferencesKey("acknowledged")
@@ -535,28 +533,6 @@ class NowPlayingManualPerformanceReplayTest {
         check(repository.awaitInitialized()) { "未能持久化夹具计数恢复" }
         check(repository.statsFlow.value == restored) { "夹具计数恢复影响了其它歌单统计" }
         check(repository.playCountFor(playlistId) == 0L) { "合成歌单播放计数仍存在" }
-    }
-
-    private data class SavedQueue(val roomPrimary: Boolean, val state: PersistedState?, val legacy: Map<String, ByteArray?>) {
-        suspend fun restore(context: Context) {
-            val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-            if (roomPrimary && state != null) store.replaceSnapshot(state) else store.clear()
-            legacy.forEach { (name, bytes) ->
-                val file = File(context.filesDir, name)
-                if (bytes != null) file.writeBytes(bytes) else check(!file.exists() || file.delete())
-            }
-            if (!roomPrimary) store.markLegacyJsonPrimary(System.currentTimeMillis())
-        }
-
-        companion object {
-            suspend fun read(context: Context): SavedQueue {
-                val store = PlaybackQueueRoomStore(NeriUserDataDatabase.getInstance(context))
-                return SavedQueue(store.isRoomPrimary(), store.readIfRoomPrimary(),
-                    listOf("last_playlist.json", "last_playback_state.json").associateWith {
-                        File(context.filesDir, it).takeIf(File::exists)?.readBytes()
-                    })
-            }
-        }
     }
 
     private companion object {

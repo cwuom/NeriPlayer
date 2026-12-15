@@ -232,7 +232,6 @@
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
         "NowPlayingScreen",
-        "NowPlayingImmersivePortraitLayout-EUb7tLY",
         "resolveNowPlayingCoverPagePresentation",
         "NowPlayingScreen$lambda$152$0$2$0$1",
         "NowPlayingScreen$lambda$152$0$2$0$1$23",
@@ -245,14 +244,6 @@
         "NowPlayingScreen$lambda$152$0$2$0$1$30",
         "NowPlayingScreen$lambda$152$0$2$0$1$31",
         "NowPlayingScreen$lambda$152$0$2$0$1$25$0"
-      ]
-    },
-    {
-      "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
-      "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt$NowPlayingImmersivePortraitLayout$1$1",
-      "methods": [
-        "measure-3p2s80s",
-        "measure_3p2s80s$lambda$0"
       ]
     },
     {

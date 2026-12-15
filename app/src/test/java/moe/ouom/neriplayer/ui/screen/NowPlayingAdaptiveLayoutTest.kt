@@ -25,12 +25,14 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideControlPlac
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideControlOffsets
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingWideLyricViewport
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
+import moe.ouom.neriplayer.ui.screen.nowplaying.hasMeasuredPortraitOverflow
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingTabletPortrait
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletPortraitLayoutSpec
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingControlBaseSizes
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingLyricFontPage
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingPageControlSize
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseStandaloneNowPlayingLyricsPage
+import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseShortPortraitToolbar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -38,6 +40,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowPlayingAdaptiveLayoutTest {
+    @Test
+    fun `portrait keeps gestures until measured content exceeds the viewport`() {
+        assertFalse(hasMeasuredPortraitOverflow(Int.MAX_VALUE))
+        assertFalse(hasMeasuredPortraitOverflow(0))
+        assertTrue(hasMeasuredPortraitOverflow(1))
+    }
+
+    @Test
+    fun `only short compact portrait windows remove the extra toolbar spacing`() {
+        assertTrue(shouldUseShortPortraitToolbar(true, 400.dp))
+        assertTrue(shouldUseShortPortraitToolbar(true, 480.dp))
+        assertFalse(shouldUseShortPortraitToolbar(true, 481.dp))
+        assertFalse(shouldUseShortPortraitToolbar(false, 400.dp))
+    }
+
     @Test
     fun `only short phone landscape grows a scrollable viewport while normal windows keep exit gestures`() {
         val shortPhone = resolveNowPlayingWideLayoutSpec(560.dp, 180.dp, phoneLandscape = true)
@@ -51,6 +68,25 @@ class NowPlayingAdaptiveLayoutTest {
         val tablet = resolveNowPlayingWideLayoutSpec(600.dp, 180.dp)
         assertEquals(180.dp, tablet.contentHeight)
         assertFalse(tablet.scrollEnabled)
+    }
+
+    @Test
+    fun `phone landscape fits the remaining height after system bars and player padding`() {
+        for (height in listOf(208.dp, 216.dp, 239.dp)) {
+            val phone = resolveNowPlayingWideLayoutSpec(528.dp, height, phoneLandscape = true)
+            assertEquals(height, phone.contentHeight)
+            assertFalse(phone.scrollEnabled)
+        }
+    }
+
+    @Test
+    fun `phone landscape preserves the scroll range for large text and shorter windows`() {
+        val large = resolveNowPlayingWideLayoutSpec(528.dp, 216.dp, phoneLandscape = true, fontScale = 1.5f)
+        val short = resolveNowPlayingWideLayoutSpec(528.dp, 207.dp, phoneLandscape = true)
+        for (spec in listOf(large, short)) {
+            assertEquals(240.dp, spec.contentHeight)
+            assertTrue(spec.scrollEnabled)
+        }
     }
 
     @Test

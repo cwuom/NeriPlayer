@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
@@ -108,7 +108,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -501,9 +501,7 @@ fun ExploreScreen(
     val localPlaylistsReady by repo.initializationReadyFlow.collectAsStateWithLifecycle(
         initialValue = false
     )
-    val favoriteSongLookup = remember(allLocalPlaylists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allLocalPlaylists, context)?.songs.orEmpty())
-    }
+    val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
     val favoriteKeys = remember(favorites) {
@@ -820,14 +818,10 @@ fun ExploreScreen(
             )
         },
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap(scrollExploreToTop),
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->
@@ -1524,13 +1518,9 @@ private fun ExploreOfflineContent(topAppBarState: TopAppBarState) {
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
         topBar = {
-            LargeTopAppBar(
+            NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+                scrollBehavior = scrollBehavior
             )
         }
     ) { innerPadding ->

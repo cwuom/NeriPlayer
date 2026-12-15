@@ -185,6 +185,7 @@ import moe.ouom.neriplayer.util.platform.applyOnePlusHighDensityDisplayCorrectio
 import moe.ouom.neriplayer.util.platform.AMBIENT_REFRESH_RATE_IDLE_MS
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
 import moe.ouom.neriplayer.util.platform.isAmbientRefreshRateIdle
+import moe.ouom.neriplayer.util.platform.isCarUiMode
 import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1170,11 +1171,8 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     nowPlayingOrientationState.onPlayerOpenChanged(open)
                 applyNowPlayingOrientation()
             },
-            onPhoneLandscapeBack = {
-                nowPlayingOrientationState =
-                    nowPlayingOrientationState.returnToPortrait()
-                applyNowPlayingOrientation()
-            },
+            // 车机横屏返回应直接收起播放页，不能等待一次不会发生的旋转
+            onPhoneLandscapeBack = if (isCarUiMode(LocalConfiguration.current.uiMode)) null else ::returnPlayerToPortrait,
             onGlobalDialogVisibilityChanged = {
                 appGlobalDialogVisible = it
             },
@@ -1330,11 +1328,17 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         applyNowPlayingOrientation()
     }
 
+    private fun returnPlayerToPortrait() {
+        nowPlayingOrientationState = nowPlayingOrientationState.returnToPortrait()
+        applyNowPlayingOrientation()
+    }
+
     private fun applyNowPlayingOrientation() {
         // 临时方向优先，否则手机竖屏锁会在转屏后的配置回调里把它改回去
         val orientation = resolveActivityOrientation(
             policyOrientation = nowPlayingOrientationState.requestedOrientation(
-                orientationPolicySmallestWidthDp()
+                orientationPolicySmallestWidthDp(),
+                resources.configuration.uiMode
             ),
             temporaryOrientation = temporaryOrientation
         )

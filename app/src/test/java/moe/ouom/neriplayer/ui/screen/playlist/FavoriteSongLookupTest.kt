@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
@@ -20,8 +21,8 @@ class FavoriteSongLookupTest {
         assertTrue(FavoriteSongLookup(listOf(local)).contains(local.copy(
             id = 101L, audioId = "101", mediaUri = "content://media/external/audio/media/101"
         )))
-        assertFalse(SongIdentityLookup(listOf(remote)).contains(local))
-        assertFalse(SongIdentityLookup(listOf(local)).contains(remote))
+        assertFalse(SongIdentityLookup.forSongs(listOf(remote)).contains(local))
+        assertFalse(SongIdentityLookup.forSongs(listOf(local)).contains(remote))
     }
 
     @Test

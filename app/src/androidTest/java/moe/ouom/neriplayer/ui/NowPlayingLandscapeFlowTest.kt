@@ -26,10 +26,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
@@ -41,13 +44,14 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAncestors
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToLog
@@ -336,7 +340,7 @@ class NowPlayingLandscapeFlowTest {
             if (!phone) verifyImmersiveTabletLyricsAction(context)
 
             if (phone) {
-                verifyCompactEditingWithKeyboard(context, songName)
+                verifyCompactEditingWithKeyboard(scenario, context, songName)
                 verifyPhonePortraitReturnAndReopening(scenario, context, songName)
             } else {
                 verifyTabletPortraitAndLandscape(scenario, context, songName, playLabel)
@@ -522,27 +526,25 @@ class NowPlayingLandscapeFlowTest {
             val localized = LanguageManager.localizedContext(context, LanguageManager.getCurrentLanguage(context))
             val fontTitle = localized.getString(CoreCommonR.string.lyrics_font_size)
             val summary = localized.getString(CoreCommonR.string.settings_lyrics_font_scale_pair_value, 130, 150)
-            composeRule.onNodeWithContentDescription(localized.getString(CoreCommonR.string.nowplaying_more_options))
-                .assertIsDisplayed().performNativeClick()
-            advanceNativeAnimation(scenario, 512L)
+            openMoreOptions(scenario, localized)
             composeRule.waitUntil(5_000L) {
                 composeRule.mainClock.advanceTimeBy(64L)
                 composeRule.onAllNodesWithText(summary).fetchSemanticsNodes().size == 1
             }
-            val summaryRow = composeRule.onNodeWithText(summary).performScrollTo()
+            val summaryRow = scrollPausedOptionIntoView(summary)
             advanceNativeAnimation(scenario, 32L)
             val summaryNode = summaryRow.fetchSemanticsNode()
             Log.i("LandscapeFlowTest", "fontSummary raw=${Rect(summaryNode.positionInRoot, summaryNode.size.toSize())} " +
                 "clipped=${summaryNode.boundsInRoot} clock=${composeRule.mainClock.currentTime}")
             summaryRow.assertIsDisplayed()
-            composeRule.onNodeWithText(fontTitle).performScrollTo().assertIsDisplayed().performClick()
+            scrollPausedOptionIntoView(fontTitle).assertIsDisplayed().performClick()
             advanceNativeAnimation(scenario, 512L)
             composeRule.onNodeWithText("130%").assertIsDisplayed()
             composeRule.onNodeWithText("150%").assertIsDisplayed()
             composeRule.onNodeWithText(localized.getString(CoreCommonR.string.action_done))
                 .assertIsDisplayed().performClick()
             advanceNativeAnimation(scenario, 512L)
-            composeRule.onNodeWithText(summary).performScrollTo().assertIsDisplayed()
+            scrollPausedOptionIntoView(summary).assertIsDisplayed()
             val scales = runBlocking { settings.lyricFontScalesFlow.first() }
             expected.forEach { (target, value) -> assertEquals("字号不能写入另一页面: $target", value, scales.scaleFor(target), 0.001f) }
             Espresso.pressBack()
@@ -686,15 +688,24 @@ class NowPlayingLandscapeFlowTest {
             ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
-    private fun verifyCompactEditingWithKeyboard(context: Context, songName: String) {
+    private fun openMoreOptions(scenario: ActivityScenario<MainActivity>, localizedContext: Context) {
+        composeRule.onNodeWithContentDescription(localizedContext.getString(CoreCommonR.string.nowplaying_more_options))
+            .assertIsDisplayed().performNativeClick()
+        // 弹层语义可能早于窗口显示，逐帧等待原生布局提交后再定位选项
+        advanceNativeAnimation(scenario, 512L)
+    }
+
+    private fun verifyCompactEditingWithKeyboard(
+        scenario: ActivityScenario<MainActivity>,
+        context: Context,
+        songName: String
+    ) {
         val localizedContext = LanguageManager.localizedContext(context, LanguageManager.getCurrentLanguage(context))
         val editLabel = localizedContext.getString(CoreCommonR.string.music_edit_info)
         val titleLabel = localizedContext.getString(CoreCommonR.string.music_edit_title)
         val cancelLabel = localizedContext.getString(CoreCommonR.string.action_cancel)
-        composeRule.onNodeWithContentDescription(localizedContext.getString(CoreCommonR.string.nowplaying_more_options))
-            .performClick()
-        composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.onNodeWithText(editLabel).performScrollTo().performClick()
+        openMoreOptions(scenario, localizedContext)
+        scrollPausedOptionIntoView(editLabel).assertIsDisplayed().performClick()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithTag("song-edit-layout").fetchSemanticsNodes().size == 1
@@ -733,7 +744,20 @@ class NowPlayingLandscapeFlowTest {
         assertEquals("关闭键盘不能丢失草稿", "$songName draft",
             titleField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         verifyCompactLyricsEditingWithKeyboard(context, localizedContext)
-        composeRule.onNodeWithText(cancelLabel).performClick()
+        val cancel = composeRule.onNodeWithText(cancelLabel)
+        if (!cancel.isDisplayed()) scrollPausedEditorIntoView(cancel, "song-edit-fields")
+        cancel.assertIsDisplayed().performClick()
+        // 取消编辑会回到更多选项，先关闭这个窗口，避免直接点到背后的播放器
+        composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
+            composeRule.mainClock.advanceTimeBy(64L)
+            composeRule.onAllNodesWithTag("song-edit-layout").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithText(editLabel).fetchSemanticsNodes().size == 1
+        }
+        Espresso.pressBack()
+        composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
+            composeRule.mainClock.advanceTimeBy(64L)
+            composeRule.onAllNodesWithText(editLabel).fetchSemanticsNodes().isEmpty()
+        }
         waitForLandscapeCoverReady(songName)
     }
 
@@ -797,11 +821,23 @@ class NowPlayingLandscapeFlowTest {
         }
     }
 
+    private fun scrollPausedOptionIntoView(label: String): SemanticsNodeInteraction {
+        // 测试时钟暂停后，performScrollTo 可能在同一帧反复滚动，短屏要等每次滚动完成再测量
+        val target = composeRule.onNodeWithText(label)
+        val scroller = target.onAncestors().filter(hasScrollAction()).onFirst()
+        return scrollPausedIntoView(target, scroller, label)
+    }
+
     private fun scrollPausedEditorIntoView(
         target: SemanticsNodeInteraction,
         scrollTag: String
+    ): SemanticsNodeInteraction = scrollPausedIntoView(target, composeRule.onNodeWithTag(scrollTag), scrollTag)
+
+    private fun scrollPausedIntoView(
+        target: SemanticsNodeInteraction,
+        scroller: SemanticsNodeInteraction,
+        description: String
     ): SemanticsNodeInteraction {
-        val scroller = composeRule.onNodeWithTag(scrollTag)
         repeat(20) {
             val targetNode = target.fetchSemanticsNode()
             val targetBounds = Rect(targetNode.positionInRoot, targetNode.size.toSize())
@@ -815,13 +851,13 @@ class NowPlayingLandscapeFlowTest {
             }
             if (kotlin.math.abs(delta) <= 1f) return target.assertIsDisplayed()
             check(scrollNode.config.contains(SemanticsActions.ScrollBy)) {
-                "目标未完整可见且编辑容器无法滚动: $scrollTag, target=$targetBounds, viewport=$viewport"
+                "目标未完整可见且容器无法滚动: $description, target=$targetBounds, viewport=$viewport"
             }
             scroller.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, delta) }
             composeRule.mainClock.advanceTimeBy(500L)
             composeRule.waitForIdle()
         }
-        error("编辑操作在限定滚动次数内仍不可达: $scrollTag")
+        error("目标在限定滚动次数内仍不可达: $description")
     }
 
     private fun verifyPhonePortraitReturnAndReopening(
@@ -833,14 +869,14 @@ class NowPlayingLandscapeFlowTest {
         waitForSingleBackButton()
         composeRule.onNodeWithTag("nowPlayingBackButton").performClick()
         waitForPhonePortrait(scenario, songName)
-        composeRule.onNodeWithContentDescription(songName, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(songName).assertIsDisplayed().assertHasClickAction()
         assertPlaybackInformationVisible(true)
         assertPlayerWindowAppearance(scenario)
         capture(context, "portrait-player")
 
         scenario.recreate()
         waitForPhonePortrait(scenario, songName)
-        composeRule.onNodeWithContentDescription(songName, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(songName).assertIsDisplayed().assertHasClickAction()
         assertRequestedOrientation(scenario, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         assertPlaybackInformationVisible(true)
         assertPlayerWindowAppearance(scenario)
@@ -890,8 +926,8 @@ class NowPlayingLandscapeFlowTest {
             waitForTabletPortrait(songName)
             val layout = composeRule.onNodeWithTag("nowPlayingTabletPortraitLayout", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot
-            val cover = composeRule.onNodeWithContentDescription(songName, useUnmergedTree = true)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val cover = composeRule.onNodeWithContentDescription(songName)
+                .assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
             val density = context.resources.displayMetrics.density
             assertTrue("平板竖屏封面应限制尺寸", cover.width <= 380f * density + 1f)
             assertTrue("平板竖屏封面应保持方形", kotlin.math.abs(cover.width - cover.height) <= 1f)
@@ -1037,9 +1073,12 @@ class NowPlayingLandscapeFlowTest {
                 }
             } else {
                 val x = (bounds.left + bounds.width / 4f).toInt()
-                val y = (bounds.top + bounds.height / 4f).toInt()
                 val span = (bounds.width / 2f).toInt()
+                val quarterY = (bounds.top + bounds.height / 4f).toInt()
+                // 滑入时下方采样点可能还在屏外，保留原间距，让两行采样点仍跨过封面中线
+                val y = if (quarterY + span < bottom) quarterY else top + (bottom - top - span) / 2
                 x >= left && y >= top && x + span < right && y + span < bottom &&
+                    y < bounds.center.y && y + span >= bounds.center.y &&
                     matches(x, y, span, minimumDifference = 48)
             }
             val samples = listOf(sampleX to sampleY, sampleX + sampleSpan to sampleY,
@@ -1206,13 +1245,18 @@ class NowPlayingLandscapeFlowTest {
         }
     }
 
+    private fun hasSingleVisiblePortraitCover(songName: String): Boolean {
+        // 转场图层会清除自身语义，未合并树仍包含那份只用于绘制的封面
+        val covers = composeRule.onAllNodesWithContentDescription(songName)
+        return covers.fetchSemanticsNodes().size == 1 && covers[0].isDisplayed()
+    }
+
     private fun waitForTabletPortrait(songName: String) {
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             val layouts = composeRule.onAllNodesWithTag("nowPlayingTabletPortraitLayout", useUnmergedTree = true)
-            val covers = composeRule.onAllNodesWithContentDescription(songName, useUnmergedTree = true)
             layouts.fetchSemanticsNodes().size == 1 && layouts[0].isDisplayed() &&
-                covers.fetchSemanticsNodes().size == 1 && covers[0].isDisplayed()
+                hasSingleVisiblePortraitCover(songName)
         }
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
@@ -1256,10 +1300,7 @@ class NowPlayingLandscapeFlowTest {
                 portrait = activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT &&
                     activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
             }
-            val contentReady = songName?.let {
-                val covers = composeRule.onAllNodesWithContentDescription(it, useUnmergedTree = true)
-                covers.fetchSemanticsNodes().size == 1 && covers[0].isDisplayed()
-            } ?: true
+            val contentReady = songName == null || hasSingleVisiblePortraitCover(songName)
             portrait && composeRule.onAllNodesWithTag("nowPlayingWideLayout", useUnmergedTree = true)
                 .fetchSemanticsNodes().isEmpty() && contentReady
         }

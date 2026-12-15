@@ -1,9 +1,12 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class PlayingSongIndexTest {
@@ -19,18 +22,32 @@ class PlayingSongIndexTest {
             assertEquals(
                 "当前=$current",
                 songs.indexOfFirst { it.sameIdentityAs(current) },
-                indexOfPlayingSong(songs, current)
+                SongIdentityLookup.forSong(current).firstIndexIn(songs)
             )
         }
-        assertEquals(-1, indexOfPlayingSong(songs, null))
-        assertEquals(-1, indexOfPlayingSong(emptyList(), songs.first()))
+        assertEquals(-1, SongIdentityLookup.forSong(null).firstIndexIn(songs))
+        assertEquals(-1, SongIdentityLookup.forSong(songs.first()).firstIndexIn(emptyList()))
     }
 
     @Test
     fun `a same-file local copy resolves to the first matching row`() {
         val songs = songs()
         val copy = local(99L, "file:///storage/emulated/0/Music/My%20Song.flac").copy(localFilePath = null)
-        assertEquals(songs.indexOfFirst { it.id == 30L }, indexOfPlayingSong(songs, copy))
+        assertEquals(songs.indexOfFirst { it.id == 30L }, SongIdentityLookup.forSong(copy).firstIndexIn(songs))
+    }
+
+    @Test
+    fun `a new file alias can match an earlier row even when the media identity stays the same`() {
+        val path = "/storage/emulated/0/Music/Duplicate.flac"
+        val current = local(42L, "content://media/external/audio/media/42")
+        val updated = current.copy(localFilePath = path)
+        val songs = listOf(local(1L, path), current)
+        assertEquals(current.identity(), updated.identity())
+        val before = SongIdentityLookup.forSong(current)
+        val after = SongIdentityLookup.forSong(updated)
+        assertNotEquals(before, after)
+        assertEquals(1, before.firstIndexIn(songs))
+        assertEquals(0, after.firstIndexIn(songs))
     }
 
     private fun songs(): List<SongItem> {

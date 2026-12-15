@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.activity
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
+import moe.ouom.neriplayer.util.platform.usesPhonePortraitLock
 
 internal data class NowPlayingOrientationState(
     val playerOpen: Boolean = false,
@@ -14,9 +16,11 @@ internal data class NowPlayingOrientationState(
 
     fun returnToPortrait(): NowPlayingOrientationState = copy(portraitRequested = playerOpen)
 
-    fun requestedOrientation(smallestScreenWidthDp: Int): Int = when {
-        smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP ->
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    fun requestedOrientation(
+        smallestScreenWidthDp: Int,
+        uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL
+    ): Int = when {
+        !usesPhonePortraitLock(smallestScreenWidthDp, uiMode) -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         playerOpen && !portraitRequested -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }

@@ -73,7 +73,6 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
-import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
@@ -82,7 +81,7 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.playlist.rememberLazyFavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernListItemSurface
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernPlaybackActions
 import moe.ouom.neriplayer.ui.screen.playlist.SongRow
@@ -182,11 +181,7 @@ fun NeteaseHomeSongListScreen(
 
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
-    val favoriteSongLookup by remember(allPlaylists, context) {
-        lazy(LazyThreadSafetyMode.NONE) {
-            FavoriteSongLookup(FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty())
-        }
-    }
+    val favoriteSongLookup by rememberLazyFavoriteSongLookup(allPlaylists, context)
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
 

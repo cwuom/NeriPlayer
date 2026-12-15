@@ -7,7 +7,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -488,39 +487,31 @@ private fun AccentBackdropSurface(target: Color?, isDark: Boolean, modifier: Mod
         label = "white-mask-alpha"
     )
     Box(
-        modifier = modifier
-            .background(bgColor)
-            .drawWithContent {
-                drawContent()
-                // 封面后方的柔光与底部压暗只用静态渐变, 不引入模糊或逐帧动画
-                val auraRadius = size.maxDimension * BackdropAuraRadiusFraction
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            lerp(bgColor, Color.White, backdropAuraLift(isDark)),
-                            bgColor.copy(alpha = 0f)
-                        ),
-                        center = Offset(size.width / 2f, size.height * BackdropAuraCenterYFraction),
-                        radius = auraRadius
-                    )
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = backdropFloorShade(isDark))
-                    )
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = vignetteAlpha),
-                            Color.Transparent
-                        )
-                    )
-                )
-                if (whiteMaskAlpha > 0f) {
-                    drawRect(Color.White.copy(alpha = whiteMaskAlpha))
-                }
+        modifier = modifier.drawWithCache {
+            // 颜色只影响绘制，渐变在尺寸和颜色都不变时可以复用
+            val color = bgColor
+            val aura = Brush.radialGradient(
+                colors = listOf(
+                    lerp(color, Color.White, backdropAuraLift(isDark)),
+                    color.copy(alpha = 0f)
+                ),
+                center = Offset(size.width / 2f, size.height * BackdropAuraCenterYFraction),
+                radius = size.maxDimension * BackdropAuraRadiusFraction
+            )
+            val floor = Brush.verticalGradient(
+                0.55f to Color.Transparent,
+                1f to Color.Black.copy(alpha = backdropFloorShade(isDark))
+            )
+            val vignette = Brush.verticalGradient(
+                colors = listOf(Color.Black.copy(alpha = vignetteAlpha), Color.Transparent)
+            )
+            onDrawBehind {
+                drawRect(color)
+                drawRect(aura)
+                drawRect(floor)
+                drawRect(vignette)
+                if (whiteMaskAlpha > 0f) drawRect(Color.White.copy(alpha = whiteMaskAlpha))
             }
+        }
     )
 }

@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.dataStore
+import moe.ouom.neriplayer.testing.SavedPlaybackQueue
 import moe.ouom.neriplayer.testing.TestComposeActivity
 import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
@@ -83,6 +84,7 @@ import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -98,6 +100,7 @@ class NowPlayingLyricsFirstFrameRenderingTest {
 
     private var mounted by mutableStateOf(true)
     private var lyricsVisible by mutableStateOf(false)
+    private var savedQueue: SavedPlaybackQueue? = null
 
     @Before
     fun requireTaskEmulator() {
@@ -106,6 +109,14 @@ class NowPlayingLyricsFirstFrameRenderingTest {
             Build.HARDWARE in setOf("ranchu", "goldfish") || Build.MODEL.startsWith("sdk_")
         )
         assumeComposeHostAvailable()
+        savedQueue = runBlocking { SavedPlaybackQueue.read(composeRule.activity.applicationContext, 10_000L) }
+    }
+
+    @After
+    fun restoreQueueAfterReleasingThePlayer() {
+        savedQueue?.let { original ->
+            runBlocking { original.restore(composeRule.activity.applicationContext) }
+        }
     }
 
     @Test

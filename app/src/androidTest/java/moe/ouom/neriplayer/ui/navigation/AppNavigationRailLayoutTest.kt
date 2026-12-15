@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material.icons.Icons
@@ -86,6 +89,34 @@ class AppNavigationRailLayoutTest {
     @Before
     fun assumeDeviceUnlocked() {
         assumeComposeHostAvailable()
+    }
+
+    @Test
+    fun carRailUsesOnlyTheRemainingHorizontalSafeArea() {
+        var width by mutableStateOf(416.dp)
+        var mode by mutableIntStateOf(Configuration.UI_MODE_TYPE_CAR)
+        var consumed by mutableStateOf(0.dp)
+        composeRule.setContent {
+            val safe = WindowInsets(left = 24.dp, right = 24.dp, bottom = 32.dp)
+            BoxWithConstraints(
+                Modifier.requiredSize(width, 320.dp)
+                    .consumeWindowInsets(WindowInsets(left = consumed))
+                    .carNavigationInsets(mode, safe)
+            ) {
+                val rail = shouldUseAppNavigationRail(320, maxWidth, mode, maxHeight)
+                Text("width=$maxWidth height=$maxHeight rail=$rail")
+            }
+        }
+        fun expect(width: Int, rail: Boolean) {
+            composeRule.onNodeWithText("width=${width.dp} height=${320.dp} rail=$rail").assertIsDisplayed()
+        }
+        expect(368, false)
+        composeRule.runOnIdle { width = 464.dp }
+        expect(416, true)
+        composeRule.runOnIdle { width = 440.dp; consumed = 24.dp }
+        expect(416, true)
+        composeRule.runOnIdle { mode = Configuration.UI_MODE_TYPE_NORMAL }
+        expect(440, false)
     }
 
     @Test

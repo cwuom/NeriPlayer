@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,10 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.util.format.formatDuration
 
 data class MiniPlayerTabletControls(
     val trackKey: String?,
-    val positionMs: Long,
+    val positionMs: () -> Long,
     val durationMs: Long,
     val seekEnabled: Boolean,
     val shuffleEnabled: Boolean,
@@ -294,11 +297,27 @@ private fun TabletMiniPlayerOverflow(
 }
 
 @Composable
+internal fun TabletMiniPlayerTime(controls: MiniPlayerTabletControls, color: Color) {
+    // 时间只显示到秒，进度线仍跟随每次位置更新
+    val seconds by remember(controls.positionMs) {
+        derivedStateOf { controls.positionMs().coerceAtLeast(0L) / 1_000L }
+    }
+    AutoSizingMiniPlayerText(
+        text = "${formatDuration(seconds * 1_000L)} / " + formatDuration(controls.durationMs.coerceAtLeast(0L)),
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLineHeightDp = 12f,
+        minVisualFontSizeSp = 9f,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
 private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
     val enabled = controls.seekEnabled && controls.durationMs > 0L
     var preview by remember(controls.trackKey, controls.durationMs, enabled) { mutableStateOf<Float?>(null) }
     val latestSeek by rememberUpdatedState(controls.onSeek)
-    val progress = preview ?: miniPlayerProgress(controls.positionMs, controls.durationMs)
+    fun progress() = preview ?: miniPlayerProgress(controls.positionMs(), controls.durationMs)
     val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
     val track = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
     val description = stringResource(CoreCommonR.string.mini_player_progress)
@@ -307,7 +326,7 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
             .clipToBounds().testTag("miniPlayerProgress")
             .semantics(mergeDescendants = true) {
                 contentDescription = description
-                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0f..1f)
                 if (enabled) setProgress { value ->
                     if (!value.isFinite()) false else {
                         latestSeek(miniPlayerSeekPosition(value, controls.durationMs))
@@ -346,7 +365,7 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
         }
         val strokeWidth = thickness.toPx().coerceAtMost(size.height)
         val y = strokeWidth / 2f
-        val x = progress * size.width
+        val x = progress() * size.width
         drawLine(track, Offset(0f, y), Offset(size.width, y), strokeWidth, StrokeCap.Butt)
         drawLine(color, Offset(0f, y), Offset(x, y), strokeWidth, StrokeCap.Butt)
     }
