@@ -84,9 +84,15 @@ internal class PlayerStatePersistence(
         shouldResumePlayback: Boolean = queueStore.snapshot().playlist.isNotEmpty() && shouldResumePlaybackSnapshot()
     ): PlaybackStatePersistRequest? = if (LanPlaybackBinding.guestPlayback != null || LanPlaybackBinding.pendingQueueEdits ||
         queueStore.snapshot().playlist.any { it.sourceStableKey?.startsWith("lan-session:") == true }) null
-    else statePersistenceCoordinator.prepare {
+    else statePersistenceCoordinator.prepare { captureStateSnapshot(positionMs, shouldResumePlayback) }
+
+    /** 采集当前要落盘的播放现场；只读，不经过去抖和代际校验 */
+    internal fun captureStateSnapshot(
+        positionMs: Long = playbackStatus.positionMs.value.coerceAtLeast(0L),
+        shouldResumePlayback: Boolean
+    ): PlaybackStatePersistenceSnapshot {
         val session = queueStore.sessionSnapshot()
-        PlaybackStatePersistenceSnapshot(
+        return PlaybackStatePersistenceSnapshot(
             session = session,
             playback = PersistedPlaybackState(
                 index = session.queue.currentIndex,

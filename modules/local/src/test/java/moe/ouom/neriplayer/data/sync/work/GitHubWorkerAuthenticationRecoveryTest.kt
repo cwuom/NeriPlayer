@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.data.sync.work
 
 import android.content.SharedPreferences
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.test.runTest
@@ -141,9 +140,7 @@ class GitHubWorkerAuthenticationRecoveryTest {
     }
 
     private fun tokenStorage(preferences: SharedPreferences): SecureTokenStorage =
-        SecureTokenStorage::class.java.getDeclaredConstructor(
-            SharedPreferences::class.java, File::class.java, Function1::class.java
-        ).newInstance(preferences, null, null)
+        SecureTokenStorage.forTest(preferences)
 
     private inner class Fixture {
         var readUnavailable = false

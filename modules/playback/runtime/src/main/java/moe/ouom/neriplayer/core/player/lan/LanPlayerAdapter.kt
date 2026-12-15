@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan
 
+import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lan.track.lanStreamSessionSong
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -171,6 +172,13 @@ class LanPlayerAdapter internal constructor(
     private val presentation = LanAudioPresentation(playerHost = playerHost)
     private var savedSpeed = 1f
     private var originalPlayback: LanGuestPlaybackSnapshot? = null
+
+    /** 模拟 begin() 已记下加入房间前的播放现场，测试不必真的拉起前台服务 */
+    @VisibleForTesting
+    internal fun rememberOriginalPlaybackForTest(snapshot: LanGuestPlaybackSnapshot) {
+        originalPlayback = snapshot
+    }
+
     private var engine: LanMedia3AudioEngine? = null
     private var ntp: LanNtpEstimator? = null
     private var incoming: Incoming? = null
@@ -491,7 +499,8 @@ class LanPlayerAdapter internal constructor(
         }
     }
 
-    private fun publishRoomSong(track: ListenTogetherTrack, positionMs: Long, selected: LanQueueSelection?): Boolean {
+    @VisibleForTesting
+    internal fun publishRoomSong(track: ListenTogetherTrack, positionMs: Long, selected: LanQueueSelection?): Boolean {
         val existing = playerHost.currentQueueFlow.value
         val queue = LanPlayerQueueBinding.state
         val source = incoming

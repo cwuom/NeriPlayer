@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
-import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,10 +31,8 @@ class LanMedia3AudioEngineSeekTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val audio = LanMedia3AudioEngine(context, false, { _, _, _ -> }, {}, {}, {})
             try {
-                val timing = LanMedia3AudioEngine::class.java.getDeclaredField("timing")
-                    .apply { isAccessible = true }.get(audio) as LanRoomOutputTiming
-                LanMedia3AudioEngine::class.java.getDeclaredField("prerollOutputUsed")
-                    .apply { isAccessible = true }.setBoolean(audio, true)
+                val timing = audio.outputTimingForTest
+                audio.markPrerollOutputUsedForTest()
                 timing.hardware.bindOutput()
                 assertTrue(timing.hardware.armPreroll(0))
 

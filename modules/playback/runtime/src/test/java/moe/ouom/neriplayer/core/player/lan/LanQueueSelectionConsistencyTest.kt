@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
-import moe.ouom.neriplayer.core.player.persistence.PlaybackStatePersistenceSnapshot
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
@@ -49,9 +48,8 @@ class LanQueueSelectionConsistencyTest {
         assertNull(manager.currentMediaUrlFlow.value)
         assertFalse(manager.isPlayingFlow.value)
         assertFalse(it.commands.any { command -> command == "play" || command == "prepare" })
-        val request = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
-        val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
-            .get(request) as PlaybackStatePersistenceSnapshot
+        requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
+        val snapshot = manager.statePersistence.captureStateSnapshot(shouldResumePlayback = false)
         assertSame(next, snapshot.queue.playlist[snapshot.playback.index])
         assertNull(snapshot.playback.mediaUrl)
         assertEquals(0L, snapshot.playback.positionMs)
@@ -60,7 +58,7 @@ class LanQueueSelectionConsistencyTest {
     @Test fun leavingAfterAnUnpreparedMemberSelectionKeepsTheNextRoomTrackAndQueueConsistent() = withPlayer {
         val adapter = LanPlayerAdapter { true }
         val before = LanGuestPlaybackSnapshot.capture()
-        LanPlayerAdapter::class.java.getDeclaredField("originalPlayback").apply { isAccessible = true }.set(adapter, before)
+        adapter.rememberOriginalPlaybackForTest(before)
         val next = song(2)
         LanPlayerQueueBinding.remember(listOf(next))
 
@@ -116,9 +114,7 @@ class LanQueueSelectionConsistencyTest {
         assertTrue(LanPlayerQueueBinding.moveEntry("3", null, "prepend"))
         assertEquals(listOf(songs[2], songs[0], songs[1]), manager.currentQueueFlow.value)
 
-        LanPlayerAdapter::class.java.getDeclaredMethod("publishRoomSong", ListenTogetherTrack::class.java,
-            Long::class.javaPrimitiveType, LanQueueSelection::class.java).apply { isAccessible = true }
-            .invoke(adapter, track(songs[1]), 0L, null)
+        adapter.publishRoomSong(track(songs[1]), 0L, null)
 
         assertEquals(listOf(songs[2], songs[0], songs[1]), manager.currentQueueFlow.value)
         assertEquals(2, manager.currentIndex)
@@ -168,9 +164,8 @@ class LanQueueSelectionConsistencyTest {
             assertEquals(0L, manager.playbackPositionFlow.value)
             assertNull(manager.currentMediaUrlFlow.value)
             assertEquals(commands, player.commands)
-            val request = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
-            val snapshot = request.javaClass.getDeclaredField("snapshot").apply { isAccessible = true }
-                .get(request) as PlaybackStatePersistenceSnapshot
+            requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
+            val snapshot = manager.statePersistence.captureStateSnapshot(shouldResumePlayback = false)
             assertEquals(next, snapshot.queue.playlist[snapshot.playback.index])
             assertEquals(0L, snapshot.playback.positionMs)
             assertNull(snapshot.playback.mediaUrl)
@@ -198,9 +193,7 @@ class LanQueueSelectionConsistencyTest {
     }
 
     private fun publishPrepared(adapter: LanPlayerAdapter, preparedTrack: ListenTogetherTrack, positionMs: Long) {
-        LanPlayerAdapter::class.java.getDeclaredMethod("publishRoomSong", ListenTogetherTrack::class.java,
-            Long::class.javaPrimitiveType, LanQueueSelection::class.java).apply { isAccessible = true }
-            .invoke(adapter, preparedTrack, positionMs, null)
+        adapter.publishRoomSong(preparedTrack, positionMs, null)
     }
 
     private fun withPlayer(check: (FakeExoPlayer) -> Unit) = runTest {

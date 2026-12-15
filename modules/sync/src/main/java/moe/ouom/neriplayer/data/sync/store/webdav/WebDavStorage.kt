@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.store.webdav
 
+import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 
 import android.content.Context
@@ -26,6 +27,10 @@ class WebDavStorage internal constructor(private val encryptedPrefs: SharedPrefe
     private val completionTime = SyncCompletionTimeStore(encryptedPrefs, completionTimeChanges, configurationLock, ::getLastSyncTime)
 
     companion object {
+        /** 给其它模块测试用的实例，直接使用传入的偏好 */
+        @VisibleForTesting
+        fun forTest(preferences: SharedPreferences): WebDavStorage = WebDavStorage(preferences)
+
         private const val PREFS_NAME = "webdav_secure_prefs"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_BASE_PATH = "base_path"
