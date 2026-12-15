@@ -13,7 +13,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -72,10 +71,10 @@ class PlayerManagerCurrentSongCommandsTest {
     }
 
     @Test
-    fun `bili audio playback requires initialization and ignores an empty selection`() {
-        assertThrows(IllegalStateException::class.java) {
-            manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
-        }
+    fun `bili audio playback is ignored before initialization and with an empty selection`() {
+        // 未初始化时点击只记日志，不能在主线程抛异常
+        manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
+        assertEquals(0, launchedJobs())
 
         manager.engine.installForTest(initialized = true)
         manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
