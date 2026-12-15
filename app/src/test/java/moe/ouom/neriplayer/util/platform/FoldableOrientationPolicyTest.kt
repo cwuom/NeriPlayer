@@ -96,6 +96,21 @@ class FoldableOrientationPolicyTest {
     }
 
     @Test
+    @Config(sdk = [34])
+    fun shortCarWindowKeepsTheSystemOrientationWithTheMaximumWindowWidth() {
+        // 车机整块屏幕的短边也不足 600dp，最大窗口宽度不能让它重新锁回竖屏
+        val activity = activityWith(
+            windowSmallestWidthDp = 480,
+            maximumWindowMetrics = WindowMetrics(Rect(0, 0, 1280, 480), WindowInsets.CONSUMED, 1f),
+            uiMode = Configuration.UI_MODE_TYPE_CAR or Configuration.UI_MODE_NIGHT_YES
+        )
+
+        assertEquals(480, activity.orientationPolicySmallestWidthDp())
+        activity.lockPortraitIfPhone()
+        verify(activity).requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    @Test
     @Config(sdk = [30], qualifiers = "xxhdpi")
     fun beforeWindowMetricsDensityTheSystemDensityIsUsed() {
         val activity = activityWith(
@@ -117,8 +132,15 @@ class FoldableOrientationPolicyTest {
         verify(activity).requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
-    private fun activityWith(windowSmallestWidthDp: Int, maximumWindowMetrics: WindowMetrics?): Activity {
-        val configuration = Configuration().apply { smallestScreenWidthDp = windowSmallestWidthDp }
+    private fun activityWith(
+        windowSmallestWidthDp: Int,
+        maximumWindowMetrics: WindowMetrics?,
+        uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL
+    ): Activity {
+        val configuration = Configuration().apply {
+            smallestScreenWidthDp = windowSmallestWidthDp
+            this.uiMode = uiMode
+        }
         val resources = mock(Resources::class.java).also { `when`(it.configuration).thenReturn(configuration) }
         val windowManager = maximumWindowMetrics?.let { metrics ->
             mock(WindowManager::class.java).also { `when`(it.maximumWindowMetrics).thenReturn(metrics) }
