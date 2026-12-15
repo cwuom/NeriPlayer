@@ -88,7 +88,8 @@ internal object PlayerManagerLeafWiring {
         AppPlatformPlayHistoryPort(
             { PlayerDependencies.repositories.neteaseClient },
             { PlayerDependencies.repositories.biliClient },
-            { deviceDisplayName(PlayerManager.application) }
+            { deviceDisplayName(PlayerManager.application) },
+            { PlayerDependencies.repositories.subsonicRepository }
         )
     )
 

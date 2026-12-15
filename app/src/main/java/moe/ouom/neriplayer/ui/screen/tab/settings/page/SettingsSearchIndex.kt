@@ -337,7 +337,8 @@ private fun motionCardIndex(targetId: String): Int {
 private val PlatformSyncSettingKeys = setOf(
     "favorite_target",
     "netease_play_history_sync_enabled",
-    "bili_play_history_sync_enabled"
+    "bili_play_history_sync_enabled",
+    "server_play_history_sync_enabled"
 )
 
 private val DynamicColorHiddenSearchTargets = setOf(
