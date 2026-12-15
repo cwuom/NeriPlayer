@@ -38,7 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
-import androidx.compose.material3.LocalTextStyle
+import moe.ouom.neriplayer.ui.component.navigation.isExpandedTitleSlot
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -182,7 +182,7 @@ internal fun MiuixSettingsHomeScaffold(
             NeriLargeTopAppBar(
                 title = {
                     // large top app bars compose both title slots, but only one is visible
-                    val isExpandedTitleSlot = LocalTextStyle.current.fontSize.value > 24f
+                    val isExpandedTitleSlot = isExpandedTitleSlot()
                     CompositionLocalProvider(
                         LocalAdvancedGlassBackdropRegistrationEnabled provides
                             if (isExpandedTitleSlot) {
