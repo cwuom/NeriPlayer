@@ -225,16 +225,36 @@ class PlatformPlayHistoryReporterTest {
         reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
         drain()
 
-        // Subsonic 的 time 是开始收听的时刻，切歌时的墙钟减去实际听过的 45 秒
+        // Subsonic 的 time 是开始收听的时刻，切歌时的墙钟减去这次收听经过的 45 秒
         assertEquals(listOf(ref to 1_765_000_000_000L), port.serverScrobbles)
         assertTrue(port.scrobbles.isEmpty())
     }
 
     @Test
     fun `server scrobble start time never goes before the epoch`() {
-        assertEquals(1_765_000_000_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, listenedMs = 45_000L))
-        assertEquals(1_765_000_045_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, listenedMs = -1L))
-        assertEquals(1L, serverScrobbleStartedAtMs(10_000L, listenedMs = 60_000L))
+        assertEquals(1_765_000_000_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, sinceStartMs = 45_000L))
+        assertEquals(1_765_000_045_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, sinceStartMs = -1L))
+        assertEquals(1L, serverScrobbleStartedAtMs(10_000L, sinceStartMs = 60_000L))
+    }
+
+    @Test
+    fun `server scrobble keeps the first play time when the listen was paused`() = runTest {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-4")
+        val song = server(ref)
+        val reporter = reporter(PlayHistorySyncFlags(server = true))
+        play(reporter, song, listenMs = 20_000)
+        reporter.onPlayerState(song, playing = false, positionMs = 20_000L)
+        elapsed += 3_600_000
+        reporter.onPlayerState(song, playing = true, positionMs = 20_000L)
+        elapsed += 25_000
+        reporter.onPlayerState(song, playing = true, positionMs = 45_000L)
+        epoch = 1_765_000_000_000L + 20_000 + 3_600_000 + 25_000
+
+        reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
+        drain()
+
+        // 只听了 45 秒，但中间暂停了一小时，开始时间仍是第一次播放的时刻
+        assertEquals(listOf(ref to 1_765_000_000_000L), port.serverScrobbles)
     }
 
     @Test
@@ -307,8 +327,9 @@ class PlatformPlayHistoryReporterTest {
         reporter.onPlayerState(song, playing = true, positionMs = listenMs)
     }
 
-    private fun finished(song: SongItem, listenedMs: Long, completed: Boolean) =
-        PlatformPlayReportEvent.Finished(song, positionMs = listenedMs, listenedMs = listenedMs, completed = completed)
+    private fun finished(song: SongItem, listenedMs: Long, completed: Boolean) = PlatformPlayReportEvent.Finished(
+        song, positionMs = listenedMs, listenedMs = listenedMs, completed = completed, sinceStartMs = listenedMs
+    )
 
     private fun netease(id: Long) = SongItem(
         id = id, name = "n$id", artist = "a", album = "Netease", albumId = 0L,

@@ -27,7 +27,9 @@ sealed interface PlatformPlayReportEvent {
         override val song: SongItem,
         override val positionMs: Long,
         override val listenedMs: Long,
-        val completed: Boolean
+        val completed: Boolean,
+        /** 从这次收听第一次开始播放到结算经过的时间，暂停也计入，用来还原开始收听的时刻 */
+        val sinceStartMs: Long
     ) : PlatformPlayReportEvent
 }
 
@@ -46,6 +48,7 @@ class PlatformPlayReportTracker(
     private var trackedKey: String? = null
     private var playing = false
     private var segmentStartElapsedMs: Long? = null
+    private var sessionStartElapsedMs: Long? = null
     private var listenedMs = 0L
     private var listenedAtLastHeartbeatMs = 0L
     private var lastPositionMs: Long? = null
@@ -126,11 +129,13 @@ class PlatformPlayReportTracker(
         collectSegment()
         val current = song ?: return null
         if (listenedMs <= 0L) return null
+        val sinceStartMs = sessionStartElapsedMs?.let { nowElapsedMs() - it } ?: listenedMs
         return PlatformPlayReportEvent.Finished(
             song = current,
             positionMs = positionMs ?: 0L,
             listenedMs = listenedMs,
-            completed = completed
+            completed = completed,
+            sinceStartMs = sinceStartMs.coerceAtLeast(listenedMs)
         )
     }
 
@@ -139,12 +144,15 @@ class PlatformPlayReportTracker(
         listenedAtLastHeartbeatMs = 0L
         lastPositionMs = null
         segmentStartElapsedMs = null
+        sessionStartElapsedMs = null
         if (playing) startSegment()
     }
 
     private fun startSegment() {
         if (song == null || !playing || segmentStartElapsedMs != null) return
-        segmentStartElapsedMs = nowElapsedMs()
+        val now = nowElapsedMs()
+        segmentStartElapsedMs = now
+        if (sessionStartElapsedMs == null) sessionStartElapsedMs = now
     }
 
     private fun collectSegment() {
