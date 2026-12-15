@@ -5,7 +5,11 @@ import fi.iki.elonen.NanoHTTPD.Response.Status
 import java.io.DataInputStream
 import java.nio.charset.CharacterCodingException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Future
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 
@@ -13,19 +17,27 @@ internal class ListeningStatsHttpServer(
     host: String,
     port: Int,
     private val token: () -> String,
-    private val protocol: ListeningStatsProtocol
+    private val protocol: ListeningStatsProtocol,
+    connectionDeadlineMs: Long = 30_000
 ) : NanoHTTPD(host, port) {
     private val requests = Job()
+    private val deadlines = ScheduledThreadPoolExecutor(1) { Thread(it, "mcp-deadline").apply { isDaemon = true } }
+        .apply { removeOnCancelPolicy = true }
 
     init {
         setAsyncRunner(object : DefaultAsyncRunner() {
             private val permits = Semaphore(4)
+            private val pending = ConcurrentHashMap<ClientHandler, Future<*>>()
             override fun exec(handler: ClientHandler) {
-                if (permits.tryAcquire()) super.exec(handler) else handler.close()
+                if (!permits.tryAcquire()) return handler.close()
+                // 读超时只限制单次读取，未认证的慢速连接否则可以一直占着许可
+                pending[handler] = deadlines.schedule(Runnable { handler.close() }, connectionDeadlineMs, TimeUnit.MILLISECONDS)
+                super.exec(handler)
             }
 
             override fun closed(handler: ClientHandler) {
                 super.closed(handler)
+                pending.remove(handler)?.cancel(false)
                 permits.release()
             }
         })
@@ -63,6 +75,8 @@ internal class ListeningStatsHttpServer(
 
     override fun stop() {
         requests.cancel()
+        // 接收线程退出后才不会再有新连接登记时限
         super.stop()
+        deadlines.shutdownNow()
     }
 }

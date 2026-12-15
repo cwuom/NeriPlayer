@@ -4,6 +4,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.net.Socket
 import java.time.LocalDate
 import kotlinx.serialization.json.*
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
@@ -108,6 +110,42 @@ class ListeningStatsHttpServerTest {
         assertEquals(0, calls)
     }
 
+    @Test fun rejectsDeeplyNestedBodiesWithoutParsingThem() {
+        val nested = "[".repeat(16_000)
+        val (status, text) = post(nested)
+        assertEquals(200, status)
+        assertEquals(-32700, Json.parseToJsonElement(text).jsonObject["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        val quoted = """{"jsonrpc":"2.0","id":1,"method":"ping","params":{"note":"${"[{".repeat(64)}\\\""}}"""
+        assertEquals(JsonObject(emptyMap()), Json.parseToJsonElement(post(quoted).second).jsonObject["result"])
+    }
+
+    @Test fun releasesStalledConnectionsSoLaterRequestsAreServed() {
+        val limited = ListeningStatsHttpServer("127.0.0.1", 0, { token }, ListeningStatsProtocol(::fixture), 300)
+        limited.start(60_000, true)
+        val stalled = List(4) { Socket("127.0.0.1", limited.listeningPort) }
+        try {
+            for (socket in stalled) {
+                socket.getOutputStream().apply { write("POST /mcp HTTP/1.1\r\n".toByteArray()); flush() }
+            }
+            for (socket in stalled) {
+                socket.soTimeout = 10_000
+                assertEquals(-1, socket.getInputStream().read())
+            }
+            val ping = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""
+            // 客户端先看到连接关闭，许可要等工作线程退出后才归还
+            var status = 0
+            for (attempt in 1..50) {
+                status = try { post(ping, port = limited.listeningPort).first } catch (_: IOException) { 0 }
+                if (status == 200) break
+                Thread.sleep(100)
+            }
+            assertEquals(200, status)
+        } finally {
+            stalled.forEach(Socket::close)
+            limited.stop()
+        }
+    }
+
     private fun call(period: String) = callArgs("""{"period":"$period"}""")
 
     private fun callArgs(arguments: String) = rpc("tools/call",
@@ -119,8 +157,10 @@ class ListeningStatsHttpServerTest {
         return Json.parseToJsonElement(text).jsonObject
     }
 
-    private fun post(body: String, authorization: String? = "Bearer $token", origin: String? = null): Pair<Int, String> {
-        val request = Request.Builder().url("http://127.0.0.1:${server.listeningPort}/mcp")
+    private fun post(
+        body: String, authorization: String? = "Bearer $token", origin: String? = null, port: Int = server.listeningPort
+    ): Pair<Int, String> {
+        val request = Request.Builder().url("http://127.0.0.1:$port/mcp")
             .post(body.toRequestBody("application/json".toMediaType()))
         authorization?.let { request.header("Authorization", it) }
         origin?.let { request.header("Origin", it) }

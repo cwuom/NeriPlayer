@@ -15,6 +15,7 @@ import java.time.ZoneId
 internal const val MCP_VERSION = "2025-11-25"
 internal val supportedMcpVersions = setOf(MCP_VERSION, "2025-06-18", "2025-03-26")
 private const val TOOL = "get_listening_stats"
+private const val MAX_JSON_DEPTH = 32
 private val periodPattern = Regex("""([0-9]{4})(?:-(0[1-9]|1[0-2]))?""")
 private val tool = Json.parseToJsonElement("""
     {"name":"get_listening_stats","description":"Listening statistics for the requested period in the phone's time zone. Rankings are by listening time (milliseconds). listeningRhythm includes averages in milliseconds and recorded listening time by weekday (Monday to Sunday) and local hour (0 to 23). An all-zero distribution means there is no recorded detail. earliestTrackListenDate is the earliest known listen for a matching track and can predate the range. missingBreakdown means older data could not be fully attributed.",
@@ -27,6 +28,7 @@ private val tool = Json.parseToJsonElement("""
 
 internal class ListeningStatsProtocol(private val read: suspend (ListeningReportWindow) -> ListeningReport) {
     suspend fun reply(body: String): JsonObject? {
+        if (exceedsJsonDepth(body)) return error(JsonNull, -32700, "Parse error")
         val request = try {
             Json.parseToJsonElement(body) as? JsonObject
         } catch (_: SerializationException) {
@@ -113,6 +115,23 @@ internal class ListeningStatsProtocol(private val read: suspend (ListeningReport
             null
         }
     }
+}
+
+// kotlinx 解析数组时逐层递归，超深嵌套会在工作线程抛出 StackOverflowError 并终止进程
+private fun exceedsJsonDepth(body: String): Boolean {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (char in body) {
+        when {
+            escaped -> escaped = false
+            inString -> if (char == '\\') escaped = true else if (char == '"') inString = false
+            char == '"' -> inString = true
+            char == '[' || char == '{' -> if (++depth > MAX_JSON_DEPTH) return true
+            char == ']' || char == '}' -> depth--
+        }
+    }
+    return false
 }
 
 private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
