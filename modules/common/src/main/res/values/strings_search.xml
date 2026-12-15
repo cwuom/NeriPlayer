@@ -20,7 +20,7 @@
     <string name="explore_search_type_playlist">歌单</string>
     <string name="explore_search_type_artist">歌手</string>
     <string name="explore_search_type_video">视频</string>
-    <string name="explore_search_type_creator">创作者</string>
+    <string name="explore_search_type_creator">作者</string>
     <string name="explore_tab_youtube">YouTube</string>
     <string name="explore_tab_links">链接</string>
     <string name="explore_link_input_label">链接或分享文案</string>
