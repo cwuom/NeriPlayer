@@ -45,7 +45,9 @@ internal data class ServerExploreState(
     val selectedProfileId: String? = null,
     val sections: List<ServerExploreSection> = emptyList(),
     val accountsLoading: Boolean = true,
-    val accountsError: Int? = null
+    val accountsError: Int? = null,
+    /** The tab is the one on screen. Requests are refused and cancelled while it is not. */
+    val active: Boolean = false
 )
 
 /** Each server owns its offset and failure; a slow server cannot hold back completed results. */
@@ -59,7 +61,7 @@ internal class ServerExploreViewModel(
     private val permits = Semaphore(3)
     private var generation = 0L
     private var token = 0L
-    private var active = false
+    private val active: Boolean get() = state.value.active
     private var accountsJob: Job? = null
 
     init { reloadAccounts() }
@@ -95,7 +97,7 @@ internal class ServerExploreViewModel(
         val normalized = query.trim()
         val changed = state.value.query != normalized
         val activated = active && !this.active
-        this.active = active
+        mutableState.update { it.copy(active = active) }
         if (!active) {
             cancelRequests()
             return
