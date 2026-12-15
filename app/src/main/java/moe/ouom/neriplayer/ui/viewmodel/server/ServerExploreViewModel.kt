@@ -28,8 +28,15 @@ internal data class ServerExploreSection(
     val loaded: Boolean = false,
     val loading: Boolean = false,
     val error: Int? = null,
+    /** Whether the request in flight, or the one that just failed, asked for the next page. */
     val failedMore: Boolean = false
-)
+) {
+    val hasContent: Boolean get() = page.songs.isNotEmpty() || page.albums.isNotEmpty() || page.artists.isNotEmpty()
+    val loadingMore: Boolean get() = loading && failedMore
+    /** Reloading over results that stay on screen; a first load shows its own placeholder instead. */
+    val refreshing: Boolean get() = loading && !failedMore && hasContent
+    val isEmptyResult: Boolean get() = loaded && !loading && error == null && !hasContent
+}
 
 internal data class ServerExploreState(
     val query: String = "",
@@ -176,11 +183,19 @@ internal class ServerExploreViewModel(
                 if (!isCurrent(id, version, requestToken)) return@launch
                 updateSection(id) { current ->
                     val previous = if (more) current.page else ServerBrowsePage()
+                    val songs = (previous.songs + page.songs).distinctBy { it.stableKey() }
+                    val albums = (previous.albums + page.albums).distinctBy { it.id }
+                    val artists = (previous.artists + page.artists).distinctBy { it.id }
+                    // A server that ignores the offset keeps returning full pages of rows already shown.
+                    // Stop there, or a list that pages on scroll would request the same page forever.
+                    val grew = songs.size + albums.size + artists.size >
+                        previous.songs.size + previous.albums.size + previous.artists.size
                     current.copy(
                         page = page.copy(
-                            songs = (previous.songs + page.songs).distinctBy { it.stableKey() },
-                            albums = (previous.albums + page.albums).distinctBy { it.id },
-                            artists = (previous.artists + page.artists).distinctBy { it.id }
+                            songs = songs,
+                            albums = albums,
+                            artists = artists,
+                            hasMore = page.hasMore && (!more || grew)
                         ),
                         nextOffset = offset + page.songs.size + page.albums.size + page.artists.size,
                         loaded = true, loading = false, error = null, failedMore = false

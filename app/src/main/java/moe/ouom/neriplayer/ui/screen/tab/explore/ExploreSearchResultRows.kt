@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
@@ -375,8 +377,8 @@ internal fun SongRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         SongRowIndex(state.index)
-        SongRowCover(state.song, state.offlineMode)
-        SongRowIdentity(state.song, Modifier.weight(1f))
+        SongRowCover(state.song, state.offlineMode, state.reserveCoverSlot)
+        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp))
         SongRowDuration(state.song.durationMs)
         Spacer(Modifier.width(8.dp))
         SongRowMoreButton(state, actions)
@@ -388,7 +390,9 @@ internal class ExploreSongRowState(
     val song: SongItem,
     val isFavorite: Boolean,
     val favoriteActionEnabled: Boolean,
-    val offlineMode: Boolean
+    val offlineMode: Boolean,
+    /** 自建曲库常有缺封面的歌，保留封面位才不会让同一列表里的标题左右错位 */
+    val reserveCoverSlot: Boolean = false
 )
 
 internal class ExploreSongRowActions(
@@ -442,23 +446,46 @@ private fun SongRowIndex(index: Int) {
 }
 
 @Composable
-private fun SongRowCover(song: SongItem, offlineMode: Boolean) {
-    val context = LocalContext.current
+private fun SongRowCover(song: SongItem, offlineMode: Boolean, reserveSlot: Boolean) {
     val coverUrl = exploreVisibleCoverUrl(rememberSongDisplayCoverUrl(song))
-    if (coverUrl != null) {
-        AsyncImage(
-            model = fastScrollableImageRequest(
-                context = context,
-                data = coverUrl,
-                sizePx = 128,
-                offlineMode = offlineMode
-            ),
-            contentDescription = song.displayName(),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(48.dp).clip(neriRoundedShape(10.dp))
-        )
+    when {
+        coverUrl != null -> SongRowCoverImage(coverUrl, song.displayName(), offlineMode)
+        reserveSlot -> SongRowCoverPlaceholder()
     }
     Spacer(Modifier.width(12.dp))
+}
+
+@Composable
+private fun SongRowCoverImage(coverUrl: String, description: String, offlineMode: Boolean) {
+    AsyncImage(
+        model = fastScrollableImageRequest(
+            context = LocalContext.current,
+            data = coverUrl,
+            sizePx = 128,
+            offlineMode = offlineMode
+        ),
+        contentDescription = description,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(48.dp).clip(neriRoundedShape(10.dp))
+    )
+}
+
+@Composable
+private fun SongRowCoverPlaceholder() {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(neriRoundedShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.MusicNote,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        )
+    }
 }
 
 @Composable

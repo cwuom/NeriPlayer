@@ -16,6 +16,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -96,7 +97,8 @@ class ServerExploreContentTest {
         compose.runOnIdle { assertEquals("First server album", clickedAlbums.single().name) }
         compose.onNodeWithText(label(CoreCommonR.string.server_explore_recent)).performClick()
         compose.waitUntil { requests.count { it.kind == "discover-recent" } == 2 }
-        compose.onNodeWithText(label(CoreCommonR.string.server_explore_history_note)).assertIsDisplayed()
+        // 有专辑时不再常驻说明文字，只在空结果里解释来源
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_history_note)).assertDoesNotExist()
         compose.onNodeWithTag("serverExploreModes").performScrollToNode(hasText(label(CoreCommonR.string.server_explore_random)))
         compose.onNodeWithText(label(CoreCommonR.string.server_explore_random)).performClick()
         compose.waitUntil { requests.count { it.kind == "discover-random" } == 2 }
@@ -124,6 +126,7 @@ class ServerExploreContentTest {
         compose.onNodeWithText(label(CoreCommonR.string.action_retry)).performClick()
         waitForAlbum("First server album")
         val count = requests.size
+        compose.onNodeWithTag(SERVER_EXPLORE_FILTER_TAG).performClick()
         compose.onNode(hasText(second.label) and isSelectable()).performClick()
         compose.onNodeWithText("First server album").assertDoesNotExist()
         compose.onNodeWithText("Second server album").assertIsDisplayed()
@@ -381,5 +384,56 @@ class ServerExploreContentTest {
         compose.runOnIdle { assertEquals(true, enabled) }
         compose.runOnIdle { profiles.value = emptyList() }
         compose.runOnIdle { assertEquals(false, enabled) }
+    }
+
+    @Test fun `empty history discovery explains its source and a single server swaps the filter for refresh`() {
+        val repository = mockRepository(listOf(first)) { ServerBrowsePage() }
+        compose.runOnIdle { vm = ServerExploreViewModel(repository) }
+        compose.setContent {
+            MaterialTheme {
+                ServerExploreContent(
+                    query = "", active = true, isFavoriteSong = { false }, favoriteActionEnabled = false,
+                    songActions = { _, _, _ -> noOpSongActions() }, vm = vm
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { vm.state.value.sections.all { it.isEmptyResult } }
+        compose.onNodeWithText(label(CoreCommonR.string.server_no_results)).assertIsDisplayed()
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_history_note)).assertDoesNotExist()
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_recent)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { requests.any { it.kind == "discover-recent" } && vm.state.value.sections.all { it.isEmptyResult } }
+        compose.onNodeWithText(label(CoreCommonR.string.server_explore_history_note)).assertIsDisplayed()
+        compose.onNodeWithTag(SERVER_EXPLORE_FILTER_TAG).assertDoesNotExist()
+        val count = requests.size
+        compose.onNodeWithContentDescription(label(CoreCommonR.string.server_refresh)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { requests.size == count + 1 }
+        assertEquals("discover-recent", requests.last().kind)
+    }
+
+    @Test fun `one visible server pages on scroll while several servers page on demand`() {
+        show { key ->
+            val profile = if (key.profileId == first.id) first else second
+            ServerBrowsePage(
+                albums = (0 until 2).map { ServerAlbum(profile.id, "album-${key.offset + it}", "${profile.label} ${key.offset + it}", "Artist", null, 2) },
+                hasMore = key.offset < 4
+            )
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { vm.state.value.sections.all { it.loaded && !it.loading } }
+        // 两台服务器同屏时不自动翻页
+        compose.runOnIdle { assertEquals(listOf(0, 0), requests.map { it.offset }) }
+        compose.onAllNodesWithText(label(CoreCommonR.string.server_more)).onFirst().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { requests.any { it.profileId == first.id && it.offset == 2 } }
+        compose.runOnIdle { assertTrue(requests.none { it.profileId == second.id && it.offset > 0 }) }
+        compose.onNodeWithTag(SERVER_EXPLORE_FILTER_TAG).performClick()
+        compose.onNode(hasText(second.label) and isSelectable()).performClick()
+        // 只剩一台服务器后，滚到末尾自动加载到没有更多为止
+        compose.waitUntil(timeoutMillis = 5_000) {
+            vm.state.value.sections.first { it.profile.id == second.id }.let { !it.page.hasMore && !it.loading }
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(0, 2, 4), requests.filter { it.profileId == second.id }.map { it.offset })
+            assertEquals(6, vm.state.value.sections.first { it.profile.id == second.id }.page.albums.size)
+        }
+        compose.onNodeWithText(label(CoreCommonR.string.server_more)).assertDoesNotExist()
     }
 }

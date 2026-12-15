@@ -123,6 +123,36 @@ class ServerExploreViewModelTest {
         assertFalse(vm.state.value.sections.single().page.hasMore)
     }
 
+    @Test fun `a next page that repeats loaded rows ends paging and marks the section states`() = runTest(dispatcher) {
+        profiles.value = listOf(first)
+        vm.setContext("track", true); advanceTimeBy(300); runCurrent()
+        val section = { vm.state.value.sections.single() }
+        assertTrue(section().loading)
+        assertFalse(section().refreshing)
+        assertFalse(section().loadingMore)
+        val one = song(first, "one"); val two = song(first, "two")
+        requests[0].result.resume(ServerBrowsePage(songs = listOf(one, two), hasMore = true))
+        runCurrent()
+        assertTrue(section().hasContent)
+        vm.loadMore(first.id); runCurrent()
+        assertTrue(section().loadingMore)
+        assertFalse(section().refreshing)
+        // 忽略 offset 的服务器会一直返回同一页
+        requests.last().result.resume(ServerBrowsePage(songs = listOf(one, two), hasMore = true))
+        runCurrent()
+        assertEquals(listOf(one, two), section().page.songs)
+        assertFalse(section().page.hasMore)
+        val count = requests.size
+        vm.loadMore(first.id); runCurrent()
+        assertEquals(count, requests.size)
+        vm.refresh(first.id); runCurrent()
+        assertTrue(section().refreshing)
+        assertFalse(section().loadingMore)
+        requests.last().result.resume(ServerBrowsePage())
+        runCurrent()
+        assertTrue(section().isEmptyResult)
+    }
+
     @Test fun `late response after query change cannot overwrite the new search`() = runTest(dispatcher) {
         profiles.value = listOf(first)
         vm.setContext("old", true); advanceTimeBy(300); runCurrent()

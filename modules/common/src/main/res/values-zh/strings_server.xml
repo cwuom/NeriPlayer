@@ -67,6 +67,7 @@
     <string name="server_search_artists_hint">搜索歌手</string>
     <string name="server_search_artist_albums_hint">搜索此歌手的专辑</string>
     <string name="server_explore_all">全部服务器</string>
+    <string name="server_explore_filter">筛选服务器</string>
     <string name="server_explore_newest">最近添加</string>
     <string name="server_explore_recent">最近播放</string>
     <string name="server_explore_frequent">常听专辑</string>
