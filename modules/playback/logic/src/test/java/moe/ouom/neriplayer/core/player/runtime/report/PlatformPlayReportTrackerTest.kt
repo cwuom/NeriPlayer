@@ -32,6 +32,8 @@ class PlatformPlayReportTrackerTest {
         assertEquals(30_000L, finished.listenedMs)
         assertEquals(30_000L, finished.positionMs)
         assertFalse(finished.completed)
+        // 暂停不算收听时长，但开始收听的时刻要从第一次播放算起
+        assertEquals(90_000L, finished.sinceStartMs)
     }
 
     @Test
@@ -66,11 +68,13 @@ class PlatformPlayReportTrackerTest {
         assertTrue(wrap.completed)
         assertEquals(60_500L, wrap.listenedMs)
         assertEquals(59_000L, wrap.positionMs)
+        assertEquals(60_500L, wrap.sinceStartMs)
 
         advance(20_000)
         tracker.onProgress(20_500)
         val second = tracker.onSongChanged(song(2)).single() as PlatformPlayReportEvent.Finished
         assertEquals(20_000L, second.listenedMs)
+        assertEquals(20_000L, second.sinceStartMs)
         assertFalse(second.completed)
     }
 

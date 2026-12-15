@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportEvent
 import moe.ouom.neriplayer.core.player.runtime.report.PlatformPlayReportTracker
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,6 +20,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlatformPlayHistoryReporterTest {
     private var elapsed = 0L
+    private var epoch = 1_765_000_000_000L
     private val port = FakePort()
 
     @Test
@@ -206,10 +208,98 @@ class PlatformPlayHistoryReporterTest {
 
     @Test
     fun `platform target follows the song source rather than the audio fallback`() {
+        val serverRef = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-7")
         assertEquals(PlatformPlayHistoryTarget.Netease(7L), platformPlayHistoryTarget(netease(7L)))
         assertEquals(PlatformPlayHistoryTarget.Bili, platformPlayHistoryTarget(bili()))
+        assertEquals(PlatformPlayHistoryTarget.Server(serverRef), platformPlayHistoryTarget(server(serverRef)))
         assertNull(platformPlayHistoryTarget(netease(7L).copy(channelId = "local", album = "Local")))
         assertEquals(-1L, biliPlayedSeconds(finished(bili(), listenedMs = 1L, completed = true)))
+    }
+
+    @Test
+    fun `server listen over thirty seconds is scrobbled once with the listen start timestamp`() = runTest {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-1")
+        val reporter = reporter(PlayHistorySyncFlags(server = true))
+        play(reporter, server(ref), listenMs = 45_000)
+        epoch = 1_765_000_045_000L
+        reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
+        drain()
+
+        // Subsonic 的 time 是开始收听的时刻，切歌时的墙钟减去这次收听经过的 45 秒
+        assertEquals(listOf(ref to 1_765_000_000_000L), port.serverScrobbles)
+        assertTrue(port.scrobbles.isEmpty())
+    }
+
+    @Test
+    fun `server scrobble start time never goes before the epoch`() {
+        assertEquals(1_765_000_000_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, sinceStartMs = 45_000L))
+        assertEquals(1_765_000_045_000L, serverScrobbleStartedAtMs(1_765_000_045_000L, sinceStartMs = -1L))
+        assertEquals(1L, serverScrobbleStartedAtMs(10_000L, sinceStartMs = 60_000L))
+    }
+
+    @Test
+    fun `server scrobble keeps the first play time when the listen was paused`() = runTest {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-4")
+        val song = server(ref)
+        val reporter = reporter(PlayHistorySyncFlags(server = true))
+        play(reporter, song, listenMs = 20_000)
+        reporter.onPlayerState(song, playing = false, positionMs = 20_000L)
+        elapsed += 3_600_000
+        reporter.onPlayerState(song, playing = true, positionMs = 20_000L)
+        elapsed += 25_000
+        reporter.onPlayerState(song, playing = true, positionMs = 45_000L)
+        epoch = 1_765_000_000_000L + 20_000 + 3_600_000 + 25_000
+
+        reporter.onPlayerState(netease(2L), playing = true, positionMs = 0L)
+        drain()
+
+        // 只听了 45 秒，但中间暂停了一小时，开始时间仍是第一次播放的时刻
+        assertEquals(listOf(ref to 1_765_000_000_000L), port.serverScrobbles)
+    }
+
+    @Test
+    fun `short server skips and disabled switch never scrobble server`() = runTest {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-2")
+        val enabled = reporter(PlayHistorySyncFlags(server = true))
+        play(enabled, server(ref), listenMs = 10_000)
+        enabled.onPlayerState(null, playing = false, positionMs = 0L)
+
+        val disabled = reporter(PlayHistorySyncFlags(netease = true))
+        play(disabled, server(ref), listenMs = 60_000)
+        disabled.onPlayerState(null, playing = false, positionMs = 0L)
+        drain()
+
+        assertTrue(port.serverScrobbles.isEmpty())
+    }
+
+    @Test
+    fun `server policy accepts a finished short song only when half of it was heard`() {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "short-1")
+        val shortSong = server(ref, durationMs = 40_000L)
+
+        assertTrue(shouldScrobbleServer(finished(shortSong, listenedMs = 20_000L, completed = true)))
+        assertFalse(shouldScrobbleServer(finished(shortSong, listenedMs = 19_000L, completed = true)))
+        assertFalse(shouldScrobbleServer(finished(shortSong, listenedMs = 25_000L, completed = false)))
+        assertFalse(
+            shouldScrobbleServer(PlatformPlayReportEvent.Heartbeat(shortSong, positionMs = 0L, listenedMs = 60_000L))
+        )
+    }
+
+    @Test
+    fun `listening to server track before enabling sync is not scrobbled after enabling`() = runTest {
+        val ref = ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "track-3")
+        val song = server(ref)
+        val reporter = reporter(PlayHistorySyncFlags(netease = true))
+        play(reporter, song, listenMs = 90_000)
+
+        reporter.updateFlags(PlayHistorySyncFlags(netease = true, server = true))
+        reporter.onPlayerState(song, playing = true, positionMs = 90_000L)
+        elapsed += 5_000
+        reporter.onPlayerState(song, playing = true, positionMs = 95_000L)
+        reporter.onPlayerState(null, playing = false, positionMs = 0L)
+        drain()
+
+        assertTrue(port.serverScrobbles.isEmpty())
     }
 
     private val reporters = mutableListOf<PlatformPlayHistoryReporter>()
@@ -224,7 +314,8 @@ class PlatformPlayHistoryReporterTest {
         scope = this,
         port = port,
         songKey = { "${it.channelId}:${it.id}" },
-        newTracker = { PlatformPlayReportTracker(songKey = { "${it.channelId}:${it.id}" }, nowElapsedMs = { elapsed }) }
+        newTracker = { PlatformPlayReportTracker(songKey = { "${it.channelId}:${it.id}" }, nowElapsedMs = { elapsed }) },
+        nowEpochMs = { epoch }
     ).also {
         it.updateFlags(flags)
         reporters += it
@@ -236,8 +327,9 @@ class PlatformPlayHistoryReporterTest {
         reporter.onPlayerState(song, playing = true, positionMs = listenMs)
     }
 
-    private fun finished(song: SongItem, listenedMs: Long, completed: Boolean) =
-        PlatformPlayReportEvent.Finished(song, positionMs = listenedMs, listenedMs = listenedMs, completed = completed)
+    private fun finished(song: SongItem, listenedMs: Long, completed: Boolean) = PlatformPlayReportEvent.Finished(
+        song, positionMs = listenedMs, listenedMs = listenedMs, completed = completed, sinceStartMs = listenedMs
+    )
 
     private fun netease(id: Long) = SongItem(
         id = id, name = "n$id", artist = "a", album = "Netease", albumId = 0L,
@@ -249,12 +341,19 @@ class PlatformPlayHistoryReporterTest {
         durationMs = durationMs, coverUrl = null, channelId = "bilibili", audioId = "170001", subAudioId = "279786"
     )
 
+    private fun server(ref: ServerSongRef, durationMs: Long = 240_000L) = SongItem(
+        id = ref.numericId, name = "track", artist = "artist", album = "album", albumId = 0L,
+        durationMs = durationMs, coverUrl = null, mediaUri = ref.mediaUri,
+        channelId = ServerSongRef.CHANNEL, audioId = ref.audioId
+    )
+
     private class FakePort : PlatformPlayHistoryPort {
         var neteaseLogin = true
         var biliTarget: BiliPlayHistoryTarget? = BiliPlayHistoryTarget(170001L, 279786L, "BV17x411w7KC")
         val scrobbles = mutableListOf<Pair<Long, Long>>()
         val scrobbleDetails = mutableListOf<Pair<Long, Boolean>>()
         val biliReports = mutableListOf<Pair<BiliPlayHistoryTarget, Long>>()
+        val serverScrobbles = mutableListOf<Pair<ServerSongRef, Long>>()
         var biliResolutions = 0
         var resolveGate: CompletableDeferred<Unit>? = null
 
@@ -273,6 +372,10 @@ class PlatformPlayHistoryReporterTest {
 
         override suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long) {
             biliReports += target to playedSec
+        }
+
+        override suspend fun scrobbleServer(ref: ServerSongRef, timeMs: Long) {
+            serverScrobbles += ref to timeMs
         }
     }
 }
