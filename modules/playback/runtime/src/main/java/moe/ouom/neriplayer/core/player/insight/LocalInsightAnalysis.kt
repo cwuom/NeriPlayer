@@ -29,7 +29,7 @@ internal class LocalInsightAnalysis(
      * 补齐 [wanted] 里还没有的结论。
      *
      * [audio] 给出要分析的音频，可以一直等到它可用，返回 null 表示放弃；
-     * 解码途中进入省电模式会中断，之后再问一次 [audio]，从头再来。
+     * 途中进入省电模式会中断，之后再问一次 [audio]，从头再来。
      */
     suspend fun refresh(
         key: String,
@@ -45,26 +45,12 @@ internal class LocalInsightAnalysis(
         while (true) {
             val target = audio()?.takeIf { it.identity !in unreadable } ?: return
             try {
-                val startedAt = port.nowMs()
-                val features = withContext(dispatcher) { port.decode(target) }
-                if (features == null) {
-                    if (port.shouldDeferAnalysis()) continue
-                    return
-                }
-                if (!matchesRecording(key, song, features)) {
-                    unreadable += target.identity
-                    return
-                }
-                val decodedAt = port.nowMs()
-                val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
-                port.save(key, recordOf(features, needed, known, found))
-                NPLogger.i(
-                    TAG, "本地分析完成: $key, 时长 ${features.durationSeconds.toInt()} 秒, " +
-                        "解码 ${decodedAt - startedAt} 毫秒, 分析 ${port.nowMs() - decodedAt} 毫秒"
-                )
+                analyzeAudio(key, song, target, needed, allowNetworkLyrics)
                 return
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: AnalysisDeferredException) {
+                // 与音频无关，等 audio 再次给出它时重来
             } catch (error: Exception) {
                 unreadable += target.identity
                 NPLogger.w(TAG, "本地分析失败: $key", error)
@@ -73,15 +59,39 @@ internal class LocalInsightAnalysis(
         }
     }
 
-    private fun recordOf(
-        features: TrackFeatures,
+    private suspend fun analyzeAudio(
+        key: String,
+        song: SongItem,
+        target: TrackAudio,
         needed: InsightParts,
-        known: TrackInsightRecord?,
-        found: TrackAnalysis?
-    ) = TrackInsightRecord(
+        allowNetworkLyrics: Boolean
+    ) {
+        val startedAt = port.nowMs()
+        val features = withContext(dispatcher) { port.decode(target) }
+        continueOrDefer()
+        if (features == null) return
+        if (!matchesRecording(key, song, features)) {
+            unreadable += target.identity
+            return
+        }
+        val decodedAt = port.nowMs()
+        val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
+        port.save(key, recordOf(features, needed, found))
+        NPLogger.i(
+            TAG, "本地分析完成: $key, 时长 ${features.durationSeconds.toInt()} 秒, " +
+                "解码 ${decodedAt - startedAt} 毫秒, 分析 ${port.nowMs() - decodedAt} 毫秒"
+        )
+    }
+
+    private fun continueOrDefer() {
+        if (port.shouldDeferAnalysis()) throw AnalysisDeferredException()
+    }
+
+    /** 只带上这次算出的部分，另一项由记录库保留原有的答案。 */
+    private fun recordOf(features: TrackFeatures, needed: InsightParts, found: TrackAnalysis?) = TrackInsightRecord(
         source = InsightSource.Local,
-        chorus = if (needed.chorus) InsightAnswer(found?.chorus) else known?.chorus,
-        mood = if (needed.mood) InsightAnswer(found?.mood) else known?.mood,
+        chorus = if (needed.chorus) InsightAnswer(found?.chorus) else null,
+        mood = if (needed.mood) InsightAnswer(found?.mood) else null,
         audioMs = features.durationMs,
         revision = REVISION,
         updatedAt = port.nowMs()
@@ -107,7 +117,10 @@ internal class LocalInsightAnalysis(
         needed: InsightParts
     ): TrackAnalysis? = withContext(dispatcher) {
         val job = currentCoroutineContext()
-        TrackInsightAnalyzer.analyze(features, lyrics, title, needed) { job.ensureActive() }
+        TrackInsightAnalyzer.analyze(features, lyrics, title, needed) {
+            job.ensureActive()
+            continueOrDefer()
+        }
     }
 
     private suspend fun loadLyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric> = try {
@@ -122,6 +135,9 @@ internal class LocalInsightAnalysis(
 
     internal companion object {
         private const val TAG = "TrackInsight"
-        const val REVISION = 2
+        const val REVISION = 3
     }
 }
+
+/** 此刻不宜继续占用处理器，音频本身没有问题。 */
+private class AnalysisDeferredException : Exception()

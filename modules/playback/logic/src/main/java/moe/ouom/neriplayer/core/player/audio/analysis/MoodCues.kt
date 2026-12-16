@@ -17,8 +17,8 @@ data class MoodCues(val arousal: Float, val valence: Float, val bpm: Int?)
  * 现代制作普遍很响，响度也不能单独说明一首歌有多激动。
  */
 internal object MoodCueReader {
-    fun read(features: TrackFeatures, curve: IntensityCurve): MoodCues {
-        val tempo = TempoEstimator.estimate(features.onset, features.onsetRate)
+    fun read(features: TrackFeatures, curve: IntensityCurve, checkpoint: () -> Unit = {}): MoodCues {
+        val tempo = TempoEstimator.estimate(features.onset, features.onsetRate, checkpoint)
         val audible = IntensityAnalyzer.audibleRange(features)
         val loud = scale(features.loudness.sliceArray(audible).quantile(0.7f), -20f, -6f)
         val bright = scale(features.centroid.sliceArray(audible).quantile(0.5f), 1_000f, 3_400f)

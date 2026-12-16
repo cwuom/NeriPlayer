@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.insight
 
 import androidx.media3.datasource.cache.Cache
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.metadata.readStoredLyrics
 import moe.ouom.neriplayer.data.model.SongItem
@@ -20,7 +21,7 @@ internal object PlayerManagerPlayingMediaPort : PlayingMediaPort {
 
     override val isPlaying: Flow<Boolean> get() = PlayerManager.isPlayingFlow
 
-    override fun durationMs(): Long = PlayerManager.playbackDurationFlow.value
+    override val durationMs: StateFlow<Long> get() = PlayerManager.playbackDurationFlow
 
     override suspend fun isCacheUnsafe(cacheKey: String): Boolean =
         PlayerManager.playbackCacheDescriptors.loadPlaybackCacheKeySafety(cacheKey)

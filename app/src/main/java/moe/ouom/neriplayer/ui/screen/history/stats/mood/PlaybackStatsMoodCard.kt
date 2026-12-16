@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -109,7 +110,10 @@ internal fun PlaybackStatsMoodCard(
                 }
             }
             AnimatedVisibility(selected != null) {
-                MoodTracks(selected?.tracks.orEmpty().take(MAX_TRACKS), offlineMode, onTrackClick)
+                // 换一种情绪就从头读取，读完之前不能还挂着上一种情绪的歌；只是收听时长变化时不必清空
+                key(selected?.mood) {
+                    MoodTracks(selected?.tracks.orEmpty().take(MAX_TRACKS), offlineMode, onTrackClick)
+                }
             }
         }
         if (insights.tags.isNotEmpty()) {
@@ -158,7 +162,7 @@ private fun MoodTracks(listened: List<MoodTrackListening>, offlineMode: Boolean,
 /** 排行列表里一首歌的情绪与曲风，放在歌手名下面；没有记录时不占位置。 */
 @Composable
 internal fun StatTrackMoodLine(identityKey: String) {
-    val mood = LocalTrackMoods.current[identityKey] ?: return
+    val mood = LocalTrackMoods.current[identityKey]?.takeIf { it.moods.isNotEmpty() || it.tags.isNotEmpty() } ?: return
     TrackMoodLine(mood, Modifier.padding(top = 4.dp).testTag("statsTrackMood_$identityKey"))
 }
 

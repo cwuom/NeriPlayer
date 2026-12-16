@@ -25,6 +25,9 @@ internal class AppLocalInsightPort(
     private val durationMs: () -> Long?,
     private val readLyrics: suspend (SongItem, allowNetwork: Boolean) -> List<LyricEntry>
 ) : LocalInsightPort {
+    @Volatile
+    private var powerState: PowerState? = null
+
     override suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord? =
         repository().find(identityKey, source)
 
@@ -38,14 +41,9 @@ internal class AppLocalInsightPort(
 
     override suspend fun decode(audio: TrackAudio): TrackFeatures? {
         val job = currentCoroutineContext()
-        var nextPowerCheck = 0L
         return TrackFeatureDecoder(context()).decode(audio) {
             job.ensureActive()
-            val now = SystemClock.elapsedRealtime()
-            // 查询省电状态要跨进程，不必每一帧都问
-            val due = now >= nextPowerCheck
-            if (due) nextPowerCheck = now + POWER_CHECK_MS
-            !due || !shouldDeferAnalysis()
+            !shouldDeferAnalysis()
         }
     }
 
@@ -54,8 +52,17 @@ internal class AppLocalInsightPort(
             .filter { it.text.isNotBlank() }
             .map { TimedLyric(it.startTimeMs, it.text) }
 
-    override fun shouldDeferAnalysis(): Boolean =
-        (context().getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    /** 查询省电状态要跨进程，而解码和分析途中随时会问，一秒内沿用上次的答案。 */
+    override fun shouldDeferAnalysis(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val known = powerState
+        if (known != null && now - known.askedAt < POWER_CHECK_MS) return known.saving
+        val saving = (context().getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        powerState = PowerState(now, saving)
+        return saving
+    }
+
+    private class PowerState(val askedAt: Long, val saving: Boolean)
 
     internal companion object {
         private const val POWER_CHECK_MS = 1_000L

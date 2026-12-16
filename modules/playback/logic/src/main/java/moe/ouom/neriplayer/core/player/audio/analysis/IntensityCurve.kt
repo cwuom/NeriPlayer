@@ -34,12 +34,16 @@ internal object IntensityAnalyzer {
         return IntensityCurve(level, novelty(features, chroma, level, audible))
     }
 
-    /** 去掉首尾静音后的格范围；静音边界再陡也不是段落边界。 */
+    /**
+     * 去掉首尾静音后的格范围，全程无声时为空；静音边界再陡也不是段落边界。
+     *
+     * 数字静音不参与定门槛：有的文件大半是空白，中位数会落在静音上，把静音也算作有声。
+     */
     internal fun audibleRange(features: TrackFeatures): IntRange {
-        val threshold = features.loudness.quantile(0.5f) - SILENCE_DROP_DB
-        val first = features.loudness.indexOfFirst { it > threshold }.coerceAtLeast(0)
-        val last = features.loudness.indexOfLast { it > threshold }.coerceAtLeast(first)
-        return first..last
+        val sounding = features.loudness.filter { it > TrackFeatures.SILENCE_DB }
+        if (sounding.isEmpty()) return IntRange.EMPTY
+        val threshold = max(sounding.toFloatArray().quantile(0.5f) - SILENCE_DROP_DB, TrackFeatures.SILENCE_DB)
+        return features.loudness.indexOfFirst { it > threshold }..features.loudness.indexOfLast { it > threshold }
     }
 
     /** 同时发声的频带占比；副歌铺满，主歌通常只占一部分。 */

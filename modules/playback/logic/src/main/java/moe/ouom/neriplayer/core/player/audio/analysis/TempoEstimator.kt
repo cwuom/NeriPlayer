@@ -23,13 +23,13 @@ internal object TempoEstimator {
     private const val PREFERRED_ONSETS_PER_BEAT = 2.2f
     private const val DENSITY_SPREAD = 0.9f
 
-    fun estimate(onset: FloatArray, rate: Float): Tempo {
+    fun estimate(onset: FloatArray, rate: Float, checkpoint: () -> Unit = {}): Tempo {
         val mean = if (onset.isEmpty()) 0f else onset.average().toFloat()
         if (onset.size < rate * 12 || mean < 1e-4f) return Tempo(0f, 0f, 0f)
         val density = onsetDensity(onset, rate, mean)
         val shortest = (rate * 60f / MAX_BPM).toInt()
         val longest = (rate * 60f / MIN_BPM).toInt()
-        val correlation = autocorrelation(onset, (longest + 1) * 8, mean)
+        val correlation = autocorrelation(onset, (longest + 1) * 8, mean, checkpoint)
         val bestLag = (shortest..longest).maxBy { lag -> beatScore(correlation, lag, rate, density) }
         if (correlation[bestLag] <= 0f) return Tempo(0f, 0f, density)
         return Tempo(
@@ -67,11 +67,12 @@ internal object TempoEstimator {
         return exp(-0.5f * octaves * octaves)
     }
 
-    private fun autocorrelation(onset: FloatArray, longestLag: Int, mean: Float): FloatArray {
+    private fun autocorrelation(onset: FloatArray, longestLag: Int, mean: Float, checkpoint: () -> Unit): FloatArray {
         val result = FloatArray(longestLag + 4)
         var zero = 0.0
         for (value in onset) zero += (value - mean) * (value - mean)
         for (lag in 1 until result.size) {
+            checkpoint()
             var sum = 0.0
             for (index in 0 until onset.size - lag) {
                 sum += (onset[index] - mean) * (onset[index + lag] - mean)

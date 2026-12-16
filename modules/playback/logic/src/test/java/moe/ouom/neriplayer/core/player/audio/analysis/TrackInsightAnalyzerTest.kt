@@ -93,12 +93,48 @@ class TrackInsightAnalyzerTest {
         assertNull(TrackInsightAnalyzer.analyze(pop(SongSection(4, verseChords, verseTune, 0.5f, true)).features(), emptyList(), ""))
     }
 
+    /** 采样率 [rate] 的 [seconds] 秒音频，从 [soundFrom] 秒起才有声音。 */
+    private fun tone(rate: Int, seconds: Int, soundFrom: Int): TrackFeatures {
+        val extractor = TrackFeatureExtractor(rate)
+        val block = rate / 10
+        repeat(seconds * 10) { part ->
+            val level = if (part >= soundFrom * 10) 0.4f else 0f
+            val samples = FloatArray(block) { level * kotlin.math.sin((part * block + it) * 0.12f) }
+            extractor.push(samples, FloatArray(block), block)
+        }
+        return extractor.finish()
+    }
+
     @Test
-    fun silenceDoesNotInventAChorus() {
-        val extractor = TrackFeatureExtractor(22_050)
-        val silence = FloatArray(22_050 / 10)
-        repeat(600) { extractor.push(silence, silence, silence.size) }
-        assertNull(requireNotNull(TrackInsightAnalyzer.analyze(extractor.finish(), emptyList(), "")).chorus)
+    fun silenceHasNeitherChorusNorMood() {
+        val found = requireNotNull(TrackInsightAnalyzer.analyze(tone(22_050, seconds = 60, soundFrom = 60), emptyList(), ""))
+        assertNull(found.chorus)
+        assertNull(found.mood)
+    }
+
+    /** 大半是空白的文件，中位响度落在静音上，曾把静音也算作有声。 */
+    @Test
+    fun digitalSilenceIsNeverAudible() {
+        val features = tone(22_050, seconds = 60, soundFrom = 45)
+        val audible = IntensityAnalyzer.audibleRange(features)
+        assertEquals(45f, audible.first * features.cellSeconds, 1f)
+        assertEquals(features.cellCount - 1, audible.last)
+    }
+
+    /** 6 kHz 的录音频谱只到 3 kHz，够不着人声频带的上沿，曾经数组越界。 */
+    @Test
+    fun lowSampleRatesStayWithinTheSpectrum() {
+        listOf(4_000, 6_000, 8_000).forEach { rate ->
+            assertNotNull("$rate", TrackInsightAnalyzer.analyze(tone(rate, seconds = 120, soundFrom = 0), emptyList(), ""))
+        }
+    }
+
+    /** 歌词给不出窗口时由声音接手，不能因此没有结论。 */
+    @Test
+    fun crammedLyricsDoNotHideTheChorus() {
+        val song = pop(intro(), verse(), chorus(), verse(), chorus())
+        val lyrics = List(12) { line(it * 0.11f + it % 3 * 0.05f, "第${it}句各不相同") }
+        assertEquals(analyze(song).chorus, analyze(song, lyrics).chorus)
     }
 
     /** 播客与串烧没有副歌可言，自相似矩阵的内存还会随时长平方增长。 */
@@ -126,10 +162,17 @@ class TrackInsightAnalyzerTest {
     @Test
     fun analysisCanBeAbandonedMidway() {
         val features = pop(intro(), verse(), chorus(), verse(), chorus()).features()
+        fun checkpoints(parts: InsightParts): Int {
+            var count = 0
+            TrackInsightAnalyzer.analyze(features, emptyList(), "", parts) { count++ }
+            return count
+        }
         var remaining = 20
         assertThrows(IllegalStateException::class.java) {
             TrackInsightAnalyzer.analyze(features, emptyList(), "") { check(remaining-- > 0) }
         }
+        assertTrue("测速途中也要能停下", checkpoints(InsightParts(chorus = false, mood = true)) > 100)
+        assertTrue("给候选打分途中也要能停下", checkpoints(InsightParts(chorus = true, mood = false)) > features.cellCount)
     }
 
     @Test

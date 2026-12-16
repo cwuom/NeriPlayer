@@ -41,6 +41,14 @@ class ChorusWindowsTest {
         assertTrue(windows.all { it.end <= features.durationSeconds && it.length * 2 <= features.durationSeconds + 1f })
     }
 
+    /** 歌词全挤在开头几秒，曾经一个窗口都列不出来，整首歌因此没有高潮。 */
+    @Test
+    fun lyricsCrammedTogetherFallBackToSlidingWindows() {
+        val windows = ChorusWindows.list(features, sheet(0f, 0.2f, 0.5f, 0.9f, 1f, 1.2f, 1.3f, 1.5f))
+        assertTrue(windows.isNotEmpty())
+        assertFalse(windows.any(ChorusWindow::followsLyrics))
+    }
+
     @Test
     fun overlapIsTheSharedPartOfBothSpans() {
         val window = ChorusWindow(10f, 30f)

@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.playback.TrackInsightSourcePolicy
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
+import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
 
 /** 当前播放歌曲的高潮与情绪；没有结论或功能关闭时为 null。 */
 val LocalTrackInsight = compositionLocalOf<TrackInsight?> { null }
@@ -34,8 +35,10 @@ val LocalTrackInsight = compositionLocalOf<TrackInsight?> { null }
 @Composable
 internal fun rememberTrackInsight(song: SongItem?, playingMs: Long? = null): TrackInsight? {
     val trackKey = remember(song) { song?.stableKey() }
-    val keyed by remember(trackKey, playingMs) {
-        observeTrackInsight(trackKey, playingMs, AppContainer.trackInsightRepo, AppContainer.settingsRepo)
+    // 更换或清除匹配不改变歌曲身份，旧匹配的结论要立即撤下
+    val subject = remember(song) { song?.let(NeteaseTrackInsightSource::subjectOf)?.toString() }
+    val keyed by remember(trackKey, subject, playingMs) {
+        observeTrackInsight(trackKey, subject, playingMs, AppContainer.trackInsightRepo, AppContainer.settingsRepo)
     }.collectAsStateWithLifecycle(KeyedInsight(null, null))
     // 切歌后旧流的最后一个值会多留一帧，按歌曲核对，避免把上一首的高潮画到这一首上
     return keyed.insight.takeIf { keyed.trackKey == trackKey }
@@ -46,6 +49,7 @@ internal data class KeyedInsight(val trackKey: String?, val insight: TrackInsigh
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun observeTrackInsight(
     trackKey: String?,
+    subject: String?,
     playingMs: Long?,
     repository: TrackInsightRepository,
     settings: SettingsRepository
@@ -58,7 +62,7 @@ internal fun observeTrackInsight(
     ) { chorus, mood, source ->
         InsightParts(chorus, mood) to TrackInsightSourcePolicy.fromStorage(source)
     }.flatMapLatest { (parts, source) ->
-        if (parts.any) repository.observe(trackKey, source, playingMs).map { it.only(parts) } else flowOf(null)
+        if (parts.any) repository.observe(trackKey, source, subject, playingMs).map { it.only(parts) } else flowOf(null)
     }.catch { error ->
         // 高潮与情绪只是点缀，记录库读不了时当作没有，不能连累播放页
         NPLogger.w("TrackInsight", "Failed to read track insight", error)

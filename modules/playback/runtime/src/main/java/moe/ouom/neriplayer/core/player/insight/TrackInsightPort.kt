@@ -14,6 +14,7 @@ internal interface TrackInsightPort : PlatformInsightPort, LocalInsightPort, Pla
 
 internal interface TrackInsightStorePort {
     suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord?
+    /** 为 null 的那一项保留已有的答案 */
     suspend fun save(identityKey: String, record: TrackInsightRecord)
     suspend fun forget(identityKey: String, source: InsightSource)
     fun nowMs(): Long
@@ -40,12 +41,15 @@ internal interface LocalInsightPort : TrackInsightStorePort {
     /** [allowNetwork] 为 false 时只读本机已有的歌词 */
     suspend fun lyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric>
 
-    /** 省电模式等不适合占用处理器的时刻 */
+    /** 省电模式等不适合占用处理器的时刻；可以频繁查询 */
     fun shouldDeferAnalysis(): Boolean
 }
 
 internal interface PlayingAudioPort {
     val isPlaying: Flow<Boolean>
+
+    /** 正在播放的录音有多长，单位毫秒；尚未就绪时不大于 0 */
+    val recordingMs: Flow<Long>
 
     /** 当前正在播放的音频；尚未缓存完整时返回 null，绝不为此联网 */
     suspend fun currentAudio(song: SongItem): TrackAudio?

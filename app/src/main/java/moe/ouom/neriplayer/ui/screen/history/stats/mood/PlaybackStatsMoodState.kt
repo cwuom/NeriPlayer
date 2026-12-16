@@ -60,7 +60,7 @@ private fun observeMoodListening(
     insights: TrackInsightRepository,
     settings: SettingsRepository
 ): Flow<MoodListeningInsights?> = observeWhenMoodEnabled<MoodListeningInsights?>(settings, null) { source ->
-    combine(stats.revisionFlow, insights.observeRevision(), ::Pair)
+    combine(stats.revisionFlow, insights.observeChanges(), ::Pair)
         .mapLatest { insights.readMoodListening(query, source) }
 }
 

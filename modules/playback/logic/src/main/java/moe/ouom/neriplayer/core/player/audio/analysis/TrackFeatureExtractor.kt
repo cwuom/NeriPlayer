@@ -148,13 +148,15 @@ internal class SpectralTables(rate: Float) {
     private val binCount = TrackFeatureExtractor.LONG_WINDOW / 2 + 1
     val loudnessWeight = FloatArray(binCount) { kWeight(it * binHz) }
     val bandOfBin = IntArray(binCount) { bandOf(it * binHz) }
-    val pitchLow = (MIN_PITCH_HZ / binHz).roundToInt()
-    val pitchHigh = (MAX_PITCH_HZ / binHz).roundToInt()
-    val vocalLow = (VOCAL_LOW_HZ / binHz).roundToInt()
-    val vocalHigh = (VOCAL_HIGH_HZ / binHz).roundToInt()
+    val pitchBins = binsWithin(MIN_PITCH_HZ, MAX_PITCH_HZ)
+    val vocalBins = binsWithin(VOCAL_LOW_HZ, VOCAL_HIGH_HZ)
     val fineClass = IntArray(binCount) { bin ->
         if (bin == 0) 0 else finePitchClass(bin * binHz)
     }
+
+    /** 找谱峰要看左右相邻的频点；采样率很低的录音频带会伸出频谱之外，只取有的那部分。 */
+    private fun binsWithin(lowHz: Float, highHz: Float): IntRange =
+        (lowHz / binHz).roundToInt().coerceAtLeast(1)..(highHz / binHz).roundToInt().coerceAtMost(binCount - 2)
 
     private companion object {
         const val MIN_PITCH_HZ = 110f
@@ -216,7 +218,7 @@ private class CellAccumulator {
 
     /** 只累计局部谱峰，鼓和噪声的宽带能量不会糊住和声。 */
     private fun addPitch(power: FloatArray, tables: SpectralTables) {
-        for (bin in tables.pitchLow..tables.pitchHigh) {
+        for (bin in tables.pitchBins) {
             val value = power[bin]
             if (value <= power[bin - 1] || value < power[bin + 1]) continue
             chroma[tables.fineClass[bin]] += sqrt(sqrt(value)).toDouble()
@@ -226,7 +228,7 @@ private class CellAccumulator {
     private fun addVocal(mid: FloatArray, side: FloatArray, tables: SpectralTables) {
         var peak = 0.0
         var sum = 0.0
-        for (bin in tables.vocalLow..tables.vocalHigh) {
+        for (bin in tables.vocalBins) {
             vocalMid += mid[bin]
             vocalSide += side[bin]
             sum += mid[bin]
@@ -260,7 +262,7 @@ private class CellAccumulator {
         harmonicitySum = 0.0
     }
 
-    private fun decibels(power: Double): Float = (10.0 * log10(max(power, 1e-10))).toFloat()
+    private fun decibels(power: Double): Float = max(10.0 * log10(power), TrackFeatures.SILENCE_DB.toDouble()).toFloat()
 }
 
 /** 分频带半波整流的谱通量，输出去掉局部均值后的起音包络。 */

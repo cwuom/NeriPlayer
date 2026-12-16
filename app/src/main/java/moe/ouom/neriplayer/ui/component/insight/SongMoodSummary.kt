@@ -32,7 +32,8 @@ internal fun SongMoodSummary(song: SongItem, modifier: Modifier = Modifier) {
 @Composable
 internal fun SongMoodSummary(insight: TrackInsight, modifier: Modifier = Modifier) {
     val mood = insight.mood
-    val chorus = insight.chorus
+    // 粗略估计的位置还没有得到印证，不写成结论
+    val chorus = insight.chorus?.takeUnless(TrackChorus::tentative)
     if (mood == null && chorus == null) return
     val locale = LocalConfiguration.current.locales[0]
     val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }

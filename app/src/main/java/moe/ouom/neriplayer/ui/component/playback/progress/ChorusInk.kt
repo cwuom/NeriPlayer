@@ -76,6 +76,7 @@ internal class ChorusInk(
         val exit = moodColors.getOrElse(2) { apex }
         val echo = tint(apex, ECHO_STRENGTH)
         val main = swell.main
+        val strength = if (main.isSecondary) ECHO_STRENGTH else 1f
         val inset = main.span * COLOR_INSET
         // 实测峰值可能紧挨着开头，颜色仍在中段过渡，否则次要情绪会被挤成一条窄边
         val heart = main.peak.coerceIn(main.start + main.span * 0.42f, main.end - main.span * 0.42f)
@@ -84,9 +85,9 @@ internal class ChorusInk(
             listOf(mark.start + soft to echo, mark.end - soft to echo)
         } + listOf(
             listOf(
-                main.start + inset to tint(entry, 1f),
-                heart to tint(apex, 1f),
-                main.end - inset to tint(exit, 1f)
+                main.start + inset to tint(entry, strength),
+                heart to tint(apex, strength),
+                main.end - inset to tint(exit, strength)
             )
         )
         val ordered = sections.sortedBy { it.first().first }

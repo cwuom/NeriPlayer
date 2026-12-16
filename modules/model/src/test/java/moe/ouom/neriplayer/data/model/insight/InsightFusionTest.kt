@@ -62,6 +62,17 @@ class InsightFusionTest {
         assertEquals(listOf(weak), fused?.others)
     }
 
+    /** 本地还没算完或算不出来时，粗略标注无从印证，不能当作主高潮亮出来。 */
+    @Test
+    fun coarseLabelOnItsOwnIsTentative() {
+        assertEquals(true, fuse(platform(span(6_000, 29_500)))?.tentative)
+        assertEquals(false, fuse(platform(span(60_055, 89_025)))?.tentative)
+        assertEquals(false, fuse(local(span(60_000, 89_000)))?.tentative)
+        assertEquals(false, fuse(platform(span(6_000, 29_500)), local(span(75_300, 120_400)))?.tentative)
+        val coarse = listOf(platform(span(6_000, 29_500)))
+        assertEquals(true, InsightFusion.chorus(coarse, InsightSource.Local)?.tentative)
+    }
+
     @Test
     fun marksNeverPileUp() {
         val others = (0 until 8).map { span(100_000L + it * 12_000, 110_000L + it * 12_000) }
@@ -109,5 +120,13 @@ class InsightFusionTest {
         assertEquals(listOf("流行"), fused?.tags)
         assertEquals(InsightSource.Local, fused?.source)
         assertNull(InsightFusion.mood(listOf(moods(InsightSource.Netease)), InsightSource.Netease))
+    }
+
+    @Test
+    fun tempoAloneIsStillAnAnswer() {
+        val tempo = moods(InsightSource.Local).copy(bpm = 96)
+        val fused = InsightFusion.mood(listOf(moods(InsightSource.Netease), tempo), InsightSource.Netease)
+        assertEquals(96, fused?.bpm)
+        assertEquals("来源写给出速度的那一个", InsightSource.Local, fused?.source)
     }
 }

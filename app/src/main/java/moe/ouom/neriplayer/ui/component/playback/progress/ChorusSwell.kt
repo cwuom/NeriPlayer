@@ -11,10 +11,11 @@ import moe.ouom.neriplayer.ui.component.insight.smoothStep
 /**
  * 一处高潮，位置都是 0..1 的比例。
  *
- * @property prominence 隆起与着色相对主高潮的分量，主高潮为 1
+ * @property prominence 隆起与着色相对主高潮的分量，主高潮为 1；[isSecondary] 的各处矮一些、淡一些
  */
 internal data class ChorusMark(val start: Float, val end: Float, val peak: Float, val prominence: Float = 1f) {
     val span: Float get() = end - start
+    val isSecondary: Boolean get() = prominence < 1f
 
     operator fun contains(fraction: Float): Boolean = fraction in start..end
 
@@ -35,7 +36,7 @@ internal data class ChorusMark(val start: Float, val end: Float, val peak: Float
     }
 }
 
-/** 进度条上的全部高潮：[main] 隆起最高，[others] 是矮一些的小丘。 */
+/** 进度条上的全部高潮：[main] 隆起最高，[others] 是矮一些的小丘；[main] 只是粗略估计时与小丘同高。 */
 internal data class ChorusSwell(
     val main: ChorusMark,
     val character: SwellCharacter,
@@ -88,7 +89,7 @@ internal data class ChorusSwell(
             if (durationMs <= 0L) return null
             val moods = insight.mood?.moods.orEmpty().take(MAX_MOODS).map { it.mood }
             val character = SwellCharacter.of(moods.firstOrNull())
-            val main = chorus.main.toMark(durationMs, character, prominence = 1f) ?: return null
+            val main = chorus.main.toMark(durationMs, character, if (chorus.tentative) OTHER_PROMINENCE else 1f) ?: return null
             return ChorusSwell(
                 main, character, moods,
                 chorus.others.mapNotNull { it.toMark(durationMs, character, OTHER_PROMINENCE)?.clearOf(main) }

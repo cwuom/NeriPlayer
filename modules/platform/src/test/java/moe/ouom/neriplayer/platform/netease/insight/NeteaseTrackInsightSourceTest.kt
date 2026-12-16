@@ -59,6 +59,15 @@ class NeteaseTrackInsightSourceTest {
         assertNull(source(detail = detail).resolveSongId(song.copy(matchedLyricSource = MusicPlatform.QQ_MUSIC)))
     }
 
+    /** 核对版本时被风控，曾被当成“版本不符”而记成平台没有这首歌。 */
+    @Test
+    fun refusedVersionCheckIsAFailureNotAMismatch() = runTest {
+        val song = foreign(durationMs = 200_000L)
+        val failure = runCatching { source(detail = """{"code":-460,"message":"cheating"}""").resolveSongId(song) }.exceptionOrNull()
+        assertTrue("$failure", failure is IOException)
+        assertNull("确实没有这首歌", source(detail = """{"code":200,"songs":[]}""").resolveSongId(song))
+    }
+
     @Test
     fun subjectFollowsTheMatchWithoutAskingThePlatform() {
         val matched = foreign(durationMs = 200_000L)

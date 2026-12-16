@@ -23,14 +23,15 @@ internal class ChorusDetector(
     private val features: TrackFeatures,
     private val curve: IntensityCurve,
     private val matrix: RefrainMatrix,
-    private val sheet: LyricSheet?
+    private val sheet: LyricSheet?,
+    private val checkpoint: () -> Unit = {}
 ) {
     private val cellTotal = features.cellCount
     private val levelSums = curve.level.prefixSums(1)
     private val brightSums = features.centroid.robustScale(floor = 180f).prefixSums(1)
     private val rankedLevels = curve.level.sortedArray()
     private val windows = ChorusWindows.list(features, sheet)
-    private val scores = FloatArray(windows.size) { score(windows[it]) }
+    private val scores = FloatArray(windows.size) { checkpoint(); score(windows[it]) }
 
     fun detect(): TrackChorus? {
         if (features.durationSeconds < MIN_TRACK_SECONDS || windows.isEmpty()) return null
@@ -64,7 +65,7 @@ internal class ChorusDetector(
         return 16.5f * lift + 1.85f * standing + 5.2f * mean(brightSums, start, end) +
             4.45f * boundaryNear(minOf(cellTotal - 1, end)) - 1.85f * straddle(start, end) -
             4.5f * octaves * octaves - 3.9f * ((window.start / features.durationSeconds - 0.6f) / 0.4f).coerceIn(0f, 1f) +
-            (sheet?.let { lyricScore(it, window) } ?: 0f)
+            (sheet?.takeIf { window.followsLyrics }?.let { lyricScore(it, window) } ?: 0f)
     }
 
     /** 重唱块从这里开始、与重唱块重合、唱到歌名、唱完有停顿，都说明边界取对了。 */

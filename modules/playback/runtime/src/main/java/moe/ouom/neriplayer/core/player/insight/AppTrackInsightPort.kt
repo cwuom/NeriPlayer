@@ -7,6 +7,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -26,7 +27,7 @@ internal interface PlayingMediaPort {
     fun cache(): Cache?
 
     /** 播放器报告的时长，尚未就绪时不大于 0 */
-    fun durationMs(): Long
+    val durationMs: StateFlow<Long>
     val isPlaying: Flow<Boolean>
 
     /** 播放链路已经弃用、但还没删掉的缓存 */
@@ -47,7 +48,7 @@ internal class AppTrackInsightPort(
 ) : TrackInsightPort, LocalInsightPort by AppLocalInsightPort(
     context = context,
     repository = repository,
-    durationMs = { media.durationMs().takeIf { it > 0L } },
+    durationMs = { media.durationMs.value.takeIf { it > 0L } },
     readLyrics = { song, allowNetwork ->
         media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
     }
@@ -61,6 +62,8 @@ internal class AppTrackInsightPort(
     override suspend fun platformMood(songId: Long): TrackMood? = platform().mood(songId)
 
     override val isPlaying: Flow<Boolean> get() = media.isPlaying
+
+    override val recordingMs: Flow<Long> get() = media.durationMs
 
     override suspend fun currentAudio(song: SongItem): TrackAudio? {
         val (url, key) = withContext(Dispatchers.Main.immediate) {

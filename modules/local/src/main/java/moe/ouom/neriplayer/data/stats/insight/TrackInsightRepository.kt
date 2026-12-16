@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.stats.insight
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -35,7 +36,15 @@ data class TrackInsightRecord(
     val audioMs: Long? = null,
     val revision: Int,
     val updatedAt: Long
-)
+) {
+    /** 用 [known] 补上这次没有涉及的部分；录音、平台曲目或算法版本变了，旧的就不能沿用。 */
+    fun completedBy(known: TrackInsightRecord?): TrackInsightRecord =
+        if (known == null || !isContinuationOf(known)) this
+        else copy(chorus = chorus ?: known.chorus, mood = mood ?: known.mood)
+
+    private fun isContinuationOf(known: TrackInsightRecord): Boolean =
+        revision == known.revision && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
+}
 
 /**
  * 逐曲高潮与情绪记录。
@@ -47,9 +56,20 @@ class TrackInsightRepository internal constructor(
 ) {
     private val dao: TrackInsightDao get() = database().trackInsightDao()
 
-    /** [playingMs] 是实际播放的时长；高潮时间点只在录音版本一致时给出，null 表示不核对。 */
-    fun observe(identityKey: String, preferred: InsightSource, playingMs: Long? = null): Flow<TrackInsight> =
-        dao.observe(identityKey).map { rows -> rows.resolve(preferred, playingMs) }.distinctUntilChanged()
+    /**
+     * [subject] 是这首歌此刻对应的平台曲目，取自别的曲目的平台结论不会出现；
+     * 用户刚更换或清除匹配时，旧的那一行还在库里。
+     *
+     * [playingMs] 是实际播放的时长；高潮时间点只在录音版本一致时给出，null 表示不核对。
+     */
+    fun observe(
+        identityKey: String,
+        preferred: InsightSource,
+        subject: String? = null,
+        playingMs: Long? = null
+    ): Flow<TrackInsight> = dao.observe(identityKey).map { rows ->
+        rows.filter { it.sourceOrNull() != InsightSource.Netease || it.subject == subject }.resolve(preferred, playingMs)
+    }.distinctUntilChanged()
 
     /** 批量订阅列表可见行的情绪，没有记录的歌不出现在结果里。 */
     fun observeMoods(identityKeys: List<String>, preferred: InsightSource): Flow<Map<String, TrackMood>> {
@@ -63,7 +83,8 @@ class TrackInsightRepository internal constructor(
         }.distinctUntilChanged()
     }
 
-    fun observeRevision(): Flow<Long> = dao.observeRevision().distinctUntilChanged()
+    /** 订阅时发出一次，之后记录库每次写入都再发一次；值本身没有含义。 */
+    fun observeChanges(): Flow<Int> = dao.observeChanges()
 
     suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord? =
         dao.find(identityKey, source.storageKey)?.let { row ->
@@ -81,23 +102,27 @@ class TrackInsightRepository internal constructor(
 
     suspend fun forget(identityKey: String, source: InsightSource) = dao.delete(identityKey, source.storageKey)
 
-    suspend fun save(identityKey: String, record: TrackInsightRecord) {
-        val mood = record.mood?.value
-        dao.upsert(
-            TrackInsightEntity(
-                identityKey = identityKey,
-                source = record.source.storageKey,
-                chorus = record.chorus?.let { TrackInsightCodec.encodeChorus(it.value) },
-                moods = record.mood?.let { TrackInsightCodec.encodeMoods(mood?.moods.orEmpty()) },
-                tags = TrackInsightCodec.encodeTags(mood?.tags.orEmpty()),
-                bpm = mood?.bpm,
-                subject = record.subject,
-                audioMs = record.audioMs,
-                revision = record.revision,
-                updatedAt = record.updatedAt
-            )
-        )
+    /**
+     * 只写 [record] 里有的部分，为 null 的那一项保留库里原有的答案。
+     *
+     * 播放中的分析与充电时的后台分析可能同时处理同一首歌，各算各的一项，不能互相盖掉。
+     */
+    suspend fun save(identityKey: String, record: TrackInsightRecord) = database().withTransaction {
+        dao.upsert(record.completedBy(find(identityKey, record.source)).toEntity(identityKey))
     }
+
+    private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(
+        identityKey = identityKey,
+        source = source.storageKey,
+        chorus = chorus?.let { TrackInsightCodec.encodeChorus(it.value) },
+        moods = mood?.let { TrackInsightCodec.encodeMoods(it.value?.moods.orEmpty()) },
+        tags = TrackInsightCodec.encodeTags(mood?.value?.tags.orEmpty()),
+        bpm = mood?.value?.bpm,
+        subject = subject,
+        audioMs = audioMs,
+        revision = revision,
+        updatedAt = updatedAt
+    )
 
     suspend fun readMoodListening(query: PlaybackStatsQuery, preferred: InsightSource): MoodListeningInsights =
         database().readMoodListening(query, preferred, MOOD_TRACK_LIMIT)

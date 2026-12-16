@@ -31,7 +31,7 @@ internal class ChorusWindow(val start: Float, val end: Float, val firstLine: Int
  * 列出所有值得考虑的窗口。
  *
  * 人们标记的高潮十有八九正好从某一句歌词开始，因此有歌词时只在歌词行上取边界；
- * 没有歌词才退回等距滑窗。
+ * 没有歌词，或歌词挤在一小段里取不出窗口时，退回等距滑窗。
  */
 internal object ChorusWindows {
     private const val SHORTEST_SECONDS = 11f
@@ -43,7 +43,7 @@ internal object ChorusWindows {
     private val GRID_SECONDS = floatArrayOf(14f, 18f, 23f, 28f, 34f, 42f, 50f)
 
     fun list(features: TrackFeatures, sheet: LyricSheet?): List<ChorusWindow> =
-        if (sheet == null) sliding(features) else alongLyrics(sheet, features.durationSeconds)
+        sheet?.let { alongLyrics(it, features.durationSeconds) }.orEmpty().ifEmpty { sliding(features) }
 
     private fun alongLyrics(sheet: LyricSheet, duration: Float): List<ChorusWindow> =
         (1..sheet.starts.size).flatMap { endLine ->

@@ -7,14 +7,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.coversAudio
 
 /** 用户对高潮与情绪识别的选择。 */
 internal data class TrackInsightPreferences(val parts: InsightParts, val source: InsightSource)
@@ -37,11 +41,21 @@ internal class TrackInsightOwner(
         // 更换匹配不改变歌曲身份，但平台结论要重新取
         val current = song.distinctUntilChangedBy { it?.stableKey() to it?.let(port::platformSubject) }
         scope.launch {
-            combine(current, preferences, ::Pair).collectLatest { (item, chosen) ->
+            combine(current, preferences, recordings()) { item, chosen, _ -> item to chosen }.collectLatest { (item, chosen) ->
                 if (item != null && chosen.parts.any) ensure(item, chosen)
             }
         }
     }
+
+    /**
+     * 同一首歌播到一半也可能换成另一版录音，长短变了就要重新核对和分析。
+     *
+     * 播放器先报告 0，之后还会小幅修正，这些都不算换了录音。
+     */
+    private fun recordings(): Flow<Long> = port.recordingMs
+        .filter { it > 0L }
+        .distinctUntilChanged { known, now -> InsightSource.Local.coversAudio(known, now) }
+        .onStart { emit(0L) }
 
     internal suspend fun ensure(song: SongItem, preferences: TrackInsightPreferences) {
         awaitSteadyPlayback()

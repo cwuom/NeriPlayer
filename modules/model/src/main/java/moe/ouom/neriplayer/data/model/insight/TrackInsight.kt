@@ -33,12 +33,14 @@ data class ChorusSpan(
  * @property main 主高潮，进度条上着重呈现
  * @property others 其余高潮：同一副歌在别处的复现，以及证据与主高潮相近的段落；按时间升序，不含 [main]
  * @property supplement 参与补充或修正的另一来源
+ * @property tentative [main] 只是粗略估计，还没有得到印证，不能当作主高潮呈现
  */
 data class TrackChorus(
     val main: ChorusSpan,
     val others: List<ChorusSpan> = emptyList(),
     val source: InsightSource,
-    val supplement: InsightSource? = null
+    val supplement: InsightSource? = null,
+    val tentative: Boolean = false
 )
 
 /**

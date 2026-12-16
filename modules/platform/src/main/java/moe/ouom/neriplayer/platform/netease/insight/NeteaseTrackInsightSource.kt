@@ -41,7 +41,9 @@ class NeteaseTrackInsightSource internal constructor(
         resolveNeteaseSongId(song)?.let { return it }
         val matched = subjectOf(song) ?: return null
         if (song.durationMs <= 0L) return null
-        val duration = parseNeteaseSongDetail(loadDetail(matched))?.durationMs ?: return null
+        val raw = loadDetail(matched)
+        JSONObject(raw).requireSuccess("song detail")
+        val duration = parseNeteaseSongDetail(raw)?.durationMs ?: return null
         return matched.takeIf { abs(duration - song.durationMs) <= MATCHED_DURATION_TOLERANCE_MS }
     }
 
@@ -67,11 +69,16 @@ class NeteaseTrackInsightSource internal constructor(
     }
 }
 
+/** 风控等业务失败也会正常返回内容，不能当成“平台没有这首歌”。 */
+private fun JSONObject.requireSuccess(request: String) {
+    val code = optInt("code", -1)
+    if (code != 200) throw IOException("NetEase $request request failed: code=$code")
+}
+
 /** 解析 `/api/song/chorus`；未收录时平台返回空数组，业务失败抛出 [IOException]。 */
 internal fun parseNeteaseChorus(raw: String, songId: Long): TrackChorus? {
     val root = JSONObject(raw)
-    val code = root.optInt("code", -1)
-    if (code != 200) throw IOException("NetEase chorus request failed: code=$code")
+    root.requireSuccess("chorus")
     val items = root.optJSONArray("chorus") ?: root.optJSONArray("data") ?: return null
     val spans = (0 until items.length()).mapNotNull(items::optJSONObject)
         .filter { it.optLong("id", songId) == songId }

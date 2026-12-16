@@ -20,28 +20,30 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
         if (stored.subject != port.platformSubject(song)) port.forget(key, InsightSource.Netease)
     }
 
-    /** 补问缺少的部分，返回目前已知的全部结论；没有对应曲目时返回 null。 */
-    suspend fun refresh(key: String, song: SongItem, wanted: InsightParts): TrackInsightRecord? {
-        val subject = port.platformSubject(song) ?: return null
+    /** 补问缺少的部分；没有对应曲目时什么也不做。 */
+    suspend fun refresh(key: String, song: SongItem, wanted: InsightParts) {
+        val subject = port.platformSubject(song) ?: return
         val known = port.find(key, InsightSource.Netease)?.takeIf { it.revision >= REVISION }
         val needed = InsightParts(
             chorus = wanted.chorus && needs(known, known?.chorus, known?.chorus?.value == null),
             mood = wanted.mood && needs(known, known?.mood, known?.mood?.value?.moods.isNullOrEmpty())
         )
-        if (!needed.any) return known
-        val resolved = ask(key) { port.resolvePlatformSong(song) } ?: return known
+        if (!needed.any) return
+        val resolved = ask(key) { port.resolvePlatformSong(song) } ?: return
         val chorus = if (needed.chorus) ask(key) { resolved.value?.let { port.platformChorus(it) } } else null
         val mood = if (needed.mood) ask(key) { resolved.value?.let { port.platformMood(it) } } else null
-        if (chorus == null && mood == null) return known
-        return TrackInsightRecord(
-            source = InsightSource.Netease,
-            chorus = chorus ?: known?.chorus,
-            mood = mood ?: known?.mood,
-            subject = subject,
-            audioMs = song.durationMs.takeIf { it > 0L },
-            revision = REVISION,
-            updatedAt = port.nowMs()
-        ).also { port.save(key, it) }
+        if (chorus == null && mood == null) return
+        port.save(
+            key, TrackInsightRecord(
+                source = InsightSource.Netease,
+                chorus = chorus,
+                mood = mood,
+                subject = subject,
+                audioMs = song.durationMs.takeIf { it > 0L },
+                revision = REVISION,
+                updatedAt = port.nowMs()
+            )
+        )
     }
 
     /** 空答案过了有效期才重新询问，平台可能后来补录。 */

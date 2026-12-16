@@ -33,7 +33,7 @@ object TrackInsightAnalyzer {
         checkpoint()
         return TrackAnalysis(
             chorus = if (wanted.chorus) findChorus(features, chroma, curve, lyrics, title, checkpoint) else null,
-            mood = if (wanted.mood) readMood(features, curve, lyrics) else null
+            mood = if (wanted.mood) readMood(features, curve, lyrics, checkpoint) else null
         )
     }
 
@@ -46,13 +46,19 @@ object TrackInsightAnalyzer {
         checkpoint: () -> Unit
     ): TrackChorus? {
         val matrix = RefrainMatrix.build(features, chroma, checkpoint)
-        val sheet = LyricSheetReader.read(lyrics, title, features.durationSeconds)
-        checkpoint()
-        return ChorusDetector(features, curve, matrix, sheet).detect()
+        val sheet = LyricSheetReader.read(lyrics, title, features.durationSeconds, checkpoint)
+        return ChorusDetector(features, curve, matrix, sheet, checkpoint).detect()
     }
 
-    private fun readMood(features: TrackFeatures, curve: IntensityCurve, lyrics: List<TimedLyric>): TrackMood {
-        val cues = MoodCueReader.read(features, curve)
+    /** 从头到尾没有声音时返回 null，否则公式里的常数项会凭空给出一种情绪。 */
+    private fun readMood(
+        features: TrackFeatures,
+        curve: IntensityCurve,
+        lyrics: List<TimedLyric>,
+        checkpoint: () -> Unit
+    ): TrackMood? {
+        if (IntensityAnalyzer.audibleRange(features).isEmpty()) return null
+        val cues = MoodCueReader.read(features, curve, checkpoint)
         return TrackMood(
             moods = MoodClassifier.classify(cues, LyricMoodLexicon.evidence(lyrics)),
             bpm = cues.bpm,

@@ -88,6 +88,7 @@ internal class PcmFeatureSink(declared: Format) {
     }
 
     private fun bytesPerSample(): Int = when (encoding) {
+        AudioFormat.ENCODING_PCM_8BIT -> 1
         AudioFormat.ENCODING_PCM_16BIT -> 2
         AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
         AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 4
@@ -96,6 +97,8 @@ internal class PcmFeatureSink(declared: Format) {
 
     private fun ByteBuffer.nextSample(): Float = when (encoding) {
         AudioFormat.ENCODING_PCM_FLOAT -> float
+        // 只有 8 位用无符号数，128 才是零点
+        AudioFormat.ENCODING_PCM_8BIT -> ((get().toInt() and 0xFF) - 128) / 128f
         AudioFormat.ENCODING_PCM_32BIT -> int / 2_147_483_648f
         else -> {
             val low = get().toInt() and 0xFF

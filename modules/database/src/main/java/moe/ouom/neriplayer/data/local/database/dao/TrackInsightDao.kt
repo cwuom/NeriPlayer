@@ -29,9 +29,9 @@ interface TrackInsightDao {
     @Query("SELECT * FROM track_insight WHERE identity_key IN (:identityKeys)")
     fun observeAll(identityKeys: List<String>): Flow<List<TrackInsightEntity>>
 
-    /** 任何一行变化都会推进，用来触发统计重算。 */
-    @Query("SELECT COALESCE(MAX(updated_at), 0) + COUNT(*) FROM track_insight")
-    fun observeRevision(): Flow<Long>
+    /** 表有任何写入都会再发一次，行数不变也发，不能对它去重；用来触发统计重算。 */
+    @Query("SELECT COUNT(*) FROM track_insight")
+    fun observeChanges(): Flow<Int>
 
     @Query("DELETE FROM track_insight WHERE identity_key = :identityKey AND source = :source")
     suspend fun delete(identityKey: String, source: String)

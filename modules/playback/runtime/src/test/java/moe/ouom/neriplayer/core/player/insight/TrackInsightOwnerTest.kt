@@ -49,9 +49,11 @@ class TrackInsightOwnerTest {
         var cached = true
         var defer = false
         var decodedSeconds = 60
-        var playingMs: Long? = 60_000L
+        override val recordingMs = MutableStateFlow(60_000L)
+        var playingMs: Long by recordingMs::value
         var codecAvailable = true
         var powerSavingStartsDuringDecode = false
+        var powerSavingStartsAfterChecks: Int? = null
         var audio = "file:///a"
         var unreadable: String? = null
         val asked = ArrayList<String>()
@@ -61,7 +63,7 @@ class TrackInsightOwnerTest {
 
         override suspend fun find(identityKey: String, source: InsightSource) = saved[identityKey to source]
         override suspend fun save(identityKey: String, record: TrackInsightRecord) {
-            saved[identityKey to record.source] = record
+            saved[identityKey to record.source] = record.completedBy(saved[identityKey to record.source])
         }
         override suspend fun forget(identityKey: String, source: InsightSource) { saved.remove(identityKey to source) }
         override fun platformSubject(song: SongItem) = subject
@@ -88,7 +90,13 @@ class TrackInsightOwnerTest {
             lyricRequests += allowNetwork
             throw IOException("no lyrics")
         }
-        override fun shouldDeferAnalysis() = defer
+        override fun shouldDeferAnalysis(): Boolean {
+            powerSavingStartsAfterChecks?.let { left ->
+                powerSavingStartsAfterChecks = (left - 1).takeIf { it > 0 }
+                if (left == 1) defer = true
+            }
+            return defer
+        }
         override fun nowMs() = clock()
 
         private companion object { const val RATE = 11_025 }
@@ -260,6 +268,38 @@ class TrackInsightOwnerTest {
         advanceTimeBy(10_000)
         assertEquals(2, port.decodeCalls)
         assertNotNull(port.record(InsightSource.Local))
+    }
+
+    /** 解码已经完成、分析才到一半时开了省电，也要停下，而不是算作这段音频读不了。 */
+    @Test
+    fun powerSavingDuringAnalysisPausesAndThenStartsOver() = runTest {
+        val port = port().apply { powerSavingStartsAfterChecks = 40 }
+        owner(port).observe(backgroundScope, MutableStateFlow(song), MutableStateFlow(both))
+        advanceTimeBy(60_000)
+        assertEquals(1, port.decodeCalls)
+        assertNull(port.record(InsightSource.Local))
+        port.defer = false
+        advanceTimeBy(10_000)
+        assertEquals(2, port.decodeCalls)
+        assertNotNull(port.record(InsightSource.Local))
+    }
+
+    /** 播到一半换了音源，歌曲身份和匹配都没变，也要按新的录音重新分析。 */
+    @Test
+    fun recordingReplacedWhilePlayingIsAnalysedAgain() = runTest {
+        val port = port()
+        owner(port).observe(backgroundScope, MutableStateFlow(song), MutableStateFlow(both))
+        advanceTimeBy(10_000)
+        assertEquals(1, port.decodeCalls)
+        port.playingMs = 61_000L
+        advanceTimeBy(10_000)
+        assertEquals("时长的小幅修正不算换了录音", 1, port.decodeCalls)
+        port.decodedSeconds = 90
+        port.playingMs = 0L
+        port.playingMs = 90_000L
+        advanceTimeBy(10_000)
+        assertEquals(2, port.decodeCalls)
+        assertEquals(90f, (port.record(InsightSource.Local)?.audioMs ?: 0L) / 1_000f, 1f)
     }
 
     @Test

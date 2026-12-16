@@ -33,5 +33,8 @@ class TrackFeatures(
         const val BAND_COUNT = 20
         const val FINE_CHROMA = 36
         const val UNKNOWN_CENTER = -1f
+
+        /** 响度与频带能量的下限，一格里没有任何声音时取这个值 */
+        const val SILENCE_DB = -100f
     }
 }

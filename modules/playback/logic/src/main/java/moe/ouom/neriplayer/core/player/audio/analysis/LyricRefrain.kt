@@ -31,6 +31,11 @@ internal class LyricSheet(val starts: FloatArray, val titled: BooleanArray, val 
 
 internal object LyricSheetReader {
     private const val MIN_LINES = 8
+
+    /** 说唱也不过两百来行；再多就不是一首歌的歌词，逐行对照的耗时还随行数平方增长。 */
+    private const val MAX_LINES = 500
+    private const val EVEN_GAP_MS = 20L
+    private const val EVEN_GAP_SHARE = 0.9f
     private const val SAME_LINE = 0.72f
     private const val MIN_DISTANCE_SECONDS = 12f
     private const val MAX_LINE_SECONDS = 9f
@@ -40,8 +45,9 @@ internal object LyricSheetReader {
         val grams: Set<String> = if (key.length < 2) setOf(key) else key.windowed(2).toSet()
     }
 
-    /** 歌词太少、没有时间轴时返回 null，由声音独立判断。 */
-    fun read(lyrics: List<TimedLyric>, title: String, duration: Float): LyricSheet? {
+    /** 歌词太少、太多或没有真正的时间轴时返回 null，由声音独立判断。 */
+    fun read(lyrics: List<TimedLyric>, title: String, duration: Float, checkpoint: () -> Unit = {}): LyricSheet? {
+        if (lyrics.size !in MIN_LINES..MAX_LINES || isEvenlySpread(lyrics)) return null
         val lines = lyrics.map { Line(it.startMs / 1000f, normalize(it.text)) }
             .filter { it.key.isNotEmpty() && it.start < duration }
             .sortedBy(Line::start)
@@ -50,14 +56,26 @@ internal object LyricSheetReader {
         return LyricSheet(
             starts = FloatArray(lines.size) { lines[it].start },
             titled = BooleanArray(lines.size) { titleKey.length >= 2 && titleKey in lines[it].key },
-            blocks = blocks(lines)
+            blocks = blocks(lines, checkpoint)
         )
     }
 
+    /**
+     * 各行间隔几乎一模一样，说明时间是把纯文本平摊到整首歌上得来的，不是哪个人对着歌打的。
+     *
+     * 这种歌词可能已经另存成带时间戳的格式，只能从时间本身认出来。
+     */
+    private fun isEvenlySpread(lyrics: List<TimedLyric>): Boolean {
+        val gaps = lyrics.map(TimedLyric::startMs).sorted().zipWithNext { earlier, later -> later - earlier }
+        val usual = gaps.sorted()[gaps.size / 2]
+        return gaps.count { abs(it - usual) <= EVEN_GAP_MS } >= gaps.size * EVEN_GAP_SHARE
+    }
+
     /** 固定相隔 [lag] 行逐行对照，把连续对得上的一串收成一块，原处与重唱处各记一块。 */
-    private fun blocks(lines: List<Line>): List<LyricBlock> {
+    private fun blocks(lines: List<Line>, checkpoint: () -> Unit): List<LyricBlock> {
         val found = LinkedHashMap<IntRange, LyricBlock>()
         for (lag in 1 until lines.size) {
+            checkpoint()
             var first = 0
             while (first + lag < lines.size) {
                 val length = matchingRun(lines, first, lag)

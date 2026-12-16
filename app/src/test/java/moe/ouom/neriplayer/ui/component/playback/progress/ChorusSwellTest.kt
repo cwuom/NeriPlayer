@@ -93,6 +93,16 @@ class ChorusSwellTest {
     }
 
     @Test
+    fun tentativeMarkIsNoHigherThanASecondaryOne() {
+        val sure = insight(60_000, 90_000, 70_000)
+        val unsure = sure.copy(chorus = sure.chorus?.copy(tentative = true))
+        fun top(insight: TrackInsight) = requireNotNull(ChorusSwell.from(insight, 200_000L)).let { swell ->
+            (0..200).maxOf { swell.liftAt(it / 200f, 0.03f) }
+        }
+        assertEquals(top(sure) * several.others.first().prominence, top(unsure), 1e-4f)
+    }
+
+    @Test
     fun slightlyOverlappingMarksAreSplit() {
         val swell = requireNotNull(ChorusSwell.from(
             TrackInsight(TrackChorus(

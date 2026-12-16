@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.stats.toEntity
@@ -101,11 +104,53 @@ class TrackInsightRepositoryTest {
     fun `chorus of another recording is replaced by one that fits the playing audio`() = withRepository { _, repository ->
         repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease), audioMs = 200_000))
         repository.save("a", record(InsightSource.Local, chorus(48_000, InsightSource.Local), audioMs = 218_300))
-        suspend fun start(playing: Long?) = repository.observe("a", InsightSource.Netease, playing).first().chorus?.main?.startMs
+        suspend fun start(playing: Long?) =
+            repository.observe("a", InsightSource.Netease, playingMs = playing).first().chorus?.main?.startMs
         assertEquals(30_000L, start(200_400))
         assertEquals("时长未知时不作判断", 30_000L, start(null))
         assertEquals(48_000L, start(218_000))
         assertNull("两个版本都对不上", start(260_000))
+    }
+
+    /** 播放中的分析与充电时的后台分析各算了一项，后写的不能盖掉先写的。 */
+    @Test
+    fun `parts saved separately do not overwrite each other`() = withRepository { _, repository ->
+        val whole = record(InsightSource.Local, chorus(50_000, InsightSource.Local), mood(MusicMood.Sad, InsightSource.Local, "民谣"), audioMs = 200_000)
+        repository.save("a", whole.copy(mood = null))
+        repository.save("a", whole.copy(chorus = null))
+        val both = requireNotNull(repository.find("a", InsightSource.Local))
+        assertEquals(50_000L, both.chorus?.value?.main?.startMs)
+        assertEquals(MusicMood.Sad, both.mood?.value?.moods?.single()?.mood)
+
+        repository.save("a", whole.copy(chorus = null, audioMs = 260_000))
+        assertNull("换了录音，原来的时间点作废", repository.find("a", InsightSource.Local)?.chorus)
+        repository.save("a", whole.copy(mood = null, audioMs = 260_000, revision = 2))
+        assertNull("旧版算法的结论作废", repository.find("a", InsightSource.Local)?.mood)
+    }
+
+    @Test
+    fun `answer taken from another platform track is withheld`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)).copy(subject = "7"))
+        repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))
+        suspend fun start(subject: String?) = repository.observe("a", InsightSource.Netease, subject).first().chorus?.main?.startMs
+        assertEquals(30_000L, start("7"))
+        assertEquals("换成别的匹配", 60_000L, start("9"))
+        assertEquals("清除了匹配", 60_000L, start(null))
+    }
+
+    /** 同一毫秒内的两次写入行数和时间都不变，曾经漏掉后一次。 */
+    @Test
+    fun `every write is announced`() = withRepository { _, repository ->
+        coroutineScope {
+            val announced = Channel<Int>(Channel.UNLIMITED)
+            val subscription = launch { repository.observeChanges().collect(announced::send) }
+            announced.receive()
+            for (mood in listOf(MusicMood.Sad, MusicMood.Happy)) {
+                repository.save("a", record(InsightSource.Local, mood = mood(mood, InsightSource.Local)))
+                announced.receive()
+            }
+            subscription.cancel()
+        }
     }
 
     @Test

@@ -24,14 +24,15 @@ object InsightFusion {
     private const val CONFLICT_DISTANCE = 0.5f
 
     /**
-     * [preferred] 为本地时不掺入平台标注，本地没有结论才用它。
+     * [preferred] 为本地时不掺入平台标注，本地没有结论才用它；这时粗略标注无从印证，只作待定。
      *
      * [trackMs] 是歌曲时长，用来判断粗略标注是否过于靠前，未知时不作判断。
      */
     fun chorus(candidates: List<TrackChorus>, preferred: InsightSource, trackMs: Long? = null): TrackChorus? {
         val platform = candidates.firstOrNull { it.source == InsightSource.Netease }
         val local = candidates.firstOrNull { it.source == InsightSource.Local }
-        if (platform == null || local == null) return platform ?: local
+        if (platform == null) return local
+        if (local == null) return platform.copy(tentative = platform.main.isCoarse())
         if (preferred == InsightSource.Local) return local
         val twin = local.marks().maxBy { it.overlap(platform.main) }.takeIf { it.isSamePassAs(platform.main) }
         val main = when {
@@ -56,14 +57,15 @@ object InsightFusion {
         val ordered = candidates.sortedByDescending { it.source == preferred }
         val origin = ordered.firstOrNull { it.moods.isNotEmpty() }
         val tags = ordered.firstNotNullOfOrNull { mood -> mood.tags.ifEmpty { null } }.orEmpty()
-        if (origin == null && tags.isEmpty()) return null
+        val bpm = ordered.firstNotNullOfOrNull(TrackMood::bpm)
+        val source = (origin ?: ordered.firstOrNull { it.tags.isNotEmpty() || it.bpm != null })?.source ?: return null
         val local = ordered.firstOrNull { it.source == InsightSource.Local }?.moods.orEmpty()
         val added = if (origin?.source == InsightSource.Netease) local.filter { it.agreesWith(origin.moods) } else emptyList()
         return TrackMood(
             moods = if (added.isEmpty()) origin?.moods.orEmpty() else blend(origin?.moods.orEmpty(), added),
             tags = tags,
-            bpm = ordered.firstNotNullOfOrNull(TrackMood::bpm),
-            source = (origin ?: ordered.first()).source,
+            bpm = bpm,
+            source = source,
             supplement = InsightSource.Local.takeIf { added.isNotEmpty() }
         )
     }
