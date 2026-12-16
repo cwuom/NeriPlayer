@@ -4,53 +4,31 @@
     <string name="playlist_import_entry">从剪贴板导入歌单</string>
     <string name="playlist_import_default_name">导入的歌单</string>
 
-    <string name="playlist_import_headline">把歌单贴进来</string>
-    <string name="playlist_import_headline_sub">文字、导出文件、分享链接都行，音源我来找。</string>
-    <string name="playlist_import_route_netease">优先匹配</string>
-    <string name="playlist_import_route_bilibili">兜底补位</string>
-    <string name="playlist_import_route_enrich_title">QQ · 酷狗</string>
-    <string name="playlist_import_route_enrich">封面与歌词</string>
+    <string name="playlist_import_description">粘贴歌曲列表、歌单分享链接或导出的歌单文件内容。</string>
     <string name="playlist_import_editor_label">歌单内容</string>
-    <string name="playlist_import_formats_title">这些都认得</string>
-    <string-array name="playlist_import_text_formats">
-        <item>歌名 - 歌手</item>
-        <item>歌手《歌名》</item>
-        <item>落雪 / LX Music</item>
-        <item>CSV</item>
-        <item>Markdown 表格</item>
-        <item>JSON</item>
-        <item>M3U</item>
-    </string-array>
-    <string-array name="playlist_import_link_platforms">
-        <item>网易云</item>
-        <item>QQ 音乐</item>
-        <item>酷狗</item>
-        <item>酷我</item>
-        <item>B 站收藏夹</item>
-    </string-array>
-    <string name="playlist_import_dock_waiting">等待歌单内容</string>
+    <string name="playlist_import_dock_waiting">未输入内容</string>
     <string name="playlist_import_review_ready">匹配完成</string>
     <string name="playlist_import_stat_unmatched">未找到</string>
     <string name="playlist_import_section_tracks">歌曲</string>
     <string name="playlist_import_status_uncertain">待确认 · %1$d 分</string>
-    <string name="playlist_import_pick">挑一个</string>
+    <string name="playlist_import_pick">选择</string>
     <string name="playlist_import_dock_matching">已匹配 %1$d / %2$d</string>
     <plurals name="playlist_import_dock_selected">
         <item quantity="other">已选 %1$d 首</item>
     </plurals>
-    <string name="playlist_import_dock_none">还没有勾选歌曲</string>
+    <string name="playlist_import_dock_none">未选择歌曲</string>
     <string name="playlist_import_dock_import">导入</string>
     <string name="playlist_import_dock_stop">停止</string>
-    <string name="playlist_import_input_placeholder">晴天 - 周杰伦\n七里香 - 周杰伦\n\n或者粘贴歌单分享链接、落雪歌单文件内容…</string>
-    <string name="playlist_import_paste">粘贴剪贴板</string>
+    <string name="playlist_import_input_placeholder">每行一首，例如：\n晴天 - 周杰伦\n七里香 - 周杰伦</string>
+    <string name="playlist_import_paste">从剪贴板粘贴</string>
     <string name="playlist_import_clear">清空</string>
-    <string name="playlist_import_clipboard_empty">剪贴板里没有文本</string>
+    <string name="playlist_import_clipboard_empty">剪贴板中没有文本</string>
     <plurals name="playlist_import_line_count">
         <item quantity="other">%1$d 行</item>
     </plurals>
 
     <string name="playlist_import_detected_title">识别结果</string>
-    <string name="playlist_import_detected_empty">还没认出歌曲，换一种写法试试</string>
+    <string name="playlist_import_detected_empty">未识别到歌曲，请检查内容格式</string>
     <string name="playlist_import_parsing">正在识别…</string>
     <plurals name="playlist_import_song_count">
         <item quantity="other">%1$d 首歌</item>
@@ -59,13 +37,13 @@
         <item quantity="other">%1$d 个歌单链接</item>
     </plurals>
     <plurals name="playlist_import_duplicate_count">
-        <item quantity="other">已去掉 %1$d 首重复</item>
+        <item quantity="other">已去除 %1$d 首重复歌曲</item>
     </plurals>
     <plurals name="playlist_import_truncated_count">
-        <item quantity="other">超出上限，后面 %1$d 首未导入</item>
+        <item quantity="other">超出数量上限，末尾 %1$d 首不会导入</item>
     </plurals>
     <plurals name="playlist_import_more_count">
-        <item quantity="other">还有 %1$d 首</item>
+        <item quantity="other">另有 %1$d 首</item>
     </plurals>
     <string name="playlist_import_format_plain">纯文本</string>
     <string name="playlist_import_format_table">表格</string>
@@ -73,28 +51,28 @@
     <string name="playlist_import_format_lx">落雪歌单</string>
     <string name="playlist_import_format_m3u">M3U 播放列表</string>
     <string name="playlist_import_format_link">分享链接</string>
-    <string name="playlist_import_link_hint">链接里的歌曲会在开始匹配时读取</string>
+    <string name="playlist_import_link_hint">链接中的歌曲将在开始匹配后读取</string>
 
-    <string name="playlist_import_leading_title_used">第一行「%1$s」当作了歌单名</string>
-    <string name="playlist_import_leading_title_as_song">它是一首歌</string>
-    <string name="playlist_import_leading_song_used">第一行已算作歌曲</string>
-    <string name="playlist_import_leading_song_as_title">当作歌单名</string>
-    <string name="playlist_import_order_title">每行的顺序</string>
+    <string name="playlist_import_leading_title_used">首行「%1$s」将作为歌单名称</string>
+    <string name="playlist_import_leading_title_as_song">作为歌曲</string>
+    <string name="playlist_import_leading_song_used">首行将作为歌曲导入</string>
+    <string name="playlist_import_leading_song_as_title">作为歌单名称</string>
+    <string name="playlist_import_order_title">每行顺序</string>
     <string name="playlist_import_order_auto">自动判断</string>
     <string name="playlist_import_order_title_first">歌名在前</string>
     <string name="playlist_import_order_artist_first">歌手在前</string>
 
     <string name="playlist_import_start">开始匹配</string>
     <string name="playlist_import_resolving">正在读取歌单链接</string>
-    <string name="playlist_import_matching">正在匹配音源</string>
+    <string name="playlist_import_matching">正在匹配歌曲</string>
     <string name="playlist_import_count_progress">%1$d / %2$d</string>
     <string name="playlist_import_cancel">取消</string>
 
     <string name="playlist_import_name_label">歌单名称</string>
-    <string name="playlist_import_name_append">已有同名歌单，会追加到里面</string>
-    <string name="playlist_import_name_new">将新建一张歌单</string>
-    <string name="playlist_import_fetch_lyrics">为 B 站音源补齐歌词</string>
-    <string name="playlist_import_fetch_lyrics_hint">先找酷狗，没有再找 QQ 音乐</string>
+    <string name="playlist_import_name_append">已存在同名歌单，歌曲将添加到该歌单</string>
+    <string name="playlist_import_name_new">将新建歌单</string>
+    <string name="playlist_import_fetch_lyrics">为 B 站歌曲补充歌词</string>
+    <string name="playlist_import_fetch_lyrics_hint">优先使用酷狗，其次使用 QQ 音乐</string>
 
     <string name="playlist_import_filter_all">全部 %1$d</string>
     <string name="playlist_import_filter_matched">已匹配 %1$d</string>
@@ -102,55 +80,55 @@
     <string name="playlist_import_filter_unmatched">未匹配 %1$d</string>
     <string name="playlist_import_select_all">全选</string>
     <string name="playlist_import_select_none">全不选</string>
-    <string name="playlist_import_filter_empty">这里没有歌曲</string>
+    <string name="playlist_import_filter_empty">暂无歌曲</string>
 
     <string name="playlist_import_source_netease">网易云</string>
     <string name="playlist_import_source_bilibili">B 站</string>
     <string name="playlist_import_status_pending">匹配中…</string>
-    <string name="playlist_import_status_unmatched">没找到合适的音源</string>
+    <string name="playlist_import_status_unmatched">未找到匹配的音源</string>
     <string name="playlist_import_original_text">原文：%1$s</string>
-    <string name="playlist_import_include">导入这首</string>
+    <string name="playlist_import_include">导入此歌曲</string>
 
     <plurals name="playlist_import_notice_links_failed">
-        <item quantity="other">有 %1$d 个链接没能读取，可能是私密歌单或链接已失效</item>
+        <item quantity="other">%1$d 个链接读取失败，歌单可能未公开或链接已失效</item>
     </plurals>
     <plurals name="playlist_import_notice_remote_missing">
-        <item quantity="other">歌单里有 %1$d 首歌平台没有给出</item>
+        <item quantity="other">平台未返回歌单中的 %1$d 首歌曲</item>
     </plurals>
     <plurals name="playlist_import_notice_netease_unavailable">
-        <item quantity="other">网易云搜索暂时不可用，%1$d 首歌只在 B 站找了</item>
+        <item quantity="other">网易云搜索暂不可用，%1$d 首歌曲仅在 B 站搜索</item>
     </plurals>
 
     <string name="playlist_import_candidates_title">选择音源</string>
-    <string name="playlist_import_candidates_empty">没有搜到任何候选</string>
-    <string name="playlist_import_candidates_skip">不导入这首</string>
+    <string name="playlist_import_candidates_empty">未找到可用音源</string>
+    <string name="playlist_import_candidates_skip">不导入此歌曲</string>
 
     <string name="playlist_import_selected_summary">网易云 %1$d · B 站 %2$d</string>
 
-    <string name="playlist_import_importing">正在补齐封面与歌词</string>
-    <string name="playlist_import_importing_plain">正在写入歌单</string>
+    <string name="playlist_import_importing">正在补充封面和歌词</string>
+    <string name="playlist_import_importing_plain">正在保存歌单</string>
 
     <string name="playlist_import_done_title">导入完成</string>
     <string name="playlist_import_done_created">已新建歌单「%1$s」</string>
-    <string name="playlist_import_done_appended">已追加到歌单「%1$s」</string>
+    <string name="playlist_import_done_appended">已添加到歌单「%1$s」</string>
     <string name="playlist_import_done_stat_added">已导入</string>
     <string name="playlist_import_done_stat_netease">网易云</string>
     <string name="playlist_import_done_stat_bilibili">B 站</string>
-    <string name="playlist_import_done_stat_lyrics">补齐歌词</string>
+    <string name="playlist_import_done_stat_lyrics">补充歌词</string>
     <plurals name="playlist_import_done_skipped">
-        <item quantity="other">%1$d 首歌单里已经有了，没有重复添加</item>
+        <item quantity="other">%1$d 首歌曲已在歌单中，未重复添加</item>
     </plurals>
     <string name="playlist_import_done_open">打开歌单</string>
     <string name="playlist_import_done_again">继续导入</string>
     <string name="playlist_import_done_finish">完成</string>
 
-    <string name="playlist_import_error_nothing_found">没有识别到可以导入的歌曲</string>
-    <string name="playlist_import_error_links_failed">链接没能读取，可能是私密歌单或链接已失效</string>
-    <string name="playlist_import_error_nothing_selected">还没有勾选要导入的歌曲</string>
-    <string name="playlist_import_error_name_reserved">这个名字留给系统歌单用了，换一个吧</string>
-    <string name="playlist_import_error_save_failed">导入失败，请稍后再试</string>
-    <string name="playlist_import_leave_title">放弃这次导入？</string>
-    <string name="playlist_import_leave_message">已经匹配好的结果不会保留。</string>
+    <string name="playlist_import_error_nothing_found">未识别到可导入的歌曲</string>
+    <string name="playlist_import_error_links_failed">链接读取失败，歌单可能未公开或链接已失效</string>
+    <string name="playlist_import_error_nothing_selected">请选择要导入的歌曲</string>
+    <string name="playlist_import_error_name_reserved">该名称为系统歌单保留，请使用其他名称</string>
+    <string name="playlist_import_error_save_failed">导入失败，请稍后重试</string>
+    <string name="playlist_import_leave_title">放弃本次导入？</string>
+    <string name="playlist_import_leave_message">已完成的匹配结果将不会保留。</string>
     <string name="playlist_import_leave_confirm">放弃</string>
-    <string name="playlist_import_leave_stay">继续核对</string>
+    <string name="playlist_import_leave_stay">继续导入</string>
 </resources>

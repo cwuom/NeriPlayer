@@ -105,7 +105,12 @@ internal fun PlaylistImportScreen(
         },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(AppR.string.playlist_import_title)) },
+                title = {
+                    // 输入页正文里已有同名的大标题，标题栏不再重复
+                    if (state.stage != PlaylistImportStage.INPUT) {
+                        Text(stringResource(AppR.string.playlist_import_title))
+                    }
+                },
                 navigationIcon = {
                     HapticIconButton(onClick = leave) {
                         Icon(

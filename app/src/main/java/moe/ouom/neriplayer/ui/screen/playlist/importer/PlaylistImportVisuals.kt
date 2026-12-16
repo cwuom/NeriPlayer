@@ -47,9 +47,6 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 /** 每个平台一个固定的色调，深浅主题下都叠在同色的浅底上 */
 internal val ImportNeteaseColor = Color(0xFFE5484D)
 internal val ImportBilibiliColor = Color(0xFF1C9FDD)
-internal val ImportQQColor = Color(0xFF2DBE74)
-internal val ImportKugouColor = Color(0xFF4A82F0)
-internal val ImportKuwoColor = Color(0xFFF0A81C)
 internal val ImportUncertainColor = Color(0xFFE39A1C)
 
 internal val ImportPanelShape = RoundedCornerShape(28.dp)

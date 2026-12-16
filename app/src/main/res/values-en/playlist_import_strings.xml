@@ -4,46 +4,24 @@
     <string name="playlist_import_entry">Import playlist from clipboard</string>
     <string name="playlist_import_default_name">Imported playlist</string>
 
-    <string name="playlist_import_headline">Paste a playlist</string>
-    <string name="playlist_import_headline_sub">Plain text, an exported file or a share link all work. I\'ll find the tracks.</string>
-    <string name="playlist_import_route_netease">First choice</string>
-    <string name="playlist_import_route_bilibili">Fallback</string>
-    <string name="playlist_import_route_enrich_title">QQ · Kugou</string>
-    <string name="playlist_import_route_enrich">Covers &amp; lyrics</string>
+    <string name="playlist_import_description">Paste a list of songs, a playlist share link or the contents of an exported playlist file.</string>
     <string name="playlist_import_editor_label">Playlist text</string>
-    <string name="playlist_import_formats_title">Works with</string>
-    <string-array name="playlist_import_text_formats">
-        <item>Title - Artist</item>
-        <item>Artist《Title》</item>
-        <item>LX Music</item>
-        <item>CSV</item>
-        <item>Markdown table</item>
-        <item>JSON</item>
-        <item>M3U</item>
-    </string-array>
-    <string-array name="playlist_import_link_platforms">
-        <item>NetEase</item>
-        <item>QQ Music</item>
-        <item>Kugou</item>
-        <item>Kuwo</item>
-        <item>Bilibili favorites</item>
-    </string-array>
-    <string name="playlist_import_dock_waiting">Waiting for a playlist</string>
+    <string name="playlist_import_dock_waiting">No content entered</string>
     <string name="playlist_import_review_ready">Matching finished</string>
     <string name="playlist_import_stat_unmatched">Not found</string>
     <string name="playlist_import_section_tracks">Tracks</string>
     <string name="playlist_import_status_uncertain">Check · %1$d</string>
-    <string name="playlist_import_pick">Pick</string>
+    <string name="playlist_import_pick">Select</string>
     <string name="playlist_import_dock_matching">Matched %1$d / %2$d</string>
     <plurals name="playlist_import_dock_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
-    <string name="playlist_import_dock_none">Nothing selected yet</string>
+    <string name="playlist_import_dock_none">No songs selected</string>
     <string name="playlist_import_dock_import">Import</string>
     <string name="playlist_import_dock_stop">Stop</string>
-    <string name="playlist_import_input_placeholder">Yellow - Coldplay\nFix You - Coldplay\n\nOr paste a playlist share link or an LX Music export…</string>
-    <string name="playlist_import_paste">Paste clipboard</string>
+    <string name="playlist_import_input_placeholder">One song per line, for example:\nYellow - Coldplay\nFix You - Coldplay</string>
+    <string name="playlist_import_paste">Paste from clipboard</string>
     <string name="playlist_import_clear">Clear</string>
     <string name="playlist_import_clipboard_empty">No text on the clipboard</string>
     <plurals name="playlist_import_line_count">
@@ -52,8 +30,8 @@
     </plurals>
 
     <string name="playlist_import_detected_title">Detected</string>
-    <string name="playlist_import_detected_empty">No songs recognised yet, try another layout</string>
-    <string name="playlist_import_parsing">Reading…</string>
+    <string name="playlist_import_detected_empty">No songs recognised. Check the format of the text.</string>
+    <string name="playlist_import_parsing">Recognising…</string>
     <plurals name="playlist_import_song_count">
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
@@ -67,8 +45,8 @@
         <item quantity="other">%1$d duplicates removed</item>
     </plurals>
     <plurals name="playlist_import_truncated_count">
-        <item quantity="one">Over the limit, the last %1$d song is left out</item>
-        <item quantity="other">Over the limit, the last %1$d songs are left out</item>
+        <item quantity="one">Limit exceeded. The last %1$d song will not be imported.</item>
+        <item quantity="other">Limit exceeded. The last %1$d songs will not be imported.</item>
     </plurals>
     <plurals name="playlist_import_more_count">
         <item quantity="one">%1$d more</item>
@@ -80,11 +58,11 @@
     <string name="playlist_import_format_lx">LX Music list</string>
     <string name="playlist_import_format_m3u">M3U playlist</string>
     <string name="playlist_import_format_link">Share link</string>
-    <string name="playlist_import_link_hint">Songs behind the links are loaded when matching starts</string>
+    <string name="playlist_import_link_hint">Songs in the links are loaded after matching starts</string>
 
-    <string name="playlist_import_leading_title_used">First line “%1$s” is used as the playlist name</string>
-    <string name="playlist_import_leading_title_as_song">It\'s a song</string>
-    <string name="playlist_import_leading_song_used">The first line counts as a song</string>
+    <string name="playlist_import_leading_title_used">The first line “%1$s” will be used as the playlist name</string>
+    <string name="playlist_import_leading_title_as_song">Use as song</string>
+    <string name="playlist_import_leading_song_used">The first line will be imported as a song</string>
     <string name="playlist_import_leading_song_as_title">Use as name</string>
     <string name="playlist_import_order_title">Order on each line</string>
     <string name="playlist_import_order_auto">Auto</string>
@@ -98,10 +76,10 @@
     <string name="playlist_import_cancel">Cancel</string>
 
     <string name="playlist_import_name_label">Playlist name</string>
-    <string name="playlist_import_name_append">A playlist with this name exists, songs will be added to it</string>
+    <string name="playlist_import_name_append">A playlist with this name already exists. Songs will be added to it.</string>
     <string name="playlist_import_name_new">A new playlist will be created</string>
     <string name="playlist_import_fetch_lyrics">Add lyrics to Bilibili tracks</string>
-    <string name="playlist_import_fetch_lyrics_hint">Kugou first, then QQ Music</string>
+    <string name="playlist_import_fetch_lyrics_hint">Kugou is used first, then QQ Music</string>
 
     <string name="playlist_import_filter_all">All %1$d</string>
     <string name="playlist_import_filter_matched">Matched %1$d</string>
@@ -109,31 +87,31 @@
     <string name="playlist_import_filter_unmatched">Unmatched %1$d</string>
     <string name="playlist_import_select_all">Select all</string>
     <string name="playlist_import_select_none">Select none</string>
-    <string name="playlist_import_filter_empty">No songs here</string>
+    <string name="playlist_import_filter_empty">No songs</string>
 
     <string name="playlist_import_source_netease">NetEase</string>
     <string name="playlist_import_source_bilibili">Bilibili</string>
     <string name="playlist_import_status_pending">Matching…</string>
-    <string name="playlist_import_status_unmatched">No suitable source found</string>
-    <string name="playlist_import_original_text">Pasted: %1$s</string>
+    <string name="playlist_import_status_unmatched">No matching source found</string>
+    <string name="playlist_import_original_text">Original text: %1$s</string>
     <string name="playlist_import_include">Import this song</string>
 
     <plurals name="playlist_import_notice_links_failed">
-        <item quantity="one">%1$d link could not be loaded, it may be private or expired</item>
-        <item quantity="other">%1$d links could not be loaded, they may be private or expired</item>
+        <item quantity="one">%1$d link could not be loaded. The playlist may be private or the link may have expired.</item>
+        <item quantity="other">%1$d links could not be loaded. The playlists may be private or the links may have expired.</item>
     </plurals>
     <plurals name="playlist_import_notice_remote_missing">
         <item quantity="one">The platform did not return %1$d song from the playlist</item>
         <item quantity="other">The platform did not return %1$d songs from the playlist</item>
     </plurals>
     <plurals name="playlist_import_notice_netease_unavailable">
-        <item quantity="one">NetEase search is unavailable, %1$d song was matched on Bilibili only</item>
-        <item quantity="other">NetEase search is unavailable, %1$d songs were matched on Bilibili only</item>
+        <item quantity="one">NetEase search is unavailable. %1$d song was searched on Bilibili only.</item>
+        <item quantity="other">NetEase search is unavailable. %1$d songs were searched on Bilibili only.</item>
     </plurals>
 
     <string name="playlist_import_candidates_title">Choose a source</string>
-    <string name="playlist_import_candidates_empty">No candidates found</string>
-    <string name="playlist_import_candidates_skip">Skip this song</string>
+    <string name="playlist_import_candidates_empty">No sources found</string>
+    <string name="playlist_import_candidates_skip">Do not import this song</string>
 
     <string name="playlist_import_selected_summary">NetEase %1$d · Bilibili %2$d</string>
 
@@ -155,13 +133,13 @@
     <string name="playlist_import_done_again">Import another</string>
     <string name="playlist_import_done_finish">Done</string>
 
-    <string name="playlist_import_error_nothing_found">No songs to import were recognised</string>
-    <string name="playlist_import_error_links_failed">The link could not be loaded, it may be private or expired</string>
-    <string name="playlist_import_error_nothing_selected">No songs are selected yet</string>
-    <string name="playlist_import_error_name_reserved">That name belongs to a built-in playlist, pick another</string>
-    <string name="playlist_import_error_save_failed">Import failed, try again later</string>
+    <string name="playlist_import_error_nothing_found">No songs to import were found</string>
+    <string name="playlist_import_error_links_failed">The link could not be loaded. The playlist may be private or the link may have expired.</string>
+    <string name="playlist_import_error_nothing_selected">Select the songs to import</string>
+    <string name="playlist_import_error_name_reserved">This name is reserved for a system playlist. Use a different name.</string>
+    <string name="playlist_import_error_save_failed">Import failed. Try again later.</string>
     <string name="playlist_import_leave_title">Discard this import?</string>
-    <string name="playlist_import_leave_message">The matches found so far will not be kept.</string>
+    <string name="playlist_import_leave_message">Completed matches will not be kept.</string>
     <string name="playlist_import_leave_confirm">Discard</string>
-    <string name="playlist_import_leave_stay">Keep reviewing</string>
+    <string name="playlist_import_leave_stay">Continue</string>
 </resources>

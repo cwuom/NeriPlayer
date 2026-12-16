@@ -8,14 +8,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,14 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,15 +48,6 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportUiState
-
-/** 「支持的链接」里各个平台的色点，顺序和字符串数组一致 */
-private val importPlatformDots = listOf(
-    ImportNeteaseColor,
-    ImportQQColor,
-    ImportKugouColor,
-    ImportKuwoColor,
-    ImportBilibiliColor
-)
 
 @Composable
 internal fun PlaylistImportInputContent(
@@ -100,7 +81,6 @@ internal fun PlaylistImportInputContent(
                     onFirstLineIsSongChange = onFirstLineIsSongChange
                 )
             }
-            ImportFormatsSection()
             Spacer(Modifier.height(132.dp + LocalMiniPlayerHeight.current))
         }
         InputDock(state = state, onStart = onStart, modifier = Modifier.align(Alignment.BottomCenter))
@@ -109,85 +89,18 @@ internal fun PlaylistImportInputContent(
 
 @Composable
 private fun ImportHeadline() {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(AppR.string.playlist_import_headline),
-            style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-0.5).sp),
+            text = stringResource(AppR.string.playlist_import_title),
+            style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = stringResource(AppR.string.playlist_import_headline_sub),
-            style = MaterialTheme.typography.bodyLarge,
+            text = stringResource(AppR.string.playlist_import_description),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(8.dp))
-        ImportRoute()
-    }
-}
-
-private class ImportRouteStop(val title: String, val caption: String, val color: Color)
-
-/** 一首歌会走过的三站：网易云 → B 站 → QQ 与酷狗，用一条渐变的线串起来 */
-@Composable
-private fun ImportRoute() {
-    val stops = listOf(
-        ImportRouteStop(
-            stringResource(AppR.string.playlist_import_source_netease),
-            stringResource(AppR.string.playlist_import_route_netease),
-            ImportNeteaseColor
-        ),
-        ImportRouteStop(
-            stringResource(AppR.string.playlist_import_source_bilibili),
-            stringResource(AppR.string.playlist_import_route_bilibili),
-            ImportBilibiliColor
-        ),
-        ImportRouteStop(
-            stringResource(AppR.string.playlist_import_route_enrich_title),
-            stringResource(AppR.string.playlist_import_route_enrich),
-            ImportQQColor
-        )
-    )
-    Row(modifier = Modifier.fillMaxWidth()) {
-        stops.forEachIndexed { index, stop ->
-            val next = stops.getOrNull(index + 1)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
-                    val centerY = size.height / 2f
-                    val dotX = 7.dp.toPx()
-                    if (next != null) {
-                        val startX = dotX + 12.dp.toPx()
-                        val endX = size.width - 5.dp.toPx()
-                        drawLine(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(stop.color.copy(alpha = 0.75f), next.color.copy(alpha = 0.75f)),
-                                startX = startX,
-                                endX = endX
-                            ),
-                            start = Offset(startX, centerY),
-                            end = Offset(endX, centerY),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                    drawCircle(stop.color.copy(alpha = 0.22f), radius = 7.dp.toPx(), center = Offset(dotX, centerY))
-                    drawCircle(stop.color, radius = 3.5.dp.toPx(), center = Offset(dotX, centerY))
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = stop.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stop.caption,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -269,52 +182,6 @@ private fun ImportEditorPanel(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ImportFormatsSection() {
-    val textFormats = stringArrayResource(AppR.array.playlist_import_text_formats)
-    val platforms = stringArrayResource(AppR.array.playlist_import_link_platforms)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(AppR.string.playlist_import_formats_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            textFormats.forEach { ImportFormatChip(label = it, dot = null) }
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            platforms.forEachIndexed { index, label ->
-                ImportFormatChip(label = label, dot = importPlatformDots.getOrNull(index))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ImportFormatChip(label: String, dot: Color?) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.7f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (dot != null) {
-            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
-        }
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 
