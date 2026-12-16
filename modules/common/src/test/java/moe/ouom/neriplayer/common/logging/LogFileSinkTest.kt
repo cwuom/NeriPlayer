@@ -136,6 +136,20 @@ class LogFileSinkTest {
         assertEquals(listOf("after clear"), messages("log_a.txt"))
     }
 
+    @Test fun `an entry judged while the log is being cleared is checked against the new boundary`() {
+        val sink = sink()
+        sink.open(temporary.root, "log_a") { "" }
+        var cleared = false
+        sink.offerIf({ "old\n" }) { !cleared }
+        cleared = true
+        assertTrue(sink.truncate())
+        sink.offerIf({ "old\n" }) { !cleared }
+        sink.offer { "new\n" }
+        sink.drain()
+
+        assertEquals("new\n", File(temporary.root, "log_a.txt").readText())
+    }
+
     @Test fun `one oversized entry is cut so a part stays within its limit`() {
         val sink = sink()
         sink.open(temporary.root, "log_a") { "" }

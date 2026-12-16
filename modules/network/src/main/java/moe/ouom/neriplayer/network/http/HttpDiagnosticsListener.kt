@@ -18,9 +18,12 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 
-/** 给客户端挂上请求诊断，[client] 用来区分同一时刻的不同来源 */
-fun OkHttpClient.Builder.logHttpDiagnostics(client: String): OkHttpClient.Builder =
-    eventListenerFactory { call -> HttpDiagnosticsListener(client, call.request()) }
+/**
+ * 给客户端挂上请求诊断，[client] 用来区分同一时刻的不同来源。
+ * 地址整段由用户填写、路径本身可能就是访问标识时，把 [showPath] 设为 false。
+ */
+fun OkHttpClient.Builder.logHttpDiagnostics(client: String, showPath: Boolean = true): OkHttpClient.Builder =
+    eventListenerFactory { call -> HttpDiagnosticsListener(client, call.request(), showPath) }
 
 /**
  * 每个请求结束时留一行：去向、状态、协议、各阶段耗时和收发字节，失败时附原因。
@@ -29,6 +32,7 @@ fun OkHttpClient.Builder.logHttpDiagnostics(client: String): OkHttpClient.Builde
 internal class HttpDiagnosticsListener(
     private val client: String,
     private val request: Request,
+    private val showPath: Boolean = true,
     private val nowMs: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) }
 ) : EventListener() {
     private val startedAtMs = nowMs()
@@ -37,6 +41,7 @@ internal class HttpDiagnosticsListener(
     private val connectStartedAtMs = ConcurrentHashMap<Pair<InetSocketAddress, Proxy>, Long>()
     private var dnsStartedAtMs = startedAtMs
     private var tlsStartedAtMs = startedAtMs
+    private var handshakeMs: Long? = null
     private var dnsMs = -1L
     private var connectMs = -1L
     private var tlsMs = -1L
@@ -67,17 +72,19 @@ internal class HttpDiagnosticsListener(
     // 只有先连上的地址才会进入 TLS，逐个进行，不存在并发
     override fun secureConnectStart(call: Call) {
         tlsStartedAtMs = nowMs()
-        tlsMs = -1L
+        handshakeMs = null
     }
 
     override fun secureConnectEnd(call: Call, handshake: Handshake?) {
-        tlsMs = nowMs() - tlsStartedAtMs
+        handshakeMs = nowMs() - tlsStartedAtMs
     }
 
-    /** 到这里已包含 TLS，扣掉后才是建立 TCP 的耗时 */
+    /** 到这里已包含 TLS，扣掉后才是建立 TCP 的耗时；握手耗时用过即清，跳转到明文地址时不会再扣一次 */
     override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
         val attemptStartedAtMs = connectStartedAtMs[inetSocketAddress to proxy] ?: return
-        connectMs = nowMs() - attemptStartedAtMs - tlsMs.coerceAtLeast(0L)
+        connectMs = nowMs() - attemptStartedAtMs - (handshakeMs ?: 0L)
+        tlsMs = handshakeMs ?: -1L
+        handshakeMs = null
     }
 
     // 换地址重试成功后调用整体仍算成功，失败过的地址只在这里看得到
@@ -132,7 +139,7 @@ internal class HttpDiagnosticsListener(
     }
 
     internal fun summary(totalMs: Long): String = buildString {
-        append('[').append(client).append("] ").append(request.method).append(' ').append(request.url.forDiagnostics())
+        append('[').append(client).append("] ").append(request.method).append(' ').append(request.url.forDiagnostics(showPath))
         append(" -> ").append(responseCode ?: "no response")
         contentType?.let { append(' ').append(it) }
         append(", route=").append(route)
@@ -157,12 +164,35 @@ internal class HttpDiagnosticsListener(
 
 private const val MAX_VISIBLE_SEGMENT = 48
 
-/** 去掉账号、参数值和疑似签名的长路径段，只留下能认出接口的部分 */
-internal fun HttpUrl.forDiagnostics(): String = buildString {
+/** 公开平台的接口路径不含个人信息，可以完整保留 */
+private val PUBLIC_PLATFORM_HOSTS = listOf(
+    "163.com", "126.net", "bilibili.com", "bilivideo.com", "bilivideo.cn", "hdslb.com", "akamaized.net",
+    "youtube.com", "googlevideo.com", "ytimg.com", "googleapis.com", "ggpht.com", "qq.com", "kugou.com", "lrclib.net"
+)
+
+// 方法名或文件名，例如 getAlbumList2.view、ws；访问标识通常带数字且没有扩展名
+private val endpointName = Regex("""[A-Za-z_-]{1,40}|[\w-]{1,40}\.[A-Za-z0-9]{1,8}""")
+
+/**
+ * 去掉账号和参数值，只留下能认出接口的部分。自建服务器、网盘和私有仓库的路径可能带目录名或访问标识，
+ * 只保留最后一段里像方法名或文件名的内容。
+ */
+internal fun HttpUrl.forDiagnostics(showPath: Boolean = true): String = buildString {
     append(scheme).append("://").append(host)
     if (port != HttpUrl.defaultPort(scheme)) append(':').append(port)
-    pathSegments.forEach { segment ->
-        append('/').append(if (segment.length > MAX_VISIBLE_SEGMENT) "<${segment.length} chars>" else segment)
-    }
+    append(describePath(showPath))
     if (querySize > 0) append("?").append(queryParameterNames.joinToString(","))
+}
+
+private fun HttpUrl.describePath(showPath: Boolean): String {
+    val segments = pathSegments.filter(String::isNotEmpty)
+    if (segments.isEmpty()) return "/"
+    if (!showPath) return "/…"
+    if (PUBLIC_PLATFORM_HOSTS.any { host == it || host.endsWith(".$it") }) {
+        return segments.joinToString("") { segment ->
+            if (segment.length > MAX_VISIBLE_SEGMENT) "/<${segment.length} chars>" else "/$segment"
+        }
+    }
+    val endpoint = segments.last().takeIf(endpointName::matches) ?: "…"
+    return if (segments.size == 1) "/$endpoint" else "/…/$endpoint"
 }
