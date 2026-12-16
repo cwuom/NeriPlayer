@@ -94,8 +94,8 @@ internal object PlayerManagerPlaybackServiceHostPort : PlaybackServicePlayerHost
     override fun seekTo(positionMs: Long) = PlayerManager.seekTo(positionMs)
     override fun restoreAudioRouteMute() = PlayerManager.restoreAudioRouteMute()
     override fun toggleCurrentFavorite() = PlayerManager.toggleCurrentFavorite()
-    override fun setCurrentFavorite(favorite: Boolean) =
-        if (favorite) PlayerManager.addCurrentToFavorites() else PlayerManager.removeCurrentFromFavorites()
+    override fun setFavorite(song: SongItem, favorite: Boolean) =
+        PlayerManager.currentSongFavorites.setFavorite(song, favorite)
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
     override fun cycleRepeatMode() = PlayerManager.cycleRepeatMode()
     override val repeatModeFlow get() = PlayerManager.repeatModeFlow

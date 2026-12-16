@@ -100,11 +100,12 @@ object HomeRadarSubSectionIds {
     const val DAILY_RECOMMEND = "daily_recommend"
     const val PRIVATE_FM = "private_fm"
 
+    // 每日推荐和私人漫游是登录后最常用的两个入口，默认排在最前；自定义过顺序的用户不受影响
     val DEFAULT_ORDER: List<String> = listOf(
-        PERSONAL_RADAR,
-        RADAR_PLAYLISTS,
         DAILY_RECOMMEND,
-        PRIVATE_FM
+        PRIVATE_FM,
+        PERSONAL_RADAR,
+        RADAR_PLAYLISTS
     )
 }
 

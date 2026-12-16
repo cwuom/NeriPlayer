@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.service.car
 import android.content.Intent
 import android.media.session.MediaSession
 import android.os.Bundle
+import android.view.KeyEvent
 import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
@@ -44,7 +45,18 @@ internal class CarMediaSessionCallback(
     }
 
     internal fun handleMediaButtonKey(keyCode: Int, action: Int, repeatCount: Int): Boolean =
-        multiClick.onKey(keyCode, action, repeatCount)
+        multiClick.onKey(keyCode, action, repeatCount) || handleStopKey(keyCode, action, repeatCount)
+
+    /**
+     * 车机切换音源或熄火时经蓝牙 AVRCP 发来的停止键，系统转成 KEYCODE_MEDIA_STOP 投给会话。
+     * 系统默认处理只在会话声明 ACTION_STOP 时才调用 onStop，而会话有意不声明它，
+     * 这里直接按停止处理，否则按键被丢弃，车机切走音源后手机仍在播放。
+     */
+    private fun handleStopKey(keyCode: Int, action: Int, repeatCount: Int): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_MEDIA_STOP) return false
+        if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) onStop()
+        return true
+    }
 
     fun cancelPendingMediaButtonClicks() = multiClick.cancel()
 

@@ -25,6 +25,7 @@ package moe.ouom.neriplayer
 
 import android.app.Application
 import android.content.res.Configuration
+import okhttp3.OkHttp
 import moe.ouom.neriplayer.common.locale.DeviceLocale
 import android.os.Build
 import android.webkit.WebView
@@ -79,6 +80,9 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // OkHttp 靠 androidx.startup 拿 Context，而那个 Provider 只在主进程里跑。登录页所在的独立进程
+        // 不手动初始化的话，一解析带 Domain 的 Set-Cookie 就会抛 "Unable to load PublicSuffixDatabase"
+        OkHttp.initialize(this)
         val runningInMainProcess = AppProcessClassifier.isMainProcess(
             currentProcessName = getProcessName(),
             configuredMainProcessName = applicationInfo.processName,
