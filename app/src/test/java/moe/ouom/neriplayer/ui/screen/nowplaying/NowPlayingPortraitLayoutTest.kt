@@ -39,7 +39,8 @@ class NowPlayingPortraitLayoutTest {
                 cover = { Spacer(Modifier.fillMaxSize()) },
                 leadingContent = { Spacer(Modifier.height(112.dp)) },
                 middleContent = { Spacer(Modifier.fillMaxSize().testTag("lyrics")) },
-                trailingContent = { Spacer(Modifier.fillMaxWidth().height(64.dp).testTag("toolbar")) }
+                trailingContent = { Spacer(Modifier.fillMaxWidth().height(64.dp).testTag("toolbar")) },
+                fold = null
             )
         }
         composeRule.onNodeWithTag("nowPlayingPhonePortraitCover").assertHeightIsEqualTo(216.dp)
@@ -58,7 +59,8 @@ class NowPlayingPortraitLayoutTest {
                 topBar = { Spacer(Modifier.fillMaxWidth().height(48.dp).testTag("back")) },
                 cover = { Spacer(Modifier.fillMaxSize()) },
                 leadingContent = { Spacer(Modifier.fillMaxWidth().height(112.dp).testTag("controls")) },
-                trailingContent = { Spacer(Modifier.fillMaxWidth().height(64.dp).testTag("toolbar")) }
+                trailingContent = { Spacer(Modifier.fillMaxWidth().height(64.dp).testTag("toolbar")) },
+                fold = null
             )
         }
         val layout = "nowPlayingImmersivePortraitLayout"

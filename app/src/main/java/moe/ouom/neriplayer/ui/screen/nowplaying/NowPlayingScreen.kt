@@ -1188,7 +1188,8 @@ fun NowPlayingScreen(
                                 else -> onNavigateUp
                             }
                             val horizontalPadding = if (isLandscape) 16.dp else 20.dp
-                            val verticalPadding = if (isLandscape) NowPlayingLandscapeContentVerticalPadding else NowPlayingPortraitContentVerticalPadding
+                            val verticalPadding = if (isLandscape) 8.dp else 12.dp
+                            val tabletopFold = rememberNowPlayingTabletopFold(verticalPadding)
                             var contentModifier = Modifier
                                 .fillMaxSize()
                                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -1653,7 +1654,8 @@ fun NowPlayingScreen(
                                         lyrics = wideLyricsContent,
                                         modifier = Modifier.fillMaxSize(),
                                         phoneLandscape = phoneLandscape,
-                                        phoneTopActions = coverTopActions
+                                        phoneTopActions = coverTopActions,
+                                        fold = tabletopFold
                                     )
                                 }
                             } else if (shouldUseNowPlayingTabletPortraitLayout(tabletPortrait, immersiveMode)) {
@@ -1677,7 +1679,8 @@ fun NowPlayingScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         },
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier.fillMaxSize(),
+                                        fold = tabletopFold
                                     )
                                 }
                             } else if (immersiveMode || useCompactPortraitLayout) {
@@ -1688,7 +1691,8 @@ fun NowPlayingScreen(
                                         topBar = coverTopBar,
                                         cover = { coverPanel(Modifier, coverPagePresentation.preferredCoverSize) },
                                         leadingContent = portraitLeadingContent,
-                                        trailingContent = portraitTrailingContent
+                                        trailingContent = portraitTrailingContent,
+                                        fold = tabletopFold
                                     )
                                 }
                                 if (tabletPortrait) {
@@ -1711,7 +1715,8 @@ fun NowPlayingScreen(
                                     cover = { coverPanel(Modifier, NowPlayingParentSizedCover) },
                                     leadingContent = portraitLeadingContent,
                                     middleContent = portraitMiddleContent,
-                                    trailingContent = portraitTrailingContent
+                                    trailingContent = portraitTrailingContent,
+                                    fold = tabletopFold
                                 )
                             }
 

@@ -91,6 +91,17 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
+    fun portraitTabletWithoutAHingeKeepsTheStackedLayout() {
+        renderTabletPortrait(lyricsVisible = true, fold = null)
+
+        composeRule.onNodeWithTag("nowPlayingTabletopLayout").assertDoesNotExist()
+        val order = listOf("topBar", "cover", "identity", "lyrics", "progress", "controls", "toolbar")
+        order.zipWithNext { above, below ->
+            assertTrue("$above 应在 $below 上方", bounds(above).bottom <= bounds(below).top + 1f)
+        }
+    }
+
+    @Test
     fun portraitPhoneStartsTheTrackAndControlsBelowTheHinge() {
         renderPortrait(NowPlayingTabletopFold(390.dp, 400.dp), withLyrics = true)
 
@@ -141,7 +152,10 @@ class NowPlayingTabletopLayoutTest {
         )
     }
 
-    private fun renderTabletPortrait(lyricsVisible: Boolean) = render(640.dp, 800.dp) {
+    private fun renderTabletPortrait(
+        lyricsVisible: Boolean,
+        fold: NowPlayingTabletopFold? = NowPlayingTabletopFold(400.dp, 400.dp)
+    ) = render(640.dp, 800.dp) {
         NowPlayingTabletPortraitLayout(
             controlsAtBottom = true,
             progressAtBottom = true,
@@ -153,7 +167,7 @@ class NowPlayingTabletopLayoutTest {
             controls = { Slot("controls", 60.dp) },
             toolbar = { Slot("toolbar", 58.dp) },
             lyrics = { Box(Modifier.fillMaxSize().testTag("lyrics")) },
-            fold = NowPlayingTabletopFold(400.dp, 400.dp)
+            fold = fold
         )
     }
 

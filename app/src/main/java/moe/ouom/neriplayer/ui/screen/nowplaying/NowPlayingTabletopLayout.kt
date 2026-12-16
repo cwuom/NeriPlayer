@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -26,8 +27,6 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.util.TabletopHinge
 import moe.ouom.neriplayer.ui.util.rememberTabletopHinge
 
-internal val NowPlayingLandscapeContentVerticalPadding = 8.dp
-internal val NowPlayingPortraitContentVerticalPadding = 12.dp
 private val NowPlayingTabletopTopBarHeight = 56.dp
 private val NowPlayingTabletopMinCoverHeight = 120.dp
 private val NowPlayingTabletopMinControlsHeight = 200.dp
@@ -36,6 +35,7 @@ private val NowPlayingTabletopCoverPadding = 8.dp
 private val NowPlayingTabletopSectionGap = 6.dp
 
 /** 半折叠立在桌面时的上下分界, 以播放页内容区顶部为零点 */
+@Immutable
 internal data class NowPlayingTabletopFold(val upperHeight: Dp, val lowerTop: Dp) {
     /** 任意一半放不下对应内容时不拆分, 仍按整块屏幕排布 */
     fun splits(

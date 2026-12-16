@@ -297,7 +297,7 @@ internal fun NowPlayingTabletPortraitLayout(
     toolbar: @Composable () -> Unit,
     lyrics: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    fold: NowPlayingTabletopFold? = rememberNowPlayingTabletopFold(NowPlayingPortraitContentVerticalPadding)
+    fold: NowPlayingTabletopFold? = null
 ) {
     BoxWithConstraints(
         modifier = modifier.testTag("nowPlayingTabletPortraitLayout"),
@@ -357,7 +357,7 @@ internal fun NowPlayingWideLayout(
     modifier: Modifier = Modifier,
     phoneLandscape: Boolean,
     phoneTopActions: @Composable () -> Unit,
-    fold: NowPlayingTabletopFold? = rememberNowPlayingTabletopFold(NowPlayingLandscapeContentVerticalPadding)
+    fold: NowPlayingTabletopFold? = null
 ) {
     BoxWithConstraints(modifier.testTag("nowPlayingWideLayout")) {
         val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape, LocalDensity.current.fontScale)
@@ -652,7 +652,7 @@ internal fun NowPlayingPortraitLayout(
     leadingContent: @Composable ColumnScope.() -> Unit,
     middleContent: (@Composable ColumnScope.() -> Unit)? = null,
     trailingContent: @Composable ColumnScope.() -> Unit,
-    fold: NowPlayingTabletopFold? = rememberNowPlayingTabletopFold(NowPlayingPortraitContentVerticalPadding)
+    fold: NowPlayingTabletopFold?
 ) {
     val viewport = currentNowPlayingCoverViewport()
     val fillCover = middleContent == null
