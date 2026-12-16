@@ -14,6 +14,8 @@
 - `neri_usb_android`：Android 传输与 JNI
 - `neri_dsp_core`：可移植的音效 DSP
 - `neri_dsp_android`：音效 DSP 的 JNI
+- `neri_vocalsep_core`：可移植的人声分离前后处理（短时傅里叶变换及其逆变换）
+- `neri_vocalsep_android`：人声分离前后处理的 JNI
 - `neri_crash`：崩溃处理
 - `neri_libusb`：第三方库
 - `neri_native`：组装以上目标，输出 `lib_neri.so`
@@ -24,6 +26,7 @@
 | --- | --- |
 | `crash/` | Native 崩溃处理 |
 | `dsp/` | 零延迟 float 音效引擎、参数表与 JNI |
+| `vocalsep/` | 人声分离模型的输入与输出变换及 JNI |
 | `usb/uac1/`、`usb/uac2/` | 各协议的格式、描述符和候选模型 |
 | `usb/feedback/`、`usb/iso/` | 反馈时钟、速率估计、包调度和传输健康规则 |
 | `usb/pcm/` | PCM 编解码、缓冲和增益处理 |
@@ -31,7 +34,7 @@
 | `usb/exclusive/` | JNI 入口、会话所有权、设备选择、传输和恢复 |
 | `third_party/libusb/` | libusb 及其 Android 构建配置 |
 | `tests/usb/` | 可移植 USB 模型的 host 测试与门禁配置 |
-| `tests/dsp/` | 音效 DSP 的 host 测试 |
+| `tests/dsp/` | 音效 DSP 与人声分离变换的 host 测试 |
 | `cmake/`、各级 `CMakeLists.txt` | 自有目标的编译规则、目标拆分和构建适配 |
 
 边界与兼容：
@@ -98,6 +101,8 @@ Sources are in [src/main/cpp](src/main/cpp). CMake target roles:
 - `neri_usb_android`: Android transport and JNI
 - `neri_dsp_core`: portable audio effects DSP
 - `neri_dsp_android`: JNI for the audio effects DSP
+- `neri_vocalsep_core`: portable pre- and post-processing for vocal separation (short-time Fourier transform and its inverse)
+- `neri_vocalsep_android`: JNI for the vocal separation processing
 - `neri_crash`: crash handling
 - `neri_libusb`: third-party library
 - `neri_native`: assembles these targets and produces `lib_neri.so`
@@ -108,6 +113,7 @@ Directory roles:
 | --- | --- |
 | `crash/` | Native crash handling |
 | `dsp/` | Zero-latency float effects engine, parameter table, and JNI |
+| `vocalsep/` | Input and output transforms for the vocal separation model, and JNI |
 | `usb/uac1/`, `usb/uac2/` | Protocol-specific formats, descriptors, and candidate models |
 | `usb/feedback/`, `usb/iso/` | Feedback clocks, rate estimation, packet scheduling, and transfer health rules |
 | `usb/pcm/` | PCM codecs, buffering, and gain processing |
@@ -115,7 +121,7 @@ Directory roles:
 | `usb/exclusive/` | JNI entry points, session ownership, device selection, transport, and recovery |
 | `third_party/libusb/` | libusb and its Android build configuration |
 | `tests/usb/` | Host tests and gate configuration for portable USB models |
-| `tests/dsp/` | Host tests for the audio effects DSP |
+| `tests/dsp/` | Host tests for the audio effects DSP and the vocal separation transforms |
 | `cmake/`, each `CMakeLists.txt` | Compile rules, target composition, and build adapters for owned code |
 
 Boundaries and compatibility:
