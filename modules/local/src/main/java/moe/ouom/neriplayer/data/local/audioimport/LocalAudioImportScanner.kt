@@ -43,10 +43,22 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         context: Context,
         folderUri: Uri?,
         selection: ScannedSongSelection
-    ): LocalAudioImportResult = if (folderUri == null) {
-        scanDeviceSongs(context, selection = selection)
-    } else {
-        scanFolderSongs(context, folderUri, selection = selection)
+    ): LocalAudioImportResult {
+        val result = if (folderUri == null) {
+            scanDeviceSongs(context, selection = selection)
+        } else {
+            scanFolderSongs(context, folderUri, selection = selection)
+        }
+        if (!result.metadataDeferred) return result
+        // 手动扫描在预览里补读标签，这里没有预览，导入前就要补齐
+        return result.copy(songs = hydrateDeferredSongIdentities(context, result.songs), metadataDeferred = false)
+    }
+
+    /** 筛选扫描来自后台刷新，只读文件；未完成的标签写入由应用启动和手动扫描恢复 */
+    private suspend fun recoverInterruptedWrites(context: Context, selection: ScannedSongSelection) {
+        if (selection === ScannedSongSelection.ALL) {
+            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+        }
     }
 
     suspend fun scanFolderSongs(
@@ -107,7 +119,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             progress = progress,
             phase = LocalAudioScanPhase.PREPARING
         ) {
-            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+            recoverInterruptedWrites(context, selection)
         }
 
         val root = DocumentFile.fromTreeUri(context, folderUri)
@@ -217,7 +229,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             progress = progress,
             phase = LocalAudioScanPhase.PREPARING
         ) {
-            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+            recoverInterruptedWrites(context, selection)
         }
         DeviceMediaStoreScan(context, progress, scanStartedAt, selection).scan()
     }

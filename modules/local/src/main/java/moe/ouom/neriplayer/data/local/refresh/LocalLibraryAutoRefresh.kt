@@ -63,14 +63,21 @@ class LocalLibraryAutoRefresh internal constructor(
         requests.tryEmit(Unit)
     }
 
-    fun onScanCompleted(folderUri: Uri?, songs: List<SongItem>) = launchRecordScan(folderUri, songs, imported = false)
+    fun onScanCompleted(folderUri: Uri?, songs: List<SongItem>) {
+        scope.launch { recordScanSafely(folderUri, songs, imported = false) }
+    }
 
-    fun onScanImported(folderUri: Uri?, songs: List<SongItem>) = launchRecordScan(folderUri, songs, imported = true)
+    /** 在写入歌单之前调用：先记下没有勾选的歌曲，中途退出也不会被之后的刷新加进来 */
+    suspend fun recordImport(folderUri: Uri?, songs: List<SongItem>) =
+        recordScanSafely(folderUri, songs, imported = true)
 
-    private fun launchRecordScan(folderUri: Uri?, songs: List<SongItem>, imported: Boolean) {
-        scope.launch {
-            runCatching { recordScan(folderUri, songs, imported) }
-                .onFailure { NPLogger.w(TAG, "记录本地音乐扫描失败: ${it.message}") }
+    private suspend fun recordScanSafely(folderUri: Uri?, songs: List<SongItem>, imported: Boolean) {
+        try {
+            recordScan(folderUri, songs, imported)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "记录本地音乐扫描失败: ${error.message}")
         }
     }
 

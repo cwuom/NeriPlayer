@@ -48,6 +48,31 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         assertEquals(listOf(song), playlist(repository, 1L).songs)
     }
 
+    @Test
+    fun `edits made while tags were being read survive the update`() = runTest {
+        val repository = repository(storageWith(playlist(1L, "Road trip", 11L)))
+        val beforeEdit = playlist(repository, 1L).songs.single()
+        val edited = beforeEdit.copy(
+            customName = "my title",
+            customArtist = "my artist",
+            userLyricOffsetMs = 250L,
+            lyricSyncEdited = true,
+            matchedLyric = "typed by hand"
+        )
+        repository.updateSongMetadata(beforeEdit, edited)
+
+        repository.applySongMetadataUpdatesForTest(
+            listOf(SongMetadataUpdate(beforeEdit, beforeEdit.copy(name = "new tag", matchedLyric = "embedded")))
+        )
+
+        val updated = playlist(repository, 1L).songs.single()
+        assertEquals("new tag", updated.name)
+        assertEquals("my title", updated.customName)
+        assertEquals("my artist", updated.customArtist)
+        assertEquals(250L, updated.userLyricOffsetMs)
+        assertEquals("typed by hand", updated.matchedLyric)
+    }
+
     private fun storageWith(vararg playlists: LocalPlaylist) =
         RecordingStorage(primary = Gson().toJson(playlists.toList()))
 

@@ -2,17 +2,21 @@ package moe.ouom.neriplayer.data.local.refresh
 
 import android.Manifest
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
-import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -63,8 +67,11 @@ class AndroidLocalLibraryStorageTest {
         assertFalse(storage.isRestricted("$MUSIC/a.mp3"))
 
         assertFalse(storage.exists(own.absolutePath))
+        assertFalse(storage.canOpen(own.absolutePath))
         own.writeText("audio")
         assertTrue(storage.exists(own.absolutePath))
+        assertTrue(storage.canOpen(own.absolutePath))
+        assertTrue(storage.isVolumeMounted(own.absolutePath))
         assertTrue(storage.trustsFilePaths())
     }
 
@@ -82,10 +89,26 @@ class AndroidLocalLibraryStorageTest {
     @Test
     fun `content that opens is present`() {
         val uri = Uri.parse("content://media/external/audio/media/1")
-        shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(ByteArray(4)))
+        Robolectric.buildContentProvider(AudioProvider::class.java).create(uri.authority)
 
+        assertEquals(LocalLibraryFileState.PRESENT, storage.openContent(uri.toString()))
         assertTrue(storage.isMediaStoreReference(uri.toString()))
         assertFalse(storage.isMediaStoreReference("content://cloud.example/1"))
         assertEquals(LocalLibraryFileState.MISSING, storage.openContent("content://no.such.provider/1"))
+    }
+
+    class AudioProvider : ContentProvider() {
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val audio = File(requireNotNull(context).filesDir, "a.mp3").apply { writeText("audio") }
+            return ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        override fun onCreate() = true
+        override fun getType(uri: Uri) = "audio/mpeg"
+        override fun query(
+            uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?
+        ): Cursor? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
     }
 }

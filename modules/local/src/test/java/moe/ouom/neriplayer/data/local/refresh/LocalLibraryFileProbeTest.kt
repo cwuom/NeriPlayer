@@ -87,6 +87,33 @@ class LocalLibraryFileProbeTest {
     }
 
     @Test
+    fun `the app's own folder on a removed card is not judged`() {
+        val path = "/storage/1A2B-3C4D/Android/data/app/files/Music/a.mp3"
+        storage.privateRoots += "/storage/1A2B-3C4D/Android/data/app"
+        storage.unmountedRoots += "/storage/1A2B-3C4D"
+
+        assertEquals(UNKNOWN, probe.stateOf(fileSong(path)))
+        assertFalse(probe.isMissing(path))
+
+        storage.unmountedRoots.clear()
+        assertEquals(MISSING, probe.stateOf(fileSong(path)))
+    }
+
+    @Test
+    fun `a song is readable when its path or its content opens`() {
+        storage.existingPaths += "$MUSIC/a.mp3"
+        assertTrue(probe.isReadable(pathOnly))
+
+        storage.lockedPaths += "$MUSIC/a.mp3"
+        assertFalse(probe.isReadable(pathOnly))
+        assertFalse(probe.isReadable(song))
+
+        storage.contents[mediaStoreUri(1)] = PRESENT
+        assertTrue(probe.isReadable(song))
+        assertTrue(probe.isReadable(contentOnly))
+    }
+
+    @Test
     fun `android 10 relies on the provider instead of the path`() {
         storage.pathsTrusted = false
 

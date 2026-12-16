@@ -7,6 +7,10 @@ import com.google.gson.Gson
 import java.io.File
 import java.io.IOException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -42,6 +46,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     private val scans = mutableListOf<String?>()
     private var scanFailure: Exception? = null
     private var scanCompletes = true
+    private var recheckDelay = Duration.ZERO
     private val emptyLocalFiles = LocalPlaylist(
         id = LocalFilesPlaylist.SYSTEM_ID,
         name = "Local Files",
@@ -71,7 +76,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
                 )
             },
             isManagedDownload = { it.localFilePath in managed },
-            missingRecheckDelay = Duration.ZERO
+            missingRecheckDelay = recheckDelay
         )
     }
 
@@ -289,6 +294,95 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
         assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
         assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `a retagged file that cannot be opened keeps its entry and is tried again`() = runTest {
+        scanAndImport(put("a").copy(name = "real title"))
+        onDisk.getValue(null).clear()
+        put("a", modifiedAtMs = 5_000_000L)
+        storage.lockedPaths += "$MUSIC/a.mp3"
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("real title"), localFiles())
+
+        storage.lockedPaths.clear()
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `tags changed before another import are still read`() = runTest {
+        scanAndImport(put("a"))
+        onDisk.getValue(null).clear()
+        put("a", modifiedAtMs = 5_000_000L)
+        scanAndImport(put("b"))
+
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+    }
+
+    @Test
+    fun `a left out file rewritten by an editor stays out`() = runTest {
+        val kept = put("kept")
+        val leftOut = put("left out")
+        scanAndImport(kept)
+        delete("left out")
+        var checks = 0
+        storage.onExists = { path ->
+            if (path == leftOut.localFilePath && ++checks == 2) storage.existingPaths += path
+        }
+        refresher.refresh()
+        put("left out")
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("kept"), localFiles())
+    }
+
+    @Test
+    fun `a song removed from one source is not brought back by an overlapping one`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        scanAndImport(put("device"))
+        scanAndImport(put("folder", treeUri = tree), treeUri = tree)
+        val shared = put("shared")
+        put("shared", treeUri = tree)
+        refresher.refresh()
+        repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, listOf(shared))
+
+        storage.readableTrees += tree
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+
+        assertEquals(setOf("device", "folder"), localFiles().toSet())
+    }
+
+    @Test
+    fun `turning the refresh off midway does not forget what it already added`() = runTest {
+        recheckDelay = 1.hours
+        scanAndImport(put("a"))
+        delete("a")
+        val added = put("b")
+        val running = launch { refresher.refresh() }
+        repository.playlists.first { playlists -> playlists.any { it.songs.any { song -> song.name == "b" } } }
+        running.cancelAndJoin()
+        repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, listOf(added))
+
+        val state = LocalLibraryRefreshStore(storeFile).read()
+        assertTrue(added.localFilePath in state.knownFiles(null))
+        assertEquals(listOf("a"), localFiles())
+    }
+
+    @Test
+    fun `an import can be recorded while a refresh is waiting`() = runTest {
+        recheckDelay = 1.hours
+        scanAndImport(put("a"))
+        delete("a")
+        val running = launch { refresher.refresh() }
+        repository.playlists.first()
+
+        val leftOut = put("left out")
+        refresher.recordScan(null, listOf(leftOut), imported = true)
+        running.cancelAndJoin()
+
+        assertTrue(leftOut.localFilePath in LocalLibraryRefreshStore(storeFile).read().knownFiles(null))
     }
 
     @Test

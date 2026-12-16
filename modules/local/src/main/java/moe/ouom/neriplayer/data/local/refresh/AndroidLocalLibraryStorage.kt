@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 
 internal class AndroidLocalLibraryStorage(private val context: Context) : LocalLibraryStorage {
     private val privateRoots by lazy {
@@ -32,14 +33,20 @@ internal class AndroidLocalLibraryStorage(private val context: Context) : LocalL
 
     override fun exists(path: String): Boolean = File(path).exists()
 
+    override fun canOpen(path: String): Boolean = try {
+        File(path).inputStream().close()
+        true
+    } catch (_: IOException) {
+        false
+    }
+
     override fun isAppPrivate(path: String): Boolean = privateRoots.any { path.startsWith("$it/") }
 
     override fun isRestricted(path: String): Boolean = RESTRICTED_DIRECTORIES.any { it in path }
 
-    override fun isVolumeMounted(path: String): Boolean = when (Environment.getExternalStorageState(File(path))) {
-        Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY -> true
-        else -> false
-    }
+    override fun isVolumeMounted(path: String): Boolean =
+        path.startsWith("${context.dataDir.absolutePath}/") ||
+            Environment.getExternalStorageState(File(path)) in MOUNTED_STATES
 
     override fun mountedVolumes(): Set<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.getExternalVolumeNames(context) else emptySet()
@@ -59,6 +66,7 @@ internal class AndroidLocalLibraryStorage(private val context: Context) : LocalL
         reference.toUri().authority.equals(MediaStore.AUTHORITY, ignoreCase = true)
 
     private companion object {
+        val MOUNTED_STATES = setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)
         val RESTRICTED_DIRECTORIES = listOf("/Android/data/", "/Android/obb/")
     }
 }

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongDurationMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
+import moe.ouom.neriplayer.data.local.audioimport.withEditsSince
 import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongTextMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
@@ -404,7 +405,7 @@ internal class LocalPlaylistMetadata(
                         currentSong = currentSong,
                         mergedSong = mergeSongMetadataForPersistence(
                             currentSong = currentSong,
-                            newSongInfo = update.newSongInfo,
+                            newSongInfo = update.newSongInfo.withEditsSince(update.originalSong, currentSong),
                             clearCoverUrl = update.clearCoverUrl,
                             clearOriginalCoverUrl = update.clearOriginalCoverUrl
                         ),

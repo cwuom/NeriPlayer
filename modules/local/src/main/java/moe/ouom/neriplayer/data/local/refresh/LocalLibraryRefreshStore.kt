@@ -20,6 +20,21 @@ internal data class LocalLibraryRefreshState(
         val replaced = sources.map { if (it.treeUri == source.treeUri) source else it }
         return copy(sources = if (sources.any { it.treeUri == source.treeUri }) replaced else sources + source)
     }
+
+    fun filesOf(treeUri: String?): LocalLibraryFiles = sources.firstOrNull { it.treeUri == treeUri }?.files.orEmpty()
+
+    /**
+     * 来源之间可能重叠，任何一个来源见过的文件都不算新增，否则从一个来源移除的歌曲会被另一个来源加回来。
+     * 修改时间以 [treeUri] 自己的记录为准。
+     */
+    fun knownFiles(treeUri: String?): LocalLibraryFiles {
+        val known = HashMap<String, Long>()
+        sources.filter { it.treeUri != treeUri }.forEach { known.putAll(it.files) }
+        return known.apply { putAll(filesOf(treeUri)) }
+    }
+
+    fun withoutFiles(keys: Set<String>): LocalLibraryRefreshState =
+        copy(sources = sources.map { it.copy(files = it.files - keys) })
 }
 
 /** 文件清单可能有数万条，逐条流式读写，也不常驻内存 */

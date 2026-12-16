@@ -60,4 +60,22 @@ class LocalLibraryRefreshStoreTest {
 
         assertEquals(listOf(rescanned, folderSource), state.sources)
     }
+
+    @Test
+    fun `sources share what they have seen and forget it together`() {
+        val state = LocalLibraryRefreshState(
+            sources = listOf(
+                LocalLibrarySource(treeUri = null, files = mapOf("/shared" to 1L, "/device" to 1L)),
+                LocalLibrarySource(treeUri = "t", files = mapOf("/shared" to 2L))
+            )
+        )
+
+        assertEquals(mapOf("/shared" to 2L, "/device" to 1L), state.knownFiles("t"))
+        assertEquals(mapOf("/shared" to 1L, "/device" to 1L), state.knownFiles(null))
+        assertEquals(state.knownFiles(null).keys, state.knownFiles("never scanned").keys)
+        assertEquals(
+            listOf(mapOf("/device" to 1L), emptyMap()),
+            state.withoutFiles(setOf("/shared")).sources.map { it.files }
+        )
+    }
 }

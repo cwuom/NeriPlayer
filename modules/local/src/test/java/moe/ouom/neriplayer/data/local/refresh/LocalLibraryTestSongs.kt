@@ -36,6 +36,7 @@ internal class FakeLibraryStorage : LocalLibraryStorage {
     var pathsTrusted = true
     val readableTrees = mutableSetOf<String>()
     val existingPaths = mutableSetOf<String>()
+    val lockedPaths = mutableSetOf<String>()
     val privateRoots = mutableSetOf<String>()
     val unmountedRoots = mutableSetOf<String>()
     val volumes = mutableSetOf("external_primary")
@@ -49,6 +50,7 @@ internal class FakeLibraryStorage : LocalLibraryStorage {
         onExists(path)
         return path in existingPaths
     }
+    override fun canOpen(path: String) = path in existingPaths && path !in lockedPaths
     override fun isAppPrivate(path: String) = privateRoots.any(path::startsWith)
     override fun isRestricted(path: String) = "/Android/data/" in path
     override fun isVolumeMounted(path: String) = unmountedRoots.none(path::startsWith)

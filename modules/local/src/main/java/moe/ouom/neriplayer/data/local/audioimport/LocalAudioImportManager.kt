@@ -42,7 +42,7 @@ import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanProgress
 
 object LocalAudioImportManager {
-    internal val scanner = LocalAudioImportScanner(LocalAudioImportScanIds())
+    private val scanner = LocalAudioImportScanner(LocalAudioImportScanIds())
 
     suspend fun importExternalSongs(context: Context, uris: List<Uri>): LocalAudioImportResult =
         importExternalAudio(context, uris)

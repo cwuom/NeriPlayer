@@ -12,9 +12,11 @@ internal interface LocalLibraryStorage {
     /** Android 10 的分区存储会让路径检查对存在的文件也返回失败 */
     fun trustsFilePaths(): Boolean
     fun exists(path: String): Boolean
+    fun canOpen(path: String): Boolean
     fun isAppPrivate(path: String): Boolean
     /** 其他应用的专属目录看不到内容，不能据此判断文件不存在 */
     fun isRestricted(path: String): Boolean
+    /** 内部存储始终视为已挂载 */
     fun isVolumeMounted(path: String): Boolean
     fun mountedVolumes(): Set<String>
     fun openContent(reference: String): LocalLibraryFileState
@@ -41,12 +43,18 @@ internal class LocalLibraryFileProbe(
         }
     }
 
+    /** 文件打不开时读取标签会退回文件名，不能拿来更新歌单 */
+    fun isReadable(song: SongItem): Boolean =
+        localLibraryFilePath(song)?.let(storage::canOpen) == true ||
+            localLibraryContentReference(song)?.let(storage::openContent) == LocalLibraryFileState.PRESENT
+
     fun isMissing(path: String): Boolean = stateOfPath(path) == LocalLibraryFileState.MISSING
 
     private fun stateOfPath(path: String): LocalLibraryFileState = when {
         storage.exists(path) -> LocalLibraryFileState.PRESENT
+        !storage.isVolumeMounted(path) -> LocalLibraryFileState.UNKNOWN
         storage.isAppPrivate(path) -> LocalLibraryFileState.MISSING
-        !storage.isVolumeMounted(path) || storage.isRestricted(path) -> LocalLibraryFileState.UNKNOWN
+        storage.isRestricted(path) -> LocalLibraryFileState.UNKNOWN
         storage.trustsFilePaths() && storage.canReadAudio() -> LocalLibraryFileState.MISSING
         else -> LocalLibraryFileState.UNKNOWN
     }

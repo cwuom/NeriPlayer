@@ -16,7 +16,7 @@ class LocalLibraryDiffTest {
     @Test
     fun `an unchanged library produces no changes`() {
         assertEquals(
-            LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyList()),
+            LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyMap()),
             diff(baseline = listOf(kept), scanned = listOf(kept), entries = listOf(kept))
         )
     }
@@ -64,7 +64,7 @@ class LocalLibraryDiffTest {
     fun `a retagged file refreshes the existing entry`() {
         val retagged = kept.copy(name = "new title", sourceModifiedAtMs = 5_000_000L)
 
-        assertEquals(listOf(kept), diff(listOf(kept), listOf(retagged), listOf(kept)).modified)
+        assertEquals(mapOf("$MUSIC/kept.mp3" to kept), diff(listOf(kept), listOf(retagged), listOf(kept)).modified)
     }
 
     @Test
@@ -123,7 +123,7 @@ class LocalLibraryDiffTest {
 
         val changes = diff(listOf(entry), listOf(nowWithPath), listOf(entry))
 
-        assertEquals(LocalLibraryDiff(emptyList(), emptyList(), emptyList()), changes)
+        assertEquals(LocalLibraryDiff(emptyList(), emptyList(), emptyMap()), changes)
     }
 
     @Test
@@ -138,27 +138,6 @@ class LocalLibraryDiffTest {
         assertEquals(
             mapOf("$MUSIC/kept.mp3" to 1_000L, "$MUSIC/modified.mp3" to 7_000L, "$MUSIC/fresh.mp3" to 1_000L),
             observer.files
-        )
-    }
-
-    @Test
-    fun `only files proven missing are forgotten`() {
-        val baseline = mapOf(
-            "$MUSIC/kept.mp3" to 1L,
-            "$MUSIC/deleted.mp3" to 1L,
-            "/storage/1A2B-3C4D/on-removed-card.mp3" to 1L,
-            mediaStoreUri(4) to 1L
-        )
-
-        val next = nextLibraryFiles(baseline, observed = mapOf("$MUSIC/kept.mp3" to 2L)) { it == "$MUSIC/deleted.mp3" }
-
-        assertEquals(
-            mapOf(
-                "$MUSIC/kept.mp3" to 2L,
-                "/storage/1A2B-3C4D/on-removed-card.mp3" to 1L,
-                mediaStoreUri(4) to 1L
-            ),
-            next
         )
     }
 }

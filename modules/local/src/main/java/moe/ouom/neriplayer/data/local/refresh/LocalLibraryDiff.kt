@@ -39,8 +39,8 @@ internal data class LocalLibraryMove(val entry: SongItem, val scanned: SongItem)
 internal data class LocalLibraryDiff(
     val additions: List<SongItem>,
     val moves: List<LocalLibraryMove>,
-    /** 歌单里的条目，文件在上次扫描之后改动过 */
-    val modified: List<SongItem>
+    /** 文件在上次扫描之后改动过的歌单条目，以扫描得到的文件键索引 */
+    val modified: Map<String, SongItem>
 )
 
 /**
@@ -62,8 +62,9 @@ internal fun diffLocalLibrary(
     }
     val additions = mutableListOf<SongItem>()
     val moves = mutableListOf<LocalLibraryMove>()
-    val modified = mutableListOf<SongItem>()
+    val modified = LinkedHashMap<String, SongItem>()
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
+        val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
         val known = song.libraryKeys().firstNotNullOfOrNull(baseline::get)
         val entryAtPath = path?.let(entriesByPath::get)
@@ -72,12 +73,12 @@ internal fun diffLocalLibrary(
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
                 val observedAt = song.libraryKeys().firstNotNullOfOrNull(observed::get)
                 if (known != null && isModified(known, observedAt)) {
-                    (entryAtPath ?: entryByContent)?.let(modified::add)
+                    (entryAtPath ?: entryByContent)?.let { modified[key] = it }
                 }
             }
             known != null -> Unit
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
-            localLibraryFileKey(song) != null -> additions += song
+            else -> additions += song
         }
     }
     return LocalLibraryDiff(additions, moves, modified)
@@ -93,17 +94,6 @@ internal fun LocalLibraryMove.scannedWithUserEdits(): SongItem {
     )
     return edited.withMatchedLyricsOf(entry)
 }
-
-/**
- * 下一次对照用的基线。没列出来的旧文件只有确认不存在才忘掉：
- * 存储卡暂时拔出时忘掉，重新插入后用户移除过的歌曲会被当成新增。
- */
-internal fun nextLibraryFiles(
-    baseline: LocalLibraryFiles,
-    observed: LocalLibraryFiles,
-    isMissing: (path: String) -> Boolean
-): LocalLibraryFiles =
-    baseline.filterKeys { key -> key !in observed && !(isLibraryPathKey(key) && isMissing(key)) } + observed
 
 private fun SongItem.libraryKeys(): List<String> =
     listOfNotNull(localLibraryFilePath(this), localLibraryContentReference(this))

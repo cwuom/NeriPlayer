@@ -144,9 +144,17 @@ class LocalLibraryAutoRefreshTest {
         auto.onScanCompleted(null, songs)
         runCurrent()
         auto.onScanCompleted(null, songs)
-        auto.onScanImported(null, songs)
+        auto.recordImport(null, songs)
         runCurrent()
 
-        assertEquals(listOf(songs to false, songs to true), recorded)
+        assertEquals(setOf(songs to false, songs to true), recorded.toSet())
+        assertEquals(2, recorded.size)
+    }
+
+    @Test
+    fun `an import goes on when its scan cannot be recorded`() = runTest {
+        autoRefresh { throw IOException("disk full") }.recordImport(null, listOf(fileSong("$MUSIC/a.mp3")))
+
+        assertEquals(emptyList<Pair<List<SongItem>, Boolean>>(), recorded)
     }
 }
