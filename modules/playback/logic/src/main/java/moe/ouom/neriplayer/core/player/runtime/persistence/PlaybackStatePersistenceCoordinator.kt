@@ -19,7 +19,10 @@ class PlaybackStatePersistenceCoordinator<Snapshot> {
         internal val owner: PlaybackStatePersistenceCoordinator<Snapshot>,
         internal val ticket: RequestGeneration.Ticket,
         internal val snapshot: Snapshot
-    )
+    ) {
+        /** 其他模块的测试核对这次请求实际要落盘的快照，不必再采集一次 */
+        val snapshotForTest: Snapshot get() = snapshot
+    }
 
     private val lock = Any()
     private val writerMutex = Mutex()
