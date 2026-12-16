@@ -473,19 +473,65 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 
 ## Reference
 
-- [netease-cloud-music](https://github.com/chaunsin/netease-cloud-music): NetEase Cloud Music implementation in Go
-- [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect): Bilibili API collection
-- [ejs](https://github.com/yt-dlp/ejs): External JavaScript for yt-dlp supporting many runtimes
-- [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core): Lyrics parsing, converting, and exporting for Kotlin
-- [accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui): A karaoke lyrics composable
-- [LDDC](https://github.com/chenmozhijin/LDDC): Multi-platform lyric matching tool; reference for manual matching UX
-- [Metrolist](https://github.com/MetrolistGroup/Metrolist): YouTube Music client for Android
-- The original fluid background shader for the Now Playing screen was based on the shader in [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler).
-- [BeatSync](https://github.com/freeman-jiang/beatsync) by freeman-jiang provides the paired-probe clock synchronization algorithm for LAN Listen Together and the reference implementation used to test the Kotlin port.
-- [AndroidX Media3](https://github.com/androidx/media) provides progressive audio playback and pitch-preserving speed adjustments for LAN room members.
-- [Java-WebSocket](https://github.com/TooTallNate/Java-WebSocket) provides the host’s WebSocket server for room control messages.
-- [NanoHTTPD](https://github.com/NanoHttpd/nanohttpd) provides the host’s HTTP server for sharing audio with room members.
-- [OkHttp](https://github.com/square/okhttp) lets members connect to the room and stream the shared audio.
+NeriPlayer builds on or learns from the open-source projects below. Thanks to their authors and contributors.
+
+### Platform APIs and stream resolution
+
+- [netease-cloud-music](https://github.com/chaunsin/netease-cloud-music): NetEase Cloud Music API in Go, used as an API reference
+- [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) and [api-enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced): NetEase Cloud Music API in Node.js, a reference for QR sign-in, Private Radio, and listening history reports
+- [CurrentMusic](https://github.com/CurrentMusic-Team/CurrentMusic): self-hosted music player, a reference for naming the NetEase playback device
+- [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect): community-maintained Bilibili API documentation
+- [BilibiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock): community-submitted segments of Bilibili videos, used for automatic skipping
+- [Metrolist](https://github.com/MetrolistGroup/Metrolist): third-party YouTube Music client, a reference for stream selection and parallel range downloads
+- [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor): fallback for resolving YouTube audio streams
+- [ejs](https://github.com/yt-dlp/ejs): JavaScript challenge solver from yt-dlp, used to resolve YouTube playback URLs
+- [OpenSubsonic](https://opensubsonic.github.io/) and [Navidrome](https://github.com/navidrome/navidrome): the API specification and server that the self-hosted music server feature works with
+
+### Lyrics
+
+- [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core): lyrics parsing, conversion, and export library
+- [accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui): karaoke lyrics component for Compose
+- [LDDC](https://github.com/chenmozhijin/LDDC): multi-platform lyrics download and matching tool, a reference for the manual matching experience
+- [LRCLIB](https://github.com/tranxuanthang/lrclib): open lyrics database, available as a lyrics source
+- [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db): community-maintained TTML lyrics database, used to fill in word-level timing
+- [Lyricon](https://github.com/tomakino/lyricon) and [SuperLyricApi](https://github.com/HChenX/SuperLyricApi): pass the current lyrics to external apps such as status bar lyrics
+- [HyperNotification](https://github.com/xzakota/HyperNotification): builds Xiaomi Super Island notifications
+- [Capsulyric](https://github.com/FrancoGiudans/Capsulyric) and [InstallerX Revived](https://github.com/wxxsfxyzm/InstallerX-Revived): origin of the ported Shizuku adapter behind Super Island lyrics
+
+### Playback and audio
+
+- [AndroidX Media3](https://github.com/androidx/media): the playback core, which also provides progressive playback and pitch-preserving speed correction for LAN Listen Together
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg): preferred decoder for FLAC and ALAC, through the Media3 extension
+- [libusb](https://github.com/libusb/libusb): device access for USB exclusive output
+- [TagLib](https://github.com/taglib/taglib) and [Kyant0/taglib](https://github.com/Kyant0/taglib): read and write audio tags and cover art; the latter is the Android wrapper
+
+### Networking, Listen Together, and sync
+
+- [OkHttp](https://github.com/lysine-dev/okhttp): HTTP and WebSocket client for platform requests, downloads, sync, and Listen Together
+- [BeatSync](https://github.com/freeman-jiang/beatsync): its paired-probe algorithm is ported for LAN Listen Together clock sync, and the upstream implementation verifies the Kotlin port
+- [Java-WebSocket](https://github.com/TooTallNate/Java-WebSocket): the host's WebSocket server for room control messages in LAN Listen Together
+- [NanoHTTPD](https://github.com/NanoHttpd/nanohttpd): on-device HTTP server that shares audio with LAN room members and serves listening stats over MCP
+- [zstd-jni](https://github.com/luben/zstd-jni): compresses sync data
+- [Brotli](https://github.com/google/brotli): decompresses NetEase Cloud Music API responses
+
+### Interface
+
+- [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler): reference for the original fluid background shader on the Now Playing screen
+- [Miuix](https://github.com/compose-miuix-ui/miuix): origin of the adapted continuous-curvature corners and tab bar motion
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass): origin of the adapted refraction and dispersion shader for the tab bar lens
+- [MaterialKolor](https://github.com/jordond/MaterialKolor): generates Material 3 color schemes from a seed color
+- [Coil](https://github.com/coil-kt/coil): loads and caches cover art and other images
+- [ComposeReorderable](https://github.com/aclassen/ComposeReorderable) and [Reorderable](https://github.com/Calvin-LL/Reorderable): drag-and-drop list reordering
+- [commonmark-java](https://github.com/commonmark/commonmark-java): parses Markdown in the in-app release notes
+
+### System and utilities
+
+- [Shizuku](https://github.com/RikkaApps/Shizuku): grants the access needed by Xiaomi Super Island and ColorOS lock screen island lyrics
+- [AndroidHiddenApiBypass](https://github.com/LSPosed/AndroidHiddenApiBypass): reaches the hidden APIs that system lyrics integrations need
+- [ZXing](https://github.com/zxing/zxing): generates QR codes for sign-in
+- [TinyPinyin](https://github.com/promeG/TinyPinyin): Chinese pinyin search and sorting
+
+For base libraries such as AndroidX and Kotlin, see the [version catalog](./gradle/libs.versions.toml). Some directly imported or adapted sources and their licenses are listed in [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
 
 ---
 
