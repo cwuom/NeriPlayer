@@ -163,8 +163,8 @@ object LocalMediaSupport {
         song: SongItem,
         writeLyrics: Boolean = false,
         coverReference: String? = null,
-        clearCoverReference: Boolean = false
-    ): Boolean = sidecarWriter.writeLocalMetadataSidecar(context, song, writeLyrics, coverReference, clearCoverReference)
+        clearCoverReference: Boolean = false, writeSongInfo: Boolean = true
+    ): Boolean = sidecarWriter.writeLocalMetadataSidecar(context, song, writeLyrics, coverReference, clearCoverReference, writeSongInfo)
 
     /**
      * 检查歌词侧载是否被外部删除，编辑器保存时需要据此重建文件

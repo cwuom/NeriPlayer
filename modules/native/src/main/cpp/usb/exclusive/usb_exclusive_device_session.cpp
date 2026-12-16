@@ -672,6 +672,14 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
         return false;
     }
+    // 排空期间最后一个传输可能回报 NO_DEVICE，拔出通知也可能刚好落在这里；
+    // 设备已离线就不再对这个句柄发接口或时钟请求
+    if (!handle->recovery.deviceOnline.load() || handle->recovery.closing.load()) {
+        if (error != nullptr) {
+            *error = "reconfigure_device_offline_after_drain";
+        }
+        return false;
+    }
     if (sampleRate <= 0 || channelCount <= 0 || bitsPerSample <= 0 || subslotBytes <= 0 ||
         bitsPerSample > subslotBytes * 8) {
         if (error != nullptr) {

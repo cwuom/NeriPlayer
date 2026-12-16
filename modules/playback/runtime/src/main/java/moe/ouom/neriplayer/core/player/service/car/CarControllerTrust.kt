@@ -30,6 +30,9 @@ object CarControllerTrust {
         if (context.checkPermission(android.Manifest.permission.MEDIA_CONTENT_CONTROL, -1, callerUid) ==
             PackageManager.PERMISSION_GRANTED) return true
         val packages = context.packageManager.getPackagesForUid(callerUid).orEmpty()
+        // 系统认可的媒体控制器（如获得通知使用权的车联应用）已能从会话读到同一张封面位图。
+        // 部分车联宿主只要元数据里有封面 URI 就不再读位图，URI 打不开时卡片没有封面。
+        if (packages.any { isTrustedMediaController(context, it, callerUid) }) return true
         return ANDROID_AUTO_PACKAGE in packages && hasGoogleSignature(context, ANDROID_AUTO_PACKAGE) &&
             isSystemGoogleServices(context)
     }

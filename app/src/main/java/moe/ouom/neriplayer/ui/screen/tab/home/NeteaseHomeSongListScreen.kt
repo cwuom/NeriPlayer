@@ -73,12 +73,8 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.playlist.rememberLazyFavoriteSongLookup
@@ -120,8 +116,9 @@ fun NeteaseHomeSongListScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val loadFailedTemplate = stringResource(CoreCommonR.string.home_section_load_failed)
+    val daily = rememberNeteaseDailyRecommendListState(source, offlineMode)
 
-    LaunchedEffect(source, refreshToken, offlineMode) {
+    LaunchedEffect(source, refreshToken, offlineMode, daily?.selectedDate) {
         // 离线时不得发起远程请求：歌曲页可以被进程恢复重新挂载，
         // 此时离线状态不应表现为网络错误。
         if (offlineMode) {
@@ -133,7 +130,7 @@ fun NeteaseHomeSongListScreen(
         val isFirstLoad = songs.isEmpty()
         if (isFirstLoad) loading = true else refreshing = true
         errorText = null
-        homeViewModel.fetchFullSongSection(source)
+        (daily?.load() ?: homeViewModel.fetchFullSongSection(source))
             .onSuccess { loaded ->
                 songs = loaded
                 errorText = null
@@ -161,7 +158,7 @@ fun NeteaseHomeSongListScreen(
         refreshing = false
     }
 
-    val title = stringResource(source.titleRes)
+    val title = neteaseHomeSongListTitle(source, daily)
     val coverUrl = remember(songs) {
         songs.firstNotNullOfOrNull { resolvePlaylistDetailCoverUrl(it.displayCoverUrl(), null) }
     }
@@ -330,6 +327,9 @@ fun NeteaseHomeSongListScreen(
             )
         },
         content = {
+            daily?.takeIf { it.historyDates.isNotEmpty() }?.let { state ->
+                item(key = "home-song-list-daily-dates") { NeteaseDailyHistoryDateRow(state) }
+            }
             if (visibleSongs.isEmpty()) {
                 item(key = "home-song-list-status") {
                     PlaylistModernListItemSurface(coverUrl = coverUrl, offlineMode = offlineMode) {
@@ -359,118 +359,48 @@ fun NeteaseHomeSongListScreen(
             }
             itemsIndexed(visibleSongs, key = { _, song -> "home-song-list:${song.id}" }) { index, song ->
                 PlaylistModernListItemSurface(coverUrl = coverUrl, offlineMode = offlineMode) {
-                    SongRow(
-                        downloadPresenceVersion = downloadPresenceVersion,
-                        index = index + 1,
-                        song = song,
-                        isCurrentSong = currentSong?.sameIdentityAs(song) == true,
-                        animatePlayingIndicator = isPlaying,
-                        isFavorite = { favoriteSongLookup.contains(song) },
-                        onFavoriteToggle = ::toggleSongFavorite,
-                        showCover = true,
-                        selectionMode = selectionMode,
-                        selected = song.id in selectedIds,
-                        onToggleSelect = { toggleSelect(song.id) },
-                        onLongPress = {
-                            selectionMode = true
-                            toggleSelect(song.id)
-                        },
-                        onClick = {
-                            val queueIndex = songs.indexOfFirst { it.id == song.id }
-                            if (queueIndex >= 0) onSongClick(songs, queueIndex)
-                        },
-                        onPlayNext = { PlayerManager.addToQueueNext(song) },
-                        onAddToQueueEnd = { PlayerManager.addToQueueEnd(song) },
-                        snackbarHostState = snackbarHostState,
-                        offlineMode = offlineMode
-                    )
+                    NeteaseDailySongRowFrame(daily?.reasons?.get(song.id)) {
+                        SongRow(
+                            downloadPresenceVersion = downloadPresenceVersion,
+                            index = index + 1,
+                            song = song,
+                            isCurrentSong = currentSong?.sameIdentityAs(song) == true,
+                            animatePlayingIndicator = isPlaying,
+                            isFavorite = { favoriteSongLookup.contains(song) },
+                            onFavoriteToggle = ::toggleSongFavorite,
+                            showCover = true,
+                            selectionMode = selectionMode,
+                            selected = song.id in selectedIds,
+                            onToggleSelect = { toggleSelect(song.id) },
+                            onLongPress = {
+                                selectionMode = true
+                                toggleSelect(song.id)
+                            },
+                            onClick = {
+                                val queueIndex = songs.indexOfFirst { it.id == song.id }
+                                if (queueIndex >= 0) onSongClick(songs, queueIndex)
+                            },
+                            onPlayNext = { PlayerManager.addToQueueNext(song) },
+                            onAddToQueueEnd = { PlayerManager.addToQueueEnd(song) },
+                            snackbarHostState = snackbarHostState,
+                            offlineMode = offlineMode
+                        )
+                    }
                 }
             }
         }
     )
 
-    if (showExportSheet) {
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_export_to_local),
-            playlists = allPlaylists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },
-            selectedCount = selectedIds.size,
-            onDismissRequest = { showExportSheet = false },
-            onCreateAndExport = { name ->
-                val selected = songs.filter { it.id in selectedIds }
-                scope.launchLocalPlaylistMutation(
-                    operation = "createPlaylistFromNeteaseHomeSection",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportCreatedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.createPlaylistWithSongs(name, selected)
-                }
-            },
-            onExportToPlaylist = { playlist ->
-                val selected = songs.filter { it.id in selectedIds }
-                scope.launchLocalPlaylistMutation(
-                    operation = "exportSongsFromNeteaseHomeSection",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportAddedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            targetPlaylistId = playlist.id,
-                            targetPlaylistName = playlist.name,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.addSongsToPlaylistWithResult(playlist.id, selected)
-                }
-            }
-        )
-    }
-    if (showExportAllSheet) {
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_export_to_local),
-            playlists = allPlaylists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },
-            selectedCount = songs.size,
-            onDismissRequest = { showExportAllSheet = false },
-            onCreateAndExport = { name ->
-                scope.launchLocalPlaylistMutation(
-                    operation = "createPlaylistFromNeteaseHomeSectionAll",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportCreatedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.createPlaylistWithSongs(name, songs)
-                }
-                showExportAllSheet = false
-            },
-            onExportToPlaylist = { playlist ->
-                scope.launchLocalPlaylistMutation(
-                    operation = "exportAllSongsFromNeteaseHomeSection",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportAddedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            targetPlaylistId = playlist.id,
-                            targetPlaylistName = playlist.name,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                }
-                showExportAllSheet = false
-            }
-        )
-    }
+    NeteaseHomeSongExportSheets(
+        showSelected = showExportSheet,
+        showAll = showExportAllSheet,
+        songs = songs,
+        selectedIds = selectedIds,
+        playlists = allPlaylists,
+        repo = repo,
+        snackbarHostState = snackbarHostState,
+        scope = scope,
+        onDismissSelected = { showExportSheet = false },
+        onDismissAll = { showExportAllSheet = false }
+    )
 }

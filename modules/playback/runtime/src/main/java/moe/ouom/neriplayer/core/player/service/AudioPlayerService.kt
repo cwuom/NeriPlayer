@@ -120,6 +120,7 @@ import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_CYCLE_REPEAT
 import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_TOGGLE_SHUFFLE
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
+import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBindingOwner
 import moe.ouom.neriplayer.core.player.service.car.androidCarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.carQueueIndex
@@ -750,7 +751,7 @@ class AudioPlayerService : Service() {
             updateNotification()
             updatePlaybackWidget(force = true)
         }
-        override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action)
+        override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action, extras)
         // 读取播放快照会触发同步初始化，运行时就绪前按未播放处理，由 onPlay 排队
         override fun isPlaybackActive() = playerRuntimeReady && presentationOwner.isPlaybackControlPlaying()
         override fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit {
@@ -795,8 +796,10 @@ class AudioPlayerService : Service() {
         return true
     }
 
-    private fun handleMediaSessionCustomAction(action: String) {
+    private fun handleMediaSessionCustomAction(action: String, extras: Bundle?) {
         when (action) {
+            UCAR_ACTION_COLLECT -> presentationOwner.resolveUcarCollectTarget(playerHost.currentSongFlow.value, extras)
+                ?.let(playerHost::setCurrentFavorite)
             ACTION_TOGGLE_FAV -> {
                 if (canToggleFavoriteFromExternalSurface(playerHost.currentSongFlow.value)) {
                     playerHost.toggleCurrentFavorite()
@@ -874,9 +877,14 @@ class AudioPlayerService : Service() {
             NPLogger.w("NERI-APS", "onCreate ignored because safe mode is active")
             return
         }
+        markServiceInstanceActive()
+        ensurePlaybackNotificationChannel()
+    }
+
+    private fun markServiceInstanceActive() { // 前台失败后存活的服务不再走 onCreate，每次启动都要恢复
+        allowServiceRestart = true
         isServiceInstanceActive = true
         activeServiceInstance = this
-        ensurePlaybackNotificationChannel()
     }
 
     private fun startPlaybackService() {
@@ -1288,7 +1296,7 @@ class AudioPlayerService : Service() {
             startForegroundForSafeModeThenStop("safe_mode_start_command:$action:$startSource")
             return START_NOT_STICKY
         }
-        allowServiceRestart = true
+        markServiceInstanceActive()
         latestStartId = startId
 
         // 系统要求每次显式前台启动及时响应，应用内的前台状态可能与系统不同步
@@ -1820,9 +1828,9 @@ class AudioPlayerService : Service() {
     }
 
     private fun releaseMediaSessionAfterForegroundFailure(reason: String) {
-        if (presentationOwnerDelegate.isInitialized()) {
-            presentationOwner.releaseSessionAfterForegroundFailure(reason)
-        }
+        if (presentationOwnerDelegate.isInitialized()) presentationOwner.releaseSessionAfterForegroundFailure(reason)
+        closeArtworkOwnerForDestroy() // 在途的封面任务已被取消，清掉标记后重建的会话才会重新加载
+        dlnaKeepAliveController.close() // 重建的会话要重新配置远程音量
     }
 
     private fun releasePlayerAfterForegroundFailure(reason: String, preservePlayerRuntime: Boolean) {

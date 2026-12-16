@@ -193,9 +193,14 @@ internal fun LazyGridScope.addHomeRadarBlock(env: HomeMajorSectionEnv) {
         order = env.ui.layout.radarOrder,
         hidden = env.ui.layout.radarHidden
     )
-    visibleIds.forEach { id ->
+    homeRadarRenderGroups(visibleIds).forEach { group ->
+        val id = group.first()
         if (id == HomeRadarSubSectionIds.RADAR_PLAYLISTS) {
             addHomeRadarPlaylistBlock(env)
+            return@forEach
+        }
+        if (id in HomeForYouSubSectionIds) {
+            addHomeForYouBlock(env, group)
             return@forEach
         }
         val source = HomeSectionIdMapping.radarSourceOf(id) ?: return@forEach
@@ -216,6 +221,47 @@ internal fun LazyGridScope.addHomeRadarBlock(env: HomeMajorSectionEnv) {
             offlineMode = env.offlineMode,
             onHeaderClick = { env.onSongSectionMore(source) }
         )
+    }
+}
+
+/** 以卡片而不是歌曲列表呈现的雷达小模块 */
+internal val HomeForYouSubSectionIds = setOf(
+    HomeRadarSubSectionIds.DAILY_RECOMMEND,
+    HomeRadarSubSectionIds.PRIVATE_FM
+)
+
+/**
+ * 把雷达小模块切成渲染分组：相邻的卡片类小模块并成一组（平板上并排成一行），
+ * 其余各自一组。顺序完全沿用用户在设置里排的顺序。
+ */
+internal fun homeRadarRenderGroups(visibleIds: List<String>): List<List<String>> {
+    val groups = ArrayList<MutableList<String>>()
+    visibleIds.forEach { id ->
+        val last = groups.lastOrNull()
+        if (id in HomeForYouSubSectionIds && last != null && last.first() in HomeForYouSubSectionIds) {
+            last += id
+        } else {
+            groups += mutableListOf(id)
+        }
+    }
+    return groups
+}
+
+/** 渲染「每日推荐」「私人漫游」卡片；这两个来源都要登录，未登录时状态里没有它们，直接不渲染 */
+internal fun LazyGridScope.addHomeForYouBlock(env: HomeMajorSectionEnv, ids: List<String>) {
+    val sources = ids.mapNotNull { id ->
+        val source = HomeSectionIdMapping.radarSourceOf(id) ?: return@mapNotNull null
+        env.ui.radarSongSections.firstOrNull { it.source == source }
+            ?.takeUnless { it.section.hidden }
+            ?.source
+    }
+    if (sources.isEmpty()) return
+    item(
+        key = env.registerKey(homeNeteaseSongSectionKey(group = "radar", source = sources.first()) + ":card"),
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = HomeContentTypeForYouCards
+    ) {
+        HomeForYouCards(sources = sources, env = env)
     }
 }
 

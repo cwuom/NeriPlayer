@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.data.sync.host
 
-import android.content.SharedPreferences
 import moe.ouom.neriplayer.common.storage.VolatileSharedPreferences
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import java.io.IOException

@@ -189,7 +189,8 @@ data class UsbExclusivePreferences(
             .distinct()
             .toList()
         if (normalizedSupported.isEmpty()) {
-            return sourceChannelCount.takeIf { it in 1..2 } ?: 2
+            // 没有能力报告时只能确定 1、2 声道原样可送；多声道源压成立体声属于声道转换，兼容关闭时不做
+            return sourceChannelCount.takeIf { it in 1..2 } ?: 2.takeIf { channelCompatibilityEnabled }
         }
         if (!channelCompatibilityEnabled) {
             return sourceChannelCount.takeIf { it in normalizedSupported && it in 1..2 }

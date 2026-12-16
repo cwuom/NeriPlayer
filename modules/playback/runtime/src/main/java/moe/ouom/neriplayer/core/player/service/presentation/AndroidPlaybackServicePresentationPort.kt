@@ -179,8 +179,18 @@ internal class AndroidPlaybackServicePresentationPort(
             setPlaybackToLocal(audioAttributes)
             setPlaybackState(initialMediaSessionPlaybackState())
             registerMediaButtonReceiver(context)
+            registerSessionActivity()
             isActive = true
         }
+    }
+
+    /**
+     * 车联宿主和系统媒体面板通过会话的启动入口回到播放器，不设置时外部控制器拿不到任何界面。
+     * 入口缺失只影响跳转，不能挡住会话创建。
+     */
+    private fun MediaSession.registerSessionActivity() {
+        runCatching { setSessionActivity(mainActivityPendingIntent()) }
+            .onFailure { NPLogger.w("NERI-APS", "media session activity unavailable", it) }
     }
 
     override fun sessionOrNull(): MediaSession? = mediaSession

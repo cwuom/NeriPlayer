@@ -12,7 +12,8 @@ constexpr uint16_t kAdditionalTransactionsMask = 0x1800;
 constexpr uint16_t kFullSpeedIsochronousPayloadLimit = 1023;
 // USB 2.0 §9.6.1：高速设备的控制端点只能是 64 字节
 constexpr uint8_t kHighSpeedControlPacketSize = 64;
-// USB 2.0 §5.12.4.2：全速反馈值是 3 字节 10.14，高速是 4 字节 16.16
+// USB 2.0 §5.12.4.2：全速反馈值是 3 字节 10.14，高速是 4 字节 16.16。
+// 不少高速 DAC 沿用 3 字节，所以它单独出现不算全速的证据
 constexpr int kFullSpeedFeedbackBytes = 3;
 
 constexpr uint8_t kInterfaceDescriptorType = 0x04;
@@ -71,11 +72,42 @@ UsbBusSpeedResolution resolveDualSpeedDevice(const UsbBusSpeedEvidence& evidence
         evidence.activeConfiguration.smallestFeedbackPayloadBytes > kFullSpeedFeedbackBytes) {
         return { LIBUSB_SPEED_HIGH, "other_speed_config" };
     }
+    // 反过来，设备只在另一种速度下才用 4 字节反馈，当前这份 3 字节的就是全速配置
+    if (evidence.activeConfiguration.smallestFeedbackPayloadBytes == kFullSpeedFeedbackBytes &&
+        other.smallestFeedbackPayloadBytes > kFullSpeedFeedbackBytes) {
+        return { LIBUSB_SPEED_FULL, "other_speed_config" };
+    }
     // 两种速度看不出差异时沿用全速时序，比把全速链路当成高速少送 7/8 的数据稳妥
     return unresolved();
 }
 
 } // namespace
+
+bool UsbBusSpeedProbeCache::lookup(
+    const UsbEnumerationIdentity& identity,
+    int64_t nowMicros,
+    UsbBusSpeedResolution* resolution
+) const {
+    if (!filled_ || !identity.valid() || !(identity == identity_)) return false;
+    if (isUsbBusSpeedUnknown(resolution_.speed)) {
+        const int64_t age = nowMicros - storedAtMicros_;
+        if (age < 0 || age >= kUnresolvedReuseMicros) return false;
+    }
+    if (resolution != nullptr) *resolution = resolution_;
+    return true;
+}
+
+void UsbBusSpeedProbeCache::store(
+    const UsbEnumerationIdentity& identity,
+    int64_t nowMicros,
+    const UsbBusSpeedResolution& resolution
+) {
+    if (!identity.valid()) return;
+    filled_ = true;
+    identity_ = identity;
+    resolution_ = resolution;
+    storedAtMicros_ = nowMicros;
+}
 
 bool isUsbBusSpeedUnknown(int reportedSpeed) {
     switch (reportedSpeed) {
@@ -179,16 +211,17 @@ UsbBusSpeedResolution resolveUsbBusSpeed(const UsbBusSpeedEvidence& evidence) {
         evidence.controlPacketSize != kHighSpeedControlPacketSize) {
         return { LIBUSB_SPEED_FULL, "ep0_size" };
     }
-    // 高速反馈值要 4 字节，最大只有 3 字节的反馈端点只能工作在全速
-    if (evidence.activeConfiguration.smallestFeedbackPayloadBytes == kFullSpeedFeedbackBytes) {
-        return { LIBUSB_SPEED_FULL, "feedback_endpoint" };
-    }
     switch (evidence.deviceQualifier) {
         case UsbDeviceQualifierProbe::Present:
             return resolveDualSpeedDevice(evidence);
-        // USB 2.0 §9.6.2：仅支持全速的设备必须对 DEVICE_QUALIFIER 返回请求错误
+        // USB 2.0 §9.6.2：仅支持全速的设备必须对 DEVICE_QUALIFIER 返回请求错误。
+        // 只支持高速的设备也有不应答的，3 字节反馈同样有高速设备在用，两条都指向全速才算数：
+        // 判成全速会放行异步反馈并按 1 ms 送包，高速设备被误判时只会破音，保持未知还能退回系统输出
         case UsbDeviceQualifierProbe::RequestError:
-            return { LIBUSB_SPEED_FULL, "device_qualifier" };
+            if (evidence.activeConfiguration.smallestFeedbackPayloadBytes == kFullSpeedFeedbackBytes) {
+                return { LIBUSB_SPEED_FULL, "device_qualifier" };
+            }
+            break;
         case UsbDeviceQualifierProbe::NotQueried:
         case UsbDeviceQualifierProbe::Failed:
             break;

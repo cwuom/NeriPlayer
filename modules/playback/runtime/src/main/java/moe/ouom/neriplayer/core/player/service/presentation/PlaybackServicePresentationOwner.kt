@@ -25,6 +25,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,6 +39,9 @@ import moe.ouom.neriplayer.core.player.presentation.widget.shouldPartiallyUpdate
 import moe.ouom.neriplayer.core.player.service.car.carQueueItemId
 import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_TOGGLE_SHUFFLE
 import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_CYCLE_REPEAT
+import moe.ouom.neriplayer.core.player.service.car.ucarCollectTarget
+import moe.ouom.neriplayer.core.player.service.car.ucarRequestedCollectState
+import moe.ouom.neriplayer.core.player.service.car.ucarCollectState
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -73,6 +77,8 @@ internal data class PlaybackMetadataSnapshot(
     val numTracks: Long = 0L,
     val artworkUri: String? = null,
     val colorOsLyricInfo: String? = null,
+    /** UCar 车联宿主的收藏状态，null 表示当前曲目不能从外部界面收藏 */
+    val ucarCollectState: String? = null,
 )
 
 internal fun resolveServicePlaybackState(snapshot: PlaybackServicePlaybackSnapshot): Int = when {
@@ -383,6 +389,7 @@ internal class PlaybackServicePresentationOwner(
             carArtwork.observe(song, artworkSnapshot),
             serviceMetadataMediaId(song, playback.queue, playback.queueIndex),
             metadataInputs.colorOsLyricInfo.takeIf { metadataInputs.colorOsLyricsEnabled },
+            ucarCollectState(canToggleFavorite(song), isFavoriteSong(song)),
         )
         // 音频路由变化时 metadata 内容可能不变, 但队列当前项要不要跟随歌词取决于路由,
         // 所以路由变化要重新对齐一次队列。
@@ -549,6 +556,7 @@ internal class PlaybackServicePresentationOwner(
             favoriteControlFingerprint = serviceFavoriteControlFingerprint(canToggleFavorite, favorite),
             floatingLyricsEnabled = floatingLyricsEnabled,
         )
+        syncUcarCollectState(canToggleFavorite, favorite)
         val nowMs = port.elapsedRealtime()
         val activeQueueId = carQueueItemId(playback.queue, playback.queueIndex)
         if (activeQueueId == lastActiveQueueItemId &&
@@ -556,6 +564,24 @@ internal class PlaybackServicePresentationOwner(
         port.setPlaybackState(buildPlaybackState(state, positionMs, speed, favorite, canToggleFavorite, floatingLyricsEnabled, activeQueueId))
         lastActiveQueueItemId = activeQueueId
         playbackStateThrottler.recordDispatch(state, positionMs, speed, fingerprint, nowMs)
+    }
+
+    /**
+     * 收藏状态随播放状态一起刷新：收藏列表变化只触发播放状态更新，
+     * 车联宿主读的是元数据里的收藏键，这里补发一次元数据让两边一致。
+     */
+    private fun syncUcarCollectState(canToggleFavorite: Boolean, favorite: Boolean) {
+        val published = lastMetadataSnapshot ?: return
+        if (published.ucarCollectState != ucarCollectState(canToggleFavorite, favorite)) updateMetadata()
+    }
+
+    /**
+     * 车联宿主的收藏按钮：按请求 [extras] 里的目标状态返回当前曲目应设成的收藏状态。
+     * 不能直接收藏的曲目和无法识别的请求返回 null，收藏保持不变。
+     */
+    fun resolveUcarCollectTarget(song: SongItem?, extras: Bundle?): Boolean? {
+        if (!canToggleFavorite(song)) return null
+        return ucarCollectTarget(ucarRequestedCollectState(extras), isFavoriteSong(song))
     }
 
     private fun notificationText(song: SongItem?): String {

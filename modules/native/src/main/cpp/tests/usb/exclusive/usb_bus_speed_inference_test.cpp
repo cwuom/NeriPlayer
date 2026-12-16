@@ -86,12 +86,21 @@ void currentDescriptorsCanProveFullSpeed() {
     smallControlEndpoint.controlPacketSize = 8;
     assert(!shouldProbeDeviceQualifier(smallControlEndpoint));
     assertResolved(smallControlEndpoint, LIBUSB_SPEED_FULL, "ep0_size");
+}
 
-    // 当前配置的反馈端点只有 3 字节：双速 DAC 停在全速链路上的典型样子
-    UsbBusSpeedEvidence fullSpeedFeedback = unknownSpeed(0x0200);
-    fullSpeedFeedback.activeConfiguration = configurationWithFeedback(3);
-    assert(!shouldProbeDeviceQualifier(fullSpeedFeedback));
-    assertResolved(fullSpeedFeedback, LIBUSB_SPEED_FULL, "feedback_endpoint");
+// 高速 DAC 沿用 3 字节反馈的不少，单凭它判成全速会按 1 ms 给高速设备送包
+void threeByteFeedbackAloneDoesNotProveFullSpeed() {
+    UsbBusSpeedEvidence evidence = unknownSpeed(0x0200);
+    evidence.activeConfiguration = configurationWithFeedback(3);
+    assert(shouldProbeDeviceQualifier(evidence));
+    assertResolved(evidence, LIBUSB_SPEED_UNKNOWN, "unknown");
+
+    evidence.deviceQualifier = UsbDeviceQualifierProbe::Present;
+    evidence.otherSpeedControlPacketSize = 64;
+    assert(shouldProbeOtherSpeedConfiguration(evidence));
+    // 另一种速度同样是 3 字节，看不出差异
+    evidence.otherSpeedConfiguration = configurationWithFeedback(3);
+    assertResolved(evidence, LIBUSB_SPEED_UNKNOWN, "unknown");
 }
 
 void deviceQualifierAloneDoesNotProveHighSpeed() {
@@ -127,12 +136,25 @@ void otherSpeedDifferencesResolveTheCurrentSpeed() {
     otherIsHighSpeed.otherSpeedConfiguration.known = true;
     otherIsHighSpeed.otherSpeedConfiguration.highBandwidthIsochronousEndpoint = true;
     assertResolved(otherIsHighSpeed, LIBUSB_SPEED_FULL, "other_speed_config");
+
+    // 双速 DAC 停在全速链路上：当前 3 字节，另一种速度 4 字节
+    UsbBusSpeedEvidence fullSpeedFeedback = dualSpeedDevice(3);
+    fullSpeedFeedback.otherSpeedConfiguration = configurationWithFeedback(4);
+    assertResolved(fullSpeedFeedback, LIBUSB_SPEED_FULL, "other_speed_config");
 }
 
-void fullSpeedOnlyDeviceStallsTheQualifier() {
+void qualifierStallNeedsFullSpeedFeedbackToProveFullSpeed() {
+    // 只支持高速的设备也有不应答 DEVICE_QUALIFIER 的，单凭请求错误不能放行全速时序
     UsbBusSpeedEvidence evidence = unknownSpeed(0x0200);
     evidence.deviceQualifier = UsbDeviceQualifierProbe::RequestError;
     assert(!shouldProbeOtherSpeedConfiguration(evidence));
+    assertResolved(evidence, LIBUSB_SPEED_UNKNOWN, "unknown");
+
+    evidence.activeConfiguration = configurationWithFeedback(4);
+    assertResolved(evidence, LIBUSB_SPEED_UNKNOWN, "unknown");
+
+    evidence.activeConfiguration = configurationWithFeedback(3);
+    assert(!shouldProbeDeviceQualifier(evidence));
     assertResolved(evidence, LIBUSB_SPEED_FULL, "device_qualifier");
 }
 
@@ -219,14 +241,68 @@ void rawConfigurationParsingStaysInBounds() {
 
 } // namespace
 
+// 逐个格式重试时同一次枚举只探测一次：没有结论的结果也复用，过期或换了设备地址才重新探测
+void probeResultIsReusedWithinOneEnumeration() {
+    using neri::usb::UsbBusSpeedProbeCache;
+    using neri::usb::UsbBusSpeedResolution;
+    using neri::usb::UsbEnumerationIdentity;
+    constexpr int64_t kSecond = 1'000'000;
+    const UsbEnumerationIdentity dac { 1, 4, 0x1234, 0x5678 };
+    UsbEnumerationIdentity replugged = dac;
+    replugged.deviceAddress = 5;
+    UsbEnumerationIdentity otherProduct = dac;
+    otherProduct.productId = 0x9999;
+
+    UsbBusSpeedProbeCache cache;
+    UsbBusSpeedResolution resolution;
+    assert(!cache.lookup(dac, 0, &resolution));
+
+    int probes = 0;
+    const auto open = [&](const UsbEnumerationIdentity& identity, int64_t nowMicros) {
+        UsbBusSpeedResolution cached;
+        if (cache.lookup(identity, nowMicros, &cached)) return cached;
+        ++probes;
+        const UsbBusSpeedResolution probed { LIBUSB_SPEED_UNKNOWN, "unknown" };
+        cache.store(identity, nowMicros, probed);
+        return probed;
+    };
+    // 8 个采样率 × 4 种位深布局，DEVICE_QUALIFIER 每次都超时
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        assert(open(dac, attempt * kSecond / 4).speed == LIBUSB_SPEED_UNKNOWN);
+    }
+    assert(probes == 1);
+    assert(open(replugged, 9 * kSecond).speed == LIBUSB_SPEED_UNKNOWN);
+    assert(probes == 2);
+    assert(!cache.lookup(dac, 9 * kSecond, &resolution));
+
+    cache.store(dac, 10 * kSecond, { LIBUSB_SPEED_UNKNOWN, "unknown" });
+    assert(cache.lookup(dac, 10 * kSecond + UsbBusSpeedProbeCache::kUnresolvedReuseMicros - 1, &resolution));
+    assert(!cache.lookup(dac, 10 * kSecond + UsbBusSpeedProbeCache::kUnresolvedReuseMicros, &resolution));
+    assert(!cache.lookup(dac, 9 * kSecond, &resolution));
+    assert(!cache.lookup(otherProduct, 10 * kSecond, &resolution));
+
+    // 有结论的速度在这次枚举里一直有效
+    cache.store(dac, 20 * kSecond, { LIBUSB_SPEED_HIGH, "device_qualifier" });
+    assert(cache.lookup(dac, 20 * kSecond + 3600 * kSecond, &resolution));
+    assert(resolution.speed == LIBUSB_SPEED_HIGH);
+    assert(std::strcmp(resolution.source, "device_qualifier") == 0);
+
+    // 读不到总线号和地址时没有可靠的身份，不缓存
+    UsbBusSpeedProbeCache anonymous;
+    anonymous.store({}, 0, { LIBUSB_SPEED_HIGH, "device_qualifier" });
+    assert(!anonymous.lookup({}, 0, &resolution));
+}
+
 int main() {
+    probeResultIsReusedWithinOneEnumeration();
     reportedSpeedIsKept();
     usb1DeviceIsFullSpeed();
     highBandwidthEndpointIsHighSpeed();
     currentDescriptorsCanProveFullSpeed();
+    threeByteFeedbackAloneDoesNotProveFullSpeed();
     deviceQualifierAloneDoesNotProveHighSpeed();
     otherSpeedDifferencesResolveTheCurrentSpeed();
-    fullSpeedOnlyDeviceStallsTheQualifier();
+    qualifierStallNeedsFullSpeedFeedbackToProveFullSpeed();
     inconclusiveProbeKeepsUnknown();
     usb3ReleaseUsesMicroframeTiming();
     rawConfigurationFeedbackEndpointsAreRecognized();

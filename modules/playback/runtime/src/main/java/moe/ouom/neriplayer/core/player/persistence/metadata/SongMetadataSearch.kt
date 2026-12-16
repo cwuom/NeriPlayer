@@ -374,7 +374,8 @@ internal class SongMetadataSearch(
                                 context = engine.application,
                                 song = writable,
                                 writeLyrics = lyrics.hasUpdates,
-                                coverReference = coverReference
+                                coverReference = coverReference,
+                                writeSongInfo = options.applySongInfo
                             )
                         } == true
                         if (saved) LocalMediaMetadataWriteOutcome.SUCCESS else LocalMediaMetadataWriteOutcome.FAILED

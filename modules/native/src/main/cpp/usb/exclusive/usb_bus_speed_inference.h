@@ -52,6 +52,45 @@ struct UsbBusSpeedResolution {
     const char* source = "unknown";
 };
 
+// 一次枚举内的设备身份：重新插拔后内核会分配新的设备地址
+struct UsbEnumerationIdentity {
+    uint8_t busNumber = 0;
+    uint8_t deviceAddress = 0;
+    uint16_t vendorId = 0;
+    uint16_t productId = 0;
+
+    [[nodiscard]] bool valid() const { return busNumber != 0 || deviceAddress != 0; }
+    [[nodiscard]] bool operator==(const UsbEnumerationIdentity& other) const {
+        return busNumber == other.busNumber && deviceAddress == other.deviceAddress &&
+            vendorId == other.vendorId && productId == other.productId;
+    }
+};
+
+// 逐个格式重试会对同一台设备反复 nativeOpen，协商速度在一次枚举内不变，
+// 描述符探测（不应答的设备每次要等 1 s 超时）只做一次。调用方自行加锁
+class UsbBusSpeedProbeCache {
+public:
+    // 没有结论的结果可能只是一次偶发超时，过了这段时间允许重新探测
+    static constexpr int64_t kUnresolvedReuseMicros = 30'000'000;
+
+    [[nodiscard]] bool lookup(
+        const UsbEnumerationIdentity& identity,
+        int64_t nowMicros,
+        UsbBusSpeedResolution* resolution
+    ) const;
+    void store(
+        const UsbEnumerationIdentity& identity,
+        int64_t nowMicros,
+        const UsbBusSpeedResolution& resolution
+    );
+
+private:
+    bool filled_ = false;
+    UsbEnumerationIdentity identity_;
+    UsbBusSpeedResolution resolution_;
+    int64_t storedAtMicros_ = 0;
+};
+
 // 旧内核没有 USBDEVFS_GET_SPEED，包装文件描述符后 libusb 只能给出 UNKNOWN
 [[nodiscard]] bool isUsbBusSpeedUnknown(int reportedSpeed);
 
