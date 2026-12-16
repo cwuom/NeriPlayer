@@ -55,12 +55,7 @@
     <string name="playlist_import_fetch_lyrics">Add lyrics to Bilibili tracks</string>
     <string name="playlist_import_fetch_lyrics_hint">Kugou is used first, then QQ Music</string>
 
-    <string name="playlist_import_filter_all">All %1$d</string>
-    <string name="playlist_import_filter_matched">Matched %1$d</string>
-    <string name="playlist_import_filter_uncertain">To confirm %1$d</string>
-    <string name="playlist_import_filter_unmatched">Unmatched %1$d</string>
     <string name="playlist_import_select_all">Select all</string>
-    <string name="playlist_import_select_none">Deselect all</string>
     <string name="playlist_import_filter_empty">No songs</string>
 
     <string name="playlist_import_source_netease">NetEase</string>
@@ -108,22 +103,27 @@
 
     <string name="playlist_import_first_line_as_name">Use the first line as the playlist name</string>
     <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
-    <string name="playlist_import_stop">Stop matching</string>
-    <string name="playlist_import_none_selected">No songs selected</string>
-    <plurals name="playlist_import_confirm">
-        <item quantity="one">Import %1$d song</item>
-        <item quantity="other">Import %1$d songs</item>
+    <string name="playlist_import_filter_all">All</string>
+    <string name="playlist_import_filter_uncertain">To check</string>
+    <string name="playlist_import_filter_unmatched">No match</string>
+    <string name="playlist_import_action">Import</string>
+    <string name="playlist_import_stop">Stop</string>
+    <string name="playlist_import_preview">Preview</string>
+    <string name="playlist_import_preview_stop">Stop preview</string>
+    <string name="playlist_import_error_preview_failed">Preview failed. Try again later.</string>
+    <string name="playlist_import_error_preview_blocked">Preview is unavailable while listening together</string>
+    <string name="playlist_import_done_stat_added">Imported</string>
+    <string name="playlist_import_done_stat_lyrics">Lyrics</string>
+    <string name="playlist_import_done_finish">Done</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="one">%1$d song selected</item>
+        <item quantity="other">%1$d songs selected</item>
     </plurals>
-    <plurals name="playlist_import_done_created">
-        <item quantity="one">%1$d song imported</item>
-        <item quantity="other">%1$d songs imported</item>
-    </plurals>
-    <plurals name="playlist_import_done_appended">
-        <item quantity="one">%1$d song added to this playlist</item>
-        <item quantity="other">%1$d songs added to this playlist</item>
-    </plurals>
-    <plurals name="playlist_import_done_lyrics">
-        <item quantity="one">Lyrics added to %1$d song</item>
-        <item quantity="other">Lyrics added to %1$d songs</item>
-    </plurals>
+    <string name="playlist_import_review_ready">Matching complete</string>
+    <string name="playlist_import_section_tracks">Songs</string>
+    <string name="playlist_import_select_none">Select none</string>
+    <string name="playlist_import_name_new">A new playlist will be created</string>
+    <string name="playlist_import_done_title">Import complete</string>
+    <string name="playlist_import_done_created">Created “%1$s”</string>
+    <string name="playlist_import_done_appended">Added to “%1$s”</string>
 </resources>

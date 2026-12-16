@@ -20,9 +20,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,18 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -53,23 +55,29 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportNotice
+import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportPreview
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportSession
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportStage
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportViewModel
 
 /** 匹配中和核对结果是同一页，切换时不该有转场 */
-private enum class ImportPage { INPUT, RESOLVING, REVIEW, IMPORTING, DONE }
+private enum class ImportPage {
+    INPUT,
+    RESOLVING,
+    REVIEW,
+
+    /** 写入和完成也是同一页，封面叠从进度一直留到结果 */
+    FINISH
+}
 
 private fun PlaylistImportStage.page(): ImportPage = when (this) {
     PlaylistImportStage.INPUT -> ImportPage.INPUT
     PlaylistImportStage.RESOLVING -> ImportPage.RESOLVING
     PlaylistImportStage.MATCHING, PlaylistImportStage.REVIEW -> ImportPage.REVIEW
-    PlaylistImportStage.IMPORTING -> ImportPage.IMPORTING
-    PlaylistImportStage.DONE -> ImportPage.DONE
+    PlaylistImportStage.IMPORTING, PlaylistImportStage.DONE -> ImportPage.FINISH
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaylistImportScreen(
     onBack: () -> Unit,
@@ -77,6 +85,7 @@ internal fun PlaylistImportScreen(
 ) {
     val viewModel: PlaylistImportViewModel = viewModel()
     val session = viewModel.session
+    val preview = viewModel.preview
     val state by session.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -84,8 +93,12 @@ internal fun PlaylistImportScreen(
     var candidateRowIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(session) {
-        session.notices.collect { notice -> snackbarHostState.showNeriSnackbar(context.getString(notice.messageRes())) }
+        merge(session.notices, preview.notices).collect { notice ->
+            snackbarHostState.showNeriSnackbar(context.getString(notice.messageRes()))
+        }
     }
+    // 试听没有通知栏控制，切到后台就停
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { preview.stop() }
     val leave: () -> Unit = {
         when (state.stage) {
             PlaylistImportStage.INPUT, PlaylistImportStage.DONE -> onBack()
@@ -99,50 +112,31 @@ internal fun PlaylistImportScreen(
     }
 
     val page = state.stage.page()
-    val topAppBarState = rememberTopAppBarState()
-    // 内容一屏放得下的页面不让标题栏跟着手指收起
-    val collapsible = page == ImportPage.REVIEW || (page == ImportPage.INPUT && state.text.isNotBlank())
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        state = topAppBarState,
-        snapAnimationSpec = null,
-        canScroll = { collapsible }
-    )
     LaunchedEffect(page) {
-        topAppBarState.heightOffset = 0f
-        topAppBarState.contentOffset = 0f
+        if (page != ImportPage.REVIEW) preview.stop()
     }
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = NavigationHostPageContentWindowInsets,
-        containerColor = Color.Transparent,
-        snackbarHost = {
-            NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = LocalMiniPlayerHeight.current)
-        },
-        topBar = {
-            NeriLargeTopAppBar(
-                title = { Text(stringResource(AppR.string.playlist_import_title)) },
-                navigationIcon = {
-                    HapticIconButton(onClick = leave) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(CoreCommonR.string.cd_back)
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                windowInsets = WindowInsets.statusBars
-            )
-        }
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            ImportPages(
-                state = state,
-                session = session,
-                snackbarHostState = snackbarHostState,
-                onOpenCandidates = { candidateRowIndex = it },
-                onOpenPlaylist = onOpenPlaylist,
-                modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        ImportBackdrop()
+        Scaffold(
+            contentWindowInsets = NavigationHostPageContentWindowInsets,
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = LocalMiniPlayerHeight.current)
+            },
+            topBar = { ImportTopBar(onBack = leave) }
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                ImportPages(
+                    state = state,
+                    session = session,
+                    preview = preview,
+                    snackbarHostState = snackbarHostState,
+                    onOpenCandidates = { candidateRowIndex = it },
+                    onOpenPlaylist = onOpenPlaylist,
+                    onFinish = onBack,
+                    modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()
+                )
+            }
         }
     }
 
@@ -151,8 +145,13 @@ internal fun PlaylistImportScreen(
         if (row == null) {
             candidateRowIndex = null
         } else {
+            val previewState by preview.state.collectAsStateWithLifecycle()
+            // 弹窗里的候选大多不在列表上，关掉后就没有地方停止了
+            DisposableEffect(Unit) { onDispose { preview.stop() } }
             PlaylistImportCandidateSheet(
                 row = row,
+                preview = previewState,
+                onPreview = preview::toggle,
                 onSelect = { key ->
                     session.selectCandidate(index, key)
                     candidateRowIndex = null
@@ -172,13 +171,36 @@ internal fun PlaylistImportScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ImportTopBar(onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(AppR.string.playlist_import_title)) },
+        navigationIcon = {
+            HapticIconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(CoreCommonR.string.cd_back)
+                )
+            }
+        },
+        windowInsets = WindowInsets.statusBars,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent
+        )
+    )
+}
+
 @Composable
 private fun ImportPages(
     state: PlaylistImportUiState,
     session: PlaylistImportSession,
+    preview: PlaylistImportPreview,
     snackbarHostState: SnackbarHostState,
     onOpenCandidates: (Int) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -227,25 +249,16 @@ private fun ImportPages(
             ImportPage.REVIEW -> PlaylistImportReviewContent(
                 state = state,
                 session = session,
+                preview = preview,
                 onOpenCandidates = onOpenCandidates
             )
-            ImportPage.IMPORTING -> PlaylistImportProgressContent(
-                title = stringResource(
-                    if (state.fetchLyrics) AppR.string.playlist_import_importing else AppR.string.playlist_import_importing_plain
-                ),
-                progress = state.progress,
-                onCancel = session::cancelImport.takeUnless { state.committing }
+            ImportPage.FINISH -> PlaylistImportFinishContent(
+                state = state,
+                onCancel = session::cancelImport,
+                onOpenPlaylist = onOpenPlaylist,
+                onImportAnother = session::reset,
+                onFinish = onFinish
             )
-            ImportPage.DONE -> state.result?.let { result ->
-                PlaylistImportDoneContent(
-                    result = result,
-                    coverUrl = remember(state.rows) {
-                        state.rows.firstOrNull { it.willImport && it.coverUrl != null }?.coverUrl
-                    },
-                    onOpenPlaylist = { onOpenPlaylist(result.playlistId) },
-                    onImportAnother = session::reset
-                )
-            }
         }
     }
 }
@@ -271,4 +284,6 @@ private fun PlaylistImportNotice.messageRes(): Int = when (this) {
     PlaylistImportNotice.NOTHING_SELECTED -> AppR.string.playlist_import_error_nothing_selected
     PlaylistImportNotice.NAME_RESERVED -> AppR.string.playlist_import_error_name_reserved
     PlaylistImportNotice.SAVE_FAILED -> AppR.string.playlist_import_error_save_failed
+    PlaylistImportNotice.PREVIEW_FAILED -> AppR.string.playlist_import_error_preview_failed
+    PlaylistImportNotice.PREVIEW_BLOCKED -> AppR.string.playlist_import_error_preview_blocked
 }

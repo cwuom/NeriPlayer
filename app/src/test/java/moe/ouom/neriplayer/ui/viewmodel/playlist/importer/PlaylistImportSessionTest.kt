@@ -81,6 +81,29 @@ class PlaylistImportSessionTest {
     }
 
     @Test
+    fun `rows can be filtered by the source they ended up on`() = runTest {
+        val ports = FakePorts(
+            scores = mapOf("晴天" to candidate(1, "晴天", 96), "夜曲" to candidate(2, "夜曲", 90, ImportMatchSource.BILIBILI))
+        )
+        val session = session(ports)
+        session.setText("晴天 - 周杰伦\n夜曲 - 周杰伦\n不存在的歌 - 谁")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+
+        fun titles(filter: PlaylistImportFilter) =
+            session.state.value.rows.filter { it.matches(filter) }.map { it.entry.title }
+        assertEquals(listOf("晴天"), titles(PlaylistImportFilter.NETEASE))
+        assertEquals(listOf("夜曲"), titles(PlaylistImportFilter.BILIBILI))
+        assertEquals(listOf("不存在的歌"), titles(PlaylistImportFilter.UNMATCHED))
+
+        // 批量勾选只作用于筛选出来的歌
+        session.setFilter(PlaylistImportFilter.BILIBILI)
+        session.setAllIncluded(false)
+        assertEquals(listOf(true, false, false), session.state.value.rows.map { it.included })
+    }
+
+    @Test
     fun `import writes the ticked songs with cover and lyrics`() = runTest {
         val ports = FakePorts(
             scores = mapOf("晴天" to candidate(1, "晴天", 96), "夜曲" to candidate(2, "【4K】夜曲 现场", 80, ImportMatchSource.BILIBILI)),
@@ -348,6 +371,8 @@ class PlaylistImportSessionTest {
         val appended = requireNotNull(session.state.value.result)
         assertEquals(1, appended.addedCount)
         assertEquals(1, appended.skippedCount)
+        assertEquals(1, appended.neteaseCount)
+        assertEquals(0, appended.bilibiliCount)
         // 带歌词的那首歌单里本来就有，没被改动
         assertEquals(0, appended.lyricCount)
 

@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
@@ -33,6 +32,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.ImportPreviewState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportRow
 import moe.ouom.neriplayer.util.format.formatDuration
 
@@ -41,6 +41,8 @@ import moe.ouom.neriplayer.util.format.formatDuration
 @Composable
 internal fun PlaylistImportCandidateSheet(
     row: PlaylistImportRow,
+    preview: ImportPreviewState?,
+    onPreview: (ImportMatchCandidate) -> Unit,
     onSelect: (candidateKey: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -86,6 +88,8 @@ internal fun PlaylistImportCandidateSheet(
                     CandidateRow(
                         candidate = candidate,
                         chosen = row.included && row.selected?.key == candidate.key,
+                        preview = preview?.takeIf { it.key == candidate.key },
+                        onPreview = { onPreview(candidate) },
                         onClick = { onSelect(candidate.key) }
                     )
                 }
@@ -106,6 +110,8 @@ internal fun PlaylistImportCandidateSheet(
 private fun CandidateRow(
     candidate: ImportMatchCandidate,
     chosen: Boolean,
+    preview: ImportPreviewState?,
+    onPreview: () -> Unit,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -119,7 +125,7 @@ private fun CandidateRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ImportCover(url = song.coverUrl)
+        ImportPreviewCover(url = song.coverUrl, preview = preview, onToggle = onPreview)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = song.name,

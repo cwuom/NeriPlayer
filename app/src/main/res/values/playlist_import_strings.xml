@@ -49,12 +49,7 @@
     <string name="playlist_import_fetch_lyrics">为 B 站歌曲补充歌词</string>
     <string name="playlist_import_fetch_lyrics_hint">优先使用酷狗，其次使用 QQ 音乐</string>
 
-    <string name="playlist_import_filter_all">全部 %1$d</string>
-    <string name="playlist_import_filter_matched">已匹配 %1$d</string>
-    <string name="playlist_import_filter_uncertain">待确认 %1$d</string>
-    <string name="playlist_import_filter_unmatched">未匹配 %1$d</string>
     <string name="playlist_import_select_all">全选</string>
-    <string name="playlist_import_select_none">取消全选</string>
     <string name="playlist_import_filter_empty">暂无歌曲</string>
 
     <string name="playlist_import_source_netease">网易云</string>
@@ -98,18 +93,26 @@
 
     <string name="playlist_import_first_line_as_name">首行作为歌单名称</string>
     <string name="playlist_import_source_summary">网易云 %1$d · B 站 %2$d</string>
-    <string name="playlist_import_stop">停止匹配</string>
-    <string name="playlist_import_none_selected">未选择歌曲</string>
-    <plurals name="playlist_import_confirm">
-        <item quantity="other">导入 %1$d 首</item>
+    <string name="playlist_import_filter_all">全部</string>
+    <string name="playlist_import_filter_uncertain">待确认</string>
+    <string name="playlist_import_filter_unmatched">未匹配</string>
+    <string name="playlist_import_action">导入</string>
+    <string name="playlist_import_stop">停止</string>
+    <string name="playlist_import_preview">试听</string>
+    <string name="playlist_import_preview_stop">停止试听</string>
+    <string name="playlist_import_error_preview_failed">试听失败，请稍后重试</string>
+    <string name="playlist_import_error_preview_blocked">一起听期间无法试听</string>
+    <string name="playlist_import_done_stat_added">已导入</string>
+    <string name="playlist_import_done_stat_lyrics">补充歌词</string>
+    <string name="playlist_import_done_finish">完成</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">已选 %1$d 首</item>
     </plurals>
-    <plurals name="playlist_import_done_created">
-        <item quantity="other">已导入 %1$d 首歌曲</item>
-    </plurals>
-    <plurals name="playlist_import_done_appended">
-        <item quantity="other">已添加 %1$d 首歌曲到该歌单</item>
-    </plurals>
-    <plurals name="playlist_import_done_lyrics">
-        <item quantity="other">%1$d 首歌曲已补充歌词</item>
-    </plurals>
+    <string name="playlist_import_review_ready">匹配完成</string>
+    <string name="playlist_import_section_tracks">歌曲</string>
+    <string name="playlist_import_select_none">全不选</string>
+    <string name="playlist_import_name_new">将新建歌单</string>
+    <string name="playlist_import_done_title">导入完成</string>
+    <string name="playlist_import_done_created">已新建歌单「%1$s」</string>
+    <string name="playlist_import_done_appended">已添加到歌单「%1$s」</string>
 </resources>

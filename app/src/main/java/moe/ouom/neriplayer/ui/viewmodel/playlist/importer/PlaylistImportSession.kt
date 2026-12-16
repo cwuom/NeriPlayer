@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportDraft
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
@@ -406,15 +407,17 @@ internal class PlaylistImportSession(
 
     private suspend fun save(name: String, songs: List<ImportedSong>): PlaylistImportResult {
         val outcome = ports.savePlaylist(name, songs.map { it.song })
+        val sources = songs.associate { it.song.identity() to it.source }
+        // 歌单里原本就有的歌不会被改动，来源和歌词都只数真正新增的，各项才对得上
+        val addedSources = outcome.addedSongs.map { sources[it.identity()] }
         return PlaylistImportResult(
             playlistId = outcome.playlistId,
             playlistName = outcome.playlistName,
             appended = outcome.appended,
             requestedCount = songs.size,
             addedCount = outcome.addedSongs.size,
-            neteaseCount = songs.count { it.source == ImportMatchSource.NETEASE },
-            bilibiliCount = songs.count { it.source == ImportMatchSource.BILIBILI },
-            // 歌单里原本就有的歌不会被覆盖，找到的歌词也就没写进去，只数真正新增的
+            neteaseCount = addedSources.count { it == ImportMatchSource.NETEASE },
+            bilibiliCount = addedSources.count { it == ImportMatchSource.BILIBILI },
             lyricCount = outcome.addedSongs.count { !it.matchedLyric.isNullOrBlank() }
         )
     }

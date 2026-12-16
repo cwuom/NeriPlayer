@@ -23,7 +23,8 @@ internal enum class PlaylistImportStage {
 
 internal enum class PlaylistImportRowStatus { PENDING, MATCHED, UNCERTAIN, UNMATCHED }
 
-internal enum class PlaylistImportFilter { ALL, MATCHED, UNCERTAIN, UNMATCHED }
+/** 网易云和 B 站按当前选中的音源分，待确认的歌同时也算在它的音源里 */
+internal enum class PlaylistImportFilter { ALL, NETEASE, BILIBILI, UNCERTAIN, UNMATCHED }
 
 /** 界面只需要弹一次的提示 */
 internal enum class PlaylistImportNotice {
@@ -31,7 +32,9 @@ internal enum class PlaylistImportNotice {
     LINKS_FAILED,
     NOTHING_SELECTED,
     NAME_RESERVED,
-    SAVE_FAILED
+    SAVE_FAILED,
+    PREVIEW_FAILED,
+    PREVIEW_BLOCKED
 }
 
 internal data class PlaylistImportRow(
@@ -97,10 +100,10 @@ internal data class PlaylistImportResult(
     /** true 表示追加到了已有的同名歌单 */
     val appended: Boolean,
     val requestedCount: Int,
+    /** 以下几项都只数实际写进歌单的歌；歌单里原本就有的不会被改动，不计入 */
     val addedCount: Int,
     val neteaseCount: Int,
     val bilibiliCount: Int,
-    /** 实际写进歌单的歌里带上了歌词的数量；歌单里原本就有的歌不会被改动，不计入 */
     val lyricCount: Int
 ) {
     val skippedCount: Int get() = (requestedCount - addedCount).coerceAtLeast(0)
@@ -176,7 +179,8 @@ internal fun summarizeImportRows(rows: List<PlaylistImportRow>): PlaylistImportS
 
 internal fun PlaylistImportRow.matches(filter: PlaylistImportFilter): Boolean = when (filter) {
     PlaylistImportFilter.ALL -> true
-    PlaylistImportFilter.MATCHED -> status == PlaylistImportRowStatus.MATCHED
+    PlaylistImportFilter.NETEASE -> selected?.source == ImportMatchSource.NETEASE
+    PlaylistImportFilter.BILIBILI -> selected?.source == ImportMatchSource.BILIBILI
     PlaylistImportFilter.UNCERTAIN -> status == PlaylistImportRowStatus.UNCERTAIN
     PlaylistImportFilter.UNMATCHED -> status == PlaylistImportRowStatus.UNMATCHED
 }

@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,36 +34,63 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import moe.ouom.neriplayer.ui.component.common.NeriSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
+/** 每个来源一个固定的颜色，比例条、数字和列表里的标注都用它 */
+internal val ImportNeteaseColor = Color(0xFFE5484D)
+internal val ImportBilibiliColor = Color(0xFF1C9FDD)
 internal val ImportUncertainColor = Color(0xFFD98A0B)
 
-/** 与大标题栏的标题左边对齐 */
-internal val ImportPagePadding = 16.dp
+internal fun ImportMatchSource.tint(): Color = when (this) {
+    ImportMatchSource.NETEASE -> ImportNeteaseColor
+    ImportMatchSource.BILIBILI -> ImportBilibiliColor
+}
+
+internal val ImportPagePadding = 20.dp
 
 /** 卡片内外的文字共用一条左边线 */
 internal val ImportTextInset = 18.dp
 
+/** 页面上部两团很淡的柔光，颜色取自主题 */
+@Composable
+internal fun ImportBackdrop(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val strength = if (NeriDesign.isClean) 0.55f else 0.8f
+    Box(
+        modifier = modifier.fillMaxWidth().height(460.dp).drawBehind {
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(colors.primary.copy(alpha = 0.22f * strength), Color.Transparent),
+                    center = Offset(size.width * 0.1f, size.height * 0.04f),
+                    radius = size.width * 0.9f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(colors.tertiary.copy(alpha = 0.18f * strength), Color.Transparent),
+                    center = Offset(size.width * 1.02f, size.height * 0.34f),
+                    radius = size.width * 0.72f
+                )
+            )
+        }
+    )
+}
+
 /** 沿用设置页的卡片外观 */
 @Composable
-internal fun ImportCard(
-    modifier: Modifier = Modifier,
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    content: @Composable ColumnScope.() -> Unit
-) {
+internal fun ImportCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     MiuixSettingsSectionCard(modifier = modifier) {
         Column(
             // 卡片自带 4dp 横向和 8dp 纵向内边距
             modifier = Modifier.fillMaxWidth().padding(horizontal = ImportTextInset - 4.dp, vertical = 6.dp),
-            verticalArrangement = verticalArrangement,
             content = content
         )
     }
@@ -71,7 +100,7 @@ internal fun ImportCard(
 internal fun ImportCover(
     url: String?,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
+    size: Dp = 52.dp,
     dimmed: Boolean = false,
     shape: Shape = NeriDesign.tokens.coverSmallShape
 ) {

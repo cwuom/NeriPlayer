@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +86,7 @@ private fun DetectedSongs(draft: PlaylistImportDraft) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(modifier = Modifier.padding(horizontal = ImportTextInset), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            ImportRollingText(text = title, style = MaterialTheme.typography.titleMedium)
             notes.forEach { note ->
                 Text(
                     text = note,
@@ -106,7 +105,9 @@ private fun DetectedSongs(draft: PlaylistImportDraft) {
 private fun DetectedPreview(entries: List<PlaylistImportEntry>) {
     val more = entries.size - PREVIEW_ENTRY_COUNT
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        entries.take(PREVIEW_ENTRY_COUNT).forEach { DetectedEntryLine(it) }
+        entries.take(PREVIEW_ENTRY_COUNT).forEachIndexed { index, entry ->
+            DetectedEntryLine(entry, Modifier.importStagger(index))
+        }
         if (more > 0) {
             Text(
                 text = pluralStringResource(AppR.plurals.playlist_import_more_count, more, more),
@@ -119,9 +120,9 @@ private fun DetectedPreview(entries: List<PlaylistImportEntry>) {
 
 /** 歌名靠左、歌手靠右，拆错时一眼能看出来 */
 @Composable
-private fun DetectedEntryLine(entry: PlaylistImportEntry) {
+private fun DetectedEntryLine(entry: PlaylistImportEntry, modifier: Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,28 +1,41 @@
 package moe.ouom.neriplayer.ui.screen.playlist.importer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.ImportPreviewState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportRow
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportRowStatus
 
@@ -44,6 +57,8 @@ internal fun ImportMatchSource.label(): String = stringResource(
 @Composable
 internal fun PlaylistImportReviewRow(
     row: PlaylistImportRow,
+    preview: ImportPreviewState?,
+    onPreview: (ImportMatchCandidate) -> Unit,
     onClick: () -> Unit,
     onIncludedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -56,15 +71,23 @@ internal fun PlaylistImportReviewRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = clickable, onClick = onClick)
-            .padding(start = ImportPagePadding, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = ImportPagePadding, end = 9.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ImportCover(url = row.coverUrl, dimmed = muted)
+        ImportPreviewCover(
+            url = row.coverUrl,
+            preview = preview,
+            onToggle = row.selected?.let { candidate -> { onPreview(candidate) } },
+            dimmed = muted && preview == null,
+            source = row.selected?.source,
+            modifier = Modifier.settleWhenMatched(pending)
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = row.displayTitle,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (muted) 0.55f else 1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -80,55 +103,83 @@ internal fun PlaylistImportReviewRow(
                 )
             }
         }
-        ReviewRowTrailing(row, status, clickable, onClick, onIncludedChange)
+        if (pending || row.selected != null) {
+            ImportCheck(
+                checked = row.included,
+                onCheckedChange = onIncludedChange,
+                label = stringResource(AppR.string.playlist_import_include),
+                enabled = !pending
+            )
+        } else if (clickable) {
+            HapticTextButton(onClick = onClick) { Text(stringResource(AppR.string.playlist_import_pick)) }
+        }
     }
 }
+
+/** 等待匹配时封面缓慢明暗，有结果时弹回原大小 */
+@Composable
+private fun Modifier.settleWhenMatched(pending: Boolean): Modifier {
+    val settled by animateFloatAsState(if (pending) 0f else 1f, NeriMotion.bouncy(), label = "playlist-import-settle")
+    val breathing = if (pending) rememberPendingAlpha() else null
+    return graphicsLayer {
+        val scale = 0.88f + 0.12f * settled
+        scaleX = scale
+        scaleY = scale
+        alpha = breathing?.value ?: 1f
+    }
+}
+
+@Composable
+private fun rememberPendingAlpha(): State<Float> = rememberInfiniteTransition(label = "playlist-import-pending")
+    .animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "playlist-import-pending-alpha"
+    )
 
 @Composable
 private fun ReviewRowSubtitle(row: PlaylistImportRow, status: PlaylistImportRowStatus) {
     val selected = row.selected
-    val uncertain = stringResource(AppR.string.playlist_import_status_uncertain)
-    val text = when {
-        status == PlaylistImportRowStatus.PENDING -> row.displayArtist
-        selected == null -> stringResource(AppR.string.playlist_import_status_unmatched)
-        else -> listOf(row.displayArtist, selected.source.label()).filter { it.isNotBlank() }.joinToString(" · ")
+    // 标注用颜色区分：待确认的先提示核对，其余标出来源
+    val tag = when {
+        selected == null -> null
+        status == PlaylistImportRowStatus.UNCERTAIN ->
+            stringResource(AppR.string.playlist_import_status_uncertain) to ImportUncertainColor
+        else -> selected.source.label() to selected.source.tint()
     }
-    if (text.isBlank()) return
-    Text(
-        text = buildAnnotatedString {
-            if (status == PlaylistImportRowStatus.UNCERTAIN) {
-                withStyle(SpanStyle(color = ImportUncertainColor)) { append(uncertain) }
-                append(" · ")
-            }
-            append(text)
+    val detail = if (status == PlaylistImportRowStatus.UNMATCHED) {
+        stringResource(AppR.string.playlist_import_status_unmatched)
+    } else {
+        row.displayArtist
+    }
+    AnimatedContent(
+        targetState = tag to detail,
+        transitionSpec = {
+            (fadeIn(tween(220, delayMillis = 40)) + slideInVertically(NeriMotion.smooth()) { it / 2 })
+                .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(160)) { -it / 2 })
         },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
-}
-
-@Composable
-private fun ReviewRowTrailing(
-    row: PlaylistImportRow,
-    status: PlaylistImportRowStatus,
-    clickable: Boolean,
-    onClick: () -> Unit,
-    onIncludedChange: (Boolean) -> Unit
-) {
-    when {
-        status == PlaylistImportRowStatus.PENDING -> CircularProgressIndicator(
-            modifier = Modifier.padding(horizontal = 16.dp).size(16.dp),
-            strokeWidth = 2.dp
-        )
-        row.selected != null -> ImportCheck(
-            checked = row.included,
-            onCheckedChange = onIncludedChange,
-            label = stringResource(AppR.string.playlist_import_include)
-        )
-        clickable -> HapticTextButton(onClick = onClick) {
-            Text(stringResource(AppR.string.playlist_import_pick))
+        label = "playlist-import-row-subtitle"
+    ) { (shownTag, shownDetail) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (shownTag != null) {
+                Text(
+                    text = shownTag.first,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = shownTag.second.copy(alpha = if (row.included) 1f else 0.6f),
+                    maxLines = 1,
+                    modifier = Modifier.alignByBaseline()
+                )
+            }
+            Text(
+                text = shownDetail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline()
+            )
         }
     }
 }
