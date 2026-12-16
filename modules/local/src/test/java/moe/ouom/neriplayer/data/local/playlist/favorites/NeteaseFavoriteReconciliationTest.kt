@@ -105,6 +105,7 @@ class NeteaseFavoriteReconciliationTest {
             candidates = linkedSetOf(42L, 99L),
             remote = remote,
             previouslyShared = previouslyShared,
+            report = NeteaseFavoriteSyncReport(),
             isLocallyFavorited = { id -> id in local },
             removeRemote = { id ->
                 unliked += id

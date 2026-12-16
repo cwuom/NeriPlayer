@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
@@ -22,6 +23,7 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
+import java.io.IOException
 
 class NeteaseClientLikedSongsTest {
 
@@ -259,6 +261,28 @@ class NeteaseClientLikedSongsTest {
         assertEquals(listOf("account-a"), accountRequests)
     }
 
+    @Test
+    fun `a rejected favorite keeps the code and message from NetEase`() {
+        val session = favoriteSession("""{"code":524,"message":"environment check failed"}""")
+
+        val error = assertThrows(NeteaseApiException::class.java) { session.setLiked(42L, true) }
+
+        assertEquals(524, error.code)
+        assertEquals("environment check failed", error.serverMessage)
+    }
+
+    @Test
+    fun `a favorite response without a code is not treated as saved`() {
+        assertThrows(IOException::class.java) { favoriteSession("{}").setLiked(42L, true) }
+    }
+
+    private fun favoriteSession(response: String): NeteaseClient.FavoriteSession {
+        val client = NeteaseClient { error("Comment token is outside this test") }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        interceptSession(client.sessionStoreForTest().currentSession(), response) {}
+        return checkNotNull(client.openFavoriteSession())
+    }
+
     private fun assertBoundSongLikerRejected(changeAccount: (NeteaseClient) -> Unit) {
         var requests = 0
         val client = clientWithResponses {
@@ -276,7 +300,11 @@ class NeteaseClientLikedSongsTest {
         assertEquals(0, requests)
     }
 
-    private fun interceptSession(session: NeteaseRequestSession, onRequest: (Request) -> Unit) {
+    private fun interceptSession(
+        session: NeteaseRequestSession,
+        response: String = """{"code":200}""",
+        onRequest: (Request) -> Unit
+    ) {
         val offlineClient = session.okHttpClient.newBuilder().addInterceptor { chain ->
             onRequest(chain.request())
             Response.Builder()
@@ -284,7 +312,7 @@ class NeteaseClientLikedSongsTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
                 .message("OK")
-                .body("""{"code":200}""".toResponseBody("application/json".toMediaType()))
+                .body(response.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
         session.setOkHttpClientForTest(offlineClient)

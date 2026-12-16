@@ -1379,7 +1379,9 @@ class NeteaseClient internal constructor(
         fun setLiked(songId: Long, liked: Boolean) = validate {
             val params = buildSongLikeParams(songId, liked)
             val response = JSONObject(requestFavoriteEndpoint(session, "/radio/like", params))
-            check(response.optInt("code") == 200) { "Could not update NetEase favorite" }
+            if (response.optInt("code") != 200) {
+                throw neteaseApiFailureOrNull(response) ?: IOException("NetEase favorite response has no code")
+            }
         }
 
         private inline fun <T> validate(request: () -> T): T {
