@@ -179,8 +179,9 @@ object LanguageManager {
         }
         val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
             ?: return
-        if (localeManager.applicationLocales != locales) {
-            NPLogger.i("LanguageManager", "System per-app language replaced: ${localeManager.applicationLocales} -> $locales")
+        val previous = localeManager.applicationLocales
+        if (previous != locales) {
+            NPLogger.i("LanguageManager", "System per-app language replaced: $previous -> $locales")
             localeManager.applicationLocales = locales
         }
         confirmedPlatformLocales = locales
