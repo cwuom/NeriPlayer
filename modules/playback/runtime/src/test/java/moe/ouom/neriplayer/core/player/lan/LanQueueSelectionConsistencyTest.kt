@@ -48,8 +48,8 @@ class LanQueueSelectionConsistencyTest {
         assertNull(manager.currentMediaUrlFlow.value)
         assertFalse(manager.isPlayingFlow.value)
         assertFalse(it.commands.any { command -> command == "play" || command == "prepare" })
-        requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
-        val snapshot = manager.statePersistence.captureStateSnapshot(shouldResumePlayback = false)
+        val snapshot = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
+            .snapshotForTest
         assertSame(next, snapshot.queue.playlist[snapshot.playback.index])
         assertNull(snapshot.playback.mediaUrl)
         assertEquals(0L, snapshot.playback.positionMs)
@@ -164,8 +164,8 @@ class LanQueueSelectionConsistencyTest {
             assertEquals(0L, manager.playbackPositionFlow.value)
             assertNull(manager.currentMediaUrlFlow.value)
             assertEquals(commands, player.commands)
-            requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
-            val snapshot = manager.statePersistence.captureStateSnapshot(shouldResumePlayback = false)
+            val snapshot = requireNotNull(manager.statePersistence.prepareStatePersist(shouldResumePlayback = false))
+                .snapshotForTest
             assertEquals(next, snapshot.queue.playlist[snapshot.playback.index])
             assertEquals(0L, snapshot.playback.positionMs)
             assertNull(snapshot.playback.mediaUrl)

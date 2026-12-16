@@ -148,9 +148,35 @@ private fun UsbDevice.hasAudioStreamingOutputEndpoint(): Boolean {
         usbInterface.isAudioStreamingInterface() &&
             (0 until usbInterface.endpointCount).any { endpointIndex ->
                 val endpoint = usbInterface.getEndpoint(endpointIndex)
-                endpoint.direction == UsbConstants.USB_DIR_OUT &&
-                    endpoint.type == UsbConstants.USB_ENDPOINT_XFER_ISOC
+                // 录音接口的 OUT 反馈端点不算播放端点，native 也只接受 data 端点
+                isIsochronousAudioDataOutEndpoint(endpoint.address, endpoint.attributes)
             }
+    }
+}
+
+/**
+ * 系统没有发布 USB 音频设备时，从已授权选中设备的描述符读出播放接口支持的声道数。
+ * 只为读描述符临时开一个连接，不认领接口，不影响正在进行的独占会话；读不到返回空列表
+ */
+internal fun permittedUsbAudioOutputChannelCounts(
+    context: Context,
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+): List<Int> {
+    val appContext = context.applicationContext ?: context
+    val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return emptyList()
+    val selection = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey)
+    if (selection.outcome != UsbExclusiveDeviceSelectionOutcome.SELECTED) return emptyList()
+    val device = selection.device ?: return emptyList()
+    return runCatching {
+        val connection = usbManager.openDevice(device) ?: return emptyList()
+        try {
+            usbAudioOutputChannelCounts(connection.rawDescriptors)
+        } finally {
+            connection.close()
+        }
+    }.getOrElse { error ->
+        NPLogger.w(TAG, "permittedUsbAudioOutputChannelCounts(): descriptor read failed: ${error.message}")
+        emptyList()
     }
 }
 

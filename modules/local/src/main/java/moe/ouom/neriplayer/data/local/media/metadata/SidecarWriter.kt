@@ -260,7 +260,9 @@ internal class LocalSidecarWriter(
         song: SongItem,
         writeLyrics: Boolean = false,
         coverReference: String? = null,
-        clearCoverReference: Boolean = false
+        clearCoverReference: Boolean = false,
+        /** false 时只合并歌词字段，侧载里已有的标题、艺人和封面覆盖值保持不变 */
+        writeSongInfo: Boolean = true
     ): Boolean = withContext(Dispatchers.IO) {
         val (candidates, recoveryReferences) = editableTargets.editableLocalMediaTargets(context, song, sidecarsOnly = true)
         if (candidates.isEmpty()) return@withContext false
@@ -320,7 +322,7 @@ internal class LocalSidecarWriter(
                             displayName = displayName,
                             song = song,
                             knownReference = references.metadataReference,
-                            writeFullMetadata = true,
+                            writeFullMetadata = writeSongInfo || writesCover,
                             writeLyricFields = writeLyrics,
                             coverReference = effectiveCoverReference,
                             clearCoverReference = clearCoverReference,

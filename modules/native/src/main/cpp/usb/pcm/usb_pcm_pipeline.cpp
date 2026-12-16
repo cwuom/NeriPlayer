@@ -647,6 +647,10 @@ void PcmPipeline::scaleFrame(uint8_t* frame, float applied) const {
         } else if (channel == 1) {
             gain *= appliedBalance_.right;
         }
+        // 增益恰好为 1 的声道不做 float 往返：只调另一侧平衡时，这一侧 32-bit 样本的低位原样保留
+        if (gain == 1.0f) {
+            continue;
+        }
         uint8_t* sample = frame + channel * outputFormat_.subslotBytes;
         writeIntegerPcmSample(
             sample,
@@ -662,7 +666,8 @@ void PcmPipeline::scaleFrame(uint8_t* frame, float applied) const {
 }
 
 ChannelBalanceGains PcmPipeline::balanceTargetForOutput() const {
-    if (outputFormat_.channelCount != 2) {
+    // 只有多声道备用设置的声卡把左右声道放在前两个声道，平衡照样作用在它们上；单声道没有左右可言
+    if (outputFormat_.channelCount < 2) {
         return ChannelBalanceGains {};
     }
     return channelBalanceGains(channelBalance_.load());
