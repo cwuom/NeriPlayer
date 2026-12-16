@@ -41,7 +41,7 @@ private const val MIN_CONTAINMENT_RATIO = 0.6
 /**
  * 给曲库候选打 0..100 分。
  *
- * 候选没写歌手时无法确认是不是原唱，总分封顶在 [IMPORT_UNCONFIRMED_ARTIST_CEILING]。
+ * 候选没写歌手，或者写的是别人，总分封顶在 [IMPORT_UNCONFIRMED_ARTIST_CEILING]。
  *
  * 歌名占大头：同名不同歌手只有 62 分，过不了自动采用的门槛，避免把翻唱当原唱；
  * 版本标记（现场、伴奏、翻唱、女声版…）不一致时歌名相似度被压到 0.45，
@@ -54,9 +54,7 @@ fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate
     return entry.readings.mapIndexed { index, reading ->
         val base = scoreReading(reading, candidate) + if (index == 0) PRIMARY_READING_BONUS else 0
         val mismatch = reading.wantedVersions() != importVersionMarkers(candidate.title)
-        // 没署名的多是私人上传的翻录，歌名一字不差也不能直接采用
-        val unsigned = reading.artist.isNotBlank() && splitImportArtists(candidate.artist).isEmpty()
-        val unrated = ImportMatchScore(0, reading, mismatch, artistUnconfirmed = unsigned)
+        val unrated = ImportMatchScore(0, reading, mismatch, artistUnconfirmed = lacksImportArtist(reading, candidate))
         unrated.copy(score = (base + adjustment).roundToInt().coerceIn(0, unrated.ceiling))
     }.maxBy { it.score }
 }
@@ -120,6 +118,16 @@ internal fun importArtistSimilarity(expected: String, candidate: String): Double
         matched > 0 -> 0.75
         else -> 0.0
     }
+}
+
+/**
+ * 写明了歌手，候选里却一个都对不上。没署名的多是私人上传的翻录，署了别人的多是翻唱，
+ * 歌名、时长、专辑再像也不能直接采用。
+ */
+private fun lacksImportArtist(reading: PlaylistImportReading, candidate: ImportTrackCandidate): Boolean {
+    val expected = splitImportArtists(reading.artist)
+    val actual = splitImportArtists(candidate.artist)
+    return expected.isNotEmpty() && expected.none { artist -> actual.any { isSameImportArtist(artist, it) } }
 }
 
 /** 「周杰伦」与「周杰伦 Jay Chou」算同一个人；两个字以下不做包含判断 */

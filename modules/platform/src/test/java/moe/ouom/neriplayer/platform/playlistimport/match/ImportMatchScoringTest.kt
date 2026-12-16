@@ -58,6 +58,18 @@ class ImportMatchScoringTest {
     }
 
     @Test
+    fun `duration and album do not make up for a different artist`() {
+        val entry = PlaylistImportEntry("晴天", "周杰伦", album = "叶惠美", durationMs = 270_000L)
+        val cover = scoreImportTrack(entry, track("晴天", "某翻唱歌手", durationMs = 270_000L, album = "叶惠美"))
+
+        assertTrue(cover.artistUnconfirmed)
+        assertTrue("score=${cover.score}", cover.score in IMPORT_MIN_CANDIDATE_SCORE..IMPORT_UNCONFIRMED_ARTIST_CEILING)
+        // 合唱里有一位对得上就够了
+        val duet = scoreImportTrack(entry, track("晴天", "某歌手/周杰伦", durationMs = 270_000L))
+        assertEquals(false, duet.artistUnconfirmed)
+    }
+
+    @Test
     fun `a track without an artist is only offered for confirmation`() {
         val unsigned = track("晴天", "", durationMs = 270_000L)
         val entry = PlaylistImportEntry("晴天", "周杰伦", durationMs = 270_000L)
