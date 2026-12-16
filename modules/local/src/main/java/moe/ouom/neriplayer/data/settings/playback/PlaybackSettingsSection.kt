@@ -403,6 +403,40 @@ abstract class PlaybackSettingsSection protected constructor() {
         icon = AutoSettingIcon.AdsClick
     )
 
+    @AutoSetting(order = 139)
+    val trackChorusEnabled = autoSwitchSetting(
+        key = "track_chorus_enabled",
+        defaultValue = true,
+        titleRes = CoreCommonR.string.settings_track_chorus,
+        descriptionRes = CoreCommonR.string.settings_track_chorus_desc,
+        icon = AutoSettingIcon.AutoAwesome
+    )
+
+    @AutoSetting(order = 141)
+    val trackMoodEnabled = autoSwitchSetting(
+        key = "track_mood_enabled",
+        defaultValue = true,
+        titleRes = CoreCommonR.string.settings_track_mood,
+        descriptionRes = CoreCommonR.string.settings_track_mood_desc,
+        icon = AutoSettingIcon.Palette
+    )
+
+    @AutoSetting(
+        key = "track_insight_source",
+        type = SettingValueType.String,
+        defaultString = DEFAULT_TRACK_INSIGHT_SOURCE,
+        order = 142,
+        ui = SettingUiType.Custom,
+        normalizer = TrackInsightSourcePolicy::class
+    )
+    val trackInsightSource = autoStringSetting(
+        key = "track_insight_source",
+        defaultValue = DEFAULT_TRACK_INSIGHT_SOURCE,
+        titleRes = CoreCommonR.string.settings_track_insight_source,
+        descriptionRes = CoreCommonR.string.settings_track_insight_source_desc,
+        icon = AutoSettingIcon.Analytics
+    )
+
     @AutoSetting(
         key = "keep_playback_mode_state",
         type = SettingValueType.Boolean,

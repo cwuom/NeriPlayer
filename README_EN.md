@@ -144,6 +144,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Floating-window keep-alive**: optional invisible 1-pixel window that makes it less likely for the system to freeze background playback.
 - **Playback behavior**: fade in/out, crossfade, pause on Bluetooth disconnect, mixing with other apps, and audio focus policy. Resume position and play mode are restored on launch.
 - **Bilibili skipping**: SponsorBlock auto-skip and custom ranges; off by default and inactive during Listen Together.
+- **Highlight detection**: the progress bar swells at the main chorus, with colours and an outline that follow the mood of the song. Tap the swell to start from the chorus. Choose NetEase Cloud Music (default) or on-device analysis as the source; songs the platform does not cover fall back to on-device analysis.
 
 ### 🎤 Lyrics
 
@@ -180,6 +181,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
+- **Music moods**: moods are recognised and saved for the songs you play, and a song can have several. Playback stats summarise moods, genres, and tags by listening time; select a mood to see its songs.
 - **Traffic stats**: split into Wi-Fi, mobile, and roaming.
 - **Backup and restore**: playlist JSON import and export.
 - **Configuration export**: excludes login state by default; optionally encrypted with auth included.
@@ -452,6 +454,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 - Listening history sync (off by default) is turned on per platform in Settings → Third-party Sign-in. A NetEase song counts toward listening records and rankings after 30 seconds or when it finishes, listed under this phone's name (such as OnePlus 15); Bilibili receives playback progress, and nothing is sent while the account has history paused on Bilibili. Failed reports never affect playback and are not retried.
 - When a NetEase song is played, its downloaded file or the matching file in the local music library is used before the online source, so no playback URL is requested, and the listen still counts toward that song. The local library recognizes songs by the source tag inside the file: the tag NeriPlayer writes when downloading, and the song identifier that the official NetEase client leaves in its MP3 / FLAC downloads. A matching title alone is not enough. Playing those files straight from the local library counts toward the same song too.
 - Bilibili SponsorBlock queries a public API and is disabled in Listen Together rooms.
+- Highlights and moods are looked up on NetEase Cloud Music by song ID by default. Songs from other sources are looked up only when they have been matched to a NetEase track of the same length; otherwise they are analysed on the device. On-device analysis reads only local files or fully cached audio, pauses in power saving mode, and skips audio longer than 15 minutes. With on-device analysis as the source, recognition makes no network requests at all and uses only lyrics already on the device. Results stay on the device; turn the features off or change the source in **Settings → Playback**.
 
 ---
 

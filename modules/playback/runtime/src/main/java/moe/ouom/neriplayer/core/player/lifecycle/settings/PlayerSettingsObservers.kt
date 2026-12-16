@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.insight.TrackInsightObserver
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
@@ -27,6 +28,7 @@ internal class PlayerSettingsObservers(
     private val externalLyricOutput: ExternalLyricOutputOwner,
     private val lyricSettingsObservers: LyricSettingsObservers,
     private val platformPlayHistoryObserver: PlatformPlayHistoryObserver,
+    private val trackInsight: TrackInsightObserver,
     private val cacheAndQualitySettingsObservers: CacheAndQualitySettingsObservers,
     private val playbackBehaviorSettingsObservers: PlaybackBehaviorSettingsObservers,
     private val soundSettingsObservers: SoundSettingsObservers,
@@ -39,6 +41,7 @@ internal class PlayerSettingsObservers(
         externalLyricOutput.attachLiveSurfaces()
         lyricSettingsObservers.observeBiliSubtitleLyricsSettings()
         platformPlayHistoryObserver.observePlatformPlayHistorySync()
+        trackInsight.start(runtimeSession.ioScope)
         cacheAndQualitySettingsObservers.observeCacheSizeSetting()
         cacheAndQualitySettingsObservers.observePreferredAudioQualitySettings()
         cacheAndQualitySettingsObservers.observeMobileDataAudioQualitySettings()

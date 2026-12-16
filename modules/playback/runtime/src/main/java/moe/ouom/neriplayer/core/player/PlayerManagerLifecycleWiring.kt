@@ -5,6 +5,10 @@ import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.audio.route.PlaybackAudioRouteControl
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.insight.AppTrackInsightPort
+import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
+import moe.ouom.neriplayer.core.player.insight.TrackInsightObserver
+import moe.ouom.neriplayer.core.player.insight.TrackInsightOwner
 import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
 import moe.ouom.neriplayer.core.player.lifecycle.PlaybackCacheClearing
 import moe.ouom.neriplayer.core.player.lifecycle.PlayerInitialization
@@ -50,6 +54,8 @@ import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
+import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
+import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
 
 internal object PlayerManagerLifecycleWiring {
     fun createAudioOffload(
@@ -101,7 +107,8 @@ internal object PlayerManagerLifecycleWiring {
             { PlayerDependencies.repositories }, PlayerManagerPlaybackEngineFactoryPort
         ),
         settingsObservers = PlayerSettingsObservers(
-            engine, session, externalLyricOutput, lyricSettings, playHistory, cacheAndQualitySettings,
+            engine, session, externalLyricOutput, lyricSettings, playHistory,
+            createTrackInsightObserver(engine, nowPlaying), cacheAndQualitySettings,
             playbackBehaviorSettings, soundSettings, outputSettings, lyricPersistence, queue.playlistFlow,
             queueBindings.playlistStarts
         ),
@@ -118,6 +125,23 @@ internal object PlayerManagerLifecycleWiring {
         statePersistClock = stateClock,
         playbackProgressOwner = playbackProgress,
         urlRefresh = urlRefresh
+    )
+
+    private fun createTrackInsightObserver(
+        engine: PlayerEngineHandles,
+        nowPlaying: NowPlayingStateOwner
+    ): TrackInsightObserver = TrackInsightObserver(
+        TrackInsightOwner(
+            AppTrackInsightPort(
+                { engine.application },
+                { TrackInsightRepository.getInstance(engine.application) },
+                { NeteaseTrackInsightSource(PlayerDependencies.repositories.neteaseClient) },
+                PlayerManagerPlayingMediaPort
+            ),
+            AppTrackInsightPort.analysisDispatcher
+        ),
+        nowPlaying,
+        { PlayerDependencies.repositories.settingsRepo }
     )
 
     fun createRelease(

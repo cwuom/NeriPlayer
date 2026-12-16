@@ -1,0 +1,50 @@
+package moe.ouom.neriplayer.core.player.insight
+
+import kotlinx.coroutines.flow.Flow
+import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
+import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.TrackChorus
+import moe.ouom.neriplayer.data.model.insight.TrackMood
+import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
+
+/** 识别任务对外界的全部依赖，测试用假实现替换。 */
+internal interface TrackInsightPort : PlatformInsightPort, LocalInsightPort
+
+internal interface TrackInsightStorePort {
+    suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord?
+    suspend fun save(identityKey: String, record: TrackInsightRecord)
+    suspend fun forget(identityKey: String, source: InsightSource)
+    fun nowMs(): Long
+}
+
+/** 带 suspend 的查询都会联网，请求失败抛异常。 */
+internal interface PlatformInsightPort : TrackInsightStorePort {
+    /** 这首歌对应的平台曲目编号，只看已有信息；null 表示没有对应曲目 */
+    fun platformSubject(song: SongItem): String?
+
+    /** 核对录音版本后给出可用的曲目编号；null 表示版本不符 */
+    suspend fun resolvePlatformSong(song: SongItem): Long?
+    suspend fun platformChorus(songId: Long): TrackChorus?
+    suspend fun platformMood(songId: Long): TrackMood?
+}
+
+internal interface LocalInsightPort : TrackInsightStorePort {
+    val isPlaying: Flow<Boolean>
+
+    /** 播放器报告的实际时长；换过音源时与歌曲资料里的时长不同，未知时为 null */
+    fun playingDurationMs(): Long?
+
+    /** 当前正在播放的音频；尚未缓存完整时返回 null，绝不为此联网 */
+    suspend fun currentAudio(song: SongItem): TrackAudio?
+
+    /** 返回 null 表示此刻不便解码，歌曲本身没有问题 */
+    suspend fun decode(audio: TrackAudio): TrackFeatures?
+
+    /** [allowNetwork] 为 false 时只读本机已有的歌词 */
+    suspend fun lyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric>
+
+    /** 省电模式等不适合占用处理器的时刻 */
+    fun shouldDeferAnalysis(): Boolean
+}

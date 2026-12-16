@@ -207,6 +207,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Tablet onboarding and disclaimer screens use a guidance/settings two-pane layout in both orientations, with scrollable content and fixed actions.
 - Tablet NetEase artist detail uses a profile/works two-pane layout, with the follow button above the biography.
 - Playback statistics use separate overview cards and rankings, adapting to narrow windows.
+- The statistics overview includes a Music moods card: the spectrum allots width by listening time and shares its outlines with the chorus swell in the progress bar. Selecting a mood lists its songs, and ranking rows show each song's moods and tags.
 - Tablet comment sheets leave space at the top. Landscape headers and composers are compact to keep more of the comment list visible.
 
 ## Playback, cache, and service
@@ -220,6 +221,18 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback state is persisted periodically, restoring the queue and state after a process restart.
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
+
+### Highlights and music moods
+
+- `TrackInsightOwner` fills in missing records after a song has played for 2.5 seconds without a break and cancels as soon as the song changes; a restored queue, a paused song, or a failed load does not count as listening. The preferred source goes first and on-device analysis runs only for the part that is missing. A part the user turned off is neither requested nor computed.
+- The NetEase source uses `/api/song/chorus` and the song encyclopedia. A song from another source that was matched to a NetEase track has its length checked first; a gap over 1.5 seconds means a different version, so the platform timestamps are not used.
+- Chorus and mood requests succeed or fail on their own: a failure is not stored and only that part is retried, while a confirmed "not listed" is asked again after 14 days. Each record keeps the platform track ID, so changing or clearing a match discards the old answer.
+- Each record also keeps the length of its recording. When another source plays a version of a different length, the platform timestamps are not shown on the progress bar and the audio actually playing is analysed instead.
+- On-device analysis reads local files or complete audio from the playback cache, skipping cache entries playback has given up on. Its data source has no upstream, so it cannot cause network requests. With on-device analysis as the source, lyrics also come only from the device; with NetEase, they are read the same way as on the playback page. Entering power saving mode stops decoding, which starts over afterwards. Analysis is dropped when the decoded length does not match playback or exceeds 15 minutes.
+- `audio/analysis` in `:playback:logic` extracts loudness, bands, pitch classes, and onsets in cells of about 0.37 seconds. The main chorus is found in two steps. Every candidate section is scored on the rise at its opening, brightness, section boundaries, length, and repeated lyrics; when lyrics exist, boundaries fall only on lyric lines. Melody recurrence then locates each repeat, and evidence is weighed against position to pick the main one. Moods are placed by arousal and valence, with the wording of the lyrics contributing to both.
+- The weights were fitted on 95 songs with platform labels. In ten-fold cross-validation on the 65 songs labelled to the millisecond, the labelled chorus is found for 83% of songs with lyrics (intersection over union of at least 0.3), and the main chorus is the labelled pass for 54%; without lyrics the figures are 72% and 42%. Platform labels are partly subjective, and NetEase remains the default source.
+- Results are stored in `track_insight`, one row per song and source. The UI only observes that table, so switching the source needs no new analysis.
+- `ui/component/playback/progress` draws the chorus in the progress bar: the outline comes from the primary mood, the colours blend up to three moods, and it ripples only while playback passes through it.
 
 ### Bilibili
 

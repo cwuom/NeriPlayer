@@ -1639,6 +1639,17 @@ class NeteaseClient internal constructor(
         )
     }
 
+    /** 副歌起止时间。匿名可用；未收录时 `chorus` 为空数组。ids 必须带方括号。 */
+    suspend fun getSongChorusCancellable(songId: Long): String {
+        require(songId > 0L) { "songId 必须为正数" }
+        return requestCancellable(
+            url = "https://music.163.com/api/song/chorus",
+            params = mapOf("ids" to "[$songId]"),
+            mode = CryptoMode.API,
+            method = "POST",
+        )
+    }
+
     /** 歌曲百科创作团队。匿名可用；无数据时 songCreatorsRoleVos 为 null。 */
     suspend fun getSongCreatorsCancellable(songId: Long): String {
         require(songId > 0L) { "songId 必须为正数" }

@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsLan
 import moe.ouom.neriplayer.lyrics.offset.normalizeLyricDefaultOffsetMs
 import moe.ouom.neriplayer.data.settings.lyrics.normalizeLyricFontScale
 import java.util.Locale
+import moe.ouom.neriplayer.data.settings.playback.TrackInsightSourcePolicy
 
 internal class ConfigSettingsSanitizer(private val context: Context) {
     private val floatSettingNormalizers = FLOAT_SETTING_NORMALIZERS +
@@ -208,6 +209,9 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
         }
         sanitizeStringValue(strings, SettingsKeys.DEFAULT_LYRIC_SOURCE.name, onAdjusted) {
             LyricSourcePreferencePolicy.normalize(it)
+        }
+        sanitizeStringValue(strings, SettingsKeys.TRACK_INSIGHT_SOURCE.name, onAdjusted) {
+            TrackInsightSourcePolicy.normalize(it)
         }
         sanitizeStringValue(strings, SettingsKeys.BILI_AUDIO_QUALITY.name, onAdjusted) {
             normalizeChoice(it, BILI_AUDIO_QUALITY_VALUES, DEFAULT_BILI_AUDIO_QUALITY)

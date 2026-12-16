@@ -740,6 +740,13 @@ object PlayerLyricsProvider {
         }
     }
 
+    internal fun parseStoredLyric(text: String, durationMs: Long): List<LyricEntry>? =
+        parseLocalLyricOverride(text, durationMs, "已存歌词解析失败")
+
+    /** 只看内存与磁盘缓存，不请求也不刷新 */
+    internal fun peekNeteaseLyrics(songId: Long, cache: LruCache<Long, NeteaseLyricsCacheEntry>): List<LyricEntry>? =
+        (cache.get(songId) ?: readPersistedNeteaseLyricsEntry(songId))?.preferredLyricEntries
+
     internal fun parseConfirmedUserLyricEntries(song: SongItem, text: String?): List<LyricEntry>? {
         if (song.lyricSyncEdited != true || text == null) return null
         // 确认编辑的空串表示清空，解析失败也不能让来源缓存覆盖用户分轨

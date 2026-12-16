@@ -57,6 +57,19 @@
     }
   },
   {
+    "name": "player-audio-analysis",
+    "package": "moe.ouom.neriplayer.core.player.audio.analysis.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.text.Normalizer*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.insight.*"
+    ],
+    "bridges": {}
+  },
+  {
     "name": "playback-queue",
     "package": "moe.ouom.neriplayer.core.player.queue.",
     "descriptor_only": [],

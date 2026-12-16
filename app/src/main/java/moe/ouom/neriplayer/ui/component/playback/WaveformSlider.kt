@@ -27,9 +27,9 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -43,24 +43,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.draw.drawWithCache
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -71,7 +66,11 @@ import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
-import kotlin.math.sin
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackFrame
+import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackInk
+import moe.ouom.neriplayer.ui.component.playback.progress.drawSeekTrack
+import moe.ouom.neriplayer.ui.component.playback.progress.rememberChorusAccent
 
 private const val WAVE_ANIMATION_DURATION_NS = 2_000_000_000L
 private const val NANOS_PER_MILLISECOND = 1_000_000L
@@ -82,20 +81,6 @@ private const val WAITING_PULSE_ANIMATION_DURATION_NS = 1_400_000_000L
 private const val WAITING_PULSE_RADIUS_SEGMENTS = 4f
 private const val MIN_WAITING_PULSE_SEGMENTS = 1
 private const val MAX_WAITING_PULSE_SEGMENTS = 72
-
-// Material: M3 Expressive 波浪进度, 波浪只画已播放段, 未播放段是平直轨道并在末端留停止点
-private val WaveAmplitude = 3.dp
-private val WaveLength = 40.dp
-private val WaveTrackThickness = 4.dp
-private val WaveThumbWidth = 4.dp
-private val WaveThumbHeight = 20.dp
-private val WaveThumbDragHeight = 28.dp
-private val WaveThumbGap = 4.dp
-private val WaveStopIndicatorSize = 4.dp
-
-// Clean: 无拇指的扁平胶囊, 按住时加粗给出可拖动反馈
-private val FlatTrackThickness = 6.dp
-private val FlatTrackDragThickness = 12.dp
 
 @Composable
 fun WaveformSlider(
@@ -128,10 +113,14 @@ fun WaveformSlider(
         flatStyle -> onSurface.copy(alpha = if (enabled) 0.18f else 0.1f)
         else -> activeTint.copy(alpha = if (enabled) 0.26f else 0.12f)
     }
-    val thumbColor = if (enabled) activeTint else onSurface.copy(alpha = .38f)
+    val ink = SeekTrackInk(activeColor, inactiveColor, if (enabled) activeTint else onSurface.copy(alpha = .38f))
+    val chorus = rememberChorusAccent(playbackSessionKey, durationMs, activeTint, onSurface, enabled)
 
     var isDragging by remember { mutableStateOf(false) }
     val latestOnValueChangeCanceled by rememberUpdatedState(onValueChangeCanceled)
+    val resolveTap by rememberUpdatedState { fraction: Float ->
+        chorus?.resolveTap(fraction, clampedValue) ?: fraction
+    }
     LaunchedEffect(enabled, isDragging) {
         if (!enabled && isDragging) {
             isDragging = false
@@ -242,16 +231,16 @@ fun WaveformSlider(
         }.pointerInput(onValueChangeStarted, onValueChangeFinished) {
             detectTapGestures { offset ->
                 val fraction = sliderFractionAt(offset.x, size.width.toFloat()) ?: return@detectTapGestures
-                onValueChangeStarted(fraction)
+                onValueChangeStarted(resolveTap(fraction))
                 onValueChangeFinished()
             }
         }
     } else {
         Modifier
     }
-    val wavePath = remember { Path() }
-
-    Canvas(
+    val trackPath = remember { Path() }
+    val jumpLabel = stringResource(CoreCommonR.string.track_insight_jump_to_chorus)
+    Spacer(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
@@ -259,161 +248,28 @@ fun WaveformSlider(
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(clampedValue, 0f..1f)
                 if (!enabled) disabled()
-            }
-    ) {
-        val centerY = size.height / 2
-        val progressValue = if (isProgressPredicting) {
-            waveProgress.currentValue
-        } else {
-            clampedValue
-        }
-        val progressPx = progressValue * size.width
-        val currentPhase = phase
-
-        if (flatStyle) {
-            drawFlatProgress(
-                progressPx = progressPx,
-                centerY = centerY,
-                thickness = lerp(FlatTrackThickness, FlatTrackDragThickness, dragEmphasis).toPx(),
-                activeColor = activeColor,
-                inactiveColor = inactiveColor,
-                waitingPhase = if (isPlaybackWaiting && !isDragging) currentPhase else null
-            )
-            return@Canvas
-        }
-
-        if (isPlaybackWaiting && !isDragging) {
-            val preferredSpacingPx = 8.dp.toPx()
-            val pulseSegmentCount = resolveWaitingPulseSegmentCount(
-                widthPx = size.width,
-                preferredSpacingPx = preferredSpacingPx
-            )
-            val pulseSegmentWidth = size.width / pulseSegmentCount
-            val pulseStrokeWidth = (pulseSegmentWidth * 0.42f)
-                .coerceIn(1.5.dp.toPx(), 3.dp.toPx())
-            val minHalfHeight = 2.dp.toPx()
-            val maxHalfHeight = 7.dp.toPx()
-
-            repeat(pulseSegmentCount) { index ->
-                val x = (index + 0.5f) * pulseSegmentWidth
-                val strength = resolveWaitingPulseStrength(
-                    segmentIndex = index,
-                    segmentCount = pulseSegmentCount,
-                    phase = currentPhase
-                )
-                val halfHeight = minHalfHeight + (maxHalfHeight - minHalfHeight) * strength
-                val baseColor = if (x <= progressPx) activeColor else inactiveColor
-                val pulseColor = baseColor.copy(
-                    alpha = (baseColor.alpha * (0.55f + 0.45f * strength)).coerceIn(0f, 1f)
-                )
-                drawLine(
-                    color = pulseColor,
-                    start = Offset(x, centerY - halfHeight),
-                    end = Offset(x, centerY + halfHeight),
-                    strokeWidth = pulseStrokeWidth,
-                    cap = StrokeCap.Round
+                if (enabled && chorus != null) customActions = listOf(
+                    CustomAccessibilityAction(jumpLabel) {
+                        onValueChangeStarted(chorus.swell.start)
+                        onValueChangeFinished()
+                        true
+                    }
                 )
             }
-
-            drawWaveThumb(progressPx, centerY, WaveThumbHeight.toPx(), thumbColor)
-            return@Canvas
-        }
-
-        val strokePx = WaveTrackThickness.toPx()
-        val halfThumbPx = WaveThumbWidth.toPx() / 2f
-        val gapPx = WaveThumbGap.toPx()
-        val amplitudePx = WaveAmplitude.toPx() * animatedAmplitude
-        val waveNumber = TWO_PI / WaveLength.toPx()
-        val activeEnd = progressPx - halfThumbPx - gapPx
-        if (activeEnd > 0f) {
-            val segmentCount = resolveWaveSegmentCount(activeEnd)
-            val segmentWidth = activeEnd / segmentCount
-            wavePath.rewind()
-            wavePath.moveTo(0f, centerY + sin(currentPhase) * amplitudePx)
-            for (index in 1..segmentCount) {
-                val x = index * segmentWidth
-                wavePath.lineTo(x, centerY + sin(x * waveNumber + currentPhase) * amplitudePx)
+            .drawWithCache {
+                val chorusInk = chorus?.ink(size, this, ink)
+                onDrawBehind {
+                    val frame = SeekTrackFrame(
+                        progress = if (isProgressPredicting) waveProgress.currentValue else clampedValue,
+                        phase = phase,
+                        amplitude = animatedAmplitude,
+                        dragEmphasis = dragEmphasis,
+                        waiting = isPlaybackWaiting && !isDragging
+                    )
+                    drawSeekTrack(flatStyle, frame, ink, chorusInk, trackPath)
+                }
             }
-            drawPath(
-                path = wavePath,
-                color = activeColor,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
-
-        val stopRadius = WaveStopIndicatorSize.toPx() / 2f
-        val inactiveStart = progressPx + halfThumbPx + gapPx
-        val inactiveEnd = size.width - stopRadius
-        if (inactiveEnd > inactiveStart + strokePx) {
-            drawLine(
-                color = inactiveColor,
-                start = Offset(inactiveStart + strokePx / 2f, centerY),
-                end = Offset(inactiveEnd - strokePx / 2f, centerY),
-                strokeWidth = strokePx,
-                cap = StrokeCap.Round
-            )
-            drawCircle(
-                color = activeColor,
-                radius = stopRadius,
-                center = Offset(inactiveEnd, centerY)
-            )
-        }
-
-        drawWaveThumb(
-            progressPx = progressPx,
-            centerY = centerY,
-            heightPx = lerp(WaveThumbHeight, WaveThumbDragHeight, dragEmphasis).toPx(),
-            color = thumbColor
-        )
-    }
-}
-
-private fun DrawScope.drawWaveThumb(progressPx: Float, centerY: Float, heightPx: Float, color: Color) {
-    val widthPx = WaveThumbWidth.toPx()
-    val x = progressPx.coerceIn(widthPx / 2f, size.width - widthPx / 2f)
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(x - widthPx / 2f, centerY - heightPx / 2f),
-        size = Size(widthPx, heightPx),
-        cornerRadius = CornerRadius(widthPx / 2f)
     )
-}
-
-private fun DrawScope.drawFlatProgress(
-    progressPx: Float,
-    centerY: Float,
-    thickness: Float,
-    activeColor: Color,
-    inactiveColor: Color,
-    waitingPhase: Float?
-) {
-    val half = thickness / 2f
-    val start = Offset(half, centerY)
-    val end = Offset(size.width - half, centerY)
-    drawLine(inactiveColor, start, end, strokeWidth = thickness, cap = StrokeCap.Round)
-    if (waitingPhase != null) {
-        // 缓冲时一道柔光沿轨道扫过, 比跳动的竖条安静
-        val band = size.width * 0.28f
-        val center = (waitingPhase.floorMod(TWO_PI) / TWO_PI) * (size.width + band) - band / 2f
-        clipRect(top = centerY - half, bottom = centerY + half) {
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Transparent, activeColor.copy(alpha = 0.32f), Color.Transparent),
-                    startX = center - band / 2f,
-                    endX = center + band / 2f
-                ),
-                start = start,
-                end = end,
-                strokeWidth = thickness,
-                cap = StrokeCap.Round
-            )
-        }
-    }
-    if (progressPx > 0f) {
-        // 矩形裁剪按整像素对齐, 慢速推进时边缘会跳格; 直接画到小数坐标让抗锯齿负责亚像素移动
-        val activeEnd = (progressPx - half).coerceIn(half, size.width - half)
-        drawLine(activeColor, start, Offset(activeEnd, centerY), strokeWidth = thickness, cap = StrokeCap.Round)
-    }
 }
 
 private val TWO_PI = 2f * Math.PI.toFloat()

@@ -134,9 +134,6 @@ internal fun SettingsPlaybackSection(
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
 ) {
-    val biliSponsorBlockEnabled by autoSettingsRepository.biliSponsorBlockEnabledFlow.collectAsState(
-        initial = false
-    )
     fun shouldShowCard(index: Int): Boolean = cardIndex == null || cardIndex == index
 
     if (showHeader) {
@@ -249,31 +246,10 @@ internal fun SettingsPlaybackSection(
                     onHighlightFinished = onHighlightFinished
                 )
 
-                PlaybackSwitchItem(
-                    setting = AutoSettingsMetadata.requireSetting(
-                        AutoSettingsKeys.BILI_SPONSOR_BLOCK_ENABLED
-                    ),
-                    checked = biliSponsorBlockEnabled,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.FastForward,
-                            contentDescription = stringResource(CoreCommonR.string.settings_bili_sponsor_block),
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    onToggle = {
-                        scope.launch {
-                            autoSettingsRepository.setBiliSponsorBlockEnabled(!biliSponsorBlockEnabled)
-                        }
-                    },
-                    onCheckedChange = { enabled ->
-                        scope.launch { autoSettingsRepository.setBiliSponsorBlockEnabled(enabled) }
-                    },
-                    highlightTargetId = highlightTargetId,
-                    highlightPulse = highlightPulse,
-                    onHighlightFinished = onHighlightFinished
+                BiliSponsorBlockSetting(
+                    autoSettingsRepository, highlightTargetId, highlightPulse, onHighlightFinished
                 )
+                TrackInsightSettings(highlightTargetId, highlightPulse, onHighlightFinished)
 
                 PlaybackSwitchItem(
                     setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.KEEP_PLAYBACK_MODE_STATE),
@@ -657,7 +633,7 @@ private fun volumeBalanceLabel(balance: Float): String {
 }
 
 @Composable
-private fun PlaybackSwitchItem(
+internal fun PlaybackSwitchItem(
     setting: AutoSettingInfo,
     checked: Boolean,
     icon: @Composable () -> Unit,

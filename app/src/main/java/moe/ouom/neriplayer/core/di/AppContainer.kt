@@ -139,6 +139,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import kotlin.LazyThreadSafetyMode
+import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
 
 private const val SHARED_HTTP_CONNECT_TIMEOUT_MS = 8_000L
 private const val SHARED_HTTP_READ_TIMEOUT_MS = 20_000L
@@ -329,6 +330,9 @@ object AppContainer {
     }
     val playbackStatsRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         PlaybackStatsRepository.getInstance(application)
+    }
+    val trackInsightRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        TrackInsightRepository.getInstance(application)
     }
     val trafficStatsRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         TrafficStatsRepository.getInstance(application)
