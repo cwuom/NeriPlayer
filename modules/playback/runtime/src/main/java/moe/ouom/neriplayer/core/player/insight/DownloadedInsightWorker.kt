@@ -44,7 +44,7 @@ class DownloadedInsightWorker(context: Context, parameters: WorkerParameters) : 
             durationMs = { null },
             readLyrics = { song, _ -> PlayerManagerPlayingMediaPort.storedLyrics(song) }
         )
-        val analysis = LocalInsightAnalysis(port, AppLocalInsightPort.analysisDispatcher)
+        val analysis = LocalInsightAnalysis(port, AppLocalInsightPort.analysisDispatcher, background = true)
         val songs = awaitDownloads()
         NPLogger.i(TAG, "开始检查已下载的歌曲: ${songs.size} 首")
         for (song in songs) {

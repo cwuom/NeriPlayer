@@ -87,6 +87,8 @@ internal object IntensityAnalyzer {
         audible: IntRange
     ): FloatArray {
         val half = cellsFor(NOVELTY_SECONDS, features)
+        // 采样率极低时一格有好几秒，两侧仍要各有至少一格才谈得上比较
+        val shortest = (half / 3).coerceAtLeast(1)
         val bands = TrackFeatures.BAND_COUNT
         val levelSum = level.prefixSums(1)
         val bandSum = features.bands.prefixSums(bands)
@@ -94,7 +96,7 @@ internal object IntensityAnalyzer {
         val raw = FloatArray(features.cellCount) { cell ->
             val left = max(audible.first, cell - half)
             val right = minOf(audible.last + 1, cell + half)
-            if (cell - left < half / 3 || right - cell < half / 3) return@FloatArray 0f
+            if (cell - left < shortest || right - cell < shortest) return@FloatArray 0f
             val rise = levelSum.meanGap(1, left, cell, right)
             val timbre = bandSum.meanGap(bands, left, cell, right) / 6f
             val harmony = chromaSum.meanGap(12, left, cell, right)

@@ -57,21 +57,29 @@ class TrackInsightOwnerTest {
         var audio = "file:///a"
         var unreadable: String? = null
         val asked = ArrayList<String>()
+        val overwrites = ArrayList<Boolean>()
+        var resolves: (SongItem) -> Boolean = { true }
+        var resolveCalls = 0
         var decodeCalls = 0
         val lyricRequests = ArrayList<Boolean>()
         override val isPlaying = MutableStateFlow(true)
 
         override suspend fun find(identityKey: String, source: InsightSource) = saved[identityKey to source]
-        override suspend fun save(identityKey: String, record: TrackInsightRecord) {
+        override suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean) {
             saved[identityKey to record.source] = record.completedBy(saved[identityKey to record.source])
+            overwrites += overwrite
         }
         override suspend fun forget(identityKey: String, source: InsightSource) { saved.remove(identityKey to source) }
         override fun platformSubject(song: SongItem) = subject
         var answerDelayMs = 0L
-        override suspend fun resolvePlatformSong(song: SongItem): Long? { delay(answerDelayMs); return subject?.toLong() }
+        override suspend fun resolvePlatformSong(song: SongItem): Long? {
+            delay(answerDelayMs)
+            resolveCalls++
+            return subject?.toLong()?.takeIf { resolves(song) }
+        }
         override suspend fun platformChorus(songId: Long): TrackChorus? { asked += "chorus"; return chorusAnswer() }
         override suspend fun platformMood(songId: Long): TrackMood? { asked += "mood"; return moodAnswer() }
-        override fun playingDurationMs() = playingMs
+        override fun playingDurationMs() = playingMs.takeIf { it > 0L }
         override suspend fun currentAudio(song: SongItem): TrackAudio? = if (cached) TrackAudio.Local(audio) else null
         override suspend fun decode(audio: TrackAudio): TrackFeatures? {
             decodeCalls++
@@ -217,6 +225,57 @@ class TrackInsightOwnerTest {
         current.value = song.copy(matchedSongId = null, name = "cleared")
         advanceTimeBy(5_000)
         assertNull(port.record(InsightSource.Netease))
+    }
+
+    /** 暂停时清除匹配，统计仍按歌曲读取记录，旧匹配的情绪不能一直算到下次播放。 */
+    @Test
+    fun clearedMatchIsForgottenEvenWhilePaused() = runTest {
+        val port = port().apply { answerAll() }
+        val current = MutableStateFlow<SongItem?>(song)
+        owner(port).observe(backgroundScope, current, MutableStateFlow(both))
+        advanceTimeBy(5_000)
+        assertNotNull(port.record(InsightSource.Netease))
+        port.isPlaying.value = false
+        port.subject = null
+        current.value = song.copy(name = "cleared")
+        advanceTimeBy(1_000)
+        assertNull(port.record(InsightSource.Netease))
+    }
+
+    /** “版本不符”只对当时的时长成立；记下来免得每次播放都去问，但时长改对之后要重新核对。 */
+    @Test
+    fun versionMismatchIsCheckedAgainOnceTheLengthChanges() = runTest {
+        val port = port().apply { answerAll(); resolves = { it.durationMs == 60_000L } }
+        val owner = owner(port)
+        val wrong = song.copy(durationMs = 63_000L)
+        repeat(2) { owner.ensure(wrong, both) }
+        assertEquals(1, port.resolveCalls)
+        assertEquals(InsightAnswer<TrackChorus>(null), port.record(InsightSource.Netease)?.chorus)
+        owner.ensure(song, both)
+        assertEquals(chorus, port.record(InsightSource.Netease)?.chorus?.value)
+    }
+
+    @Test
+    fun unknownLengthIsNotAMismatch() = runTest {
+        val port = port().apply { answerAll(); resolves = { it.durationMs > 0L } }
+        owner(port).ensure(song.copy(durationMs = 0L), both)
+        assertNull(port.record(InsightSource.Netease))
+    }
+
+    /** 下载的文件与正在播放的不是同一版录音时，后台连解码都不必做。 */
+    @Test
+    fun backgroundAnalysisYieldsToTheRecordingBeingPlayed() = runTest {
+        val port = port()
+        val background = LocalInsightAnalysis(port, StandardTestDispatcher(testScheduler), background = true)
+        suspend fun refresh() = background.refresh(song.stableKey(), song, both.parts, allowNetworkLyrics = false) { TrackAudio.Local("file:///a") }
+        port.playingMs = 0L
+        refresh()
+        assertEquals(listOf(false), port.overwrites)
+        val key = song.stableKey() to InsightSource.Local
+        port.saved[key] = requireNotNull(port.saved[key]).copy(mood = null, audioMs = 90_000L)
+        refresh()
+        assertEquals(1, port.decodeCalls)
+        assertNull(port.record(InsightSource.Local)?.mood)
     }
 
     /** 换了音源后录音长短不同，之前算好的时间点对不上，要按实际播放的音频重算。 */

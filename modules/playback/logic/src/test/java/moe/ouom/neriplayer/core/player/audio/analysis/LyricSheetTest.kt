@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.audio.analysis
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,7 @@ class LyricSheetTest {
         assertNull(read(spread(7_431L)))
         assertNull("另存为 LRC 时会取整到百分之一秒", read(spread(7_431L).map { it.copy(startMs = it.startMs / 10 * 10) }))
         assertNull("时长未知时全部落在开头", read(spread(0L)))
+        assertNotNull("间隔整齐但没有铺满全曲，是真的时间轴", read(spread(4_000L)))
     }
 
     @Test

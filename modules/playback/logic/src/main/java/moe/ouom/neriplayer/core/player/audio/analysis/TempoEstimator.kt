@@ -27,8 +27,8 @@ internal object TempoEstimator {
         val mean = if (onset.isEmpty()) 0f else onset.average().toFloat()
         if (onset.size < rate * 12 || mean < 1e-4f) return Tempo(0f, 0f, 0f)
         val density = onsetDensity(onset, rate, mean)
-        val shortest = (rate * 60f / MAX_BPM).toInt()
-        val longest = (rate * 60f / MIN_BPM).toInt()
+        val shortest = (rate * 60f / MAX_BPM).toInt().coerceAtLeast(1)
+        val longest = (rate * 60f / MIN_BPM).toInt().coerceAtLeast(shortest)
         val correlation = autocorrelation(onset, (longest + 1) * 8, mean, checkpoint)
         val bestLag = (shortest..longest).maxBy { lag -> beatScore(correlation, lag, rate, density) }
         if (correlation[bestLag] <= 0f) return Tempo(0f, 0f, density)
@@ -57,7 +57,7 @@ internal object TempoEstimator {
     /** 拍长取整后乘倍数会偏离真正的峰，容许前后 [slack] 帧。 */
     private fun peakNear(values: FloatArray, lag: Int, slack: Int): Float {
         var best = values[lag]
-        for (index in lag - slack..lag + slack) best = max(best, values[index])
+        for (index in max(0, lag - slack)..minOf(values.lastIndex, lag + slack)) best = max(best, values[index])
         return best
     }
 

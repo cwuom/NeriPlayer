@@ -23,6 +23,15 @@ class TempoEstimatorTest {
         assertTrue(tempo.onsetsPerSecond > 0f)
     }
 
+    /** 起音包络每秒只有几个点时，最短的拍长只剩一个点，它的一半已经到了数组开头。 */
+    @Test
+    fun coarseEnvelopesStayInBounds() {
+        listOf(0.5f, 2f, 3.9f, 8f).forEach { slow ->
+            val onset = FloatArray(800) { if (it % 3 == 0) 1f else 0.1f }
+            assertTrue("$slow", TempoEstimator.estimate(onset, slow).bpm.isFinite())
+        }
+    }
+
     @Test
     fun evenPulsesGiveTheirOwnTempo() {
         val beat = rate * 60f / 96f

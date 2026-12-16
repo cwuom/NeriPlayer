@@ -17,10 +17,16 @@ import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
 
-/** 解码并分析一首歌的音频；每首歌只算一次，结果存库。 */
+/**
+ * 解码并分析一首歌的音频；每首歌只算一次，结果存库。
+ *
+ * [background] 为 true 时分析的是下载的文件，可能与正在播放的不是同一版录音；
+ * 库里已有另一版的结论时让给它，那是按实际播放的音频算的。
+ */
 internal class LocalInsightAnalysis(
     private val port: LocalInsightPort,
-    private val dispatcher: CoroutineDispatcher
+    private val dispatcher: CoroutineDispatcher,
+    private val background: Boolean = false
 ) {
     /** 本进程内读不了的音频不再反复尝试；同一首歌换了音频就重新来过。 */
     private val unreadable = HashSet<String>()
@@ -39,7 +45,10 @@ internal class LocalInsightAnalysis(
         audio: suspend () -> TrackAudio?
     ) {
         if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return
-        val known = port.find(key, InsightSource.Local)?.takeIf(::isCurrent)
+        val stored = port.find(key, InsightSource.Local)?.takeIf { it.revision >= REVISION }
+        val sameRecording = stored == null || stored.covers(port.playingDurationMs() ?: song.durationMs)
+        if (background && !sameRecording) return
+        val known = stored.takeIf { sameRecording }
         val needed = InsightParts(wanted.chorus && known?.chorus == null, wanted.mood && known?.mood == null)
         if (!needed.any) return
         while (true) {
@@ -76,7 +85,7 @@ internal class LocalInsightAnalysis(
         }
         val decodedAt = port.nowMs()
         val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
-        port.save(key, recordOf(features, needed, found))
+        port.save(key, recordOf(features, needed, found), overwrite = !background)
         NPLogger.i(
             TAG, "本地分析完成: $key, 时长 ${features.durationSeconds.toInt()} 秒, " +
                 "解码 ${decodedAt - startedAt} 毫秒, 分析 ${port.nowMs() - decodedAt} 毫秒"
@@ -107,8 +116,7 @@ internal class LocalInsightAnalysis(
 
     private val TrackFeatures.durationMs: Long get() = (durationSeconds * 1_000).toLong()
 
-    private fun isCurrent(record: TrackInsightRecord): Boolean =
-        record.revision >= REVISION && InsightSource.Local.coversAudio(record.audioMs, port.playingDurationMs())
+    private fun TrackInsightRecord.covers(recordingMs: Long): Boolean = source.coversAudio(audioMs, recordingMs)
 
     private suspend fun analyze(
         features: TrackFeatures,

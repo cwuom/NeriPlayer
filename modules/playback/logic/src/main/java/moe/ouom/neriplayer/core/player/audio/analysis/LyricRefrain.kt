@@ -36,6 +36,7 @@ internal object LyricSheetReader {
     private const val MAX_LINES = 500
     private const val EVEN_GAP_MS = 20L
     private const val EVEN_GAP_SHARE = 0.9f
+    private val WHOLE_SONG = 0.8f..1.2f
     private const val SAME_LINE = 0.72f
     private const val MIN_DISTANCE_SECONDS = 12f
     private const val MAX_LINE_SECONDS = 9f
@@ -47,7 +48,7 @@ internal object LyricSheetReader {
 
     /** 歌词太少、太多或没有真正的时间轴时返回 null，由声音独立判断。 */
     fun read(lyrics: List<TimedLyric>, title: String, duration: Float, checkpoint: () -> Unit = {}): LyricSheet? {
-        if (lyrics.size !in MIN_LINES..MAX_LINES || isEvenlySpread(lyrics)) return null
+        if (lyrics.size !in MIN_LINES..MAX_LINES || isSpreadOut(lyrics, duration)) return null
         val lines = lyrics.map { Line(it.startMs / 1000f, normalize(it.text)) }
             .filter { it.key.isNotEmpty() && it.start < duration }
             .sortedBy(Line::start)
@@ -61,14 +62,17 @@ internal object LyricSheetReader {
     }
 
     /**
-     * 各行间隔几乎一模一样，说明时间是把纯文本平摊到整首歌上得来的，不是哪个人对着歌打的。
+     * 时间是不是把纯文本平摊到整首歌上得来的：各行间隔几乎一模一样，而且正好铺到歌曲结尾。
      *
-     * 这种歌词可能已经另存成带时间戳的格式，只能从时间本身认出来。
+     * 这种歌词可能已经另存成带时间戳的格式，只能从时间本身认出来；
+     * 间隔整齐但只占歌曲一部分的，是真的按拍子打的时间轴。歌曲时长未知时，平摊的各行全落在开头。
      */
-    private fun isEvenlySpread(lyrics: List<TimedLyric>): Boolean {
-        val gaps = lyrics.map(TimedLyric::startMs).sorted().zipWithNext { earlier, later -> later - earlier }
+    private fun isSpreadOut(lyrics: List<TimedLyric>, duration: Float): Boolean {
+        val starts = lyrics.map(TimedLyric::startMs).sorted()
+        val gaps = starts.zipWithNext { earlier, later -> later - earlier }
         val usual = gaps.sorted()[gaps.size / 2]
-        return gaps.count { abs(it - usual) <= EVEN_GAP_MS } >= gaps.size * EVEN_GAP_SHARE
+        if (gaps.count { abs(it - usual) <= EVEN_GAP_MS } < gaps.size * EVEN_GAP_SHARE) return false
+        return usual <= EVEN_GAP_MS || (starts.last() + usual) / 1000f / duration in WHOLE_SONG
     }
 
     /** 固定相隔 [lag] 行逐行对照，把连续对得上的一串收成一块，原处与重唱处各记一块。 */

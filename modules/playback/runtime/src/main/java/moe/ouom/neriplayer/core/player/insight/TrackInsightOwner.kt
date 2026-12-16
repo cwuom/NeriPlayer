@@ -58,9 +58,10 @@ internal class TrackInsightOwner(
         .onStart { emit(0L) }
 
     internal suspend fun ensure(song: SongItem, preferences: TrackInsightPreferences) {
-        awaitSteadyPlayback()
         val key = song.stableKey()
+        // 只删本机记录，不必等播放；暂停时清除匹配，统计里也要立刻不再算上旧匹配的情绪
         platform.discardRematched(key, song)
+        awaitSteadyPlayback()
         val online = preferences.source == InsightSource.Netease
         coroutineScope {
             if (online) launch { platform.refresh(key, song, preferences.parts) }

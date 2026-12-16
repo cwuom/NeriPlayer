@@ -129,6 +129,20 @@ class TrackInsightAnalyzerTest {
         }
     }
 
+    /** 2 kHz 时一格长达 4 秒，测速和找段落边界都只剩一两格可用，曾经越界或除以零。 */
+    @Test
+    fun oneCellMayLastSeveralSeconds() {
+        listOf(1_000, 2_000).forEach { rate ->
+            val sounding = requireNotNull(TrackInsightAnalyzer.analyze(tone(rate, seconds = 480_000 / rate, soundFrom = 30), emptyList(), ""))
+            assertNotNull("$rate", sounding.mood)
+            val spans = sounding.chorus?.let { it.others + it.main }.orEmpty()
+            assertTrue("$rate $spans", spans.all { it.confidence in 0f..1f })
+            val silent = requireNotNull(TrackInsightAnalyzer.analyze(tone(rate, seconds = 480_000 / rate, soundFrom = 480), emptyList(), ""))
+            assertNull("$rate", silent.chorus)
+            assertNull("$rate", silent.mood)
+        }
+    }
+
     /** 歌词给不出窗口时由声音接手，不能因此没有结论。 */
     @Test
     fun crammedLyricsDoNotHideTheChorus() {

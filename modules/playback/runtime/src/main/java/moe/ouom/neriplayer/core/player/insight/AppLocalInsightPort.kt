@@ -31,7 +31,8 @@ internal class AppLocalInsightPort(
     override suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord? =
         repository().find(identityKey, source)
 
-    override suspend fun save(identityKey: String, record: TrackInsightRecord) = repository().save(identityKey, record)
+    override suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean) =
+        repository().save(identityKey, record, overwrite)
 
     override suspend fun forget(identityKey: String, source: InsightSource) = repository().forget(identityKey, source)
 

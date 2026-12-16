@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
 
@@ -23,13 +24,15 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     /** 补问缺少的部分；没有对应曲目时什么也不做。 */
     suspend fun refresh(key: String, song: SongItem, wanted: InsightParts) {
         val subject = port.platformSubject(song) ?: return
-        val known = port.find(key, InsightSource.Netease)?.takeIf { it.revision >= REVISION }
+        val known = port.find(key, InsightSource.Netease)?.takeIf { it.isCurrentFor(song) }
         val needed = InsightParts(
             chorus = wanted.chorus && needs(known, known?.chorus, known?.chorus?.value == null),
             mood = wanted.mood && needs(known, known?.mood, known?.mood?.value?.moods.isNullOrEmpty())
         )
         if (!needed.any) return
         val resolved = ask(key) { port.resolvePlatformSong(song) } ?: return
+        // 歌曲时长未知时无从核对版本，不能记成平台没有
+        if (resolved.value == null && song.durationMs <= 0L) return
         val chorus = if (needed.chorus) ask(key) { resolved.value?.let { port.platformChorus(it) } } else null
         val mood = if (needed.mood) ask(key) { resolved.value?.let { port.platformMood(it) } } else null
         if (chorus == null && mood == null) return
@@ -45,6 +48,10 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
             )
         )
     }
+
+    /** 版本是按歌曲当时的时长核对的，时长变了就要重新核对，之前的“版本不符”不再算数。 */
+    private fun TrackInsightRecord.isCurrentFor(song: SongItem): Boolean =
+        revision >= REVISION && source.coversAudio(audioMs, song.durationMs)
 
     /** 空答案过了有效期才重新询问，平台可能后来补录。 */
     private fun needs(known: TrackInsightRecord?, answer: InsightAnswer<*>?, empty: Boolean): Boolean =

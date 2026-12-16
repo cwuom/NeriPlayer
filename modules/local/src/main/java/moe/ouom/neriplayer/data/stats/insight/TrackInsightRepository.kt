@@ -42,6 +42,10 @@ data class TrackInsightRecord(
         if (known == null || !isContinuationOf(known)) this
         else copy(chorus = chorus ?: known.chorus, mood = mood ?: known.mood)
 
+    /** 能否写在 [known] 上面而不丢掉另一版录音的结论。 */
+    internal fun keeps(known: TrackInsightRecord?): Boolean =
+        known == null || revision > known.revision || isContinuationOf(known)
+
     private fun isContinuationOf(known: TrackInsightRecord): Boolean =
         revision == known.revision && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
 }
@@ -106,10 +110,13 @@ class TrackInsightRepository internal constructor(
      * 只写 [record] 里有的部分，为 null 的那一项保留库里原有的答案。
      *
      * 播放中的分析与充电时的后台分析可能同时处理同一首歌，各算各的一项，不能互相盖掉。
+     * [overwrite] 为 false 时，库里已有另一版录音的结论就放弃写入。
      */
-    suspend fun save(identityKey: String, record: TrackInsightRecord) = database().withTransaction {
-        dao.upsert(record.completedBy(find(identityKey, record.source)).toEntity(identityKey))
-    }
+    suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean = true) =
+        database().withTransaction {
+            val known = find(identityKey, record.source)
+            if (overwrite || record.keeps(known)) dao.upsert(record.completedBy(known).toEntity(identityKey))
+        }
 
     private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(
         identityKey = identityKey,

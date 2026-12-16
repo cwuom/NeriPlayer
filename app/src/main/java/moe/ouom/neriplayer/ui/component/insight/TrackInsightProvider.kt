@@ -39,12 +39,12 @@ internal fun rememberTrackInsight(song: SongItem?, playingMs: Long? = null): Tra
     val subject = remember(song) { song?.let(NeteaseTrackInsightSource::subjectOf)?.toString() }
     val keyed by remember(trackKey, subject, playingMs) {
         observeTrackInsight(trackKey, subject, playingMs, AppContainer.trackInsightRepo, AppContainer.settingsRepo)
-    }.collectAsStateWithLifecycle(KeyedInsight(null, null))
-    // 切歌后旧流的最后一个值会多留一帧，按歌曲核对，避免把上一首的高潮画到这一首上
-    return keyed.insight.takeIf { keyed.trackKey == trackKey }
+    }.collectAsStateWithLifecycle(KeyedInsight(null, null, null))
+    // 切歌或更换匹配后，旧流的最后一个值会多留一帧，核对后才用，避免把上一首的高潮画到这一首上
+    return keyed.insight.takeIf { keyed.trackKey == trackKey && keyed.subject == subject }
 }
 
-internal data class KeyedInsight(val trackKey: String?, val insight: TrackInsight?)
+internal data class KeyedInsight(val trackKey: String?, val subject: String?, val insight: TrackInsight?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun observeTrackInsight(
@@ -54,7 +54,7 @@ internal fun observeTrackInsight(
     repository: TrackInsightRepository,
     settings: SettingsRepository
 ): Flow<KeyedInsight> {
-    if (trackKey == null) return flowOf(KeyedInsight(null, null))
+    if (trackKey == null) return flowOf(KeyedInsight(null, null, null))
     return combine(
         settings.settingFlow(AutoSettingsSchema.playback.trackChorusEnabled),
         settings.settingFlow(AutoSettingsSchema.playback.trackMoodEnabled),
@@ -67,7 +67,7 @@ internal fun observeTrackInsight(
         // 高潮与情绪只是点缀，记录库读不了时当作没有，不能连累播放页
         NPLogger.w("TrackInsight", "Failed to read track insight", error)
         emit(null)
-    }.map { KeyedInsight(trackKey, it) }
+    }.map { KeyedInsight(trackKey, subject, it) }
 }
 
 private fun TrackInsight.only(parts: InsightParts) =

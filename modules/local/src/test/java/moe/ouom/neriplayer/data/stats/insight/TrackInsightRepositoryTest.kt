@@ -128,6 +128,25 @@ class TrackInsightRepositoryTest {
         assertNull("旧版算法的结论作废", repository.find("a", InsightSource.Local)?.mood)
     }
 
+    /** 后台分析的是下载的文件，可能是另一版录音；它提交得再晚，也不能换掉按实际播放的音频算出的结论。 */
+    @Test
+    fun `late background result does not replace another recording`() = withRepository { _, repository ->
+        val playing = record(InsightSource.Local, chorus(50_000, InsightSource.Local), audioMs = 200_000).copy(mood = null)
+        val downloaded = record(InsightSource.Local, chorus(70_000, InsightSource.Local), mood(MusicMood.Sad, InsightSource.Local), audioMs = 260_000)
+        suspend fun stored() = requireNotNull(repository.find("a", InsightSource.Local))
+        repository.save("a", playing)
+        repository.save("a", downloaded, overwrite = false)
+        assertEquals(50_000L, stored().chorus?.value?.main?.startMs)
+        assertNull(stored().mood)
+
+        repository.save("a", downloaded.copy(chorus = null, audioMs = 201_000), overwrite = false)
+        assertEquals("同一版录音可以补上缺的一项", 50_000L, stored().chorus?.value?.main?.startMs)
+        assertEquals(MusicMood.Sad, stored().mood?.value?.moods?.single()?.mood)
+
+        repository.save("a", downloaded.copy(revision = 2), overwrite = false)
+        assertEquals("旧版算法的结论不必保留", 70_000L, stored().chorus?.value?.main?.startMs)
+    }
+
     @Test
     fun `answer taken from another platform track is withheld`() = withRepository { _, repository ->
         repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)).copy(subject = "7"))

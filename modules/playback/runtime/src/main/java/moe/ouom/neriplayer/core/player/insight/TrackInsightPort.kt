@@ -14,8 +14,8 @@ internal interface TrackInsightPort : PlatformInsightPort, LocalInsightPort, Pla
 
 internal interface TrackInsightStorePort {
     suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord?
-    /** 为 null 的那一项保留已有的答案 */
-    suspend fun save(identityKey: String, record: TrackInsightRecord)
+    /** 为 null 的那一项保留已有的答案；[overwrite] 为 false 时不替换另一版录音的结论 */
+    suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean = true)
     suspend fun forget(identityKey: String, source: InsightSource)
     fun nowMs(): Long
 }
