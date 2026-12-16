@@ -53,7 +53,7 @@ fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate
         albumAdjustment(entry.album, candidate.album)
     return entry.readings.mapIndexed { index, reading ->
         val base = scoreReading(reading, candidate) + if (index == 0) PRIMARY_READING_BONUS else 0
-        val mismatch = importVersionMarkers(reading.title) != importVersionMarkers(candidate.title)
+        val mismatch = reading.wantedVersions() != importVersionMarkers(candidate.title)
         // 没署名的多是私人上传的翻录，歌名一字不差也不能直接采用
         val unsigned = reading.artist.isNotBlank() && splitImportArtists(candidate.artist).isEmpty()
         val unrated = ImportMatchScore(0, reading, mismatch, artistUnconfirmed = unsigned)
@@ -61,9 +61,12 @@ fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate
     }.maxBy { it.score }
 }
 
+/** 「晴天 - 周杰伦 (Live)」把版本写在歌手后面，也是在点名要这个版本 */
+private fun PlaylistImportReading.wantedVersions(): Set<Int> = importWantedVersionMarkers(title, artist)
+
 private fun scoreReading(reading: PlaylistImportReading, candidate: ImportTrackCandidate): Double {
     if (reading.artist.isBlank()) return scoreTitleOnlyReading(reading.title, candidate)
-    val title = importTitleSimilarity(reading.title, candidate.title)
+    val title = importTitleSimilarity(reading.title, candidate.title, reading.wantedVersions())
     val artist = importArtistSimilarity(reading.artist, candidate.artist)
     return TITLE_WEIGHT * title + ARTIST_WEIGHT * artist
 }
@@ -83,12 +86,16 @@ private fun scoreTitleOnlyReading(text: String, candidate: ImportTrackCandidate)
     return if (artistExplainsRemainder) maxOf(titleOnly, FREE_TEXT_FULL_SCORE) else titleOnly
 }
 
-internal fun importTitleSimilarity(expected: String, candidate: String): Double {
+internal fun importTitleSimilarity(
+    expected: String,
+    candidate: String,
+    wantedVersions: Set<Int> = importVersionMarkers(expected)
+): Double {
     val expectedFull = normalizeImportText(expected).compact()
     val candidateFull = normalizeImportText(candidate).compact()
     if (expectedFull.isEmpty() || candidateFull.isEmpty()) return 0.0
     if (expectedFull == candidateFull) return 1.0
-    val sameVersion = importVersionMarkers(expected) == importVersionMarkers(candidate)
+    val sameVersion = wantedVersions == importVersionMarkers(candidate)
     val expectedCore = importTitleCore(expected).compact()
     val candidateCore = importTitleCore(candidate).compact()
     if (expectedCore == candidateCore) return if (sameVersion) 0.97 else VERSION_MISMATCH_TITLE_SIMILARITY

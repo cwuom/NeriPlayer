@@ -63,7 +63,10 @@ internal class AppImportPreviewEngine(private val application: Application) : Im
     }
 
     @OptIn(UnstableApi::class)
-    override suspend fun play(url: String, onProgress: (fraction: Float) -> Unit) = withContext(Dispatchers.Main.immediate) {
+    override suspend fun play(
+        url: String,
+        onProgress: (fraction: Float) -> Unit
+    ): Boolean = withContext(Dispatchers.Main.immediate) {
         // B 站的流要带来源和登录信息才给读，沿用播放器那套请求头
         val http = ConditionalHttpDataSourceFactory(
             OkHttpDataSource.Factory(AppContainer.sharedOkHttpClient),
@@ -77,7 +80,7 @@ internal class AppImportPreviewEngine(private val application: Application) : Im
             .setHandleAudioBecomingNoisy(true)
             .build()
         try {
-            val finished = CompletableDeferred<Unit>()
+            val finished = CompletableDeferred<Boolean>()
             player.addListener(PreviewListener(finished))
             player.setMediaItem(MediaItem.fromUri(url))
             player.prepare()
@@ -102,14 +105,14 @@ internal class AppImportPreviewEngine(private val application: Application) : Im
         .build()
 }
 
-/** 播完、出错，或者被来电和拔耳机打断，都算这次试听结束 */
-private class PreviewListener(private val finished: CompletableDeferred<Unit>) : Player.Listener {
+/** 播完是 true；这个播放器不会自己暂停，中途停下只可能是拔耳机或者失去音频焦点 */
+private class PreviewListener(private val finished: CompletableDeferred<Boolean>) : Player.Listener {
     override fun onPlaybackStateChanged(playbackState: Int) {
-        if (playbackState == Player.STATE_ENDED) finished.complete(Unit)
+        if (playbackState == Player.STATE_ENDED) finished.complete(true)
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        if (!playWhenReady) finished.complete(Unit)
+        if (!playWhenReady) finished.complete(false)
     }
 
     override fun onPlayerError(error: PlaybackException) {

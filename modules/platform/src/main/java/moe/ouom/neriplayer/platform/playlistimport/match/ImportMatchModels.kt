@@ -52,8 +52,8 @@ data class ImportMatchCandidate(
             else -> ImportMatchConfidence.LOW
         }
 
-    /** 候选在列表里的身份：同一首歌不同来源互不相同 */
-    val key: String get() = "${source.name}:${song.id}"
+    /** 候选的身份：来源不同算不同，同一个视频的不同分 P 也算不同 */
+    val key: String get() = listOfNotNull(source.name, song.id, song.subAudioId).joinToString(":")
 }
 
 data class ImportMatchResult(

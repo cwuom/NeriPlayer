@@ -42,10 +42,41 @@ class PlaylistImportPreviewTest {
         assertFalse(engine.mainPlaying.value)
         assertEquals(ImportPreviewState("BILIBILI:1", playing = true, fraction = 0.5f), preview.state.value)
 
-        engine.ending.complete(Unit)
+        engine.ending.complete(true)
         advanceUntilIdle()
         assertNull(preview.state.value)
         assertTrue(engine.mainPlaying.value)
+    }
+
+    @Test
+    fun `music stays paused when the system interrupts a preview`() = runTest {
+        val engine = FakeEngine(playing = true)
+        val preview = preview(engine)
+        preview.toggle(candidate(1))
+        advanceUntilIdle()
+
+        engine.ending.complete(false)
+        advanceUntilIdle()
+
+        assertNull(preview.state.value)
+        assertFalse(engine.mainPlaying.value)
+        assertEquals(0, engine.resumeCalls)
+    }
+
+    @Test
+    fun `parts of one video are previewed separately`() = runTest {
+        val engine = FakeEngine(playing = false)
+        val preview = preview(engine)
+        val first = candidate(1).let { it.copy(song = it.song.copy(subAudioId = "101")) }
+        val second = candidate(1).let { it.copy(song = it.song.copy(subAudioId = "102")) }
+
+        preview.toggle(first)
+        advanceUntilIdle()
+        preview.toggle(second)
+        advanceUntilIdle()
+
+        assertEquals(second.key, preview.state.value?.key)
+        assertEquals(1, engine.active)
     }
 
     @Test
@@ -139,7 +170,7 @@ class PlaylistImportPreviewTest {
 private class FakeEngine(playing: Boolean, private val failure: Exception? = null) : ImportPreviewEngine {
     override var blocked = false
     override val mainPlaying = MutableStateFlow(playing)
-    val ending = CompletableDeferred<Unit>()
+    val ending = CompletableDeferred<Boolean>()
     var resumeCalls = 0
     var active = 0
 
@@ -154,9 +185,9 @@ private class FakeEngine(playing: Boolean, private val failure: Exception? = nul
 
     override suspend fun resolveUrl(candidate: ImportMatchCandidate): String = "https://example.test/${candidate.key}"
 
-    override suspend fun play(url: String, onProgress: (fraction: Float) -> Unit) {
+    override suspend fun play(url: String, onProgress: (fraction: Float) -> Unit): Boolean {
         active++
-        try {
+        return try {
             onProgress(0.5f)
             failure?.let { throw it }
             ending.await()

@@ -39,8 +39,11 @@ internal interface ImportPreviewEngine {
     /** 取不到播放地址时返回 null */
     suspend fun resolveUrl(candidate: ImportMatchCandidate): String?
 
-    /** 播完才返回；协程取消时立即停止并释放 */
-    suspend fun play(url: String, onProgress: (fraction: Float) -> Unit)
+    /**
+     * 播完返回 true；被系统打断（拔耳机、别的应用抢走声音）返回 false。
+     * 协程取消时立即停止并释放。
+     */
+    suspend fun play(url: String, onProgress: (fraction: Float) -> Unit): Boolean
 }
 
 /**
@@ -97,8 +100,9 @@ internal class PlaylistImportPreview(
                 pausedMain = true
                 engine.pauseMain()
             }
-            playUntilInterrupted(candidate.key, url)
-            finish(resumeMain = true)
+            // 被系统打断时让原来的歌也停着，否则拔掉耳机后会从扬声器里接着放
+            val completed = playPreview(candidate.key, url)
+            finish(resumeMain = completed)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -107,17 +111,18 @@ internal class PlaylistImportPreview(
         }
     }
 
-    private suspend fun playUntilInterrupted(key: String, url: String) = coroutineScope {
+    private suspend fun playPreview(key: String, url: String): Boolean = coroutineScope {
         val watcher = launch {
             // 用户在试听期间自己点了播放，就把声音让给他，不再多恢复一次
             engine.mainPlaying.first { !it }
             engine.mainPlaying.first { it }
             finish(resumeMain = false)
         }
-        engine.play(url) { fraction ->
+        val completed = engine.play(url) { fraction ->
             _state.update { if (it?.key == key) it.copy(playing = true, fraction = fraction) else it }
         }
         watcher.cancel()
+        completed
     }
 
     private fun fail() {

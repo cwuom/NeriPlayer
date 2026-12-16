@@ -47,6 +47,17 @@ class ImportMatchScoringTest {
     }
 
     @Test
+    fun `a version written after the artist is honoured`() {
+        val entry = PlaylistImportEntry("晴天", "周杰伦 (Live)")
+        val studio = scoreImportTrack(entry, track("晴天", "周杰伦"))
+        val live = scoreImportTrack(entry, track("晴天 (Live)", "周杰伦"))
+
+        assertTrue("studio=${studio.score}", studio.score < IMPORT_NETEASE_ACCEPT_SCORE)
+        assertTrue(studio.versionMismatch)
+        assertTrue("live=${live.score}", live.score >= IMPORT_SCORE_HIGH)
+    }
+
+    @Test
     fun `a track without an artist is only offered for confirmation`() {
         val unsigned = track("晴天", "", durationMs = 270_000L)
         val entry = PlaylistImportEntry("晴天", "周杰伦", durationMs = 270_000L)
