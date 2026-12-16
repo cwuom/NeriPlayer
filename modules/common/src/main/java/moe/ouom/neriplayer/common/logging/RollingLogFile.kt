@@ -25,31 +25,35 @@ internal class RollingLogFile(
             current = File(directory, "${baseName}_p$part.txt")
         }
         val isNewFile = current.length() == 0L
-        if (isNewFile) onNewFile()
         FileOutputStream(current, true).use { output ->
             if (isNewFile) output.write(header().toByteArray())
             output.write(bytes)
         }
+        if (isNewFile) onNewFile()
     }
 }
 
-/** 日志量随日志点增多，按份数和总量淘汰最旧的文件，正在写的文件永远保留 */
+/**
+ * 日志量随日志点增多，按份数和总量淘汰最旧的文件，正在写的文件永远保留。
+ * 正在写的文件还会增长，统一按 [activeFileBytes] 预留，两次换段之间目录也不会超额。
+ */
 internal fun pruneLogFiles(
     directory: File,
-    keep: Set<File>,
+    active: Set<File>,
+    activeFileBytes: Long,
     maxFiles: Int,
     maxTotalBytes: Long
 ): Int {
-    val files = directory.listFiles { file -> file.isFile && file.name.endsWith(".txt") }
+    val closed = directory.listFiles { file -> file.isFile && file.name.endsWith(".txt") && file !in active }
         ?.sortedByDescending(File::lastModified)
         ?: return 0
-    var count = 0
-    var totalBytes = 0L
+    var count = active.size
+    var totalBytes = active.size * activeFileBytes
     var removed = 0
-    for (file in files) {
+    for (file in closed) {
         count += 1
         totalBytes += file.length()
-        if (file in keep || (count <= maxFiles && totalBytes <= maxTotalBytes)) continue
+        if (count <= maxFiles && totalBytes <= maxTotalBytes) continue
         if (file.delete()) removed += 1
     }
     return removed

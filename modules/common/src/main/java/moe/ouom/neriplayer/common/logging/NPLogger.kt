@@ -40,6 +40,8 @@ import java.util.Locale
 object NPLogger {
     private const val MAX_LOG_FILES = 40
     private const val MAX_LOG_BYTES = 64L * 1024 * 1024
+    private const val FLUSH_TIMEOUT_MS = 1_000L
+    private const val CLEARED_AT_FILE = "diagnostic_log_cleared_at"
 
     private var appTag: String = BuildConfig.TAG
     @Volatile
@@ -51,13 +53,14 @@ object NPLogger {
 
     private val logScope = CoroutineScope(Dispatchers.IO)
 
+    private val recentLogs = RecentLogBuffer(capacity = 300)
+
     // 开关在启动后才读得到，读到之前先排队，冷启动最早的日志才不会丢
-    private val appSink = LogFileSink(logScope, capacity = 4_096, onNewFile = ::pruneOldFiles)
+    private val appSink = LogFileSink(logScope, capacity = 4_096, history = recentLogs, onNewFile = ::pruneOldFiles)
 
     // logcat 自带环形缓冲，晚半秒落盘也能补回，攒批写减少磁盘唤醒
     private val systemSink = LogFileSink(logScope, capacity = 8_192, batchDelayMs = 500L, onNewFile = ::pruneOldFiles)
     private val systemCapture = SystemLogCapture(onLine = { line -> systemSink.offer { line + "\n" } })
-    private val recentLogs = RecentLogBuffer(capacity = 300)
 
     /**
      * Initializes the logger. Prefer calling once early (e.g., Application.onCreate).
@@ -81,7 +84,7 @@ object NPLogger {
         fileHeader = provider
     }
 
-    private fun openLogFile(context: Context, sink: LogFileSink, prefix: String, backlog: List<LogRecord> = emptyList()): Boolean {
+    private fun openLogFile(context: Context, sink: LogFileSink, prefix: String): Boolean {
         try {
             val logDir = resolveLogDirectory(context)
             if (!logDir.exists() && !logDir.mkdirs()) {
@@ -89,7 +92,7 @@ object NPLogger {
                 return false
             }
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
-            sink.open(logDir, "${prefix}_$timestamp", backlog) { fileHeader() }
+            sink.open(logDir, "${prefix}_$timestamp") { fileHeader() }
             Log.i(appTag, "File logging enabled. Logs will be saved to: ${sink.activeFile?.absolutePath}")
             return true
         } catch (t: Throwable) {
@@ -104,7 +107,7 @@ object NPLogger {
     @Synchronized
     fun setFileLoggingEnabled(context: Context, enabled: Boolean) {
         if (enabled && isFileLoggingEnabled && appSink.activeFile != null) return
-        isFileLoggingEnabled = enabled && openLogFile(context, appSink, "log", recentLogs.snapshot())
+        isFileLoggingEnabled = enabled && openLogFile(context, appSink, "log")
         if (!isFileLoggingEnabled) appSink.close()
     }
 
@@ -116,6 +119,7 @@ object NPLogger {
     fun setSystemLogCaptureEnabled(context: Context, enabled: Boolean) {
         if (enabled == systemCapture.isRunning) return
         if (enabled && openLogFile(context, systemSink, "logcat")) {
+            systemCapture.ignoreBefore = readClearedAt(context)
             systemCapture.start()
         } else {
             systemCapture.stop()
@@ -124,11 +128,8 @@ object NPLogger {
         i("System log capture ${if (systemCapture.isRunning) "started" else "stopped"}")
     }
 
-    /** Writes queued entries on the calling thread. Call before the process is about to die. */
-    fun flush() {
-        appSink.drain()
-        systemSink.drain()
-    }
+    /** Writes queued entries before the process dies, waiting at most [FLUSH_TIMEOUT_MS]. */
+    fun flush() = flushWithin(FLUSH_TIMEOUT_MS, listOf(appSink, systemSink))
 
     /** The most recent entries, kept in memory even while file logging is off. */
     fun recentLogs(): String = recentLogs.render()
@@ -136,12 +137,13 @@ object NPLogger {
     private fun pruneOldFiles() {
         val active = listOfNotNull(appSink.activeFile, systemSink.activeFile)
         val directory = active.firstOrNull()?.parentFile ?: return
-        pruneLogFiles(directory, active.toSet(), MAX_LOG_FILES, MAX_LOG_BYTES)
+        pruneLogFiles(directory, active.toSet(), LogFileSink.DEFAULT_MAX_FILE_BYTES, MAX_LOG_FILES, MAX_LOG_BYTES)
     }
 
+    /** Also forgets queued, remembered and not yet captured entries, so cleared logs cannot come back. */
     fun clearLogFiles(context: Context): Boolean {
         val directory = resolveLogDirectory(context)
-        recentLogs.clear()
+        markCleared(context)
         val truncated = appSink.truncate() and systemSink.truncate()
         if (!directory.exists()) return truncated
 
@@ -155,6 +157,18 @@ object NPLogger {
         return cleared && truncated
     }
 
+    // 关闭再开启或重启进程后仍要生效，所以落到文件
+    private fun markCleared(context: Context) {
+        val clearedAt = formatDiagnosticTime(System.currentTimeMillis())
+        systemCapture.ignoreBefore = clearedAt
+        runCatching { File(context.filesDir, CLEARED_AT_FILE).writeText(clearedAt) }
+            .onFailure { Log.w(appTag, "Failed to remember when logs were cleared", it) }
+    }
+
+    private fun readClearedAt(context: Context): String? = runCatching {
+        File(context.filesDir, CLEARED_AT_FILE).takeIf(File::exists)?.readText()
+    }.getOrNull()
+
     private fun log(level: Int, tag: String?, message: Any?, tr: Throwable? = null) =
         log(level, tag, message, tr, debugBuild = BuildConfig.DEBUG)
 
@@ -166,9 +180,7 @@ object NPLogger {
         val finalMessage = formatMessage(message)
         if (visibleInLogcat) writeToLogcat(level, finalTag, finalMessage, tr)
         if (level == Log.VERBOSE) return
-        val entry = LogEntry.now(level, finalTag, finalMessage, tr)
-        recentLogs.add(entry)
-        appSink.offer(entry)
+        appSink.offer(LogEntry.now(level, finalTag, finalMessage, tr))
     }
 
     private fun qualifiedTag(tag: String?): String = if (tag != null && tag != appTag) "$appTag: $tag" else appTag

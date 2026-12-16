@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.describeCauseChain
@@ -31,7 +32,11 @@ internal class HttpDiagnosticsListener(
     private val nowMs: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) }
 ) : EventListener() {
     private val startedAtMs = nowMs()
-    private var phaseStartedAtMs = startedAtMs
+
+    // 多个地址会同时尝试连接，各自的起点分开记，否则后开始的会盖掉先连上的
+    private val connectStartedAtMs = ConcurrentHashMap<Pair<InetSocketAddress, Proxy>, Long>()
+    private var dnsStartedAtMs = startedAtMs
+    private var tlsStartedAtMs = startedAtMs
     private var dnsMs = -1L
     private var connectMs = -1L
     private var tlsMs = -1L
@@ -39,35 +44,40 @@ internal class HttpDiagnosticsListener(
     private var sentBytes = 0L
     private var receivedBytes = 0L
     private var exchanges = 0
-    private var openedConnection = false
+    @Volatile private var openedConnection = false
     private var route = "none"
     private var responseCode: Int? = null
     private var contentType: String? = null
     private var lastHost = request.url.host
-    private var connectFailure: String? = null
+    @Volatile private var connectFailure: String? = null
 
-    override fun dnsStart(call: Call, domainName: String) = beginPhase()
+    override fun dnsStart(call: Call, domainName: String) {
+        dnsStartedAtMs = nowMs()
+    }
 
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) {
-        dnsMs = endPhase()
+        dnsMs = nowMs() - dnsStartedAtMs
     }
 
     override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
         openedConnection = true
-        beginPhase()
+        connectStartedAtMs[inetSocketAddress to proxy] = nowMs()
     }
 
+    // 只有先连上的地址才会进入 TLS，逐个进行，不存在并发
     override fun secureConnectStart(call: Call) {
-        connectMs = endPhase()
-        beginPhase()
+        tlsStartedAtMs = nowMs()
+        tlsMs = -1L
     }
 
     override fun secureConnectEnd(call: Call, handshake: Handshake?) {
-        tlsMs = endPhase()
+        tlsMs = nowMs() - tlsStartedAtMs
     }
 
+    /** 到这里已包含 TLS，扣掉后才是建立 TCP 的耗时 */
     override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) {
-        if (connectMs < 0) connectMs = endPhase()
+        val attemptStartedAtMs = connectStartedAtMs[inetSocketAddress to proxy] ?: return
+        connectMs = nowMs() - attemptStartedAtMs - tlsMs.coerceAtLeast(0L)
     }
 
     // 换地址重试成功后调用整体仍算成功，失败过的地址只在这里看得到
@@ -120,12 +130,6 @@ internal class HttpDiagnosticsListener(
         val line = "${summary(nowMs() - startedAtMs)}, error=${ioe.describeCauseChain()}"
         if (call.isCanceled()) NPLogger.d(TAG, "canceled $line") else NPLogger.w(TAG, line)
     }
-
-    private fun beginPhase() {
-        phaseStartedAtMs = nowMs()
-    }
-
-    private fun endPhase(): Long = nowMs() - phaseStartedAtMs
 
     internal fun summary(totalMs: Long): String = buildString {
         append('[').append(client).append("] ").append(request.method).append(' ').append(request.url.forDiagnostics())
