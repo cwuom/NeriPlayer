@@ -36,7 +36,7 @@ sealed interface PlaylistImportLink {
 }
 
 private val importUrlRegex = Regex(
-    """(?i)https?://[^\s<>"'　​，。；！、（）【】《》〉「」]+"""
+    """(?i)https?://[^\s<>"'\u3000\u200b，。；！、（）【】《》〉「」]+"""
 )
 private val importUrlTrailingNoise = charArrayOf(',', ';', '!', ')', ']', '.', '>', '}')
 private val kugouCodeRegex = Regex("""(?i)(?:酷狗码|kugou\s*code)\s*[:：]?\s*(\d{4,20})""")

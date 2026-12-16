@@ -36,7 +36,7 @@ internal fun ImportSongPage.toRemotePlaylist(name: String): RemoteImportPlaylist
 }
 
 internal fun parseImportJson(raw: String): JSONObject? {
-    return runCatching { JSONObject(raw.trim().removePrefix("﻿")) }.getOrNull()
+    return runCatching { JSONObject(raw.trim().removePrefix("\uFEFF")) }.getOrNull()
 }
 
 internal fun JSONArray?.importObjects(): List<JSONObject> {

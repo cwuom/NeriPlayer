@@ -33,7 +33,7 @@ fun parsePlaylistImportText(
     order: PlaylistImportOrder = PlaylistImportOrder.AUTO,
     firstLineIsSong: Boolean = false
 ): PlaylistImportDraft {
-    val text = rawText.removePrefix("﻿").take(MAX_PLAYLIST_IMPORT_TEXT_CHARS).trim()
+    val text = rawText.removePrefix("\uFEFF").take(MAX_PLAYLIST_IMPORT_TEXT_CHARS).trim()
     if (text.isEmpty()) return PlaylistImportDraft.Empty
     val parsed = parseJsonPlaylistText(text)
         ?: parseM3uPlaylistText(text)
