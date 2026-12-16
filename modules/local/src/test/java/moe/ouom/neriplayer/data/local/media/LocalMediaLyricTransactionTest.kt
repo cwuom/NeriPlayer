@@ -416,6 +416,40 @@ class LocalMediaLyricTransactionTest {
     }
 
     @Test
+    fun `lyrics-only sidecar save keeps the title artist and cover overrides already in the sidecar`() = runBlocking(Dispatchers.IO) {
+        fixture {
+            val metadata = add(
+                "metadata", "Song.flac.npmeta.json", "root",
+                "{\"name\":\"Disk title\",\"artist\":\"Disk artist\",\"customName\":\"Newer name\"," +
+                    "\"customArtist\":\"Newer artist\",\"customCoverUrl\":\"content://covers/newer\"," +
+                    "\"coverPath\":\"content://covers/sidecar\",\"matchedLyric\":\"old lyric\",\"unrelated\":17}"
+            ).file!!
+
+            assertTrue(
+                media.sidecarWriter.writeLocalMetadataSidecar(context, song(), writeLyrics = true, writeSongInfo = false)
+            )
+
+            val lyricsOnly = JSONObject(metadata.readText())
+            assertEquals("Disk title", lyricsOnly.getString("name"))
+            assertEquals("Disk artist", lyricsOnly.getString("artist"))
+            assertEquals("Newer name", lyricsOnly.getString("customName"))
+            assertEquals("Newer artist", lyricsOnly.getString("customArtist"))
+            assertEquals("content://covers/newer", lyricsOnly.getString("customCoverUrl"))
+            assertEquals("content://covers/sidecar", lyricsOnly.getString("coverPath"))
+            assertEquals(17, lyricsOnly.getInt("unrelated"))
+            assertEquals("new original", lyricsOnly.getString("matchedLyric"))
+            assertEquals("new translation", lyricsOnly.getString("matchedTranslatedLyric"))
+
+            assertTrue(media.sidecarWriter.writeLocalMetadataSidecar(context, song(), writeLyrics = true))
+
+            val full = JSONObject(metadata.readText())
+            assertEquals("a full save still replaces the song info", "Song", full.getString("name"))
+            assertFalse(full.has("customName"))
+            assertEquals("audio", documents.getValue("source").file!!.readText())
+        }
+    }
+
+    @Test
     fun `sidecar cover clear removes the cover only with the metadata update`() = runBlocking(Dispatchers.IO) {
         fixture {
             add("covers", "Covers", "root")
