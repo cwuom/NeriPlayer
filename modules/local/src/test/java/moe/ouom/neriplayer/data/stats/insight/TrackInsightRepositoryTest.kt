@@ -1,0 +1,222 @@
+package moe.ouom.neriplayer.data.stats.insight
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.entity.stats.toEntity
+import moe.ouom.neriplayer.data.model.insight.ChorusSpan
+import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.MoodShare
+import moe.ouom.neriplayer.data.model.insight.MusicMood
+import moe.ouom.neriplayer.data.model.insight.TrackChorus
+import moe.ouom.neriplayer.data.model.insight.TrackMood
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatBucket
+import moe.ouom.neriplayer.data.model.stats.PlaybackStatsTimeRange
+import moe.ouom.neriplayer.data.model.stats.TrackStat
+import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class TrackInsightRepositoryTest {
+    private val day = 86_400_000L
+    private val monday = 1_794_830_400_000L
+
+    private fun withRepository(block: suspend (NeriUserDataDatabase, TrackInsightRepository) -> Unit) = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            block(database, TrackInsightRepository({ database }))
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun record(
+        source: InsightSource, chorus: TrackChorus? = null, mood: TrackMood? = null, revision: Int = 1, audioMs: Long? = null
+    ) = TrackInsightRecord(source, InsightAnswer(chorus), InsightAnswer(mood), audioMs = audioMs, revision = revision, updatedAt = 1_000L)
+
+    /** 终点不落在整半秒上，代表平台的精确标注 */
+    private fun chorus(start: Long, source: InsightSource) = TrackChorus(ChorusSpan(start, start + 20_123), source = source)
+    private fun mood(mood: MusicMood?, source: InsightSource, vararg tags: String) =
+        TrackMood(listOfNotNull(mood?.let { MoodShare(it, 1f) }), tags.toList(), source = source)
+
+    @Test
+    fun `missing half of the preferred source is filled from the other one`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, null, mood(null, InsightSource.Netease, "流行")))
+        repository.save("a", record(InsightSource.Local, chorus(50_000, InsightSource.Local), mood(MusicMood.Sad, InsightSource.Local)))
+        val found = repository.observe("a", InsightSource.Netease).first()
+        assertEquals(InsightSource.Local, found.chorus?.source)
+        assertEquals(MusicMood.Sad, found.mood?.moods?.single()?.mood)
+        assertEquals("平台的曲风不应被本地空标签盖掉", listOf("流行"), found.mood?.tags)
+    }
+
+    @Test
+    fun `switching the source changes the answer without another analysis`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)))
+        repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))
+        assertEquals(30_000L, repository.observe("a", InsightSource.Netease).first().chorus?.main?.startMs)
+        assertEquals(60_000L, repository.observe("a", InsightSource.Local).first().chorus?.main?.startMs)
+    }
+
+    @Test
+    fun `both sources are combined when the song is read`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease), mood(MusicMood.Sad, InsightSource.Netease)))
+        repository.save("a", record(InsightSource.Local, chorus(90_000, InsightSource.Local), mood(MusicMood.Lonely, InsightSource.Local)))
+        val found = repository.observe("a", InsightSource.Netease).first()
+        assertEquals(30_000L, found.chorus?.main?.startMs)
+        assertEquals(listOf(90_000L), found.chorus?.others?.map { it.startMs })
+        assertEquals(listOf(MusicMood.Sad, MusicMood.Lonely), found.mood?.moods?.map { it.mood })
+        assertEquals("单独读取某个来源时不合成", emptyList<ChorusSpan>(), repository.find("a", InsightSource.Netease)?.chorus?.value?.others)
+    }
+
+    @Test
+    fun `empty record is remembered as not listed`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, revision = 3))
+        val record = repository.find("a", InsightSource.Netease)
+        assertEquals(3, record?.revision)
+        assertEquals(InsightAnswer<TrackChorus>(null), record?.chorus)
+        assertEquals(InsightAnswer<TrackMood>(null), record?.mood)
+        assertNull(repository.find("a", InsightSource.Local))
+        assertTrue(repository.observeMoods(listOf("a", "b"), InsightSource.Netease).first().isEmpty())
+    }
+
+    @Test
+    fun `part that was never asked differs from a confirmed absence`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Local, chorus(50_000, InsightSource.Local)).copy(mood = null, subject = "7"))
+        val found = repository.find("a", InsightSource.Local)
+        assertEquals(50_000L, found?.chorus?.value?.main?.startMs)
+        assertNull(found?.mood)
+        assertEquals("7", found?.subject)
+    }
+
+    @Test
+    fun `chorus of another recording is replaced by one that fits the playing audio`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease), audioMs = 200_000))
+        repository.save("a", record(InsightSource.Local, chorus(48_000, InsightSource.Local), audioMs = 218_300))
+        suspend fun start(playing: Long?) =
+            repository.observe("a", InsightSource.Netease, playingMs = playing).first().chorus?.main?.startMs
+        assertEquals(30_000L, start(200_400))
+        assertEquals("时长未知时不作判断", 30_000L, start(null))
+        assertEquals(48_000L, start(218_000))
+        assertNull("两个版本都对不上", start(260_000))
+    }
+
+    /** 播放中的分析与充电时的后台分析各算了一项，后写的不能盖掉先写的。 */
+    @Test
+    fun `parts saved separately do not overwrite each other`() = withRepository { _, repository ->
+        val whole = record(InsightSource.Local, chorus(50_000, InsightSource.Local), mood(MusicMood.Sad, InsightSource.Local, "民谣"), audioMs = 200_000)
+        repository.save("a", whole.copy(mood = null))
+        repository.save("a", whole.copy(chorus = null))
+        val both = requireNotNull(repository.find("a", InsightSource.Local))
+        assertEquals(50_000L, both.chorus?.value?.main?.startMs)
+        assertEquals(MusicMood.Sad, both.mood?.value?.moods?.single()?.mood)
+
+        repository.save("a", whole.copy(chorus = null, audioMs = 260_000))
+        assertNull("换了录音，原来的时间点作废", repository.find("a", InsightSource.Local)?.chorus)
+        repository.save("a", whole.copy(mood = null, audioMs = 260_000, revision = 2))
+        assertNull("旧版算法的结论作废", repository.find("a", InsightSource.Local)?.mood)
+    }
+
+    /** 后台分析的是下载的文件，可能是另一版录音；它提交得再晚，也不能换掉按实际播放的音频算出的结论。 */
+    @Test
+    fun `late background result does not replace another recording`() = withRepository { _, repository ->
+        val playing = record(InsightSource.Local, chorus(50_000, InsightSource.Local), audioMs = 200_000).copy(mood = null)
+        val downloaded = record(InsightSource.Local, chorus(70_000, InsightSource.Local), mood(MusicMood.Sad, InsightSource.Local), audioMs = 260_000)
+        suspend fun stored() = requireNotNull(repository.find("a", InsightSource.Local))
+        repository.save("a", playing)
+        repository.save("a", downloaded, overwrite = false)
+        assertEquals(50_000L, stored().chorus?.value?.main?.startMs)
+        assertNull(stored().mood)
+
+        repository.save("a", downloaded.copy(chorus = null, audioMs = 201_000), overwrite = false)
+        assertEquals("同一版录音可以补上缺的一项", 50_000L, stored().chorus?.value?.main?.startMs)
+        assertEquals(MusicMood.Sad, stored().mood?.value?.moods?.single()?.mood)
+
+        repository.save("a", downloaded.copy(revision = 2), overwrite = false)
+        assertEquals("旧版算法的结论不必保留", 70_000L, stored().chorus?.value?.main?.startMs)
+    }
+
+    @Test
+    fun `answer taken from another platform track is withheld`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)).copy(subject = "7"))
+        repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))
+        suspend fun start(subject: String?) = repository.observe("a", InsightSource.Netease, subject).first().chorus?.main?.startMs
+        assertEquals(30_000L, start("7"))
+        assertEquals("换成别的匹配", 60_000L, start("9"))
+        assertEquals("清除了匹配", 60_000L, start(null))
+    }
+
+    /** 同一毫秒内的两次写入行数和时间都不变，曾经漏掉后一次。 */
+    @Test
+    fun `every write is announced`() = withRepository { _, repository ->
+        coroutineScope {
+            val announced = Channel<Int>(Channel.UNLIMITED)
+            val subscription = launch { repository.observeChanges().collect(announced::send) }
+            announced.receive()
+            for (mood in listOf(MusicMood.Sad, MusicMood.Happy)) {
+                repository.save("a", record(InsightSource.Local, mood = mood(mood, InsightSource.Local)))
+                announced.receive()
+            }
+            subscription.cancel()
+        }
+    }
+
+    @Test
+    fun `forgotten record no longer answers`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)))
+        repository.forget("a", InsightSource.Local)
+        assertEquals(30_000L, repository.observe("a", InsightSource.Local).first().chorus?.main?.startMs)
+        repository.forget("a", InsightSource.Netease)
+        assertNull(repository.find("a", InsightSource.Netease))
+    }
+
+    @Test
+    fun `mood listening follows the selected period`() = withRepository { database, repository ->
+        val sad = track("sad", 4_000, monday)
+        val happy = track("happy", 6_000, monday + 7 * day)
+        val unknown = track("unknown", 1_000, monday)
+        listOf(sad, happy, unknown).let { tracks ->
+            database.playbackStatsDao().upsertStats(tracks.map { it.toEntity() })
+            database.playbackStatsDao().upsertBuckets(tracks.map { bucket(it).toEntity() })
+        }
+        repository.save("sad", record(InsightSource.Local, mood = mood(MusicMood.Sad, InsightSource.Local)))
+        repository.save("happy", record(InsightSource.Local, mood = mood(MusicMood.Happy, InsightSource.Local)))
+
+        val week = PlaybackStatsQuery(range = PlaybackStatsTimeRange(monday, monday + day))
+        val inWeek = repository.readMoodListening(week, InsightSource.Netease)
+        assertEquals(listOf(MusicMood.Sad), inWeek.moods.map { it.mood })
+        assertEquals(1, inWeek.analyzedTracks)
+        assertEquals(2, inWeek.totalTracks)
+        assertEquals(listOf(MoodTrackListening("sad", 4_000)), inWeek.moods.single().tracks)
+
+        val all = repository.readMoodListening(PlaybackStatsQuery(), InsightSource.Netease)
+        assertEquals(listOf(MusicMood.Happy, MusicMood.Sad), all.moods.map { it.mood })
+        assertEquals(0.6f, all.moods.first().share, 1e-4f)
+    }
+
+    private fun track(key: String, listenMs: Long, at: Long) = TrackStat(
+        identityKey = key, id = key.hashCode().toLong(), name = key, artist = "artist", album = "album", albumId = 1L,
+        coverUrl = null, durationMs = 200_000L, totalListenMs = listenMs, playCount = 1, lastPlayedAt = at, firstPlayedAt = at,
+        mediaUri = null, localFilePath = null, localFileName = null,
+        customName = null, customArtist = null, customCoverUrl = null
+    )
+
+    private fun bucket(track: TrackStat) = PlaybackStatBucket(
+        dayStartAt = track.firstPlayedAt, identityKey = track.identityKey, id = track.id, name = track.name,
+        artist = track.artist, album = track.album, albumId = track.albumId, coverUrl = null, durationMs = track.durationMs,
+        totalListenMs = track.totalListenMs, playCount = 1, lastPlayedAt = track.lastPlayedAt, firstPlayedAt = track.firstPlayedAt,
+        mediaUri = null, localFilePath = null, localFileName = null,
+        customName = null, customArtist = null, customCoverUrl = null
+    )
+}

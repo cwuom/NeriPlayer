@@ -209,6 +209,8 @@ import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
+import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 
 private const val LyricsPageTransitionDurationMs = 300
 private const val CoverSourceBadgeRevealBufferMs = 120
@@ -1073,7 +1075,7 @@ fun NowPlayingScreen(
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
-            LocalNowPlayingFavorite provides favorite
+            LocalNowPlayingFavorite provides favorite, LocalTrackInsight provides rememberTrackInsight(currentSong, durationMs)
         ) {
             // 歌词页和宽屏歌词共用一个可拖动的转场，返回手势按进度淡回播放页
             val lyricsTransition = rememberHostPredictiveBackTransition(

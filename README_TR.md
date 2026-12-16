@@ -143,6 +143,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 - **Yüzen pencere ile canlı tutma**: Sistemin arka plan oynatmayı dondurmasını zorlaştıran isteğe bağlı görünmez 1 piksellik pencere.
 - **Oynatma davranışı**: Yumuşak giriş/çıkış (fade in/out), çapraz geçiş (crossfade), Bluetooth bağlantısı kesildiğinde duraklatma, diğer uygulamalarla ses karıştırma ve ses odağı politikası. Açılışta kalınan konum ve oynatma modu geri yüklenir.
 - **Bilibili atlama**: SponsorBlock otomatik atlama ve özel aralıklar; varsayılan olarak kapalıdır ve Birlikte Dinle sırasında etkin değildir.
+- **Nakarat algılama**: İlerleme çubuğu ana nakaratta kabarır, diğer doruk noktaları daha alçak tepeciklerle gösterilir; renkleri ve biçimi şarkının ruh haline göre değişir. Başından çalmak için herhangi birine dokunun. Varsayılan olarak NetEase Cloud Music etiketleri esas alınır, cihaz içi analiz bunları tamamlar ve düzeltir; yalnızca cihaz içi analiz de seçilebilir. İndirilen şarkılar cihaz şarj olurken arka planda analiz edilir.
 
 ### 🎤 Şarkı Sözleri
 
@@ -178,6 +179,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 
 - **GitHub / WebDAV senkronizasyonu**: Çalma listeleri, favoriler, son çalınanlar, silme kayıtları ve oynatma istatistikleri kendi sahip olduğunuz uzak sunucularda saklanır.
 - **Oynatma istatistikleri**: Parça, sanatçı ve albüm sıralamalarını, dinleme günlerini ve hafta içi gün ve saate göre dinlemeleri keşfedin. Güne, haftaya, aya, yıla veya özel bir tarih aralığına göre göz atın. Senkronizasyon etkinken kaydedilen saatlik toplamlar cihazlar arasında kullanılabilir. Her dinleme aralığının kesin başlangıç ve bitiş zamanları yalnızca onu kaydeden cihazda kalır.
+- **Müzik ruh halleri**: Çaldığınız şarkıların ruh halleri algılanıp kaydedilir; bir şarkının birden fazla ruh hali olabilir. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
 - **Trafik istatistikleri**: Wi-Fi, mobil ve dolaşım olarak ayrılır.
 - **Yedekleme ve geri yükleme**: Çalma listesi JSON içe ve dışa aktarma.
 - **Yapılandırma dışa aktarma**: Varsayılan olarak oturum açma durumunu hariç tutar; isteğe bağlı olarak kimlik doğrulama dahil edilerek şifrelenebilir.
