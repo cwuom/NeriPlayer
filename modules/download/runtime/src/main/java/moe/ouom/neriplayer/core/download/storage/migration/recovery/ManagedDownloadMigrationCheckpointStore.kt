@@ -116,13 +116,13 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 preferences.getString(ACTIVE_REQUEST_KEY, null)
             }.getOrNull()?.takeIf(String::isNotBlank)
             val current = currentRaw?.let { raw ->
-                runCatching { decodeRequest(JSONObject(raw)) }.getOrNull()
+                runCatching { decodeRequest(JSONObject(raw)) }.logCheckpointFallback("active_request", request.workId).getOrNull()
             }
             val journalRaw = runCatching {
                 preferences.getString(ACTIVE_REPLACEMENT_JOURNAL_KEY, null)
             }.getOrNull()?.takeIf(String::isNotBlank)
             val journal = journalRaw?.let { raw ->
-                runCatching { decodeReplacementJournal(JSONObject(raw)) }.getOrNull()
+                runCatching { decodeReplacementJournal(JSONObject(raw)) }.logCheckpointFallback("replacement_journal", request.workId).getOrNull()
             }
             val rootsChanged = when {
                 current == null && currentRaw != null -> true
@@ -362,7 +362,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                         ?.let { targetName -> put(sourceReference, targetName) }
                 }
             }
-        }.getOrDefault(emptyMap())
+        }.logCheckpointFallback("target_names", workId).getOrDefault(emptyMap())
     }
 
     @SuppressLint("UseKtx")
@@ -414,7 +414,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
         }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
         return runCatching {
             decodeProgress(JSONObject(raw))
-        }.getOrNull()
+        }.logCheckpointFallback("progress", workId).getOrNull()
     }
 
     /**
@@ -495,7 +495,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                     )
                 )
                 .toList()
-        }.getOrDefault(emptyList())
+        }.logCheckpointFallback("copy_receipts", workId).getOrDefault(emptyList())
     }
 
     fun readCopyReceipt(workId: String, sourceReference: String): ManagedMigrationCopyReceipt? {
@@ -508,7 +508,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 null
             )
         }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
-        return runCatching { decodeCopyReceipt(JSONObject(raw)) }.getOrNull()
+        return runCatching { decodeCopyReceipt(JSONObject(raw)) }.logCheckpointFallback("copy_receipt", workId).getOrNull()
     }
 
     @SuppressLint("UseKtx")

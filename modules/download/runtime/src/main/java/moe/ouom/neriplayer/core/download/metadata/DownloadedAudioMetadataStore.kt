@@ -372,7 +372,7 @@ internal class DownloadedAudioMetadataStore(
             if (attempt < writeAttempts - 1) {
                 NPLogger.w(
                     loggerTag,
-                    "写入下载元数据失败(第${attempt + 1}次): ${audio.name} - ${error.message}"
+                    "写入下载元数据失败(第${attempt + 1}次): ${audio.name} - ${error.message}", error
                 )
                 delay(writeRetryDelayMs.milliseconds)
             }
@@ -629,7 +629,7 @@ internal class DownloadedAudioMetadataStore(
             } catch (error: Exception) {
                 NPLogger.w(
                     loggerTag,
-                    "读取下载歌词侧载失败: reference=$normalized, error=${error.message}"
+                    "读取下载歌词侧载失败: reference=$normalized, error=${error.message}", error
                 )
                 null
             }

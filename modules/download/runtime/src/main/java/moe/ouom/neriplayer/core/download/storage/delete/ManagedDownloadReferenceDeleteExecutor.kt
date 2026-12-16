@@ -209,9 +209,24 @@ internal class ManagedDownloadReferenceDeleteExecutor(
                 "individualAttempts=${individualAttempts.get()}, attemptRounds=$attemptRounds, " +
                 "finalProbeCount=$finalProbeCount, firstProgressMs=${firstProgressMs.get()}"
         )
+        logUnconfirmedDeletes(normalizedReferences, allowedReferences.size, deletedReferences)
         return ManagedDownloadReferenceDeleteResult(
             requestedReferences = normalizedReferences.map(TrustedManagedRef::externalReference),
             deletedReferences = deletedReferences
+        )
+    }
+
+    private fun logUnconfirmedDeletes(
+        requested: Collection<TrustedManagedRef>,
+        allowedCount: Int,
+        deletedReferences: Set<String>
+    ) {
+        if (deletedReferences.size >= requested.size) return
+        NPLogger.w(
+            tag,
+            "批量删除后仍有文件未确认删除: remaining=${requested.size - deletedReferences.size}, " +
+                "notAllowed=${requested.size - allowedCount}, " +
+                "first=${requested.firstOrNull { it.externalReference !in deletedReferences }?.externalReference}"
         )
     }
 
@@ -268,7 +283,7 @@ internal class ManagedDownloadReferenceDeleteExecutor(
         NPLogger.d(
             tag,
             "SAF 删除结果: reference=${reference.externalReference}, " +
-                "provider=$deletedByProvider, confirmed=$confirmedGone"
+                "provider=$deletedByProvider, confirmed=$confirmedGone, failure=$firstFailure"
         )
         if (deletedByProvider) {
             return StorageMutationResult.Deleted
@@ -425,6 +440,7 @@ internal class ManagedDownloadReferenceDeleteExecutor(
         val successfulReferences = ConcurrentHashMap.newKeySet<TrustedManagedRef>()
         val nextIndex = AtomicInteger(0)
         val operationFailures = AtomicInteger(0)
+        val firstFailure = AtomicReference<Throwable?>()
         val cancellation = AtomicReference<CancellationException?>()
         val workerCount = minOf(parallelism, references.size)
         coroutineScope {
@@ -449,8 +465,9 @@ internal class ManagedDownloadReferenceDeleteExecutor(
                             return@launch
                         } catch (error: SecurityException) {
                             throw error
-                        } catch (_: Throwable) {
+                        } catch (error: Throwable) {
                             operationFailures.incrementAndGet()
+                            firstFailure.compareAndSet(null, error)
                             false
                         }
                         if (succeeded) {
@@ -463,7 +480,7 @@ internal class ManagedDownloadReferenceDeleteExecutor(
         }
         cancellation.get()?.let { error -> throw error }
         if (operationFailures.get() > 0) {
-            NPLogger.w(tag, "批量删除引用执行异常: count=${operationFailures.get()}")
+            NPLogger.w(tag, "批量删除引用执行异常: count=${operationFailures.get()}/${references.size}", firstFailure.get())
         }
         return successfulReferences
     }
@@ -512,7 +529,8 @@ internal class ManagedDownloadReferenceDeleteExecutor(
                                 throw error
                             } catch (error: SecurityException) {
                                 throw error
-                            } catch (_: Throwable) {
+                            } catch (error: Throwable) {
+                                NPLogger.fallback(tag, "批量删除接口失败，改为逐个删除: batch=${batch.size}", error)
                                 null
                             }
                             maximumBatchMs.accumulateAndGet(

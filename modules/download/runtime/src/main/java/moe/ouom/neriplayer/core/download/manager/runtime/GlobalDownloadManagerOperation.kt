@@ -264,7 +264,7 @@ internal class DownloadOperationPreparation(
             }
             throw cancellation
         } catch (error: Exception) {
-            NPLogger.w(TAG, "下载 artifact claim 失败，继续现有恢复路径: ${error.message}")
+            NPLogger.w(TAG, "下载 artifact claim 失败，继续现有恢复路径: ${error.message}", error)
             null
         }
         // 用户点击可能与已经启动的 OS 宿主并发。宿主在第一次 claim

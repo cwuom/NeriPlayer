@@ -32,7 +32,7 @@ internal object ManagedDownloadSnapshotDiskCache {
                 ManagedDownloadSnapshotJsonCodec.read(reader, expectedKey)
             }
         }.onFailure {
-            NPLogger.w(TAG, "恢复下载索引缓存失败: ${it.message}")
+            NPLogger.w(TAG, "恢复下载索引缓存失败: ${it.message}", it)
         }.getOrNull()
     }
 
@@ -44,7 +44,7 @@ internal object ManagedDownloadSnapshotDiskCache {
                     throw IOException("无法删除下载索引缓存: ${file.name}")
                 }
             }.onFailure {
-                NPLogger.w(TAG, "清理下载索引缓存失败: ${it.message}")
+                NPLogger.w(TAG, "清理下载索引缓存失败: ${it.message}", it)
             }
         }
     }

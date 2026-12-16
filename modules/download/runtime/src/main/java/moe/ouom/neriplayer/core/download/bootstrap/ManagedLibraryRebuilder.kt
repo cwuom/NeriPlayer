@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.bootstrap
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedAudioEntry
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
@@ -15,6 +16,8 @@ internal data class ManagedLibraryRebuildItem(
     val logicalTimeMs: Long?
 )
 
+private const val TAG = "ManagedLibraryRebuilder"
+
 internal object ManagedLibraryRebuilder {
     fun plan(
         snapshot: DownloadLibrarySnapshot,
@@ -24,9 +27,15 @@ internal object ManagedLibraryRebuilder {
         val isKnownReference: (String) -> Boolean = { reference ->
             reference in snapshot.knownReferences || snapshot.referenceIdentityIndex.resolve(reference) != null
         }
-        return snapshot.audioEntries.mapNotNull { audio ->
+        var pendingPublicationCount = 0
+        var unfinalizedCount = 0
+        var missingSidecarCount = 0
+        var firstSkippedName: String? = null
+        val plan = snapshot.audioEntries.mapNotNull { audio ->
             val metadata = metadataForAudioEntry(snapshot, audio)
             if (metadata?.audioPublicationPending == true) {
+                pendingPublicationCount++
+                firstSkippedName = firstSkippedName ?: audio.name
                 return@mapNotNull null
             }
             if (
@@ -37,9 +46,13 @@ internal object ManagedLibraryRebuilder {
                     metadata = metadata
                 )
             ) {
+                unfinalizedCount++
+                firstSkippedName = firstSkippedName ?: audio.name
                 return@mapNotNull null
             }
             if (!hasKnownFinalizedSidecars(snapshot, metadata, isKnownReference)) {
+                missingSidecarCount++
+                firstSkippedName = firstSkippedName ?: audio.name
                 return@mapNotNull null
             }
             ManagedLibraryRebuildItem(
@@ -50,6 +63,15 @@ internal object ManagedLibraryRebuilder {
                 logicalTimeMs = logicalTimeMs(metadata, audio)
             )
         }
+        if (firstSkippedName != null) {
+            NPLogger.d(
+                TAG,
+                "目录中的部分音频不作为已下载歌曲展示: total=${snapshot.audioEntries.size}, shown=${plan.size}, " +
+                    "pendingPublication=$pendingPublicationCount, unfinalized=$unfinalizedCount, " +
+                    "missingSidecar=$missingSidecarCount, first=$firstSkippedName"
+            )
+        }
+        return plan
     }
 
     fun logicalTimeMs(

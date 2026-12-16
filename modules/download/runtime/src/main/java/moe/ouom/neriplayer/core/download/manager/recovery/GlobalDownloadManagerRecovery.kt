@@ -132,7 +132,7 @@ internal class DownloadArtifactRecovery(
             if (error is CancellationException) {
                 throw error
             }
-            NPLogger.w(TAG, "读取 pending 音频失败，保留文件等待下次启动: ${error.message}")
+            NPLogger.w(TAG, "读取 pending 音频失败，保留文件等待下次启动: ${error.message}", error)
             return PendingDownloadRecoverySummary(
                 leaseAcquired = directoryMutationLeaseOwned,
                 initialScanComplete = false
@@ -228,7 +228,7 @@ internal class DownloadArtifactRecovery(
             if (error is CancellationException) {
                 throw error
             }
-            NPLogger.w(TAG, "读取待收尾下载音频失败，等待下次恢复: ${error.message}")
+            NPLogger.w(TAG, "读取待收尾下载音频失败，等待下次恢复: ${error.message}", error)
             return
         }
         val recoverableAudioEntries = (
@@ -270,7 +270,8 @@ internal class DownloadArtifactRecovery(
                 NPLogger.w(
                     TAG,
                     "恢复未最终化已发布音频失败，保留等待重试: " +
-                        "song=${song.name}, file=${audio.name}, error=${error.message}"
+                        "song=${song.name}, file=${audio.name}, error=${error.message}",
+                    error
                 )
             }
         }
@@ -343,7 +344,7 @@ internal class DownloadArtifactRecovery(
                         forceRefresh = false
                     )
                 }.getOrElse { error ->
-                    NPLogger.w(TAG, "读取历史缺失封面失败，等待下次恢复: ${error.message}")
+                    NPLogger.w(TAG, "读取历史缺失封面失败，等待下次恢复: ${error.message}", error)
                     return@launch
                 }
                 val candidates = snapshot.audioEntries.mapNotNull { audio ->
@@ -693,7 +694,8 @@ internal class DownloadArtifactRecovery(
             NPLogger.w(
                 TAG,
                 "恢复 pending 音频失败，保留等待重试: " +
-                    "file=${pendingAudio.name}, error=${error.message}"
+                    "file=${pendingAudio.name}, error=${error.message}",
+                error
             )
         }
         return result.isSuccess && itemResolved

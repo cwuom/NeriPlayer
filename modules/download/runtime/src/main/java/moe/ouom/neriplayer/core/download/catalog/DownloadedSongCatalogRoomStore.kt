@@ -6,6 +6,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.core.download.policy.resolvedLocalFileName
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
@@ -39,6 +40,7 @@ internal class DownloadedSongCatalogRoomStore(
                 .getMigrationMetadata(ROOT_KEY_METADATA_KEY)
                 ?.value
             if (storedRootKey != null && storedRootKey != rootKey) {
+                NPLogger.i(loggerTag, "数据库里的已下载目录属于其他下载目录，不恢复: stored=$storedRootKey, current=$rootKey")
                 return null
             }
             if (isConfirmedEmpty(rootKey)) {
@@ -69,7 +71,8 @@ internal class DownloadedSongCatalogRoomStore(
                     } catch (error: Throwable) {
                         NPLogger.w(
                             loggerTag,
-                            "完整下载目录备份写入 Room 失败，保留备份: ${error.message}"
+                            "完整下载目录备份写入 Room 失败，保留备份: ${error.message}",
+                            error
                         )
                         false
                     }
@@ -97,7 +100,8 @@ internal class DownloadedSongCatalogRoomStore(
                 } catch (error: Throwable) {
                     NPLogger.w(
                         loggerTag,
-                        "旧下载歌曲目录写入 Room 失败，保留完整目录: ${error.message}"
+                        "旧下载歌曲目录写入 Room 失败，保留完整目录: ${error.message}",
+                        error
                     )
                     false
                 }
@@ -107,6 +111,12 @@ internal class DownloadedSongCatalogRoomStore(
                 if (roomUpdated && backupWritten) {
                     markRoomPrimary(rootKey)
                 }
+                NPLogger.i(
+                    loggerTag,
+                    "旧版下载歌曲目录导入数据库: legacy=${legacySongs.size}, existing=${roomSongs?.size}, " +
+                        "deleted=${deletedStableKeys.size}, merged=${mergedSongs.size}, " +
+                        "roomUpdated=$roomUpdated, backupWritten=$backupWritten"
+                )
                 return mergedSongs
             }
             return roomSongs
@@ -204,7 +214,8 @@ internal class DownloadedSongCatalogRoomStore(
             }.onFailure { error ->
                 NPLogger.w(
                     loggerTag,
-                    "写入空下载目录旧 JSON 失败，保留 Room 空目录标记: ${error.message}"
+                    "写入空下载目录旧 JSON 失败，保留 Room 空目录标记: ${error.message}",
+                    error
                 )
             }
             if (backupWritten) {
@@ -386,7 +397,7 @@ internal class DownloadedSongCatalogRoomStore(
                 readDownloadedSongsCatalog(reader, rootKey, includeOriginalLyrics = true)
             }
         }.onFailure { error ->
-            NPLogger.w(loggerTag, "读取或解析旧下载歌曲目录失败，保留文件等待下次迁移: ${error.message}")
+            NPLogger.w(loggerTag, "读取或解析旧下载歌曲目录失败，保留文件等待下次迁移: ${error.message}", error)
         }.getOrNull()
     }
 
@@ -409,7 +420,7 @@ internal fun writeManagedCatalogBackupFile(
         file.writeUtf8Atomically { writer ->
             writeDownloadedSongsCatalog(writer, rootKey, songs, includeOriginalLyrics = true)
         }
-    }.isSuccess
+    }.logFailure("DownloadedSongCatalog") { "写入下载目录备份失败: file=${file.name}, songs=${songs.size}" }.isSuccess
 }
 
 internal fun readManagedCatalogBackupFile(
@@ -421,7 +432,7 @@ internal fun readManagedCatalogBackupFile(
         file.bufferedReader(Charsets.UTF_8).use { reader ->
             readDownloadedSongsCatalog(reader, rootKey, includeOriginalLyrics = true)
         }
-    }.getOrNull()
+    }.logFailure("DownloadedSongCatalog") { "读取下载目录备份失败: file=${file.name}, bytes=${file.length()}" }.getOrNull()
 }
 
 internal fun mergeCatalogBackupWithPreviews(

@@ -493,7 +493,8 @@ internal class DownloadStartupStateRestore(
                                     TAG,
                                     "补写旧下载 operation attemptId 失败，保留本次卡片恢复: " +
                                         "operationId=${entry.request.operationId}, " +
-                                        "error=${error.message}"
+                                        "error=${error.message}",
+                                    error
                                 )
                             }
                         }
@@ -590,7 +591,7 @@ internal class DownloadStartupStateRestore(
                 )
             }
         }.onFailure { error ->
-            NPLogger.w(TAG, "启动恢复前对账 pending artifact 失败: ${error.message}")
+            NPLogger.w(TAG, "启动恢复前对账 pending artifact 失败: ${error.message}", error)
         }
     }
 

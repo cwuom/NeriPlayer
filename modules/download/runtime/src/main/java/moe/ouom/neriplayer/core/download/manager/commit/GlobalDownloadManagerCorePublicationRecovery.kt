@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import moe.ouom.neriplayer.core.download.manager.recovery.DownloadCoreAudioLookup
 import android.content.Context
@@ -126,7 +127,7 @@ internal class DownloadCorePublicationRecovery(
         return withContext(NonCancellable) {
             val operationState = runCatching {
                 DownloadExecutionRoomStore.state(appContext, normalizedOperationId)
-            }.getOrNull()
+            }.logFallback(TAG) { "读取下载状态失败，按未知处理: operationId=$normalizedOperationId" }.getOrNull()
             val normalizedOperationState = operationState
                 ?.trim()
                 ?.uppercase(Locale.ROOT)
@@ -138,13 +139,13 @@ internal class DownloadCorePublicationRecovery(
             }
             val userStopped = runCatching {
                 DownloadExecutionRoomStore.isStopped(appContext, normalizedOperationId)
-            }.getOrDefault(true)
+            }.logFallback(TAG) { "读取停止标记失败，按已停止处理: operationId=$normalizedOperationId" }.getOrDefault(true)
             val userCancelled = downloadCancellation.isCancelled(song.stableKey()) || runCatching {
                 DownloadExecutionRoomStore.isUserCancellationRequested(
                     appContext,
                     normalizedOperationId
                 )
-            }.getOrDefault(true)
+            }.logFallback(TAG) { "读取取消标记失败，按已取消处理: operationId=$normalizedOperationId" }.getOrDefault(true)
             if (
                 userStopped ||
                     userCancelled ||
@@ -238,7 +239,7 @@ internal class DownloadCorePublicationRecovery(
             if (metadataWritten) {
                 recoveryMetadata = runCatching {
                     downloadedAudioMetadataStore.read(appContext, storedAudio)
-                }.getOrNull()
+                }.logFallback(TAG) { "读取 pending 音频元数据失败: file=${storedAudio.name}" }.getOrNull()
             }
         }
         return recoveryMetadata
@@ -311,7 +312,7 @@ internal class DownloadCorePublicationRecovery(
             val existingMetadata = recoveryMetadata
                 ?: runCatching {
                     downloadedAudioMetadataStore.read(appContext, publishedAudio)
-                }.getOrNull()
+                }.logFallback(TAG) { "读取已发布音频元数据失败: file=${publishedAudio.name}" }.getOrNull()
             runCatching {
                 deferPendingCorePublication(
                     context = appContext,
@@ -423,7 +424,7 @@ internal class DownloadCorePublicationRecovery(
             val currentState = recoveryOperationId?.let { id ->
                 runCatching {
                     DownloadExecutionRoomStore.state(appContext, id)
-                }.getOrNull()
+                }.logFallback(TAG) { "读取下载状态失败，按未知处理: operationId=$id" }.getOrNull()
             }
             val cancellationState = currentState == "CANCEL_REQUESTED" ||
                 currentState == "CANCELLED" ||

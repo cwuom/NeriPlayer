@@ -164,7 +164,7 @@ internal class FileStorageBackend(
                 temporaryLease?.close()
             }
         }
-    }
+    }.logWriteFailure(target)
 
     override suspend fun delete(reference: TrustedManagedRef): StorageMutationResult = withContext(Dispatchers.IO) {
         val fileReference = reference.reference as? StorageReference.FileRef
@@ -215,7 +215,7 @@ internal class FileStorageBackend(
                 StorageRenameResult.ProviderFailure(error)
             }
         }
-    }
+    }.logRenameFailure(reference, displayName)
 
     override suspend fun capabilities(reference: StorageReference): StorageCapabilities =
         if (reference is StorageReference.FileRef && resolve(reference) != null) {
@@ -458,7 +458,7 @@ internal class SafStorageBackend(
             safTarget = safTarget,
             expectedAbsent = false,
             writer = writer
-        )
+        ).logWriteFailure(safTarget)
     }
 
     internal suspend fun writeCreateOnlyRecoverable(
@@ -469,7 +469,7 @@ internal class SafStorageBackend(
             safTarget = target,
             expectedAbsent = true,
             writer = writer
-        )
+        ).logWriteFailure(target)
     }
 
     internal suspend fun replaceKnownRecoverable(
@@ -482,7 +482,7 @@ internal class SafStorageBackend(
             expectedAbsent = false,
             knownExistingReference = existingReference,
             writer = writer
-        )
+        ).logWriteFailure(target)
     }
 
     private suspend fun writeSafRecoverable(
@@ -529,7 +529,7 @@ internal class SafStorageBackend(
             throw error
         } catch (error: SecurityException) {
             invalidateParentDocument(parentUri)
-            return@withContext StorageWriteResult.PermissionLost
+            return@withContext StorageWriteResult.PermissionLost.causedBy("create", error)
         } catch (error: UnsupportedOperationException) {
             invalidateParentDocument(parentUri)
             return@withContext StorageWriteResult.Unsupported("provider create")
@@ -565,7 +565,7 @@ internal class SafStorageBackend(
         } catch (error: SecurityException) {
             return@withContext cleanupTemporarySafWriteFailure(
                 temporaryUri,
-                StorageWriteResult.PermissionLost
+                StorageWriteResult.PermissionLost.causedBy("open", error)
             )
         } catch (error: FileNotFoundException) {
             return@withContext cleanupTemporarySafWriteFailure(
@@ -848,7 +848,7 @@ internal class SafStorageBackend(
                 } catch (error: SecurityException) {
                     return@commit cleanupTemporarySafWriteFailure(
                         temporaryUri,
-                        StorageWriteResult.PermissionLost
+                        StorageWriteResult.PermissionLost.causedBy("rename_to_backup", error)
                     )
                 } catch (error: UnsupportedOperationException) {
                     return@commit cleanupTemporarySafWriteFailure(
@@ -898,7 +898,7 @@ internal class SafStorageBackend(
                 finalUri = null,
                 backupUri = backupUri,
                 displayName = safTarget.displayName,
-                initialResult = StorageWriteResult.PermissionLost
+                initialResult = StorageWriteResult.PermissionLost.causedBy("rename_to_target", error)
             )
         } catch (error: UnsupportedOperationException) {
             return@commit rollbackSafReplacement(
@@ -1160,7 +1160,7 @@ internal class SafStorageBackend(
                 }
             }
         }
-    }
+    }.logRenameFailure(reference, displayName)
 
     private fun confirmSafDelete(uri: Uri): StorageMutationResult? {
         return when (val result = ManagedDownloadReferenceIo.inspect(context, uri.toString())) {
@@ -1344,7 +1344,7 @@ internal class SafStorageBackend(
         } catch (error: SecurityException) {
             return cleanupTemporarySafWriteFailure(
                 temporaryUri,
-                StorageWriteResult.PermissionLost
+                StorageWriteResult.PermissionLost.causedBy("rename_create_only", error)
             )
         } catch (error: UnsupportedOperationException) {
             return cleanupTemporarySafWriteFailure(
@@ -1510,7 +1510,7 @@ internal class SafStorageBackend(
         }
         val temporaryCleanupError = deleteSafDocumentAndConfirm(temporaryUri)
         val backupRestoreError = backupUri?.let { uri ->
-            restoreBackupAndConfirm(uri, displayName)
+            restoreBackupAndConfirm(uri, displayName)?.also { NPLogger.e("SafStorageBackend", "SAF 替换失败后旧文件未能恢复，只剩备份: $displayName, backup=$uri", it) }
         }
         return temporaryCleanupError?.let(::storageWriteFailure)
             ?: backupRestoreError?.let(::storageWriteFailure)

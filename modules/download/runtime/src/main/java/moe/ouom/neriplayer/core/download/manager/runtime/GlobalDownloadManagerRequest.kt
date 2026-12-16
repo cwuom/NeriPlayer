@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
@@ -369,15 +370,15 @@ internal class DownloadUserRequests(
                     errorCode = "OS_HOST_REJECTED"
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "写入单曲 operation 重试状态失败: ${error.message}")
+                NPLogger.w(TAG, "写入单曲 operation 重试状态失败: ${error.message}", error)
             }.getOrDefault(false)
             if (!retryMarked) {
                 val latestState = runCatching {
                     DownloadExecutionRoomStore.state(appContext, operationId)
-                }.getOrNull()
+                }.logFallback(TAG) { "调度失败后读取下载状态失败: operationId=$operationId" }.getOrNull()
                 val latestRequest = runCatching {
                     DownloadExecutionRoomStore.read(appContext, operationId)
-                }.getOrNull()
+                }.logFallback(TAG) { "调度失败后读取下载请求失败: operationId=$operationId" }.getOrNull()
                 if (
                     resolveBatchOperationScheduleAction(
                         operationState = latestState,

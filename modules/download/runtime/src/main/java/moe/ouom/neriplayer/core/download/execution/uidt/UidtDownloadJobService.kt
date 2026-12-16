@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.download.execution.uidt
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
+import moe.ouom.neriplayer.core.download.execution.worker.describeSystemStopReason
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.core.download.execution.notification.DownloadExecutionNotificationController
@@ -59,6 +61,7 @@ class UidtDownloadJobService : JobService() {
             .getString(OPERATION_ID_KEY)
             ?.let(::normalizeDownloadOperationId)
         if (operationId == null) {
+            NPLogger.w(TAG, "UIDT 任务缺少 operationId，直接结束: jobId=${params.jobId}")
             jobFinished(params, false)
             return false
         }
@@ -153,6 +156,11 @@ class UidtDownloadJobService : JobService() {
         val operationId = params.extras
             .getString(OPERATION_ID_KEY)
             ?.let(::normalizeDownloadOperationId)
+        NPLogger.w(
+            TAG,
+            "UIDT 下载任务被系统停止: operationId=$operationId, jobId=${params.jobId}, " +
+                "stopReason=${describeSystemStopReason(params.stopReason)}, action=$stopAction"
+        )
         operationId?.let { normalizedId ->
             DownloadExecutionHosts.prepareSchedulerStop(
                 operationId = normalizedId,
@@ -493,7 +501,7 @@ class UidtDownloadJobService : JobService() {
                             rememberScheduledJob(normalizedId, selectedJobId)
                             val scheduled = runCatching {
                                 scheduler.schedule(jobInfo) == JobScheduler.RESULT_SUCCESS
-                            }.getOrDefault(false)
+                            }.logFailure(TAG) { "UIDT 调度异常: operationId=$normalizedId, jobId=$selectedJobId" }.getOrDefault(false)
                             if (scheduled) {
                                 return@synchronized true
                             }
@@ -505,6 +513,7 @@ class UidtDownloadJobService : JobService() {
                                 forceRefresh = true
                             )
                         }
+                        NPLogger.w(TAG, "系统未接受 UIDT 任务: operationId=$normalizedId, owned=${pendingIndex.ownedJobCount}")
                         false
                     }
                 },

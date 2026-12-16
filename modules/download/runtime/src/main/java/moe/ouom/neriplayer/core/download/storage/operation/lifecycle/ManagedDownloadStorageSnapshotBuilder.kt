@@ -138,6 +138,7 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         forceRefresh: Boolean,
         includeMetadataLessAudioForLegacyUpgrade: Boolean
     ): DownloadLibrarySnapshot = synchronized(snapshotBuildLock) {
+        val startedAtMs = System.currentTimeMillis()
         // 先确认配置目录仍可写, 避免权限失效时恢复旧索引并误认为目录正常
         val root = directoryAccess.resolveRootBlocking(context)
         val cacheKey = rootKeyForResolvedRoot(root)
@@ -235,6 +236,7 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             pendingAudioEntries = pendingAudioEntries,
             pendingMetadataByAudioName = pendingMetadataByAudioName
         )
+        logRebuiltSnapshot(cacheKey, snapshot, forceRefresh, System.currentTimeMillis() - startedAtMs)
         if (!includeMetadataLessAudioForLegacyUpgrade) {
             val publication = snapshotCacheStore.publishSnapshotIfUnchanged(
                 context, cacheKey, snapshot, expectedRevision = captured.revision
@@ -243,6 +245,22 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             return@synchronized publication.snapshot
         }
         return@synchronized snapshot
+    }
+
+    private fun logRebuiltSnapshot(
+        rootKey: String,
+        snapshot: DownloadLibrarySnapshot,
+        forceRefresh: Boolean,
+        elapsedMs: Long
+    ) {
+        NPLogger.d(
+            TAG,
+            "下载目录扫描完成: root=$rootKey, force=$forceRefresh, audio=${snapshot.audioEntries.size}, " +
+                "pending=${snapshot.pendingAudioEntries.size}, metadata=${snapshot.metadataByAudioName.size}, " +
+                "covers=${snapshot.coverEntriesByName.size}, lyrics=${snapshot.lyricEntriesByName.size}, " +
+                "rootComplete=${snapshot.rootEntriesComplete}, sidecarsComplete=${snapshot.sidecarEntriesComplete}, " +
+                "elapsedMs=$elapsedMs"
+        )
     }
 
     private data class SnapshotMetadata(

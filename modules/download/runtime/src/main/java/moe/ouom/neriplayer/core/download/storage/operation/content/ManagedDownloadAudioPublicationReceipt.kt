@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.operation.content
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
@@ -237,7 +238,7 @@ internal class ManagedDownloadStoragePublicationReceipt(
         if (sourcePresent && publicationInput(context, sourceReference).use(::publicationDigest) != expectedDigest) return@runCatching false
         !requireCompleteTarget || publicationInput(context, targetReference).use(::publicationDigest) == expectedDigest
 
-    }.getOrDefault(false)
+    }.logFallback("ManagedDownloadStorage") { "核对已发布音频失败，按未发布处理: $finalName" }.getOrDefault(false)
 
     internal fun resumeAudioPublicationCopy(
         context: Context,

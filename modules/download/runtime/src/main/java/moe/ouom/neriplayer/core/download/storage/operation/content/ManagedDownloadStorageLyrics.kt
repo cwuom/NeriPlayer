@@ -729,7 +729,8 @@ internal fun resolveLyricsBundleFromReferencesImpl(
             readText(normalized)
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(TAG, "读取歌词文件失败，按没有歌词处理: reference=$normalized", error)
             null
         }
         return content to (content != null)

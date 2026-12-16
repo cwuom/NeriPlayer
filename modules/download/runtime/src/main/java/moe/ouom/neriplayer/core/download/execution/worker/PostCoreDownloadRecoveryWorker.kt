@@ -51,9 +51,12 @@ class PostCoreDownloadRecoveryWorker(
                 true
             } == true
             if (!startupReady || ForegroundDownloadWorker.isPumpBlocked(appContext)) {
+                NPLogger.d("NERI-PostCoreRecovery", "下载收尾暂不执行: startupReady=$startupReady, attempt=$runAttemptCount")
                 return@withContext Result.retry()
             }
-            when (GlobalDownloadManager.recoverPostCoreDownloadsForWorker(appContext)) {
+            val recovery = GlobalDownloadManager.recoverPostCoreDownloadsForWorker(appContext)
+            NPLogger.d("NERI-PostCoreRecovery", "下载收尾 Worker 本轮结束: result=$recovery, attempt=$runAttemptCount")
+            when (recovery) {
                 PostCoreDownloadRecoveryResult.SETTLED -> {
                     workWillRetry = false
                     Result.success()
@@ -84,6 +87,7 @@ class PostCoreDownloadRecoveryWorker(
         } catch (cancellation: CancellationException) {
             // 系统停止会重新调度持久 Worker，释放内存 owner 允许显式新请求接管
             workWillRetry = false
+            NPLogger.w("NERI-PostCoreRecovery", "下载收尾 Worker 被系统停止: stopReason=${stopReasonForLog()}, attempt=$runAttemptCount")
             throw cancellation
         } catch (error: Throwable) {
             NPLogger.w(

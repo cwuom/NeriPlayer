@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.lyrics
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
@@ -358,7 +359,7 @@ internal object AudioDownloadLyricsCoordinator {
                     artistName = song.artist,
                     durationSeconds = durationSec
                 )
-            }.getOrNull()
+            }.logFallback(TAG) { "LRCLIB 歌词查询失败，改用 YouTube Music: ${song.name}" }.getOrNull()
             val syncedLyrics = lrcLibResult?.syncedLyrics?.takeIf(String::isNotBlank)
             val plainLyrics = lrcLibResult?.plainLyrics?.takeIf(String::isNotBlank)
             when {
@@ -379,7 +380,7 @@ internal object AudioDownloadLyricsCoordinator {
                 }
             }
         } catch (error: Exception) {
-            NPLogger.w(TAG, "YouTube Music 歌词下载失败: ${song.name} - ${error.message}")
+            NPLogger.w(TAG, "YouTube Music 歌词下载失败: ${song.name} - ${error.message}", error)
             null
         }
     }
@@ -427,7 +428,7 @@ internal object AudioDownloadLyricsCoordinator {
                 }
             )
         } catch (error: Exception) {
-            NPLogger.w(TAG, "网易云歌词下载失败: ${song.name} - ${error.message}")
+            NPLogger.w(TAG, "网易云歌词下载失败: ${song.name} - ${error.message}", error)
             DownloadedLyrics()
         }
     }

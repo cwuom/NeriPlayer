@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.working
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_STAGING_DIR_NAME
@@ -331,7 +332,7 @@ internal object ManagedDownloadWorkingStore {
         }
         val rawJson = runCatching {
             metadataFile.readText(Charsets.UTF_8)
-        }.getOrNull() ?: return null
+        }.logFallback(TAG) { "读取断点元数据失败，跳过该断点: ${metadataFile.name}" }.getOrNull() ?: return null
         val song = parseWorkingResumeMetadataSong(rawJson)
             ?: return null
         val operationId = runCatching {
@@ -502,7 +503,7 @@ internal object ManagedDownloadWorkingStore {
             ManagedDownloadStorageJsonCodec.workingResumeFingerprintFromJson(
                 metadataFile.readText(Charsets.UTF_8)
             )
-        }.getOrNull()
+        }.logFallback(TAG) { "读取续传指纹失败，将整文件重下: ${metadataFile.name}" }.getOrNull()
     }
 
     private fun readWorkingOperationIdFile(metadataFile: File): String? {

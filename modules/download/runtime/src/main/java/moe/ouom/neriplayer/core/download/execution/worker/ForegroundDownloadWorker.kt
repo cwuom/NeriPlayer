@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.worker
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.download.wiring.AudioDownloadManagerExecutionHostPort
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
@@ -87,7 +88,7 @@ class ForegroundDownloadWorker(
                     )
         ) {
             pumpScheduleCoordinator.cancelUnclaimed(pumpGeneration)
-            return@withContext Result.success()
+            return@withContext Result.success().also { logPumpBlocked(applicationContext, pumpGeneration) }
         }
         if (
             operationId == null &&
@@ -111,7 +112,7 @@ class ForegroundDownloadWorker(
                 generation = pumpGeneration,
                 workWillRetry = false
             )
-            return@withContext Result.success()
+            return@withContext Result.success().also { logPumpBlocked(applicationContext, pumpGeneration) }
         }
         var enteredHostExecution = false
         val notificationOwner = "worker:${getId()}"
@@ -156,7 +157,7 @@ class ForegroundDownloadWorker(
                     continueAfterRetry = true
                 )
             }
-            throw cancellation
+            throw cancellation.also { NPLogger.w("NERI-DownloadWorker", "下载 Worker 被系统停止: operationId=$executionId, generation=$pumpGeneration, stopReason=${stopReasonForLog()}, attempt=$runAttemptCount") }
         } catch (error: Throwable) {
             if (!enteredHostExecution && operationId != null) {
                 DownloadExecutionHosts.releaseHandoffAdmissionIfIdle(
@@ -240,6 +241,7 @@ class ForegroundDownloadWorker(
         ): Boolean {
             val appContext = context.applicationContext
             if (isPumpBlocked(appContext)) {
+                logPumpBlocked(appContext, generation = null)
                 return false
             }
             val generation = pumpScheduleCoordinator.request(
@@ -344,6 +346,19 @@ class ForegroundDownloadWorker(
                 ManagedDownloadDirectoryMutationFence.isActiveFast(appContext) ||
                 ManagedDownloadMigrationWorker.hasPersistedMigrationRecoveryFast(appContext) ||
                 PersistentDownloadedSongDeleteIntentStore.hasPending(appContext)
+        }
+
+        /** 泵不启动时下载只是停在等待中，界面看不出是哪道门没有打开 */
+        internal fun logPumpBlocked(context: Context, generation: Long?) {
+            val appContext = context.applicationContext
+            NPLogger.d(
+                "NERI-DownloadWorker",
+                "下载泵暂不启动: generation=$generation, " +
+                    "clearFence=${PersistentDownloadClearFenceStore.isActive(appContext)}, " +
+                    "directoryMutation=${ManagedDownloadDirectoryMutationFence.isActiveFast(appContext)}, " +
+                    "migrationPending=${ManagedDownloadMigrationWorker.hasPersistedMigrationRecoveryFast(appContext)}, " +
+                    "deletePending=${PersistentDownloadedSongDeleteIntentStore.hasPending(appContext)}"
+            )
         }
 
         private fun markPumpFinished(
@@ -454,7 +469,7 @@ class ForegroundDownloadWorker(
                 val workManager = WorkManager.getInstance(context.applicationContext)
                 workManager.cancelUniqueWork(uniqueWorkName(normalizedId))
                 workManager.cancelUniqueWork(fallbackWorkName(normalizedId))
-            }
+            }.logFallback("NERI-DownloadWorker") { "取消旧版下载 Work 失败: operationId=$normalizedId" }
         }
 
         fun cancelAll(
@@ -469,13 +484,13 @@ class ForegroundDownloadWorker(
                     workManager.cancelUniqueWork(uniqueWorkName(operationId))
                     workManager.cancelUniqueWork(fallbackWorkName(operationId))
                 }
-            }
+            }.logFallback("NERI-DownloadWorker") { "批量取消旧版下载 Work 失败: count=${normalizedIds.size}" }
         }
 
         fun cancelAllOwned(context: Context): Operation? {
             val workManager = runCatching {
                 WorkManager.getInstance(context.applicationContext)
-            }.getOrNull()
+            }.logFallback("NERI-DownloadWorker") { "取消全部下载 Work 时 WorkManager 不可用" }.getOrNull()
             val postCoreCoordinator = PostCoreDownloadRecoveryWorker.scheduleCoordinator
             val storageCoordinator = DownloadStorageRecoveryWorker.scheduleCoordinator
             return pumpScheduleCoordinator.invalidateAndSubmitCancellation {
@@ -483,7 +498,7 @@ class ForegroundDownloadWorker(
                 storageCoordinator.invalidate()
                 runCatching {
                     workManager?.cancelAllWorkByTag(ALL_DOWNLOAD_WORK_TAG)
-                }.getOrNull()
+                }.logFallback("NERI-DownloadWorker") { "取消全部下载 Work 失败" }.getOrNull()
             }
         }
 
@@ -496,7 +511,7 @@ class ForegroundDownloadWorker(
                 val workManager = WorkManager.getInstance(context.applicationContext)
                 workManager.cancelUniqueWork(uniqueWorkName(normalizedId))
                 workManager.cancelUniqueWork(fallbackWorkName(normalizedId))
-            }
+            }.logFallback("NERI-DownloadWorker") { "取消后备下载 Work 失败: operationId=$normalizedId" }
         }
 
         internal fun buildRequest(operationId: String): OneTimeWorkRequest {

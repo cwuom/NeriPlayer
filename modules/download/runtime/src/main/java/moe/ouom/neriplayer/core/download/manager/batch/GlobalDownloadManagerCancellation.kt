@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.DownloadTaskCancellationEntry
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
@@ -126,7 +127,7 @@ internal class DownloadTaskCancellation(
                     context = appContext,
                     songKey = songKey
                 )
-            }.getOrNull()
+            }.logFallback(TAG) { "取消时查询下载任务失败: songKey=$songKey" }.getOrNull()
             val knownOperationId = taskOperationId ?: hostOperationId
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
@@ -228,7 +229,7 @@ internal class DownloadTaskCancellation(
                 context = context,
                 songKey = songKey
             )
-        }.getOrNull()
+        }.logFallback(TAG) { "取消时查询下载任务失败: songKey=$songKey" }.getOrNull()
         val capturedOperationIds = operationIds.ifEmpty {
             cancellationRecovery.captureCancellationOperationIds(
                 context = context,
@@ -569,7 +570,7 @@ internal class DownloadTaskCancellation(
             // 按 stableKey 猜测，可能取消新请求或留下旧 staging 文件
             cancellationRecovery.requestOperationCancellation(setOf(songKey))
         }
-        runCatching { ForegroundDownloadWorker.schedulePump(context) }
+        runCatching { ForegroundDownloadWorker.schedulePump(context) }.logFallback(TAG) { "取消收敛后唤醒下载泵失败" }
     }
 
     private suspend fun settleCancellationConvergenceRound(

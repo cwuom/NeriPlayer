@@ -203,7 +203,8 @@ internal class DownloadTransferPreparation(
                         NPLogger.w(
                             TAG,
                             "登记取消收敛后的 WIFI 唤醒失败: " +
-                                "operationId=$id, error=${error.message}"
+                                "operationId=$id, error=${error.message}",
+                            error
                         )
                     }
                 }

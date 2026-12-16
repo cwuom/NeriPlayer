@@ -48,7 +48,7 @@ internal class ManagedDownloadSnapshotRoomStore(
             }
             true
         } catch (error: IOException) {
-            NPLogger.w(TAG, "写入下载索引缓存失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载索引缓存失败: ${error.message}", error)
             false
         }
     }
