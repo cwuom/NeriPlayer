@@ -131,6 +131,27 @@ class SongIdentityExtensionsTest {
         assertNull(localSong(sourceStableKey = "12|netease|https://cdn.example.com/a").recoverNeteaseRemoteSourceFromStaleLocalCopy())
     }
 
+    @Test
+    fun `netease ids are only taken from online songs and from local files tagged with their source`() {
+        val online = song(347230, "Netease", channelId = "netease")
+        val tagged = localSong().copy(sourceStableKey = "347230|netease|")
+
+        assertEquals(347230L, online.remoteNeteaseSongIdOrNull())
+        assertNull(online.neteaseSongIdOfLocalCopyOrNull())
+        assertEquals(347230L, tagged.neteaseSongIdOfLocalCopyOrNull())
+        assertNull(tagged.remoteNeteaseSongIdOrNull())
+        assertEquals(online.remoteNeteaseSongIdOrNull(), tagged.neteaseSongIdOfLocalCopyOrNull())
+    }
+
+    @Test
+    fun `untagged files and other platforms are never treated as netease songs`() {
+        assertNull(localSong().neteaseSongIdOfLocalCopyOrNull())
+        assertNull(localSong().copy(sourceStableKey = "170001|bilibili|").neteaseSongIdOfLocalCopyOrNull())
+        assertNull(localSong().copy(sourceStableKey = "0|netease|").neteaseSongIdOfLocalCopyOrNull())
+        assertNull(localSong().copy(sourceStableKey = "7|netease|https://example.test/a").neteaseSongIdOfLocalCopyOrNull())
+        assertNull(song(170001, "Bilibili|279786", channelId = "bilibili", audioId = "170001").remoteNeteaseSongIdOrNull())
+    }
+
     private fun song(
         id: Long,
         album: String,

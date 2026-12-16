@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.local.media.inspection.getOptionalInt
 import moe.ouom.neriplayer.data.local.media.inspection.getOptionalLong
 import moe.ouom.neriplayer.data.local.media.inspection.getOptionalString
 import moe.ouom.neriplayer.data.local.media.inspection.readNeriSourceStableKey
+import moe.ouom.neriplayer.data.local.media.tags.NeteaseClientSongKeyTest
 import moe.ouom.neriplayer.data.local.media.tags.readAscii
 import moe.ouom.neriplayer.data.local.media.tags.readChunkBytes
 import android.database.Cursor
@@ -112,6 +113,17 @@ class LocalMediaPlatformReadersTest {
         assertNull(tags("COMMENT" to "not json").readNeriSourceStableKey())
         assertNull(tags("TITLE" to "Song").readNeriSourceStableKey())
         assertNull((null as Map<String, Array<String>>?).readNeriSourceStableKey())
+    }
+
+    @Test
+    fun `netease client keys in comments identify the song unless a neri key is present`() {
+        val clientKey = "163 key(Don't modify):" + NeteaseClientSongKeyTest.encrypt("""music:{"musicId":347230}""")
+
+        assertEquals("347230|netease|", tags("COMMENT" to clientKey).readNeriSourceStableKey())
+        assertEquals("347230|netease|", tags("description" to clientKey).readNeriSourceStableKey())
+        assertEquals("347230|netease|", tags("COMMENT:ITUNNORM" to "0000", "COMMENT:" to clientKey).readNeriSourceStableKey())
+        assertEquals("9|netease|", tags("NERI_STABLE_KEY" to "9|netease|", "COMMENT" to clientKey).readNeriSourceStableKey())
+        assertNull(tags("LYRICS" to clientKey).readNeriSourceStableKey())
     }
 
     @Test

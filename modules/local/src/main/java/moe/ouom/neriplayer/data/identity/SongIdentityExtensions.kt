@@ -360,6 +360,27 @@ fun SongItem.recoverNeteaseRemoteSourceFromStaleLocalCopy(): SongItem? {
     )
 }
 
+/**
+ * 本地文件对应的网易云歌曲 id
+ *
+ * 只认写在来源标记里的网易云歌曲：NeriPlayer 下载时写入的标签，
+ * 或扫描时从网易云官方客户端下载的文件里读出的歌曲标识。歌名相近不算
+ */
+fun SongItem.neteaseSongIdOfLocalCopyOrNull(): Long? {
+    if (!LocalSongSupport.isLocalSong(this, null)) return null
+    val source = sourceStableKey.trimmedOrNull()?.let(::parseStableSongIdentity) ?: return null
+    return source.plainNeteaseSongIdOrNull()
+}
+
+/** 在线网易云歌曲的 id；本地文件和其他平台的歌曲返回 null */
+fun SongItem.remoteNeteaseSongIdOrNull(): Long? {
+    if (LocalSongSupport.isLocalSong(this, null)) return null
+    return identity().plainNeteaseSongIdOrNull()
+}
+
+private fun SongIdentity.plainNeteaseSongIdOrNull(): Long? =
+    id.takeIf { it > 0L && album.equals("netease", ignoreCase = true) && mediaUri == null }
+
 private fun parseStableSongIdentity(stableKey: String): SongIdentity? {
     val firstSeparator = stableKey.indexOf('|')
     if (firstSeparator <= 0) return null
