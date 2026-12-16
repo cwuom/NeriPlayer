@@ -143,8 +143,6 @@ internal fun NeriAppNavigationHost(
             mainTabs.visibleGlassOwners +
                 MainTabGlassOwner(mainTabs.selectedRoute)
     }
-    fun navigateToMainTab(route: String) = mainTabs.navigate(route, currentRoute)
-    fun onMainTabClicked(route: String) = mainTabs.onClicked(route, currentRoute)
     AppLauncherShortcutEffect(
         launcherShortcutRequest = launcherShortcutRequest,
         playbackBootstrapReady = playbackBootstrapReady,
@@ -152,7 +150,7 @@ internal fun NeriAppNavigationHost(
         playback = playback,
         context = context,
         composeResources = composeResources,
-        navigateToMainTab = ::navigateToMainTab,
+        navigateToMainTab = mainTabs::navigate,
         onRequestConsumed = onLauncherShortcutRequestConsumed
     )
     val detail = remember(navController, nowPlaying) {
@@ -221,7 +219,7 @@ internal fun NeriAppNavigationHost(
         backgroundMode = backgroundMode,
         offlineMode = offlineMode,
         coherentFeedbackEnabled = coherentFeedbackEnabled,
-        onMainTabClicked = ::onMainTabClicked,
+        onMainTabClicked = mainTabs::onClicked,
         onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
         onNowPlayingVisibilityChanged = onNowPlayingVisibilityChanged,
         onPhoneLandscapeBack = onPhoneLandscapeBack,
@@ -252,7 +250,7 @@ internal fun NeriAppNavigationHost(
             scope = scope,
             context = context,
             composeResources = composeResources,
-            navigateToMainTab = ::navigateToMainTab,
+            navigateToMainTab = mainTabs::navigate,
             onBackgroundImageAlphaPreview = onBackgroundImageAlphaPreview,
             onLanguageChanged = onLanguageChanged
         )

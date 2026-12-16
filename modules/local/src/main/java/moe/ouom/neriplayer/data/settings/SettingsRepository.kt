@@ -162,6 +162,9 @@ class SettingsRepository(private val context: Context) {
             .distinctUntilChanged()
     }
 
+    private fun <T> deviceDefaultSettingFlow(transform: (Preferences, smallestScreenWidthDp: Int) -> T): Flow<T> =
+        combine(context.dataStore.data, context.smallestScreenWidthDpFlow(), transform).distinctUntilChanged()
+
     fun <T> settingFlow(setting: AutoSettingSpec<T>): Flow<T> {
         return autoSettingSpecRepository.flow(setting)
     }
@@ -238,12 +241,12 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
 
     val playbackControlLayoutPreferencesFlow: Flow<PlaybackControlLayoutPreferences> =
-        dataStoreSettingFlow { preferences ->
+        deviceDefaultSettingFlow { preferences, smallestScreenWidthDp ->
             resolvePlaybackControlLayoutPreferences(
                 nowPlayingPlacementValue = preferences[NOW_PLAYING_CONTROL_PLACEMENT],
                 nowPlayingSizeValue = preferences[NOW_PLAYING_CONTROL_SIZE],
                 lyricsSizeValue = preferences[LYRICS_CONTROL_SIZE],
-                defaults = defaultPlaybackControlLayoutPreferences
+                defaults = defaultPlaybackControlLayoutPreferences(smallestScreenWidthDp)
             )
         }
 
@@ -529,14 +532,14 @@ class SettingsRepository(private val context: Context) {
         }
 
     val lyricFontScalesFlow: Flow<LyricFontScales> =
-        dataStoreSettingFlow { prefs ->
+        deviceDefaultSettingFlow { prefs, smallestScreenWidthDp ->
             resolveLyricFontScales(
                 legacyScale = prefs[SettingsKeys.LYRIC_FONT_SCALE],
                 coverLyric = prefs[SettingsKeys.NOWPLAYING_COVER_LYRIC_FONT_SCALE],
                 coverTranslation = prefs[SettingsKeys.NOWPLAYING_COVER_TRANSLATION_FONT_SCALE],
                 lyricsPageLyric = prefs[SettingsKeys.LYRICS_PAGE_LYRIC_FONT_SCALE],
                 lyricsPageTranslation = prefs[SettingsKeys.LYRICS_PAGE_TRANSLATION_FONT_SCALE],
-                defaults = defaultLyricFontScales
+                defaults = defaultLyricFontScales(smallestScreenWidthDp)
             )
         }
 

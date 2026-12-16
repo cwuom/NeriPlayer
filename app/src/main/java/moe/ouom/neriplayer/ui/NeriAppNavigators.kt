@@ -36,7 +36,10 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 
 /**
  * 主标签页的选中项、尚未被导航栈确认的跳转和重复点击分发
- * 当前路由由调用方在组合时传入，跳转判断沿用该次组合看到的路由
+ *
+ * 当前路由在点击时向导航栈现取，不由调用方传入：捕获了路由的局部函数引用按函数名判等，
+ * Compose 会一直沿用首次组合的那份。展开折叠屏时侧栏新建于首页，旧引用便永远以为当前在首页，
+ * 再点首页只换了内容、没有导航，高亮停在上一个标签
  */
 @Stable
 internal class AppMainTabNavigator(
@@ -51,7 +54,9 @@ internal class AppMainTabNavigator(
     var pendingRoute by pendingRoute
     var visibleGlassOwners by visibleGlassOwners
 
-    fun navigate(route: String, currentRoute: String?) {
+    private val currentRoute: String? get() = navController.currentDestination?.route
+
+    fun navigate(route: String) {
         if (selectedRoute != route) {
             selectedRoute = route
         }
@@ -76,7 +81,7 @@ internal class AppMainTabNavigator(
     }
 
     // 只有底栏/侧栏点击才区分重复点击，快捷方式等程序化跳转保持原有切换语义
-    fun onClicked(route: String, currentRoute: String?) {
+    fun onClicked(route: String) {
         if (
             isMainTabReselect(
                 selectedRoute = selectedRoute,
@@ -88,7 +93,7 @@ internal class AppMainTabNavigator(
             reselectDispatcher.dispatch(route)
             return
         }
-        navigate(route, currentRoute)
+        navigate(route)
     }
 }
 
@@ -108,7 +113,8 @@ internal fun rememberAppMainTabNavigator(
     val transitionState = rememberMainTabLayerTransitionState(
         selectedRoute.value
     )
-    LaunchedEffect(currentRoute, navHostStartDestination) {
+    // 同一帧内切走又切回时路由没有变化，也要靠待定跳转自身的变化来确认，否则它会一直挂着
+    LaunchedEffect(currentRoute, pendingRoute.value, navHostStartDestination) {
         if (
             shouldAcceptObservedMainTabRoute(
                 observedRoute = currentRoute,

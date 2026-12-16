@@ -634,9 +634,7 @@ class AudioPlayerService : Service() {
         NPLogger.d("NERI-APS", "Deferring player action until runtime is ready: source=$source")
     }
 
-    private fun refreshFavoriteSongKeys(): Boolean {
-        return presentationOwner.refreshFavoriteSongKeys()
-    }
+    private fun refreshFavoriteSongKeys(): Boolean = presentationOwner.refreshFavoriteSongKeys()
 
     private fun refreshIdleShutdown(reason: String) {
         NPLogger.d("NERI-APS", "Refresh idle shutdown: reason=$reason")
@@ -1936,9 +1934,7 @@ class AudioPlayerService : Service() {
         stopSelf()
     }
 
-    private fun playbackSurfaceSong(): SongItem? {
-        return playerHost.currentSongFlow.value ?: listenTogetherRoomSong()
-    }
+    private fun playbackSurfaceSong(): SongItem? = playerHost.currentSongFlow.value ?: listenTogetherRoomSong()
 
     private fun listenTogetherRoomSong(): SongItem? {
         val room = PlayerDependencies.listenTogether.roomState.value ?: return null
