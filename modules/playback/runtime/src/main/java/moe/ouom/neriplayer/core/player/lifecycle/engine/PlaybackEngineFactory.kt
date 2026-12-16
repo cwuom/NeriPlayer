@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 internal class PlaybackEngineFactory(
     private val engine: PlayerEngineHandles,
@@ -67,6 +68,7 @@ internal class PlaybackEngineFactory(
         effectiveMaxCacheSize: Long?
     ): DefaultMediaSourceFactory {
         val okHttpClient = repositories().sharedOkHttpClient.newBuilder()
+            .logHttpDiagnostics("playback")
             .addNetworkInterceptor(PlaybackRouteDiagnostics)
             .build()
         val upstreamFactory: HttpDataSource.Factory = OkHttpDataSource.Factory(okHttpClient)

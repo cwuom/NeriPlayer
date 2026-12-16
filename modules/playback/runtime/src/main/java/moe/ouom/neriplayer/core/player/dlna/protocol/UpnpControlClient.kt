@@ -10,6 +10,7 @@ import okhttp3.Response
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 /**
  * UPnP SOAP & GENA control client for DLNA MediaRenderers.
@@ -269,6 +270,7 @@ class UpnpControlClient(
         fun buildDefaultHttpClient(
             socketFactory: SocketFactory = SocketFactory.getDefault()
         ): OkHttpClient = OkHttpClient.Builder()
+            .logHttpDiagnostics("dlna-control")
             .proxy(Proxy.NO_PROXY)
             .socketFactory(socketFactory)
             .connectTimeout(3_000L, TimeUnit.MILLISECONDS)

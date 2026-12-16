@@ -126,7 +126,6 @@ import moe.ouom.neriplayer.core.startup.shouldKeepSystemSplash
 import moe.ouom.neriplayer.core.startup.shouldShowStartupLoadingIndicator
 import moe.ouom.neriplayer.core.startup.crash.StartupCrashReportManager
 import moe.ouom.neriplayer.core.startup.download.StartupDownloadRecoveryCoordinator
-import moe.ouom.neriplayer.core.startup.logging.StartupLogInitializer
 import moe.ouom.neriplayer.core.startup.player.PlayerPreloadedInitializer
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeRecoveryCoordinator
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
@@ -473,8 +472,6 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             .collectAsStateWithLifecycle(initialValue = 1.0f)
         AppUiDensityRoot(uiDensityScale) {
             LocalizedAppContent(language = selectedAppLanguage) {
-                StartupLogSyncEffect()
-
                 val dynamicColor by settingsRepository.dynamicColorFlow.collectAsStateWithLifecycle(
                     initialValue = startupThemeSnapshot.dynamicColor
                 )
@@ -568,23 +565,6 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     )
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun StartupLogSyncEffect() {
-        val devModeEnabled by settingsRepository.devModeEnabledFlow.collectAsStateWithLifecycle(
-            initialValue = false
-        )
-        val alwaysRecordLogsEnabled by settingsRepository.alwaysRecordLogsEnabledFlow.collectAsStateWithLifecycle(
-            initialValue = false
-        )
-        LaunchedEffect(devModeEnabled, alwaysRecordLogsEnabled) {
-            StartupLogInitializer.sync(
-                context = this@MainActivity,
-                devModeEnabled = devModeEnabled,
-                alwaysRecordLogsEnabled = alwaysRecordLogsEnabled
-            )
         }
     }
 

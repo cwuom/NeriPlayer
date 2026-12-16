@@ -65,8 +65,8 @@
     <string name="debug_youtube_probe_auth_logged_in">已登录 · %1$s · %2$d 个 Cookie</string>
     <string name="debug_youtube_probe_auth_state_missing">缺失</string>
     <string name="debug_youtube_probe_auth_state_valid">有效</string>
-    <string name="debug_view_logs">查看应用日志</string>
-    <string name="debug_view_logs_desc">查看、复制和导出本次运行的日志</string>
+    <string name="debug_view_logs">查看日志</string>
+    <string name="debug_view_logs_desc">查看、复制和导出应用日志（log）与系统日志（logcat）</string>
     <string name="debug_test_exception">测试异常处理器</string>
     <string name="debug_test_exception_desc">弹出 JVM、ANR 与 Native 异常测试菜单</string>
     <string name="debug_test_exception_picker_title">选择异常测试类型</string>

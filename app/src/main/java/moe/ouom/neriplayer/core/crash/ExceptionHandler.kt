@@ -174,10 +174,13 @@ object ExceptionHandler {
         NPLogger.e("ExceptionHandler", exceptionInfo)
 
         // 独立写入崩溃日志文件 (不依赖NPLogger的开关)
+        val report = exceptionInfo + recentLogSection()
         if (isUncaught) {
-            writeCrashLogSync(exceptionInfo)
+            writeCrashLogSync(report)
+            // 写盘协程不会再有机会运行，排队中的日志要在这里落盘
+            runCatching { NPLogger.flush() }
         } else {
-            writeCrashLogToFile(exceptionInfo)
+            writeCrashLogToFile(report)
         }
 
         // 在主线程显示错误弹窗 (仅处理可恢复异常)
@@ -186,6 +189,10 @@ object ExceptionHandler {
         }
     }
     
+    private fun recentLogSection(): String = runCatching {
+        "\n=== Recent Logs ===\n${NPLogger.recentLogs()}"
+    }.getOrDefault("")
+
     /**
      * 安全执行代码块, 捕获异常并处理
      * @param source 异常来源标识

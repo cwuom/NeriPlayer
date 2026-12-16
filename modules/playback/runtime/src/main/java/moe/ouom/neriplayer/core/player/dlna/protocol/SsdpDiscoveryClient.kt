@@ -17,6 +17,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 /**
  * Native Kotlin SSDP M-SEARCH discovery + manual device HTTP description probe.
@@ -31,6 +32,7 @@ class SsdpDiscoveryClient(
         private fun buildDefaultHttpClient(
             socketFactory: SocketFactory = SocketFactory.getDefault()
         ): OkHttpClient = OkHttpClient.Builder()
+            .logHttpDiagnostics("dlna-discovery")
             .proxy(Proxy.NO_PROXY)
             .socketFactory(socketFactory)
             .followRedirects(false)
