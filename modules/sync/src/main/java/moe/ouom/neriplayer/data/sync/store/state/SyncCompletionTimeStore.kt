@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal class SyncCompletionTimeStore(
     private val preferences: SharedPreferences,
@@ -29,6 +30,7 @@ internal class SyncCompletionTimeStore(
         return { write ->
             synchronized(configurationLock) {
                 if (configurationGeneration() != expectedGeneration) {
+                    NPLogger.w(TAG, "Sync metadata write skipped: configuration changed while syncing, captured=$expectedGeneration")
                     false
                 } else {
                     write()
@@ -48,6 +50,7 @@ internal class SyncCompletionTimeStore(
             // clear() 也会清除代次，必须在配置编辑后保存新代次
             putLong(KEY_CONFIGURATION_GENERATION, nextGeneration)
         }
+        NPLogger.i(TAG, "Sync configuration edited: generation=$nextGeneration, requirePersistence=$requirePersistence")
         if (requirePersistence) {
             if (!editor.commit()) throw IOException("Failed to persist sync configuration")
         } else {
@@ -77,7 +80,10 @@ internal class SyncCompletionTimeStore(
             }
             changed
         }
-        if (targetChanged) notifyChanged()
+        if (targetChanged) {
+            NPLogger.i(TAG, "Sync target changed, merge checkpoints cleared")
+            notifyChanged()
+        }
     }
 
     private fun isOtherTarget(owner: String?, next: String?): Boolean = owner != null && next != null && owner != next
@@ -100,6 +106,7 @@ internal class SyncCompletionTimeStore(
     }
 
     private companion object {
+        const val TAG = "NERI-SyncCompletionTime"
         const val KEY_LAST_COMPLETED_SYNC_TIME = "last_completed_sync_time"
         const val KEY_CHECKPOINT_TARGET = "sync_checkpoint_target"
     }

@@ -127,6 +127,11 @@ class EditableLyricsMatcher(
                     timelineFit = supplementalSignals.timelineFit
                 )
             }
+        NPLogger.d(
+            TAG,
+            "Editable lyric match ranked: sources=${normalizedRequest.sources.size}, candidates=${candidates.size}, " +
+                "ranked=${rankedMatches.size}, lowConfidence=${lowConfidenceMatches.size}, durationMs=${normalizedRequest.durationMs}"
+        )
         return (rankedMatches + lowConfidenceMatches)
             .distinctBy { result ->
                 result.candidate.matchIdentityKey()
@@ -165,6 +170,7 @@ class EditableLyricsMatcher(
                 .map(::sanitizeEditableLyricMatchCandidate)
         )
             .filter { it.confidence == EditableLyricMatchConfidence.HIGH }
+            .also { NPLogger.d(TAG, "High confidence lyric matches from $source: ${it.size}") }
     }
 
     private fun EditableLyricMatchCandidate.matchIdentityKey(): String {
@@ -257,7 +263,7 @@ class EditableLyricsMatcher(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
-                            NPLogger.d(TAG, "Editable lyric detail failed for $label: ${error.message}")
+                            NPLogger.fallback(TAG, "Editable lyric detail failed for $label: id=${searchInfo.id}", error)
                             return@forEach
                         }
                         val lyric = details.lyric?.takeIf { it.isNotBlank() } ?: return@forEach
@@ -371,7 +377,7 @@ class EditableLyricsMatcher(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
-                            NPLogger.d(TAG, "YouTube lyric detail failed: ${error.message}")
+                            NPLogger.fallback(TAG, "YouTube lyric detail failed: videoId=${result.videoId}", error)
                             null
                         } ?: return@forEach
                         val editableLyric = if (looksLikeTimedLyric(lyrics)) {
@@ -406,11 +412,11 @@ class EditableLyricsMatcher(
         block: suspend () -> List<EditableLyricMatchCandidate>
     ): List<EditableLyricMatchCandidate> {
         return try {
-            block()
+            block().also { NPLogger.d(TAG, "Editable lyric source $label returned ${it.size} candidates") }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "Editable lyric match failed for $label: ${error.message}")
+            NPLogger.fallback(TAG, "Editable lyric match failed for $label", error)
             emptyList()
         }
     }
@@ -433,7 +439,7 @@ class EditableLyricsMatcher(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.d(TAG, "Editable lyric query failed for $label: ${error.message}")
+                NPLogger.fallback(TAG, "Editable lyric query failed for $label: query=$query", error)
                 emptyList()
             }
             items.take(MAX_SOURCE_RESULTS).forEach { item ->

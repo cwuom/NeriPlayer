@@ -101,6 +101,7 @@ class GitHubApiClient(
                     val username = user["login"] as? String ?: "Unknown"
                     return@withContext Result.success(username)
                 }
+                NPLogger.w(TAG, "Token validation rejected: status=${response.code}, scopes=${response.header("X-OAuth-Scopes")}")
                 if (response.code == 401) {
                     return@withContext Result.failure(
                         TokenExpiredException(tokenExpiredMessage)
@@ -138,6 +139,7 @@ class GitHubApiClient(
                     return@withContext Result.success(repo)
                 }
                 val errorBody = SyncResponseBodyReader.readText(response.body)
+                NPLogger.w(TAG, "Create repository rejected: status=${response.code}, message=${errorBody.take(240)}")
                 Result.failure(IOException("Failed to create repository: ${response.code} - $errorBody"))
             }
         } catch (cancelled: CancellationException) {
@@ -167,6 +169,7 @@ class GitHubApiClient(
                 }
 
                 val errorBody = SyncResponseBodyReader.readText(response.body).takeIf { it.isNotBlank() }
+                NPLogger.w(TAG, "Check repository rejected: status=${response.code}, repo=$owner/$repo")
                 val error = when (response.code) {
                     401 -> TokenExpiredException(tokenExpiredMessage)
                     else -> GitHubApiException(

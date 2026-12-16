@@ -150,7 +150,10 @@ class ListenTogetherConnectionRecoveryOwner(
         immediate: Boolean
     ) {
         synchronized(lock) {
-            if (!mayEnqueueReconnect(snapshot, observedGeneration)) return
+            if (!mayEnqueueReconnect(snapshot, observedGeneration)) {
+                NPLogger.d(TAG, "scheduleReconnect(): already pending or session changed, reason=$reason, attempt=$reconnectAttempt")
+                return
+            }
             val attempt = ++reconnectAttempt
             if (attempt > LISTEN_TOGETHER_MAX_RECONNECT_ATTEMPTS) {
                 NPLogger.w(TAG, "scheduleReconnect(): max attempts reached ($LISTEN_TOGETHER_MAX_RECONNECT_ATTEMPTS), reason=$reason")
@@ -182,7 +185,10 @@ class ListenTogetherConnectionRecoveryOwner(
         val currentJob = currentCoroutineContext()[Job]
         synchronized(lock) {
             val latest = port.session()
-            if (!canRunListenTogetherReconnect(scheduledSession, latest, enabled, generation == scheduledGeneration)) return
+            if (!canRunListenTogetherReconnect(scheduledSession, latest, enabled, generation == scheduledGeneration)) {
+                NPLogger.d(TAG, "reconnect(): dropped, session changed, reason=$reason, attempt=$attempt, state=${latest.connectionState}")
+                return
+            }
             if (reconnectJob == currentJob) reconnectJob = null
             port.updateBackgroundKeepAlive("reconnect_attempt:$reason")
             NPLogger.d(TAG, "reconnect(): roomId=${latest.roomId}, attempt=$attempt")
@@ -233,7 +239,10 @@ class ListenTogetherConnectionRecoveryOwner(
             if (!canStartListenTogetherMembershipRecovery(
                     snapshot, current, stopped, generation == observedGeneration
                 )
-            ) return@synchronized false
+            ) {
+                NPLogger.d(TAG, "membership recovery skipped: reason=$reason, stopped=$stopped")
+                return@synchronized false
+            }
             if (membershipRecoveryJob?.isActive == true) return@synchronized true
             launchMembershipRecovery(snapshot, identity, reason)
         }
@@ -264,6 +273,7 @@ class ListenTogetherConnectionRecoveryOwner(
         try {
             NPLogger.w(TAG, "rejoining listener: roomId=${snapshot.roomId}, userUuid=${snapshot.userUuid}, reason=$reason")
             port.rejoinRoom(identity)
+            NPLogger.i(TAG, "listener rejoined: roomId=${snapshot.roomId}, reason=$reason")
             synchronized(lock) {
                 if (isCurrentMembershipRecovery(snapshot, recoveryGeneration)) port.connectWebSocket()
             }

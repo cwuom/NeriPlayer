@@ -92,6 +92,11 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
         _authHealthFlow = MutableStateFlow(
             evaluateYouTubeAuthHealth(initialBundle)
         )
+        NPLogger.i(
+            "NERI-YouTubeAuthRepo",
+            "Loaded YouTube auth: state=${_authHealthFlow.value.state}, ageMs=${_authHealthFlow.value.ageMs}, " +
+                "loginKeys=${_authHealthFlow.value.loginCookieKeys}, recoveryStorage=$usingRecoveryStorage, compatibilityStorage=$usingCompatibilityStorage"
+        )
     }
 
     override fun getAuthOnce(): YouTubeAuthBundle = _authFlow.value
@@ -149,6 +154,10 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
         authGeneration = Any()
         _authFlow.value = normalized
         _authHealthFlow.value = evaluateYouTubeAuthHealth(normalized)
+        NPLogger.d(
+            "NERI-YouTubeAuthRepo",
+            "Saved YouTube auth: state=${_authHealthFlow.value.state}, activeKeys=${_authHealthFlow.value.activeCookieKeys}"
+        )
     }
 
     fun clear() {
@@ -170,6 +179,11 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
                 }
                 // 无法清除的旧副本必须由兼容存储墓碑遮挡，避免重启后再次登录
                 if (activeClear.getOrNull() != true || otherClear.getOrNull() != true) {
+                    NPLogger.w(
+                        "NERI-YouTubeAuthRepo",
+                        "Failed to clear a YouTube secure copy, hiding it behind compatibility storage",
+                        activeClear.exceptionOrNull() ?: otherClear.exceptionOrNull()
+                    )
                     switchToCompatibilityStorage()
                     requireAuthBundleCommit(serialized)
                 }
@@ -177,6 +191,7 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
             authGeneration = Any()
             _authFlow.value = cleared
             _authHealthFlow.value = evaluateYouTubeAuthHealth(cleared)
+            NPLogger.i("NERI-YouTubeAuthRepo", "Cleared YouTube auth: compatibilityStorage=$usingCompatibilityStorage")
         }
     }
 
@@ -209,6 +224,7 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
         if (raw.isBlank() && !usingRecoveryStorage && !usingCompatibilityStorage) {
             // 旧的恢复存储可能是在一次加密异常后写入的, 优先取它以免恢复成功后又显示游客态
             runCatching { createRecoveryEncryptedPrefs() }
+                .onFailure { NPLogger.fallback("NERI-YouTubeAuthRepo", "YouTube recovery prefs unavailable, keep primary", it) }
                 .onSuccess { recoveryPrefs ->
                     val recoveryRaw = runCatching {
                         recoveryPrefs.getString(KEY_YOUTUBE_AUTH_BUNDLE, null).orEmpty()
@@ -216,6 +232,7 @@ class YouTubeAuthRepository(private val context: Context) : YouTubeAuthProvider,
                     if (recoveryRaw.isNotBlank()) {
                         encryptedPrefs = recoveryPrefs
                         usingRecoveryStorage = true
+                        NPLogger.w("NERI-YouTubeAuthRepo", "Primary YouTube prefs are empty, restored the login from recovery storage")
                         return YouTubeAuthBundle.fromJson(recoveryRaw)
                     }
                 }

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.platform.bilibili.playback
  * Created: 2025/8/14
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.platform.bilibili.playback.quality.selectStreamByPreference
@@ -50,7 +51,7 @@ class BiliPlaybackRepository(
     ): BiliAudioStreamInfo? {
         val prefKey = preferredKeyOverride ?: preferredQuality()
         val streams = source.fetchAudioStreams(bvid, cid)
-        return selectStreamByPreference(streams, prefKey)
+        return selectStreamByPreference(streams, prefKey).also { logSelection(bvid, cid, prefKey, streams, it) }
     }
 
     suspend fun getAudioWithDecision(
@@ -61,6 +62,19 @@ class BiliPlaybackRepository(
         val prefKey = preferredKeyOverride ?: preferredQuality()
         val streams = source.fetchAudioStreams(bvid, cid)
         val chosen = selectStreamByPreference(streams, prefKey)
+        logSelection(bvid, cid, prefKey, streams, chosen)
         return streams to chosen
+    }
+
+    private fun logSelection(
+        bvid: String,
+        cid: Long,
+        preferred: String,
+        available: List<BiliAudioStreamInfo>,
+        chosen: BiliAudioStreamInfo?
+    ) {
+        val candidates = available.joinToString { "${it.qualityTag ?: "normal"}/${it.bitrateKbps}k" }
+        val picked = chosen?.let { "id=${it.id} ${it.qualityTag ?: "normal"}/${it.bitrateKbps}k ${it.mimeType}" } ?: "none"
+        NPLogger.i("NERI-BiliPlayback", "音轨选择: bvid=$bvid, cid=$cid, preferred=$preferred, chosen=$picked, available=[$candidates]")
     }
 }

@@ -36,7 +36,7 @@ class NeteasePlaylistSync(
                 throw IOException(message(NeteasePlaylistSyncMessage.LOGIN_REQUIRED))
             }
             runCatching { client.ensureWeapiSession() }.onFailure {
-                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}")
+                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}", it)
             }
             val uid = client.getCurrentUserId()
             parseNeteaseRemotePlaylists(
@@ -89,7 +89,7 @@ class NeteasePlaylistSync(
             }
 
             runCatching { client.ensureWeapiSession() }.onFailure {
-                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}")
+                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}", it)
             }
 
             val validatedSummary = validateNeteaseSyncCandidates(client, localSummary)
@@ -181,7 +181,7 @@ class NeteasePlaylistSync(
             }
 
             runCatching { client.ensureWeapiSession() }.onFailure {
-                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}")
+                NPLogger.w("LocalPlaylistRepo", "ensureWeapiSession failed: ${it.message}", it)
             }
 
             val validatedSummary = validateNeteaseSyncCandidates(client, localSummary)
@@ -279,6 +279,11 @@ class NeteasePlaylistSync(
                 )
             }
 
+            NPLogger.i(
+                "LocalPlaylistRepo",
+                "NetEase playlist sync finished: playlistId=$targetPlaylistId, pending=${candidates.size}, added=${reconciled.addedIds.size}, " +
+                    "failed=${failedSongResolution.unresolvedFailedIds.size}, unavailable=${failedSongResolution.skippedUnsupported}"
+            )
             plan.toLikeSyncResult(
                 targetPlaylistId = targetPlaylistId,
                 added = reconciled.addedIds.size,

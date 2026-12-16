@@ -83,7 +83,7 @@ class QQMusicSearchApi(
                     { searchLegacy(query, pageNumber) }
                 ),
                 onBackendFailure = { index, error ->
-                    NPLogger.w(TAG, "QQ search backend $index failed: ${error.javaClass.simpleName} ${error.message}")
+                    NPLogger.w(TAG, "QQ search backend $index failed: ${error.javaClass.simpleName} ${error.message}", error)
                 }
             )
         }
@@ -197,6 +197,8 @@ class QQMusicSearchApi(
                         TAG,
                         "QQ lyric request rejected: songMid=$songMid code=${envelope.code}"
                     )
+                } else {
+                    NPLogger.w(TAG, "QQ lyric response has no req envelope: songMid=$songMid")
                 }
                 Pair(null, null)
             } else {
@@ -208,12 +210,13 @@ class QQMusicSearchApi(
                     decodeQQMusicLyricPayload(lyricResponse?.trans)
                 )
 
+                NPLogger.d(TAG, "QQ 音乐歌词: songMid=$songMid, lyric=${lyric != null}, translated=${translatedLyric != null}")
                 Pair(lyric, translatedLyric)
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.e(TAG, "获取QQ音乐歌词失败", error)
+            NPLogger.e(TAG, "获取QQ音乐歌词失败: songMid=$songMid", error)
             Pair(null, null)
         }
     }
@@ -240,6 +243,7 @@ class QQMusicSearchApi(
                 val retryable = error !is QQMusicHttpException || error.isRetryable
                 if (!retryable || attempt >= MAX_RETRIES) throw error
                 attempt += 1
+                NPLogger.fallback(TAG, "QQ request retry $attempt/$MAX_RETRIES: path=${url.encodedPath}", error)
                 delay(retryDelayMs(attempt))
             }
         }

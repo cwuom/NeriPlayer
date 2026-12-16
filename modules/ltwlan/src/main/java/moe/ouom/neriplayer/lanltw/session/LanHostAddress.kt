@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 private fun Iterable<InetAddress>.lanIpv4(): String? = firstOrNull {
     it is Inet4Address && !it.isLoopbackAddress && !it.isAnyLocalAddress && !it.isMulticastAddress
@@ -19,7 +20,10 @@ private fun LinkProperties.ipv4() = linkAddresses.map { it.address }.lanIpv4()
 
 internal suspend fun lanHostAddress(connectivity: ConnectivityManager?): String {
     if (connectivity != null) {
-        val address = try { connectivity.connectedLanAddress() } catch (_: SecurityException) { null }
+        val address = try { connectivity.connectedLanAddress() } catch (error: SecurityException) {
+            NPLogger.fallback("LAN-Session", "stage=host-address-denied next=TETHER_INTERFACE", error)
+            null
+        }
         if (address != null) return address
     }
     // 热点接口可能未向 ConnectivityManager 注册，避免将蜂窝或隧道地址显示给成员

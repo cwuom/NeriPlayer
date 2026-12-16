@@ -744,7 +744,7 @@ class YouTubeEjsChallengeSolver(
                 warmPlayerSession(resolvedPlayerJsUrl)
             }
         }.getOrElse { error ->
-            propagateYouTubeJsChallengeCancellation(error)
+            propagateYouTubeJsChallengeCancellation(error); NPLogger.fallback(TAG, "Warm EJS sandbox session failed", error)
             false
         }
     }
@@ -780,7 +780,7 @@ class YouTubeEjsChallengeSolver(
                             warmPlayerSession(resolvedPlayerJsUrl)
                         }
                     }.getOrElse { error ->
-                        propagateYouTubeJsChallengeCancellation(error)
+                        propagateYouTubeJsChallengeCancellation(error); NPLogger.fallback(TAG, "Warm EJS sandbox session failed", error)
                         false
                     }
                 }
@@ -888,7 +888,7 @@ class YouTubeEjsChallengeSolver(
         val playerScript = runCatching {
             getPlayerScript(playerJsUrl)
         }.getOrElse { error ->
-            propagateYouTubeJsChallengeCancellation(error)
+            propagateYouTubeJsChallengeCancellation(error); NPLogger.w(TAG, "Warm EJS player script fetch failed", error)
             return false
         }
         return runCatching {
@@ -972,7 +972,7 @@ class YouTubeEjsChallengeSolver(
                         buildYouTubeEjsPlayerSessionInitializeScript(playerDataName)
                     ).get(SCRIPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     if (!isYouTubeEjsPlayerSessionReady(initializationResponse)) {
-                        throw IOException("EJS player session did not initialize")
+                        NPLogger.w(TAG, "EJS player session init rejected: ${initializationResponse.take(400)}"); throw IOException("EJS player session did not initialize")
                     }
                     isolate
                 } catch (error: Throwable) {
@@ -1032,7 +1032,7 @@ class YouTubeEjsChallengeSolver(
                 }
             }
         }
-        return result
+        return result.also { NPLogger.d(TAG, "WebView EJS fallback finished: ${it.summary()}") }
     }
 
     private fun getPlayerScript(playerJsUrl: String): String {
@@ -1113,7 +1113,7 @@ class YouTubeEjsChallengeSolver(
             sandboxDisabledReason = result.summary()
             sandboxDisabledUntilMs = System.currentTimeMillis() + SANDBOX_FAILURE_COOLDOWN_MS
         }
-        return result
+        return result.also { NPLogger.w(TAG, "EJS sandbox failed: status=$status, detail=$detail, disabledForMs=${(sandboxDisabledUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)}", cause) }
     }
 
     private fun shouldTemporarilyDisableSandbox(result: YouTubeJsChallengeSolveResult): Boolean {

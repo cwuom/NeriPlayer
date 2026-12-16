@@ -9,6 +9,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.data.model.lan.LanQueueAck
 import moe.ouom.neriplayer.lanltw.protocol.LanQueueTransfer
@@ -25,7 +26,10 @@ internal class LanQueueSender(scope: CoroutineScope, private val send: (LanMessa
                 val message = pending.removeFirst()
                 val frames = try { withContext(Dispatchers.Default) { LanQueueTransfer.frames(message) } }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: IllegalArgumentException) { failure("QUEUE_LIMIT"); continue }
+                catch (error: IllegalArgumentException) {
+                    NPLogger.w("LAN-Session", "stage=queue-encode-failed type=${message.type} entries=${message.queueState?.entries?.size ?: message.queueEdit?.tracks?.size}", error)
+                    failure("QUEUE_LIMIT"); continue
+                }
                 if (!transmit(frames)) { failure("NETWORK"); return@launch }
             }
         }
@@ -53,7 +57,10 @@ internal class LanQueueSender(scope: CoroutineScope, private val send: (LanMessa
                 }
                 true
             } ?: false
-            if (!acknowledged) return false
+            if (!acknowledged) {
+                NPLogger.w("LAN-Session", "stage=queue-ack-timeout kind=${chunk.kind} chunk=${chunk.index + 1}/${chunk.count}")
+                return false
+            }
             delay(25)
         }
         return true
