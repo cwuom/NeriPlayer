@@ -18,7 +18,9 @@ import java.text.NumberFormat
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
+import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.util.format.formatDuration
 
 /** 单曲统计里的情绪、标签、速度与高潮位置；没有任何结论时不显示。 */
@@ -53,17 +55,24 @@ internal fun SongMoodSummary(insight: TrackInsight, modifier: Modifier = Modifie
             facts.forEach { InsightTagChip(it) }
         }
         Text(
-            sourceLabel(chorus?.source, mood?.source),
+            sourceLabel(chorus?.origins().orEmpty(), mood?.origins().orEmpty()),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
-/** 两项各自独立回退，来源不同时分别写明。 */
+private fun TrackChorus.origins(): List<InsightSource> = listOfNotNull(source, supplement)
+
+private fun TrackMood.origins(): List<InsightSource> = listOfNotNull(source, supplement)
+
+/** 两项各自合成，来源不同时分别写明。 */
 @Composable
-private fun sourceLabel(chorus: InsightSource?, mood: InsightSource?): String {
-    val names = listOfNotNull(chorus, mood).distinct().map { stringResource(it.titleRes()) }
+private fun sourceLabel(chorus: List<InsightSource>, mood: List<InsightSource>): String {
+    val names = listOf(chorus, mood).filter { it.isNotEmpty() }.distinct().map { origins ->
+        val titles = origins.map { stringResource(it.titleRes()) }
+        if (titles.size > 1) stringResource(CoreCommonR.string.track_insight_source_both, titles[0], titles[1]) else titles.single()
+    }
     return if (names.size > 1) stringResource(CoreCommonR.string.track_insight_source_mixed, names[0], names[1])
     else stringResource(CoreCommonR.string.track_insight_source_label, names.single())
 }

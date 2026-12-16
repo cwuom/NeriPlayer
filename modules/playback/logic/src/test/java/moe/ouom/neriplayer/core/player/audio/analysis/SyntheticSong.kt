@@ -28,9 +28,11 @@ internal class SyntheticSong(private val bpm: Float, private val sections: List<
         val noise = Random(7)
         for (section in sections) {
             val total = (section.bars * barSeconds * rate).toInt()
-            for (index in 0 until total) {
-                val sample = section.sampleAt(index.toFloat() / rate, noise)
-                extractor.push(sample * 0.98f, sample)
+            for (start in 0 until total step TrackFeatureExtractor.MAX_BLOCK) {
+                val count = minOf(TrackFeatureExtractor.MAX_BLOCK, total - start)
+                val samples = FloatArray(count) { section.sampleAt((start + it).toFloat() / rate, noise) }
+                // 左声道略轻一点，声场不是完全居中
+                extractor.push(FloatArray(count) { samples[it] * 0.99f }, FloatArray(count) { samples[it] * -0.01f }, count)
             }
         }
         return extractor.finish()

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.insight
 
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -51,6 +52,8 @@ class TrackInsightOwnerTest {
         var playingMs: Long? = 60_000L
         var codecAvailable = true
         var powerSavingStartsDuringDecode = false
+        var audio = "file:///a"
+        var unreadable: String? = null
         val asked = ArrayList<String>()
         var decodeCalls = 0
         val lyricRequests = ArrayList<Boolean>()
@@ -62,19 +65,22 @@ class TrackInsightOwnerTest {
         }
         override suspend fun forget(identityKey: String, source: InsightSource) { saved.remove(identityKey to source) }
         override fun platformSubject(song: SongItem) = subject
-        override suspend fun resolvePlatformSong(song: SongItem) = subject?.toLong()
+        var answerDelayMs = 0L
+        override suspend fun resolvePlatformSong(song: SongItem): Long? { delay(answerDelayMs); return subject?.toLong() }
         override suspend fun platformChorus(songId: Long): TrackChorus? { asked += "chorus"; return chorusAnswer() }
         override suspend fun platformMood(songId: Long): TrackMood? { asked += "mood"; return moodAnswer() }
         override fun playingDurationMs() = playingMs
-        override suspend fun currentAudio(song: SongItem): TrackAudio? = if (cached) TrackAudio.Local("file:///a") else null
+        override suspend fun currentAudio(song: SongItem): TrackAudio? = if (cached) TrackAudio.Local(audio) else null
         override suspend fun decode(audio: TrackAudio): TrackFeatures? {
             decodeCalls++
+            if (audio.identity == unreadable) throw IOException("unsupported")
             if (powerSavingStartsDuringDecode) { powerSavingStartsDuringDecode = false; defer = true; return null }
             if (!codecAvailable) return null
             val extractor = TrackFeatureExtractor(RATE)
-            repeat(RATE * decodedSeconds) { index ->
-                val value = kotlin.math.sin(index * 0.12f) * 0.4f
-                extractor.push(value, value)
+            val block = RATE / 5
+            repeat(decodedSeconds * 5) { part ->
+                val tone = FloatArray(block) { kotlin.math.sin((part * block + it) * 0.12f) * 0.4f }
+                extractor.push(tone, FloatArray(block), block)
             }
             return extractor.finish()
         }
@@ -93,13 +99,25 @@ class TrackInsightOwnerTest {
     private fun FakePort.record(source: InsightSource) = saved[song.stableKey() to source]
     private fun FakePort.answerAll() { chorusAnswer = { chorus }; moodAnswer = { mood } }
 
+    /** 平台标注并不总是准，有结果时也要在本地算一份来补充。 */
     @Test
-    fun platformResultIsStoredAndLocalAnalysisIsSkipped() = runTest {
+    fun localAnalysisRunsAlongsideThePlatform() = runTest {
         val port = port().apply { answerAll() }
         owner(port).ensure(song, both)
         assertEquals(chorus, port.record(InsightSource.Netease)?.chorus?.value)
         assertEquals(60_000L, port.record(InsightSource.Netease)?.audioMs)
-        assertEquals(0, port.decodeCalls)
+        assertEquals(1, port.decodeCalls)
+        assertNotNull(port.record(InsightSource.Local)?.mood?.value)
+    }
+
+    /** 平台迟迟不答时，本机已有的音频不必等它。 */
+    @Test
+    fun slowPlatformDoesNotHoldBackLocalAnalysis() = runTest {
+        val port = port().apply { answerDelayMs = 30_000L }
+        owner(port).observe(backgroundScope, MutableStateFlow(song), MutableStateFlow(both))
+        advanceTimeBy(5_000)
+        assertNotNull(port.record(InsightSource.Local))
+        assertNull(port.record(InsightSource.Netease))
     }
 
     @Test
@@ -108,16 +126,6 @@ class TrackInsightOwnerTest {
         owner(port).ensure(song, both)
         assertNotNull(port.record(InsightSource.Local)?.mood?.value)
         assertEquals(InsightAnswer<TrackChorus>(null), port.record(InsightSource.Netease)?.chorus)
-    }
-
-    /** 平台只有曲风没有情绪时，也要在本地补上情绪，但不重算已经有的高潮。 */
-    @Test
-    fun onlyTheMissingHalfIsAnalysed() = runTest {
-        val port = port().apply { answerAll(); moodAnswer = { mood.copy(moods = emptyList(), tags = listOf("流行")) } }
-        owner(port).ensure(song, both)
-        assertEquals(1, port.decodeCalls)
-        assertNull("平台已有高潮", port.record(InsightSource.Local)?.chorus)
-        assertNotNull(port.record(InsightSource.Local)?.mood)
     }
 
     @Test
@@ -203,14 +211,29 @@ class TrackInsightOwnerTest {
         assertNull(port.record(InsightSource.Netease))
     }
 
-    /** 换了音源时平台给的是另一版录音的时间点，要按实际播放的音频另算。 */
+    /** 换了音源后录音长短不同，之前算好的时间点对不上，要按实际播放的音频重算。 */
     @Test
-    fun replacedRecordingGetsItsOwnChorus() = runTest {
-        val port = port().apply { answerAll(); playingMs = 72_000L; decodedSeconds = 72 }
-        owner(port).ensure(song, both)
+    fun replacedRecordingIsAnalysedAgain() = runTest {
+        val port = port()
+        val owner = owner(port)
+        owner.ensure(song, both)
+        port.playingMs = 72_000L
+        port.decodedSeconds = 72
+        owner.ensure(song, both)
+        assertEquals(2, port.decodeCalls)
+        assertEquals(72f, (port.record(InsightSource.Local)?.audioMs ?: 0L) / 1_000f, 1f)
+    }
+
+    /** 缓存里的格式读不了，下载成文件之后可能就能读，不能一直记着之前的失败。 */
+    @Test
+    fun failureIsRememberedForThatAudioOnly() = runTest {
+        val port = port().apply { unreadable = audio }
+        val owner = owner(port)
+        repeat(2) { owner.ensure(song, both) }
         assertEquals(1, port.decodeCalls)
-        assertNotNull(port.record(InsightSource.Local)?.chorus)
-        assertNull("情绪与版本无关，沿用平台的", port.record(InsightSource.Local)?.mood)
+        port.audio = "file:///downloaded"
+        owner.ensure(song, both)
+        assertNotNull(port.record(InsightSource.Local))
     }
 
     @Test

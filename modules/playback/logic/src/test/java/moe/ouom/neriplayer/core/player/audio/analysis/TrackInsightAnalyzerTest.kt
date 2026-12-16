@@ -96,7 +96,8 @@ class TrackInsightAnalyzerTest {
     @Test
     fun silenceDoesNotInventAChorus() {
         val extractor = TrackFeatureExtractor(22_050)
-        repeat(22_050 * 60) { extractor.push(0f, 0f) }
+        val silence = FloatArray(22_050 / 10)
+        repeat(600) { extractor.push(silence, silence, silence.size) }
         assertNull(requireNotNull(TrackInsightAnalyzer.analyze(extractor.finish(), emptyList(), "")).chorus)
     }
 

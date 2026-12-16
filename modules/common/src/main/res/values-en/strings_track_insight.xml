@@ -25,6 +25,7 @@
     <string name="track_insight_mood_share">%1$s %2$s</string>
     <string name="track_insight_mood_other">Other</string>
     <string name="track_insight_source_label">Source: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
     <string name="track_insight_source_mixed">Sources: chorus from %1$s, moods from %2$s</string>
     <string name="track_insight_bpm">%1$d BPM</string>
     <string name="track_insight_chorus_at">Chorus at %1$s</string>

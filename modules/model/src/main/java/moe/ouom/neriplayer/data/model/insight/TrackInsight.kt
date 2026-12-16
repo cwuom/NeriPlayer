@@ -14,7 +14,7 @@ enum class InsightSource(val storageKey: String) {
  * 一段高潮。
  *
  * @property peakMs 段内最强的一刻，来源没有给出时为 null
- * @property confidence 0..1；平台标注固定为 1
+ * @property confidence 0..1，同一次分析里越高证据越强；平台标注固定为 1
  */
 data class ChorusSpan(
     val startMs: Long,
@@ -31,33 +31,40 @@ data class ChorusSpan(
  * 一首歌的高潮分布。
  *
  * @property main 主高潮，进度条上着重呈现
- * @property others 同一副歌在别处的复现，按时间升序，不含 [main]
+ * @property others 其余高潮：同一副歌在别处的复现，以及证据与主高潮相近的段落；按时间升序，不含 [main]
+ * @property supplement 参与补充或修正的另一来源
  */
 data class TrackChorus(
     val main: ChorusSpan,
     val others: List<ChorusSpan> = emptyList(),
-    val source: InsightSource
+    val source: InsightSource,
+    val supplement: InsightSource? = null
 )
 
-/** 音乐情绪；[storageKey] 会落库，改名时不能动它。 */
-enum class MusicMood(val storageKey: String) {
-    Happy("happy"),
-    Energetic("energetic"),
-    Euphoric("euphoric"),
-    Passionate("passionate"),
-    Confident("confident"),
-    Sweet("sweet"),
-    Romantic("romantic"),
-    Healing("healing"),
-    Relaxed("relaxed"),
-    Calm("calm"),
-    Dreamy("dreamy"),
-    Longing("longing"),
-    Lonely("lonely"),
-    Sad("sad"),
-    Heartbroken("heartbroken"),
-    Melancholy("melancholy"),
-    Tense("tense");
+/**
+ * 音乐情绪；[storageKey] 会落库，改名时不能动它。
+ *
+ * @property valence 效价，0 低落 1 明快
+ * @property arousal 唤醒度，0 沉静 1 亢奋
+ */
+enum class MusicMood(val storageKey: String, val valence: Float, val arousal: Float) {
+    Happy("happy", 0.80f, 0.62f),
+    Energetic("energetic", 0.64f, 0.78f),
+    Euphoric("euphoric", 0.66f, 0.90f),
+    Passionate("passionate", 0.50f, 0.80f),
+    Confident("confident", 0.55f, 0.70f),
+    Sweet("sweet", 0.76f, 0.46f),
+    Romantic("romantic", 0.60f, 0.42f),
+    Healing("healing", 0.60f, 0.34f),
+    Relaxed("relaxed", 0.64f, 0.28f),
+    Calm("calm", 0.50f, 0.14f),
+    Dreamy("dreamy", 0.46f, 0.32f),
+    Longing("longing", 0.34f, 0.36f),
+    Lonely("lonely", 0.24f, 0.26f),
+    Sad("sad", 0.20f, 0.34f),
+    Heartbroken("heartbroken", 0.20f, 0.46f),
+    Melancholy("melancholy", 0.15f, 0.26f),
+    Tense("tense", 0.22f, 0.78f);
 
     companion object {
         private val byKey = entries.associateBy(MusicMood::storageKey)
@@ -74,15 +81,17 @@ data class MoodShare(val mood: MusicMood, val weight: Float)
  *
  * @property moods 按占比降序，可以有多种
  * @property tags 情绪之外的原文标签，例如曲风与场景
+ * @property supplement 参与补充的另一来源
  */
 data class TrackMood(
     val moods: List<MoodShare>,
     val tags: List<String> = emptyList(),
     val bpm: Int? = null,
-    val source: InsightSource
+    val source: InsightSource,
+    val supplement: InsightSource? = null
 )
 
-/** 一首歌当前可用的结论；两项各自独立回退，来源可以不同。 */
+/** 一首歌当前可用的结论；两项各自合成，来源可以不同。 */
 data class TrackInsight(
     val chorus: TrackChorus? = null,
     val mood: TrackMood? = null

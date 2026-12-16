@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.data.stats.insight
 
 import moe.ouom.neriplayer.data.local.database.dao.TrackMoodListeningRow
+import moe.ouom.neriplayer.data.model.insight.InsightFusion
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.MusicMood
+import moe.ouom.neriplayer.data.model.insight.TrackMood
 
 /** 一种情绪在统计时段里的份量；[share] 以已识别情绪的收听时长为分母。 */
 data class MoodListening(
@@ -44,13 +46,11 @@ internal fun summarizeMoodListening(
     val perTag = HashMap<String, TagListening>()
     var analyzed = 0
     for ((key, candidates) in rows.groupBy(TrackMoodListeningRow::identityKey)) {
-        val ordered = candidates.sortedByDescending { it.source == preferred.storageKey }
-        val listenMs = ordered.first().listenMs.coerceAtLeast(0L)
-        val shares = ordered.firstNotNullOfOrNull { row -> TrackInsightCodec.decodeMoods(row.moods).ifEmpty { null } }
-        if (shares != null) analyzed++
-        shares?.forEach { perMood.getOrPut(it.mood, ::mutableListOf) += MoodTrackListening(key, listenMs) to listenMs.toDouble() * it.weight }
-        val tags = ordered.firstNotNullOfOrNull { row -> TrackInsightCodec.decodeTags(row.tags).ifEmpty { null } }
-        tags?.forEach { tag ->
+        val listenMs = candidates.first().listenMs.coerceAtLeast(0L)
+        val mood = InsightFusion.mood(candidates.mapNotNull(TrackMoodListeningRow::moodOrNull), preferred) ?: continue
+        if (mood.moods.isNotEmpty()) analyzed++
+        mood.moods.forEach { perMood.getOrPut(it.mood, ::mutableListOf) += MoodTrackListening(key, listenMs) to listenMs.toDouble() * it.weight }
+        mood.tags.forEach { tag ->
             val known = perTag[tag]
             perTag[tag] = TagListening(tag, (known?.listenMs ?: 0L) + listenMs, (known?.trackCount ?: 0) + 1)
         }
@@ -70,4 +70,8 @@ internal fun summarizeMoodListening(
         analyzedTracks = analyzed,
         totalTracks = totalTracks
     )
+}
+
+private fun TrackMoodListeningRow.moodOrNull(): TrackMood? = InsightSource.fromStorageKey(source)?.let { origin ->
+    TrackMood(TrackInsightCodec.decodeMoods(moods), TrackInsightCodec.decodeTags(tags), source = origin)
 }

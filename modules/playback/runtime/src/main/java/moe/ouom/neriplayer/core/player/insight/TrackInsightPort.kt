@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
 
 /** 识别任务对外界的全部依赖，测试用假实现替换。 */
-internal interface TrackInsightPort : PlatformInsightPort, LocalInsightPort
+internal interface TrackInsightPort : PlatformInsightPort, LocalInsightPort, PlayingAudioPort
 
 internal interface TrackInsightStorePort {
     suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord?
@@ -31,13 +31,8 @@ internal interface PlatformInsightPort : TrackInsightStorePort {
 }
 
 internal interface LocalInsightPort : TrackInsightStorePort {
-    val isPlaying: Flow<Boolean>
-
-    /** 播放器报告的实际时长；换过音源时与歌曲资料里的时长不同，未知时为 null */
+    /** 这首歌的实际时长；换过音源时与歌曲资料里的时长不同，未知时为 null */
     fun playingDurationMs(): Long?
-
-    /** 当前正在播放的音频；尚未缓存完整时返回 null，绝不为此联网 */
-    suspend fun currentAudio(song: SongItem): TrackAudio?
 
     /** 返回 null 表示此刻不便解码，歌曲本身没有问题 */
     suspend fun decode(audio: TrackAudio): TrackFeatures?
@@ -47,4 +42,11 @@ internal interface LocalInsightPort : TrackInsightStorePort {
 
     /** 省电模式等不适合占用处理器的时刻 */
     fun shouldDeferAnalysis(): Boolean
+}
+
+internal interface PlayingAudioPort {
+    val isPlaying: Flow<Boolean>
+
+    /** 当前正在播放的音频；尚未缓存完整时返回 null，绝不为此联网 */
+    suspend fun currentAudio(song: SongItem): TrackAudio?
 }

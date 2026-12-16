@@ -43,7 +43,8 @@ class TrackInsightRepositoryTest {
         source: InsightSource, chorus: TrackChorus? = null, mood: TrackMood? = null, revision: Int = 1, audioMs: Long? = null
     ) = TrackInsightRecord(source, InsightAnswer(chorus), InsightAnswer(mood), audioMs = audioMs, revision = revision, updatedAt = 1_000L)
 
-    private fun chorus(start: Long, source: InsightSource) = TrackChorus(ChorusSpan(start, start + 20_000), source = source)
+    /** 终点不落在整半秒上，代表平台的精确标注 */
+    private fun chorus(start: Long, source: InsightSource) = TrackChorus(ChorusSpan(start, start + 20_123), source = source)
     private fun mood(mood: MusicMood?, source: InsightSource, vararg tags: String) =
         TrackMood(listOfNotNull(mood?.let { MoodShare(it, 1f) }), tags.toList(), source = source)
 
@@ -63,6 +64,17 @@ class TrackInsightRepositoryTest {
         repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))
         assertEquals(30_000L, repository.observe("a", InsightSource.Netease).first().chorus?.main?.startMs)
         assertEquals(60_000L, repository.observe("a", InsightSource.Local).first().chorus?.main?.startMs)
+    }
+
+    @Test
+    fun `both sources are combined when the song is read`() = withRepository { _, repository ->
+        repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease), mood(MusicMood.Sad, InsightSource.Netease)))
+        repository.save("a", record(InsightSource.Local, chorus(90_000, InsightSource.Local), mood(MusicMood.Lonely, InsightSource.Local)))
+        val found = repository.observe("a", InsightSource.Netease).first()
+        assertEquals(30_000L, found.chorus?.main?.startMs)
+        assertEquals(listOf(90_000L), found.chorus?.others?.map { it.startMs })
+        assertEquals(listOf(MusicMood.Sad, MusicMood.Lonely), found.mood?.moods?.map { it.mood })
+        assertEquals("单独读取某个来源时不合成", emptyList<ChorusSpan>(), repository.find("a", InsightSource.Netease)?.chorus?.value?.others)
     }
 
     @Test

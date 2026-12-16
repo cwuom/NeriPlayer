@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.audio.analysis
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -38,17 +39,34 @@ class RealFftTest {
 
     @Test
     fun decimatorKeepsLowTonesAndRejectsAliases() {
-        fun level(frequency: Double): Double {
-            val decimator = PcmDecimator(44_100)
-            var energy = 0.0
-            var count = 0
-            for (index in 0 until 44_100) {
-                val value = decimator.push(sin(2 * PI * frequency * index / 44_100).toFloat())
-                if (!value.isNaN() && index > 4_410) { energy += value * value; count++ }
-            }
-            return energy / count
+        fun level(rate: Int, frequency: Double): Double {
+            val samples = FloatArray(PcmDecimator.MAX_BLOCK) { sin(2 * PI * frequency * it / rate).toFloat() }
+            val kept = PcmDecimator(rate).process(samples, samples.size)
+            return samples.slice(64 until kept).sumOf { (it * it).toDouble() } / (kept - 64)
         }
-        assertTrue(level(440.0) > 0.4)
-        assertTrue("高频混叠未滤除", level(18_000.0) < 0.005)
+        for (rate in listOf(44_100, 48_000, 96_000, 192_000)) {
+            assertEquals("$rate 低频应原样保留", 0.5, level(rate, 440.0), 0.02)
+            for (image in listOf(16_000.0, 18_000.0, rate / 2 - 4_000.0)) {
+                assertTrue("$rate $image 高频混叠未滤除", level(rate, image) < 0.005)
+            }
+        }
+        // 高采样率多出来的前几级不能在保留频段里再削一刀
+        for (rate in listOf(96_000, 192_000)) assertEquals("$rate", level(48_000, 9_000.0), level(rate, 9_000.0), 0.01)
+    }
+
+    @Test
+    fun splittingTheInputDoesNotChangeTheResult() {
+        val source = FloatArray(4_000) { sin(it * 0.05f) + 0.2f * cos(it * 0.9f) }
+        val whole = source.copyOf()
+        val expected = whole.copyOf(PcmDecimator(96_000).process(whole, whole.size))
+        val decimator = PcmDecimator(96_000)
+        val pieces = ArrayList<Float>()
+        var start = 0
+        for (length in listOf(1, 2, 3, 997, 1_500, 1_497)) {
+            val block = source.copyOfRange(start, start + length)
+            repeat(decimator.process(block, length)) { pieces += block[it] }
+            start += length
+        }
+        assertArrayEquals(expected, pieces.toFloatArray(), 0f)
     }
 }

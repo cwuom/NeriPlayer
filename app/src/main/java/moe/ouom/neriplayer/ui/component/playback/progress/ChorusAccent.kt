@@ -22,13 +22,13 @@ internal class ChorusAccent(
         ChorusInk(swell, ink, moodColors, size.width, with(density) { ChorusShoulder.toPx() }, reveal())
 
     /**
-     * 点在隆起处就从高潮的第一拍开始。
+     * 点在任何一处隆起上，就从那一处的第一拍开始。
      *
-     * 已经在高潮里时不吸附，这时点按是想在段内微调。
+     * 已经在这一处里时不吸附，这时点按是想在段内微调。
      */
     fun resolveTap(fraction: Float, progress: Float): Float {
-        val inside = fraction in swell.start..swell.end
-        return if (inside && progress !in swell.start..swell.end) swell.start else fraction
+        val mark = swell.markAt(fraction) ?: return fraction
+        return if (progress in mark) fraction else mark.start
     }
 }
 

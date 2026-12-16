@@ -35,7 +35,7 @@ class ChorusSwellTest {
         val samples = (0..2_000).map { swell.liftAt(it / 2_000f, shoulder) }
         assertTrue("轮廓出现跳变", samples.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 0.05f })
         val top = samples.indices.maxBy { samples[it] } / 2_000f
-        assertEquals(swell.peak, top, 0.02f)
+        assertEquals(swell.main.peak, top, 0.02f)
     }
 
     @Test
@@ -56,7 +56,8 @@ class ChorusSwellTest {
     fun rippleLoopsWithoutAJump() {
         MusicMood.entries.forEach { mood ->
             val swell = swell(mood)
-            assertEquals(swell.rippleAt(0.35f, 0f), swell.rippleAt(0.35f, 2f * Math.PI.toFloat()), 1e-3f)
+            val turn = 2f * Math.PI.toFloat()
+            assertEquals(swell.main.rippleAt(0.35f, 0f, swell.character), swell.main.rippleAt(0.35f, turn, swell.character), 1e-3f)
         }
     }
 
@@ -75,6 +76,43 @@ class ChorusSwellTest {
         assertEquals(0.3f, accent.resolveTap(0.41f, progress = 0.1f), 1e-6f)
         assertEquals(0.41f, accent.resolveTap(0.41f, progress = 0.35f), 0f)
         assertEquals(0.6f, accent.resolveTap(0.6f, progress = 0.1f), 0f)
+    }
+
+    private val several = requireNotNull(ChorusSwell.from(
+        TrackInsight(TrackChorus(
+            ChorusSpan(80_000, 110_000), listOf(ChorusSpan(20_000, 40_000), ChorusSpan(112_000, 130_000)), InsightSource.Local
+        )), 200_000L
+    ))
+
+    @Test
+    fun everyMarkRisesButTheMainOneStandsHighest() {
+        fun top(mark: ChorusMark) = (0..100).maxOf { several.liftAt(mark.start + mark.span * it / 100f, 0.03f) }
+        several.others.forEach { assertTrue(top(it) in 0.2f..top(several.main) * 0.7f) }
+        val samples = (0..2_000).map { several.liftAt(it / 2_000f, 0.03f) }
+        assertTrue("相邻两处之间出现跳变", samples.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 0.05f })
+    }
+
+    @Test
+    fun slightlyOverlappingMarksAreSplit() {
+        val swell = requireNotNull(ChorusSwell.from(
+            TrackInsight(TrackChorus(
+                ChorusSpan(60_000, 89_000),
+                listOf(ChorusSpan(86_000, 110_000), ChorusSpan(132_600, 165_400), ChorusSpan(161_800, 190_500)),
+                InsightSource.Local
+            )), 200_000L
+        ))
+        val ordered = swell.marks.sortedBy { it.start }
+        assertEquals(4, ordered.size)
+        assertTrue(ordered.zipWithNext().all { (a, b) -> a.end <= b.start })
+        assertTrue(ordered.all { it.peak in it })
+    }
+
+    @Test
+    fun tappingAnyMarkStartsFromItsOwnBeginning() {
+        val accent = ChorusAccent(several, emptyList()) { 1f }
+        assertEquals(0.1f, accent.resolveTap(0.15f, progress = 0.45f), 1e-6f)
+        assertEquals(0.56f, accent.resolveTap(0.6f, progress = 0.45f), 1e-6f)
+        assertEquals(0.15f, accent.resolveTap(0.15f, progress = 0.12f), 0f)
     }
 
     @Test

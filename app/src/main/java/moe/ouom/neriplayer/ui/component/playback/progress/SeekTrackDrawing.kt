@@ -59,32 +59,49 @@ internal class SeekTrackFrame(
     val waiting: Boolean
 )
 
+/** 反复使用的路径。播放时每帧都要重画，底轨的形状多半没变，留着上一帧的就不必重新计算和栅格化。 */
+internal class SeekTrackPaths {
+    val moving = Path()
+    private val resting = Path()
+    private var restingShape: Any? = null
+
+    /** [shape] 为 null 表示形状还在变，每次都重建。 */
+    inline fun resting(shape: Any?, build: (Path) -> Unit): Path {
+        if (shape == null || shape != restingShape) build(resting)
+        restingShape = shape
+        return resting
+    }
+}
+
 internal fun DrawScope.drawSeekTrack(
     flat: Boolean,
     frame: SeekTrackFrame,
     ink: SeekTrackInk,
     chorus: ChorusInk?,
-    path: Path
+    paths: SeekTrackPaths
 ) {
     when {
-        flat -> drawFlatTrack(frame, ink, chorus, path)
+        flat -> drawFlatTrack(frame, ink, chorus, paths)
         frame.waiting -> drawWaitingPulse(frame, ink, chorus)
-        else -> drawWaveTrack(frame, ink, chorus, path)
+        else -> drawWaveTrack(frame, ink, chorus, paths.moving)
     }
 }
 
-private fun DrawScope.drawFlatTrack(frame: SeekTrackFrame, ink: SeekTrackInk, chorus: ChorusInk?, path: Path) {
+private fun DrawScope.drawFlatTrack(frame: SeekTrackFrame, ink: SeekTrackInk, chorus: ChorusInk?, paths: SeekTrackPaths) {
     val centerY = size.height / 2
     val progressPx = frame.progress * size.width
     val half = lerp(FlatTrackThickness, FlatTrackDragThickness, frame.dragEmphasis).toPx() / 2f
     val lift = FlatSwellHalfHeight.toPx()
     val halfAt = { x: Float -> half + lift * chorus.liftAt(x / size.width, frame) }
-    drawSlab(path, 0f, size.width, chorus, halfAt, chorus?.inactiveBrush ?: SolidColor(ink.inactive))
+    val shape = if (chorus == null || chorus.isStillAt(frame.progress)) Triple(size, half, chorus) else null
+    val base = paths.resting(shape) { buildSlab(it, 0f, size.width, chorus, halfAt) }
+    drawPath(base, chorus?.inactiveBrush ?: SolidColor(ink.inactive))
     if (frame.waiting) drawWaitingSheen(frame.phase, half, ink.active)
     if (progressPx > 0f) {
         // 矩形裁剪按整像素对齐, 慢速推进时边缘会跳格; 直接画到小数坐标让抗锯齿负责亚像素移动
         val end = progressPx.coerceIn(half * 2f, size.width)
-        drawSlab(path, 0f, end, chorus, halfAt, chorus?.activeBrush ?: SolidColor(ink.active))
+        buildSlab(paths.moving, 0f, end, chorus, halfAt)
+        drawPath(paths.moving, chorus?.activeBrush ?: SolidColor(ink.active))
     }
 }
 
@@ -148,13 +165,12 @@ private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, ch
         drawPlayedWave(frame, chorus, path, activeEnd, brush)
         // 暂停时波浪收平, 隆起改由轨道粗细承担, 高潮段才不会跟着消失
         val rest = 1f - frame.amplitude
-        if (chorus != null && rest > 0f) {
-            val range = chorus.liftRange
+        if (chorus != null && rest > 0f) for (range in chorus.liftRanges) {
             val start = range.start * size.width
             val end = minOf(range.endInclusive * size.width, activeEnd + half)
-            if (end - start > half * 2f) {
-                drawSlab(path, start, end, chorus, { x -> half + lift * rest * chorus.liftAt(x / size.width, frame) }, brush)
-            }
+            if (end - start <= half * 2f) continue
+            buildSlab(path, start, end, chorus) { x -> half + lift * rest * chorus.liftAt(x / size.width, frame) }
+            drawPath(path, brush)
         }
     }
 
@@ -162,11 +178,8 @@ private fun DrawScope.drawWaveTrack(frame: SeekTrackFrame, ink: SeekTrackInk, ch
     val inactiveStart = progressPx + margin
     val inactiveEnd = size.width - stopRadius
     if (inactiveEnd > inactiveStart + half * 2f) {
-        drawSlab(
-            path, inactiveStart, inactiveEnd, chorus,
-            { x -> half + lift * chorus.liftAt(x / size.width, frame) },
-            chorus?.inactiveBrush ?: SolidColor(ink.inactive)
-        )
+        buildSlab(path, inactiveStart, inactiveEnd, chorus) { x -> half + lift * chorus.liftAt(x / size.width, frame) }
+        drawPath(path, chorus?.inactiveBrush ?: SolidColor(ink.inactive))
         drawCircle(ink.active, stopRadius, Offset(inactiveEnd, size.height / 2))
     }
     drawWaveThumb(
@@ -204,38 +217,37 @@ private fun DrawScope.drawPlayedWave(
  *
  * 没有高潮或不在隆起范围内时只有两条直边，和普通圆头线段一致。
  */
-private fun DrawScope.drawSlab(
-    path: Path,
-    start: Float,
-    end: Float,
-    chorus: ChorusInk?,
-    halfAt: (Float) -> Float,
-    brush: Brush
-) {
+private fun DrawScope.buildSlab(path: Path, start: Float, end: Float, chorus: ChorusInk?, halfAt: (Float) -> Float) {
     val centerY = size.height / 2
     val longest = (end - start) / 2f
     val startHalf = capRadius(longest) { radius -> halfAt(start + radius) }
     val endHalf = capRadius(longest) { radius -> halfAt(end - radius) }
     val from = start + startHalf
     val to = end - endHalf
-    val range = chorus?.liftRange
-    val swellFrom = range?.let { maxOf(it.start * size.width, from) } ?: to
-    val swellTo = range?.let { minOf(it.endInclusive * size.width, to) } ?: to
-    val samples = if (swellTo > swellFrom) ceil((swellTo - swellFrom) / SwellSampleSpacing.toPx()).toInt() else 0
-    val step = if (samples > 0) (swellTo - swellFrom) / samples else 0f
+    val swells = chorus?.liftRanges.orEmpty().mapNotNull { range ->
+        val left = maxOf(range.start * size.width, from)
+        val right = minOf(range.endInclusive * size.width, to)
+        (left..right).takeIf { right > left }
+    }
     path.rewind()
     path.arcTo(Rect(Offset(from, centerY), startHalf), 90f, 180f, forceMoveTo = true)
-    if (samples > 0) for (index in 0..samples) {
-        val x = swellFrom + index * step
-        path.lineTo(x, centerY - halfAt(x))
-    }
+    for (swell in swells) sampleAlong(swell) { x -> path.lineTo(x, centerY - halfAt(x)) }
     path.arcTo(Rect(Offset(to, centerY), endHalf), 270f, 180f, forceMoveTo = false)
-    if (samples > 0) for (index in samples downTo 0) {
-        val x = swellFrom + index * step
-        path.lineTo(x, centerY + halfAt(x))
-    }
+    for (swell in swells.asReversed()) sampleAlong(swell, backwards = true) { x -> path.lineTo(x, centerY + halfAt(x)) }
     path.close()
-    drawPath(path, brush)
+}
+
+private inline fun DrawScope.sampleAlong(
+    range: ClosedFloatingPointRange<Float>,
+    backwards: Boolean = false,
+    visit: (Float) -> Unit
+) {
+    val width = range.endInclusive - range.start
+    val samples = ceil(width / SwellSampleSpacing.toPx()).toInt()
+    for (index in 0..samples) {
+        val travelled = width * index / samples
+        visit(if (backwards) range.endInclusive - travelled else range.start + travelled)
+    }
 }
 
 /** 圆头半径要等于它与轨道相接处的半高；隆起段里两者互相牵动，迭代几次即收敛。 */

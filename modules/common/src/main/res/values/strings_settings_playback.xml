@@ -298,13 +298,13 @@
     <string name="settings_floating_lyrics_editor_resize_handle">调整宽度</string>
     <string name="settings_floating_lyrics_group_fine_tune">精细调整</string>
     <string name="settings_track_chorus">高潮点标记</string>
-    <string name="settings_track_chorus_desc">在进度条上标出主高潮，颜色与动态随歌曲情绪变化</string>
+    <string name="settings_track_chorus_desc">在进度条上标出主高潮与其余几处高潮，点一下从那里开始播放</string>
     <string name="settings_track_mood">音乐情绪识别</string>
-    <string name="settings_track_mood_desc">识别歌曲的多种情绪与标签，并记录到播放统计</string>
+    <string name="settings_track_mood_desc">识别歌曲的多种情绪与标签，并记录到播放统计；充电时会顺便分析已下载的歌曲</string>
     <string name="settings_track_insight_source">高潮与情绪来源</string>
-    <string name="settings_track_insight_source_desc">首选来源没有结果时自动回退</string>
+    <string name="settings_track_insight_source_desc">每首歌只分析一次，省电模式下暂停</string>
     <string name="settings_track_insight_source_netease">网易云音乐</string>
-    <string name="settings_track_insight_source_netease_desc">使用平台标注，未收录的歌曲自动改用本地分析</string>
+    <string name="settings_track_insight_source_netease_desc">以平台标注为主，用本地分析补充和修正；未收录的歌曲只用本地分析</string>
     <string name="settings_track_insight_source_local">本地分析</string>
     <string name="settings_track_insight_source_local_desc">只分析本机已有或已缓存完整的音频，不联网查询</string>
 </resources>

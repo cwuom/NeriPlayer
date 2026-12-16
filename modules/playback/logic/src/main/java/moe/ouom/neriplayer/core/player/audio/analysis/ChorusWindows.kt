@@ -11,8 +11,19 @@ internal class ChorusWindow(val start: Float, val end: Float, val firstLine: Int
 
     /** 与另一段的交并比。 */
     fun overlap(otherStart: Float, otherEnd: Float): Float {
-        val shared = (minOf(end, otherEnd) - maxOf(start, otherStart)).coerceAtLeast(0f)
+        val shared = shared(otherStart, otherEnd)
         return shared / (length + otherEnd - otherStart - shared)
+    }
+
+    /** 重合超过较短一段的 15%，不能当作两处。 */
+    fun collidesWith(other: ChorusWindow): Boolean =
+        shared(other.start, other.end) > COLLIDING_SHARE * minOf(length, other.length)
+
+    private fun shared(otherStart: Float, otherEnd: Float): Float =
+        (minOf(end, otherEnd) - maxOf(start, otherStart)).coerceAtLeast(0f)
+
+    private companion object {
+        const val COLLIDING_SHARE = 0.15f
     }
 }
 

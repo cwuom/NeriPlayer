@@ -10,10 +10,11 @@ import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 
 /**
- * 主高潮识别，分两步：
+ * 高潮识别，分三步：
  *
  * 1. 哪一段是副歌：给每个候选窗口的声音与歌词证据打分，取最高者；
- * 2. 哪一遍是主高潮：找出它的各次重唱，在证据与位置之间权衡。
+ * 2. 哪一遍是主高潮：找出它的各次重唱，在证据与位置之间权衡；
+ * 3. 还有哪些：其余各遍，加上证据相近的其他段落，一并标出。
  *
  * 第一步的权重由带标注的真实歌曲拟合而来。旋律是否复现不参与第一步的打分：
  * 主歌同样会复现，它只能回答“这段还在哪里出现过”，答不了“这段是不是副歌”。
@@ -36,12 +37,17 @@ internal class ChorusDetector(
         // 从头到尾没有一处段落变化，例如静音或白噪声
         if (curve.novelty.max() <= 0f) return null
         val best = scores.indices.maxBy { scores[it] }
-        val passes = passesOf(best).sortedBy { windows[it].start }
+        val passes = passesOf(best)
         val main = mainOf(passes)
+        val marks = withRivals(passes).sortedBy { windows[it].start }
         val confidence = confidenceIn(windows[best])
         return TrackChorus(
             main = spanOf(windows[main], confidence),
-            others = passes.filter { it != main }.map { spanOf(windows[it], confidence) },
+            others = marks.filter { it != main }.map { index ->
+                // 同一副歌的各遍一样可信，其他段落按证据差距打折
+                val strength = if (index in passes) 1f else exp(scores[index] - scores[best])
+                spanOf(windows[index], confidence * strength)
+            },
             source = InsightSource.Local
         )
     }
@@ -115,6 +121,22 @@ internal class ChorusDetector(
             if (passes.all { windows[it].overlap(windows[pass].start, windows[pass].end) < MAX_PASS_OVERLAP }) passes += pass
         }
         return passes
+    }
+
+    /**
+     * 再加上证据与最佳段落相差无几的其他段落。
+     *
+     * 有的歌有两处性格不同的高潮，有的歌主副歌难分高下；只押一处不如都标出来，由听众挑。
+     */
+    private fun withRivals(passes: List<Int>): List<Int> {
+        val marks = ArrayList(passes)
+        val lowest = scores.max() - RIVAL_MARGIN
+        val ranked = scores.indices.filter { scores[it] >= lowest }.sortedByDescending { scores[it] }
+        for (index in ranked) {
+            if (marks.size >= MAX_MARKS) break
+            if (marks.none { windows[it].collidesWith(windows[index]) }) marks += index
+        }
+        return marks
     }
 
     /** 复现的位置只精确到几秒，真正的起点取附近同样长短的窗口里得分最高的一个。 */
@@ -202,5 +224,8 @@ internal class ChorusDetector(
         const val MAX_PASS_OVERLAP = 0.05f
         const val PASS_START_SECONDS = 3f
         const val TYPICAL_POSITION = 0.37f
+
+        const val RIVAL_MARGIN = 3f
+        const val MAX_MARKS = 4
     }
 }

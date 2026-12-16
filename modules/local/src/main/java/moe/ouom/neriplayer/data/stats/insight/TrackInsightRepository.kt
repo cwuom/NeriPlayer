@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.TrackInsightDao
 import moe.ouom.neriplayer.data.local.database.entity.TrackInsightEntity
 import moe.ouom.neriplayer.data.local.database.store.stats.readMoodListening
+import moe.ouom.neriplayer.data.model.insight.InsightFusion
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
@@ -39,7 +40,7 @@ data class TrackInsightRecord(
 /**
  * 逐曲高潮与情绪记录。
  *
- * 播放侧只管写，界面只管订阅；首选来源缺哪一项，就单独用另一来源补哪一项。
+ * 两个来源各存一行，播放侧只管写，界面只管订阅；合成在读取时进行，切换来源立即生效。
  */
 class TrackInsightRepository internal constructor(
     private val database: () -> NeriUserDataDatabase
@@ -101,31 +102,20 @@ class TrackInsightRepository internal constructor(
     suspend fun readMoodListening(query: PlaybackStatsQuery, preferred: InsightSource): MoodListeningInsights =
         database().readMoodListening(query, preferred, MOOD_TRACK_LIMIT)
 
-    private fun List<TrackInsightEntity>.resolve(preferred: InsightSource, playingMs: Long? = null): TrackInsight {
-        val ordered = sortedByDescending { it.source == preferred.storageKey }
-        return TrackInsight(
-            chorus = ordered.firstNotNullOfOrNull { it.chorusFor(playingMs) },
-            mood = ordered.resolveMood()
-        )
-    }
+    private fun List<TrackInsightEntity>.resolve(preferred: InsightSource, playingMs: Long? = null) = TrackInsight(
+        chorus = InsightFusion.chorus(
+            mapNotNull { it.chorusFor(playingMs) }, preferred, playingMs ?: firstNotNullOfOrNull { it.audioMs }
+        ),
+        mood = InsightFusion.mood(mapNotNull { it.moodOrNull() }, preferred)
+    )
 
     private fun TrackInsightEntity.chorusFor(playingMs: Long?): TrackChorus? {
         val origin = sourceOrNull()?.takeIf { it.coversAudio(audioMs, playingMs) } ?: return null
         return TrackInsightCodec.decodeChorus(chorus.orEmpty(), origin)
     }
 
-    /** 情绪、标签与速度各取第一个有值的来源：平台常有曲风却没有情绪。 */
-    private fun List<TrackInsightEntity>.resolveMood(): TrackMood? {
-        val origin = firstOrNull { TrackInsightCodec.decodeMoods(it.moods.orEmpty()).isNotEmpty() }
-        val tags = firstNotNullOfOrNull { row -> TrackInsightCodec.decodeTags(row.tags).ifEmpty { null } }.orEmpty()
-        val source = (origin ?: firstOrNull())?.sourceOrNull() ?: return null
-        if (origin == null && tags.isEmpty()) return null
-        return TrackMood(
-            moods = TrackInsightCodec.decodeMoods(origin?.moods.orEmpty()),
-            tags = tags,
-            bpm = firstNotNullOfOrNull(TrackInsightEntity::bpm),
-            source = source
-        )
+    private fun TrackInsightEntity.moodOrNull(): TrackMood? = sourceOrNull()?.let { origin ->
+        TrackMood(TrackInsightCodec.decodeMoods(moods.orEmpty()), TrackInsightCodec.decodeTags(tags), bpm, origin)
     }
 
     private fun TrackInsightEntity.sourceOrNull(): InsightSource? = InsightSource.fromStorageKey(source)

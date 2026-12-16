@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.audio.route.PlaybackAudioRouteControl
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.insight.AppLocalInsightPort
 import moe.ouom.neriplayer.core.player.insight.AppTrackInsightPort
+import moe.ouom.neriplayer.core.player.insight.DownloadedInsightWorker
 import moe.ouom.neriplayer.core.player.insight.PlayerManagerPlayingMediaPort
 import moe.ouom.neriplayer.core.player.insight.TrackInsightObserver
 import moe.ouom.neriplayer.core.player.insight.TrackInsightOwner
@@ -138,10 +140,11 @@ internal object PlayerManagerLifecycleWiring {
                 { NeteaseTrackInsightSource(PlayerDependencies.repositories.neteaseClient) },
                 PlayerManagerPlayingMediaPort
             ),
-            AppTrackInsightPort.analysisDispatcher
+            AppLocalInsightPort.analysisDispatcher
         ),
         nowPlaying,
-        { PlayerDependencies.repositories.settingsRepo }
+        { PlayerDependencies.repositories.settingsRepo },
+        { enabled -> DownloadedInsightWorker.schedule(engine.application, enabled) }
     )
 
     fun createRelease(

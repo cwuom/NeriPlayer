@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.drawWithCache
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -69,6 +68,7 @@ import kotlin.math.pow
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackFrame
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackInk
+import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackPaths
 import moe.ouom.neriplayer.ui.component.playback.progress.drawSeekTrack
 import moe.ouom.neriplayer.ui.component.playback.progress.rememberChorusAccent
 
@@ -238,7 +238,7 @@ fun WaveformSlider(
     } else {
         Modifier
     }
-    val trackPath = remember { Path() }
+    val trackPaths = remember { SeekTrackPaths() }
     val jumpLabel = stringResource(CoreCommonR.string.track_insight_jump_to_chorus)
     Spacer(
         modifier = modifier
@@ -250,7 +250,7 @@ fun WaveformSlider(
                 if (!enabled) disabled()
                 if (enabled && chorus != null) customActions = listOf(
                     CustomAccessibilityAction(jumpLabel) {
-                        onValueChangeStarted(chorus.swell.start)
+                        onValueChangeStarted(chorus.swell.main.start)
                         onValueChangeFinished()
                         true
                     }
@@ -266,7 +266,7 @@ fun WaveformSlider(
                         dragEmphasis = dragEmphasis,
                         waiting = isPlaybackWaiting && !isDragging
                     )
-                    drawSeekTrack(flatStyle, frame, ink, chorusInk, trackPath)
+                    drawSeekTrack(flatStyle, frame, ink, chorusInk, trackPaths)
                 }
             }
     )

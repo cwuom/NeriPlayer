@@ -35,22 +35,43 @@ class TrackFeatureExtractor(inputRate: Int) {
     private var sideEnergy = 0.0
     private var midEnergy = 0.0
 
-    /** 喂入一个立体声采样；单声道来源把两个声道传成同一个值。 */
-    fun push(left: Float, right: Float) {
-        val midSample = midDecimator.push((left + right) * 0.5f)
-        val sideSample = sideDecimator.push((left - right) * 0.5f)
-        if (midSample.isNaN()) return
-        mid[filled] = midSample
-        side[filled] = sideSample
-        midEnergy += midSample * midSample
-        sideEnergy += sideSample * sideSample
-        filled++
-        if (filled == shortCursor + SHORT_WINDOW) {
-            shortFft.powerSpectrum(mid, shortCursor, shortPower)
-            onsetDetector.push(shortPower)
-            shortCursor += SHORT_HOP
+    /**
+     * 喂入一块样本，[mid] 与 [side] 分别是左右声道的半和与半差，单声道来源的 [side] 全为零。
+     *
+     * 两个数组会被就地改写；[count] 不得超过 [MAX_BLOCK]。
+     */
+    fun push(mid: FloatArray, side: FloatArray, count: Int) {
+        val kept = midDecimator.process(mid, count)
+        sideDecimator.process(side, count)
+        var taken = 0
+        while (taken < kept) {
+            val amount = minOf(kept - taken, nextEvent() - filled)
+            midEnergy += append(mid, taken, this.mid, amount)
+            sideEnergy += append(side, taken, this.side, amount)
+            filled += amount
+            taken += amount
+            if (filled == shortCursor + SHORT_WINDOW) completeShortFrame()
+            if (filled == LONG_WINDOW) completeLongFrame()
         }
-        if (filled == LONG_WINDOW) completeLongFrame()
+    }
+
+    /** 两种窗口中先填满的那个位置 */
+    private fun nextEvent(): Int = minOf(LONG_WINDOW, shortCursor + SHORT_WINDOW)
+
+    private fun append(source: FloatArray, from: Int, target: FloatArray, amount: Int): Double {
+        var energy = 0f
+        for (index in 0 until amount) {
+            val value = source[from + index]
+            target[filled + index] = value
+            energy += value * value
+        }
+        return energy.toDouble()
+    }
+
+    private fun completeShortFrame() {
+        shortFft.powerSpectrum(mid, shortCursor, shortPower)
+        onsetDetector.push(shortPower)
+        shortCursor += SHORT_HOP
     }
 
     /** 收尾并返回特征；不足一格的尾部直接丢弃。 */
@@ -85,12 +106,15 @@ class TrackFeatureExtractor(inputRate: Int) {
         shortCursor -= LONG_HOP
     }
 
-    internal companion object {
-        const val LONG_WINDOW = 4096
-        const val LONG_HOP = 2048
-        const val SHORT_WINDOW = 1024
-        const val SHORT_HOP = 512
-        const val FRAMES_PER_CELL = 4
+    companion object {
+        /** [push] 单次接受的样本数上限 */
+        const val MAX_BLOCK = PcmDecimator.MAX_BLOCK
+
+        internal const val LONG_WINDOW = 4096
+        internal const val LONG_HOP = 2048
+        internal const val SHORT_WINDOW = 1024
+        internal const val SHORT_HOP = 512
+        internal const val FRAMES_PER_CELL = 4
         private const val MONO_SIDE_RATIO = 1e-5
     }
 }

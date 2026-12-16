@@ -3,9 +3,7 @@ package moe.ouom.neriplayer.core.player.insight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
@@ -19,44 +17,85 @@ import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
 
-/** 解码并分析正在播放的音频。 */
+/** 解码并分析一首歌的音频；每首歌只算一次，结果存库。 */
 internal class LocalInsightAnalysis(
     private val port: LocalInsightPort,
     private val dispatcher: CoroutineDispatcher
 ) {
-    /** 本进程内解码失败的歌不再反复尝试。 */
+    /** 本进程内读不了的音频不再反复尝试；同一首歌换了音频就重新来过。 */
     private val unreadable = HashSet<String>()
 
-    suspend fun refresh(key: String, song: SongItem, wanted: InsightParts, allowNetworkLyrics: Boolean) {
-        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L || key in unreadable) return
+    /**
+     * 补齐 [wanted] 里还没有的结论。
+     *
+     * [audio] 给出要分析的音频，可以一直等到它可用，返回 null 表示放弃；
+     * 解码途中进入省电模式会中断，之后再问一次 [audio]，从头再来。
+     */
+    suspend fun refresh(
+        key: String,
+        song: SongItem,
+        wanted: InsightParts,
+        allowNetworkLyrics: Boolean,
+        audio: suspend () -> TrackAudio?
+    ) {
+        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return
         val known = port.find(key, InsightSource.Local)?.takeIf(::isCurrent)
         val needed = InsightParts(wanted.chorus && known?.chorus == null, wanted.mood && known?.mood == null)
         if (!needed.any) return
-        try {
-            val features = decodeWhenAllowed(song) ?: return
-            val decodedMs = (features.durationSeconds * 1_000).toLong()
-            val expectedMs = port.playingDurationMs() ?: song.durationMs
-            if (!InsightSource.Local.coversAudio(decodedMs, expectedMs)) {
-                NPLogger.w(TAG, "解码时长与播放时长不符，放弃本地分析: $key, decoded=$decodedMs, playing=$expectedMs")
-                unreadable += key
+        while (true) {
+            val target = audio()?.takeIf { it.identity !in unreadable } ?: return
+            try {
+                val startedAt = port.nowMs()
+                val features = withContext(dispatcher) { port.decode(target) }
+                if (features == null) {
+                    if (port.shouldDeferAnalysis()) continue
+                    return
+                }
+                if (!matchesRecording(key, song, features)) {
+                    unreadable += target.identity
+                    return
+                }
+                val decodedAt = port.nowMs()
+                val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
+                port.save(key, recordOf(features, needed, known, found))
+                NPLogger.i(
+                    TAG, "本地分析完成: $key, 时长 ${features.durationSeconds.toInt()} 秒, " +
+                        "解码 ${decodedAt - startedAt} 毫秒, 分析 ${port.nowMs() - decodedAt} 毫秒"
+                )
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                unreadable += target.identity
+                NPLogger.w(TAG, "本地分析失败: $key", error)
                 return
             }
-            val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
-            port.save(key, TrackInsightRecord(
-                source = InsightSource.Local,
-                chorus = if (needed.chorus) InsightAnswer(found?.chorus) else known?.chorus,
-                mood = if (needed.mood) InsightAnswer(found?.mood) else known?.mood,
-                audioMs = decodedMs,
-                revision = REVISION,
-                updatedAt = port.nowMs()
-            ))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            unreadable += key
-            NPLogger.w(TAG, "本地分析失败: $key", error)
         }
     }
+
+    private fun recordOf(
+        features: TrackFeatures,
+        needed: InsightParts,
+        known: TrackInsightRecord?,
+        found: TrackAnalysis?
+    ) = TrackInsightRecord(
+        source = InsightSource.Local,
+        chorus = if (needed.chorus) InsightAnswer(found?.chorus) else known?.chorus,
+        mood = if (needed.mood) InsightAnswer(found?.mood) else known?.mood,
+        audioMs = features.durationMs,
+        revision = REVISION,
+        updatedAt = port.nowMs()
+    )
+
+    /** 缓存或下载的可能是另一版录音，时间点放上去就是错的。 */
+    private fun matchesRecording(key: String, song: SongItem, features: TrackFeatures): Boolean {
+        val expectedMs = port.playingDurationMs() ?: song.durationMs
+        if (InsightSource.Local.coversAudio(features.durationMs, expectedMs)) return true
+        NPLogger.w(TAG, "解码时长与播放时长不符，放弃本地分析: $key, decoded=${features.durationMs}, playing=$expectedMs")
+        return false
+    }
+
+    private val TrackFeatures.durationMs: Long get() = (durationSeconds * 1_000).toLong()
 
     private fun isCurrent(record: TrackInsightRecord): Boolean =
         record.revision >= REVISION && InsightSource.Local.coversAudio(record.audioMs, port.playingDurationMs())
@@ -71,24 +110,6 @@ internal class LocalInsightAnalysis(
         TrackInsightAnalyzer.analyze(features, lyrics, title, needed) { job.ensureActive() }
     }
 
-    /** 解码途中进入省电模式会中断，恢复后从头再来；其他原因没轮上就等下次播放。 */
-    private suspend fun decodeWhenAllowed(song: SongItem): TrackFeatures? {
-        while (true) {
-            val audio = awaitAudio(song)
-            withContext(dispatcher) { port.decode(audio) }?.let { return it }
-            if (!port.shouldDeferAnalysis()) return null
-        }
-    }
-
-    /** 播放器自己会把整首歌缓存下来，这里只等它完成；暂停时不轮询，切歌时随外层一起取消。 */
-    private suspend fun awaitAudio(song: SongItem): TrackAudio {
-        while (true) {
-            port.isPlaying.first { it }
-            if (!port.shouldDeferAnalysis()) port.currentAudio(song)?.let { return it }
-            delay(AUDIO_POLL_MS)
-        }
-    }
-
     private suspend fun loadLyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric> = try {
         port.lyrics(song, allowNetwork)
     } catch (cancelled: CancellationException) {
@@ -101,7 +122,6 @@ internal class LocalInsightAnalysis(
 
     internal companion object {
         private const val TAG = "TrackInsight"
-        const val REVISION = 1
-        const val AUDIO_POLL_MS = 6_000L
+        const val REVISION = 2
     }
 }
