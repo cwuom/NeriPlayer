@@ -1,10 +1,15 @@
 package moe.ouom.neriplayer.data.settings
 
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
@@ -16,7 +21,10 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import java.io.File
 
@@ -46,6 +54,44 @@ class SettingsRepositoryTest {
                 assertEquals(repository.defaultLyricFontScales, repository.lyricFontScalesFlow.first())
             }
         }
+    }
+
+    @Test
+    fun unfoldingAndFoldingInPlaceRefreshesDeviceDefaultsButKeepsSavedChoices() {
+        withEmptyDisplaySettings(411) { context ->
+            val repository = SettingsRepository(context)
+            val placements = Channel<NowPlayingControlPlacement>(Channel.UNLIMITED)
+            val scales = Channel<LyricFontScales>(Channel.UNLIMITED)
+            coroutineScope {
+                val collectors = listOf(
+                    launch { repository.playbackControlLayoutPreferencesFlow.collect { placements.send(it.nowPlayingPlacement) } },
+                    launch { repository.lyricFontScalesFlow.collect { scales.send(it) } }
+                )
+                assertEquals(NowPlayingControlPlacement.LOWER, placements.receive())
+                assertEquals(LyricFontScales(1.0f, 1.0f, 1.0f, 1.0f), scales.receive())
+
+                context.changeSmallestScreenWidth(674, registrations = 2)
+                assertEquals(NowPlayingControlPlacement.BOTTOM_WITH_PROGRESS, placements.receive())
+                assertEquals(LyricFontScales(1.25f, 1.15f, 1.25f, 1.15f), scales.receive())
+
+                repository.setLyricFontScale(LyricFontScaleTarget.COVER_LYRIC, 0.8f)
+                assertEquals(LyricFontScales(0.8f, 1.15f, 1.25f, 1.15f), scales.receive())
+
+                context.changeSmallestScreenWidth(411, registrations = 2)
+                assertEquals(NowPlayingControlPlacement.LOWER, placements.receive())
+                assertEquals(LyricFontScales(0.8f, 1.0f, 1.0f, 1.0f), scales.receive())
+                collectors.forEach { it.cancelAndJoin() }
+            }
+            val callbacks = ArgumentCaptor.forClass(ComponentCallbacks::class.java)
+            verify(context, times(2)).unregisterComponentCallbacks(callbacks.capture())
+        }
+    }
+
+    private fun Context.changeSmallestScreenWidth(smallestScreenWidthDp: Int, registrations: Int) {
+        resources.configuration.smallestScreenWidthDp = smallestScreenWidthDp
+        val callbacks = ArgumentCaptor.forClass(ComponentCallbacks::class.java)
+        verify(this, times(registrations)).registerComponentCallbacks(callbacks.capture())
+        callbacks.allValues.forEach { it.onConfigurationChanged(resources.configuration) }
     }
 
     @Test

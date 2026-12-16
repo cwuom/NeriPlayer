@@ -1188,7 +1188,7 @@ fun NowPlayingScreen(
                                 else -> onNavigateUp
                             }
                             val horizontalPadding = if (isLandscape) 16.dp else 20.dp
-                            val verticalPadding = if (isLandscape) 8.dp else 12.dp
+                            val verticalPadding = if (isLandscape) NowPlayingLandscapeContentVerticalPadding else NowPlayingPortraitContentVerticalPadding
                             var contentModifier = Modifier
                                 .fillMaxSize()
                                 .windowInsetsPadding(WindowInsets.safeDrawing)

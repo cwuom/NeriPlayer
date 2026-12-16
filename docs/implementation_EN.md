@@ -191,6 +191,13 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Landscape Now Playing uses spacious two-pane layouts and always shows the full lyrics pane, without swipe switching of lyric styles.
 - Quality, playback speed, codec, and audio spec (bit depth, sample rate, bitrate) share one row below the progress bar, each following its own setting.
 
+### Foldables
+
+- The inner screen uses the tablet layout and the cover screen uses the phone layout. The current tab and an open Now Playing page survive folding and unfolding.
+- Playback control position and lyric sizes that were never set by hand follow the screen in use. Saved choices are kept.
+- In tabletop posture (half folded with a horizontal hinge), Now Playing shows the cover and lyrics on the upper half, and track info, progress and controls on the lower half.
+- If either half is too short for its content, the player keeps the full-screen layout.
+
 ### Phone landscape
 
 - Phones allow landscape only in Now Playing. Returning to portrait stays portrait until Now Playing is reopened.
