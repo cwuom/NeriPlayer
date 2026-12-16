@@ -150,9 +150,10 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private var completedScan: CompletedLibraryScan? = null
 
     fun start(id: Long) {
+        // 再次进入同一歌单会复用这个 ViewModel 并提前返回，刷新请求要放在前面
+        if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
         if (playlistId == id && _uiState.value.playlist?.id == id) return
         playlistId = id
-        if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
         playlistCollectJob?.cancel()
         localDurationRefreshJob?.cancel()
         localDurationRefreshJob = null
