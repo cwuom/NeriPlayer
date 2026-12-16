@@ -18,10 +18,16 @@ data class ImportMatchScore(
     val score: Int,
     val reading: PlaylistImportReading,
     /** 候选和这种读法的版本标记不一致，分数已经被压在 [IMPORT_VERSION_MISMATCH_CEILING] 以内 */
-    val versionMismatch: Boolean = false
+    val versionMismatch: Boolean = false,
+    /** 要找的歌手在候选里完全没出现，分数已经被压在 [IMPORT_UNCONFIRMED_ARTIST_CEILING] 以内 */
+    val artistUnconfirmed: Boolean = false
 ) {
     /** 再叠加别的加分时用的上限 */
-    val ceiling: Int get() = if (versionMismatch) IMPORT_VERSION_MISMATCH_CEILING else 100
+    val ceiling: Int
+        get() = minOf(
+            if (versionMismatch) IMPORT_VERSION_MISMATCH_CEILING else 100,
+            if (artistUnconfirmed) IMPORT_UNCONFIRMED_ARTIST_CEILING else 100
+        )
 }
 
 private const val TITLE_WEIGHT = 62.0

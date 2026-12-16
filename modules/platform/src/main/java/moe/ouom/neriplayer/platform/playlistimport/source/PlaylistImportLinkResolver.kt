@@ -55,7 +55,8 @@ class PlaylistImportLinkResolver(
             is PlaylistImportLink.BiliFavorite -> bili.favorite(link.mediaId)
             is PlaylistImportLink.NeteaseSong -> singleSong(PlaylistImportEntry(title = "", neteaseSongId = link.id))
             is PlaylistImportLink.QQSong -> singleSong(PlaylistImportEntry(title = "", qqSongMid = link.mid))
-            is PlaylistImportLink.BiliVideo -> singleSong(PlaylistImportEntry(title = "", biliBvid = link.bvid))
+            is PlaylistImportLink.BiliVideo ->
+                singleSong(PlaylistImportEntry(title = "", biliBvid = link.bvid, biliPage = link.page))
             is PlaylistImportLink.Short ->
                 if (followShortLink) expandShortLink(link.url)?.let { load(it, followShortLink = false) } else null
         }

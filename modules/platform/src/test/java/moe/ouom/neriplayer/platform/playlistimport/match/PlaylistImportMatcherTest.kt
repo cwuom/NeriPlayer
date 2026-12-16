@@ -34,7 +34,8 @@ class PlaylistImportMatcherTest {
 
         override suspend fun loadNeteaseSongs(ids: List<Long>): List<SongItem> = ids.mapNotNull(details::get)
 
-        override suspend fun loadBiliVideo(bvid: String): SongItem? = song(9L, "视频 $bvid", "UP").copy(channelId = "bilibili")
+        override suspend fun loadBiliVideo(bvid: String, page: Int?): SongItem? =
+            song(9L, "视频 $bvid${page?.let { " P$it" }.orEmpty()}", "UP").copy(channelId = "bilibili")
 
         override suspend fun loadQQSong(mid: String): PlaylistImportEntry? = qqSongs[mid]
     }

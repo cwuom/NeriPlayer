@@ -89,7 +89,7 @@ class PlaylistImportMerger(base: List<PlaylistImportEntry> = emptyList()) {
 
 private fun PlaylistImportEntry.duplicateKey(): String {
     neteaseSongId?.let { return "netease:$it" }
-    biliBvid?.let { return "bili:$it" }
+    biliBvid?.let { return "bili:$it:${biliPage ?: 1}" }
     qqSongMid?.let { return "qq:$it" }
     return "${title.duplicateText()}\u0000${artist.duplicateText()}"
 }

@@ -24,6 +24,9 @@ const val IMPORT_SCORE_MEDIUM = 70
  */
 const val IMPORT_VERSION_MISMATCH_CEILING = IMPORT_SCORE_MEDIUM - 1
 
+/** 文本里写了歌手、B 站视频的标题和 UP 主却都对不上时的分数上限：同名不同人的歌只能待确认 */
+const val IMPORT_UNCONFIRMED_ARTIST_CEILING = IMPORT_SCORE_MEDIUM - 1
+
 /** 网易云候选达到这个分数就直接采用，不再去 B 站找 */
 const val IMPORT_NETEASE_ACCEPT_SCORE = 72
 

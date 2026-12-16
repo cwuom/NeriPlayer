@@ -26,7 +26,8 @@ sealed interface PlaylistImportLink {
         override val isSong: Boolean get() = true
     }
 
-    data class BiliVideo(val bvid: String) : PlaylistImportLink {
+    /** [page] 是多 P 视频里分享的那一 P（从 1 数），第一 P 或没指定时为 null */
+    data class BiliVideo(val bvid: String, val page: Int? = null) : PlaylistImportLink {
         override val isSong: Boolean get() = true
     }
 
@@ -77,7 +78,7 @@ fun recognizePlaylistImportLink(rawUrl: String): PlaylistImportLink? {
         host.isImportHostOf(IMPORT_HOST_QQ) -> recognizeQQ(uri, url)
         host.isImportHostOf(IMPORT_HOST_KUGOU) -> recognizeKugou(uri, url)
         host.isImportHostOf(IMPORT_HOST_KUWO) -> recognizeKuwo(uri)
-        host.isImportHostOf(IMPORT_HOST_BILI) -> recognizeBili(url)
+        host.isImportHostOf(IMPORT_HOST_BILI) -> recognizeBili(uri, url)
         else -> null
     }
 }
@@ -145,8 +146,11 @@ private fun recognizeKuwo(uri: URI): PlaylistImportLink? {
     return id?.takeIf { it > 0L }?.let(PlaylistImportLink::KuwoPlaylist)
 }
 
-private fun recognizeBili(url: String): PlaylistImportLink? {
-    biliBvidRegex.find(url)?.let { return PlaylistImportLink.BiliVideo(it.value) }
+private fun recognizeBili(uri: URI, url: String): PlaylistImportLink? {
+    biliBvidRegex.find(url)?.let { match ->
+        val page = importQueryParameters(uri.rawQuery)["p"]?.toIntOrNull()?.takeIf { it > 1 }
+        return PlaylistImportLink.BiliVideo(match.value, page)
+    }
     val mediaId = biliMediaListRegex.find(url)?.groupValues?.get(1)?.toLongOrNull()
     return mediaId?.takeIf { it > 0L }?.let(PlaylistImportLink::BiliFavorite)
 }

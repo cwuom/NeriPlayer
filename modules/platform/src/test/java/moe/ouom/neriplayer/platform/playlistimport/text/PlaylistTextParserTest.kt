@@ -420,4 +420,16 @@ class PlaylistTextParserTest {
         assertEquals(null, asSong.leadingTitle)
         assertEquals(listOf("Imagine", "Yellow", "Fix You"), asSong.entries.map { it.title })
     }
+
+    @Test
+    fun `links to different parts of one video are different songs`() {
+        val draft = parsePlaylistImportText(
+            "https://www.bilibili.com/video/BV1xx411c7mD\n" +
+                "https://www.bilibili.com/video/BV1xx411c7mD?p=3\n" +
+                "https://www.bilibili.com/video/BV1xx411c7mD?p=3"
+        )
+
+        assertEquals(listOf(null, 3), draft.entries.map { it.biliPage })
+        assertEquals(1, draft.duplicateCount)
+    }
 }

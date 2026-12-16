@@ -59,7 +59,7 @@ private class ScannedPlaylistLine(val line: PlainPlaylistLine, val songLink: Pla
         val entry = line.toEntry(decision.order, decision.certain, decision.explicit)
         return when (songLink) {
             is PlaylistImportLink.NeteaseSong -> entry.copy(neteaseSongId = songLink.id)
-            is PlaylistImportLink.BiliVideo -> entry.copy(biliBvid = songLink.bvid)
+            is PlaylistImportLink.BiliVideo -> entry.copy(biliBvid = songLink.bvid, biliPage = songLink.page)
             is PlaylistImportLink.QQSong -> entry.copy(qqSongMid = songLink.mid)
             else -> entry
         }

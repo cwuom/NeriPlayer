@@ -241,4 +241,25 @@ class ImportMatchScoringTest {
         val otherArtist = scoreImportBiliVideo(entry, video("《光》官方MV", "某乐队"))
         assertTrue("otherArtist=${otherArtist.score}", otherArtist.score < IMPORT_BILI_ACCEPT_SCORE)
     }
+
+    @Test
+    fun `a same titled video by someone else stays to confirm`() {
+        val entry = PlaylistImportEntry("Hello", "Adele")
+        val richie = video("Lionel Richie - Hello Official MV", "LionelRichieVEVO", durationSec = 240, play = 1_200_000L)
+
+        val other = scoreImportBiliVideo(entry, richie)
+        assertTrue(other.artistUnconfirmed)
+        assertTrue("other=${other.score}", other.score <= IMPORT_UNCONFIRMED_ARTIST_CEILING)
+        assertTrue("other=${other.score}", other.score >= IMPORT_BILI_ACCEPT_SCORE)
+        assertTrue(IMPORT_UNCONFIRMED_ARTIST_CEILING < IMPORT_SCORE_MEDIUM)
+
+        val adele = scoreImportBiliVideo(entry, video("Adele - Hello (Official Music Video)", "AdeleVEVO", durationSec = 240))
+        assertEquals(false, adele.artistUnconfirmed)
+        assertTrue("adele=${adele.score}", adele.score >= IMPORT_SCORE_HIGH)
+
+        // 文本里本来就没写歌手时没什么可对的，不设这个上限
+        val titleOnly = scoreImportBiliVideo(PlaylistImportEntry("Hello"), richie)
+        assertEquals(false, titleOnly.artistUnconfirmed)
+        assertTrue("titleOnly=${titleOnly.score}", titleOnly.score >= IMPORT_SCORE_MEDIUM)
+    }
 }

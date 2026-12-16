@@ -149,4 +149,17 @@ class PlaylistImportLinkTest {
         assertFalse(isTrustedImportCoverUrl("https://user@music.126.net/a.jpg"))
         assertFalse(isTrustedImportCoverUrl("content://media/external/images/1"))
     }
+
+    @Test
+    fun `the shared part of a multi part video is kept`() {
+        assertEquals(
+            PlaylistImportLink.BiliVideo("BV1xx411c7mD", page = 2),
+            recognizePlaylistImportLink("https://www.bilibili.com/video/BV1xx411c7mD?p=2&vd_source=abc")
+        )
+        // 第一 P 和不带 p 是同一个东西
+        assertEquals(
+            PlaylistImportLink.BiliVideo("BV1xx411c7mD"),
+            recognizePlaylistImportLink("https://www.bilibili.com/video/BV1xx411c7mD/?p=1")
+        )
+    }
 }

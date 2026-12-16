@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.playlistimport
 
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
+import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
@@ -21,6 +22,32 @@ private const val NETEASE_SEARCH_LIMIT = 20
 /** B 站搜索的时长档位：只要十分钟以内的，过滤掉合集和长视频 */
 private const val BILI_DURATION_UNDER_TEN_MINUTES = 1
 private const val BILI_DURATION_ANY = 0
+
+/**
+ * 分享的是多 P 视频里的某一 P 时，歌曲要落在那一 P 上：记下它的 cid，名字和时长也用那一 P 的。
+ * 不这样做的话播放时只能按标题去猜，猜不中就放成第一 P。
+ */
+internal fun VideoBasicInfo.toImportSong(requestedBvid: String, page: Int?): SongItem {
+    val resolvedBvid = bvid.ifBlank { requestedBvid }
+    val whole = SongItem(
+        id = aid,
+        name = title,
+        artist = ownerName,
+        album = buildBiliSongAlbum(bvid = resolvedBvid),
+        albumId = 0L,
+        durationMs = durationSec * 1_000L,
+        coverUrl = coverUrl,
+        channelId = "bilibili",
+        audioId = aid.toString()
+    )
+    val selected = page?.let { number -> pages.firstOrNull { it.page == number } } ?: return whole
+    return whole.copy(
+        name = selected.part.ifBlank { title },
+        album = buildBiliSongAlbum(cid = selected.cid, bvid = resolvedBvid),
+        durationMs = selected.durationSec * 1_000L,
+        subAudioId = selected.cid.toString()
+    )
+}
 
 /** 导入歌单的搜索与补齐都走应用里现成的几个客户端 */
 class PlaylistImportClientSources(
@@ -44,20 +71,10 @@ class PlaylistImportClientSources(
         return parseNeteaseSongDetails(neteaseClient.getSongDetailByIdsCancellable(ids))
     }
 
-    override suspend fun loadBiliVideo(bvid: String): SongItem? {
+    override suspend fun loadBiliVideo(bvid: String, page: Int?): SongItem? {
         val video = biliClient.getVideoBasicInfoByBvid(bvid)
         if (video.aid <= 0L) return null
-        return SongItem(
-            id = video.aid,
-            name = video.title,
-            artist = video.ownerName,
-            album = buildBiliSongAlbum(bvid = video.bvid.ifBlank { bvid }),
-            albumId = 0L,
-            durationMs = video.durationSec * 1_000L,
-            coverUrl = video.coverUrl,
-            channelId = "bilibili",
-            audioId = video.aid.toString()
-        )
+        return video.toImportSong(bvid, page)
     }
 
     override suspend fun loadQQSong(mid: String): PlaylistImportEntry? {

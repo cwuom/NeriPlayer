@@ -20,6 +20,8 @@ data class PlaylistImportEntry(
     /** 文本里直接带了平台歌曲 id 时不必再搜索 */
     val neteaseSongId: Long? = null,
     val biliBvid: String? = null,
+    /** 多 P 视频里指定的那一 P（从 1 数）；null 表示第一 P */
+    val biliPage: Int? = null,
     val qqSongMid: String? = null,
     /** 来源平台给的封面，导入 B 站音源时拿来替换视频截图 */
     val coverUrl: String? = null,

@@ -32,14 +32,15 @@ fun scoreImportBiliVideo(entry: PlaylistImportEntry, video: SearchVideoItem): Im
         val base = scoreBiliReading(reading, title, normalizeImportText(video.author))
         // 歌名都没对上时，时长和播放量不该把分数抬过门槛
         val score = if (base.titleHit) base.score + shared + (if (index == 0) 2 else 0) else base.score
-        // 要现场版视频却没提，或者要原曲视频却标着伴奏、翻唱：时长再像也只能待确认
+        // 要现场版视频却没提，或者要原曲视频却标着伴奏、翻唱：时长再像也只能待确认。
+        // 写了歌手而视频里哪儿都找不到这个人也一样，同名的歌太多了
         val mismatch = hasBiliVersionMismatch(reading, video.titlePlain, title)
-        val ceiling = if (mismatch) IMPORT_VERSION_MISMATCH_CEILING else 100
-        ImportMatchScore(score.coerceIn(0, ceiling), reading, mismatch)
+        val unconfirmed = ImportMatchScore(0, reading, mismatch, artistUnconfirmed = base.artistMissing)
+        unconfirmed.copy(score = score.coerceIn(0, unconfirmed.ceiling))
     }.maxBy { it.score }
 }
 
-private class BiliReadingScore(val score: Int, val titleHit: Boolean)
+private class BiliReadingScore(val score: Int, val titleHit: Boolean, val artistMissing: Boolean)
 
 private fun scoreBiliReading(reading: PlaylistImportReading, videoTitle: String, author: String): BiliReadingScore {
     val compactTitle = videoTitle.compact()
@@ -56,7 +57,7 @@ private fun scoreBiliReading(reading: PlaylistImportReading, videoTitle: String,
         else -> 0
     }
     score -= biliPenalty(reading, videoTitle)
-    return BiliReadingScore(score, titleHit)
+    return BiliReadingScore(score, titleHit, artistMissing = reading.artist.isNotBlank() && !artistHit)
 }
 
 private fun tokenOverlapScore(songTitle: String, videoTitle: String): Int {

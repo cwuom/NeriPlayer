@@ -20,7 +20,8 @@ interface PlaylistImportSearchSources {
     suspend fun searchNetease(keyword: String): List<SongItem>
     suspend fun searchBili(keyword: String): List<SearchVideoItem>
     suspend fun loadNeteaseSongs(ids: List<Long>): List<SongItem>
-    suspend fun loadBiliVideo(bvid: String): SongItem?
+    /** [page] 是多 P 视频里要的那一 P（从 1 数），null 取第一 P */
+    suspend fun loadBiliVideo(bvid: String, page: Int?): SongItem?
 
     /** QQ 音乐只用来查歌曲信息，拿到歌名歌手后仍然去网易云和 B 站找音源 */
     suspend fun loadQQSong(mid: String): PlaylistImportEntry?
@@ -99,7 +100,7 @@ class PlaylistImportMatcher(
         val netease = entry.neteaseSongId?.let(directSongs::get)
         val song = entry.resolvedSong
             ?: netease
-            ?: entry.biliBvid?.let { bvid -> guarded("bili video") { sources.loadBiliVideo(bvid) } }
+            ?: entry.biliBvid?.let { bvid -> guarded("bili video") { sources.loadBiliVideo(bvid, entry.biliPage) } }
         return song?.let {
             ImportMatchCandidate(
                 song = it,
