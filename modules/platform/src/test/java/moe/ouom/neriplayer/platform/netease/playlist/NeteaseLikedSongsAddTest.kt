@@ -89,24 +89,36 @@ class NeteaseLikedSongsAddTest {
     }
 
     @Test
-    fun `an unavailable like fallback keeps its reason without blocking other songs`() = runTest {
-        for ((response, reason) in listOf(
-            "invalid" to NeteasePlaylistAddOutcome.Transient(-1, null),
-            """{"code":503}""" to NeteasePlaylistAddOutcome.Transient(503, null)
-        )) {
-            val client = client()
-            `when`(client.addSongsToPlaylist(eq(91L), anyList())).thenAnswer { invocation ->
-                if (1L in invocation.getArgument<List<Long>>(1)) """{"code":524}""" else """{"code":200}"""
-            }
-            `when`(client.likeSong(1L)).thenReturn(response)
+    fun `an unreadable like fallback keeps its reason without blocking other songs`() = runTest {
+        val client = clientNeedingFallbackFor(1L)
+        `when`(client.likeSong(1L)).thenReturn("invalid")
 
-            val result = add(client, listOf(1L, 2L), pause = {})
+        val result = add(client, listOf(1L, 2L), pause = {})
 
-            assertEquals(setOf(2L), result?.addedIds)
-            assertEquals(mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, null, reason)), result?.rejections)
-            assertEquals(mapOf(1L to reason), result?.interruptions)
-            assertNull(result?.stoppedBy)
-            verify(client).getLikedPlaylistId(0L)
+        val lost = NeteasePlaylistAddOutcome.Transient(-1, null)
+        assertEquals(setOf(2L), result?.addedIds)
+        assertEquals(mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, null, lost)), result?.rejections)
+        assertEquals(mapOf(1L to lost), result?.interruptions)
+        assertNull(result?.stoppedBy)
+        verify(client).getLikedPlaylistId(0L)
+    }
+
+    @Test
+    fun `a like fallback that stays throttled stops the remaining uploads`() = runTest {
+        for (code in listOf(405, 429)) {
+            val client = clientNeedingFallbackFor(1L)
+            `when`(client.likeSong(1L)).thenReturn("""{"code":$code}""")
+            val pauses = mutableListOf<Long>()
+
+            val result = add(client, (1L..60L).toList(), pauses::add)
+
+            val throttled = NeteasePlaylistAddOutcome.Transient(code, null)
+            assertEquals(emptySet<Long>(), result?.addedIds)
+            assertEquals(throttled, result?.stoppedBy)
+            assertEquals((1L..60L).associateWith { throttled }, result?.interruptions)
+            assertEquals(listOf(1_000L, 2_000L, 4_000L), pauses)
+            verify(client, never()).addSongsToPlaylist(91L, listOf(2L))
+            verify(client, never()).addSongsToPlaylist(91L, (51L..60L).toList())
         }
     }
 
@@ -116,6 +128,12 @@ class NeteaseLikedSongsAddTest {
         pause: (Long) -> Unit = noPause,
         isSameAccount: Boolean = true
     ) = addNeteaseLikedSongIds(client, ids, pause, { isSameAccount }, client::addSongsToPlaylist)
+
+    private fun clientNeedingFallbackFor(songId: Long): NeteaseClient = client().also { client ->
+        `when`(client.addSongsToPlaylist(eq(91L), anyList())).thenAnswer { invocation ->
+            if (songId in invocation.getArgument<List<Long>>(1)) """{"code":524}""" else """{"code":200}"""
+        }
+    }
 
     private fun client(): NeteaseClient = mock(NeteaseClient::class.java).also { client ->
         `when`(client.hasLogin()).thenReturn(true)
