@@ -4,11 +4,19 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,7 +41,7 @@ class NeteaseRoamingStationTest {
         assertEquals(listOf(3), env.port.playedBatchSizes)
         assertEquals(2, env.fetchCount)
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), env.port.queue.value.map { it.id })
-        assertEquals(1, env.port.suspendCount)
+        assertEquals(1, env.port.heartbeatOffCount)
         assertEquals(mode, env.station.state.value.mode)
         assertFalse(env.station.state.value.starting)
     }
@@ -86,7 +94,7 @@ class NeteaseRoamingStationTest {
 
         assertEquals(listOf(NeteaseRoamingFailure.EMPTY), env.failures)
         assertNull(env.station.state.value.mode)
-        assertEquals(0, env.port.suspendCount)
+        assertEquals(0, env.port.heartbeatOffCount)
         assertTrue(env.port.queue.value.isEmpty())
     }
 
@@ -99,7 +107,7 @@ class NeteaseRoamingStationTest {
 
         assertEquals(listOf(NeteaseRoamingFailure.START_FAILED), env.failures)
         assertNull(env.station.state.value.mode)
-        assertEquals(0, env.port.suspendCount)
+        assertEquals(0, env.port.heartbeatOffCount)
     }
 
     @Test
@@ -222,12 +230,12 @@ class NeteaseRoamingStationTest {
         advanceTimeBy(60_000)
         runCurrent()
         assertTrue("用户还没答复确认弹窗，电台不能先放弃", env.station.state.value.starting)
-        assertEquals("还没开播就不该动播放模式", 0, env.port.suspendCount)
+        assertEquals("还没开播就不该动播放模式", 0, env.port.heartbeatOffCount)
 
         env.port.answerConfirmation(confirmed = true)
         runCurrent()
         assertEquals(mode, env.station.state.value.mode)
-        assertEquals(1, env.port.suspendCount)
+        assertEquals(1, env.port.heartbeatOffCount)
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), env.port.queue.value.map { it.id })
     }
 
@@ -244,22 +252,115 @@ class NeteaseRoamingStationTest {
 
         assertEquals(NeteaseRoamingState(), env.station.state.value)
         assertTrue(env.port.queue.value.isEmpty())
-        assertEquals(0, env.port.suspendCount)
-        assertEquals(0, env.port.restoreCount)
+        assertEquals(0, env.port.heartbeatOffCount)
+        assertTrue("用户自己选了不播，不用再提示失败", env.failures.isEmpty())
     }
 
     @Test
-    fun `playback modes are given back once the station ends, not on every scene change`() = runTest {
+    fun `a start the player never picks up is reported`() = runTest {
+        val env = StationEnv(this)
+        env.port.ignorePlay = true
+        env.station.start(mode)
+        runCurrent()
+        assertTrue(env.station.state.value.starting)
+
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertEquals(listOf(NeteaseRoamingFailure.NOT_PLAYED), env.failures)
+        assertEquals(NeteaseRoamingState(), env.station.state.value)
+        assertEquals(0, env.port.heartbeatOffCount)
+    }
+
+    @Test
+    fun `a scene that fails to start leaves the running one topping up its queue`() = runTest {
+        var failing = false
+        var nextId = 1L
+        val env = StationEnv(this, batches = {
+            if (failing) throw IOException("offline")
+            List(3) { song(nextId++) }
+        })
+        env.station.start(mode)
+        runCurrent()
+
+        failing = true
+        env.station.start(NeteaseRoamingModes.byId("RELAX")!!)
+        runCurrent()
+        assertEquals(listOf(NeteaseRoamingFailure.START_FAILED), env.failures)
+        assertEquals("新场景没开起来，界面得回到还在放的旧场景", NeteaseRoamingState(mode), env.station.state.value)
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), env.port.queue.value.map { it.id })
+
+        failing = false
+        env.port.moveTo(index = 3)
+        runCurrent()
+        assertEquals(9, env.port.queue.value.size)
+        assertEquals(mode, env.requestedModes.last())
+    }
+
+    @Test
+    fun `a scene that fails to start does not revive one whose queue is gone`() = runTest {
         val env = StationEnv(this)
         env.station.start(mode)
         runCurrent()
 
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
         env.station.start(NeteaseRoamingModes.byId("RELAX")!!)
         runCurrent()
-        assertEquals("换场景时电台没结束，不该把随机播放还回去又关掉", 0, env.port.restoreCount)
+        val other = env.port.replaceQueue(song(101), song(102))
+        gate.complete(Unit)
+        runCurrent()
 
-        env.station.stop()
-        assertEquals(1, env.port.restoreCount)
+        assertEquals(NeteaseRoamingState(), env.station.state.value)
+        assertEquals(other, env.port.queue.value)
+    }
+
+    @Test
+    fun `a radio keeps topping up behind a shuffled queue without touching shuffle`() = runTest {
+        val player = ShufflingPlayerPort()
+        player.store.setLocalShuffle(enabled = true, currentSong = null)
+        var nextId = 1L
+        val station = NeteaseRoamingStation(
+            scope = backgroundScope,
+            port = player,
+            fetchBatch = { List(3) { song(nextId++) } }
+        )
+        station.start(mode)
+        runCurrent()
+
+        val heard = ArrayList<Long>()
+        repeat(12) {
+            heard += player.currentSong.value!!.id
+            assertTrue("放到第 ${heard.size} 首时后面没有歌了", player.advance())
+            runCurrent()
+        }
+
+        assertEquals("随机打开时也不该重复或漏放", heard.size, heard.toSet().size)
+        assertTrue("随机播放是用户的设置，漫游不该改它", player.store.shuffleModeFlow.value)
+        assertEquals(mode, station.state.value.mode)
+    }
+
+    @Test
+    fun `turning shuffle on and off during a radio does not end it`() = runTest {
+        val player = ShufflingPlayerPort()
+        var nextId = 1L
+        val station = NeteaseRoamingStation(
+            scope = backgroundScope,
+            port = player,
+            fetchBatch = { List(3) { song(nextId++) } }
+        )
+        station.start(mode)
+        runCurrent()
+
+        listOf(true, false).forEach { enabled ->
+            player.store.setLocalShuffle(enabled, player.currentSong.value)
+            repeat(8) {
+                assertTrue(player.advance())
+                runCurrent()
+            }
+            assertEquals(enabled, player.store.shuffleModeFlow.value)
+            assertEquals(mode, station.state.value.mode)
+        }
     }
 
     @Test
@@ -364,21 +465,23 @@ class NeteaseRoamingStationTest {
         override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
         var account: String? = "account-a"
         val playedBatchSizes = ArrayList<Int>()
-        var suspendCount = 0
-        var restoreCount = 0
+        var heartbeatOffCount = 0
 
         /** 为 true 时 play() 先不动队列，像播放器弹出确认框那样把开播压住 */
         var holdPlayForConfirmation = false
         private var heldSongs: List<SongItem>? = null
 
+        /** 为 true 时 play() 什么都不做，像播放命令被拦下那样 */
+        var ignorePlay = false
+
         override fun accountKey(): String? = account
 
-        override fun suspendConflictingModes(): () -> Unit {
-            suspendCount++
-            return { restoreCount++ }
+        override fun turnOffHeartbeat() {
+            heartbeatOffCount++
         }
 
         override fun play(songs: List<SongItem>) {
+            if (ignorePlay) return
             if (holdPlayForConfirmation) {
                 heldSongs = songs
                 pendingStartConfirmation.value = Any()
@@ -411,6 +514,52 @@ class NeteaseRoamingStationTest {
             currentSong.value = replacement.first()
             return replacement
         }
+    }
+
+    /** 用播放器真正的队列存储，验证随机播放打开时的排序、追加和"下一首" */
+    private class ShufflingPlayerPort : RoamingPlayerPort {
+        val store = PlayerQueueStateStore(SongIdIdentity)
+        private val edits = PlayerQueueEditOwner(SongIdIdentity)
+        override val queue: StateFlow<List<SongItem>> get() = store.playlistFlow
+        override val currentSong = MutableStateFlow<SongItem?>(null)
+        override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
+
+        override fun accountKey(): String = "account-a"
+
+        override fun turnOffHeartbeat() = Unit
+
+        override fun play(songs: List<SongItem>) {
+            store.startPlayback(PlayerQueueSnapshot.from(songs, 0), shuffleLocally = true)
+            publishCurrent()
+        }
+
+        override fun append(songs: List<SongItem>) = songs.forEach { song ->
+            store.update { edits.insert(it, song, currentSong.value, QueueInsertPlacement.END)?.queue }
+        }
+
+        /** 和播放器自动续播走同一条规则；后面没有歌时返回 false */
+        fun advance(): Boolean {
+            val snapshot = store.snapshot()
+            val next = PlayerQueueNavigationOwner.nextStep(
+                queueSize = snapshot.playlist.size,
+                currentIndex = snapshot.currentIndex,
+                repeatMode = QueueRepeatMode.OFF,
+                force = false
+            ) ?: return false
+            store.select(next.index)
+            publishCurrent()
+            return true
+        }
+
+        private fun publishCurrent() {
+            val snapshot = store.snapshot()
+            currentSong.value = snapshot.playlist[snapshot.currentIndex]
+        }
+    }
+
+    private object SongIdIdentity : QueueSongIdentity {
+        override fun stableKey(song: SongItem): String = song.id.toString()
+        override fun sameIdentity(song: SongItem, other: SongItem?): Boolean = song.id == other?.id
     }
 }
 

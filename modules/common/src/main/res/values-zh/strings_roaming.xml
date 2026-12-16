@@ -17,6 +17,7 @@
     <string name="roaming_mode_explore_desc">多放没听过的</string>
     <string name="roaming_failed_login">登录网易云后才能使用私人漫游</string>
     <string name="roaming_failed_empty">这个模式暂时没有可播放的歌</string>
+    <string name="roaming_failed_not_played">播放器没有换上私人漫游的歌，请再试一次</string>
     <string name="roaming_failed_generic">私人漫游启动失败：%1$s</string>
     <string name="roaming_mode_default">默认</string>
     <string name="roaming_mode_familiar">熟悉</string>

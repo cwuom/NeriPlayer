@@ -52,16 +52,9 @@ internal object PlayerManagerRoamingPort : RoamingPlayerPort {
 
     override fun accountKey(): String? = AppContainer.neteaseClient.commentCacheSessionKey()
 
-    override fun suspendConflictingModes(): () -> Unit {
-        if (PlayerManager.heartbeatModeFlow.value != HeartbeatMode.OFF) {
-            // 心动模式会往当前歌后面插自己的歌，和电台的队列互相打架
-            PlayerManager.setHeartbeatMode(HeartbeatMode.OFF, userInitiated = false)
-        }
-        // 电台按"当前歌后面还剩几首"决定何时补歌，随机播放下这个数不成立
-        if (!PlayerManager.shuffleModeFlow.value) return {}
-        PlayerManager.setShuffle(false)
-        // 用户中途自己又打开了随机，就不用再还
-        return { if (!PlayerManager.shuffleModeFlow.value) PlayerManager.setShuffle(true) }
+    override fun turnOffHeartbeat() {
+        if (PlayerManager.heartbeatModeFlow.value == HeartbeatMode.OFF) return
+        PlayerManager.setHeartbeatMode(HeartbeatMode.OFF, userInitiated = false)
     }
 
     override fun play(songs: List<SongItem>) = PlayerManager.playPlaylist(songs, 0)
@@ -97,6 +90,7 @@ internal fun neteaseRoamingFailureMessage(
     error: Throwable?
 ): String = when {
     failure == NeteaseRoamingFailure.EMPTY -> context.getString(CoreCommonR.string.roaming_failed_empty)
+    failure == NeteaseRoamingFailure.NOT_PLAYED -> context.getString(CoreCommonR.string.roaming_failed_not_played)
     error is ApiCodeException && error.code == NETEASE_CODE_REQUIRES_LOGIN ->
         context.getString(CoreCommonR.string.roaming_failed_login)
     else -> context.getString(

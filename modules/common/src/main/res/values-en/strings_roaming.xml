@@ -17,6 +17,7 @@
     <string name="roaming_mode_explore_desc">More you have not heard</string>
     <string name="roaming_failed_login">Sign in to NetEase Cloud Music to use Private Radio</string>
     <string name="roaming_failed_empty">No playable songs in this mode right now</string>
+    <string name="roaming_failed_not_played">The player did not switch to Private Radio. Please try again</string>
     <string name="roaming_failed_generic">Could not start Private Radio: %1$s</string>
     <string name="roaming_mode_default">Default</string>
     <string name="roaming_mode_familiar">Familiar</string>
