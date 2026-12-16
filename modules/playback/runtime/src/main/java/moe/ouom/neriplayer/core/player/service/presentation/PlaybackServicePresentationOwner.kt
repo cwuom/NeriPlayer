@@ -399,7 +399,7 @@ internal class PlaybackServicePresentationOwner(
         val routeChanged = metadataInputs.audioDeviceType != lastMetadataAudioDeviceType
         lastMetadataAudioDeviceType = metadataInputs.audioDeviceType
         // 内容相同而不重发时宿主看到的仍是这首歌，所以在去重之前更新
-        ucarCollectSongKey = song?.stableKey().takeIf { snapshot.ucarCollectState != null }
+        rememberUcarCollectSong(song, snapshot.ucarCollectState)
         if (snapshot == lastMetadataSnapshot && !routeChanged) return false
         lastMetadataSnapshot = snapshot
         // 队列要先于 metadata 发布: AOSP 蓝牙栈用队列当前项的 title/artist 判断 metadata
@@ -588,6 +588,10 @@ internal class PlaybackServicePresentationOwner(
      */
     private fun canCollectFromCarHost(playback: PlaybackServicePlaybackSnapshot, canToggleFavorite: Boolean): Boolean =
         canToggleFavorite && playback.playerSongPresent
+
+    private fun rememberUcarCollectSong(song: SongItem?, publishedState: String?) {
+        ucarCollectSongKey = if (publishedState == null) null else song?.stableKey()
+    }
 
     /** 车联宿主的收藏请求：目标确定后把播放器当前曲目交给 [setFavorite]，写入的就是校验过的那首歌 */
     fun handleUcarCollect(extras: Bundle?, setFavorite: (SongItem, Boolean) -> Unit) {
