@@ -50,6 +50,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
+import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeAudioSink
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsRuntimeState
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.sink.UsbExclusiveAudioSink
@@ -175,9 +177,8 @@ class ReactiveRenderersFactory(
         }
         val usbSink = UsbExclusiveAudioSink(context.applicationContext, systemSink, host = PlayerManagerUsbExclusiveHostPort)
         usbExclusiveAudioSink = usbSink
-        return ReplayGainTagAudioSink(
-            AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
-        )
+        val effectsSink = AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
+        return ReplayGainTagAudioSink(KaraokeAudioSink(effectsSink, KaraokeRuntime))
     }
 }
 

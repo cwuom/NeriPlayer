@@ -1,0 +1,132 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.zip.ZipInputStream
+
+private const val MANIFEST_FILE = "manifest.json"
+private const val IMPORT_PREFIX = "import-"
+private const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
+private const val COPY_BUFFER_BYTES = 1 shl 16
+
+/**
+ * 卡拉 OK 文件在应用私有目录里的布局
+ *
+ *     manifest.json                 最近一次取得的发布清单
+ *     models/<校验值>-<文件名>      已校验的模型
+ *     runtime/<运行库版本>/<ABI>/   已校验的运行库
+ *     downloads/                    未完成的下载，可以续传
+ */
+internal class KaraokeAssetStore(private val root: File) {
+    private val modelsDirectory = File(root, "models")
+    private val downloadsDirectory = File(root, "downloads")
+
+    val usableBytes: Long get() = (root.takeIf(File::exists) ?: root.parentFile ?: root).usableSpace
+
+    fun runtimeDirectory(abi: String): File = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/$abi")
+
+    fun modelFile(model: KaraokeManifestModel): File = File(modelsDirectory, localName(model.file))
+
+    fun partFile(file: KaraokeRemoteFile): File = File(downloadsDirectory, "${localName(file)}.part")
+
+    /** 文件名里带上校验值的前几位：发布页上同名文件换了内容时，旧文件不会被当成新文件使用或续传 */
+    private fun localName(file: KaraokeRemoteFile): String = "${file.sha256.take(12)}-${file.name}"
+
+    fun newImportFile(index: Int): File {
+        downloadsDirectory.mkdirs()
+        return File(downloadsDirectory, "$IMPORT_PREFIX$index.tmp")
+    }
+
+    fun readManifest(): String? = try {
+        File(root, MANIFEST_FILE).takeIf(File::isFile)?.readText()
+    } catch (_: IOException) {
+        null
+    }
+
+    fun writeManifest(text: String) {
+        root.mkdirs()
+        val temporary = File(root, "$MANIFEST_FILE.tmp")
+        temporary.writeText(text)
+        if (!temporary.renameTo(File(root, MANIFEST_FILE))) throw IOException("cannot store manifest")
+    }
+
+    /** 安装时已经校验过内容，这里只看文件是否完整存在 */
+    fun isModelInstalled(model: KaraokeManifestModel): Boolean {
+        val file = modelFile(model)
+        return file.isFile && file.length() == model.file.sizeBytes
+    }
+
+    fun isRuntimeInstalled(abi: String): Boolean {
+        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
+        val directory = runtimeDirectory(abi)
+        return libraries.all { File(directory, it.fileName).isFile }
+    }
+
+    /** 把校验通过的下载文件放到模型目录 */
+    fun installModel(verified: File, model: KaraokeManifestModel) {
+        modelsDirectory.mkdirs()
+        val target = modelFile(model)
+        target.delete()
+        if (!verified.renameTo(target)) throw IOException("cannot move model into place")
+    }
+
+    /**
+     * 解开运行库压缩包并校验。只取应用认识的那几个文件，其余内容一概忽略；
+     * 任何一个文件与内置哈希不符都不会安装
+     */
+    fun installRuntime(archive: File, abi: String): Boolean {
+        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
+        val target = runtimeDirectory(abi)
+        val staging = File(target.parentFile, "$abi.tmp")
+        staging.deleteRecursively()
+        if (!staging.mkdirs()) throw IOException("cannot create runtime directory")
+        try {
+            archive.inputStream().use { extractLibraries(it, libraries, staging) }
+            if (!runtimeDirectoryIsTrusted(staging, libraries)) return false
+            // 面向 Android 17 的应用只能载入只读的原生库；只读也能防止安装后被意外改写
+            libraries.forEach { File(staging, it.fileName).setReadOnly() }
+            target.deleteRecursively()
+            if (!staging.renameTo(target)) throw IOException("cannot move runtime into place")
+            return true
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    fun deleteModel(model: KaraokeManifestModel) {
+        modelFile(model).delete()
+        partFile(model.file).delete()
+    }
+
+    /** 只清理导入时的临时副本，没下载完的文件留着续传 */
+    fun clearImports() {
+        downloadsDirectory.listFiles { file -> file.name.startsWith(IMPORT_PREFIX) }?.forEach(File::delete)
+    }
+
+    private fun extractLibraries(input: InputStream, libraries: List<KaraokeRuntimeLibrary>, staging: File) {
+        val wanted = libraries.map { it.fileName }.toSet()
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name.substringAfterLast('/')
+                if (entry.isDirectory || name !in wanted) continue
+                copyLimited(zip, File(staging, name))
+            }
+        }
+    }
+
+    private fun copyLimited(input: InputStream, target: File) {
+        target.outputStream().use { output ->
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_LIBRARY_BYTES) throw IOException("runtime library too large")
+                output.write(buffer, 0, read)
+            }
+        }
+    }
+}

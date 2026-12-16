@@ -16,6 +16,15 @@
     native <methods>;
 }
 
+# 人声分离的前后处理同样使用静态 JNI 绑定
+-keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.VocalWindowNativeBridge {
+    native <methods>;
+}
+
+# ExecuTorch 的运行库从 native 按类名和方法名访问 fbjni 的 Java 类，fbjni 自身不带混淆规则
+-keep class com.facebook.jni.** { *; }
+-keep class com.facebook.soloader.nativeloader.** { *; }
+
 # FFmpeg 从 native 回调私有缓冲区扩容方法
 -keep,allowoptimization,allowobfuscation class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder {
     private java.nio.ByteBuffer growOutputBuffer(

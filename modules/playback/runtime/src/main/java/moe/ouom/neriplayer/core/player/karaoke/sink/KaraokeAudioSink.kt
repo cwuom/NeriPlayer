@@ -1,0 +1,287 @@
+package moe.ouom.neriplayer.core.player.karaoke.sink
+
+import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeMixTarget
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokePcmFormat
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
+import java.nio.ByteBuffer
+
+/** 播放线程需要的外部能力，测试里可以替换 */
+internal interface KaraokeSinkHost {
+    fun snapshot(): KaraokeRuntimeSnapshot
+    fun holdTimeoutMs(): Long
+    fun elapsedRealtimeMs(): Long
+    fun attach(stream: KaraokeStream)
+    fun detach(stream: KaraokeStream)
+    fun wake()
+
+    /** 当前音频格式能否做人声分离，用来在界面上说明原因 */
+    fun onFormatSupport(supported: Boolean)
+}
+
+private class PendingConfigure(val format: Format, val bufferSize: Int, val outputChannels: IntArray?)
+
+private class StreamKey(val format: KaraokePcmFormat, val windowFrames: Int, val lookaheadSeconds: Int) {
+    fun matches(other: StreamKey): Boolean =
+        format == other.format && windowFrames == other.windowFrames && lookaheadSeconds == other.lookaheadSeconds
+}
+
+/**
+ * 卡拉 OK 处理级，排在音效和输出之前
+ *
+ * 关闭时原样转交数据，没有任何额外延迟。开启后先把解码出的 PCM 存进 [KaraokeStream]，
+ * 再把混好的数据按原来的时间戳交给下游，下游看到的仍然是一条连续的流
+ *
+ * 数据不止在 handleBuffer 里往下游送：解码器暂时没有新数据时播放器不会调用它，
+ * 这里缓冲的音频仍要继续播放，所以查询进度和状态时也会顺带送一次
+ */
+@UnstableApi
+internal class KaraokeAudioSink(
+    delegate: AudioSink,
+    private val host: KaraokeSinkHost
+) : ForwardingAudioSink(delegate) {
+    private var format: KaraokePcmFormat? = null
+    private var stream: KaraokeStream? = null
+    private var streamKey: StreamKey? = null
+    private var passthroughInput: ByteBuffer? = null
+    private var pendingOutput: ByteBuffer? = null
+    private var pendingTimeUs = 0L
+    private var forwardedSinceFlush = false
+    private var endRequested = false
+    private var endForwarded = false
+    private var pendingConfigure: PendingConfigure? = null
+    private var deferredError: Exception? = null
+
+    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        val current = stream
+        if (current != null && (current.hasBufferedInput || pendingOutput != null)) {
+            // 格式中途变化：旧格式缓冲的音频要先放完，新配置等它放完再交给下游
+            current.markEnded()
+            pendingConfigure = PendingConfigure(inputFormat, specifiedBufferSize, outputChannels)
+            return
+        }
+        applyConfigure(inputFormat, specifiedBufferSize, outputChannels)
+    }
+
+    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        rethrowDeferred()
+        if (passthroughInput === buffer) return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (endRequested && !finishEndedStream()) return false
+        val state = host.snapshot()
+        val current = stream ?: engage(state)
+            ?: return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
+        pump(current)
+        if (pendingConfigure != null) {
+            if (!finishPendingConfigure(current)) return false
+            return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        }
+        if (!state.wanted) {
+            // 已经关闭：不再接收新数据，等缓冲放完就回到直通
+            if (current.hasBufferedInput || pendingOutput != null) return false
+            releaseStream()
+            return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
+        }
+        if (current.offer(buffer, presentationTimeUs)) pump(current)
+        return !buffer.hasRemaining()
+    }
+
+    override fun playToEndOfStream() {
+        rethrowDeferred()
+        val current = stream
+        if (current == null) {
+            super.playToEndOfStream()
+            return
+        }
+        endRequested = true
+        current.markEnded()
+        pump(current)
+        forwardEndIfDrained(current)
+    }
+
+    override fun isEnded(): Boolean {
+        pumpQuietly()
+        return if (endRequested && !endForwarded) false else super.isEnded()
+    }
+
+    override fun hasPendingData(): Boolean {
+        pumpQuietly()
+        return stream?.hasBufferedInput == true || pendingOutput != null || super.hasPendingData()
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        pumpQuietly()
+        return super.getCurrentPositionUs(sourceEnded)
+    }
+
+    override fun flush() {
+        clearTransient()
+        val current = stream
+        val pending = pendingConfigure
+        pendingConfigure = null
+        if (pending != null) {
+            releaseStream()
+            try {
+                applyConfigure(pending.format, pending.bufferSize, pending.outputChannels)
+            } catch (error: AudioSink.ConfigurationException) {
+                deferredError = error
+            }
+        } else if (current != null) {
+            val state = host.snapshot()
+            if (state.wanted && streamKey?.let { keyFor(it.format, state)?.matches(it) } == true) {
+                current.flush(holdForVocals = true)
+            } else {
+                releaseStream()
+            }
+        }
+        super.flush()
+    }
+
+    override fun reset() {
+        clearTransient()
+        pendingConfigure = null
+        releaseStream()
+        super.reset()
+    }
+
+    override fun release() {
+        clearTransient()
+        pendingConfigure = null
+        releaseStream()
+        super.release()
+    }
+
+    private fun applyConfigure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        releaseStream()
+        passthroughInput = null
+        format = KaraokePcmFormat.from(inputFormat)
+        host.onFormatSupport(format != null)
+        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+    }
+
+    private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
+        if (!state.wanted) return null
+        val key = keyFor(format ?: return null, state) ?: return null
+        val created = KaraokeStream(
+            format = key.format,
+            windowFrames = key.windowFrames,
+            lookaheadFrames = key.lookaheadSeconds * key.format.sampleRate,
+            onWorkChanged = host::wake
+        )
+        // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
+        if (!forwardedSinceFlush) created.flush(holdForVocals = true)
+        stream = created
+        streamKey = key
+        host.attach(created)
+        return created
+    }
+
+    private fun keyFor(pcm: KaraokePcmFormat, state: KaraokeRuntimeSnapshot): StreamKey? {
+        val model = state.model ?: return null
+        return StreamKey(pcm, model.layout.windowFrames, state.tuning.lookaheadSeconds)
+    }
+
+    // 下游未完全接收的原始缓冲必须原样重交，所以开关只能在缓冲边界生效
+    private fun passThrough(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        passthroughInput = if (handled) null else buffer
+        forwardedSinceFlush = true
+        return handled
+    }
+
+    private fun pump(current: KaraokeStream) {
+        while (true) {
+            val output = pendingOutput ?: nextOutput(current) ?: return
+            if (!super.handleBuffer(output, pendingTimeUs, 1)) return
+            pendingOutput = null
+            current.commitOutput()
+            forwardedSinceFlush = true
+        }
+    }
+
+    private fun nextOutput(current: KaraokeStream): ByteBuffer? {
+        val state = host.snapshot()
+        val target = KaraokeMixTarget(state.wanted, state.gains, host.holdTimeoutMs())
+        val output = current.nextOutput(target, host.elapsedRealtimeMs()) ?: return null
+        pendingOutput = output
+        pendingTimeUs = current.outputTimeUs
+        return output
+    }
+
+    // 这些调用点不允许抛出写入异常，先记下来，等下一次 handleBuffer 再抛给播放器
+    private fun pumpQuietly() {
+        val current = stream ?: return
+        if (deferredError != null) return
+        try {
+            pump(current)
+            forwardEndIfDrained(current)
+        } catch (error: AudioSink.InitializationException) {
+            deferredError = error
+        } catch (error: AudioSink.WriteException) {
+            deferredError = error
+        }
+    }
+
+    // 流结束后又来了新数据（下一段音频没有经过 flush）：先把上一段放完再接新的
+    private fun finishEndedStream(): Boolean {
+        stream?.let { ending ->
+            pump(ending)
+            forwardEndIfDrained(ending)
+            if (!endForwarded) return false
+            releaseStream()
+        }
+        endRequested = false
+        endForwarded = false
+        return true
+    }
+
+    // 播放器可能只通知一次“流结束”，缓冲放完后要由这里补上对下游的通知
+    private fun forwardEndIfDrained(current: KaraokeStream) {
+        if (!endRequested || endForwarded || pendingConfigure != null) return
+        if (!current.isDrained || pendingOutput != null) return
+        endForwarded = true
+        super.playToEndOfStream()
+    }
+
+    private fun finishPendingConfigure(current: KaraokeStream): Boolean {
+        if (!current.isDrained || pendingOutput != null) return false
+        val pending = pendingConfigure ?: return true
+        pendingConfigure = null
+        try {
+            applyConfigure(pending.format, pending.bufferSize, pending.outputChannels)
+        } catch (error: AudioSink.ConfigurationException) {
+            // 这里不在 configure 的调用栈里，换成播放器能当作播放错误处理的异常
+            throw IllegalStateException("audio output rejected the new format", error)
+        }
+        return true
+    }
+
+    private fun rethrowDeferred() {
+        val error = deferredError ?: return
+        deferredError = null
+        when (error) {
+            is AudioSink.InitializationException -> throw error
+            is AudioSink.WriteException -> throw error
+            else -> throw IllegalStateException("audio output rejected the new format", error)
+        }
+    }
+
+    private fun clearTransient() {
+        passthroughInput = null
+        pendingOutput = null
+        forwardedSinceFlush = false
+        endRequested = false
+        endForwarded = false
+        deferredError = null
+    }
+
+    private fun releaseStream() {
+        stream?.let(host::detach)
+        stream = null
+        streamKey = null
+        pendingOutput = null
+    }
+}

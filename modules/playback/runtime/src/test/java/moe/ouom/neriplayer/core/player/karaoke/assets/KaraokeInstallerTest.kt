@@ -1,0 +1,246 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class KaraokeInstallerTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val server = MockWebServer()
+    private val files = HashMap<String, ByteArray>()
+    private val ranges = ArrayList<String?>()
+    private var stallHalfway = false
+    private val weights = ByteArray(700_000) { (it * 31).toByte() }
+    private lateinit var root: File
+    private lateinit var store: KaraokeAssetStore
+
+    @Before
+    fun setUp() {
+        root = folder.newFolder("karaoke")
+        store = KaraokeAssetStore(root)
+        files["m.pte"] = weights
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = serve(request)
+        }
+        server.start()
+    }
+
+    @After
+    fun tearDown() = server.close()
+
+    @Test
+    fun `a missing release is reported as not published`() {
+        val error = assertThrows(KaraokeInstallException::class.java) { runBlocking { installer().refreshManifest() } }
+
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+    }
+
+    @Test
+    fun `the fetched manifest is kept for offline use`() {
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+
+        val fetched = runBlocking { installer().refreshManifest() }
+
+        assertEquals(fetched, installer().cachedManifest())
+    }
+
+    @Test
+    fun `model weights are downloaded and verified`() = runBlocking {
+        val downloader = KaraokeDownloader(OkHttpClient())
+        val remote = remoteModel()
+        val part = store.partFile(remote)
+        val progress = ArrayList<Long>()
+
+        downloader.download(url("m.pte"), remote, part, progress::add)
+
+        assertArrayEquals(weights, part.readBytes())
+        assertEquals(weights.size.toLong(), progress.last())
+        assertEquals(progress.sorted(), progress)
+    }
+
+    @Test
+    fun `an interrupted download continues where it stopped`() = runBlocking {
+        val remote = remoteModel()
+        val part = store.partFile(remote)
+        part.parentFile?.mkdirs()
+        part.writeBytes(weights.copyOf(300_000))
+
+        KaraokeDownloader(OkHttpClient()).download(url("m.pte"), remote, part) {}
+
+        assertEquals(listOf<String?>("bytes=300000-"), ranges)
+        assertArrayEquals(weights, part.readBytes())
+    }
+
+    @Test
+    fun `tampered weights are rejected and removed`() {
+        files["m.pte"] = weights.copyOf().also { it[5] = (it[5] + 1).toByte() }
+        val remote = remoteModel()
+        val part = store.partFile(remote)
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { KaraokeDownloader(OkHttpClient()).download(url("m.pte"), remote, part) {} }
+        }
+
+        assertEquals(KaraokeInstallFailure.CORRUPTED, error.failure)
+        assertFalse(part.exists())
+    }
+
+    @Test
+    fun `cancelling keeps the partial file for the next attempt`() = runBlocking {
+        val remote = remoteModel()
+        val part = store.partFile(remote)
+        val started = CountDownLatch(1)
+        val job = CoroutineScope(Dispatchers.IO).launch {
+            KaraokeDownloader(OkHttpClient()).download(url("m.pte"), remote, part) {
+                if (it in 1 until remote.sizeBytes) {
+                    started.countDown()
+                    Thread.sleep(50)
+                }
+            }
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+
+        job.cancelAndJoin()
+
+        assertTrue(part.length() > 0L)
+        KaraokeDownloader(OkHttpClient()).download(url("m.pte"), remote, part) {}
+        assertArrayEquals(weights, part.readBytes())
+    }
+
+    @Test
+    fun `cancelling stops at once when the connection has stalled`() = runBlocking {
+        stallHalfway = true
+        val remote = remoteModel()
+        val part = store.partFile(remote)
+        val started = CountDownLatch(1)
+        val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+        val job = CoroutineScope(Dispatchers.IO).launch {
+            KaraokeDownloader(client).download(url("m.pte"), remote, part) { if (it > 0L) started.countDown() }
+        }
+        assertTrue(started.await(10, TimeUnit.SECONDS))
+
+        job.cancel()
+        val stopped = withTimeoutOrNull(10_000) { job.join() }
+
+        client.dispatcher.cancelAll()
+        assertNotNull("the download kept waiting for the network", stopped)
+    }
+
+    @Test
+    fun `a runtime whose libraries do not match the built in hashes is never installed`() {
+        files["rt.zip"] = zipOf("libexecutorch.so", "libfbjni.so", "libc++_shared.so")
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+        val stages = ArrayList<KaraokeDownloadStage>()
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking {
+                val manifest = installer().refreshManifest()
+                installer().install(manifest, manifest.models.single()) { stage, _, _ -> stages += stage }
+            }
+        }
+
+        assertEquals(KaraokeInstallFailure.CORRUPTED, error.failure)
+        assertEquals(setOf(KaraokeDownloadStage.RUNTIME), stages.toSet())
+        assertFalse(store.runtimeDirectory(ABI).exists())
+        assertFalse(store.isRuntimeInstalled(ABI))
+    }
+
+    @Test
+    fun `a manually chosen manifest and model are matched by hash regardless of order or name`() = runBlocking {
+        val summary = installer().importFiles(
+            listOf(KaraokeImportSource { weights.inputStream() }, KaraokeImportSource { manifestJson().byteInputStream() })
+        )
+
+        assertTrue(summary.manifest)
+        assertEquals(1, summary.models)
+        val manifest = checkNotNull(installer().cachedManifest())
+        assertTrue(store.isModelInstalled(manifest.models.single()))
+        assertEquals(files.getValue("rt.zip.size").size.toLong(), installer().pendingBytes(manifest, manifest.models.single()))
+        assertTrue(File(root, "downloads").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `unrelated files are refused`() {
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().importFiles(listOf(KaraokeImportSource { "hello".byteInputStream() })) }
+        }
+
+        assertEquals(KaraokeInstallFailure.UNRECOGNIZED_FILE, error.failure)
+    }
+
+    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, url(""))
+
+    private fun url(name: String) = server.url("/release/$name").toString()
+
+    private fun remoteModel() = KaraokeRemoteFile("m.pte", weights.size.toLong(), hash(weights))
+
+    private fun hash(bytes: ByteArray): String =
+        sha256Of(folder.newFile().apply { writeBytes(bytes) })
+
+    private fun manifestJson(): String {
+        val runtime = files["rt.zip"] ?: ByteArray(1_234).also { files["rt.zip"] = it }
+        files["rt.zip.size"] = runtime
+        return """{"schema":1,"runtime":{"id":"${KaraokeRuntimeCatalog.RUNTIME_ID}","packages":{"$ABI":""" +
+            """{"file":"rt.zip","size":${runtime.size},"sha256":"${hash(runtime)}"}}},"models":[{"id":"m","tier":"standard",""" +
+            """"file":"m.pte","size":${weights.size},"sha256":"${hash(weights)}"}]}"""
+    }
+
+    private fun zipOf(vararg names: String): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            names.forEach {
+                zip.putNextEntry(ZipEntry(it))
+                zip.write(it.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    private fun serve(request: RecordedRequest): MockResponse {
+        val body = files[request.url.pathSegments.last()] ?: return MockResponse(code = 404)
+        val range = request.headers["Range"]
+        ranges += range
+        val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+        return MockResponse.Builder()
+            .code(if (range == null) 200 else 206)
+            .body(Buffer().write(body, from, body.size - from))
+            .apply { if (stallHalfway) onResponseBody(SocketEffect.Stall) }
+            .build()
+    }
+
+    private companion object {
+        const val ABI = "arm64-v8a"
+    }
+}

@@ -1,0 +1,86 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class KaraokeManifestTest {
+    private val hash = "ab".repeat(32)
+
+    @Test
+    fun `a complete manifest lists runtime packages and models`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals(listOf("m", "l"), manifest.models.map { it.id })
+        assertEquals(KaraokeModelTier.HIGH, manifest.model("l")?.tier)
+        assertEquals(KaraokeStftLayout(), manifest.model("m")?.layout)
+        assertEquals(KaraokeRemoteFile("rt.zip", 10L, hash), manifest.runtimePackages["arm64-v8a"])
+    }
+
+    @Test
+    fun `the preferred model wins over the recommended tier`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals("m", manifest.choose("m", KaraokeModelTier.HIGH)?.id)
+        assertEquals("l", manifest.choose("gone", KaraokeModelTier.HIGH)?.id)
+        assertEquals("m", usable(manifest(model("m", "standard"))).choose("", KaraokeModelTier.HIGH)?.id)
+    }
+
+    @Test
+    fun `an installed model stays usable when the release replaces it`() {
+        val old = usable(manifest(model("m-v1", "standard"), model("l-v1", "high")))
+        val released = usable(manifest(model("m-v2", "standard"), model("l-v1", "high")))
+
+        val merged = released.keepingInstalled(old) { it.id == "m-v1" }
+
+        assertEquals(listOf("m-v2", "l-v1", "m-v1"), merged.models.map { it.id })
+        assertEquals(listOf("m-v2", "l-v1"), merged.latestModels.map { it.id })
+        assertEquals("m-v2", merged.choose("m-v1", KaraokeModelTier.HIGH)?.id)
+        assertEquals(released, released.keepingInstalled(old) { false })
+    }
+
+    @Test
+    fun `a stored manifest reads back unchanged`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals(manifest, usable(manifest.toJson()))
+    }
+
+    @Test
+    fun `newer schemas and runtimes ask for an app update`() {
+        assertEquals(KaraokeManifestResult.NeedsNewerApp, parse(manifest(model("m", "standard")).replace("\"schema\":1", "\"schema\":2")))
+        assertEquals(KaraokeManifestResult.NeedsNewerApp, parse(manifest(model("m", "standard")).replace("\"rt\"", "\"rt-next\"")))
+    }
+
+    @Test
+    fun `unusable entries are skipped and an empty list is invalid`() {
+        val manifest = usable(
+            manifest(
+                model("ok", "standard"),
+                model("future", "ultra"),
+                model("escape", "standard").replace("escape.pte", "../escape.pte"),
+                model("nohash", "standard").replace(hash, "xyz"),
+                model("layout", "standard").replace("\"tier\"", "\"frames\":1,\"tier\"")
+            )
+        )
+
+        assertEquals(listOf("ok"), manifest.models.map { it.id })
+        assertNull(manifest.model("future"))
+        assertEquals(KaraokeManifestResult.Invalid, parse(manifest(model("future", "ultra"))))
+        assertEquals(KaraokeManifestResult.Invalid, parse("not json"))
+        assertEquals(KaraokeManifestResult.Invalid, parse("{}"))
+    }
+
+    private fun parse(text: String) = parseKaraokeManifest(text, "rt")
+
+    private fun usable(text: String) = (parse(text) as KaraokeManifestResult.Usable).manifest
+
+    private fun model(id: String, tier: String) =
+        """{"id":"$id","tier":"$tier","file":"$id.pte","size":5,"sha256":"$hash","gmacsPerSecond":3.5}"""
+
+    private fun manifest(vararg models: String) =
+        """{"schema":1,"runtime":{"id":"rt","packages":{"arm64-v8a":{"file":"rt.zip","size":10,"sha256":"$hash"}}},""" +
+            """"models":[${models.joinToString(",")}]}"""
+}

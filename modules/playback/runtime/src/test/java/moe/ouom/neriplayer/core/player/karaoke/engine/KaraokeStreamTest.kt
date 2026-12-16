@@ -1,0 +1,249 @@
+package moe.ouom.neriplayer.core.player.karaoke.engine
+
+import androidx.media3.common.C
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class KaraokeStreamTest {
+    private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
+    private val window = 16_384
+    private val hop = 8_192
+    private val dry = KaraokeMixTarget(wet = false, gains = MixGains.Unity, holdTimeoutMs = 1_000L)
+    private val accompanimentOnly = KaraokeMixTarget(wet = true, gains = MixGains(0f, 1f), holdTimeoutMs = 1_000L)
+    private var wakeUps = 0
+    private val stream = KaraokeStream(format, window, lookaheadFrames = 0) { wakeUps++ }
+
+    @Test
+    fun `audio passes through untouched while nothing is separated`() {
+        val input = pcm(frames = 3_000)
+        val expected = input.toBytes()
+
+        assertTrue(stream.offer(input, 5_000_000L))
+        assertFalse(input.hasRemaining())
+        val output = drain(dry)
+
+        assertArrayEquals(expected, output.bytes)
+        assertEquals(listOf(1_024, 1_024, 952), output.chunkFrames)
+        assertEquals(5_000_000L, output.times.first())
+        assertEquals(5_000_000L + 1_024L * 1_000_000L / 44_100L, output.times[1])
+        assertEquals(0, wakeUps)
+    }
+
+    @Test
+    fun `the worker is woken only when a full window has been buffered`() {
+        stream.setSeparating(true)
+        val before = wakeUps
+
+        stream.offer(pcm(frames = window - 1), 0L)
+        assertEquals(before, wakeUps)
+        stream.offer(pcm(frames = 1), 0L)
+
+        assertEquals(before + 1, wakeUps)
+    }
+
+    @Test
+    fun `input beyond the lookahead is left in the buffer for a later call`() {
+        val capacity = window + 2 * 44_100
+        val input = pcm(frames = capacity + 500)
+
+        assertTrue(stream.offer(input, 0L))
+        assertEquals(500 * format.frameBytes, input.remaining())
+        assertFalse(stream.offer(input, 0L))
+
+        stream.nextOutput(dry, 0L)
+        stream.commitOutput()
+        assertTrue(stream.offer(input, 0L))
+        assertFalse(input.hasRemaining())
+    }
+
+    @Test
+    fun `a trailing partial frame is discarded instead of blocking the stream`() {
+        val input = ByteBuffer.allocate(4 * format.frameBytes + 3).order(ByteOrder.LITTLE_ENDIAN)
+
+        assertTrue(stream.offer(input, 0L))
+
+        assertFalse(input.hasRemaining())
+        assertEquals(4 * format.frameBytes, checkNotNull(stream.nextOutput(dry, 0L)).remaining())
+    }
+
+    @Test
+    fun `a seek waits for the first separated window and then starts at the requested levels`() {
+        stream.flush(holdForVocals = true)
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = 3 * window), 0L)
+        stream.markEnded()
+
+        assertNull(stream.nextOutput(accompanimentOnly, 0L))
+        assertTrue(stream.progress().holding)
+        separateEverything()
+        val output = drain(accompanimentOnly)
+
+        // 假的分离器把原曲整个当作人声，所以只留伴奏时应当是静音
+        assertEquals(3 * window * format.frameBytes, output.bytes.size)
+        assertTrue(output.bytes.all { it.toInt() == 0 })
+        assertTrue(stream.isDrained)
+    }
+
+    @Test
+    fun `the hold gives up after the timeout and plays the original`() {
+        stream.flush(holdForVocals = true)
+        val input = pcm(frames = 2_000)
+        val expected = input.toBytes()
+        stream.offer(input, 0L)
+
+        assertNull(stream.nextOutput(accompanimentOnly, 100L))
+        assertNull(stream.nextOutput(accompanimentOnly, 1_099L))
+        val output = drain(accompanimentOnly, nowMs = 1_100L)
+
+        assertArrayEquals(expected, output.bytes)
+        assertTrue(stream.progress().starved)
+    }
+
+    @Test
+    fun `levels morph from the original once enough vocals are ready`() {
+        stream.setSeparating(true)
+        val frames = 6 * window
+        stream.offer(pcm(frames), 0L)
+        val first = checkNotNull(stream.nextOutput(accompanimentOnly, 0L)).toBytes()
+        stream.commitOutput()
+        assertArrayEquals(pcm(frames).toBytes().copyOf(first.size), first)
+
+        separateEverything()
+        val output = drain(accompanimentOnly)
+
+        // 0.12 秒的过渡按整块推进，第 6 块结束时到位
+        val rampBytes = 6 * KARAOKE_CHUNK_FRAMES * format.frameBytes
+        assertTrue(output.bytes.take(rampBytes).any { it.toInt() != 0 })
+        // 流还没结束，最后不足一个窗口的部分没有人声，要留出淡回原声的余量
+        val settled = output.bytes.copyOfRange(rampBytes, 4 * window * format.frameBytes)
+        assertTrue(settled.all { it.toInt() == 0 })
+        assertTrue(stream.progress().starved)
+    }
+
+    @Test
+    fun `turning separation off fades back to the original using the vocals already computed`() {
+        stream.flush(holdForVocals = true)
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = 4 * window), 0L)
+        separateEverything()
+        stream.nextOutput(accompanimentOnly, 0L)
+        stream.commitOutput()
+        assertTrue(stream.progress().wet)
+
+        stream.setSeparating(false)
+        assertNull(stream.takeWork(ByteArray(window * format.frameBytes), hop))
+        val output = drain(dry)
+
+        assertFalse(stream.progress().wet)
+        val tail = output.bytes.copyOfRange(output.bytes.size - 1_000, output.bytes.size)
+        val original = pcm(frames = 4 * window).toBytes()
+        assertArrayEquals(original.copyOfRange(original.size - 1_000, original.size), tail)
+    }
+
+    @Test
+    fun `results computed for a flushed stream are dropped`() {
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = 2 * window), 0L)
+        val scratch = ByteArray(window * format.frameBytes)
+        val work = checkNotNull(stream.takeWork(scratch, hop))
+
+        stream.flush(holdForVocals = false)
+
+        assertFalse(stream.publish(work, FloatArray(window * MODEL_CHANNELS)))
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+    }
+
+    @Test
+    fun `playback overtaking the separation restarts it at the playback position`() {
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = 3 * window), 0L)
+        val scratch = ByteArray(window * format.frameBytes)
+        val stale = checkNotNull(stream.takeWork(scratch, hop))
+        repeat(12) {
+            stream.nextOutput(accompanimentOnly, 0L)
+            stream.commitOutput()
+        }
+        assertTrue(stream.publish(stale, FloatArray(window * MODEL_CHANNELS)))
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+
+        val restarted = checkNotNull(stream.takeWork(scratch, hop))
+
+        assertEquals(12L * KARAOKE_CHUNK_FRAMES, restarted.step.start)
+    }
+
+    @Test
+    fun `a timestamp jump splits the output and restarts the clock`() {
+        stream.offer(pcm(frames = 100), 1_000_000L)
+        stream.offer(pcm(frames = 100), 9_000_000L)
+
+        val output = drain(dry)
+
+        assertEquals(listOf(100, 100), output.chunkFrames)
+        assertEquals(listOf(1_000_000L, 9_000_000L), output.times)
+    }
+
+    @Test
+    fun `the last short window is padded with silence for the model`() {
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = 10), 0L)
+        stream.markEnded()
+        val scratch = ByteArray(window * format.frameBytes)
+        val work = checkNotNull(stream.takeWork(scratch, hop))
+        val decoded = FloatArray(window * MODEL_CHANNELS) { 9f }
+
+        stream.decodeWindow(ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN), work, decoded)
+
+        assertEquals(10, work.step.validFrames)
+        assertTrue(work.step.last)
+        assertEquals(sample(0) / 32768f, decoded[0], 1e-6f)
+        assertTrue(decoded.drop(10 * MODEL_CHANNELS).all { it == 0f })
+        assertTrue(stream.publish(work, decoded))
+        assertEquals(10L, stream.progress().bufferedVocalFrames)
+        assertNull(stream.takeWork(scratch, hop))
+    }
+
+    private class Drained(val bytes: ByteArray, val chunkFrames: List<Int>, val times: List<Long>)
+
+    private fun drain(target: KaraokeMixTarget, nowMs: Long = 0L): Drained {
+        val bytes = ArrayList<Byte>()
+        val frames = ArrayList<Int>()
+        val times = ArrayList<Long>()
+        while (true) {
+            val chunk = stream.nextOutput(target, nowMs) ?: break
+            frames += chunk.remaining() / format.frameBytes
+            times += stream.outputTimeUs
+            chunk.toBytes().forEach(bytes::add)
+            stream.commitOutput()
+        }
+        return Drained(bytes.toByteArray(), frames, times)
+    }
+
+    /** 用“输出等于输入”的假分离器处理完所有可以处理的窗口 */
+    private fun separateEverything() {
+        val scratch = ByteArray(window * format.frameBytes)
+        val view = ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN)
+        val samples = FloatArray(window * MODEL_CHANNELS)
+        while (true) {
+            val work = stream.takeWork(scratch, hop) ?: return
+            stream.decodeWindow(view, work, samples)
+            assertTrue(stream.publish(work, samples))
+        }
+    }
+
+    private fun sample(index: Int): Short = ((index * 7_919 + 13) % 20_001 - 10_000).toShort()
+
+    private fun pcm(frames: Int): ByteBuffer {
+        val buffer = ByteBuffer.allocate(frames * format.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames * 2) { buffer.putShort(sample(it)) }
+        buffer.flip()
+        return buffer
+    }
+
+    private fun ByteBuffer.toBytes(): ByteArray = ByteArray(remaining()).also { duplicate().get(it) }
+}

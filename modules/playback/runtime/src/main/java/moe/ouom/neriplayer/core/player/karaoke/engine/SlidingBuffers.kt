@@ -1,0 +1,93 @@
+package moe.ouom.neriplayer.core.player.karaoke.engine
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * 只在尾部追加、从头部丢弃的定长缓冲
+ * 数据始终连续存放，空间不够时把剩余内容挪回开头，读取方不用处理回绕
+ */
+internal class SlidingBytes(capacity: Int) {
+    private val array = ByteArray(capacity)
+    private var head = 0
+
+    /** 小端序视图，下标是 [offsetOf] 返回的数组位置 */
+    val view: ByteBuffer = ByteBuffer.wrap(array).order(ByteOrder.LITTLE_ENDIAN)
+
+    var size = 0
+        private set
+
+    val free: Int get() = array.size - size
+
+    /** 第 position 个字节在 [view] 和底层数组里的位置 */
+    fun offsetOf(position: Int): Int = head + position
+
+    /** 从 source 的当前位置读入 count 个字节 */
+    fun append(source: ByteBuffer, count: Int) {
+        require(count <= free) { "buffer overflow" }
+        makeRoom(count)
+        source.get(array, head + size, count)
+        size += count
+    }
+
+    fun drop(count: Int) {
+        require(count in 0..size) { "cannot drop more than stored" }
+        head += count
+        size -= count
+        if (size == 0) head = 0
+    }
+
+    fun copyTo(position: Int, target: ByteArray, targetOffset: Int, count: Int) {
+        System.arraycopy(array, head + position, target, targetOffset, count)
+    }
+
+    fun copyTo(position: Int, target: ByteBuffer, count: Int) {
+        target.put(array, head + position, count)
+    }
+
+    fun clear() {
+        head = 0
+        size = 0
+    }
+
+    private fun makeRoom(count: Int) {
+        if (head + size + count <= array.size) return
+        System.arraycopy(array, head, array, 0, size)
+        head = 0
+    }
+}
+
+/** [SlidingBytes] 的 float 版本，用来存放分离出的人声 */
+internal class SlidingFloats(capacity: Int) {
+    val array = FloatArray(capacity)
+    private var head = 0
+
+    var size = 0
+        private set
+
+    val free: Int get() = array.size - size
+
+    fun offsetOf(position: Int): Int = head + position
+
+    fun append(source: FloatArray, sourceOffset: Int, count: Int) {
+        require(count <= free) { "buffer overflow" }
+        if (head + size + count > array.size) {
+            System.arraycopy(array, head, array, 0, size)
+            head = 0
+        }
+        System.arraycopy(source, sourceOffset, array, head + size, count)
+        size += count
+    }
+
+    fun drop(count: Int) {
+        require(count in 0..size) { "cannot drop more than stored" }
+        head += count
+        size -= count
+        if (size == 0) head = 0
+    }
+
+    fun clear() {
+        head = 0
+        size = 0
+    }
+}

@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.policy.offload.pcmAudioRequirements
@@ -81,6 +82,7 @@ internal class PlaybackAudioOffload(
             audioSource = currentMedia.audioInfo.value?.source,
             listenTogetherPlaybackRate = runtimeSession.playbackSoundOwner.listenTogetherSyncRate,
             offloadStallFallbackActive = engine.audioOffloadStallFallbackActive,
+            karaokeActive = Karaoke.needsPcm,
         )
         val requiresPcmProcessing = pcmRequirements.isNotEmpty()
         if (!engine.recordPcmAudioProcessingRequirement(requiresPcmProcessing)) return

@@ -1,0 +1,73 @@
+package moe.ouom.neriplayer.core.player.karaoke
+
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerMonitor
+import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
+import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import java.io.File
+
+private const val STORAGE_DIRECTORY = "karaoke"
+
+/**
+ * 界面使用卡拉 OK 功能的入口
+ * 第一次访问时才建立，没用过这个功能的用户不付出任何启动开销
+ */
+object Karaoke {
+    val controller: KaraokeController by lazy(LazyThreadSafetyMode.SYNCHRONIZED, ::createController)
+
+    /** 应用还没初始化完（例如只渲染单个组件的测试）时返回 null */
+    fun controllerOrNull(): KaraokeController? = if (PlayerDependencies.isInitialized()) controller else null
+
+    /** 播放链路用它判断是否必须保持 PCM 输出；不会触发总控的建立 */
+    internal val needsPcm: Boolean
+        get() = KaraokeRuntimeState.current().let { it.enabled && it.model != null }
+
+    /** 从系统文件选择器选中的文件安装 */
+    fun importFrom(context: Context, uris: List<Uri>) {
+        val resolver = context.applicationContext.contentResolver
+        controller.importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } })
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun createController(): KaraokeController {
+        val context = PlayerDependencies.applicationContext
+        val repositories = PlayerDependencies.repositories
+        val setting = AutoSettingsSchema.playback.karaokeSettings
+        val profile = readKaraokeDeviceProfile(context)
+        val power = KaraokePowerMonitor(context)
+        KaraokeRuntime.abi = profile.abi
+        val installer = KaraokeInstaller(
+            store = KaraokeAssetStore(File(context.noBackupFilesDir, STORAGE_DIRECTORY)),
+            downloader = KaraokeDownloader(repositories.sharedOkHttpClient),
+            abi = profile.abi
+        )
+        return KaraokeController(
+            KaraokeEnvironment(
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                ioDispatcher = Dispatchers.IO,
+                runtime = LiveKaraokeRuntimePort,
+                runtimeStats = KaraokeRuntimeState.stats,
+                installer = installer,
+                advice = adviseKaraoke(profile),
+                powerCondition = power.condition,
+                storedSettings = repositories.settingsRepo.settingFlow(setting),
+                saveSettings = { repositories.settingsRepo.setSetting(setting, it) },
+                onEnabledChanged = power::setListening,
+                onPcmDemandChanged = { PlayerManager.updateAudioOffloadPreferences("karaoke") }
+            )
+        ).also(KaraokeController::start)
+    }
+}

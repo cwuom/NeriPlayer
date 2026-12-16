@@ -1,0 +1,309 @@
+package moe.ouom.neriplayer.core.player.karaoke.engine
+
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+
+/** 一次最多交给下游这么多帧，响度变化因此能在几十毫秒内生效 */
+internal const val KARAOKE_CHUNK_FRAMES = 1024
+
+private const val RAMP_SECONDS = 0.12f
+private const val RESERVE_SECONDS = 0.25f
+private const val RESUME_SECONDS = 0.75f
+private const val TIMESTAMP_TOLERANCE_US = 10_000L
+private const val MICROS_PER_SECOND = 1_000_000L
+private const val HOLD_NOT_STARTED = -1L
+
+/** 高采样率、高位深的歌每秒数据量可达普通歌曲的 8 倍，缓冲超过这么多字节就缩短提前处理的时长 */
+private const val MAX_INPUT_BYTES = 24 shl 20
+
+/** 播放线程希望的输出；wet 为 false 时原样输出 */
+internal data class KaraokeMixTarget(
+    val wet: Boolean,
+    val gains: MixGains,
+    /** 开播或跳转后最多静候这么久等第一段分离结果，超时就先放原声 */
+    val holdTimeoutMs: Long
+)
+
+/** sourceFrames 是窗口里真实音频的帧数，以原曲的采样率计 */
+internal class KaraokeWork(val generation: Int, val step: VocalStreamAssembler.Step.Run, val sourceFrames: Int)
+
+internal data class KaraokeStreamProgress(
+    val bufferedVocalFrames: Long,
+    val wet: Boolean,
+    val holding: Boolean,
+    /** 想输出混音但分离结果不够，暂时在放原声 */
+    val starved: Boolean
+)
+
+private class TimeAnchor(val frame: Long, val timeUs: Long)
+
+/**
+ * 一路音频流在卡拉 OK 处理中的全部状态
+ *
+ * 播放线程把解码出的 PCM 交进来，再按当前响度取出混好的数据交给下游；
+ * 推理线程从这里取窗口、交回人声。两边只在拷贝数据时短暂持锁，推理本身不持锁
+ *
+ * 原始 PCM 先行缓冲：人声没准备好的位置照常输出原声，准备好后响度平滑过渡，
+ * 所以开关卡拉 OK 不会让声音中断
+ *
+ * 原始 PCM 和播放位置以原曲的采样率计；推理窗口和人声以模型的采样率计，两者相差 [KaraokePcmFormat.modelRatio] 倍
+ */
+@UnstableApi
+internal class KaraokeStream(
+    val format: KaraokePcmFormat,
+    val windowFrames: Int,
+    lookaheadFrames: Int,
+    private val onWorkChanged: () -> Unit = {}
+) {
+    private val lock = Any()
+    private val frameBytes = format.frameBytes
+    private val ratio = format.modelRatio
+    private val windowSourceFrames = windowFrames * ratio
+    private val capacityFrames =
+        maxOf(minOf(lookaheadFrames, MAX_INPUT_BYTES / frameBytes), windowSourceFrames + 2 * format.sampleRate)
+    private val input = SlidingBytes((capacityFrames + KARAOKE_CHUNK_FRAMES) * frameBytes)
+    private val vocals = VocalTrack(ratio, capacityFrames)
+    private val codec = KaraokePcmCodec(format)
+    private val decimator = if (ratio > 1) WindowDecimator(ResampleKernel(ratio), codec) else null
+    private val chunk = ByteBuffer.allocateDirect(KARAOKE_CHUNK_FRAMES * frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+    private val rampFrames = RAMP_SECONDS * format.sampleRate
+    private val reserveFrames = (RESERVE_SECONDS * format.sampleRate).toInt()
+    private val resumeFrames = (RESUME_SECONDS * format.sampleRate).toInt()
+    private val anchors = ArrayDeque<TimeAnchor>()
+
+    private var outFrame = 0L
+    private var inFrame = 0L
+    private var ended = false
+    private var separating = false
+    private var generation = 0
+    private var assembler: VocalStreamAssembler? = null
+    private var partialInput: ByteBuffer? = null
+    private var chunkFrames = 0
+    private var gains = MixGains.Unity
+    private var holding = false
+    private var holdStartedMs = HOLD_NOT_STARTED
+    private var starved = false
+
+    /** [takeWork] 需要的 scratch 大小 */
+    val windowBytes: Int get() = windowSourceFrames * frameBytes
+
+    /** 最近一次 [nextOutput] 返回的数据对应的播放时间 */
+    var outputTimeUs = 0L
+        private set
+
+    val hasBufferedInput: Boolean
+        get() = synchronized(lock) { inFrame > outFrame }
+
+    /** 流已经结束，并且缓冲的数据都已交给下游 */
+    val isDrained: Boolean
+        get() = synchronized(lock) { ended && inFrame == outFrame }
+
+    /** 接收解码出的 PCM，能放多少放多少；返回是否有数据被接收 */
+    fun offer(buffer: ByteBuffer, presentationTimeUs: Long): Boolean {
+        var workReady = false
+        val accepted = synchronized(lock) {
+            val frames = minOf(buffer.remaining() / frameBytes, capacityFrames - bufferedFrames())
+            if (frames > 0) {
+                if (buffer !== partialInput) noteTimestamp(presentationTimeUs)
+                input.append(buffer, frames * frameBytes)
+                inFrame += frames
+            }
+            // 不足一帧的尾巴直接丢弃，否则同一块缓冲永远交不完
+            if (buffer.remaining() < frameBytes) buffer.position(buffer.limit())
+            partialInput = buffer.takeIf { it.hasRemaining() }
+            workReady = separating && inFrame - maxOf((assembler?.frontier ?: 0L) * ratio, outFrame) >= windowSourceFrames
+            frames > 0
+        }
+        // 只在凑够一个窗口时才叫醒推理线程，平时每次进数据都叫醒会白白耗电
+        if (accepted && workReady) onWorkChanged()
+        return accepted
+    }
+
+    /** 取下一段要交给下游的数据；没有可输出的数据或正在等第一段分离结果时返回 null */
+    fun nextOutput(target: KaraokeMixTarget, nowMs: Long): ByteBuffer? = synchronized(lock) {
+        check(chunkFrames == 0) { "previous output was not committed" }
+        val available = bufferedFrames()
+        if (available <= 0) return null
+        val vocalAhead = vocalFramesAhead().coerceAtMost(available.toLong()).toInt()
+        if (holding && !releaseHold(target, vocalAhead, nowMs)) return null
+        var frames = minOf(available, KARAOKE_CHUNK_FRAMES, framesUntilNextAnchor())
+        val goal = goalGains(target, vocalAhead, available)
+        chunk.clear()
+        if (gains.isUnity && goal.isUnity) {
+            input.copyTo(0, chunk, frames * frameBytes)
+        } else if (vocalAhead <= 0) {
+            // 人声用完了还没来得及淡出，只能直接回到原声
+            gains = MixGains.Unity
+            input.copyTo(0, chunk, frames * frameBytes)
+        } else {
+            frames = minOf(frames, vocalAhead)
+            val next = gains.approach(goal, frames / rampFrames)
+            val samples = vocals.read(outFrame, frames)
+            codec.mix(input.view, input.offsetOf(0), samples, vocals.readOffset, frames, gains, next, chunk)
+            gains = next
+        }
+        chunk.flip()
+        chunkFrames = frames
+        outputTimeUs = timeAt(outFrame)
+        chunk
+    }
+
+    /** 下游已经收下 [nextOutput] 返回的全部数据 */
+    fun commitOutput() = synchronized(lock) {
+        input.drop(chunkFrames * frameBytes)
+        outFrame += chunkFrames
+        chunkFrames = 0
+        vocals.trimTo(outFrame)
+        while (anchors.size >= 2 && anchors[1].frame <= outFrame) anchors.removeFirst()
+    }
+
+    fun markEnded() {
+        synchronized(lock) { ended = true }
+        onWorkChanged()
+    }
+
+    /** 跳转或换曲：清空全部数据。holdForVocals 为 true 时先静候第一段分离结果 */
+    fun flush(holdForVocals: Boolean) {
+        synchronized(lock) {
+            input.clear()
+            vocals.reset(origin = 0L)
+            anchors.clear()
+            outFrame = 0L
+            inFrame = 0L
+            ended = false
+            generation++
+            assembler = null
+            partialInput = null
+            chunkFrames = 0
+            gains = MixGains.Unity
+            holding = holdForVocals
+            holdStartedMs = HOLD_NOT_STARTED
+            starved = false
+        }
+        onWorkChanged()
+    }
+
+    /** 关闭后不再安排新的推理，已有的人声继续用来把响度淡回原声 */
+    fun setSeparating(enabled: Boolean) {
+        synchronized(lock) {
+            if (separating == enabled) return
+            separating = enabled
+            if (!enabled) {
+                generation++
+                assembler = null
+            }
+        }
+        onWorkChanged()
+    }
+
+    fun progress(): KaraokeStreamProgress = synchronized(lock) {
+        KaraokeStreamProgress(
+            bufferedVocalFrames = vocalFramesAhead(),
+            wet = !gains.isUnity,
+            holding = holding,
+            starved = starved
+        )
+    }
+
+    /**
+     * 推理线程取下一个窗口：把窗口内的原始 PCM 拷到 scratch 开头，scratch 至少要有 [windowBytes] 字节
+     * 暂时没有可做的工作时返回 null
+     */
+    fun takeWork(scratch: ByteArray, hopFrames: Int): KaraokeWork? = synchronized(lock) {
+        if (!separating) return null
+        val current = assembler?.takeIf { it.hopFrames == hopFrames && it.frontier * ratio >= outFrame }
+            ?: restartAssembler(hopFrames)
+        // 流结束时末尾可能凑不满模型的一帧，也要算进去
+        val available = if (ended) modelFrameAtOrAfter(inFrame) else inFrame / ratio
+        when (val step = current.next(available, ended)) {
+            VocalStreamAssembler.Step.Wait, VocalStreamAssembler.Step.Done -> null
+            VocalStreamAssembler.Step.FlushTail -> {
+                current.flushTail(::appendVocals)
+                null
+            }
+            is VocalStreamAssembler.Step.Run -> {
+                val first = step.start * ratio
+                val frames = minOf(step.validFrames.toLong() * ratio, inFrame - first).toInt()
+                input.copyTo(((first - outFrame) * frameBytes).toInt(), scratch, 0, frames * frameBytes)
+                KaraokeWork(generation, step, frames)
+            }
+        }
+    }
+
+    /** 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false */
+    fun publish(work: KaraokeWork, output: FloatArray): Boolean = synchronized(lock) {
+        val current = assembler
+        if (current == null || work.generation != generation) return false
+        current.stitch(output, work.step, ::appendVocals)
+        vocals.trimTo(outFrame)
+        true
+    }
+
+    /** 把 [takeWork] 拷出的 PCM 展开成模型输入，不足一个窗口的部分补零 */
+    fun decodeWindow(scratch: ByteBuffer, work: KaraokeWork, target: FloatArray) {
+        val valid = work.step.validFrames
+        if (decimator == null) {
+            codec.decodeStereo(scratch, 0, valid, target, 0)
+        } else {
+            decimator.decimate(scratch, work.sourceFrames, target, valid)
+        }
+        target.fill(0f, valid * MODEL_CHANNELS, windowFrames * MODEL_CHANNELS)
+    }
+
+    private fun bufferedFrames(): Int = (inFrame - outFrame).toInt()
+
+    private fun vocalFramesAhead(): Long = vocals.readableFrom(outFrame, complete = assembler?.finished == true)
+
+    private fun modelFrameAtOrAfter(frame: Long): Long = (frame + ratio - 1) / ratio
+
+    private fun releaseHold(target: KaraokeMixTarget, vocalAhead: Int, nowMs: Long): Boolean {
+        if (target.wet && vocalAhead <= 0) {
+            if (holdStartedMs == HOLD_NOT_STARTED) holdStartedMs = nowMs
+            if (nowMs - holdStartedMs < target.holdTimeoutMs) return false
+        }
+        // 等到了分离结果就直接按目标响度开始，不必先放一小段原声
+        if (target.wet && vocalAhead > 0) gains = target.gains
+        holding = false
+        return true
+    }
+
+    private fun goalGains(target: KaraokeMixTarget, vocalAhead: Int, available: Int): MixGains {
+        if (!target.wet) {
+            starved = false
+            return MixGains.Unity
+        }
+        // 正在输出混音时留一点余量用来淡出；从原声切回混音则要攒够一段，避免来回切换
+        val needed = if (gains.isUnity) resumeFrames else reserveFrames
+        starved = vocalAhead < minOf(needed, available)
+        return if (starved) MixGains.Unity else target.gains
+    }
+
+    private fun restartAssembler(hopFrames: Int): VocalStreamAssembler {
+        generation++
+        if (vocals.end * ratio < outFrame) vocals.reset(modelFrameAtOrAfter(outFrame))
+        return VocalStreamAssembler(windowFrames, hopFrames, origin = vocals.end).also { assembler = it }
+    }
+
+    private fun appendVocals(data: FloatArray, offsetFrames: Int, frames: Int) {
+        vocals.trimTo(outFrame)
+        vocals.append(data, offsetFrames, frames)
+    }
+
+    private fun noteTimestamp(presentationTimeUs: Long) {
+        if (anchors.isEmpty() || abs(presentationTimeUs - timeAt(inFrame)) > TIMESTAMP_TOLERANCE_US) {
+            anchors.addLast(TimeAnchor(inFrame, presentationTimeUs))
+        }
+    }
+
+    private fun timeAt(frame: Long): Long {
+        val anchor = anchors.lastOrNull { it.frame <= frame } ?: return 0L
+        return anchor.timeUs + (frame - anchor.frame) * MICROS_PER_SECOND / format.sampleRate
+    }
+
+    private fun framesUntilNextAnchor(): Int {
+        if (anchors.size < 2) return Int.MAX_VALUE
+        return (anchors[1].frame - outFrame).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    }
+}

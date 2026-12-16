@@ -1,0 +1,328 @@
+package moe.ouom.neriplayer.core.player.karaoke
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifest
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
+import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDeviceAdvice
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+
+private const val TAG = "NERI-Karaoke"
+private const val SAVE_DELAY_MS = 400L
+
+/** 总控对外部的全部依赖 */
+internal class KaraokeEnvironment(
+    val scope: CoroutineScope,
+    val ioDispatcher: CoroutineDispatcher,
+    val runtime: KaraokeRuntimePort,
+    val runtimeStats: Flow<KaraokeRuntimeStats>,
+    val installer: KaraokeInstaller,
+    val advice: KaraokeDeviceAdvice,
+    val powerCondition: Flow<KaraokePowerCondition>,
+    val storedSettings: Flow<String>,
+    val saveSettings: suspend (String) -> Unit,
+    /** 开关变化：决定是否监听温度和省电模式 */
+    val onEnabledChanged: (Boolean) -> Unit,
+    /** 新状态发布之后调用：播放链路据此决定要不要保持 PCM 输出 */
+    val onPcmDemandChanged: () -> Unit
+)
+
+private data class ControllerState(
+    val enabled: Boolean = false,
+    val settings: KaraokeSettings = KaraokeSettings(),
+    val manifest: KaraokeManifest? = null,
+    val installedIds: Set<String> = emptySet(),
+    val install: KaraokeInstallState = KaraokeInstallState.Unknown,
+    val pendingBytes: Long = 0L,
+    val loadFailed: Boolean = false,
+    val overheated: Boolean = false,
+    val condition: KaraokePowerCondition = KaraokePowerCondition(),
+    val tuning: KaraokeTuning = KaraokeTuning()
+)
+
+/**
+ * 卡拉 OK 的总控：保存设置、管理模型安装，并把当前决定发布给播放线程和推理线程
+ * 所有公开方法都在主线程调用，状态只在主线程修改
+ */
+class KaraokeController internal constructor(private val environment: KaraokeEnvironment) {
+    private val scope = environment.scope
+    private val advice = environment.advice
+    private val installer = environment.installer
+    private val tuner = KaraokeAutoTuner()
+    private val local = MutableStateFlow(ControllerState())
+    private var catalogJob: Job? = null
+    private var installJob: Job? = null
+    private var saveJob: Job? = null
+    private var lastSaved: String? = null
+    private var enableWhenInstalled = false
+
+    val state: StateFlow<KaraokeUiState> = combine(local, environment.runtimeStats, ::toUiState)
+        .stateIn(scope, SharingStarted.Eagerly, toUiState(local.value, KaraokeRuntimeStats()))
+
+    internal fun start() {
+        environment.runtime.setCallbacks(
+            onWindowMeasured = { audio, compute ->
+                scope.launch { if (tuner.onWindow(audio, compute)) change("speed") { it } }
+            },
+            onLoadFailure = { scope.launch { change("load_failed") { it.copy(loadFailed = true) } } }
+        )
+        scope.launch { environment.storedSettings.collect(::applyStored) }
+        scope.launch { environment.powerCondition.collect(::applyCondition) }
+        scope.launch {
+            val manifest = withContext(environment.ioDispatcher) { installer.cachedManifest() }
+            if (manifest == null) change("no_manifest") { it.copy(install = KaraokeInstallState.NotInstalled) }
+            else adoptManifest(manifest)
+        }
+    }
+
+    /** 没有可用模型时不会开启，返回 false，界面据此引导安装 */
+    fun setEnabled(enabled: Boolean): Boolean {
+        if (enabled && (!advice.supported || activeModel(local.value) == null)) return false
+        if (local.value.enabled == enabled) return true
+        tuner.reset()
+        if (enabled) environment.runtime.retryLoading()
+        environment.onEnabledChanged(enabled)
+        change("enabled=$enabled") { it.copy(enabled = enabled, loadFailed = false, overheated = false) }
+        environment.onPcmDemandChanged()
+        return true
+    }
+
+    fun updateSettings(transform: (KaraokeSettings) -> KaraokeSettings) {
+        val before = local.value.settings
+        val next = transform(before).normalized()
+        if (next == before) return
+        if (next.performanceMode != before.performanceMode) tuner.reset()
+        change(reason = null) { it.copy(settings = next) }
+        if (next.preferredModelId != before.preferredModelId) scope.launch { refreshInstalled() }
+        scheduleSave(next)
+    }
+
+    /** 打开面板时向发布页查询有哪些模型；用户还没有点下载，失败时不提示 */
+    fun refreshCatalog() {
+        if (installJob?.isActive == true || catalogJob?.isActive == true) return
+        catalogJob = scope.launch {
+            runInstallStep(silent = true) { adoptManifest(installer.refreshManifest()) }
+        }
+    }
+
+    /** 下载选中的模型（需要时连同运行库）；thenEnable 为 true 时装好后直接开启 */
+    fun install(thenEnable: Boolean) {
+        if (installJob?.isActive == true || !advice.supported) return
+        enableWhenInstalled = thenEnable
+        startInstall {
+            change(reason = null) { it.copy(install = Preparing) }
+            val manifest = latestManifest()
+            val model = checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
+            installer.install(manifest, model) { stage, downloaded, total ->
+                scope.launch { reportProgress(KaraokeInstallState.Downloading(stage, downloaded, total)) }
+            }
+            finishInstall(manifest)
+        }
+    }
+
+    fun cancelInstall() {
+        enableWhenInstalled = false
+        installJob?.cancel()
+        scope.launch { refreshInstalled() }
+    }
+
+    /** 导入用户选中的文件；之前还没有可用模型时，装好后直接开启，与下载一致 */
+    internal fun importFiles(sources: List<KaraokeImportSource>) {
+        if (installJob?.isActive == true || sources.isEmpty()) return
+        enableWhenInstalled = activeModel(local.value) == null
+        startInstall {
+            change(reason = null) { it.copy(install = KaraokeInstallState.Importing) }
+            installer.importFiles(sources)
+            withContext(environment.ioDispatcher) { installer.cachedManifest() }?.let { finishInstall(it) }
+                ?: change("imported") { it.copy(install = KaraokeInstallState.NotInstalled) }
+        }
+    }
+
+    // 上一个任务取消后可能还在收尾，它用的是同一批临时文件，等它退出再开始
+    private fun startInstall(block: suspend () -> Unit) {
+        val previous = listOfNotNull(installJob, catalogJob)
+        previous.forEach { it.cancel() }
+        installJob = scope.launch {
+            previous.joinAll()
+            runInstallStep(silent = false, block)
+        }
+    }
+
+    fun deleteModel(id: String) {
+        val model = local.value.manifest?.model(id) ?: return
+        scope.launch {
+            if (activeModel(local.value)?.id == id) setEnabled(false)
+            withContext(environment.ioDispatcher) { installer.delete(model) }
+            refreshInstalled()
+        }
+    }
+
+    // 优先用最新清单；连不上时退回上次保存的，已经下载过清单的用户不受影响
+    private suspend fun latestManifest(): KaraokeManifest = try {
+        installer.refreshManifest()
+    } catch (error: KaraokeInstallException) {
+        local.value.manifest ?: throw error
+    }
+
+    private suspend fun finishInstall(manifest: KaraokeManifest) {
+        environment.runtime.retryLoading()
+        adoptManifest(manifest)
+        val enable = enableWhenInstalled
+        enableWhenInstalled = false
+        change("installed") { it.copy(loadFailed = false) }
+        if (enable) setEnabled(true)
+    }
+
+    private suspend fun runInstallStep(silent: Boolean, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: KaraokeInstallException) {
+            NPLogger.w(TAG, "install step failed: ${error.failure} cause=${error.cause}")
+            enableWhenInstalled = false
+            if (!silent) change(reason = null) { it.copy(install = KaraokeInstallState.Failed(error.failure)) }
+        }
+    }
+
+    private suspend fun adoptManifest(manifest: KaraokeManifest) {
+        change(reason = null) { it.copy(manifest = manifest) }
+        refreshInstalled()
+    }
+
+    private suspend fun refreshInstalled() {
+        val current = local.value
+        val manifest = current.manifest
+        if (manifest == null) {
+            change(reason = null) { it.copy(install = KaraokeInstallState.NotInstalled) }
+            return
+        }
+        val target = selectedModel(current)
+        val (installed, pending) = withContext(environment.ioDispatcher) {
+            manifest.models.filter(installer::isInstalled).map { it.id }.toSet() to
+                (target?.let { installer.pendingBytes(manifest, it) } ?: 0L)
+        }
+        change("models=$installed") {
+            it.copy(
+                installedIds = installed,
+                pendingBytes = pending,
+                install = if (target != null && target.id in installed) {
+                    KaraokeInstallState.Installed
+                } else {
+                    KaraokeInstallState.NotInstalled
+                }
+            )
+        }
+    }
+
+    private fun reportProgress(progress: KaraokeInstallState.Downloading) {
+        // 取消或完成之后才到的进度不再显示
+        if (installJob?.isActive != true || local.value.install !is KaraokeInstallState.Downloading) return
+        local.value = local.value.copy(install = progress)
+    }
+
+    private fun applyStored(raw: String) {
+        if (raw == lastSaved || saveJob?.isActive == true) return
+        lastSaved = raw
+        change(reason = null) { it.copy(settings = KaraokeSettingsCodec.decode(raw)) }
+    }
+
+    private fun scheduleSave(settings: KaraokeSettings) {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(SAVE_DELAY_MS)
+            val raw = KaraokeSettingsCodec.encode(settings)
+            lastSaved = raw
+            environment.saveSettings(raw)
+        }
+    }
+
+    // 过热停用后要等温度真正降下来再恢复，避免在临界点反复开关
+    private fun applyCondition(condition: KaraokePowerCondition) {
+        change("power=$condition") {
+            it.copy(condition = condition, overheated = condition.overheated || (it.overheated && condition.warm))
+        }
+    }
+
+    private fun selectedModel(state: ControllerState): KaraokeManifestModel? =
+        state.manifest?.choose(state.settings.preferredModelId, advice.recommendedTier)
+
+    /** 选中的模型还没装好时，继续用已经装好的那个 */
+    private fun activeModel(state: ControllerState): KaraokeManifestModel? {
+        val selected = selectedModel(state)
+        val usable = state.manifest?.models.orEmpty().filter { it.id in state.installedIds }
+        return usable.firstOrNull { it.id == selected?.id }
+            ?: usable.firstOrNull { it.tier == selected?.tier }
+            ?: usable.firstOrNull()
+    }
+
+    private fun blockerOf(state: ControllerState): KaraokeBlocker? = when {
+        !advice.supported -> KaraokeBlocker.UNSUPPORTED_DEVICE
+        activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
+        state.loadFailed -> KaraokeBlocker.LOAD_FAILED
+        state.overheated -> KaraokeBlocker.THERMAL
+        else -> null
+    }
+
+    private fun change(reason: String?, transform: (ControllerState) -> ControllerState) {
+        val changed = transform(local.value)
+        val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition))
+        local.value = next
+        if (reason != null) NPLogger.d(TAG, "state change: $reason enabled=${next.enabled} tuning=${next.tuning}")
+        environment.runtime.publish(
+            KaraokeRuntimeSnapshot(
+                enabled = next.enabled,
+                gains = MixGains(next.settings.vocalLevel, next.settings.accompanimentLevel),
+                model = activeModel(next)?.let(installer::specOf),
+                tuning = next.tuning,
+                blocker = blockerOf(next)
+            )
+        )
+    }
+
+    private fun toUiState(state: ControllerState, stats: KaraokeRuntimeStats) = KaraokeUiState(
+        enabled = state.enabled,
+        settings = state.settings,
+        install = state.install,
+        models = state.manifest?.latestModels.orEmpty().map {
+            KaraokeModelInfo(it.id, it.tier, it.file.sizeBytes, it.id in state.installedIds, it.gigaMacsPerSecond)
+        },
+        selectedModelId = selectedModel(state)?.id.orEmpty(),
+        activeModelId = activeModel(state)?.id.orEmpty(),
+        pendingDownloadBytes = state.pendingBytes,
+        runtime = stats,
+        advice = advice,
+        appliedTuning = state.tuning
+    )
+
+    private companion object {
+        val Preparing = KaraokeInstallState.Downloading(
+            stage = KaraokeDownloadStage.RUNTIME,
+            downloadedBytes = 0L,
+            totalBytes = 0L
+        )
+    }
+}

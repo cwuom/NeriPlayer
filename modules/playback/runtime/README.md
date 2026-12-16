@@ -23,6 +23,14 @@
 - USB 原生输出遵守 USB 音效开关和 bit-perfect 旁路规则
 - C/C++ DSP 与参数布局由 `:native` 维护
 
+### 卡拉 OK
+
+- `karaoke/sink` 接入 Media3，`karaoke/engine` 负责切窗、推理、重采样和混音，`karaoke/assets` 负责下载、导入和校验，`karaoke/device` 负责机型判断、温度和省电状态
+- `Karaoke` 是供界面使用的入口，`KaraokeRuntime` 为 sink 提供当前状态
+- ExecuTorch 只随安装包提供 Java 接口，原生库下载后由 `KaraokeNativeRuntime` 校验并加载
+- 频谱的前后处理由 `:native` 的 `vocalsep/` 实现
+- `KaraokeSeparationDeviceTest` 需要先放入发布文件和一段 PCM，没有这些文件时跳过
+
 ### 音频缓存
 
 - 音频保存在 `filesDir/media_cache`，旧的 `cacheDir/media_cache` 整体迁移并保留 UID，继续使用应用数据库中的缓存索引
@@ -140,6 +148,14 @@
 - `AudioEffectsAudioSink` processes PCM before the system-output or USB-exclusive sink
 - Native USB output follows the USB effects switch and bit-perfect bypass rules
 - `:native` owns the C/C++ DSP and parameter layout
+
+### Karaoke
+
+- `karaoke/sink` plugs into Media3, `karaoke/engine` handles windowing, inference, resampling, and mixing, `karaoke/assets` handles downloads, imports, and checks, and `karaoke/device` handles device, temperature, and battery saver state
+- `Karaoke` is the entry point for the UI, and `KaraokeRuntime` gives the sink its current state
+- The APK carries only the Java interface of ExecuTorch. `KaraokeNativeRuntime` checks and loads the downloaded native libraries
+- `vocalsep/` in `:native` implements the spectrogram steps before and after inference
+- `KaraokeSeparationDeviceTest` needs the release files and a PCM clip on the device, and is skipped without them
 
 ### Audio cache
 
