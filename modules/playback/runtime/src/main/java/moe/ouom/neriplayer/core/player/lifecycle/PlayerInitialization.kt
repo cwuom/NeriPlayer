@@ -224,6 +224,6 @@ private fun rollbackInitializationStep(
         release()
         NPLogger.d("NERI-PlayerManager", "initialize(): rollback $successMessage")
     }.onFailure { error ->
-        NPLogger.w("NERI-PlayerManager", "initialize(): rollback $failureMessage failed: ${error.message}")
+        NPLogger.w("NERI-PlayerManager", "initialize(): rollback $failureMessage failed", error)
     }
 }

@@ -14,6 +14,7 @@ package moe.ouom.neriplayer.core.player.shizuku
 
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
  * Reflection compatibility layer ported from Capsulyric.
@@ -24,6 +25,7 @@ import java.lang.reflect.Method
  * failure message so a device-specific mismatch is diagnosable.
  */
 internal object FirewallCompat {
+    private const val TAG = "NeriPlayerFirewall"
     internal const val OEM_DENY_CHAIN = 9
     internal const val RULE_DEFAULT = 0
     internal const val RULE_ALLOW = 1
@@ -103,7 +105,7 @@ internal object FirewallCompat {
                 )
             }
         )
-        if (runAttempts(modernAttempts, failures)) return
+        if (runAttempts(modernAttempts, failures)) return logSkippedAttempts("chain", uid, enabled, failures)
 
         if (!enabled) {
             runCatching {
@@ -137,11 +139,16 @@ internal object FirewallCompat {
                 )
             }
         )
-        if (runAttempts(legacyAttempts, failures)) return
+        if (runAttempts(legacyAttempts, failures)) return logSkippedAttempts("legacy", uid, enabled, failures)
 
         throw IllegalStateException(
             "No compatible firewall API on ${service.javaClass.name}. ${failures.joinToString(" || ")}"
         )
+    }
+
+    /** 防火墙链没启用成功时规则仍可能写入成功却不生效，最终成功也要留下前面的失败 */
+    private fun logSkippedAttempts(api: String, uid: Int, enabled: Boolean, failures: List<String>) {
+        NPLogger.d(TAG, "firewall rule applied: api=$api, uid=$uid, enabled=$enabled, earlierFailures=${failures.joinToString(" | ")}")
     }
 
     private fun runAttempts(

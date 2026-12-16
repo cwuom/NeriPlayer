@@ -154,6 +154,10 @@ internal class PlaybackProgressUpdates(
 
     private fun reportFirstProgressAdvanceIfDetected() {
         if (!playbackStartupWatchdog.isPlaybackActuallyAdvancing()) return
+        NPLogger.i(
+            "NERI-PlayerManager",
+            "playback position started advancing: token=$playbackRequestToken, song=${currentSongNameForProgressLog()}, positionMs=${player.currentPosition}"
+        )
         playbackAttempt.markProgressAdvanceReported()
         playbackStartupWatchdog.resetRecoveryAttempts()
         // 解析成功不代表能解码，只有真正出声才结束连续失败计数

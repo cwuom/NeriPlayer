@@ -4,6 +4,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -86,7 +87,8 @@ internal class PlaybackCandidateFailover(
         attempt.selectCandidate(nextIndex, resumePositionMs)
         NPLogger.w(
             "NERI-PlayerManager",
-            "switch playback candidate: reason=$reason, index=$nextIndex/${attempt.candidates.size}, url=${candidate.url}"
+            "switch playback candidate: reason=$reason, index=$nextIndex/${attempt.candidates.size}, " +
+                "token=$expectedRequestToken, resumePositionMs=$resumePositionMs, url=${playbackLogReference(candidate.url)}"
         )
         port.mainScope().launch {
             port.applyCandidate(

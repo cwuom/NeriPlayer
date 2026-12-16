@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lan.queue
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.model.SongItem
@@ -12,6 +13,8 @@ import java.util.IdentityHashMap
 import java.util.UUID
 
 private const val MAX_REMEMBERED_SOURCES = 4000
+
+private const val TAG = "LAN-Queue"
 
 /** 本地移动先显示，确认的房间队列与待确认的移动分别保存 */
 internal object LanPlayerQueueBinding {
@@ -78,6 +81,7 @@ internal object LanPlayerQueueBinding {
     }
 
     fun queueEditResult(result: LanQueueEditResult) {
+        if (result.code != null) NPLogger.w(TAG, "stage=edit rejected by host code=${result.code} revision=${result.revision}")
         pendingMoves.complete(result.requestId, result.revision, result.code)
         publishProjection()
     }
@@ -104,7 +108,11 @@ internal object LanPlayerQueueBinding {
         edit: (LanQueueState) -> LanQueueEdit?): Boolean {
         if (source != PlaybackCommandSource.LOCAL || !LanPlaybackBinding.active) return false
         val queue = projectedState ?: if (allowEmptyQueue) LanQueueState() else return true
-        val command = edit(queue) ?: return true
+        val command = edit(queue) ?: run {
+            NPLogger.w(TAG, "stage=edit dropped: nothing to share, queue=${queue.entries.size}")
+            return true
+        }
+        NPLogger.d(TAG, "stage=edit type=${command.type} placement=${command.placement} tracks=${command.tracks.size} revision=${queue.revision}")
         onCommand?.invoke(command.copy(baseRevision = queue.revision))
         return true
     }

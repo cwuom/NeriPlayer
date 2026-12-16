@@ -76,6 +76,8 @@ internal object LanPlaybackCacheSnapshot {
             currentCoroutineContext().ensureActive()
             if (error.message == "LOCAL_STORAGE" || error.message == "MEMORY_LIMIT") {
                 NPLogger.i("LAN-CacheSnapshot", "snapshot unavailable code=${error.message}")
+            } else {
+                NPLogger.fallback("LAN-CacheSnapshot", "snapshot failed, relay upstream instead", error)
             }
             return null
         }

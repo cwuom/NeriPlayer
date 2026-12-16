@@ -359,6 +359,7 @@ internal class AudioDeviceRouteOwner(
         bluetoothDisconnectPauseJob = scope.launch {
             val restoreReason = sampleBluetoothDisconnect(previous, reason)
             bluetoothDisconnectPauseJob = null
+            NPLogger.d("NERI-PlayerManager", "bluetooth disconnect check finished: from=${previous.type}:${previous.name}, reason=$reason, restoreReason=$restoreReason")
             if (restoreReason != null) {
                 port.restorePlayback(restoreReason)
                 return@launch

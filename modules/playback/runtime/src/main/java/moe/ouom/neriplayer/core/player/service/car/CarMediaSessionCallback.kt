@@ -3,12 +3,15 @@ package moe.ouom.neriplayer.core.player.service.car
 import android.content.Intent
 import android.media.session.MediaSession
 import android.os.Bundle
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
 
 internal const val CAR_ACTION_TOGGLE_SHUFFLE = "moe.ouom.neriplayer.car.TOGGLE_SHUFFLE"
 internal const val CAR_ACTION_CYCLE_REPEAT = "moe.ouom.neriplayer.car.CYCLE_REPEAT"
+
+private const val TAG = "NERI-MediaSession"
 
 internal interface CarMediaSessionControlPort {
     fun runWhenReady(source: String, action: () -> Unit)
@@ -65,6 +68,7 @@ internal class CarMediaSessionCallback(
         val generation = ++requestGeneration
         val request = preparedRequest
         preparedRequest = null
+        NPLogger.d(TAG, "media session command: play, prepared=${request != null}")
         port.runWhenReady("media_session_play") {
             if (generation != requestGeneration) return@runWhenReady
             if (request == null) port.resume()
@@ -76,7 +80,9 @@ internal class CarMediaSessionCallback(
 
     override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) {
         preparedRequest = null
-        dispatchLookup("play_id") { port.library().resolveId(mediaId)?.let(port::playSelection) }
+        dispatchLookup("play_id") {
+            port.library().resolveId(mediaId)?.let(port::playSelection) ?: NPLogger.w(TAG, "media id not found: $mediaId")
+        }
     }
 
     override fun onPlayFromSearch(query: String, extras: Bundle?) {
@@ -87,6 +93,7 @@ internal class CarMediaSessionCallback(
         }
         dispatchLookup("play_search") {
             port.library().resolveSearch(query)?.let(port::playSelection)
+                ?: NPLogger.w(TAG, "voice search matched nothing: queryLength=${query.length}")
         }
     }
 
@@ -126,6 +133,7 @@ internal class CarMediaSessionCallback(
     override fun onSeekTo(pos: Long) = dispatch("seek") { port.seek(pos) }
 
     override fun onCustomAction(action: String, extras: Bundle?) = port.runWhenReady("media_session_custom_action") {
+        NPLogger.d(TAG, "media session custom action: $action")
         port.customAction(action, extras)
     }
 
@@ -135,18 +143,21 @@ internal class CarMediaSessionCallback(
             is PreparedRequest.MediaId -> library.resolveId(request.id)
             is PreparedRequest.Search -> library.resolveSearch(request.query)
         }
-        selection?.let(port::playSelection)
+        selection?.let(port::playSelection) ?: NPLogger.w(TAG, "prepared media session request no longer resolves")
     }
 
     private fun dispatch(source: String, action: () -> Unit) {
         requestGeneration += 1L
+        NPLogger.d(TAG, "media session command: $source")
         port.runWhenReady("media_session_$source", action)
     }
 
     private fun dispatchLookup(source: String, action: () -> Unit) {
         val generation = ++requestGeneration
+        NPLogger.d(TAG, "media session command: $source")
         port.runWhenLibraryReady("media_session_$source") {
             if (generation == requestGeneration) action()
+            else NPLogger.d(TAG, "media session command superseded before library was ready: $source")
         }
     }
 }

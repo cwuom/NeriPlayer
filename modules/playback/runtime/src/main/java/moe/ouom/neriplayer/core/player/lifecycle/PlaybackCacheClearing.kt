@@ -8,6 +8,7 @@ import coil.Coil
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.playback.localizedPlaybackString
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
@@ -48,7 +49,9 @@ internal class PlaybackCacheClearing(
         var removed = 0
         var failed = 0
         HashSet(mediaCache.keys).forEach { key ->
-            if (runCatching { mediaCache.removeResource(key) }.isSuccess) removed++ else failed++
+            val removal = runCatching { mediaCache.removeResource(key) }
+            if (removal.isSuccess) removed++ else failed++
+            if (failed == 1) removal.logFailure("NERI-Player") { "Remove cached audio failed, first key=$key" }
         }
         return MediaCacheClearCount(removed, failed)
     }

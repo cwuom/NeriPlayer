@@ -4,6 +4,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 class ColorOsConfigCoordinator(
     private val applicationId: String,
@@ -30,7 +31,8 @@ class ColorOsConfigCoordinator(
                 throw exception
             } catch (exception: ColorOsConfigException) {
                 ColorOsConfigResult(exception.status, detailCode = exception.detailCode)
-            } catch (_: Exception) {
+            } catch (exception: Exception) {
+                NPLogger.w(TAG, "discard recovery record failed", exception)
                 ColorOsConfigResult(ColorOsConfigStatus.ERROR, detailCode = "recovery_discard_failed")
             }
         }
@@ -94,9 +96,11 @@ class ColorOsConfigCoordinator(
                 throw exception
             } catch (exception: ColorOsConfigException) {
                 result(backend, exception.status, detail = exception.detailCode)
-            } catch (_: SecurityException) {
+            } catch (exception: SecurityException) {
+                NPLogger.w(TAG, "lockscreen lyric config denied", exception)
                 result(backend, ColorOsConfigStatus.PERMISSION_DENIED, detail = "permission_denied")
-            } catch (_: Exception) {
+            } catch (exception: Exception) {
+                NPLogger.w(TAG, "lockscreen lyric config failed", exception)
                 result(backend, ColorOsConfigStatus.ERROR, detail = "configuration_failed")
             }
         }
@@ -130,7 +134,8 @@ class ColorOsConfigCoordinator(
                 exception.status == ColorOsConfigStatus.PERMISSION_DENIED ||
                 exception.status == ColorOsConfigStatus.CONFLICT) journal.save(state)
             return result(backend, exception.status, detail = exception.detailCode)
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            NPLogger.e(TAG, "submit lockscreen lyric config failed, outcome unknown", exception)
             return result(backend, ColorOsConfigStatus.WRITE_OUTCOME_UNKNOWN, detail = "submission_failed")
         }
         if (count != 1) {
@@ -141,7 +146,8 @@ class ColorOsConfigCoordinator(
             backend.read()
         } catch (exception: CancellationException) {
             throw exception
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            NPLogger.e(TAG, "read back lockscreen lyric config failed, outcome unknown", exception)
             return result(backend, ColorOsConfigStatus.WRITE_OUTCOME_UNKNOWN, detail = "readback_failed")
         }
         if (actual != state.target) return result(backend, ColorOsConfigStatus.READBACK_MISMATCH, detail = "row_readback_mismatch")
@@ -157,9 +163,11 @@ class ColorOsConfigCoordinator(
             throw exception
         } catch (exception: ColorOsConfigException) {
             return result(backend, ColorOsConfigStatus.RELOAD_FAILED, true, exception.detailCode)
-        } catch (_: SecurityException) {
+        } catch (exception: SecurityException) {
+            NPLogger.w(TAG, "reload SystemUI config denied", exception)
             return result(backend, ColorOsConfigStatus.RELOAD_FAILED, true, "reload_permission_denied")
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            NPLogger.w(TAG, "reload SystemUI config failed", exception)
             return result(backend, ColorOsConfigStatus.RELOAD_FAILED, true, "reload_request_failed")
         }
         if (state.restoring) journal.clear() else journal.save(state.copy(reloadRequested = true))
@@ -199,4 +207,8 @@ class ColorOsConfigCoordinator(
 
     private fun result(backend: ColorOsConfigBackend, status: ColorOsConfigStatus, canRestore: Boolean = false,
         detail: String? = null) = ColorOsConfigResult(status, backend.uid, canRestore, detail)
+
+    private companion object {
+        const val TAG = "NERI-ColorOsConfig"
+    }
 }

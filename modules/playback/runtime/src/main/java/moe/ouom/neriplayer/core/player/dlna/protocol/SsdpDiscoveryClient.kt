@@ -91,7 +91,7 @@ class SsdpDiscoveryClient(
                             repeat(2) {
                                 runCatching {
                                     socket.send(DatagramPacket(payload, payload.size, multicastTarget, SSDP_PORT))
-                                }
+                                }.onFailure { err -> onLog("SSDP multicast send failed on ${localIp.hostAddress}: $err") }
                                 runCatching {
                                     socket.send(DatagramPacket(payload, payload.size, broadcastTarget, SSDP_PORT))
                                 }
@@ -131,6 +131,7 @@ class SsdpDiscoveryClient(
             }
         }
 
+        onLog("SSDP scan: interfaces=${localAddresses.size}, answers=${candidates.size}, known=${knownDevices.size}")
         val descriptionCache = java.util.concurrent.ConcurrentHashMap<String, String>()
         if (candidates.isNotEmpty()) {
             val pool = Executors.newFixedThreadPool(minOf(4, candidates.size))
@@ -233,7 +234,11 @@ class SsdpDiscoveryClient(
         }
         val avTransport = parsed.services.firstOrNull {
             it.serviceType.equals(UpnpXmlParser.SERVICE_AV_TRANSPORT, ignoreCase = true)
-        } ?: return null // Must support AVTransport:1 for DLNA casting
+        } ?: run {
+            // Must support AVTransport:1 for DLNA casting
+            onLog("Device has no AVTransport service: ${parsed.friendlyName} at $locationUrl")
+            return null
+        }
         val rendering = parsed.services.firstOrNull {
             it.serviceType.equals(UpnpXmlParser.SERVICE_RENDERING_CONTROL, ignoreCase = true)
         }

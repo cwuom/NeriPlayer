@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.shizuku
 
 import android.content.pm.PackageManager
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -9,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import rikka.shizuku.Shizuku
 import kotlin.coroutines.resume
 
@@ -27,7 +27,7 @@ object ShizukuPermissionHelper {
         val permission = runCatching { Shizuku.checkSelfPermission() }
         val granted = binderAlive && permission.getOrDefault(PackageManager.PERMISSION_DENIED) ==
             PackageManager.PERMISSION_GRANTED
-        Log.i(
+        NPLogger.i(
             TAG,
             "permission check: binderAlive=$binderAlive result=${permission.getOrNull()} " +
                 "exception=${permission.exceptionOrNull()?.javaClass?.simpleName} granted=$granted"
@@ -44,13 +44,13 @@ object ShizukuPermissionHelper {
     suspend fun isPermissionGrantedWhenReady(): Boolean = withContext(Dispatchers.Main.immediate) {
         val binderReady = waitForBinder()
         if (!binderReady) {
-            Log.w(TAG, "permission check: binder did not become ready")
+            NPLogger.w(TAG, "permission check: binder did not become ready")
             return@withContext false
         }
         val permission = runCatching { Shizuku.checkSelfPermission() }
         val granted = permission.getOrDefault(PackageManager.PERMISSION_DENIED) ==
             PackageManager.PERMISSION_GRANTED
-        Log.i(
+        NPLogger.i(
             TAG,
             "permission check after wait: result=${permission.getOrNull()} " +
                 "exception=${permission.exceptionOrNull()?.javaClass?.simpleName} granted=$granted"
@@ -61,11 +61,11 @@ object ShizukuPermissionHelper {
     suspend fun ensurePermission(forceRequest: Boolean = false): Boolean = permissionMutex.withLock {
         withContext(Dispatchers.Main.immediate) {
             val binderReady = waitForBinder()
-            Log.i(TAG, "ensure permission: binderReady=$binderReady forceRequest=$forceRequest")
+            NPLogger.i(TAG, "ensure permission: binderReady=$binderReady forceRequest=$forceRequest")
             if (!binderReady) return@withContext false
             val currentPermission = runCatching { Shizuku.checkSelfPermission() }
                 .getOrDefault(PackageManager.PERMISSION_DENIED)
-            Log.i(TAG, "ensure permission: currentPermission=$currentPermission")
+            NPLogger.i(TAG, "ensure permission: currentPermission=$currentPermission")
             if (!forceRequest && currentPermission == PackageManager.PERMISSION_GRANTED) {
                 return@withContext true
             }
@@ -89,7 +89,7 @@ object ShizukuPermissionHelper {
                         Shizuku.removeRequestPermissionResultListener(listener)
                     }
                     val requestCall = runCatching { Shizuku.requestPermission(requestCode) }
-                    Log.i(
+                    NPLogger.i(
                         TAG,
                         "ensure permission: requestPermission code=$requestCode " +
                             "success=${requestCall.isSuccess} exception=" +
@@ -102,7 +102,7 @@ object ShizukuPermissionHelper {
                 }
             }
             if (requestResult == null) {
-                Log.w(TAG, "ensure permission: request result timed out")
+                NPLogger.w(TAG, "ensure permission: request result timed out")
             }
             // A pre-existing grant may not produce a callback when the request is used only to
             // re-register the package after the Shizuku server was restarted. Re-read it before

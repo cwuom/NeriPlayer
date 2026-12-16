@@ -47,7 +47,10 @@ internal class StorageCacheMaintenance(
                 var retentionUnavailable = options.retainRecentSongs > 0
                 try {
                     val recent = loadRetainedStorageCacheSongs(options.retainRecentSongs)
-                        ?: return@withContext PlayerCacheClearOutcome(empty.copy(success = false), retentionUnavailable = true)
+                        ?: run {
+                            NPLogger.w("NERI-Player", "Storage cache clear skipped: play history is not loaded, retain=${options.retainRecentSongs}")
+                            return@withContext PlayerCacheClearOutcome(empty.copy(success = false), retentionUnavailable = true)
+                        }
                     retentionUnavailable = false
                     val plan = snapshotStorageCacheRetention(recent, options.retainRecentSongs)
                     // 预热未完成时按目录打开会和预热争缓存锁，且打开时会启动迁移，所以先等预热再停迁移
@@ -77,6 +80,11 @@ internal class StorageCacheMaintenance(
                     val image = if (options.imageCache) {
                         clearRetainingImageCache(Coil.imageLoader(engine.application), plan.retainedCoverUrls, plan.preserveUnmapped)
                     } else empty
+                    NPLogger.i(
+                        "NERI-Player",
+                        "Storage cache cleared: audio=${options.audioCache}/${audio.success}/${audio.freedBytes}B/${audio.deletedFiles} files, " +
+                            "image=${options.imageCache}/${image.success}/${image.freedBytes}B/${image.deletedFiles} files, retainRecent=${options.retainRecentSongs}"
+                    )
                     PlayerCacheClearOutcome(
                         ExtraCacheClearResult(audio.success && image.success, audio.freedBytes + image.freedBytes, 0,
                             audio.deletedFiles + image.deletedFiles)
@@ -115,7 +123,8 @@ internal class StorageCacheMaintenance(
             PlayerCacheClearEstimate(audioBytes, imageBytes)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w("NERI-Player", "Storage cache estimate failed: audioBytes=$audioBytes", error)
             PlayerCacheClearEstimate(audioBytes, null)
         }
     }

@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.core.player.shizuku
 
-import android.util.Log
+import moe.ouom.neriplayer.common.logging.NPLogger
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /** Process-local Android compatibility setup used before any hidden framework API is touched. */
@@ -25,11 +25,11 @@ object AndroidRuntimeCompatibility {
         runCatching { HiddenApiBypass.addHiddenApiExemptions(*HIDDEN_API_SIGNATURE_PREFIXES.toTypedArray()) }
             .onSuccess { installed ->
                 if (installed) {
-                    Log.i(TAG, "Hidden API exemptions installed for process")
+                    NPLogger.i(TAG, "Hidden API exemptions installed for process")
                 } else {
-                    Log.w(TAG, "Hidden API exemptions were rejected by the runtime")
+                    NPLogger.w(TAG, "Hidden API exemptions were rejected by the runtime")
                 }
             }
-            .onFailure { Log.w(TAG, "Unable to install hidden API exemptions", it) }
+            .onFailure { NPLogger.w(TAG, "Unable to install hidden API exemptions", it) }
     }
 }

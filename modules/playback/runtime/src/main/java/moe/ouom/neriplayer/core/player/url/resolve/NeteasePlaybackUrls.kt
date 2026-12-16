@@ -147,7 +147,7 @@ internal class NeteasePlaybackUrls(
             finishNeteaseFailure(lastFailureReason, suppressError, sideEffects, retryFollows, searchedAutoBiliSource)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            NPLogger.e("NERI-PlayerManager", "Failed to get url", e)
+            NPLogger.e("NERI-PlayerManager", "Failed to get Netease url: id=${song.id}, song=${song.name}", e)
             val retrying = retryFollows(SongUrlFailureKind.TRANSIENT)
             if (!suppressError && !retrying && isPlaybackNetworkUsable(engine.application)) {
                 sideEffects.emitError {
@@ -172,6 +172,11 @@ internal class NeteasePlaybackUrls(
         allowAutoBiliFallback: Boolean,
         deferAutoBiliAlternates: Boolean
     ): SongUrlResult? {
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "网易云无完整音源，查找替代: id=${song.id}, allowLocal=$allowLocalFallback, allowAutoBili=$allowAutoBiliFallback, " +
+                "autoBiliEnabled=${neteaseFallbackResolver.isAutoBiliSourceEnabled()}, deferAlternates=$deferAutoBiliAlternates"
+        )
         if (allowLocalFallback) {
             neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let { return it }
         }
@@ -206,6 +211,10 @@ internal class NeteasePlaybackUrls(
             serverKind
         }
         val retrying = retryFollows(kind)
+        NPLogger.w(
+            "NERI-PlayerManager",
+            "网易云取流失败: reason=$lastFailureReason, kind=$kind, retrying=$retrying, searchedAutoBili=$searchedAutoBiliSource"
+        )
         if (!suppressError && !retrying) {
             reportNeteaseResolutionFailure(lastFailureReason, sideEffects)
         }

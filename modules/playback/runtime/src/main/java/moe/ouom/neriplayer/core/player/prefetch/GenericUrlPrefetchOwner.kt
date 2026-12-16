@@ -381,10 +381,10 @@ internal class GenericUrlPrefetchOwner(
                 targetBytes = resolveGenericMediaPrefetchBytes(result.expectedContentLength)
             )
         }.getOrElse { error ->
-            NPLogger.w(
+            NPLogger.fallback(
                 "NERI-PlayerManager",
-                "generic media prefetch failed: song=${song.name}, key=$mediaCacheKey, " +
-                "error=${error.message}"
+                "generic media prefetch failed: id=${song.id}, song=${song.name}, key=$mediaCacheKey",
+                error
             )
             return
         }

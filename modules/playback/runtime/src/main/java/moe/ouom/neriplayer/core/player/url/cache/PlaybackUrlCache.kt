@@ -124,7 +124,7 @@ internal class PlaybackUrlCache(
             }
             integrity
         } catch (e: Exception) {
-            NPLogger.w("NERI-PlayerManager", "检查缓存完整性失败: ${e.message}")
+            NPLogger.w("NERI-PlayerManager", "检查缓存完整性失败，按损坏处理: key=$cacheKey", e)
             CachedResourceIntegrity(isComplete = false, requiresRepair = true, coveredLength = 0L)
         }
     }
@@ -196,7 +196,8 @@ internal class PlaybackUrlCache(
         } catch (e: Exception) {
             NPLogger.w(
                 "NERI-PlayerManager",
-                "移除不匹配缓存失败: key=$cacheKey, error=${e.message}"
+                "移除不匹配缓存失败: key=$cacheKey",
+                e
             )
         }
     }
@@ -256,7 +257,8 @@ internal class PlaybackUrlCache(
             }
             NPLogger.w(
                 "NERI-PlayerManager",
-                "移除异常播放缓存失败: key=$cacheKey, reason=$reason, error=${e.message}"
+                "移除异常播放缓存失败: key=$cacheKey, reason=$reason",
+                e
             )
             false
         }

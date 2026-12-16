@@ -5,6 +5,7 @@ package moe.ouom.neriplayer.core.player.url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -17,6 +18,8 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+
+private const val TAG = "NERI-ServerPlayback"
 
 internal class ServerPlayback(
     private val repository: () -> SubsonicRepository?,
@@ -35,10 +38,12 @@ internal class ServerPlayback(
             ServerSongRef.from(song)?.let { accounts?.profile(it.profileId) }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "load server accounts failed: id=${song.id}", error)
             null
         }
         if (profile != null) return true
+        NPLogger.w(TAG, "server profile unavailable: id=${song.id}, song=${song.name}, accountsReady=${accounts != null}")
         sideEffects.emitError {
             port.postPlayerEvent(PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.server_unavailable)))
         }
@@ -57,18 +62,22 @@ internal class ServerPlayback(
             result.copy(audioInfo = result.audioInfo?.copy(
                 qualityLabel = port.getLocalizedString(CoreCommonR.string.server_quality_original)))
         } else {
+            NPLogger.w(TAG, "server playback unresolved: id=${song.id}, song=${song.name}, result=${songUrlResultLabel(result)}")
             sideEffects.emitError { port.postPlayerEvent(PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.server_unavailable))) }
             SongUrlResult.Failure
         }
-    } catch (_: TimeoutCancellationException) {
+    } catch (error: TimeoutCancellationException) {
+        NPLogger.w(TAG, "server playback timed out: id=${song.id}, forceRefresh=$forceRefresh", error)
         sideEffects.emitError { port.postPlayerEvent(PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.server_timeout))) }
         SongUrlResult.Failure
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: SubsonicException) {
+        NPLogger.w(TAG, "server rejected playback: id=${song.id}, forceRefresh=$forceRefresh", error)
         sideEffects.emitError { port.postPlayerEvent(PlayerEvent.ShowError(port.getLocalizedString(subsonicErrorMessageRes(error)))) }
         SongUrlResult.Failure
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "server playback failed: id=${song.id}, forceRefresh=$forceRefresh", error)
         sideEffects.emitError { port.postPlayerEvent(PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.server_request_failed))) }
         SongUrlResult.Failure
     }
@@ -78,6 +87,7 @@ internal class ServerPlayback(
         val serverError = SubsonicException.find(error) ?: return false
         val failedSong = nowPlaying.currentSong.value
         val failedPosition = engine.player.currentPosition.coerceAtLeast(0L)
+        NPLogger.w(TAG, "pause after server playback error: id=${failedSong?.id}, positionMs=$failedPosition", serverError)
         port.pause()
         if (failedSong != null) {
             urlRefresh.rememberServerRecoveryPosition(AppQueueSongIdentity.stableKey(failedSong), failedPosition)

@@ -230,6 +230,10 @@ internal class LocalSongAssetWriter(
             requestToken = playbackAttempt.requestToken,
             resumePlayback = action == LocalMetadataWritePlaybackAction.RELEASE_AND_RESUME
         )
+        NPLogger.i(
+            "NERI-PlayerManager",
+            "release current audio before writing its metadata: id=${targetSong.id}, positionMs=${snapshot.positionMs}, resume=${snapshot.resumePlayback}"
+        )
         port.stopPlaybackPreservingQueue(clearMediaUrl = true)
         snapshot.copy(requestToken = playbackAttempt.requestToken)
     }
@@ -246,6 +250,7 @@ internal class LocalSongAssetWriter(
                     resumeIndex != queueStore.snapshot().currentIndex ||
                     !port.isCurrentSong(snapshot.song)
             ) {
+                NPLogger.d("NERI-PlayerManager", "skip resume after metadata write: playback changed meanwhile, id=${snapshot.song.id}")
                 return@withContext
             }
             port.playAtIndex(
@@ -284,7 +289,10 @@ internal class LocalSongAssetWriter(
         writeOverrideForTest?.let { return it(song, coverReference, writeCover, writeLyrics, writeSongInfo) }
         val writableSong = resolveLocalSidecarWriteSong(song)
             ?.takeIf { LocalSongSupport.isLocalSong(it, engine.application) }
-            ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
+            ?: run {
+                NPLogger.w("NERI-PlayerManager", "local metadata write skipped: audio file is not writable, id=${song.id}, song=${song.name}")
+                return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
+            }
         val writeSong = if (writeLyrics) {
             completeUnknownLocalWriteLyrics(writableSong, inspectEmbeddedLyrics)
                 ?: return LocalMediaMetadataWriteOutcome.FAILED
@@ -293,7 +301,12 @@ internal class LocalSongAssetWriter(
         }
         val playbackSnapshot = parkCurrentPlaybackForLocalMetadataWrite(song)
         return try {
-            writeMetadata(engine.application, writeSong, coverReference, writeCover, writeLyrics)
+            writeMetadata(engine.application, writeSong, coverReference, writeCover, writeLyrics).also { outcome ->
+                NPLogger.d(
+                    "NERI-PlayerManager",
+                    "local metadata write finished: outcome=$outcome, id=${song.id}, cover=$writeCover, lyrics=$writeLyrics, songInfo=$writeSongInfo"
+                )
+            }
         } finally {
             resumePlaybackAfterLocalMetadataWrite(playbackSnapshot)
         }
@@ -312,7 +325,7 @@ internal class LocalSongAssetWriter(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            NPLogger.w("PlayerManager", "本地回写前未能确认现有歌词: ${error.message}")
+            NPLogger.w("PlayerManager", "本地回写前未能确认现有歌词，跳过回写: id=${song.id}, song=${song.name}", error)
             null
         }
         if (embedded?.embeddedSourceResolved != true) return null
