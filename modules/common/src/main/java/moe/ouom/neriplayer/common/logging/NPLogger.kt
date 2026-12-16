@@ -2,19 +2,13 @@ package moe.ouom.neriplayer.common.logging
 
 import android.content.Context
 import android.util.Log
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.BuildConfig
 import moe.ouom.neriplayer.common.io.clearAllFiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,32 +38,32 @@ import java.util.Locale
  */
 
 object NPLogger {
-
-    internal data class LogFileEntry(
-        val file: File,
-        val generation: Long,
-        val level: Int,
-        val tag: String,
-        val message: String,
-        val throwable: Throwable?
-    )
+    private const val MAX_LOG_FILES = 40
+    private const val MAX_LOG_BYTES = 64L * 1024 * 1024
+    private const val FLUSH_TIMEOUT_MS = 1_000L
+    private const val CLEARED_AT_FILE = "diagnostic_log_cleared_at"
 
     private var appTag: String = BuildConfig.TAG
     @Volatile
     var isFileLoggingEnabled = false
         private set
-    private var logFile: File? = null
     private var initialized = false
     @Volatile
-    private var fileLogGeneration = 0L
+    private var fileHeader: () -> String = { "" }
 
     private val logScope = CoroutineScope(Dispatchers.IO)
-    private val fileLogChannel = Channel<LogFileEntry>(
-        capacity = 512,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
+
+    private val recentLogs = RecentLogBuffer(capacity = 300)
+
+    // 开关在启动后才读得到，读到之前先排队，冷启动最早的日志才不会丢
+    private val appSink = LogFileSink(logScope, capacity = 4_096, history = recentLogs, onNewFile = ::pruneOldFiles)
+
+    // logcat 自带环形缓冲，晚半秒落盘也能补回，攒批写减少磁盘唤醒
+    private val systemSink = LogFileSink(logScope, capacity = 8_192, batchDelayMs = 500L, onNewFile = ::pruneOldFiles)
+    private val clearBoundary = LogClearBoundary()
+    private val systemCapture = SystemLogCapture(
+        onLine = { line -> systemSink.offerIf({ line + "\n" }) { !clearBoundary.covers(line) } }
     )
-    private val fileLogWriterLock = Any()
-    private var fileLogWriterJob: Job? = null
 
     /**
      * Initializes the logger. Prefer calling once early (e.g., Application.onCreate).
@@ -81,87 +75,109 @@ object NPLogger {
      */
     fun init(context: Context, defaultTag: String? = null, enableFileLogging: Boolean = false) {
         defaultTag?.let { this.appTag = it }
-
+        setFileLoggingEnabled(context, enableFileLogging)
         if (!initialized) {
             initialized = true
-            if (enableFileLogging) {
-                this.isFileLoggingEnabled = true
-                setupLogFile(context)
-            }
             i("Logger initialized (fileLogging=$isFileLoggingEnabled)")
-            return
         }
-
-        // Already initialized: only process file logging toggle
-        setFileLoggingEnabled(context, enableFileLogging)
     }
 
-    private fun setupLogFile(context: Context) {
+    /** Text written at the top of every log file, so a single exported file explains its environment. */
+    fun setFileHeader(provider: () -> String) {
+        fileHeader = provider
+    }
+
+    private fun openLogFile(context: Context, sink: LogFileSink, prefix: String): Boolean {
         try {
-            val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
-            val logDir = File(baseDir, "logs")
+            val logDir = resolveLogDirectory(context)
             if (!logDir.exists() && !logDir.mkdirs()) {
                 Log.e(appTag, "Failed to create log directory")
-                isFileLoggingEnabled = false
-                return
+                return false
             }
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            logFile = File(logDir, "log_$timestamp.txt")
-            ensureFileLogWriterStarted()
-            Log.i(appTag, "File logging enabled. Logs will be saved to: ${logFile?.absolutePath}")
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+            sink.open(logDir, "${prefix}_$timestamp") { fileHeader() }
+            Log.i(appTag, "File logging enabled. Logs will be saved to: ${sink.activeFile?.absolutePath}")
+            return true
         } catch (t: Throwable) {
             Log.e(appTag, "Failed to setup log file", t)
-            isFileLoggingEnabled = false
+            return false
         }
     }
 
     /**
      * Dynamically toggles file logging. Creates a new log file when enabling.
      */
+    @Synchronized
     fun setFileLoggingEnabled(context: Context, enabled: Boolean) {
-        if (enabled == isFileLoggingEnabled && (enabled && logFile != null)) return
-        isFileLoggingEnabled = enabled
-        if (enabled) setupLogFile(context)
+        if (enabled && isFileLoggingEnabled && appSink.activeFile != null) return
+        isFileLoggingEnabled = enabled && openLogFile(context, appSink, "log")
+        if (!isFileLoggingEnabled) appSink.close()
     }
 
+    /**
+     * Records everything this app's processes print to logcat next to the app log: framework,
+     * codec, native and third-party library messages that never go through [NPLogger].
+     */
+    @Synchronized
+    fun setSystemLogCaptureEnabled(context: Context, enabled: Boolean) {
+        if (enabled == systemCapture.isRunning) return
+        if (enabled && openLogFile(context, systemSink, "logcat")) {
+            clearBoundary.restore(clearMarker(context))
+            systemCapture.start()
+        } else {
+            systemCapture.stop()
+            systemSink.close()
+        }
+        i("System log capture ${if (systemCapture.isRunning) "started" else "stopped"}")
+    }
+
+    /** Writes queued entries before the process dies, waiting at most [FLUSH_TIMEOUT_MS]. */
+    fun flush() = flushWithin(FLUSH_TIMEOUT_MS, listOf(appSink, systemSink))
+
+    /** The most recent entries, kept in memory even while file logging is off. */
+    fun recentLogs(): String = recentLogs.render()
+
+    private fun pruneOldFiles() {
+        val active = listOfNotNull(appSink.activeFile, systemSink.activeFile)
+        val directory = active.firstOrNull()?.parentFile ?: return
+        pruneLogFiles(directory, active.toSet(), LogFileSink.DEFAULT_MAX_FILE_BYTES, MAX_LOG_FILES, MAX_LOG_BYTES)
+    }
+
+    /** Also forgets queued, remembered and not yet captured entries, so cleared logs cannot come back. */
     fun clearLogFiles(context: Context): Boolean {
         val directory = resolveLogDirectory(context)
-        val activeLogFile = synchronized(fileLogWriterLock) {
-            fileLogGeneration += 1L
-            logFile
-        }
-        if (!directory.exists()) return true
+        // 边界要先于清空生效，清空之后才入队的旧记录会被它挡下
+        val remembered = clearBoundary.mark(clearMarker(context))
+        if (!remembered) Log.w(appTag, "Cleared logs may be captured again after a restart: the clear time was not saved")
+        val truncated = (appSink.truncate() and systemSink.truncate()) && remembered
+        if (!directory.exists()) return truncated
 
+        // 写入器随时可能换到新分段，删除前才判断是否在用，否则会删掉清空之后的日志
         val cleared = clearAllFiles(directory.listFiles().orEmpty().asIterable()) { entry ->
-            if (activeLogFile != null && entry == activeLogFile) {
-                runCatching {
-                    FileOutputStream(entry, false).use { }
-                }.isSuccess
-            } else {
-                runCatching { entry.deleteRecursively() }.getOrDefault(false)
-            }
+            isActive(entry) || runCatching { entry.deleteRecursively() }.getOrDefault(false)
         }
         if (!directory.exists()) {
             directory.mkdirs()
         }
-        return cleared
+        return cleared && truncated
     }
+
+    private fun isActive(file: File): Boolean = file == appSink.activeFile || file == systemSink.activeFile
+
+    private fun clearMarker(context: Context): File = File(context.filesDir, CLEARED_AT_FILE)
 
     private fun log(level: Int, tag: String?, message: Any?, tr: Throwable? = null) =
         log(level, tag, message, tr, debugBuild = BuildConfig.DEBUG)
 
     internal fun log(level: Int, tag: String?, message: Any?, tr: Throwable?, debugBuild: Boolean) {
-        val finalTag = qualifiedTag(tag)
         // Release 构建中不输出 DEBUG/VERBOSE 级别日志到 logcat，防止敏感信息泄露
-        if (!debugBuild && (level == Log.DEBUG || level == Log.VERBOSE)) {
-            if (isFileLoggingEnabled && level == Log.DEBUG) writeToFile(level, finalTag, formatMessage(message), tr)
-            return
-        }
+        val visibleInLogcat = debugBuild || level > Log.DEBUG
+        if (level == Log.VERBOSE && !visibleInLogcat) return
+        val finalTag = qualifiedTag(tag)
         val finalMessage = formatMessage(message)
-        writeToLogcat(level, ensureLogTag(finalTag), finalMessage, tr)
-        if (isFileLoggingEnabled && level != Log.VERBOSE) {
-            writeToFile(level, finalTag, finalMessage, tr)
-        }
+        if (visibleInLogcat) writeToLogcat(level, finalTag, finalMessage, tr)
+        if (level == Log.VERBOSE) return
+        appSink.offer(LogEntry.now(level, finalTag, finalMessage, tr))
     }
 
     private fun qualifiedTag(tag: String?): String = if (tag != null && tag != appTag) "$appTag: $tag" else appTag
@@ -203,75 +219,11 @@ object NPLogger {
     fun e(tag: String, message: Any?, tr: Throwable? = null) = log(Log.ERROR, tag, message, tr)
     fun e(message: Any?, tr: Throwable? = null) = log(Log.ERROR, null, message, tr)
 
+    /** 有后备路径的失败，只留一行原因链，不附整段堆栈 */
+    fun fallback(tag: String, message: String, error: Throwable) = d(tag, "$message: ${error.describeCauseChain()}")
+
     fun v(tag: String, message: Any?, tr: Throwable? = null) = log(Log.VERBOSE, tag, message, tr)
     fun v(message: Any?, tr: Throwable? = null) = log(Log.VERBOSE, null, message, tr)
-
-    private fun writeToFile(level: Int, tag: String, message: String, tr: Throwable?) {
-        val currentLogFile = logFile ?: return
-        ensureFileLogWriterStarted()
-        fileLogChannel.trySend(
-            LogFileEntry(
-                file = currentLogFile,
-                generation = fileLogGeneration,
-                level = level,
-                tag = tag,
-                message = message,
-                throwable = tr
-            )
-        )
-    }
-
-    private fun ensureFileLogWriterStarted() {
-        synchronized(fileLogWriterLock) {
-            if (fileLogWriterJob?.isActive == true) return
-            fileLogWriterJob = logScope.launch {
-                for (entry in fileLogChannel) {
-                    writeLogEntryNow(entry)
-                }
-            }
-        }
-    }
-
-    private fun writeLogEntryNow(entry: LogFileEntry) {
-        if (entry.generation != fileLogGeneration) return
-        try {
-            FileOutputStream(entry.file, true).use { fos ->
-                fos.write(formatFileLogEntry(entry).toByteArray())
-            }
-        } catch (e: IOException) {
-            Log.e(appTag, "Failed to write to log file", e)
-        }
-    }
-
-    internal fun formatFileLogEntry(entry: LogFileEntry): String {
-        val levelChar = when (entry.level) {
-            Log.DEBUG -> "D"
-            Log.INFO -> "I"
-            Log.WARN -> "W"
-            Log.ERROR -> "E"
-            else -> "U"
-        }
-        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-        return buildString {
-            append(timestamp)
-            append(' ')
-            append(levelChar)
-            append('/')
-            append(entry.tag)
-            append(": ")
-            append(entry.message)
-            append('\n')
-            entry.throwable?.let {
-                append(Log.getStackTraceString(it))
-                append('\n')
-            }
-        }
-    }
-
-    /** Ensures the log tag length is valid on all Android versions. */
-    private fun ensureLogTag(tag: String): String {
-        return tag
-    }
 
     /**
      * Returns the directory where log files are stored.

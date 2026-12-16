@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.effects
 
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.player.audio.processing.PlaybackVolumeBalanceState
 import moe.ouom.neriplayer.core.player.audio.processing.PlaybackVolumeNormalizationState
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundConfig
@@ -49,7 +50,7 @@ class PlaybackEffectsController {
         val currentPlayer = player ?: return
         runCatching {
             currentPlayer.playbackParameters = PlaybackParameters(config.speed, config.pitch)
-        }
+        }.logFailure("NERI-AudioEffects") { "apply playback speed failed: speed=${config.speed}, pitch=${config.pitch}" }
     }
 
     private fun buildState(): PlaybackSoundState = PlaybackSoundState(

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  * Created: 2025/8/10
  */
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import android.app.Application
@@ -695,7 +696,7 @@ class HomeViewModel @JvmOverloads constructor(
             }
         }
         biliMusicRankJob = viewModelScope.launch {
-            val result = runCatching { BiliMusicHomeRepository.loadRank(type, force) }
+            val result = runCatching { BiliMusicHomeRepository.loadRank(type, force) }.logFailure(TAG) { "Bilibili music rank failed: type=$type" }
             if (generation != biliMusicRankGeneration) return@launch
             result.fold(
                 onSuccess = { snapshot ->
@@ -758,7 +759,7 @@ class HomeViewModel @JvmOverloads constructor(
             state.copy(biliMusicHot = state.biliMusicHot.copy(loading = true, error = null))
         }
         biliMusicHotJob = viewModelScope.launch {
-            val result = runCatching { BiliMusicHomeRepository.loadHot(force) }
+            val result = runCatching { BiliMusicHomeRepository.loadHot(force) }.logFailure(TAG) { "Bilibili music hot list failed" }
             if (generation != biliMusicHotGeneration) return@launch
             result.fold(
                 onSuccess = { videos ->
@@ -1028,6 +1029,7 @@ class HomeViewModel @JvmOverloads constructor(
                 throw cancelled
             } catch (error: Exception) {
                 if (!isCurrentYouTubeHomePage(generation, source)) return@launch
+                NPLogger.w(TAG, "YouTube Music home failed: catalog=${source.catalogKey}, loadingMore=${cursor != null}", error)
                 val message = buildHomeErrorText(error)
                 failedYouTubeHomeCursor = cursor
                 _uiState.update { state ->
@@ -1112,10 +1114,7 @@ class HomeViewModel @JvmOverloads constructor(
                     hasRecommendLogin &&
                     shouldFallbackRecommend(e.code)
                 ) {
-                    NPLogger.w(
-                        TAG,
-                        "refreshRecommend fallback to anonymous due to api_code=${e.code}"
-                    )
+                    NPLogger.w(TAG, "refreshRecommend fallback to anonymous due to api_code=${e.code}")
                     val fallbackRaw = withContext(Dispatchers.IO) {
                         client.getRecommendedPlaylists(
                             limit = HOME_NETEASE_PLAYLIST_LIMIT,
@@ -1129,10 +1128,7 @@ class HomeViewModel @JvmOverloads constructor(
             }
         }) {
             is RetryLoadResult.Success -> {
-                NPLogger.d(
-                    TAG,
-                    "refreshRecommend success: source=$source, count=${result.items.size}"
-                )
+                NPLogger.d(TAG, "refreshRecommend success: source=$source, count=${result.items.size}")
                 HomeNeteasePlaylistSectionState(
                     source = source,
                     section = HomeSectionState(items = result.items)
@@ -1163,7 +1159,7 @@ class HomeViewModel @JvmOverloads constructor(
                 }
                 parseSongsOnWorker(raw, limit = HOME_FULL_SONG_LIMIT)
             }
-        }
+        }.logFailure(TAG) { "full song section failed: source=$source" }
     }
 
     /**
@@ -1189,10 +1185,7 @@ class HomeViewModel @JvmOverloads constructor(
                 hasRecommendLogin &&
                 shouldFallbackRecommend(error.code)
             ) {
-                NPLogger.w(
-                    TAG,
-                    "fetchFullPlaylistSection fallback to anonymous due to api_code=${error.code}"
-                )
+                NPLogger.w(TAG, "fetchFullPlaylistSection fallback to anonymous due to api_code=${error.code}")
                 val fallbackRaw = withContext(Dispatchers.IO) {
                     client.getRecommendedPlaylists(
                         limit = HOME_FULL_PLAYLIST_LIMIT,
@@ -1203,7 +1196,7 @@ class HomeViewModel @JvmOverloads constructor(
             } else {
                 throw error
             }
-        }
+        }.logFailure(TAG) { "full playlist section failed: source=$source" }
     }
 
     /** 二级页使用的完整歌单来源请求参数，比首页那份截断列表取更多。 */
@@ -1381,7 +1374,7 @@ class HomeViewModel @JvmOverloads constructor(
                 client.getRadarPlaylistMetadataCancellable(playlistId)
             },
             onLoadFailure = { definition, error ->
-                NPLogger.w(TAG, "radar metadata failed: playlistId=${definition.id}, error=${error.message}")
+                NPLogger.w(TAG, "radar metadata failed: playlistId=${definition.id}", error)
             }
         )
         if (hasLogin) {
@@ -1398,7 +1391,7 @@ class HomeViewModel @JvmOverloads constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "radar session preheat failed: ${error.message}")
+            NPLogger.w(TAG, "radar session preheat failed", error)
         }
     }
 
@@ -1447,10 +1440,7 @@ internal suspend fun <T> fetchWithRetry(
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             lastError = e
-            NPLogger.w(
-                TAG,
-                "$name attempt ${attempt + 1}/$maxAttempts failed: ${e.message}"
-            )
+            NPLogger.fallback(TAG, "$name attempt ${attempt + 1}/$maxAttempts failed", e)
         }
     }
     return RetryLoadResult.Failure(lastError ?: IllegalStateException("Unknown error"))

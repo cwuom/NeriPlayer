@@ -138,7 +138,7 @@ internal object PersistentDownloadedSongDeleteIntentStore {
                     }
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "读取全选删除恢复意图失败，保留文件等待下次重试: ${error.message}")
+                NPLogger.w(TAG, "读取全选删除恢复意图失败，保留文件等待下次重试: ${error.message}", error)
             }.getOrNull()
         }
     }
@@ -147,7 +147,7 @@ internal object PersistentDownloadedSongDeleteIntentStore {
         return synchronized(lock) {
             runCatching { intentFile(context).isFile }
                 .onFailure { error ->
-                    NPLogger.w(TAG, "检查全选删除恢复意图失败，保守保留栅栏: ${error.message}")
+                    NPLogger.w(TAG, "检查全选删除恢复意图失败，保守保留栅栏: ${error.message}", error)
                 }
                 .getOrDefault(true)
         }
@@ -194,7 +194,7 @@ internal object PersistentDownloadedSongDeleteIntentStore {
                 file.writeTextAtomically(payload.toString())
                 true
             }.onFailure { error ->
-                NPLogger.w(TAG, "持久化精确删除引用失败，保留文件等待重试: ${error.message}")
+                NPLogger.w(TAG, "持久化精确删除引用失败，保留文件等待重试: ${error.message}", error)
             }.getOrDefault(false)
         }
     }
@@ -206,7 +206,7 @@ internal object PersistentDownloadedSongDeleteIntentStore {
                 !file.exists() || file.delete() || !file.exists()
             }
                 .onFailure { error ->
-                    NPLogger.w(TAG, "清理全选删除恢复意图失败，保留文件: ${error.message}")
+                    NPLogger.w(TAG, "清理全选删除恢复意图失败，保留文件: ${error.message}", error)
                 }
                 .getOrDefault(false)
         }

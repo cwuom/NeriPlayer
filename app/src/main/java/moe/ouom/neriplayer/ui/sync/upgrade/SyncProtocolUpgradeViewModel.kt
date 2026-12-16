@@ -196,6 +196,7 @@ internal class SyncProtocolUpgradeViewModel(
                 pendingChallenges = pendingChallenges.filterNot { it.targetId == challenge.targetId } + challenge
                 pendingReadFailed = false
                 savedChallenge = null
+                NPLogger.i("SyncProtocolUpgrade", "Upgrade confirmation required: target=${challenge.targetId.take(8)}, v${challenge.fromVersion} -> v${challenge.toVersion}")
                 retrySync = onRetry
                 mutableUiState.update {
                     it.copy(approved = false, challenge = challenge, startupTargetId = null, dialogRequested = true,
@@ -242,6 +243,7 @@ internal class SyncProtocolUpgradeViewModel(
         if (!state.canConfirm) return
         val targetId = checkNotNull(state.targetId)
         val retry = retrySync
+        NPLogger.i("SyncProtocolUpgrade", "Upgrade confirmed by user: target=${targetId.take(8)}, detected=${state.challenge != null}, manualRetry=${retry != null}")
         mutableUiState.update { it.copy(isSaving = true, hasError = false, errorDetail = null) }
         if (pendingReadFailed) refreshTargets()
         viewModelScope.launch {
@@ -347,6 +349,7 @@ internal class SyncProtocolUpgradeViewModel(
         pendingChallenges = pendingChallenges.filterNot { it == state.challenge }
         startupTargets = startupTargets - checkNotNull(state.targetId)
         val (next, startup) = pendingRequest()
+        NPLogger.i("SyncProtocolUpgrade", "Upgrade confirmation finished: synced=${result != null}, pendingTargets=${pendingChallenges.size + startupTargets.size}")
         retrySync = null
         mutableUiState.update {
             it.copy(approved = next == null && startup == null, challenge = next, startupTargetId = startup,

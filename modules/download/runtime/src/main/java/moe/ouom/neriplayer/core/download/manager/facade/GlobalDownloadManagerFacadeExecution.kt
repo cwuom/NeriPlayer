@@ -328,7 +328,7 @@ internal class DownloadExecution(
                 state = "RUNNING"
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "更新下载 operation 状态失败: ${error.message}")
+            NPLogger.w(TAG, "更新下载 operation 状态失败: ${error.message}", error)
         }
         if (!DownloadExecutionRoomStore.isExecutionOwned(appContext, operationId, songKey)) {
             taskStore.removeDownloadTask(

@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 
 import android.content.Context
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import moe.ouom.neriplayer.core.player.persistence.toSongItem
@@ -498,10 +499,7 @@ class ExploreViewModel @JvmOverloads constructor(
 
     fun setYouTubeMusicSearchType(type: YouTubeExploreSearchType) {
         if (type == _uiState.value.selectedYouTubeMusicSearchType) return
-        NPLogger.d(
-            TAG,
-            "setYouTubeMusicSearchType: ${_uiState.value.selectedYouTubeMusicSearchType} -> $type"
-        )
+        NPLogger.d(TAG, "setYouTubeMusicSearchType: ${_uiState.value.selectedYouTubeMusicSearchType} -> $type")
         clearSearch(_uiState.value.copy(selectedYouTubeMusicSearchType = type))
     }
 
@@ -884,6 +882,7 @@ class ExploreViewModel @JvmOverloads constructor(
             try {
                 val target = recognizeExploreLink(input)
                 if (target == null) {
+                    NPLogger.w(TAG, "link not recognized: request=$requestVersion, inputLength=${input.length}")
                     updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                         it.copy(
                             searching = false,
@@ -900,10 +899,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 val item = withContext(Dispatchers.IO) {
                     resolveExploreLinkTarget(target)
                 }
-                NPLogger.d(
-                    TAG,
-                    "link recognized: request=$requestVersion, target=$target, item=${item.stableKey}"
-                )
+                NPLogger.d(TAG, "link recognized: request=$requestVersion, target=$target, item=${item.stableKey}")
                 updateSearchStateIfCurrent(requestVersion, SearchSource.LINK_RECOGNITION) {
                     val items = listOf(item)
                     it.copy(
@@ -1019,7 +1015,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 raw = neteaseClient.getPlaylistDetail(playlistId),
                 fallbackId = playlistId
             )
-        }.getOrElse {
+        }.logFallback(TAG) { "linked NetEase playlist metadata failed: id=$playlistId" }.getOrElse {
             PlaylistSummary(
                 id = playlistId,
                 name = app.getString(CoreCommonR.string.explore_link_netease_playlist_fallback, playlistId),
@@ -1037,7 +1033,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 fallbackId = artistId,
                 fallbackName = app.getString(CoreCommonR.string.explore_link_netease_artist_fallback, artistId)
             )
-        }.getOrElse {
+        }.logFallback(TAG) { "linked NetEase artist metadata failed: id=$artistId" }.getOrElse {
             NeteaseSearchArtistResult(
                 artist = NeteaseArtistSummary(
                     id = artistId,
@@ -1086,7 +1082,7 @@ class ExploreViewModel @JvmOverloads constructor(
 
         val collected = runCatching {
             biliClient.getUserCollectedFavFolders(ownerMid)
-        }.getOrDefault(emptyList())
+        }.logFallback(TAG) { "linked Bilibili collected folders failed: mid=$ownerMid" }.getOrDefault(emptyList())
         collected.firstOrNull { it.fid == folderId || it.mediaId == folderId }?.let { folder ->
             return hydrateLinkedBiliFolder(folder, BiliPlaylistKind.COLLECTED_FAVORITE)
         }
@@ -1102,7 +1098,7 @@ class ExploreViewModel @JvmOverloads constructor(
         }
         val detail = runCatching {
             biliClient.getFavFolderInfo(folder.mediaId)
-        }.getOrDefault(folder)
+        }.logFallback(TAG) { "linked Bilibili folder detail failed: mediaId=${folder.mediaId}" }.getOrDefault(folder)
         return detail.toExploreBiliPlaylist(fallbackKind)
     }
 
@@ -1155,7 +1151,7 @@ class ExploreViewModel @JvmOverloads constructor(
         val matched = runCatching {
             AppContainer.youtubeMusicClient.search(target.videoId, limit = 5)
                 .firstOrNull { it.videoId == target.videoId }
-        }.getOrNull()
+        }.logFallback(TAG) { "linked YouTube video search failed: videoId=${target.videoId}" }.getOrNull()
         if (matched != null) {
             val matchedSong = matched.toSongItem(app)
             return matchedSong.copy(
@@ -1172,7 +1168,7 @@ class ExploreViewModel @JvmOverloads constructor(
 
         val metadata = runCatching {
             AppContainer.youtubeMusicClient.getVideoMetadata(target.videoId)
-        }.getOrNull()
+        }.logFallback(TAG) { "linked YouTube video metadata failed: videoId=${target.videoId}" }.getOrNull()
         val displayAlbum = app.getString(CoreCommonR.string.youtube_search_type_video)
         val displayName = metadata?.title.orEmpty().ifBlank {
             app.getString(CoreCommonR.string.explore_link_youtube_video_fallback, target.videoId)
@@ -1216,7 +1212,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 coverUrl = detail.coverUrl,
                 trackCount = detail.trackCount ?: detail.tracks.size
             )
-        }.getOrElse {
+        }.logFallback(TAG) { "linked YouTube playlist metadata failed: browseId=$browseId" }.getOrElse {
             YouTubeMusicPlaylist(
                 browseId = browseId,
                 playlistId = playlistId.removePrefix("VL"),
@@ -1344,6 +1340,7 @@ class ExploreViewModel @JvmOverloads constructor(
         searchJob = viewModelScope.launch {
             try {
                 val result = fetchYouTubeSearchPage(keyword, matchQuery, searchType, page = 1)
+                NPLogger.d(TAG, "search YouTube success: request=$requestVersion, type=$searchType, count=${result.items.size}, hasMore=${result.hasMore}")
                 updateSearchStateIfCurrent(requestVersion, SearchSource.YOUTUBE_MUSIC) {
                     nextYouTubeSearchCursor = result.nextYouTubeCursor
                     it.copy(
@@ -1359,6 +1356,7 @@ class ExploreViewModel @JvmOverloads constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                NPLogger.e(TAG, "search YouTube failed: request=$requestVersion, type=$searchType, keyword=$keyword", e)
                 updateSearchStateIfCurrent(requestVersion, SearchSource.YOUTUBE_MUSIC) {
                     it.copy(searching = false, searchError = searchErrorMessage(SearchSource.YOUTUBE_MUSIC, e))
                 }

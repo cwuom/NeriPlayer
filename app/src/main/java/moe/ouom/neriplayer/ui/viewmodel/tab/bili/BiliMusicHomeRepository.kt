@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
@@ -29,6 +30,7 @@ data class BiliMusicRankSnapshot(
  */
 object BiliMusicHomeRepository {
 
+    private const val TAG = "BiliMusicHome"
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
 
     /** 官方 MV 补全的并发上限：每批同时发起的 view 请求数 */
@@ -161,6 +163,7 @@ object BiliMusicHomeRepository {
                 }
             }
             if (attempted > 0 && enriched == 0) {
+                NPLogger.w(TAG, "Official MV metadata stopped: whole batch failed, resolved=${resolved.size}/${songs.size}")
                 resolved += songs.subList(chunkEnd, songs.size)
                 break
             }
@@ -182,6 +185,7 @@ object BiliMusicHomeRepository {
         if (!song.needsMvEnrichment) return null
         val info = runCatching { loadVideo(song.mvBvid) }.getOrElse { error ->
             if (error is CancellationException) throw error
+            NPLogger.fallback(TAG, "Official MV metadata failed: bvid=${song.mvBvid}", error)
             return null
         }
         return if (info.aid > 0L) {

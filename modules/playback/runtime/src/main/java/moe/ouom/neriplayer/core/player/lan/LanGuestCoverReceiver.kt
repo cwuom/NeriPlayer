@@ -8,7 +8,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.LanFileResource
+
+private const val TAG = "LAN-Cover"
 
 internal class LanGuestCoverReceiver(private val scope: CoroutineScope) {
     private data class Ready(val resource: LanFileResource, val file: File)
@@ -36,7 +39,7 @@ internal class LanGuestCoverReceiver(private val scope: CoroutineScope) {
                 ready = Ready(resource, file)
                 retained = true
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
+            catch (error: Exception) { NPLogger.fallback(TAG, "apply room cover failed", error)
             } finally {
                 if (!retained) file.delete()
             }
@@ -61,7 +64,7 @@ internal class LanGuestCoverReceiver(private val scope: CoroutineScope) {
         repeat(2) { attempt ->
             val result = try { fetchOnce(fetch) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+            catch (error: Exception) { NPLogger.fallback(TAG, "fetch room cover failed: attempt=${attempt + 1}/2", error); null }
             if (result != null) return result
             if (attempt == 0) delay(500)
         }

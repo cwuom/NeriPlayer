@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.index
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import java.io.File
 import java.security.MessageDigest
@@ -119,7 +120,7 @@ internal object ManagedLibraryFastIndex {
                 generatedAtMs = root.optLong("generatedAtMs"),
                 entries = entries
             )
-        }.getOrNull()
+        }.logFallback("ManagedLibraryFastIndex") { "快速索引分片损坏，改为重新扫描: bytes=${raw.length}" }.getOrNull()
     }
 
     fun writeAtomically(

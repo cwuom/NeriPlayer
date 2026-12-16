@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.core.content.IntentCompat
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.AppUpdateManager
 
 /**
@@ -19,6 +20,9 @@ class AppUpdateInstallReceiver : BroadcastReceiver() {
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
         } else {
             null
+        }
+        if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            NPLogger.w("AppUpdate", "系统安装器返回失败: status=$status, conflictPackage=${intent.getStringExtra(PackageInstaller.EXTRA_OTHER_PACKAGE_NAME)}")
         }
         AppUpdateManager.get(context).onInstallStatus(
             status = status.toInstallStatus(),

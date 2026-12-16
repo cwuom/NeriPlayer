@@ -31,6 +31,8 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
@@ -48,7 +50,10 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.util.media.IsLandHelp
 import moe.ouom.neriplayer.util.media.isShareablePublicHttpUrl
+import moe.ouom.neriplayer.core.player.service.car.CompatMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.artwork.CarArtworkProvider
+import moe.ouom.neriplayer.core.player.service.car.sessionRepeatMode
+import moe.ouom.neriplayer.core.player.service.car.sessionShuffleMode
 import moe.ouom.neriplayer.core.player.service.car.carMediaSessionQueue
 import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
 import java.util.UUID
@@ -153,6 +158,7 @@ internal interface PlaybackServicePresentationPort {
     fun artworkUri(song: SongItem): String?
     suspend fun publishArtwork(song: SongItem, bitmap: Bitmap, source: String?): String?
     fun setPlaybackState(state: PlaybackState)
+    fun setPlaybackModes(modes: PlaybackServiceModes)
     fun dispatchMediaButtonIntent(intent: Intent?)
     fun elapsedRealtime(): Long
     fun localizedString(resId: Int, arg: String?): String
@@ -170,19 +176,23 @@ internal class AndroidPlaybackServicePresentationPort(
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
     @VisibleForTesting internal var mediaSession: MediaSession? = null
+    /** 包住 [mediaSession] 的支持库会话，随机和循环只能经它对外发布 */
+    @VisibleForTesting internal var compatSession: MediaSessionCompat? = null
+        private set
     private val notificationGeneration = UUID.randomUUID().toString()
     private var notificationSequence = 0L
     private var lastNotificationPublicationToken: String? = null
 
     override fun initializeSession(callback: MediaSession.Callback) {
-        mediaSession = MediaSession(context, "NeriPlayerSession").apply {
-            setCallback(callback)
-            setPlaybackToLocal(audioAttributes)
-            setPlaybackState(initialMediaSessionPlaybackState())
-            registerMediaButtonReceiver(context)
-            registerSessionActivity()
-            isActive = true
-        }
+        val session = MediaSession(context, "NeriPlayerSession")
+        mediaSession = session
+        compatSession = MediaSessionCompat.fromMediaSession(context, session)
+            .apply { setCallback(CompatMediaSessionCallback(callback)) }
+        session.setPlaybackToLocal(audioAttributes)
+        setPlaybackState(initialMediaSessionPlaybackState())
+        session.registerMediaButtonReceiver(context)
+        session.registerSessionActivity()
+        session.isActive = true
     }
 
     /**
@@ -318,8 +328,16 @@ internal class AndroidPlaybackServicePresentationPort(
     override suspend fun publishArtwork(song: SongItem, bitmap: Bitmap, source: String?): String? =
         CarArtworkProvider.publish(context, song, bitmap, source)?.toString()
 
+    // 支持库控制器拿到扩展 Binder 后只从它读播放状态，必须经支持库会话发布，
+    // 支持库会把同一个 PlaybackState 再交给系统会话
     override fun setPlaybackState(state: PlaybackState) {
-        mediaSession?.setPlaybackState(state)
+        compatSession?.setPlaybackState(PlaybackStateCompat.fromPlaybackState(state))
+    }
+
+    override fun setPlaybackModes(modes: PlaybackServiceModes) {
+        val session = compatSession ?: return
+        session.setShuffleMode(sessionShuffleMode(modes.shuffleEnabled))
+        session.setRepeatMode(sessionRepeatMode(modes.repeatMode))
     }
 
     override fun dispatchMediaButtonIntent(intent: Intent?) {
@@ -343,8 +361,11 @@ internal class AndroidPlaybackServicePresentationPort(
     )
 
     private fun releaseSession(session: MediaSession) {
+        val compat = compatSession
+        compatSession = null
         session.isActive = false
-        session.release()
+        // 支持库会话释放时会断开它的控制器，并一起释放 [session]
+        if (compat != null) compat.release() else session.release()
     }
 
     override fun sessionIdentity(): Any? = mediaSession

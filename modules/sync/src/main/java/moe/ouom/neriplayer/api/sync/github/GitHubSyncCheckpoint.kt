@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** 检查点只保存已确认的 Git 对象标识，不保存令牌或歌曲正文 */
 internal class GitHubSyncCheckpoint(
@@ -16,7 +17,10 @@ internal class GitHubSyncCheckpoint(
 
     fun ensureReady() = synchronized(lock) {
         val state = readRateState() ?: return@synchronized
-        if (state.retryAt > nowMillis()) throw rateException(state)
+        if (state.retryAt > nowMillis()) {
+            NPLogger.w(TAG, "GitHub request skipped by rate-limit cooldown: status=${state.statusCode}, retryInMs=${state.retryAt - nowMillis()}, attempts=${state.attempts}")
+            throw rateException(state)
+        }
     }
 
     fun recordRateLimit(error: GitHubRateLimitException): GitHubRateLimitException = synchronized(lock) {
@@ -31,6 +35,7 @@ internal class GitHubSyncCheckpoint(
         val retryAt = maxOf(error.retryAtMillis, minimumRetryAt)
         val state = RateState(error.statusCode, retryAt, attempts)
         writeAtomically(File(directory, RATE_FILE), state.encode())
+        NPLogger.w(TAG, "GitHub rate limit recorded: status=${error.statusCode}, retryInMs=${retryAt - now}, attempts=$attempts")
         rateException(state)
     }
 
@@ -39,6 +44,7 @@ internal class GitHubSyncCheckpoint(
         val record = readSmallFile(file) ?: return@synchronized null
         val expected = gitBlobSha(content)
         if (record == "blob-v1\n$expected\n") return@synchronized expected
+        NPLogger.w(TAG, "Staged blob record is damaged, uploading again: bytes=${content.size}")
         file.delete()
         null
     }
@@ -91,7 +97,7 @@ internal class GitHubSyncCheckpoint(
                 }
                 if (count > MAX_RECORD_BYTES) null else String(bytes, 0, count, Charsets.UTF_8)
             }
-        }.getOrNull()
+        }.getOrElse { NPLogger.fallback(TAG, "GitHub staging record is unreadable", it); null }
     }
 
     private fun writeAtomically(file: File, text: String) {
@@ -141,6 +147,7 @@ internal class GitHubSyncCheckpoint(
     }
 
     companion object {
+        private const val TAG = "GitHubSyncCheckpoint"
         private const val MAX_RECORD_BYTES = 256
         private const val MAX_RETAINED_BLOBS = 8_192
         private const val RATE_FILE = "rate-limit"

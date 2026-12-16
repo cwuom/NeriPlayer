@@ -32,11 +32,12 @@ class KugouLyricsRepository(private val client: KugouLyricsClient) {
                     return@withContext payload
                 }
             }
+            NPLogger.d(TAG, "Kugou has no decodable lyric: song=${song.id}, candidates=${candidates.size}")
             null
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "Kugou lyric lookup failed: ${error.message}")
+            NPLogger.fallback(TAG, "Kugou lyric lookup failed: song=${song.id}", error)
             null
         }
     }

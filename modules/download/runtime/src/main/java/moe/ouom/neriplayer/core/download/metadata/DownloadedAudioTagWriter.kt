@@ -104,9 +104,11 @@ internal object DownloadedAudioTagWriter {
         standardizedLyricEmbeddingEnabled: Boolean
     ): DownloadedAudioTagWriteOutcome = withContext(Dispatchers.IO) {
         val sourceReference = writableDescriptorReference(audio)
-            ?: return@withContext DownloadedAudioTagWriteOutcome.FAILED
+            ?: return@withContext DownloadedAudioTagWriteOutcome.FAILED.also {
+                NPLogger.w(TAG, "音频没有可写入的引用，无法写入元信息: file=${audio.name}")
+            }
         if (sidecarReferences?.expectedCover == true && sidecarReferences.coverReference.isNullOrBlank()) {
-            NPLogger.w(TAG, "音频封面回写失败: stage=cover_reference, missing expected cover")
+            NPLogger.w(TAG, "音频封面回写失败: stage=cover_reference, missing expected cover, file=${audio.name}")
             return@withContext DownloadedAudioTagWriteOutcome.FAILED
         }
         val stagedSong = enrichSongWithSidecarLyrics(
@@ -163,6 +165,7 @@ internal object DownloadedAudioTagWriter {
             return@withContext DownloadedAudioTagWriteOutcome.UNSUPPORTED_CONTAINER
         }
         if (outcome != LocalMediaMetadataWriteOutcome.SUCCESS) {
+            NPLogger.w(TAG, "元信息写入未完成: file=${audio.name}, outcome=$outcome, writeLyrics=$writeLyrics")
             return@withContext DownloadedAudioTagWriteOutcome.FAILED
         }
         // 暂存标签读回和目标字节摘要已经同时验证，原目标可能只能顺序读取
@@ -299,7 +302,8 @@ internal object DownloadedAudioTagWriter {
                 ManagedDownloadStorage.readText(context, reference)
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.fallback(TAG, "读取待内嵌的歌词文件失败，改用歌曲自带歌词: reference=$reference", error)
                 null
             }
         }

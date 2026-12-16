@@ -72,6 +72,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                NPLogger.w(TAG, "迁移清理前枚举源目录失败，保留全部源文件: count=${references.size}", error)
                 val result = error.toMigrationDeletionResult()
                 return@withLock references.associateWith { result }
             } ?: run {
@@ -160,7 +161,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 }
                 NPLogger.d(
                     TAG,
-                    "迁移源清理完成: requested=${eligibleReferences.size}, " +
+                    "迁移源清理完成: requested=${eligibleReferences.size}, unresolved=${unresolvedReferences.size}, " +
                         "costMs=${System.currentTimeMillis() - startedAtMs}, " +
                         "parallelism=$deleteParallelism"
                 )
@@ -189,6 +190,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                NPLogger.w(TAG, "迁移清理前枚举目录失败，保留文件: ${reference.externalReference}", error)
                 return@withLock error.toMigrationDeletionResult()
             } ?: return@withLock StorageMutationResult.ProviderFailure(
                 IllegalStateException("迁移删除前的完整枚举未完成")
@@ -220,6 +222,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                NPLogger.w(TAG, "迁移清理删除失败: ${reference.externalReference}", error)
                 error.toMigrationDeletionResult()
             }
         }

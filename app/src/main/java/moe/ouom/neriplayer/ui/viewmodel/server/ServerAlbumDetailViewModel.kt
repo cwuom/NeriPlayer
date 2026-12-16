@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
@@ -65,7 +66,8 @@ class ServerAlbumDetailViewModel(
                 repository.accounts.profiles.collect { reconcileProfile() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w("ServerAlbumDetail", "Load music server accounts failed", error)
                 mutableState.value = state.value.copy(
                     loading = false, error = CoreCommonR.string.server_error_load_accounts
                 )
@@ -78,6 +80,7 @@ class ServerAlbumDetailViewModel(
         val album = snapshot.album ?: return
         val profile = repository.accounts.profile(album.profileId)
         if (profile == null) {
+            NPLogger.w("ServerAlbumDetail", "Server account no longer available: profile=${album.profileId}, album=${album.id}")
             request?.cancel()
             version++
             mutableState.value = snapshot.copy(
@@ -112,11 +115,13 @@ class ServerAlbumDetailViewModel(
                 if (!isCurrent(requestVersion, album, revision)) return@launch
                 if (cached != null) mutableState.value = state.value.copy(songs = cached.songs)
                 val page = repository.browse(key, force)
+                NPLogger.d("ServerAlbumDetail", "Album loaded: id=${album.id}, songs=${page.songs.size}, hadCache=${cached != null}")
                 if (!isCurrent(requestVersion, album, revision)) return@launch
                 mutableState.value = state.value.copy(songs = page.songs, loading = false, error = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                NPLogger.w("ServerAlbumDetail", "Load failed: profile=${album.profileId}, album=${album.id}, force=$force", error)
                 if (!isCurrent(requestVersion, album, revision)) return@launch
                 mutableState.value = state.value.copy(loading = false, error = subsonicErrorMessageRes(error))
             }

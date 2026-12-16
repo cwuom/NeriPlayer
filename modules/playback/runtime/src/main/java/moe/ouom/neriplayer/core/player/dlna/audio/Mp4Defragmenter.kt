@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.dlna.protocol.Mp4MetadataWriter
 import java.io.File
 import java.nio.ByteBuffer
@@ -95,7 +96,8 @@ object Mp4Defragmenter {
             } else {
                 sourceFile
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback("NERI-DlnaCast", "defragment m4a for casting failed, serve original file", error)
             sourceFile
         } finally {
             if (muxerStarted) {

@@ -647,7 +647,8 @@ internal fun listDocumentChildrenWithDocumentFile(
         }.toList()
     } catch (error: SecurityException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(LOCAL_MEDIA_TAG, "无法列出目录内容，按空目录处理: parent=$parentUri", error)
         emptyList()
     }
 }
@@ -682,7 +683,8 @@ internal fun isWritableDocumentUri(context: Context, uri: Uri): Boolean {
         context.contentResolver.openFileDescriptor(uri, "rw")?.use { true } == true
     } catch (error: SecurityException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(LOCAL_MEDIA_TAG, "文档不可写: uri=$uri", error)
         false
     }
 }

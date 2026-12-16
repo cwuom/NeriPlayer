@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.data.local.storage
  * Created: 2026/7/9
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.storage.host.AndroidStorageCacheFiles
 import moe.ouom.neriplayer.data.local.storage.host.AndroidStoragePlatformCaches
 import moe.ouom.neriplayer.data.local.storage.host.AndroidStorageUsageSource
@@ -61,5 +62,5 @@ suspend fun clearExtraStorageCaches(
         AndroidStorageCacheFiles(appContext),
         AndroidStoragePlatformCaches(appContext),
         androidLocalImportCache(appContext, additionalSongsProvider)
-    ).clear(options)
+    ).clear(options).also { NPLogger.i("StorageUsage", "Storage cleanup finished: $options, $it") }
 }

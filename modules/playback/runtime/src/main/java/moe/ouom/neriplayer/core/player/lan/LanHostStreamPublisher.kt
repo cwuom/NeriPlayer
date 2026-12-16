@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.lan
 
+import moe.ouom.neriplayer.common.logging.describeCauseChain
 import moe.ouom.neriplayer.core.player.lan.track.LanLocalIdentity
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -230,7 +231,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
     private fun logFailure(stage: String, error: Exception, started: Long?) {
         val code = error.message?.takeIf { it in FAILURE_CODES } ?: "SOURCE"
         val status = httpStatus(error)
-        NPLogger.i(LOG_TAG, "stage=$stage failed class=${error.javaClass.simpleName} code=$code httpStatus=$status elapsedMs=${started?.let { SystemClock.elapsedRealtime() - it } ?: 0}")
+        NPLogger.i(LOG_TAG, "stage=$stage failed code=$code httpStatus=$status elapsedMs=${started?.let { SystemClock.elapsedRealtime() - it } ?: 0} cause=${error.describeCauseChain()}")
     }
 
     private fun httpStatus(error: Throwable): Int = generateSequence(error) { it.cause }.take(6)
@@ -250,7 +251,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
         emitAll(lanPresentationUpdates(initial, {
             try { resolveLanSharedLyrics(song, playerHost) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { initial }
+            catch (error: Exception) { NPLogger.fallback(LOG_TAG, "stage=LYRICS share without lyrics", error); initial }
         }, coverUpdates(shared, song)))
     }
 
@@ -274,7 +275,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
             val ref = withContext(Dispatchers.IO) { song.displayCoverUrl(app) } ?: return null
             PlayerDependencies.presentation.loadArtwork(app, ref, 512)
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+        catch (error: Exception) { NPLogger.fallback(LOG_TAG, "stage=COVER load failed", error); null }
     }
 
     private suspend fun publishCover(shared: Published, bitmap: Bitmap, isCurrent: () -> Boolean): LanFileResource? {
@@ -295,7 +296,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
             if (shared.covers.size > 2) shared.server.retire(shared.covers.removeFirst().mediaId)
             resource
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+        catch (error: Exception) { NPLogger.fallback(LOG_TAG, "stage=COVER publish failed", error); null }
     }
 
     private fun retire(value: Published) {

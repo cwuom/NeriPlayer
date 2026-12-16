@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -56,7 +57,7 @@ internal class DlnaNetworkAndLockController(
                 lock.acquire()
             }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to acquire MulticastLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to acquire MulticastLock", err)
         }
     }
 
@@ -65,7 +66,7 @@ internal class DlnaNetworkAndLockController(
         runCatching {
             multicastLock?.let { if (it.isHeld) it.release() }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to release MulticastLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to release MulticastLock", err)
         }
     }
 
@@ -87,7 +88,7 @@ internal class DlnaNetworkAndLockController(
                 wLock.acquire()
             }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to acquire WifiLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to acquire WifiLock", err)
         }
 
         runCatching {
@@ -112,7 +113,7 @@ internal class DlnaNetworkAndLockController(
                 }
             }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to acquire WakeLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to acquire WakeLock", err)
         }
     }
 
@@ -122,12 +123,12 @@ internal class DlnaNetworkAndLockController(
         runCatching {
             wifiLock?.let { if (it.isHeld) it.release() }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to release WifiLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to release WifiLock", err)
         }
         runCatching {
             wakeLock?.let { if (it.isHeld) it.release() }
         }.onFailure { err ->
-            NPLogger.w(TAG, "Failed to release WakeLock: ${err.message}")
+            NPLogger.w(TAG, "Failed to release WakeLock", err)
         }
     }
 
@@ -168,7 +169,7 @@ internal class DlnaNetworkAndLockController(
             cm.registerNetworkCallback(request, cb)
         }.onFailure { err ->
             networkCallback = null
-            NPLogger.w(TAG, "Failed to register NetworkCallback: ${err.message}")
+            NPLogger.w(TAG, "Failed to register NetworkCallback", err)
         }
     }
 
@@ -250,6 +251,7 @@ internal class DlnaNetworkAndLockController(
 
             override fun createSocket(): Socket =
                 runCatching { resolveFactory().createSocket() }
+                    .logFallback(TAG) { "LAN bound socket unavailable, use default network" }
                     .getOrElse { getDefault().createSocket() }
 
             override fun createSocket(host: String?, port: Int): Socket =

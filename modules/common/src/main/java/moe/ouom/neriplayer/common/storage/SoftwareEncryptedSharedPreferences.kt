@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.common.storage
 
 import android.content.SharedPreferences
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** 仅在加密数据同步写入成功后发布内存状态，让账户保存与退出能识别真实写入失败 */
 internal class SoftwareEncryptedSharedPreferences(
@@ -50,7 +51,8 @@ internal class SoftwareEncryptedSharedPreferences(
             changes.forEach { (key, value) -> if (value == null) updated.remove(key) else updated[key] = value }
             try {
                 storage.write(updated)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.e("AccountPreferences", "Failed to write software encrypted account storage, the change is not saved", error)
                 return false
             }
             changedKeys = (values.keys + updated.keys).filter { values[it] != updated[it] }

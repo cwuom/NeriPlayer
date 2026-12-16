@@ -139,7 +139,7 @@ internal class ManagedDownloadStorageArtifactRecovery(
         } catch (error: ManagedDownloadRootUnavailableException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "清理未完成下载半成品失败: ${error.message}")
+            NPLogger.w(TAG, "清理未完成下载半成品失败: ${error.message}", error)
             StartupRecoveryResult(failedCount = 1)
         }
     }
@@ -201,7 +201,7 @@ internal class ManagedDownloadStorageArtifactRecovery(
         } catch (error: ManagedDownloadRootUnavailableException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "下载目录不可用，跳过待提交音频清理: ${error.message}")
+            NPLogger.w(TAG, "下载目录不可用，跳过待提交音频清理: ${error.message}", error)
             StartupRecoveryResult(failedCount = 1)
         }
     }

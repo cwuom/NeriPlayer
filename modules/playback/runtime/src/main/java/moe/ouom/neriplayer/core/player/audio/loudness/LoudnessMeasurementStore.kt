@@ -87,7 +87,7 @@ internal class LoudnessMeasurementStore(
                 restored
             }
         } catch (error: IOException) {
-            NPLogger.w(TAG, "drop unreadable loudness cache: ${error.message}")
+            NPLogger.w(TAG, "drop unreadable loudness cache: bytes=${file.length()}", error)
             null
         }
     }
@@ -112,7 +112,7 @@ internal class LoudnessMeasurementStore(
                 if (!temp.renameTo(file)) throw IOException("rename ${temp.name} failed")
             }
         } catch (error: IOException) {
-            NPLogger.w(TAG, "write loudness cache failed: ${error.message}")
+            NPLogger.w(TAG, "write loudness cache failed: entries=${records.size}", error)
         }
     }
 

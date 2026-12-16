@@ -52,7 +52,7 @@ internal class LegacyPreviewClips(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                NPLogger.w(TAG, "旧版下载试听片段检查失败，等待下次启动: ${error.message}")
+                NPLogger.w(TAG, "旧版下载试听片段检查失败，等待下次启动: ${error.message}", error)
             } finally {
                 startupRecoveryState.legacyPreviewClipCheck.finish()
             }

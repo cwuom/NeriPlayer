@@ -72,7 +72,7 @@ internal class LocalMetadataBaseline(
                     forceRefresh = true
                 )
             } catch (error: SecurityException) {
-                NPLogger.w("PlayerManager", "本地原始歌词读取权限不可用: ${error.message}")
+                NPLogger.w("PlayerManager", "本地原始歌词读取权限不可用: id=${song.id}, song=${song.name}", error)
                 null
             }
         } else {

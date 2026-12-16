@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
@@ -80,6 +81,7 @@ internal class DlnaGenaRenewalScheduler(
                 }
                 if (!registered) runCatching { controlClient.unsubscribeGena(eventSubUrl, sub.sid) }
             }.onFailure {
+                NPLogger.fallback(DLNA_CAST_LOG_TAG, "renderer event subscription failed, rely on polling", it)
                 synchronized(sessionLock) {
                     if (isCurrentConnection()) mediaServer.clearGenaSubscriptions()
                 }

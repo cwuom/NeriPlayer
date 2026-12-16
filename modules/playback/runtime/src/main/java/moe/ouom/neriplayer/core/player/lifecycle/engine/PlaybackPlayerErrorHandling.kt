@@ -4,6 +4,7 @@ import androidx.media3.common.PlaybackException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -18,6 +19,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
+import moe.ouom.neriplayer.core.player.url.playbackAudioDescription
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefresher
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
@@ -55,7 +57,13 @@ internal class PlaybackPlayerErrorHandling(
 ) {
     /** 按顺序尝试：丢弃过期回调、当作曲目结束、服务端恢复、切换候选地址、刷新地址，最后计入失败并提示 */
     internal fun handlePlayerError(error: PlaybackException) {
-        NPLogger.e("NERI-Player", "onPlayerError: ${error.errorCodeName}", error)
+        NPLogger.e(
+            "NERI-Player",
+            "onPlayerError: ${error.errorCodeName}, id=${nowPlaying.currentSong.value?.id}, token=${playbackAttempt.requestToken}, " +
+                "audio=${playbackAudioDescription(currentMedia.audioInfo.value)}, positionMs=${playbackStatus.positionMs.value}, " +
+                "url=${playbackLogReference(currentMedia.mediaUrl.value)}",
+            error
+        )
         if (ignoreStalePlayerError(error)) return
 
         playbackStartupWatchdog.cancel(reason = "player_error")
@@ -199,6 +207,11 @@ internal class PlaybackPlayerErrorHandling(
         failure: PlayerErrorContext
     ) {
         playbackAttempt.recordPlayFailure()
+        NPLogger.w(
+            "NERI-PlayerManager",
+            "playback error not recovered: code=${error.errorCodeName}, failures=${playbackAttempt.consecutivePlayFailures}/$MAX_CONSECUTIVE_FAILURES, " +
+                "offlineCache=${failure.isOfflineCache}, localFileMissing=${failure.isLocalFileMissingRecovery}, invalidateCache=${failure.shouldInvalidateCache}"
+        )
 
         events.postPlayerEvent(PlayerEvent.ShowError(playerErrorMessage(error, failure.isOfflineCache)))
 

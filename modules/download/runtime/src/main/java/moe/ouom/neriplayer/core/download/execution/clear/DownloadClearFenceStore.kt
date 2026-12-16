@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.clear
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 import android.annotation.SuppressLint
 import android.content.Context
@@ -105,7 +106,8 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                         .takeIf { it }
                         ?.let { DownloadClearPurpose.FULL_LIBRARY_DELETE }
                     ?: DownloadClearPurpose.TASK_PROGRESS
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                NPLogger.fallback(TAG, "读取清空用途失败，按只清空任务处理", error)
                 // 读取失败时保守保留 catalog，避免把已下载歌曲误判为已删除
                 DownloadClearPurpose.TASK_PROGRESS
             }
@@ -339,8 +341,14 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                     persistedEpoch = maxOf(persistedEpoch, clearRequestEpoch.get())
                     persistedEpochLoaded = true
                 }
+                NPLogger.i(
+                    TAG,
+                    "下载清空栅栏已建立，期间不再启动新下载: purpose=$effectivePurpose, epoch=${clearRequestEpoch.get()}, " +
+                        "operations=${effectiveOwnership?.operationIds?.size}, persisted=$persisted"
+                )
                 persisted
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                NPLogger.w(TAG, "建立下载清空栅栏失败: purpose=$requestedPurpose", error)
                 false
             }
         }
@@ -365,12 +373,14 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
             }
             val preferences = try {
                 preferencesOrNull(context)
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                NPLogger.w(TAG, "打开清空栅栏存储失败，无法登记清空范围", error)
                 null
             } ?: return@synchronized false
             val hasOperationOwners = preferences.contains(OWNER_OPERATION_IDS_KEY)
             val hasStableKeyOwners = preferences.contains(OWNER_STABLE_KEYS_KEY)
             if (hasOperationOwners != hasStableKeyOwners) {
+                NPLogger.w(TAG, "清空范围记录只写入了一半，栅栏无法释放: epoch=$expectedEpoch")
                 // 半写入的 owner 记录无法安全合并，保持 capture 未完成
                 return@synchronized false
             }
@@ -397,7 +407,8 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                     )
                     putBoolean(OWNER_CAPTURE_COMPLETE_KEY, true)
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                NPLogger.w(TAG, "写入清空范围失败: operations=${effectiveOwnership.operationIds.size}", error)
                 false
             }.also { persisted ->
                 if (persisted) {
@@ -438,6 +449,7 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                         (isClearRequested() || isPersistedFenceActive(context)) &&
                         !isOwnershipCaptureCompleteLocked(context)
                 ) {
+                    NPLogger.w(TAG, "清空范围尚未登记完整，暂不释放栅栏: epoch=$expectedEpoch")
                     // owner 捕获未确认前不能释放持久栅栏，否则旧 operation 可能
                     // 在下一次调度中逃过清空
                     return@synchronized DownloadClearFenceReleaseResult.FAILED
@@ -457,12 +469,14 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                         maxOf(current, candidate)
                     }
                     requestedOwnership = null
+                    NPLogger.i(TAG, "下载清空栅栏已释放: epoch=$expectedEpoch")
                     DownloadClearFenceReleaseResult.RELEASED
                 } else {
                     DownloadClearFenceReleaseResult.FAILED
                 }
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.w(TAG, "释放下载清空栅栏失败: epoch=$expectedEpoch", error)
             DownloadClearFenceReleaseResult.FAILED
         }
     }
@@ -524,7 +538,8 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
                     .mapNotNull(String::normalizeIdentity)
                     .toSet()
             )
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback(TAG, "读取清空范围失败", error)
             // owner 读取失败时不能把未知状态当成空 owner
             null
         }
@@ -545,7 +560,8 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
     private fun isPersistedFenceActive(context: Context): Boolean {
         return try {
             preferencesOrNull(context)?.getBoolean(ACTIVE_KEY, false) ?: false
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback(TAG, "读取清空栅栏失败，按正在清空处理", error)
             // 读不到栅栏时先停住下载，等存储恢复后再继续
             true
         }
@@ -577,6 +593,12 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
             clearedRequestEpoch.accumulateAndGet(persistedEpoch) {
                 current, candidate -> maxOf(current, candidate)
             }
+        } else {
+            NPLogger.i(
+                TAG,
+                "上次清空或全库删除尚未收尾，完成前下载不会启动: epoch=$persistedEpoch, " +
+                    "fenceActive=$persistedFenceActive, deletePending=$deleteIntentPending"
+            )
         }
         persistedEpochLoaded = true
     }
@@ -599,6 +621,7 @@ internal object PersistentDownloadClearFenceStore : DownloadClearFenceStore {
         )
     }
 
+    private const val TAG = "NERI-DownloadClearFence"
     private const val PREFERENCES_NAME = "download_clear_fence_v1"
     private const val ACTIVE_KEY = "active"
     private const val EPOCH_KEY = "epoch"

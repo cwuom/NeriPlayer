@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.platform.subsonic.api
 
 import java.io.IOException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.json.JSONObject
+
+private const val TAG = "NERI-SubsonicResource"
 
 /** Resolve credential-free media references for the existing Media3 and Coil HTTP clients. */
 class SubsonicResourceInterceptor(private val accounts: () -> SubsonicAccounts) : Interceptor {
@@ -23,7 +26,10 @@ class SubsonicResourceInterceptor(private val accounts: () -> SubsonicAccounts) 
             } else null
             val credentials = try {
                 if (cover != null) store.coverCredentials(cover) else store.credentials(requireNotNull(ref).profileId)
-            } catch (_: IllegalStateException) { throw SubsonicException.accountUnavailable() }
+            } catch (error: IllegalStateException) {
+                NPLogger.fallback(TAG, "资源所属账号不可用: cover=$markedCover, profile=${ref?.profileId}", error)
+                throw SubsonicException.accountUnavailable()
+            }
             val parameters = mutableMapOf("id" to (cover?.coverArtId ?: requireNotNull(ref).songId))
             val method = if (cover != null) {
                 parameters["size"] = "600"
@@ -58,6 +64,7 @@ class SubsonicResourceInterceptor(private val accounts: () -> SubsonicAccounts) 
                         Regex("<error\\b[^>]*\\bcode\\s*=\\s*[\"']([0-9]+)[\"']")
                             .find(text)?.groupValues?.get(1)?.toIntOrNull()
                     } else null
+                    NPLogger.w(TAG, "资源请求没有返回媒体: method=$method, contentType=$type, code=$code, id=${parameters["id"]}")
                     throw code?.let { value -> SubsonicException.protocol(value) }
                         ?: SubsonicException(-1, "音乐服务器未返回有效媒体")
                 }
@@ -66,7 +73,8 @@ class SubsonicResourceInterceptor(private val accounts: () -> SubsonicAccounts) 
             return response.newBuilder().request(request).build()
         } catch (error: IOException) {
             throw SubsonicException.transport(error)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(TAG, "资源引用或配置无效: cover=$markedCover", error)
             throw SubsonicException(-1, "音乐服务器资源引用或配置无效")
         }
     }

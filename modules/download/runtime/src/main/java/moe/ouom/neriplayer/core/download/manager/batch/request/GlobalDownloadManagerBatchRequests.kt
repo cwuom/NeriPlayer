@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch.request
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.runtime.settleAlreadyDownloadedOperation
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
@@ -118,7 +119,7 @@ internal fun forgetPendingDownloadQueueEntriesForOperation(
             context = context,
             songKey = songKey
         )
-    }.getOrNull()
+    }.logFallback(TAG) { "移除队列前查询下载任务失败: songKey=$songKey" }.getOrNull()
         ?.trim()
         ?.takeIf(String::isNotBlank)
     if (currentOperationId != null) {

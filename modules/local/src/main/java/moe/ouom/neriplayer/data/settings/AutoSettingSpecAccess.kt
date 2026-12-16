@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.settings.bootstrap.synchronizeBootstrapSettingsSnapshot
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
@@ -70,6 +71,8 @@ suspend fun <T> Context.setAutoSetting(setting: AutoSettingSpec<T>, value: T) {
     dataStore.edit { prefs ->
         prefs[setting] = value
     }
+    // 文本设置可能含代理地址等个人内容，只记键名
+    NPLogger.d("Settings", "Setting changed: ${setting.key}=${value.takeUnless { it is String } ?: "<text>"}")
     if (setting == AutoSettingsSchema.network.proxyEndpoint || setting == AutoSettingsSchema.network.dohEndpoint) {
         synchronizeBootstrapSettingsSnapshot(this)
     }

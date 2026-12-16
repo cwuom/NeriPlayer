@@ -45,6 +45,10 @@ class NeteaseFavoriteSync(
 ) {
     data class FavoriteState(val account: Long, val ids: Set<Long>)
 
+    private companion object {
+        const val TAG = "NeteaseFavoriteSync"
+    }
+
     private data class Snapshot(
         val session: NeteaseClient.FavoriteSession,
         val account: Long,
@@ -96,6 +100,7 @@ class NeteaseFavoriteSync(
         val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: error("Missing NetEase song ID")
         val target = settings.favoriteTargetFlow.first()
         check(target != FavoriteTarget.LOCAL)
+        NPLogger.i(TAG, "Set NetEase favorite: song=$id, like=$like, target=$target")
         val current = resolveSnapshotForWrite(target, expectedAccount)
         val repository = if (target == FavoriteTarget.BOTH) requireLocalFavorites() else null
         val shared = repository?.let { settings.sharedNeteaseFavoriteIds(current.account) }
@@ -126,7 +131,7 @@ class NeteaseFavoriteSync(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(TAG, "NetEase favorite sync failed: ${error.message}", error)
+                NPLogger.w(TAG, "NetEase favorite sync failed", error)
                 invalidateAccount()
                 onFailure
             }
@@ -175,6 +180,9 @@ class NeteaseFavoriteSync(
         val planned = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)
+        NPLogger.i(TAG, "NetEase favorites: local=${local.size}, remote=${current.ids.size}, shared=${shared.size}, " +
+            "addLocal=${changes.addLocal.size}, removeLocal=${changes.removeLocal.size}, " +
+            "addRemote=${changes.addRemote.size}, removeRemote=${changes.removeRemote.size}")
         val report = NeteaseFavoriteSyncReport()
         val remote = current.ids.toMutableSet()
         val favorites = FavoritesPlaylist.firstOrNull(repository.playlists.value)
@@ -263,8 +271,4 @@ class NeteaseFavoriteSync(
 
     private fun AccountSongs?.idsFor(account: Long): Set<Long> =
         this?.takeIf { it.account == account }?.ids.orEmpty()
-
-    private companion object {
-        const val TAG = "NeteaseFavoriteSync"
-    }
 }

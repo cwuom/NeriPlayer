@@ -39,10 +39,7 @@ object AmllLyricsResolver {
         val results = runCatchingNonCancellation {
             amllTtmlClient.searchLyrics(trackName, artistName)
         }.onFailure { error ->
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "AMLL lyrics search failed: song='$trackName', artist='$artistName', error=${error.message}"
-            )
+            NPLogger.fallback("NERI-PlayerManager", "AMLL lyrics search failed: song='$trackName', artist='$artistName'", error)
         }.getOrDefault(emptyList())
             .take(MAX_SEARCH_CANDIDATES)
         if (results.isEmpty()) {
@@ -81,11 +78,7 @@ object AmllLyricsResolver {
         val lyrics = runCatchingNonCancellation {
             amllTtmlClient.getLyrics(result)
         }.onFailure { error ->
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "AMLL raw lyric request failed: song='$trackName', source=search:${result.file}, " +
-                    "error=${error.message}"
-            )
+            NPLogger.fallback("NERI-PlayerManager", "AMLL raw lyric request failed: song='$trackName', source=search:${result.file}", error)
         }.getOrNull()
         if (lyrics == null) {
             NPLogger.d(
@@ -144,7 +137,7 @@ object AmllLyricsResolver {
         return try {
             parseNeteaseLyricsAuto(rawLyric)
         } catch (error: Exception) {
-            NPLogger.w("NERI-PlayerManager", "AMLL 歌词解析失败: ${error.message}")
+            NPLogger.w("NERI-PlayerManager", "AMLL 歌词解析失败: chars=${rawLyric.length}", error)
             emptyList()
         }
     }

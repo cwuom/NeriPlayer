@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import kotlin.time.Duration.Companion.milliseconds
@@ -280,7 +281,7 @@ internal class PlaybackArtworkOwner(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        NPLogger.d("NERI-APS", "Deferred cover resolve failed: ${error.message}")
+        NPLogger.fallback("NERI-APS", "Deferred cover resolve failed: id=${song.id}, song=${song.name}", error)
         null
     }
 
@@ -342,7 +343,7 @@ internal class PlaybackArtworkOwner(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                markArtworkLoadFailed(source, error.message, songKey, generation)
+                markArtworkLoadFailed(source, error.toString(), songKey, generation)
             }
         }
     }
@@ -389,7 +390,7 @@ internal class PlaybackArtworkOwner(
         if (!acceptsLoad(source, songKey, generation)) return
         clearInFlightLoad()
         recordCurrentArtworkFailure(source, songKey)
-        NPLogger.d("NERI-APS", "Cover load failed: ${reason ?: "unknown"}")
+        NPLogger.d("NERI-APS", "Cover load failed: ${reason ?: "unknown"}, attempt=$artworkRetryAttemptCount/$MEDIA_ARTWORK_MAX_RETRY_ATTEMPTS, source=${playbackLogReference(source)}")
     }
 
     private fun recordCurrentArtworkFailure(source: String, songKey: String?) {

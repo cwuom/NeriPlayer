@@ -41,7 +41,9 @@ class BiliSponsorBlockRepository(okHttpClient: OkHttpClient) {
             }
             try {
                 val responseBody = client.loadSegments(bvid) ?: return@withContext emptyList()
-                parseBiliSponsorBlockSegments(responseBody, target.copy(bvid = bvid))
+                parseBiliSponsorBlockSegments(responseBody, target.copy(bvid = bvid)).also {
+                    NPLogger.d(TAG, "segments loaded: bvid=$bvid, cid=${target.cid}, count=${it.size}")
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -63,6 +65,7 @@ internal fun parseBiliSponsorBlockSegments(
     val videos = runCatching {
         BILI_SPONSOR_BLOCK_JSON.parseToJsonElement(responseBody).jsonArray
     }.getOrElse {
+        NPLogger.fallback("BiliSponsorBlock", "segment response is not a JSON array, chars=${responseBody.length}", it)
         return emptyList()
     }
     val segments = mutableListOf<BiliSponsorBlockSegment>()

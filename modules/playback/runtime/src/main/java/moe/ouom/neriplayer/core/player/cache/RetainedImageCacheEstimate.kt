@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal suspend fun estimateRetainingImageCache(
     imageLoader: ImageLoader,
@@ -32,7 +33,8 @@ internal suspend fun estimateRetainingImageCache(
         bytes
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback("NERI-ImageCache", "estimate image cache failed", error)
         null
     }
 }

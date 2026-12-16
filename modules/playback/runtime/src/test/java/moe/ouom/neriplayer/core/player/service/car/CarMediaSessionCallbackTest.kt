@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.car
 
 import android.os.Bundle
 import android.view.KeyEvent
+import androidx.media3.common.Player
 import moe.ouom.neriplayer.core.player.service.car.library.CarLibrarySnapshot
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
@@ -184,6 +185,31 @@ class CarMediaSessionCallbackTest {
         assertTrue(port.calls.isEmpty())
     }
 
+    @Test
+    fun `shuffle and repeat buttons toggle while other custom actions pass through`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+
+        callback.onCustomAction(CAR_ACTION_TOGGLE_SHUFFLE, null)
+        callback.onCustomAction(CAR_ACTION_CYCLE_REPEAT, null)
+        callback.onCustomAction("other", null)
+
+        assertEquals(listOf("ToggleShuffle", "CycleRepeat", "other"), port.calls)
+    }
+
+    @Test
+    fun `explicit shuffle and repeat values wait for the player runtime`() {
+        val port = FakePort().apply { ready = false }
+        val callback = CarMediaSessionCallback(port)
+
+        callback.onSetShuffleEnabled(true)
+        callback.onSetPlayerRepeatMode(Player.REPEAT_MODE_ONE)
+        assertTrue(port.calls.isEmpty())
+
+        port.pending.forEach { it() }
+        assertEquals(listOf("SetShuffle(enabled=true)", "SetRepeat(repeatMode=1)"), port.calls)
+    }
+
     private fun CarMediaSessionCallback.headsetClicks(count: Int) = repeat(count) {
         assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_DOWN, 0))
         assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_UP, 0))
@@ -212,6 +238,7 @@ class CarMediaSessionCallbackTest {
         override fun previous() { calls += "previous" }
         override fun seek(positionMs: Long) { calls += "seek:$positionMs" }
         override fun customAction(action: String, extras: Bundle?) { calls += action }
+        override fun changePlaybackMode(command: CarPlaybackModeCommand) { calls += "$command" }
         var playing = false
         val clickTimeouts = mutableListOf<() -> Unit>()
         override fun isPlaybackActive() = playing

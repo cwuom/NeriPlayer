@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.resource
 
 import android.os.StatFs
 import android.system.Os
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.units.MEBIBYTE_BYTES
 import java.io.File
 import java.io.IOException
@@ -300,7 +301,10 @@ internal class DownloadStorageSpaceGuard(
         return runCatching { usableSpaceOf(root).coerceAtLeast(0L) }
             .fold(
                 onSuccess = { bytes -> UsableSpaceProbe(bytes = bytes, known = true) },
-                onFailure = { UsableSpaceProbe(bytes = 0L, known = false) }
+                onFailure = { error ->
+                    NPLogger.fallback("DownloadStorageSpace", "读取可用空间失败: root=${root.path}", error)
+                    UsableSpaceProbe(bytes = 0L, known = false)
+                }
             )
     }
 

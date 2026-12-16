@@ -237,7 +237,7 @@ internal suspend fun collectYouTubeMusicPlaylistDetail(
             if (page == 0) {
                 throw error
             }
-            interruptedAfterPartialLoad = true
+            interruptedAfterPartialLoad = true; NPLogger.w(TAG, "playlist detail interrupted: browseId=$browseId, page=$page, loaded=${tracks.size}", error)
             break
         }
         if (detail == null) {
@@ -284,7 +284,7 @@ internal suspend fun collectYouTubeMusicPlaylistDetail(
         trackCount = resolvedTrackCount,
         tracks = distinctTracks,
         fullyLoaded = reachedEnd && !interruptedAfterPartialLoad
-    )
+    ).also { NPLogger.d(TAG, "playlist detail loaded: browseId=$browseId, lastPage=$page, pageLimit=$pageLimit, tracks=${distinctTracks.size}, declared=$declaredTrackCount, reachedEnd=$reachedEnd, interrupted=$interruptedAfterPartialLoad") }
 }
 
 class YouTubeMusicClient(
@@ -314,7 +314,7 @@ class YouTubeMusicClient(
                     if (!response.isSuccessful) return@use null
                     parseYouTubeMusicVideoMetadata(response.body.readTextWithLimit(YOUTUBE_TEXT_RESPONSE_MAX_BYTES))
                 }
-            }.getOrNull()
+            }.onFailure { NPLogger.fallback(TAG, "oEmbed metadata failed: videoId=$normalizedVideoId", it) }.getOrNull()
         }
 
     suspend fun debugBootstrap(
@@ -1179,7 +1179,7 @@ class YouTubeMusicClient(
                     return@withContext YouTubeMusicPlayerParser.parsePlayableAudio(root)
                         ?: throw IOException("YouTube Music player missing playable audio formats")
                 } catch (error: IOException) {
-                    lastError = error
+                    lastError = error; NPLogger.w(TAG, "player request failed: videoId=$videoId, locale=${requestLocale.hl}/${requestLocale.gl}, attempt=${attempt + 1}/$YOUTUBE_MUSIC_MAX_REQUEST_ATTEMPTS", error)
                     if (attempt == YOUTUBE_MUSIC_MAX_REQUEST_ATTEMPTS - 1) {
                         break
                     }
@@ -1200,7 +1200,7 @@ class YouTubeMusicClient(
         // 第一步: 调用 next 端点获取歌词 browseId
         val nextRoot = postMusicNext(bootstrap, videoId, requestLocale)
         val lyricsBrowseId = YouTubeMusicParser.parseLyricsBrowseId(nextRoot)
-            ?: return@withContext null
+            ?: run { NPLogger.d(TAG, "no lyrics tab for videoId=$videoId"); return@withContext null }
 
         // 第二步: 调用 browse 端点获取歌词内容
         val browseRoot = postMusicBrowse(
@@ -1423,7 +1423,7 @@ class YouTubeMusicClient(
                             .build()
                     )
                 } catch (error: IOException) {
-                    lastError = error
+                    lastError = error; NPLogger.w(TAG, "bootstrap page request failed: origin=$origin, message=${error.message}")
                     continue
                 }
                 try {
@@ -1433,7 +1433,7 @@ class YouTubeMusicClient(
                         userAgent = userAgent
                     )
                 } catch (error: IOException) {
-                    lastError = error
+                    lastError = error; NPLogger.w(TAG, "bootstrap page could not be parsed: origin=$origin, chars=${html.length}", error)
                 }
             }
             throw lastError ?: IOException("YouTube Music bootstrap request failed")

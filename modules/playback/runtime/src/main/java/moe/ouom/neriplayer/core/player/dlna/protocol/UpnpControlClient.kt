@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.dlna.protocol
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaTransportState
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,6 +12,7 @@ import okhttp3.Response
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 /**
  * UPnP SOAP & GENA control client for DLNA MediaRenderers.
@@ -239,6 +242,9 @@ class UpnpControlClient(
                         error("Invalid SOAP response for $action: ${parsed.reason}")
                 }
             }
+        }.onFailure { error ->
+            // 状态查询每秒轮询，失败由可达性判断汇总，这里只记控制命令
+            if (!action.startsWith("Get")) NPLogger.w(TAG, "renderer rejected $action: ${playbackLogReference(controlUrl)}", error)
         }
     }
 
@@ -264,11 +270,13 @@ class UpnpControlClient(
     }
 
     private companion object {
+        const val TAG = "NERI-DlnaControl"
         const val MAX_SOAP_RESPONSE_BYTES = 256L * 1024L
 
         fun buildDefaultHttpClient(
             socketFactory: SocketFactory = SocketFactory.getDefault()
         ): OkHttpClient = OkHttpClient.Builder()
+            .logHttpDiagnostics("dlna-control")
             .proxy(Proxy.NO_PROXY)
             .socketFactory(socketFactory)
             .connectTimeout(3_000L, TimeUnit.MILLISECONDS)

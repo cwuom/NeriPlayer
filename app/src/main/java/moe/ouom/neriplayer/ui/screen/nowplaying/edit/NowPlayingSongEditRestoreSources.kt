@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -118,7 +119,8 @@ private suspend inline fun <T> readEditSongRestoreValue(
     block()
 } catch (error: CancellationException) {
     throw error
-} catch (_: Exception) {
+} catch (error: Exception) {
+    NPLogger.fallback("NERI-SongEdit", "Read original song info failed, using next source", error)
     null
 }
 

@@ -87,7 +87,10 @@ internal class PlatformPlayHistoryReporter(
         val target = platformPlayHistoryTarget(event.song) as? PlatformPlayHistoryTarget.Netease ?: return
         if (!shouldScrobbleNetease(event)) return
         report(PlayHistoryPlatform.NETEASE) {
-            if (!port.neteaseSignedIn()) return@report
+            if (!port.neteaseSignedIn()) {
+                NPLogger.d(TAG, "netease play history skipped: not signed in, songId=${target.songId}")
+                return@report
+            }
             port.scrobbleNetease(
                 songId = target.songId,
                 listenedSec = event.listenedMs / 1000L,
@@ -115,7 +118,10 @@ internal class PlatformPlayHistoryReporter(
     }
 
     private suspend fun reportBili(event: PlatformPlayReportEvent) {
-        if (!port.biliSignedIn()) return
+        if (!port.biliSignedIn()) {
+            NPLogger.d(TAG, "bili play history skipped: not signed in, id=${event.song.id}")
+            return
+        }
         val key = songKey(event.song)
         val target = synchronized(biliTargets) { biliTargets[key] }
             ?: port.resolveBiliTarget(event.song)?.also { resolved ->
@@ -146,7 +152,7 @@ internal class PlatformPlayHistoryReporter(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "${platform.logName} play history report failed: ${error.message.orEmpty()}")
+            NPLogger.w(TAG, "${platform.logName} play history report failed", error)
         }
     }
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
@@ -18,6 +19,8 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import moe.ouom.neriplayer.common.R as CoreCommonR
+
+private const val TAG = "MusicServerViewModel"
 
 data class MusicServerState(
     val profileId: String? = null,
@@ -135,7 +138,10 @@ class MusicServerViewModel(
         val revision = selectedRevision
         val artists = try { repository.cachedArtists(snapshot.profileId ?: return, snapshot.artists) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { return }
+        catch (error: Exception) {
+            NPLogger.fallback(TAG, "Cached artist artwork unavailable", error)
+            return
+        }
         mutableState.update { current ->
             if (revision == selectedRevision && current.profileId == snapshot.profileId &&
                 current.category == snapshot.category && current.artists == snapshot.artists) {
@@ -150,12 +156,14 @@ class MusicServerViewModel(
             mutableState.update { it.copy(accountsLoading = true, accountsError = null) }
             try { accounts.load() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) {
+            catch (error: Exception) {
+                NPLogger.w(TAG, "Load music server accounts failed", error)
                 mutableState.update { it.copy(accountsLoading = false, accountsError = CoreCommonR.string.server_error_load_accounts) }
                 return@launch
             }
             mutableState.update { it.copy(accountsLoading = false) }
             profiles.collect { list ->
+                NPLogger.d(TAG, "Music server accounts updated: total=${list.size}, enabled=${list.count { it.enabled }}")
                 val selected = list.firstOrNull { it.id == state.value.profileId && it.enabled }
                 if (selected == null) select(list.firstOrNull { it.enabled }?.id)
                 else if (selectedRevision != selected.revision) {
@@ -219,7 +227,10 @@ class MusicServerViewModel(
             for (category in ServerLibraryCategory.entries.filter { it != selectedCategory }) {
                 try { repository.catalog(id, category) }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { /* 打开对应分类时仍可重试 */ }
+                catch (error: Exception) {
+                    // 打开对应分类时仍可重试
+                    NPLogger.fallback(TAG, "Warm up catalog failed: profile=$id, category=$category", error)
+                }
             }
         }
     }
@@ -280,11 +291,15 @@ class MusicServerViewModel(
                 }
                 val page = withArtistArtwork(if (snapshot.album != null) repository.browse(key, force)
                     else repository.catalog(id, snapshot.category, force))
+                NPLogger.d(TAG, "Server catalog loaded: profile=$id, category=${snapshot.category}, album=${snapshot.album?.id}, " +
+                    "force=$force, songs=${page.songs.size}, albums=${page.albums.size}, artists=${page.artists.size}")
                 if (version == requestVersion) mutableState.update { current ->
                     applyPage(current, page).copy(loading = false, error = null)
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                NPLogger.w(TAG, "Server catalog load failed: profile=$id, category=${snapshot.category}, " +
+                    "album=${snapshot.album?.id}, force=$force", error)
                 if (version == requestVersion) mutableState.update { it.copy(loading = false, error = userError(error)) }
             }
         }

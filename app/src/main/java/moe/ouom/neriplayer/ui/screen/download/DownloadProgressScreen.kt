@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.download
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.download.presentation.progress.DownloadProgressReadAccess
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
@@ -259,7 +261,8 @@ private suspend fun loadDownloadProgressBootstrapState(
             readDownloadProgressBootstrapState(context)
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback("DownloadProgress", "Read download bootstrap state failed: attempt=${attempt + 1}", error)
             null
         }
         if (state != null) {
@@ -776,7 +779,7 @@ fun DownloadProgressScreen(
                                         coroutineScope.launch {
                                             val schedule = runCatching {
                                                 resumeExplicitDownload(context, candidate)
-                                            }.getOrNull()
+                                            }.logFailure("DownloadProgress") { "Resume download failed: operation=${candidate.operationId}" }.getOrNull()
                                             if (schedule is DownloadExecutionSchedule.Scheduled ||
                                                 schedule is DownloadExecutionSchedule.Deferred
                                             ) {

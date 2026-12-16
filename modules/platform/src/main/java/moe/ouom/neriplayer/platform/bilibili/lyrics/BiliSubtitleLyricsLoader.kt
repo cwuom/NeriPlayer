@@ -67,7 +67,10 @@ object BiliSubtitleLyricsLoader {
     ): BiliSubtitleLyrics {
         val avid = song.biliAvidOrNull() ?: return BiliSubtitleLyrics()
         // 未登录时字幕列表为空，提前返回可以省掉整轮元数据请求
-        if (!client.hasLoginSession()) return BiliSubtitleLyrics()
+        if (!client.hasLoginSession()) {
+            NPLogger.d(TAG, "未登录，跳过 CC 字幕歌词: aid=$avid")
+            return BiliSubtitleLyrics()
+        }
         // 旧版收藏/下载的 id 是 avid * 10000 + page，真实 avid 只能通过解析拿到
         val legacyEncoded = song.audioId.isNullOrBlank() && song.id / 10_000L > 0L
         val resolved = if (song.biliCidOrNull() == null || legacyEncoded) {
@@ -101,6 +104,7 @@ object BiliSubtitleLyricsLoader {
             break
         }
         primary ?: run {
+            NPLogger.d(TAG, "没有可用的 CC 字幕: aid=$resolvedAvid, cid=$cid, tracks=${tracks.size}, candidates=${candidates.size}, aiAllowed=$aiSubtitleAllowed")
             // 全部候选失败时丢弃轨道缓存, 下次重新拉取签名地址
             evictCachedTracks(resolvedAvid, cid)
             return BiliSubtitleLyrics(cid = cid)
@@ -204,7 +208,7 @@ object BiliSubtitleLyricsLoader {
         throw cancelled
     } catch (error: Exception) {
         // 单条轨道读取失败时继续尝试后备轨道
-        NPLogger.w(TAG, "CC 字幕轨道读取失败: lan=${track.lan}, ${error.message}")
+        NPLogger.w(TAG, "CC 字幕轨道读取失败: lan=${track.lan}, ${error.message}", error)
         null
     }
 
@@ -218,7 +222,7 @@ object BiliSubtitleLyricsLoader {
         throw cancelled
     } catch (error: Exception) {
         // 翻译轨失败时保留原文轨，字幕文件按轨道单独下发
-        NPLogger.w(TAG, "CC 翻译字幕读取失败: lan=${track.lan}, ${error.message}")
+        NPLogger.w(TAG, "CC 翻译字幕读取失败: lan=${track.lan}, ${error.message}", error)
         emptyList()
     }
 }

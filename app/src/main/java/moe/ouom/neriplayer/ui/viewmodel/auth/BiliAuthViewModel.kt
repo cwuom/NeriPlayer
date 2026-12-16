@@ -24,6 +24,8 @@ package moe.ouom.neriplayer.ui.viewmodel.auth
  */
 
 import android.app.Application
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.i18n.UiText
 import java.io.IOException
 import androidx.lifecycle.AndroidViewModel
@@ -43,6 +45,8 @@ import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth
 import moe.ouom.neriplayer.data.auth.web.clearWebViewLoginState
 import moe.ouom.neriplayer.data.auth.web.WebLoginPlatform
 import org.json.JSONObject
+
+private const val TAG = "BiliAuthViewModel"
 
 data class BiliAuthUiState(
     val health: SavedCookieAuthHealth = SavedCookieAuthHealth(),
@@ -103,7 +107,8 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repo.clear()
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "Bilibili logout failed: saved session not cleared", error)
                 _events.send(
                     BiliAuthEvent.ShowSnack(
                         UiText.Resource(CoreCommonR.string.auth_storage_clear_failed)
@@ -111,6 +116,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 return@launch
             }
+            NPLogger.i(TAG, "Bilibili logged out")
             clearWebViewLoginState(
                 context = getApplication(),
                 platform = WebLoginPlatform.BILI
@@ -130,6 +136,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
     fun importCookiesFromMap(map: Map<String, String>) {
         viewModelScope.launch(Dispatchers.IO) {
             if (map.isEmpty()) {
+                NPLogger.w(TAG, "Bilibili login rejected: no cookies")
                 _events.send(
                     BiliAuthEvent.ShowSnack(
                         UiText.Resource(CoreCommonR.string.auth_cookie_empty)
@@ -138,6 +145,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (map["SESSDATA"].isNullOrBlank()) {
+                NPLogger.w(TAG, "Bilibili login rejected: session cookie missing, keys=${map.keys}")
                 _events.send(
                     BiliAuthEvent.ShowSnack(
                         UiText.Resource(CoreCommonR.string.auth_cookie_invalid)
@@ -148,7 +156,8 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
 
             try {
                 repo.saveCookies(map)
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "Bilibili login not saved: keys=${map.keys}", error)
                 _events.send(
                     BiliAuthEvent.ShowSnack(
                         UiText.Resource(CoreCommonR.string.auth_storage_save_failed)
@@ -156,6 +165,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 return@launch
             }
+            NPLogger.i(TAG, "Bilibili login saved: keys=${map.keys}")
             _events.send(BiliAuthEvent.LoginSuccess)
         }
     }
@@ -170,6 +180,6 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
                 out[key] = obj.optString(key, "")
             }
             out
-        }.getOrElse { emptyMap() }
+        }.logFailure(TAG) { "Parse Bilibili login cookies failed, length=${json.length}" }.getOrElse { emptyMap() }
     }
 }

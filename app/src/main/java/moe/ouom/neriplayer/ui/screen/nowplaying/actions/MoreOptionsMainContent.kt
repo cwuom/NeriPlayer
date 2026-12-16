@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.ltw.validation.format
@@ -593,7 +594,7 @@ private fun ShareSongAction(
                 coroutineScope.launch {
                     val shared = runCatching {
                         LocalMediaSupport.shareSongFile(context, song)
-                    }.getOrDefault(false)
+                    }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrDefault(false)
                     if (shared) {
                         onDismissSheet {}
                     } else {

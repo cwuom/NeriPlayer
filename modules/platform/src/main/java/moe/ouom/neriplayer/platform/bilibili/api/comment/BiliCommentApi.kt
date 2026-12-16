@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import moe.ouom.neriplayer.platform.bilibili.api.client.logBiliRejection
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
 import moe.ouom.neriplayer.platform.bilibili.api.http.biliCookie
@@ -105,7 +106,7 @@ internal class BiliCommentApi(
                 .biliCookie(cookieSession.effectiveCookies().toBiliCookieHeader())
                 .get()
                 .build()
-            JSONObject(http.newCall(request).executeBiliOrThrow().use { it.body.string() })
+            JSONObject(logBiliRejection(request.url.encodedPath, http.newCall(request).executeBiliOrThrow().use { it.body.string() }))
         }
 
     private suspend fun authenticatedCookies(): AuthenticatedCookies? {
@@ -152,7 +153,7 @@ internal class BiliCommentApi(
     private suspend fun executeCommentAction(client: OkHttpClient, request: Request): JSONObject =
         client.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) throw IOException("Bili comment HTTP ${response.code}")
-            JSONObject(response.body.string())
+            JSONObject(logBiliRejection(request.url.encodedPath, response.body.string()))
         }
 
     private fun loginRequired(): JSONObject = JSONObject().put("code", -101)

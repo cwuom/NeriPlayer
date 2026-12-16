@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.dlna.session
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDeviceOptions
 import org.json.JSONArray
@@ -60,7 +61,7 @@ class DlnaPreferencesStore(context: Context) {
                     putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
                 }
                 return
-            }
+            }.logFailure(DLNA_CAST_LOG_TAG) { "migrate DLNA device options failed, saved options are lost" }
         }
         store.edit { putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION) }
     }
@@ -84,7 +85,7 @@ class DlnaPreferencesStore(context: Context) {
                 )
             }
             result
-        }.getOrDefault(emptyMap())
+        }.logFailure(DLNA_CAST_LOG_TAG) { "read DLNA device options failed, use defaults" }.getOrDefault(emptyMap())
     }
 
     fun saveDeviceOptions(udn: String, options: DlnaDeviceOptions) {
@@ -149,7 +150,7 @@ class DlnaPreferencesStore(context: Context) {
                     )
                 }
             }
-        }.getOrDefault(emptyList())
+        }.logFailure(DLNA_CAST_LOG_TAG) { "read saved DLNA devices failed, list is empty" }.getOrDefault(emptyList())
     }
 
     fun saveManualDevice(device: DlnaDevice) {

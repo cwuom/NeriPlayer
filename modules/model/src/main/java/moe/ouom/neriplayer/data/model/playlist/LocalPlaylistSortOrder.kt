@@ -14,6 +14,8 @@ enum class LocalPlaylistSortField(
     TITLE(usesPlaybackStats = false, defaultDescending = false),
     ARTIST(usesPlaybackStats = false, defaultDescending = false),
     ALBUM(usesPlaybackStats = false, defaultDescending = false),
+    /** 先按专辑，专辑内按碟号和曲目号，整张导入的专辑能保持原本的曲目顺序 */
+    TRACK_NUMBER(usesPlaybackStats = false, defaultDescending = false),
     DURATION(usesPlaybackStats = false, defaultDescending = false),
     DATE_ADDED(usesPlaybackStats = false, defaultDescending = true),
     PLAY_COUNT(usesPlaybackStats = true, defaultDescending = true),

@@ -195,10 +195,8 @@ class NeteaseCollectionDetailViewModel internal constructor(
             if (cached != null) {
                 publishCachedPlaylist(cached, playlist)
             } else {
-                _uiState.value = _uiState.value.copy(
-                    loading = false,
-                    error = PlaylistLoadFailure.Offline
-                )
+                NPLogger.w(TAG_PD, "offline without cached NetEase playlist: playlistId=${playlist.id}")
+                _uiState.value = _uiState.value.copy(loading = false, error = PlaylistLoadFailure.Offline)
             }
             return
         }
@@ -232,7 +230,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     persistNeteaseSessionCookies(radarCacheContext)
                 }
             }
-            NPLogger.d(TAG_PD, "detail head=${raw.take(500)}")
+            NPLogger.d(TAG_PD, "NetEase playlist detail received: playlistId=${playlist.id}, length=${raw.length}, head=${raw.take(200)}")
 
             val parsed = parseNeteasePlaylistDetailResponse(raw, responseErrors)
             val displayHeader = resolveNeteasePlaylistDisplayHeader(
@@ -278,6 +276,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
             }
 
             val tracks = resolvePlaylistTracks(parsed)
+            NPLogger.d(TAG_PD, "NetEase playlist loaded: playlistId=${playlist.id}, tracks=${tracks.size}/${parsed.trackIds.size}")
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             visibleRadarCacheContext = radarCacheContext.takeIf {
                 isNeteaseRadarPlaylist(playlist.id)
@@ -318,7 +317,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 publishCachedPlaylist(fallback, playlist, error = playlistLoadFailure(e))
                 return
             }
-            NPLogger.e(TAG_PD, "Network/Server error", e)
+            NPLogger.e(TAG_PD, "NetEase playlist detail failed without cache: playlistId=${playlist.id}, force=$forceRefresh", e)
             _uiState.value = _uiState.value.copy(
                 loading = false,
                 error = playlistLoadFailure(e)
@@ -332,7 +331,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 publishCachedPlaylist(fallback, playlist, error = playlistLoadFailure(e))
                 return
             }
-            NPLogger.e(TAG_PD, "Unexpected error", e)
+            NPLogger.e(TAG_PD, "NetEase playlist detail parse failed without cache: playlistId=${playlist.id}, force=$forceRefresh", e)
             _uiState.value = _uiState.value.copy(
                 loading = false,
                 error = playlistLoadFailure(e)
@@ -378,7 +377,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(TAG_PD, "radar session preheat failed: ${error.message}")
+                NPLogger.w(TAG_PD, "radar session preheat failed: playlistId=$playlistId", error)
             }
             radarCacheContext
         }
@@ -419,7 +418,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG_PD, "radar metadata failed: playlistId=${playlist.id}, error=${error.message}")
+            NPLogger.w(TAG_PD, "radar metadata failed: playlistId=${playlist.id}", error)
             null
         }
     }
@@ -605,7 +604,7 @@ class NeteaseCollectionDetailViewModel internal constructor(
                     client.getAlbumDetail(albumId)
                 }
                 if (!isCurrentCollectionLoad(albumId, loadGeneration)) return@launch
-                NPLogger.d(TAG_PD, "detail head=${raw.take(500)}")
+                NPLogger.d(TAG_PD, "NetEase album detail received: albumId=$albumId, length=${raw.length}, head=${raw.take(200)}")
 
                 val (header, tracks) = parseNeteaseAlbumDetailResponse(
                     raw = raw,
@@ -624,14 +623,14 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 throw e
             } catch (e: IOException) {
                 if (!isCurrentCollectionLoad(albumId, loadGeneration)) return@launch
-                NPLogger.e(TAG_PD, "Network/Server error", e)
+                NPLogger.e(TAG_PD, "NetEase album detail failed: albumId=$albumId", e)
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     error = playlistLoadFailure(e)
                 )
             } catch (e: Exception) {
                 if (!isCurrentCollectionLoad(albumId, loadGeneration)) return@launch
-                NPLogger.e(TAG_PD, "Unexpected error", e)
+                NPLogger.e(TAG_PD, "NetEase album detail parse failed: albumId=$albumId", e)
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     error = playlistLoadFailure(e)

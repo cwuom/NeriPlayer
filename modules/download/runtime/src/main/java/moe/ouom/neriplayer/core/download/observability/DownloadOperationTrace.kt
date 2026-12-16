@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.observability
 
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicReference
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
  * 下载 operation 的轻量时序采样器
@@ -413,9 +414,28 @@ internal object DownloadOperationTrace {
     private val observer = AtomicReference<(DownloadOperationTiming) -> Unit>({})
     private val collector = DownloadOperationTimingCollector(
         onSnapshot = { timing ->
+            logFinishedTiming(timing)
             runCatching { observer.get().invoke(timing) }
         }
     )
+
+    /** 只在收尾那一刻汇总一行，收尾之后补记的阶段不再重复输出 */
+    private fun logFinishedTiming(timing: DownloadOperationTiming) {
+        val terminalNs = timing.marksNs[DownloadOperationTracePhase.TERMINAL] ?: return
+        if (timing.transferNs == null && timing.enrichmentNs == null) return
+        if (timing.marksNs.values.any { markNs -> markNs > terminalNs }) return
+        fun ms(valueNs: Long?): String = valueNs?.let { "${it / 1_000_000L}ms" } ?: "-"
+        NPLogger.d(
+            "NERI-DownloadTiming",
+            "下载各阶段耗时: operationId=${timing.operationId}, attemptId=${timing.attemptId}, " +
+                "queue=${ms(timing.queueWaitNs)}, admission=${ms(timing.hostAdmissionWaitNs)}, " +
+                "backendStart=${ms(timing.backendStartWaitNs)}, resolve=${ms(timing.resolveNs)}, " +
+                "prepare=${ms(timing.prepareNs)}, networkPermit=${ms(timing.networkPermitWaitNs)}, " +
+                "transfer=${ms(timing.transferNs)}, commitWait=${ms(timing.coreCommitWaitNs)}, " +
+                "commitIo=${ms(timing.coreCommitIoNs)}, enrichmentQueue=${ms(timing.enrichmentQueueWaitNs)}, " +
+                "enrichment=${ms(timing.enrichmentNs)}"
+        )
+    }
 
     fun installObserver(nextObserver: (DownloadOperationTiming) -> Unit) {
         observer.set(nextObserver)

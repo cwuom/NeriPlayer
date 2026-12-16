@@ -443,6 +443,7 @@ Recovery and cancellation:
 ### Local import and sharing
 
 - `LocalAudioImportManager` imports external audio and scans device music.
+- `LocalLibraryAutoRefresh` remembers scanned sources and the files last seen there. On startup, when Local Files is opened, or when MediaStore changes, it adds only files that appeared since then and removes entries confirmed to be gone. Entries stay while a storage volume is unmounted or a permission is missing.
 - It also copies nearby `lrc/txt` lyrics and `cover/folder/front` images.
 - Sharing a local song exposes a controlled directory URI directly when possible.
 - A SAF/content URI that cannot be exposed is copied to `cache/shared_local_media` first, which is cleanable cache.

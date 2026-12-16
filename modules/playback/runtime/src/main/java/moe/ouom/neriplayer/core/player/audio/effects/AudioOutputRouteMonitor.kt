@@ -146,7 +146,7 @@ internal class AudioOutputRouteMonitor(
                 detachTrack()
                 this.track = track
                 runCatching { track.addOnRoutingChangedListener(routingListener, mainHandler) }
-                    .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed: ${it.message}") }
+                    .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed", it) }
             }
             refresh()
         }
@@ -186,7 +186,7 @@ internal class AudioOutputRouteMonitor(
         if (!registered) {
             runCatching { manager.registerAudioDeviceCallback(callback, mainHandler) }
                 .onSuccess { registered = true }
-                .onFailure { NPLogger.w("NERI-AudioEffects", "register route callback failed: ${it.message}") }
+                .onFailure { NPLogger.w("NERI-AudioEffects", "register route callback failed", it) }
         }
         registerStreamDevicesReceiver()
         refresh()
@@ -253,7 +253,7 @@ internal class AudioOutputRouteMonitor(
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }.onSuccess { streamDevicesReceiverRegistered = true }
-            .onFailure { NPLogger.w("NERI-AudioEffects", "register stream devices receiver failed: ${it.message}") }
+            .onFailure { NPLogger.w("NERI-AudioEffects", "register stream devices receiver failed", it) }
     }
 
     private val mediaAttributes by lazy {

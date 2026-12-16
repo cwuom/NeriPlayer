@@ -1238,7 +1238,7 @@ internal class AudioDownloadPlaybackCoordinator(
         return runCatching {
             LocalMediaSupport.resolveCoverUri(context, localSong)
         }.getOrElse {
-            NPLogger.w(tag, "resolve local cover fallback failed: ${it.message}")
+            NPLogger.w(tag, "resolve local cover fallback failed: ${it.message}", it)
             null
         }
     }

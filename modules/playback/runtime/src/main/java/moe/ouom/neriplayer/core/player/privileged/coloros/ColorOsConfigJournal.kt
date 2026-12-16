@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 class ColorOsConfigJournal(private val file: File) {
     internal suspend fun <T> serialized(block: suspend () -> T): T = operationMutex.withLock { block() }
@@ -38,7 +39,8 @@ class ColorOsConfigJournal(private val file: File) {
             }
         } catch (exception: ColorOsConfigException) {
             throw exception
-        } catch (_: Exception) {
+        } catch (exception: Exception) {
+            NPLogger.w("NERI-ColorOsConfig", "recovery record is unreadable: bytes=${file.length()}", exception)
             invalid()
         }
     }

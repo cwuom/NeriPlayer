@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal sealed interface LibraryBilibiliLoadResult {
     data class Loaded(val playlists: List<BiliPlaylist>) : LibraryBilibiliLoadResult
@@ -56,6 +57,7 @@ internal class LibraryBilibiliRefreshOwner(
             throw error
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
+            NPLogger.w("LibraryViewModel-Bili", "Refresh Bilibili library failed", error)
             state.update { it.copy(biliError = error.message) }
         } finally {
             if (refreshJob === currentCoroutineContext()[Job]) {
@@ -72,6 +74,7 @@ internal class LibraryBilibiliRefreshOwner(
                 state.update { it.copy(biliPlaylists = result.playlists, biliError = null) }
             }
             is LibraryBilibiliLoadResult.Failed -> {
+                NPLogger.w("LibraryViewModel-Bili", "Refresh Bilibili library rejected: ${result.message}")
                 state.update { it.copy(biliError = result.message) }
             }
             LibraryBilibiliLoadResult.Unchanged -> Unit

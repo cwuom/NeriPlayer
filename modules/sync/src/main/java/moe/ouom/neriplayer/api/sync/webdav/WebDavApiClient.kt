@@ -133,7 +133,7 @@ class WebDavApiClient(
                 if (error.statusCode == 404 || error.statusCode == 409) directoryProbe.requireExists(remoteUrl)
                 throw error
             }
-        }
+        }.onFailure { NPLogger.w(TAG, "Acquire WebDAV archive lease failed, knownSupported=$knownSupported", it) }
 
     fun archiveMaintenanceScope(manifestUrl: String): String {
         val resource = manifestUrl.toHttpUrl().newBuilder().fragment(null).build()
@@ -235,6 +235,7 @@ class WebDavApiClient(
                     WebDavWriteResponse.parse(response, content, authFailureMessage, accessDeniedMessage)
                 }
             }
+            NPLogger.d(TAG, "WebDAV write answered: status=$statusCode, bytes=${content.size}, createOnly=$createOnly, unconditional=$allowUnconditionalWrite")
             if (statusCode == 404 || statusCode == 409) directoryProbe.requireExists(remoteUrl, lease)
             writeResult.getOrThrow()
         }.onFailure {
@@ -247,7 +248,7 @@ class WebDavApiClient(
             .method("PROPFIND", "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getetag/></d:prop></d:propfind>"
                 .toRequestBody("application/xml; charset=utf-8".toMediaType()))
         execute(request, lease) { response, _ -> WebDavArchiveListing.read(response, lease.root) }
-    }
+    }.onFailure { NPLogger.w(TAG, "List WebDAV archive files failed", it) }
 
     fun deleteArchiveObject(entry: WebDavArchiveEntry, lease: WebDavArchiveLease): Result<Unit> = syncTransportResult {
         require(WebDavArchiveListing.isOwnedPath(entry.path) && WebDavArchiveListing.isStrongETag(entry.etag)) { "Invalid WebDAV archive deletion" }
@@ -261,7 +262,7 @@ class WebDavApiClient(
                 else -> throw WebDavApiException(response.code, "Failed to delete unreferenced WebDAV archive object")
             }
         }
-    }
+    }.onFailure { NPLogger.w(TAG, "Delete WebDAV archive object failed: path=${entry.path}", it) }
 
     private fun <T> execute(request: Request.Builder, lease: WebDavArchiveLease?, parse: (Response, () -> Unit) -> T): T {
         if (lease != null) return lease.execute(request, parse)

@@ -74,7 +74,7 @@ internal class ManagedDownloadTreeDirectories(
                 NPLogger.w(
                     tag,
                     "SAF 创建目录失败，准备重新查找已有目录: name=$displayName, " +
-                        "parent=${parent.uri}, error=${error.message}"
+                        "parent=${parent.uri}, error=${error.message}", error
                 )
                 subdirectoryCache.remove(cacheKey)
                 null
@@ -820,7 +820,8 @@ internal class ManagedDownloadTreeDirectories(
                     )
                 } catch (error: SecurityException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    NPLogger.fallback(tag, "重命名为 .nomedia 失败: parent=${parent.uri}", error)
                     null
                 }
                 if (renamedUri != null) {
@@ -857,7 +858,8 @@ internal class ManagedDownloadTreeDirectories(
             )
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(tag, "创建 .nomedia 失败: parent=${parent.uri}, name=$requestedName, mime=$mimeType", error)
             null
         } ?: return null
         val marker = markerDocument(context, parent, createdUri)
@@ -903,7 +905,8 @@ internal class ManagedDownloadTreeDirectories(
             context.contentResolver.openOutputStream(marker.uri, "w")?.use { } != null
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(tag, "写入 .nomedia 失败: ${marker.uri}", error)
             false
         }
     }

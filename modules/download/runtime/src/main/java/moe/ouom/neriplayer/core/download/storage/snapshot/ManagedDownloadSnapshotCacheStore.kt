@@ -330,13 +330,19 @@ internal class ManagedDownloadSnapshotCacheStore(
         }.getOrElse { error ->
             NPLogger.w(
                 "ManagedDownloadStorage",
-                "读取 Room 下载索引失败，回退磁盘快照: ${error.message}"
+                "读取 Room 下载索引失败，回退磁盘快照: ${error.message}",
+                error
             )
             null
         }
         val restored = roomRestored
             ?: ManagedDownloadSnapshotDiskCache.restore(appContext, expectedKey)
             ?: return null
+        NPLogger.d(
+            "ManagedDownloadStorage",
+            "恢复下载索引: source=${if (roomRestored != null) "room" else "disk"}, key=${restored.first}, " +
+                "audio=${restored.second.audioEntries.size}, rootComplete=${restored.second.rootEntriesComplete}"
+        )
         return synchronized(snapshotMutationLock) {
             val restoreStillValid = synchronized(snapshotPersistenceLock) {
                 generation == snapshotGeneration && !snapshotClearInFlight

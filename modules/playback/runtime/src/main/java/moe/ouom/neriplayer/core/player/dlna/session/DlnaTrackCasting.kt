@@ -132,6 +132,11 @@ internal class DlnaTrackCasting(
                 )
             }
         }
+        NPLogger.i(
+            DLNA_CAST_LOG_TAG,
+            "cast track: id=${song.id}, song=${song.name}, gen=$newTrackGen, positionMs=$startPositionMs, " +
+                "autoPlay=$autoPlay, waitForConnection=$deferredUntilConnected"
+        )
         if (deferredUntilConnected) return
         lockController().acquireCastLocks(forceRenew = true)
 
@@ -310,6 +315,7 @@ internal class DlnaTrackCasting(
 
             when (outcome) {
                 is LosslessSourceResolver.ResolutionOutcome.Blocked -> {
+                    NPLogger.w(DLNA_CAST_LOG_TAG, "cast blocked by quality policy: id=${song.id}, gen=$gen, reason=${outcome.reason}")
                     retireActiveTransportMedia(device, gen, expectedConnectionGen)
                     if (isStale()) return
                     session.updateCastState {
@@ -342,7 +348,7 @@ internal class DlnaTrackCasting(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            NPLogger.e(DLNA_CAST_LOG_TAG, "castSongInternal failed", e)
+            NPLogger.e(DLNA_CAST_LOG_TAG, "cast track failed: id=${song.id}, gen=$gen", e)
             if (!isStale()) {
                 failCastGeneration(gen, expectedConnectionGen, device, e.message ?: "DLNA cast error")
             }
@@ -384,6 +390,11 @@ internal class DlnaTrackCasting(
         val coverUrl = newCoverPath?.let { mediaServer.buildUrl(lanIp, it) }
         val didl = DidlLiteBuilder.buildDidlLite(snapshot, streamUrl, coverUrl)
 
+        NPLogger.d(
+            DLNA_CAST_LOG_TAG,
+            "serve track to renderer: gen=$gen, mode=${snapshot.streamMode}, type=${snapshot.contentType}, bytes=${snapshot.totalBytes}, " +
+                "sampleRate=${snapshot.sampleRateHz}, bitDepth=${snapshot.bitDepth}, localIp=$lanIp, renderer=${device.host}"
+        )
         activeStreamPath = newStreamPath
         if (previousStreamPath != null && previousStreamPath != newStreamPath) {
             mediaServer.unregisterStream(previousStreamPath)
@@ -606,7 +617,10 @@ internal class DlnaTrackCasting(
             val nextSong = withContext(Dispatchers.Main) { host.peekNextAutoTrack() } ?: return@launch
             if (isCancelled()) return@launch
             val urlResolution = host.resolveSongUrlForDlna(nextSong, forPrequeue = true)
-            if (isCancelled() || urlResolution !is DlnaUrlResolution.Success) return@launch
+            if (isCancelled() || urlResolution !is DlnaUrlResolution.Success) {
+                NPLogger.d(DLNA_CAST_LOG_TAG, "next track not prepared: id=${nextSong.id}, cancelled=${isCancelled()}")
+                return@launch
+            }
             val options = session.castState.optionsFor(device.udn)
             val outcome = sourceResolver().prepareForCast(
                 song = nextSong,
@@ -724,6 +738,7 @@ internal class DlnaTrackCasting(
             }
             gen
         }
+        NPLogger.i(DLNA_CAST_LOG_TAG, "renderer moved to queued track: id=${observedNext.song.id}, gen=$newGen")
         progress.resetStoppedPolls()
         progress.resetEndPausedPolls()
         val promotedNowMs = monotonicBootElapsedMs()
@@ -825,6 +840,7 @@ internal class DlnaTrackCasting(
         ) {
             return
         }
+        NPLogger.w(DLNA_CAST_LOG_TAG, "cast stopped with error: device=${device?.friendlyName}, gen=$gen, message=$message")
         retireActiveTransportMedia(device, gen, expectedConnectionGen)
         synchronized(session.sessionStateLock) {
             if (gen != session.trackGeneration ||

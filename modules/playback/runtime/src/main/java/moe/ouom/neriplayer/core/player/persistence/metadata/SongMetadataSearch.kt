@@ -96,6 +96,7 @@ internal class SongMetadataSearch(
             isAuto = isAuto
         )
         if (requestToken == null) {
+            NPLogger.d("NERI-PlayerManager", "replaceMetadataFromSearch skipped: another request owns this song, id=${originalSong.id}, isAuto=$isAuto")
             dispatchMetadataReplacementCompletion(onComplete, applied = false)
             return null
         }
@@ -156,7 +157,8 @@ internal class SongMetadataSearch(
                     if (isAuto) throw error
                     NPLogger.w(
                         "NERI-PlayerManager",
-                        "Song detail lookup failed, applying search summary: selectedId=${selectedSong.id}, error=${error.message.orEmpty()}"
+                        "Song detail lookup failed, applying search summary: source=${selectedSong.source}, selectedId=${selectedSong.id}",
+                        error
                     )
                     selectedSong.toBasicSongDetails() to true
                 }
@@ -176,7 +178,7 @@ internal class SongMetadataSearch(
                         )
                         NPLogger.e(
                             "NERI-PlayerManager",
-                            "replaceMetadataFromSearch failed: ${e.message}",
+                            "replaceMetadataFromSearch failed: id=${originalSong.id}, source=${selectedSong.source}, selectedId=${selectedSong.id}, auto=$isAuto",
                             e
                         )
                     }
@@ -311,7 +313,7 @@ internal class SongMetadataSearch(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            NPLogger.w("NERI-PlayerManager", "Song detail lookup failed, using search summary: ${error.message.orEmpty()}")
+            NPLogger.w("NERI-PlayerManager", "Song detail lookup failed, using search summary: source=${selectedSong.source}, selectedId=${selectedSong.id}", error)
             selectedSong.toBasicSongDetails()
         }
         if (options.fetchesLyrics) report(SongMetadataApplyStage.FETCHING_LYRICS)

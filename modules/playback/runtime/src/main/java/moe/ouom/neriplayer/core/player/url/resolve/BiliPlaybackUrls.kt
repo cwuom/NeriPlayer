@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -72,6 +73,7 @@ internal class BiliPlaybackUrls(
                 }
             )
             if (streams == null) {
+                NPLogger.w("NERI-PlayerManager", "Bili video info unavailable: id=${song.id}, song=${song.name}, suppressError=$suppressError")
                 if (!suppressError) {
                     sideEffects.emitError {
                         events.postPlayerEvent(
@@ -86,7 +88,11 @@ internal class BiliPlaybackUrls(
             val (availableStreams, audioStream) = streams
 
             if (audioStream?.url != null) {
-                NPLogger.d("NERI-PlayerManager-BiliAudioUrl", playbackLogReference(audioStream.url))
+                NPLogger.d(
+                    "NERI-PlayerManager-BiliAudioUrl",
+                    "id=${song.id}, streams=${availableStreams.size}, selected=${audioStream.id}/${audioStream.qualityTag}/" +
+                        "${audioStream.bitrateKbps}kbps, url=${playbackLogReference(audioStream.url)}"
+                )
                 SongUrlResult.Success(
                     url = audioStream.url,
                     candidateUrls = audioStream.candidateUrls,
@@ -98,6 +104,7 @@ internal class BiliPlaybackUrls(
                     representationIdentity = buildBiliRepresentationIdentity(audioStream)
                 )
             } else {
+                NPLogger.w("NERI-PlayerManager", "Bili returned no playable audio: id=${song.id}, song=${song.name}, streams=${availableStreams.size}")
                 if (!suppressError) {
                     sideEffects.emitError {
                         events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.error_no_play_url)))
@@ -107,7 +114,7 @@ internal class BiliPlaybackUrls(
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            NPLogger.e("NERI-PlayerManager", "Failed to get Bili play url", e)
+            NPLogger.e("NERI-PlayerManager", "Failed to get Bili play url: id=${song.id}, song=${song.name}", e)
             if (!suppressError && isPlaybackNetworkUsable(engine.application)) {
                 sideEffects.emitError {
                     events.postPlayerEvent(
@@ -195,7 +202,8 @@ internal class BiliPlaybackUrls(
                 cid = resolvedSong.cid,
                 preferredKeyOverride = trafficAwarePlaybackQuality.effectiveBiliQuality()
             ).first
-        }.getOrElse { emptyList() }
+        }.logFailure("NERI-PlayerManager") { "resolve shareable Bili streams failed: id=${song.id}, cid=${resolvedSong.cid}" }
+            .getOrElse { emptyList() }
         val streamUrls = buildBiliListenTogetherStreamUrls(
             selectedStreams = selectBiliListenTogetherShareableStreams(
                 availableStreams = availableStreams,

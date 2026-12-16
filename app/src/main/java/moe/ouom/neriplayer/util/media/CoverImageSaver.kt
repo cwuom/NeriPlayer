@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
 import okhttp3.Request
 import java.io.File
@@ -61,7 +62,7 @@ suspend fun saveCoverToPictures(
                 }
             }
         }
-    }
+    }.logFailure("CoverImageSaver") { "Save cover to pictures failed: sdk=${Build.VERSION.SDK_INT}" }
 }
 
 private fun saveWithMediaStore(

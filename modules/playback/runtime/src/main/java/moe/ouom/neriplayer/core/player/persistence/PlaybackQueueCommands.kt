@@ -403,6 +403,11 @@ internal class PlaybackQueueCommands(
 
     private fun publishRemoteQueueEdit(queue: List<SongItem>, currentIndexInQueue: Int) {
         val updatedQueue = queueEdits.remote(queue, currentIndexInQueue)
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "applyRemoteQueueUpdate(): receivedSize=${queue.size}, requestedIndex=$currentIndexInQueue, " +
+                "queueSize=${updatedQueue.playlist.size}, currentIndex=${updatedQueue.currentIndex}"
+        )
         port.publishCurrentQueue(
             updatedQueue.playlist,
             updatedQueue.currentIndex,

@@ -81,7 +81,7 @@ class YouTubeNewPipeFallbackStore(context: Context) {
         return runCatching {
             json.decodeFromString<NewPipeFallbackSnapshot>(file.readText())
         }.onFailure { error ->
-            NPLogger.w(TAG, "load failed, dropping snapshot: ${error.message}")
+            NPLogger.w(TAG, "load failed, dropping snapshot: ${error.message}", error)
             runCatching { file.delete() }
         }.getOrNull()?.takeIf { it.version == NEWPIPE_FALLBACK_SNAPSHOT_VERSION }
     }
@@ -92,7 +92,7 @@ class YouTubeNewPipeFallbackStore(context: Context) {
             file.parentFile?.mkdirs()
             file.writeTextAtomically(json.encodeToString(snapshot))
         }.onFailure { error ->
-            NPLogger.w(TAG, "save failed: ${error.message}")
+            NPLogger.w(TAG, "save failed: ${error.message}", error)
         }
     }
 }

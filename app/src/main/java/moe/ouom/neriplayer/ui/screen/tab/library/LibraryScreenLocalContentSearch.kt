@@ -88,6 +88,48 @@ internal fun LocalArtistSearchAndSortRow(
     sortMode: LocalArtistSortMode,
     onSortModeChange: (LocalArtistSortMode) -> Unit
 ) {
+    LocalLibrarySearchAndSortRow(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholderResId = CoreCommonR.string.library_local_artist_search_hint,
+        sortDescriptionResId = CoreCommonR.string.library_local_artist_sort
+    ) { dismiss ->
+        LocalArtistSortMenuItem(
+            selected = sortMode == LocalArtistSortMode.SONG_COUNT,
+            text = stringResource(CoreCommonR.string.library_local_artist_sort_count),
+            onClick = {
+                onSortModeChange(LocalArtistSortMode.SONG_COUNT)
+                dismiss()
+            }
+        )
+        LocalArtistSortMenuItem(
+            selected = sortMode == LocalArtistSortMode.RECENT_ADDED,
+            text = stringResource(CoreCommonR.string.library_local_artist_sort_recent),
+            onClick = {
+                onSortModeChange(LocalArtistSortMode.RECENT_ADDED)
+                dismiss()
+            }
+        )
+        LocalArtistSortMenuItem(
+            selected = sortMode == LocalArtistSortMode.NAME,
+            text = stringResource(CoreCommonR.string.library_local_artist_sort_name),
+            onClick = {
+                onSortModeChange(LocalArtistSortMode.NAME)
+                dismiss()
+            }
+        )
+    }
+}
+
+/** 搜索框加一个排序菜单；歌手、专辑、文件夹三个分类共用，菜单里放什么由调用方决定 */
+@Composable
+internal fun LocalLibrarySearchAndSortRow(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholderResId: Int,
+    sortDescriptionResId: Int,
+    sortMenu: @Composable (dismiss: () -> Unit) -> Unit
+) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -99,7 +141,7 @@ internal fun LocalArtistSearchAndSortRow(
             CleanSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
-                placeholder = stringResource(CoreCommonR.string.library_local_artist_search_hint),
+                placeholder = stringResource(placeholderResId),
                 modifier = Modifier.weight(1f)
             )
         } else NeriSearchFieldGlass(
@@ -110,7 +152,7 @@ internal fun LocalArtistSearchAndSortRow(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(CoreCommonR.string.library_local_artist_search_hint)) },
+            placeholder = { Text(stringResource(placeholderResId)) },
             singleLine = true,
             shape = neriSearchFieldShape(),
 
@@ -135,37 +177,14 @@ internal fun LocalArtistSearchAndSortRow(
             HapticIconButton(onClick = { menuExpanded = true }) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(CoreCommonR.string.library_local_artist_sort)
+                    contentDescription = stringResource(sortDescriptionResId)
                 )
             }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
-                LocalArtistSortMenuItem(
-                    selected = sortMode == LocalArtistSortMode.SONG_COUNT,
-                    text = stringResource(CoreCommonR.string.library_local_artist_sort_count),
-                    onClick = {
-                        onSortModeChange(LocalArtistSortMode.SONG_COUNT)
-                        menuExpanded = false
-                    }
-                )
-                LocalArtistSortMenuItem(
-                    selected = sortMode == LocalArtistSortMode.RECENT_ADDED,
-                    text = stringResource(CoreCommonR.string.library_local_artist_sort_recent),
-                    onClick = {
-                        onSortModeChange(LocalArtistSortMode.RECENT_ADDED)
-                        menuExpanded = false
-                    }
-                )
-                LocalArtistSortMenuItem(
-                    selected = sortMode == LocalArtistSortMode.NAME,
-                    text = stringResource(CoreCommonR.string.library_local_artist_sort_name),
-                    onClick = {
-                        onSortModeChange(LocalArtistSortMode.NAME)
-                        menuExpanded = false
-                    }
-                )
+                sortMenu { menuExpanded = false }
             }
         }
     }

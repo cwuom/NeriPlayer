@@ -176,7 +176,7 @@ private fun rememberMusicServerConfigured(accounts: SubsonicAccounts): Boolean {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            NPLogger.w(TAG, "music server accounts unavailable: ${error.javaClass.simpleName}")
+            NPLogger.w(TAG, "music server accounts unavailable", error)
         }
     }
     return remember(profiles) { profiles.any { it.enabled } }

@@ -177,6 +177,7 @@ class BiliVideoSkipRepository(
     ): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (readSyncMutationVersion() != expectedMutationVersion) {
+                NPLogger.d(TAG, "Skip rules changed locally during sync, remote rules not applied")
                 return@withLock false
             }
             val normalizedRules = normalizeBiliVideoSkipRules(rules)

@@ -4,6 +4,8 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.os.SystemClock
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
 import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
@@ -38,10 +40,13 @@ internal class PlayerPreloadedInitializer(
         }
 ) {
     suspend fun initialize(beforeInitialize: suspend () -> Unit = {}): PlaybackPreferenceSnapshot {
+        val startedAt = SystemClock.elapsedRealtime()
         val preferences = withContext(ioDispatcher) { readPreferences(app) }
         val restoredState = withContext(ioDispatcher) { preloadState(app, preferences) }
+        val preloadedAt = SystemClock.elapsedRealtime()
         beforeInitialize()
         initializePlayer(app, preferences, restoredState)
+        NPLogger.i("NERI-App", "Player initialized: preloadMs=${preloadedAt - startedAt}, totalMs=${SystemClock.elapsedRealtime() - startedAt}")
         return preferences
     }
 }

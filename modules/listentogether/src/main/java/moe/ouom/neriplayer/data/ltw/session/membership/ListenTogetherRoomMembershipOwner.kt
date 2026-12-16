@@ -196,7 +196,7 @@ internal class ListenTogetherRoomMembershipOwner(
     private fun logResponse(operation: String, response: ListenTogetherRoomResponse) {
         NPLogger.d(
             TAG,
-            "$operation(): ok=${response.ok}, roomId=${response.roomId}, role=${response.role}, wsUrl=${response.wsUrl.redactListenTogetherWsUrlForLog()}"
+            "$operation(): ok=${response.ok}, error=${response.error}, roomId=${response.roomId}, role=${response.role}, stateVersion=${response.state?.version}, wsUrl=${response.wsUrl.redactListenTogetherWsUrlForLog()}"
         )
     }
 

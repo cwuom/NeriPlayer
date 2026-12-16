@@ -444,6 +444,9 @@ internal class CommentViewModel : ViewModel() {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
+                // 异常消息可能带评论正文，只记类型和错误码
+                NPLogger.w(TAG, "Comment send failed: platform=${source.platform}, code=${(error as? CommentApiException)?.code}, " +
+                    "type=${error.javaClass.simpleName}")
                 if (isActive && request.isCurrent) {
                     _uiState.update {
                         it.copy(isSending = false, sendError = toCommentError(error),
@@ -507,6 +510,7 @@ internal class CommentViewModel : ViewModel() {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
+                NPLogger.w(TAG, "Load comment replies failed: platform=${source.platform}, resourceId=${source.resourceId}, rootId=$rootId", error)
                 if (isActive && request.isCurrent) {
                     _uiState.update { state ->
                         val latest = state.replyThreads[rootId] ?: return@update state

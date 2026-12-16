@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.annotation.LayoutRes
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 
 internal const val ACTION_PLAYBACK_WIDGET_CONTROL =
@@ -21,6 +22,7 @@ abstract class NeriPlayerBaseWidgetProvider(
         if (intent.action == ACTION_PLAYBACK_WIDGET_CONTROL) {
             val serviceAction = intent.getStringExtra(EXTRA_PLAYBACK_WIDGET_SERVICE_ACTION)
                 ?: return
+            NPLogger.i("NERI-Widget", "Widget control clicked: ${serviceAction.substringAfterLast('.')}, widget=${javaClass.simpleName}")
             AudioPlayerService.dispatchPlaybackWidgetAction(context, serviceAction)
             return
         }
@@ -79,6 +81,7 @@ abstract class NeriPlayerBaseWidgetProvider(
         if (AudioPlayerService.refreshPlaybackWidgetsFromActiveService(reason)) {
             return
         }
+        NPLogger.d("NERI-Widget", "Widget refreshed from stored state: reason=$reason, widget=${javaClass.simpleName}, ids=${appWidgetIds.size}")
         PlaybackWidgetUpdater.updateStoredWidgets(
             context = context,
             appWidgetManager = appWidgetManager,

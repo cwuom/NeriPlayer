@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingBusyException
@@ -107,6 +108,7 @@ internal class DownloadDirectoryApplyOwner(
             val targetLabel = targetSummary.takeIf { !targetUri.isNullOrBlank() }
             gateway.configure(targetUri, targetLabel)
             onDirectoryUriChange(targetUri, targetLabel)
+            NPLogger.i("DownloadDirectory", "Download directory applied: operation=$operationId, custom=${targetLabel != null}")
             permissionLostState.value = false
             session.refresh()
         } catch (error: CancellationException) {
@@ -140,6 +142,8 @@ private class DownloadDirectoryApplySession(
     }
 
     private suspend fun finish(outcome: ManagedLibraryRefreshOutcome) = mutex.withLock {
+        NPLogger.i("DownloadDirectory", "Download directory refreshed: operation=$operationId, songs=${(outcome as? ManagedLibraryRefreshOutcome.Published)?.songCount}, " +
+            "preserved=${(outcome as? ManagedLibraryRefreshOutcome.Preserved)?.reason}")
         try {
             if (outcome is ManagedLibraryRefreshOutcome.Published) {
                 if (shouldReleasePreviousPermission) gateway.releasePreviousPermission(previousUri)
@@ -151,6 +155,7 @@ private class DownloadDirectoryApplySession(
             }
             finished = true
         } catch (error: Exception) {
+            NPLogger.w("DownloadDirectory", "Finish download directory switch failed: operation=$operationId", error)
             showRetryMessage()
             throw error
         }

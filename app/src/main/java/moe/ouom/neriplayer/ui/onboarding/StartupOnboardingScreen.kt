@@ -94,6 +94,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.startup.permission.StartupMediaPermission
 import moe.ouom.neriplayer.core.startup.permission.StartupNotificationPermission
@@ -373,6 +375,7 @@ fun StartupOnboardingScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        NPLogger.i("StartupOnboarding", "Notification permission result: granted=$granted")
         notificationPermissionGranted = granted
         permissionRequestActive = false
         if (granted) {
@@ -506,10 +509,7 @@ fun StartupOnboardingScreen(
                 pendingForceDark = nextDark
             },
             apply = { repo.setThemeMode(followSystemDark = false, forceDark = nextDark) },
-            onFailure = {
-                pendingFollowSystemDark = null
-                pendingForceDark = null
-            }
+            onFailure = { pendingFollowSystemDark = null; pendingForceDark = null }
         )
     }
 
@@ -531,7 +531,7 @@ fun StartupOnboardingScreen(
                 runCatching {
                     repo.setUiDensityScale(pendingUiScale)
                     repo.setStartupOnboardingCompleted(true)
-                }
+                }.logFailure("StartupOnboarding") { "Save onboarding completion failed" }
             }
             if (result.isFailure) {
                 finishing = false

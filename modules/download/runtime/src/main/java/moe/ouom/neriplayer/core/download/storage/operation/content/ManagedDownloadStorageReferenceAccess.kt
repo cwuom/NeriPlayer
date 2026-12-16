@@ -127,7 +127,8 @@ internal suspend fun hasReadableContentImpl(
         }
     } catch (error: java.util.concurrent.CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "读取文件内容失败，按不可读处理: name=${entry.name}", error)
         false
     }
 }

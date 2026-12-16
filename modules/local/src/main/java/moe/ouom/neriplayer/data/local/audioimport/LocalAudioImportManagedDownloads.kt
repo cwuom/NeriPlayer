@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import java.io.File
 import java.util.Locale
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
@@ -85,7 +86,7 @@ internal suspend fun loadManagedDownloadSnapshotForScan(
         readDownloadIndexStage(progress) {
             LocalMediaHostAccess.downloads.cachedDownloadLibrarySnapshot(context)
         }
-    }.getOrNull()
+    }.logFallback(LOCAL_AUDIO_IMPORT_TAG) { "cached download index unavailable for local scan, rebuilding" }.getOrNull()
     if (cachedSnapshot?.isCompleteForScan() == true) {
         return cachedSnapshot
     }
@@ -97,7 +98,7 @@ internal suspend fun loadManagedDownloadSnapshotForScan(
             )
         }
     }.getOrRethrowCancellation { error ->
-        NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "managed download snapshot unavailable for local scan: ${error.message}")
+        NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "managed download snapshot unavailable for local scan", error)
     }
 }
 

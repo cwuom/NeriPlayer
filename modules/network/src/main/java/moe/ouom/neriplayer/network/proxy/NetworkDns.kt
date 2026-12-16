@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.network.proxy
 
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -20,6 +22,8 @@ fun parseDohEndpoint(value: String): HttpUrl? = value.trim().toHttpUrlOrNull()?.
 }
 
 object NetworkDns : Dns {
+    private const val TAG = "NERI-NetworkDns"
+
     @Volatile
     private var resolver: Dns = Dns.SYSTEM
 
@@ -28,6 +32,7 @@ object NetworkDns : Dns {
     private val transport by lazy {
         // DNS requests run on a separate dispatcher and never inherit media authentication
         OkHttpClient.Builder()
+            .logHttpDiagnostics("doh", showPath = false)
             .proxySelector(DynamicProxySelector)
             .followRedirects(false)
             .callTimeout(8, TimeUnit.SECONDS)
@@ -39,6 +44,7 @@ object NetworkDns : Dns {
             transport.connectionPool.evictAll()
             buildDohResolver(endpoint, transport)
         }
+        NPLogger.i(TAG, "DNS resolver configured: ${url?.let { "doh host=${it.host}" } ?: "system"}")
     }
 
     /** 每次配置都换一份空缓存，旧解析器或旧代理下得到的地址不会带到新配置 */

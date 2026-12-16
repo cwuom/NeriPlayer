@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.host.isolation.executePumpCandidateIsolated
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionPumpCursor
@@ -274,12 +275,16 @@ internal class DownloadExecutionHostPump(
             val appContext = context.applicationContext
             retryDeadlineWakeCoordinator.onPumpStarted()
             if (ForegroundDownloadWorker.isPumpBlocked(appContext)) {
+                ForegroundDownloadWorker.logPumpBlocked(appContext, generation = null)
                 return@withContext DownloadExecutionPumpResult.Completed
             }
             DownloadStartupTrace.markQueueReady()
             // 使用滑动窗口而不是批次屏障：某个慢 operation 收尾时，已经完成的
             // operation 立即释放位置并补入下一首，避免并行数在批次尾部降到 0
-            supervisorScope { PumpRun(appContext, this).run() }
+            supervisorScope {
+                val pumpRun = PumpRun(appContext, this)
+                pumpRun.run().also(pumpRun::logFinished)
+            }
         }
     }
 
@@ -337,6 +342,17 @@ internal class DownloadExecutionHostPump(
                 }
             }
             return DownloadExecutionPumpResult.ContinueSoon
+        }
+
+        fun logFinished(result: DownloadExecutionPumpResult) {
+            NPLogger.d(
+                "NERI-DownloadHost",
+                "下载泵本轮结束: result=$result, attempted=${attemptedOperationIds.size}, " +
+                    "completed=$completedOperations, sawRetry=$sawRetry, " +
+                    "slotDeferred=${deferredTransferOperationIds.size}, " +
+                    "uidtPending=${pendingUidtOperationIds.size}, queueExhausted=$queueExhausted, " +
+                    "nextRetryInMs=${nextRetryAtMs?.let { it - System.currentTimeMillis() }}"
+            )
         }
 
         private fun remainingUidtGraceDelayMs(): Long? {

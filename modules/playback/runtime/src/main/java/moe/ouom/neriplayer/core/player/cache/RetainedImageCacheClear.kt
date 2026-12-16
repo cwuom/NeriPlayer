@@ -11,8 +11,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.storage.ExtraCacheClearResult
 
+private const val TAG = "NERI-ImageCache"
 private val imageCacheClearMutex = Mutex()
 
 suspend fun clearRetainingImageCache(
@@ -33,7 +35,8 @@ private suspend fun clearImageCacheLocked(
     val disk = imageLoader.diskCache
     val before = try {
         disk?.physicalState() ?: ImageCachePhysicalState()
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "measure image cache before clear failed", error)
         return imageClearResult(success = false)
     }
     currentCoroutineContext().ensureActive()
@@ -43,7 +46,8 @@ private suspend fun clearImageCacheLocked(
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "clear image disk cache failed", error)
             false
         }
     } else if (disk is RetainingImageDiskCache) {
@@ -56,12 +60,14 @@ private suspend fun clearImageCacheLocked(
         imageLoader.memoryCache?.clear()
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "clear image memory cache failed", error)
         success = false
     }
     val after = try {
         disk?.physicalState() ?: ImageCachePhysicalState()
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "measure image cache after clear failed", error)
         return imageClearResult(success = false)
     }
     return imageClearResult(
@@ -94,7 +100,8 @@ private suspend fun removeUnretainedImages(disk: RetainingImageDiskCache, urls: 
                 if (!disk.remove(key)) success = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (success) NPLogger.w(TAG, "remove cached image failed, later failures are not logged", error)
                 success = false
             }
         }

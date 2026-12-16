@@ -291,7 +291,8 @@ private fun Cache.markCachedPlaybackResourceUnsafe(cacheKey: String) {
     }.onFailure { error ->
         NPLogger.w(
             "NERI-PlayerManager",
-            "标记异常播放缓存失败: key=$cacheKey, error=${error.message}"
+            "标记异常播放缓存失败: key=$cacheKey",
+            error
         )
     }
 }
@@ -310,7 +311,8 @@ private fun Cache.clearCachedPlaybackResourceUnsafe(cacheKey: String): Boolean {
     }.getOrElse { error ->
         NPLogger.w(
             "NERI-PlayerManager",
-            "清除异常播放缓存标记失败: key=$cacheKey, error=${error.message}"
+            "清除异常播放缓存标记失败: key=$cacheKey",
+            error
         )
         false
     }
@@ -490,7 +492,8 @@ internal class PlaybackCacheDescriptors(
             }
             NPLogger.w(
                 "NERI-PlayerManager",
-                "同步播放缓存描述符失败: key=$cacheKey, error=${error.message}"
+                "同步播放缓存描述符失败: key=$cacheKey",
+                error
             )
             if (engine.cache === mediaCache) {
                 CachedPlaybackDescriptorSynchronizationResult.CACHE_UNUSABLE

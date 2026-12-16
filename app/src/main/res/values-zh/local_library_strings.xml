@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">专辑</string>
+    <string name="local_library_tab_folders">文件夹</string>
+    <string name="local_library_album_search_hint">搜索专辑 / 歌手 / 歌曲</string>
+    <string name="local_library_folder_search_hint">搜索文件夹</string>
+    <string name="local_library_album_empty">暂无本地专辑</string>
+    <string name="local_library_album_hint">导入本地音频后，会按专辑信息自动归类</string>
+    <string name="local_library_folder_empty">暂无本地文件夹</string>
+    <string name="local_library_folder_hint">导入本地音频后，可以按所在文件夹浏览</string>
+    <string name="local_library_search_empty">没有找到匹配的内容</string>
+    <string name="local_library_search_empty_hint">换一个关键词试试</string>
+    <string name="local_library_sort">排序方式</string>
+    <string name="local_library_sort_name">按名称排序</string>
+    <string name="local_library_sort_artist">按歌手排序</string>
+    <string name="local_library_sort_year">按发行年份排序</string>
+    <string name="local_library_sort_count">按歌曲数量排序</string>
+    <string name="local_library_sort_recent">按最近添加排序</string>
+    <string name="local_library_indexing">正在读取曲目信息 %1$d / %2$d</string>
+    <string name="local_album_unknown">未知专辑</string>
+    <string name="local_album_various_artists">群星</string>
+    <string name="local_album_disc">第 %1$d 碟</string>
+    <string name="local_album_search_hint">搜索专辑内歌曲</string>
+    <string name="local_album_empty">这张专辑里已经没有本地歌曲了</string>
+    <string name="local_folder_search_hint">搜索文件夹内歌曲</string>
+    <string name="local_folder_empty">这个文件夹里已经没有本地歌曲了</string>
+    <string name="local_folder_internal_storage">内部存储</string>
+    <string name="local_folder_removable_storage">存储卡 %1$s</string>
+    <string name="local_folder_all_storage">全部位置</string>
+    <string name="local_folder_other_locations">其他位置</string>
+    <string name="local_folder_other_locations_hint">无法确定所在文件夹的歌曲</string>
+    <string name="local_folder_section_folders">文件夹</string>
+    <string name="local_folder_section_songs">歌曲</string>
+    <string name="local_song_view_artist">查看歌手</string>
+    <string name="local_song_view_album">查看专辑</string>
+    <string name="local_song_view_folder">查看所在文件夹</string>
+
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d 个文件夹</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d 首</item>
+    </plurals>
+</resources>

@@ -193,7 +193,8 @@ internal class AudioDownloadCoreCommit(
         } catch (error: Throwable) {
             NPLogger.w(
                 AUDIO_DOWNLOAD_TAG,
-                "写入下载 operation core commit 阶段失败: ${error.message}"
+                "写入下载 operation core commit 阶段失败: ${error.message}",
+                error
             )
             false
         }

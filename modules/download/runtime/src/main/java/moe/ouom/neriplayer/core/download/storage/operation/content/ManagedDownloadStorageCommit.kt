@@ -787,7 +787,7 @@ internal fun verifyDocumentCommittedLength(
         toleranceBytes = SAF_COMMITTED_SIZE_TOLERANCE_BYTES,
         bufferSizeBytes = STREAM_COPY_BUFFER_SIZE_BYTES,
         description = description,
-        onQueryFailure = { error -> NPLogger.w(TAG, "查询 SAF 目标大小失败: $uri, ${error.message}") },
-        onCountFailure = { error -> NPLogger.w(TAG, "回读 SAF 目标失败: $uri, ${error.message}") }
+        onQueryFailure = { error -> NPLogger.w(TAG, "查询 SAF 目标大小失败: $uri, ${error.message}", error) },
+        onCountFailure = { error -> NPLogger.w(TAG, "回读 SAF 目标失败: $uri, ${error.message}", error) }
     )
 }

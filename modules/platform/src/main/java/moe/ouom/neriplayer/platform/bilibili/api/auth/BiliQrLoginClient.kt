@@ -7,6 +7,7 @@ import java.net.UnknownHostException
 import moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginCheckResult
 import moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginSession
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.HttpUrl
@@ -32,6 +33,7 @@ class BiliQrLoginClient {
     private val cookieStore: LinkedHashMap<String, String> = linkedMapOf()
     private val cookieLock = Any()
     private val http = OkHttpClient.Builder()
+        .logHttpDiagnostics("bili-login")
         .dns(NetworkDns)
         .proxySelector(DynamicProxySelector)
         .build()
@@ -135,7 +137,7 @@ class BiliQrLoginClient {
                 BILI_QR_LOG_TAG,
                 "HTTP GET done url=${url.encodedPath} status=${response.code} " +
                     "setCookieCount=${response.headers("Set-Cookie").size} " +
-                    "cookieKeys=${currentCookies().keys} bodyPreview=${text.compactForLog()}"
+                    "cookieKeys=${currentCookies().keys} bodyLength=${text.length}"
             )
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: $text")

@@ -370,14 +370,14 @@ class YouTubeWebPoTokenProvider(
                     return@withLock null
                 }
                 if (!pageSnapshot.hasWebPoClient) {
-                    return@withLock null
+                    NPLogger.w(TAG, "GVS PO token unavailable: page has no WebPoClient videoId=$videoId ytcfg=${pageSnapshot.hasYtcfg} elapsedMs=${System.currentTimeMillis() - startedAtMs}"); return@withLock null
                 }
 
                 val contentBinding = resolveYouTubeGvsContentBinding(
                     videoId = videoId,
                     bindsToVideoId = pageSnapshot.bindsGvsTokenToVideoId,
                     session = session
-                ) ?: return@withLock null
+                ) ?: run { NPLogger.w(TAG, "GVS PO token unavailable: no content binding videoId=$videoId bindsToVideoId=${pageSnapshot.bindsGvsTokenToVideoId}"); return@withLock null }
 
                 val cacheKey = buildCacheKey(
                     contentBinding = contentBinding,
@@ -444,7 +444,7 @@ class YouTubeWebPoTokenProvider(
                         attempt < MINT_ATTEMPTS - 1 -> {
                             NPLogger.w(
                                 TAG,
-                                "WebPoClient mint failed (attempt=${attempt + 1}): ${result?.error.orEmpty()}"
+                                "WebPoClient mint failed (attempt=${attempt + 1}): videoId=$videoId status=${result?.status} error=${result?.error.orEmpty()}"
                             )
                             // 整页重建一次还铸不出来就不会因为多试几轮变好，
                             // 每次失败都重跑会让单次调用累积十几秒；
@@ -471,7 +471,7 @@ class YouTubeWebPoTokenProvider(
                     }
                 }
 
-                null
+                null.also { NPLogger.w(TAG, "GVS PO token not minted after $MINT_ATTEMPTS attempts videoId=$videoId elapsedMs=${System.currentTimeMillis() - startedAtMs}") }
             } finally {
                 setWebViewActive(active = false)
             }
@@ -500,6 +500,10 @@ class YouTubeWebPoTokenProvider(
             return readPageSnapshot()
         }
 
+        NPLogger.d(
+            TAG,
+            "WebPo page prepare: forceRefresh=$forceRefresh hasWebView=${webView != null} authChanged=${preparedCookieFingerprint != authFingerprint} urls=${bootstrapUrls.size}"
+        )
         val activeWebView = ensureWebView() ?: return null
         setWebViewActive(active = true)
         syncCookies(activeWebView, auth)
@@ -518,7 +522,10 @@ class YouTubeWebPoTokenProvider(
                 activeWebView.loadUrl(bootstrapUrl)
                 true
             }
-            if (!loaded) return null
+            if (!loaded) {
+                NPLogger.w(TAG, "WebPo page not loaded: proxy route unavailable or WebView released, url=$bootstrapUrl")
+                return null
+            }
 
             val resolvedAttempts = maxAttempts.coerceAtLeast(1)
             for (attempt in 0 until resolvedAttempts) {
@@ -528,6 +535,7 @@ class YouTubeWebPoTokenProvider(
                 if (snapshot.hasYtcfg && snapshot.hasWebPoClient) {
                     preparedAtMs = System.currentTimeMillis()
                     preparedUrl = bootstrapUrl
+                    NPLogger.d(TAG, "WebPo page ready: url=$bootstrapUrl polls=${attempt + 1}")
                     return snapshot
                 }
                 val pageReady = snapshot.readyState.equals("interactive", ignoreCase = true) ||
@@ -577,7 +585,7 @@ class YouTubeWebPoTokenProvider(
             addJavascriptInterface(WebPoResultBridge(), JS_BRIDGE_NAME)
         }
     } catch (error: Exception) {
-        NPLogger.w(TAG, "PO token WebView unavailable: ${error.message}")
+        NPLogger.w(TAG, "PO token WebView unavailable: ${error.message}", error)
         null
     }
 

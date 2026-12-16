@@ -176,7 +176,8 @@ internal fun probeReadableContentReference(context: Context, uri: Uri): Boolean 
 internal class DeviceMediaStoreScan(
     private val context: Context,
     private val progress: LocalAudioScanProgressEmitter,
-    private val scanStartedAt: Long
+    private val scanStartedAt: Long,
+    private val songSelection: ScannedSongSelection = ScannedSongSelection.ALL
 ) {
     private val songs = mutableListOf<SongItem>()
     private var failed = 0
@@ -184,6 +185,8 @@ internal class DeviceMediaStoreScan(
     private var rawRowCount = 0
     private var acceptedRowCount = 0
     private var slowItemCount = 0
+    private var staleRowCount = 0
+    private var firstStaleRow: String? = null
     private var mediaStoreCoverHitCount = 0
     private var withheldManagedRowCount = 0
     private var mediaStoreQueryTotalCount = 0
@@ -225,7 +228,7 @@ internal class DeviceMediaStoreScan(
             )?.use { query ->
                 readRows(query, includeRelativePath, managedSidecarIndex)
                 completed = true
-            }
+            } ?: NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "scanDeviceSongs got no cursor from MediaStore, the audio permission may be missing")
         }.onFailure { error ->
             if (error is CancellationException) {
                 throw error
@@ -331,7 +334,8 @@ internal class DeviceMediaStoreScan(
                 hasReadableMediaStoreReference = hasReadableMediaStoreReference
             )
         ) {
-            NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "skip stale MediaStore audio row: uri=$contentUri, name=$displayName")
+            staleRowCount++
+            firstStaleRow = firstStaleRow ?: "uri=$contentUri, name=$displayName"
             return null
         }
         acceptedRowCount++
@@ -429,7 +433,7 @@ internal class DeviceMediaStoreScan(
             ) + indexedManagedSidecarReferences
             completeScannedSongs(
                 context = context,
-                songs = orderScannedSongs(songs),
+                songs = orderScannedSongs(songSelection.select(songs)),
                 progress = progress,
                 visitedDirectories = 0,
                 knownSidecarReferences = knownSidecarReferences
@@ -455,6 +459,7 @@ internal class DeviceMediaStoreScan(
             "scanDeviceSongs finished: rows=$rawRowCount, songs=${completedSongs.size}, " +
                 "acceptedRows=$acceptedRowCount, " +
                 "withheldManagedRows=$withheldManagedRowCount, " +
+                "staleRows=$staleRowCount, firstStale=[$firstStaleRow], metadataDeferred=${completion.metadataDeferred}, " +
                 "failed=$failed, slowItems=$slowItemCount, " +
                 "mediaStoreCoverHits=$mediaStoreCoverHitCount, completed=$completed, " +
                 "totalElapsed=${totalElapsedMs}ms"
@@ -476,12 +481,15 @@ internal class DeviceMediaStoreScan(
 internal suspend fun scanExternalStorageFolderWithMediaStore(
     context: Context,
     folderUri: Uri,
-    progress: LocalAudioScanProgressEmitter
+    progress: LocalAudioScanProgressEmitter,
+    songSelection: ScannedSongSelection = ScannedSongSelection.ALL
 ): LocalAudioImportResult? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         return null
     }
-    val scope = resolveExternalStorageFolderMediaStoreScope(context, folderUri) ?: return null
+    val scope = resolveExternalStorageFolderMediaStoreScope(context, folderUri)
+    NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "scanFolderSongs MediaStore scope: volume=${scope?.volumeName}, relativePath=${scope?.relativePath}")
+    if (scope == null) return null
     // 空的相对路径表示整个存储卷，不能当作安全的 MediaStore 子目录查询
     // 交给 DocumentsContract 遍历来确认准确范围
     if (scope.relativePath.isBlank()) return null
@@ -535,14 +543,15 @@ internal suspend fun scanExternalStorageFolderWithMediaStore(
     } catch (error: Exception) {
         NPLogger.w(
             LOCAL_AUDIO_IMPORT_TAG,
-            "scanFolderSongs MediaStore fast path unavailable for $folderUri: ${error.message}"
+            "scanFolderSongs MediaStore fast path unavailable for $folderUri",
+            error
         )
         null
     }
     if (rawResult == null) return null
     val completion = completeScannedSongs(
         context = context,
-        songs = rawResult.songs,
+        songs = songSelection.select(rawResult.songs),
         progress = progress,
         visitedDirectories = 0,
         knownSidecarReferences = knownSidecarReferences

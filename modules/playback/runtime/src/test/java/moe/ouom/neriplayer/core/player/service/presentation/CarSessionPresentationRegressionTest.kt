@@ -4,6 +4,7 @@ import android.media.AudioDeviceInfo
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -68,6 +69,26 @@ class CarSessionPresentationRegressionTest {
             fixture.owner.updateMetadata()
             assertEquals(1, builders.count)
             verify(fixture.port, times(1)).setMetadata(builders.results.single())
+        }
+    }
+
+    @Test
+    fun `playback modes follow the player and are sent again to a rebuilt session`() = runTest {
+        val source = FakeSource(playback(listOf(song(1)), 0))
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        MetadataBuilders().use {
+            val fixture = fixture(source, scope)
+            fixture.owner.initializeSession(mock(MediaSession.Callback::class.java))
+            val initial = source.playbackModes.value
+            verify(fixture.port).setPlaybackModes(initial)
+
+            val changed = PlaybackServiceModes(shuffleEnabled = true, repeatMode = Player.REPEAT_MODE_ONE)
+            source.playbackModes.value = changed
+            verify(fixture.port).setPlaybackModes(changed)
+
+            fixture.owner.initializeSession(mock(MediaSession.Callback::class.java))
+            verify(fixture.port, times(2)).setPlaybackModes(changed)
+            verify(fixture.port, times(1)).setPlaybackModes(initial)
         }
     }
 
@@ -455,12 +476,14 @@ class CarSessionPresentationRegressionTest {
 
     private class FakeSource(var currentPlayback: PlaybackServicePlaybackSnapshot) : PlaybackServicePresentationSource {
         val modes = MutableStateFlow(BluetoothMetadataMode.SongInfo)
+        val playbackModes = MutableStateFlow(PlaybackServiceModes(shuffleEnabled = false, repeatMode = Player.REPEAT_MODE_OFF))
         var metadataInputs = PlaybackServiceMetadataInputs(ExternalBluetoothLyricPayload(), null, false)
         var favorites: Set<String> = emptySet()
 
         override fun playback() = currentPlayback
         override fun metadata() = metadataInputs
         override fun bluetoothMetadataModes(): Flow<BluetoothMetadataMode> = modes
+        override fun playbackModes(): Flow<PlaybackServiceModes> = playbackModes
         override fun timer() = PlaybackServiceTimerInputs(SleepTimerState(), "")
         override fun favoriteSongKeys() = favorites
         override fun localPlaylistsReady() = true

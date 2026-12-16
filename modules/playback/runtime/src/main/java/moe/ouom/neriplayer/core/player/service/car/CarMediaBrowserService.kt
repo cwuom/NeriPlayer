@@ -50,15 +50,23 @@ class CarMediaBrowserService : MediaBrowserServiceCompat() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            NPLogger.w("NERI-CarBrowser", "Playback service disconnected from car browser")
             playbackBinding = null
             stopSelf()
         }
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
-        if (!CarControllerTrust.isTrusted(this, clientPackageName, clientUid)) return null
+        if (!CarControllerTrust.isTrusted(this, clientPackageName, clientUid)) {
+            NPLogger.w("NERI-CarBrowser", "Car browser client rejected: package=$clientPackageName, uid=$clientUid")
+            return null
+        }
         if (PlayerDependencies.presentation.shouldEnterSafeMode(this)) return null
-        if (!bindPlayback()) return null
+        if (!bindPlayback()) {
+            NPLogger.w("NERI-CarBrowser", "Playback service bind failed for car client: package=$clientPackageName")
+            return null
+        }
+        NPLogger.i("NERI-CarBrowser", "Car browser client connected: package=$clientPackageName")
         val flags = rootHintInt(rootHints, MediaConstants.BROWSER_ROOT_HINTS_KEY_ROOT_CHILDREN_SUPPORTED_FLAGS)
         return BrowserRoot(carBrowserRootId(rootHints, flags), Bundle().apply {
             putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
@@ -126,6 +134,8 @@ class CarMediaBrowserService : MediaBrowserServiceCompat() {
             binding.runtimeReady.first { it }
             PlayerManager.localPlaylistsReadyFlow.first { it }
             androidCarMediaLibrary(this@CarMediaBrowserService)
+        }.also { library ->
+            if (library == null) NPLogger.w("NERI-CarBrowser", "Car library not ready in time: bound=${playbackBinding != null}")
         }
     } catch (cancelled: CancellationException) {
         throw cancelled

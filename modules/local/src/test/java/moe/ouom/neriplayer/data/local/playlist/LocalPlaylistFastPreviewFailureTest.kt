@@ -8,9 +8,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
-import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
@@ -29,7 +29,7 @@ class LocalPlaylistFastPreviewFailureTest : LocalPlaylistRepositoryTestSupport()
             mockStatic(Log::class.java).use { log ->
                 repository.readFastPlaylist(1L).also {
                     log.verify {
-                        Log.w(anyString(), eq("Fast legacy playlist preview unavailable: disk unplugged"), isNull())
+                        Log.w(anyString(), eq("Fast legacy playlist preview unavailable: playlist=1"), any(IOException::class.java))
                     }
                 }
             }

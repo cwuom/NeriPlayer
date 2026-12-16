@@ -209,6 +209,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
+        NPLogger.i(LOG_TAG, "NetEase web login closed: returned=$hasReturned")
         if (hasLiveWebView) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -236,6 +237,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
         try {
             val map = readCookieMap()
             if (map.isEmpty()) {
+                NPLogger.w(LOG_TAG, "Manual cookie read found nothing")
                 showNeriViewSnackbar(
                     webView,
                     getString(CoreCommonR.string.snackbar_cookie_empty),
@@ -246,8 +248,10 @@ class NeteaseWebLoginActivity : ComponentActivity() {
 
             val json = org.json.JSONObject(map as Map<*, *>).toString()
             setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
+            NPLogger.i(LOG_TAG, "Login returned by manual cookie read, keys=${map.keys}")
             finish()
         } catch (e: Throwable) {
+            NPLogger.w(LOG_TAG, "Manual cookie read failed", e)
             showNeriViewSnackbar(
                 webView,
                 getString(CoreCommonR.string.snackbar_read_failed, e.message ?: e.javaClass.simpleName),
@@ -306,6 +310,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
             super.onPageStarted(view, url, favicon)
+            logLoginPage(LOG_TAG, "started", url)
             val host = runCatching { url?.let(Uri::parse)?.host }.getOrNull()
             if (hostMatchesAnyDomain(host, ALLOWED_LOGIN_DOMAINS)) {
                 loginCompletionWatcher.scheduleCheck()
@@ -322,6 +327,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
+            logLoginPage(LOG_TAG, "finished", url)
             val host = runCatching { url?.let(Uri::parse)?.host }.getOrNull()
             if (hostMatchesAnyDomain(host, ALLOWED_LOGIN_DOMAINS)) {
                 loginCompletionWatcher.scheduleCheck()
@@ -402,7 +408,7 @@ class NeteaseWebLoginActivity : ComponentActivity() {
         hasReturned = true
         val json = org.json.JSONObject(currentCookies as Map<*, *>).toString()
         setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
-        NPLogger.d("NERI-NeteaseLogin", "Login OK, cookie keys=${currentCookies.keys}")
+        NPLogger.i(LOG_TAG, "Login OK, cookie keys=${currentCookies.keys}")
         finish()
         return true
     }

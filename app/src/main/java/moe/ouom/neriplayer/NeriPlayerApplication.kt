@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.startup.logging.DiagnosticLogCoordinator
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -105,6 +106,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             runningInMainProcess = runningInMainProcess,
             safeModeRequested = runningInMainProcess && SafeModeManager.shouldEnterSafeMode(this)
         )
+        NPLogger.i("NeriPlayerApplication", "Process created: name=${getProcessName()}, plan=$startupPlan")
         if (startupPlan.shouldCapturePreviousAnr) {
             AnrWatchdog.capturePreviousAnrInBackground(this)
         }
@@ -112,6 +114,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             this,
             installNativeCrashHandler = startupPlan.shouldInstallNativeCrashHandler
         )
+        if (runningInMainProcess) DiagnosticLogCoordinator.start(this)
 
         if (!startupPlan.shouldInitializeNormalComponents) {
             return
@@ -198,6 +201,10 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                 AppContainer.biliFavoriteFolderCacheRepo.importLegacyCaches()
                 AppContainer.biliArchiveCacheRepo.importLegacyCaches()
                 AppContainer.youtubeMusicPlaylistCacheRepo.importLegacyCaches()
+            }
+            AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
+                AppContainer.localLibraryAutoRefresh.start()
             }
             AppContainer.launchBackgroundIo {
                 AppContainer.settingsRepo.usbDeviceAttachHandlingEnabledFlow.collect { enabled ->

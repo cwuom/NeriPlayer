@@ -9,6 +9,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.LanLocalMedia
 import moe.ouom.neriplayer.data.model.lan.LanFileResource
 import okhttp3.HttpUrl
@@ -43,6 +44,7 @@ class LanMediaDownload(http: OkHttpClient) {
                     attempt(request, media, directory, maxBytes, progress) { ++connectionFailures <= 2 }
                 } catch (error: IOException) {
                     ensureActive()
+                    NPLogger.fallback(TAG, "stage=fetch-retry failures=${connectionFailures + 1} mime=${media.mimeType} bytes=${media.byteLength}", error)
                     if (++connectionFailures > 2) throw IllegalStateException("LOCAL_TRANSFER", error)
                     null
                 }
@@ -81,6 +83,7 @@ class LanMediaDownload(http: OkHttpClient) {
                         count
                     }
                     if (snapshot.byteLength != media.byteLength || snapshot.sha256 != media.sha256) {
+                        NPLogger.w(TAG, "stage=content-mismatch received=${snapshot.byteLength} expected=${media.byteLength} mime=${media.mimeType}")
                         snapshot.file.delete(); error("AUDIO_CONTENT")
                     }
                     snapshot.file.also { completed = it }
@@ -98,7 +101,12 @@ class LanMediaDownload(http: OkHttpClient) {
     }
 }
 
+private const val TAG = "LAN-MediaDownload"
+
 private fun verifyResponse(response: Response, media: LanFileResource, offset: Long, ranged: Boolean = false) {
+    // 抛出的错误码会合并多种原因，具体差异只在这里看得到
+    if (response.code != (if (ranged) 206 else 200) || response.body.contentLength() != media.byteLength - offset) NPLogger.w(TAG,
+        "stage=response-mismatch status=${response.code} length=${response.body.contentLength()} offset=$offset expected=${media.byteLength} ranged=$ranged")
     check(response.code == if (ranged) 206 else 200) { "LOCAL_TRANSFER" }
     check(response.body.contentLength() == media.byteLength - offset) { "AUDIO_CONTENT" }
     if (ranged) check(response.header("Content-Range") ==
@@ -136,6 +144,7 @@ private class ResumableInput(
         var failure = original
         while (true) {
             currentCoroutineContext().ensureActive()
+            NPLogger.fallback(TAG, "stage=resume position=$position total=${media.byteLength} mime=${media.mimeType}", failure)
             if (!retryConnection()) throw IllegalStateException("LOCAL_TRANSFER", failure)
             response.close()
             var next: Response? = null

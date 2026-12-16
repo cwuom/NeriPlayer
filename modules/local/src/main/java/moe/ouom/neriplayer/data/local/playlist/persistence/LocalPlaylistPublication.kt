@@ -107,6 +107,7 @@ internal class LocalPlaylistPublication(
             state.publishPlaylists(normalized)
             // 记录本机操作和云同步合并；元数据自动补全这类后台整理不进记录
             val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
+            logPublishedPlaylists(previous, normalized, committedToRoom, markLocalMutation, hint)
             if (markLocalMutation || hint?.fromSync == true) {
                 history?.record(
                     before = previous,
@@ -153,6 +154,32 @@ internal class LocalPlaylistPublication(
         }
     }
 }
+
+/** 歌单的增删改都从这里落盘，只列出条数或名字变了的歌单，整理元数据这类内容更新只留一行概况 */
+private fun logPublishedPlaylists(
+    previous: List<LocalPlaylist>,
+    current: List<LocalPlaylist>,
+    committedToRoom: Boolean,
+    localEdit: Boolean,
+    hint: LocalPlaylistHistoryHint?
+) {
+    val before = previous.associateBy { it.id }
+    val currentIds = current.mapTo(HashSet()) { it.id }
+    val changes = current.mapNotNull { playlist ->
+        val old = before[playlist.id] ?: return@mapNotNull "created ${playlist.id}(${playlist.songs.size})"
+        when {
+            old.songs.size != playlist.songs.size -> "${playlist.id}(${old.songs.size}->${playlist.songs.size})"
+            old.name != playlist.name -> "renamed ${playlist.id}"
+            else -> null
+        }
+    } + previous.filterNot { it.id in currentIds }.map { "deleted ${it.id}(${it.songs.size})" }
+    val summary = "Playlists saved: storage=${if (committedToRoom) "room" else "json"}, localEdit=$localEdit, " +
+        "fromSync=${hint?.fromSync == true}, action=${hint?.action}, total=${current.size}, changed=${changes.size}" +
+        changes.take(MAX_LOGGED_PLAYLIST_CHANGES).joinToString(prefix = " [", postfix = "]")
+    if (changes.isEmpty()) NPLogger.d("LocalPlaylistRepo", summary) else NPLogger.i("LocalPlaylistRepo", summary)
+}
+
+private const val MAX_LOGGED_PLAYLIST_CHANGES = 8
 
 /** 系统歌单在记录里用当前语言的名字，切换语言后旧记录仍显示存储时的名字 */
 internal fun historyDisplayName(context: Context, playlist: LocalPlaylist): String = when {

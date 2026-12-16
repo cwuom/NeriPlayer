@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 
 import android.content.Context
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.sync.store.secure.EncryptedSyncPreferences
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -118,7 +119,7 @@ class WebDavStorage internal constructor(private val encryptedPrefs: SharedPrefe
         val raw = encryptedPrefs.getString(maintenanceKey(scope, "gc"), null) ?: return WebDavArchiveGcState()
         if (raw.length > 512 * 1024) return WebDavArchiveGcState()
         return runCatching { Gson().fromJson(raw, WebDavArchiveGcState::class.java) }
-            .getOrNull()?.takeIf { runCatching { WebDavArchiveGcJournal.valid(it) }.getOrDefault(false) } ?: WebDavArchiveGcState()
+            .getOrElse { NPLogger.fallback("NERI-WebDavStorage", "WebDAV archive maintenance state is unreadable, starting over", it); null }?.takeIf { runCatching { WebDavArchiveGcJournal.valid(it) }.getOrDefault(false) } ?: WebDavArchiveGcState()
     }
 
     fun saveArchiveGcState(scope: String, state: WebDavArchiveGcState) {

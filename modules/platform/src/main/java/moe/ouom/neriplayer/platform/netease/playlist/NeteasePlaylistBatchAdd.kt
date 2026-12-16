@@ -166,6 +166,7 @@ private class NeteasePlaylistBatchAdder(
             failedIds.addAll(ids)
             return
         }
+        NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist transient failure, retry ${transientRetries + 1}/$NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES: size=${ids.size}, outcome=$transient")
         pause(NETEASE_PLAYLIST_ADD_BACKOFF_MS shl transientRetries)
         transientRetries += 1
         submit(ids)

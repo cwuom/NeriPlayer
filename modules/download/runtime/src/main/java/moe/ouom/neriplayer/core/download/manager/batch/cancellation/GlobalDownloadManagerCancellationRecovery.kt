@@ -316,7 +316,7 @@ internal class DownloadCancellationRecovery(
             )
             true
         }.onFailure { error ->
-            NPLogger.w(TAG, "恢复用户停止的 operation 失败: ${error.message}")
+            NPLogger.w(TAG, "恢复用户停止的 operation 失败: ${error.message}", error)
         }.getOrDefault(false)
         val canUseForcedReplacement = keys.all { songKey ->
             cancellationOperationIdsByKey[songKey].orEmpty().isNotEmpty() ||
@@ -330,7 +330,7 @@ internal class DownloadCancellationRecovery(
             )
             true
         }.onFailure { error ->
-            NPLogger.w(TAG, "清除下载停止标记失败: ${error.message}")
+            NPLogger.w(TAG, "清除下载停止标记失败: ${error.message}", error)
         }.getOrDefault(false)
         if (!cleared && !canUseForcedReplacement) {
             return false
@@ -456,7 +456,7 @@ internal class DownloadCancellationRecovery(
                     }
             }
         }.onFailure { error ->
-            NPLogger.w(TAG, "记录下载 operation 取消状态失败: count=${keys.size}, ${error.message}")
+            NPLogger.w(TAG, "记录下载 operation 取消状态失败: count=${keys.size}, ${error.message}", error)
         }
     }
 

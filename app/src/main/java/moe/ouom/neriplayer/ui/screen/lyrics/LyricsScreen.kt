@@ -841,7 +841,7 @@ fun LyricsScreen(
                                             if (requestedSecondaryMode == nextMode) {
                                                 requestedSecondaryMode = null
                                             }
-                                            NPLogger.w("LyricsScreen", "secondary lyric mode update failed: ${error.message}")
+                                            NPLogger.w("LyricsScreen", "secondary lyric mode update failed", error)
                                         } finally {
                                             pendingModeUpdates--
                                         }

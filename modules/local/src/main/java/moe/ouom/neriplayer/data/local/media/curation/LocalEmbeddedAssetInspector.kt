@@ -34,7 +34,7 @@ object LocalEmbeddedAssetInspector {
             song.localMediaUriCandidates().firstNotNullOfOrNull { candidate ->
                 runCatchingNonCancellation { inspectCandidate(context, candidate) }
                     .onFailure { error ->
-                        NPLogger.d(TAG, "inspect embedded assets failed: ${error.javaClass.simpleName}")
+                        NPLogger.fallback(TAG, "inspect embedded assets failed", error)
                     }
                     .getOrNull()
             }

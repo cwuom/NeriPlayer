@@ -222,6 +222,15 @@ private suspend fun hydrateDeferredScanSongs(
     }
 }
 
+internal suspend fun hydrateDeferredSongIdentities(context: Context, songs: List<SongItem>): List<SongItem> {
+    val dispatcher = Dispatchers.IO.limitedParallelism(COMPLETE_SCAN_PARALLELISM)
+    return songs.chunked(COMPLETE_SCAN_BATCH_SIZE).flatMap { batch ->
+        coroutineScope {
+            batch.map { song -> async(dispatcher) { hydrateLocalSongIdentityMetadata(context, song) } }.awaitAll()
+        }
+    }
+}
+
 fun mergeFolderScanResults(
     mediaStoreResult: LocalAudioImportResult?,
     safResult: LocalAudioImportResult

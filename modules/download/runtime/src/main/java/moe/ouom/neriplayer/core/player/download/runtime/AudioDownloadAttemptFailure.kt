@@ -74,7 +74,9 @@ internal class AudioDownloadAttemptFailure(
                 AUDIO_DOWNLOAD_TAG,
                 "下载暂不能完成，保留工作文件交给持久队列恢复: " +
                     "song=${song.name}, offline=${error.networkUnavailable}, " +
-                    "error=${error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName}"
+                    "operationId=$effectiveOperationId, errorCode=${error.errorCode}, " +
+                    "error=${error.cause?.javaClass?.simpleName ?: error.javaClass.simpleName}",
+                error
             )
             progressStore.clearVisibleProgressForSong(
                 songKey = songKey,
@@ -103,7 +105,8 @@ internal class AudioDownloadAttemptFailure(
         }
         NPLogger.e(
             AUDIO_DOWNLOAD_TAG,
-            "下载失败: ${song.name}, 错误: ${error.javaClass.simpleName} - ${error.message}",
+            "下载失败: ${song.name}, songKey=$songKey, operationId=$effectiveOperationId, " +
+                "错误: ${error.javaClass.simpleName} - ${error.message}",
             error
         )
         cancellation.deleteWorkingFileUnlessNetworkPolicyPaused(songKey, state.tempFile)
@@ -301,6 +304,11 @@ internal class AudioDownloadAttemptFailure(
             ) {
                 state.tempFile = null
             }
+            NPLogger.w(
+                AUDIO_DOWNLOAD_TAG,
+                "本次执行内的重试用尽，交给持久队列: song=${song.name}, attempt=${state.attemptNumber}, " +
+                    "partialBytes=$partialBytes, preservePartial=$preservePartial, retryAfterMs=$retryAfterMs"
+            )
             throw RetryableDownloadFailureException(
                 message = "download retry budget exhausted: ${song.name}",
                 networkUnavailable = !context.hasConfirmedInternetAccess(),
@@ -344,6 +352,11 @@ internal class AudioDownloadAttemptFailure(
                 expectedAttemptId = attemptId,
                 expectedOperationId = effectiveOperationId
             )
+            NPLogger.w(
+                AUDIO_DOWNLOAD_TAG,
+                "存储空间不足，将停止全部下载: song=${song.name}, operationId=$effectiveOperationId, kind=$storageFailureKind",
+                error
+            )
             // 只有已知真实容量耗尽或 Provider 返回 ENOSPC 才进入全局取消，
             // 进程内预留竞争和空间探测失败继续保留工作文件重试
             throw DownloadStorageSpaceDeferredException(
@@ -365,7 +378,8 @@ internal class AudioDownloadAttemptFailure(
             AUDIO_DOWNLOAD_TAG,
             "下载空间检查暂不可用，保留工作文件短暂重试: " +
                 "song=${song.name}, operationId=$effectiveOperationId, " +
-                "kind=$storageFailureKind"
+                "kind=$storageFailureKind, attempt=${state.attemptNumber}",
+            error
         )
         retrySignal.waitForRetryOrCancellation(
             context = context,
@@ -510,7 +524,10 @@ internal class AudioDownloadAttemptFailure(
             AUDIO_DOWNLOAD_TAG,
             "下载遇到网络波动，准备重试(${state.attemptNumber}/$TRANSIENT_DOWNLOAD_MAX_ATTEMPTS): " +
                 "${song.name}, refreshYouTubeSource=${state.forceRefreshYouTubeSource}, " +
-                "${error.javaClass.simpleName} - ${error.message}"
+                "transport=${state.activeTransportKind}, partialBytes=$partialBytes, " +
+                "preservePartial=$preservePartial, delayMs=$retryDelayMs, " +
+                "${error.javaClass.simpleName} - ${error.message}",
+            error
         )
         httpClient.evictDownloadConnections()
         retrySignal.waitForRetryOrCancellation(
@@ -540,6 +557,11 @@ internal class AudioDownloadAttemptFailure(
         ) {
             state.avoidYouTubeDirectSource = true
         }
+        NPLogger.w(
+            AUDIO_DOWNLOAD_TAG,
+            "YouTube 直链被拒绝: song=${song.name}, reported=$reported, " +
+                "rejectedBefore=${state.youTubeSourceRejectedBefore}, avoidDirect=${state.avoidYouTubeDirectSource}"
+        )
         state.youTubeSourceRejectedBefore = true
     }
 }

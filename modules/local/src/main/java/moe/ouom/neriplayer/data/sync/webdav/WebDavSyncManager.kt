@@ -43,6 +43,9 @@ import java.io.File
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.host.verifyTargetSyncCompletion
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.host.logSyncResult
+import moe.ouom.neriplayer.data.sync.host.loggedSync
 
 class WebDavSyncManager private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -51,6 +54,7 @@ class WebDavSyncManager private constructor(context: Context) {
     private val protocolUpgrade = SyncProtocolUpgradeRepository(appContext)
 
     companion object {
+        private const val TAG = "WebDavSyncManager"
         private val instance = SyncServiceInstance<WebDavSyncManager>()
 
         @VisibleForTesting
@@ -70,7 +74,11 @@ class WebDavSyncManager private constructor(context: Context) {
             protocolUpgrade.versionFlow(target).first()
         }
 
-    private suspend fun executeSync(expectedTargetId: String?, triggerByAppStartup: Boolean = false): Result<SyncResult> = protocolUpgrade.executeIfApproved {
+    private suspend fun executeSync(expectedTargetId: String?, triggerByAppStartup: Boolean = false): Result<SyncResult> =
+        loggedSync(TAG, { logSyncResult(TAG, it) }) { executeSession(expectedTargetId, triggerByAppStartup) }
+
+    private suspend fun executeSession(expectedTargetId: String?, triggerByAppStartup: Boolean): Result<SyncResult> = protocolUpgrade.executeIfApproved {
+        NPLogger.i(TAG, "WebDAV sync session: startup=$triggerByAppStartup")
         withContext(Dispatchers.IO) {
             val localizedContext = LanguageManager.applyLanguage(appContext)
             SyncSession(

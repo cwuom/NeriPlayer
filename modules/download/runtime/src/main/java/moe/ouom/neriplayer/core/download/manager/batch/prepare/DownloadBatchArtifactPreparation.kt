@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch.prepare
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.batch.recovery.DownloadBatchFinalizationLookup
 import moe.ouom.neriplayer.core.download.manager.batch.*
 import kotlinx.coroutines.CancellationException
@@ -388,14 +389,14 @@ internal class DownloadBatchArtifactPreparation(
                 context = session.context,
                 operationId = preparedArtifact.operationId
             )
-        }.getOrNull()
+        }.logFallback(TAG) { "批量收尾读取下载状态失败: operationId=${preparedArtifact.operationId}" }.getOrNull()
         val artifactState = runCatching {
             managedDownloadArtifactCoordinator.currentStateAnyRoot(
                 context = session.context,
                 song = song,
                 expectedLeaseId = expectedLeaseId
             )
-        }.getOrNull()
+        }.logFallback(TAG) { "批量收尾读取成品状态失败: song=${song.name}" }.getOrNull()
         val artifactFinalized = isDownloadFinalizationDurablySettled(
             operationState = operationState,
             artifactState = artifactState?.name
