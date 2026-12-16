@@ -134,7 +134,7 @@ internal class NowPlayingLyricsLoadStages(
     ): DownloadedLyricsBundle? {
         val song = request.song?.takeIf { canRead } ?: return null
         return runCatching { sources.fastDownloaded(request.context, song) }
-            .onFailure { NPLogger.w("NowPlayingLyrics", "下载歌词内存索引读取失败: ${it.message}") }
+            .onFailure { NPLogger.w("NowPlayingLyrics", "下载歌词内存索引读取失败", it) }
             .getOrNull()
     }
 
@@ -147,7 +147,7 @@ internal class NowPlayingLyricsLoadStages(
             sources.inspectLocal(request.context, song,
                 shouldReadEmbeddedLyricsForNowPlayingFastStage()
             )
-        }.onFailure { NPLogger.w("NowPlayingLyrics", "本地歌词首屏读取失败: ${it.message}") }
+        }.onFailure { NPLogger.w("NowPlayingLyrics", "本地歌词首屏读取失败", it) }
             .getOrNull()
     }
 

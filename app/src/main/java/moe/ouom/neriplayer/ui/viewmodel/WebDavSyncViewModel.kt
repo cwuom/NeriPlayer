@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.viewmodel
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.sync.host.createWebDavSyncClient
 
 import android.content.Context
@@ -34,6 +35,8 @@ import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
+
+private const val TAG = "WebDavSyncViewModel"
 
 class WebDavSyncViewModel @JvmOverloads constructor(
     private val createApiClient: (Context, String, String) -> WebDavApiClient = ::createWebDavSyncClient
@@ -79,7 +82,8 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
+                            NPLogger.w(TAG, "Observe last completed sync time failed", error)
                             reportStorageFailure()
                         }
                     }
@@ -108,6 +112,8 @@ class WebDavSyncViewModel @JvmOverloads constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                // 调用方只更新界面，统一在这里留下真正的存储异常
+                NPLogger.w(TAG, "WebDAV sync storage unavailable", error)
                 throw if (error is SyncStorageUnavailableException) error else SyncStorageUnavailableException(error)
             }
         }
@@ -150,6 +156,9 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                 errorMessage = null
             )
         }
+        val state = _uiState.value
+        NPLogger.i(TAG, "WebDAV sync configuration loaded: configured=${state.isConfigured}, " +
+            "autoSync=${state.autoSyncEnabled}, lastSyncTime=${state.lastSyncTime}")
     }
 
     fun validateAndSaveConfiguration(
@@ -182,12 +191,18 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                         .validateConnection(normalizedServerUrl, normalizedBasePath)
                 }
                 if (generation != configurationGeneration.get()) return@launch
+                // 连接失败的堆栈已由 WebDavApiClient 记录
+                NPLogger.i(TAG, "WebDAV connection validated: success=${result.isSuccess}, " +
+                    "error=${result.exceptionOrNull()?.javaClass?.simpleName}, hasBasePath=${normalizedBasePath.isNotEmpty()}")
 
                 if (result.isSuccess) {
                     val saved = editConfiguration(appContext, generation) { store ->
                         store.saveConfiguration(normalizedServerUrl, normalizedUsername, password, normalizedBasePath)
                     }
-                    if (!saved || generation != configurationGeneration.get()) return@launch
+                    if (!saved || generation != configurationGeneration.get()) {
+                        NPLogger.d(TAG, "WebDAV configuration save superseded: saved=$saved")
+                        return@launch
+                    }
                     _uiState.update {
                         it.copy(isConfigured = true, serverUrl = normalizedServerUrl, basePath = normalizedBasePath,
                             username = normalizedUsername, successMessage = feedbackText(CoreCommonR.string.webdav_validate_success))
@@ -203,6 +218,7 @@ class WebDavSyncViewModel @JvmOverloads constructor(
             } catch (_: SyncStorageUnavailableException) {
                 if (generation == configurationGeneration.get()) reportStorageFailure()
             } catch (error: Exception) {
+                NPLogger.w(TAG, "WebDAV configuration validation failed", error)
                 if (generation == configurationGeneration.get()) _uiState.update {
                     it.copy(errorMessage = feedbackText(
                         CoreCommonR.string.webdav_validate_failed, syncFailureText(error, CoreCommonR.string.webdav_sync_failed_message)
@@ -236,7 +252,11 @@ class WebDavSyncViewModel @JvmOverloads constructor(
         onUpgradeRequired: ((SyncProtocolUpgradeChallenge) -> Unit)?,
         onFinished: () -> Unit = {}
     ) {
-        if (syncJob?.isActive == true) return
+        if (syncJob?.isActive == true) {
+            NPLogger.d(TAG, "WebDAV manual sync ignored: already running")
+            return
+        }
+        NPLogger.i(TAG, "WebDAV manual sync started: autoSync=${_uiState.value.autoSyncEnabled}")
         val appContext = context.applicationContext
         _uiState.value = _uiState.value.copy(isSyncing = true, errorMessage = null, syncResult = null, successMessage = null)
 
@@ -250,6 +270,7 @@ class WebDavSyncViewModel @JvmOverloads constructor(
             }
             coroutineContext.ensureActive()
             if (syncJob !== coroutineContext[Job]) return@launch
+            logManualSyncResult(TAG, result)
             if (result.isSuccess) {
                 val syncResult = result.getOrNull()!!
                 if (syncResult.success) {
@@ -273,7 +294,8 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                     if (_uiState.value.autoSyncEnabled) {
                         try {
                             WebDavSyncWorker.schedulePeriodicSync(appContext)
-                        } catch (_: SyncStorageUnavailableException) {
+                        } catch (error: SyncStorageUnavailableException) {
+                            NPLogger.w(TAG, "Schedule periodic WebDAV sync failed", error)
                             reportStorageFailure()
                         }
                     }
@@ -335,6 +357,7 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                 val saved = editConfiguration(appContext, generation) { it.setAutoSyncEnabled(enabled) }
                 if (!saved || generation != configurationGeneration.get()) return@launch
                 _uiState.update { it.copy(autoSyncEnabled = enabled) }
+                NPLogger.i(TAG, "WebDAV auto sync changed: enabled=$enabled")
                 if (enabled) {
                     WebDavSyncWorker.schedulePeriodicSync(appContext)
                 } else {
@@ -363,6 +386,7 @@ class WebDavSyncViewModel @JvmOverloads constructor(
                 val cleared = editConfiguration(appContext, generation) { it.clearAll() }
                 if (!cleared || generation != configurationGeneration.get()) return@launch
                 WebDavSyncWorker.cancelAllSync(appContext)
+                NPLogger.i(TAG, "WebDAV sync configuration cleared: cancelledSync=${activeSync != null}")
                 _uiState.update {
                     WebDavSyncUiState(isSyncing = it.isSyncing, syncResult = it.syncResult,
                         successMessage = it.successMessage, errorMessage = it.errorMessage)

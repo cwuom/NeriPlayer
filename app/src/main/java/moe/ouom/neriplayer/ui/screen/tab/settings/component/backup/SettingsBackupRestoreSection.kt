@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.backup
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.settings.SettingRowIcon
@@ -1095,14 +1096,13 @@ internal fun SettingsBackupRestoreSection(
                             isSavingDataSaver = true
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) {
-                                        SecureTokenStorage(context.applicationContext).setDataSaverMode(enabled)
-                                    }
+                                    withContext(Dispatchers.IO) { SecureTokenStorage(context.applicationContext).setDataSaverMode(enabled) }
                                     dataSaverMode = enabled
                                     pendingDataSaverMode = null
                                     dataSaverSaveFailed = false
                                     preferenceReload++
-                                } catch (_: SyncStorageUnavailableException) {
+                                } catch (error: SyncStorageUnavailableException) {
+                                    NPLogger.w("BackupSyncPreferences", "Data saver mode not saved: enabled=$enabled", error)
                                     dataSaverSaveFailed = true
                                 } finally {
                                     isSavingDataSaver = false
@@ -1161,7 +1161,8 @@ internal fun loadBackupSyncPreferenceSnapshot(
                 SecureTokenStorage(context.applicationContext).getLegacyPlayHistoryUpdateModeName()
             }
             PlayHistoryUpdateMode.fromStoredName(snapshot.playHistoryUpdateMode)
-        } catch (_: SyncStorageUnavailableException) {
+        } catch (error: SyncStorageUnavailableException) {
+            NPLogger.w("BackupSyncPreferences", "Play history sync mode unavailable", error)
             unavailable = true
             null
         }
@@ -1169,15 +1170,13 @@ internal fun loadBackupSyncPreferenceSnapshot(
     val dataSaver = if (needsDataSaverMode) {
         try {
             SecureTokenStorage(context.applicationContext).isDataSaverMode()
-        } catch (_: SyncStorageUnavailableException) {
+        } catch (error: SyncStorageUnavailableException) {
+            NPLogger.w("BackupSyncPreferences", "Sync data saver mode unavailable", error)
             unavailable = true
             null
         }
     } else null
-    val snapshot = BackupSyncPreferenceSnapshot(
-        playHistoryUpdateMode = mode,
-        dataSaverMode = dataSaver
-    )
+    val snapshot = BackupSyncPreferenceSnapshot(playHistoryUpdateMode = mode, dataSaverMode = dataSaver)
     return if (unavailable) BackupSyncPreferenceLoad.Unavailable(snapshot) else BackupSyncPreferenceLoad.Loaded(snapshot)
 }
 

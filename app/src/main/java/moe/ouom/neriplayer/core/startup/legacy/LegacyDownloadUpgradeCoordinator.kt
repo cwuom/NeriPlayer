@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.startup.legacy
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.integration.legacy.DownloadLegacyStorageAccess
 import android.content.Context
 import androidx.room.withTransaction
@@ -424,9 +425,7 @@ internal class LegacyDownloadUpgradeCoordinator(
                     managedSnapshot = snapshot
                     managedLookup = LegacyManagedRootLookup(snapshot)
                     ManagedDownloadStorage.prepareLegacyMetadataUpgrade(context)
-                }.onFailure { error ->
-                    snapshotFailure = error
-                }
+                }.onFailure { error -> snapshotFailure = error; NPLogger.w("LegacyDownloadUpgrade", "Managed root snapshot failed", error) }
             }
             val batchStart = rowsSeen
             val batchResults = coroutineScope {
@@ -1540,7 +1539,8 @@ internal class LegacyDownloadUpgradeCoordinator(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.w("LegacyDownloadUpgrade", "User clear suppression marker not saved", error)
             emptySet()
         }
     }

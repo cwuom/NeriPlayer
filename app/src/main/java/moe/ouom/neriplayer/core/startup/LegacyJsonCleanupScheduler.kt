@@ -68,13 +68,11 @@ internal object LegacyJsonCleanupScheduler {
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Throwable) {
-                            NPLogger.w(
-                                TAG,
-                                "Legacy download upgrade pending: ${error.message}"
-                            )
+                            NPLogger.w(TAG, "Legacy download upgrade pending: attempt=${attemptIndex + 1}/${retryDelaysMs.size}", error)
                             null
                         }
                         upgradeGate.recordResult(lastUpgradeResult)
+                        lastUpgradeResult?.takeIf { it.tableFound }?.let { NPLogger.i(TAG, describeUpgradeResult(reason, it)) }
                     }
                     val processingState = ManagedLibraryProcessingCoordinator.state.value
                     if (processingState.reason == ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE &&
@@ -92,10 +90,7 @@ internal object LegacyJsonCleanupScheduler {
                             }
                             throw error
                         } catch (error: Throwable) {
-                            NPLogger.w(
-                                TAG,
-                                "Legacy download finalization pending: ${error.message}"
-                            )
+                            NPLogger.w(TAG, "Legacy download finalization pending", error)
                             null
                         }
                         if (refreshOutcome !is ManagedLibraryRefreshOutcome.Published ||
@@ -129,10 +124,7 @@ internal object LegacyJsonCleanupScheduler {
                         DownloadLegacyStorageAccess.bootstrapLegacyQueues(appContext)
                         true
                     }.onFailure { error ->
-                        NPLogger.w(
-                            TAG,
-                            "Legacy download queue bootstrap pending: ${error.message}"
-                        )
+                        NPLogger.w(TAG, "Legacy download queue bootstrap pending", error)
                     }.getOrDefault(false)
                     if (queueBootstrapSucceeded) {
                         GlobalDownloadManager.wakeDownloadExecutionPumpAfterLegacyQueueBootstrap(
@@ -205,6 +197,11 @@ internal object LegacyJsonCleanupScheduler {
         }
     }
 
+    private fun describeUpgradeResult(reason: String, result: LegacyDownloadUpgradeResult): String =
+        "Legacy download upgrade attempt: reason=$reason, seen=${result.rowsSeen}, completed=${result.rowsCompleted}, " +
+            "pending=${result.rowsPending}, quarantined=${result.rowsQuarantined}, " +
+            "userCleared=${result.rowsSuppressedByUserClear}, settled=${result.isSettled}"
+
     internal fun describePendingLegacyRows(result: LegacyDownloadUpgradeResult, limit: Int = 5): String =
         result.rowResults.asSequence()
             .filter { row ->
@@ -222,7 +219,7 @@ internal object LegacyJsonCleanupScheduler {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            NPLogger.w(TAG, "Legacy download rebuild budget unavailable: ${error.message}")
+            NPLogger.w(TAG, "Legacy download rebuild budget unavailable", error)
             false
         }
 
@@ -233,7 +230,7 @@ internal object LegacyJsonCleanupScheduler {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            NPLogger.w(TAG, "Legacy download rebuild budget cleanup pending: ${error.message}")
+            NPLogger.w(TAG, "Legacy download rebuild budget cleanup pending", error)
         }
     }
 
@@ -254,7 +251,7 @@ internal object LegacyJsonCleanupScheduler {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                NPLogger.w(TAG, "旧下载隔离载荷恢复待重试: ${error.message}")
+                NPLogger.w(TAG, "旧下载隔离载荷恢复待重试", error)
             } finally {
                 quarantineRecoveryRunning.set(false)
             }

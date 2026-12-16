@@ -17,6 +17,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.traffic.LikelyNetworkTransportAvailability
 import moe.ouom.neriplayer.data.traffic.currentLikelyNetworkTransportAvailability
 import moe.ouom.neriplayer.data.traffic.hasLikelyInternetAccess
@@ -247,12 +249,12 @@ fun rememberOfflineModeState(): State<Boolean> {
                     callback
                 )
                 true
-            }.getOrElse {
+            }.logFallback(NETWORK_STATUS_LOG_TAG) { "observe all networks failed, using default network only" }.getOrElse {
                 // a default-network fallback preserves ordinary updates if broad registration fails
                 runCatching {
                     connectivityManager.registerDefaultNetworkCallback(callback)
                     true
-                }.getOrDefault(false)
+                }.logFailure(NETWORK_STATUS_LOG_TAG) { "network observation unavailable, offline state will not update" }.getOrDefault(false)
             }
 
             onDispose {

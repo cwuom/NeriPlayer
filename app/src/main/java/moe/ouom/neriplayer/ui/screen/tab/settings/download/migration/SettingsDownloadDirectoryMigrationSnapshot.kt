@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.download.migration
 import android.content.Context
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressCheckpointIds
 import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressFromWorkData
@@ -100,16 +101,18 @@ internal fun composePersistedMigrationReadResults(
 private fun readMigrationRequest(
     checkpointStore: DownloadMigrationCheckpoints
 ): Result<ManagedMigrationRequest?> = runCatching { checkpointStore.readRequest() }
+    .logFallback("ManagedDownloadMigrationSettings") { "读取持久迁移请求失败" }
 
 private fun readMigrationJournal(
     checkpointStore: DownloadMigrationCheckpoints
 ): Result<ManagedMigrationReplacementJournal?> = runCatching { checkpointStore.readReplacementJournal() }
+    .logFallback("ManagedDownloadMigrationSettings") { "读取持久迁移日志失败" }
 
 private fun readMigrationWorkInfos(context: Context): Result<List<WorkInfo>> = runCatching {
     WorkManager.getInstance(context)
         .getWorkInfosForUniqueWork(ManagedDownloadMigrationWorker.WORK_NAME)
         .get()
-}
+}.logFallback("ManagedDownloadMigrationSettings") { "读取迁移任务状态失败" }
 
 internal fun composePersistedMigrationUiSnapshot(
     request: ManagedMigrationRequest?,

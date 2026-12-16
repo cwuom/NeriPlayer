@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.component.common.ThemeRevealOverlay
 
 private const val STARTUP_THEME_REVEAL_WATCHDOG_DELAY_MILLIS = 1300L
@@ -114,7 +115,8 @@ internal class StartupRevealController(
                 applyCompleted = true
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NPLogger.w("StartupThemeReveal", "Apply onboarding theme failed, rolling back", e)
                 // 设置写入失败时交给 finally 回滚, 不让异常把引导页带崩, 用户还能再点一次
             } finally {
                 if (token == captureToken) {

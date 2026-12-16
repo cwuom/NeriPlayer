@@ -78,6 +78,7 @@ internal class DownloadDirectoryResetOwner(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            NPLogger.w("DownloadDirectory", "Reset download directory failed", error)
             onError(error)
         } finally {
             isPreparingState.value = false

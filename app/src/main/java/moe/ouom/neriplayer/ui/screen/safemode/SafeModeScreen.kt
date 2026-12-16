@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import androidx.compose.material3.Button
@@ -101,11 +102,9 @@ fun SafeModeScreen(
             }.onSuccess {
                 showMessage(composeResources.getString(AppR.string.log_exported))
             }.onFailure { error ->
+                NPLogger.w("SafeModeScreen", "Crash report export failed", error)
                 showMessage(
-                    composeResources.getString(
-                        AppR.string.log_export_failed,
-                        error.message ?: error.javaClass.simpleName
-                    ),
+                    composeResources.getString(AppR.string.log_export_failed, error.message ?: error.javaClass.simpleName),
                     duration = SnackbarDuration.Long
                 )
             }
@@ -136,11 +135,9 @@ fun SafeModeScreen(
                                     composeResources.getString(AppR.string.safe_mode_reset_login_done)
                                 )
                             }.onFailure { error ->
+                                NPLogger.e("SafeModeScreen", "Clear platform logins failed", error)
                                 showMessage(
-                                    composeResources.getString(
-                                        AppR.string.safe_mode_reset_login_failed,
-                                        error.message ?: error.javaClass.simpleName
-                                    ),
+                                    composeResources.getString(AppR.string.safe_mode_reset_login_failed, error.message ?: error.javaClass.simpleName),
                                     duration = SnackbarDuration.Long
                                 )
                             }
@@ -181,11 +178,9 @@ fun SafeModeScreen(
                                     composeResources.getString(AppR.string.safe_mode_reset_settings_done)
                                 )
                             }.onFailure { error ->
+                                NPLogger.e("SafeModeScreen", "Reset app settings failed", error)
                                 showMessage(
-                                    composeResources.getString(
-                                        AppR.string.safe_mode_reset_settings_failed,
-                                        error.message ?: error.javaClass.simpleName
-                                    ),
+                                    composeResources.getString(AppR.string.safe_mode_reset_settings_failed, error.message ?: error.javaClass.simpleName),
                                     duration = SnackbarDuration.Long
                                 )
                             }

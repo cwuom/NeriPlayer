@@ -325,7 +325,7 @@ internal class NowPlayingSongEditOwner(
                     )
                 }
             outcome.exceptionOrNull()?.let { error ->
-                NPLogger.e("NowPlayingSongEdit", "恢复歌曲原始信息失败", error)
+                NPLogger.e("NowPlayingSongEdit", "恢复歌曲原始信息失败: songId=${song.id}", error)
                 applyRestoredOriginalInfo(requestId, selection, baseline, null)
             }
         }

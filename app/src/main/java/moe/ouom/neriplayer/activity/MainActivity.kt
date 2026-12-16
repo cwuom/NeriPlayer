@@ -483,19 +483,13 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 )
                 val startupDisclaimerFlow = remember(settingsRepository) {
                     settingsRepository.disclaimerAcceptedFlow.catch { error ->
-                        NPLogger.w(
-                            "MainActivity",
-                            "启动免责声明状态读取失败，回退到未同意: ${error.message}"
-                        )
+                        NPLogger.w("MainActivity", "启动免责声明状态读取失败，回退到未同意", error)
                         emit(false)
                     }
                 }
                 val startupOnboardingFlow = remember(settingsRepository) {
                     settingsRepository.startupOnboardingCompletedFlow.catch { error ->
-                        NPLogger.w(
-                            "MainActivity",
-                            "启动引导状态读取失败，回退到未完成: ${error.message}"
-                        )
+                        NPLogger.w("MainActivity", "启动引导状态读取失败，回退到未完成", error)
                         emit(false)
                     }
                 }
@@ -646,9 +640,9 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             mutableStateOf(false)
         }
         LaunchedEffect(stage) {
+            val elapsedMs = SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
+            NPLogger.i("MainActivity", "Startup stage: $stage, elapsedMs=$elapsedMs, settingsTimedOut=$startupSettingsReadTimedOut")
             if (stage == StartupStage.Loading) {
-                val elapsedMs =
-                    SystemClock.elapsedRealtime() - startupLoadingStartedAtMs
                 val remainingMs = (
                         STARTUP_LOADING_INDICATOR_DELAY_MILLIS - elapsedMs
                         ).coerceAtLeast(0L)
@@ -849,13 +843,11 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     )
                 }
             }.onFailure { error ->
+                NPLogger.w("MainActivity", "Crash report export failed: ${report.file.name}", error)
                 withContext(Dispatchers.Main) {
                     AppFeedback.show(
                         context = this@MainActivity,
-                        message = getString(
-                            AppR.string.log_export_failed,
-                            error.message
-                        ),
+                        message = getString(AppR.string.log_export_failed, error.message),
                         duration = SnackbarDuration.Long
                     )
                 }
@@ -1069,10 +1061,9 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                         try {
                             joinListenTogetherInvite(invite)
                         } catch (error: Throwable) {
+                            if (error !is CancellationException) NPLogger.w("MainActivity", "Join listen together invite failed", error)
                             updateListenTogetherStatus(null)
-                            dialogMessage = listenTogetherDisplayMessage(
-                                error.message ?: error.javaClass.simpleName
-                            )
+                            dialogMessage = listenTogetherDisplayMessage(error.message ?: error.javaClass.simpleName)
                             showDialog = true
                         } finally {
                             joiningInvite = false
@@ -1254,10 +1245,8 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
     /** 邀请地址只服务于这次入房；失败时抛出原始异常，由调用方转成提示 */
     private suspend fun joinListenTogetherInvite(invite: ListenTogetherInvite) {
-        val preferences =
-            AppContainer.listenTogetherPreferences
-        val sessionManager =
-            AppContainer.listenTogetherSessionManager
+        val preferences = AppContainer.listenTogetherPreferences
+        val sessionManager = AppContainer.listenTogetherSessionManager
         updateListenTogetherStatus(
             getString(CoreCommonR.string.listen_together_status_joining)
         )
@@ -1271,8 +1260,8 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 savedBaseUrlInput = savedBaseUrlInput,
                 savedBaseUrl = savedBaseUrl
             )
-        val userUuid =
-            preferences.getOrCreateUserUuid()
+        NPLogger.i("MainActivity", "Joining listen together room from invite: usesSavedServer=${baseUrl == savedBaseUrl}")
+        val userUuid = preferences.getOrCreateUserUuid()
         val nickname =
             preferences.getOrCreateNickname()
         // 邀请地址只服务于这次入房, 不在用户未察觉时改写默认服务器
@@ -1374,12 +1363,10 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             startActivity(restartIntent)
             finish()
         }.onFailure { error ->
+            NPLogger.e("MainActivity", "Leave safe mode failed", error)
             AppFeedback.show(
                 context = this,
-                message = getString(
-                    AppR.string.safe_mode_restore_failed,
-                    error.message ?: error.javaClass.simpleName
-                ),
+                message = getString(AppR.string.safe_mode_restore_failed, error.message ?: error.javaClass.simpleName),
                 duration = SnackbarDuration.Long
             )
         }
@@ -1387,11 +1374,11 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         if (safeModeActive) {
-            setIntent(intent)
+            NPLogger.i("MainActivity", "Intent ignored in safe mode: ${describeIncomingIntent(intent)}")
             return
         }
-        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
@@ -1433,17 +1420,20 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (handleLauncherShortcutIntent(intent)) return
-        if (handleListenTogetherInviteIntent(intent)) return
+        NPLogger.d("MainActivity", "Incoming intent: ${describeIncomingIntent(intent)}")
+        if (handleLauncherShortcutIntent(intent) || handleListenTogetherInviteIntent(intent)) return
         handleExternalAudioIntent(intent)
     }
 
+    /** 邀请链接带加入密钥，文件地址带目录名，只留来源和类型；不读 extras，外部应用的自定义对象解包可能抛错 */
+    private fun describeIncomingIntent(intent: Intent?): String =
+        "action=${intent?.action}, type=${intent?.type}, data=${intent?.data?.let { "${it.scheme}://${it.authority}" }}, " +
+            "clipItems=${intent?.clipData?.itemCount ?: 0}"
+
     private fun handleLauncherShortcutIntent(intent: Intent?): Boolean {
         val action = launcherShortcutActionFromIntentAction(intent?.action) ?: return false
-        pendingLauncherShortcutRequest.value = LauncherShortcutRequest(
-            token = ++launcherShortcutRequestToken,
-            action = action
-        )
+        NPLogger.i("MainActivity", "Launcher shortcut requested: $action")
+        pendingLauncherShortcutRequest.value = LauncherShortcutRequest(token = ++launcherShortcutRequestToken, action = action)
         setIntent(Intent(this, MainActivity::class.java))
         return true
     }
@@ -1518,10 +1508,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     LocalMediaSupport.inspect(this@MainActivity, quickSong)
                         ?.let(LocalMediaSupport::toSongItem)
                 }.getOrElse {
-                    NPLogger.w(
-                        "MainActivity",
-                        "External audio metadata hydration skipped: ${it.message}"
-                    )
+                    NPLogger.fallback("MainActivity", "External audio metadata hydration skipped: songId=${quickSong.id}", it)
                     null
                 }
             } ?: return@launch
@@ -1562,9 +1549,9 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun presentListenTogetherInvite(invite: ListenTogetherInvite) {
-        val currentRoomId = AppContainer.listenTogetherSessionManager.sessionState.value.roomId
-            ?.let(::normalizeListenTogetherRoomId)
+        val currentRoomId = AppContainer.listenTogetherSessionManager.sessionState.value.roomId?.let(::normalizeListenTogetherRoomId)
         if (currentRoomId != null && currentRoomId == invite.roomId) {
+            NPLogger.i("MainActivity", "Listen together invite ignored: already in this room")
             return
         }
         if (pendingListenTogetherInvite.value?.signature == invite.signature) return
@@ -1619,10 +1606,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                             source = "external_audio_import",
                             forceForeground = true
                         )
-                        NPLogger.w(
-                            "MainActivity",
-                            "Deferred audio service start until activity is resumed"
-                        )
+                        NPLogger.w("MainActivity", "Deferred audio service start until activity is resumed")
                     }
                 }
             } catch (_: CancellationException) {

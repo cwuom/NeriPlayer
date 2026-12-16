@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.listentogether
 
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.ltw.validation.format
 
 import android.content.ClipboardManager
@@ -272,9 +274,11 @@ internal class SettingsListenTogetherController(
                 joinSecret = invite.joinSecret
             )
             sessionManager.connectWebSocket()
+            NPLogger.i("ListenTogetherSettings", "Joined listen together room from settings: usesSavedServer=${joinBaseUrl == workerBaseUrl.value}")
             showJoinDialog = false
             inviteInput = ""
         } catch (error: Exception) {
+            if (error !is CancellationException) NPLogger.w("ListenTogetherSettings", "Join listen together room from settings failed", error)
             inviteError = error.message ?: error.javaClass.simpleName
         } finally {
             joining = false
@@ -315,6 +319,7 @@ internal class SettingsListenTogetherController(
         serverTesting = true
         try {
             val result = serverProbe(request.endpoint)
+            NPLogger.i("ListenTogetherSettings", "Server test finished: ok=${result.ok}, message=${result.message}, default=${request.usingDefaultServer}")
             serverTestMessage = formatServerTestResult(result, request.usingDefaultServer)
         } finally {
             serverTesting = false
@@ -335,6 +340,7 @@ internal class SettingsListenTogetherController(
             val normalized = validatedServerInput() ?: return@launch
             preferences.setWorkerBaseUrl(normalized)
             preferences.setWorkerBaseUrlInput(normalized)
+            NPLogger.i("ListenTogetherSettings", "Server saved: default=${normalized.isEmpty()}")
             serverInput = normalized
             showServerDialog = false
             serverTestMessage = null

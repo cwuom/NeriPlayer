@@ -59,7 +59,7 @@ internal fun rememberLocalPlaylistSortStats(
             throw error
         } catch (error: Exception) {
             // 统计不可用时按全部未播放处理，排序退化为自定义顺序而不是整页报错
-            NPLogger.w("LocalPlaylistSort", "read playback stats failed: ${error.message}")
+            NPLogger.w("LocalPlaylistSort", "read playback stats failed", error)
             emptyMap()
         }
         value = LocalPlaylistSortStatsQuery(field, songs, stats)

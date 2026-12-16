@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 import androidx.annotation.StringRes
 import moe.ouom.neriplayer.api.sync.github.GitHubRateLimitException
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -15,6 +16,20 @@ internal fun syncResultText(result: SyncResult, webDav: Boolean): UiText = when 
         else CoreCommonR.string.github_sync_no_change)
     SyncResultMessage.LOCAL_CHANGES_PENDING -> feedbackText(CoreCommonR.string.sync_local_changes_pending)
     SyncResultMessage.CUSTOM -> UiText.Literal(result.message)
+}
+
+/** GitHub 和 WebDAV 手动同步共用的结果记录，异常堆栈由同步模块留下 */
+internal fun logManualSyncResult(tag: String, result: Result<SyncResult>) {
+    val error = result.exceptionOrNull()
+    if (error != null) {
+        NPLogger.w(tag, "Manual sync failed", error)
+        return
+    }
+    val sync = result.getOrNull() ?: return
+    val summary = "kind=${sync.messageKind}, playlists=+${sync.playlistsAdded}/~${sync.playlistsUpdated}/-${sync.playlistsDeleted}, " +
+        "songs=+${sync.songsAdded}/-${sync.songsRemoved}, conflicts=${sync.conflicts.size}"
+    if (sync.success) NPLogger.i(tag, "Manual sync finished: $summary")
+    else NPLogger.w(tag, "Manual sync did not complete: $summary")
 }
 
 internal fun syncFailureText(error: Throwable?, @StringRes fallback: Int): UiText {

@@ -23,6 +23,9 @@ package moe.ouom.neriplayer.ui.viewmodel.playlist
  * Updated: 2026/3/23
  */
 
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import android.net.Uri
@@ -153,7 +156,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             launch {
                 val preview = runCatching { repo.readFastPlaylist(id) }
                     .onFailure { error ->
-                        NPLogger.w(TAG, "读取本地歌单首屏快照失败: ${error.message}")
+                        NPLogger.w(TAG, "读取本地歌单首屏快照失败: playlistId=$id", error)
                     }
                     .getOrNull()
                     ?: return@launch
@@ -165,6 +168,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             }
             if (!repo.awaitInitialized()) {
                 if (playlistId != id) return@launch
+                NPLogger.e(TAG, "本地歌单仓库初始化失败，无法打开歌单: playlistId=$id")
                 _uiState.value = _uiState.value.copy(
                     initializationFailed = true,
                     requestedPlaylistId = id
@@ -401,6 +405,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         val hydrationDispatcher = Dispatchers.IO.limitedParallelism(
             SCAN_PREVIEW_HYDRATION_PARALLELISM
         )
+        val failureCount = AtomicInteger()
+        val firstFailure = AtomicReference<Exception?>()
         scanPreviewHydrationJob = viewModelScope.launch {
             try {
                 val batches = candidates.chunked(SCAN_PREVIEW_HYDRATION_BATCH_SIZE)
@@ -416,10 +422,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    NPLogger.w(
-                                        TAG,
-                                        "扫描预览补全本地歌曲失败: ${error.message}"
-                                    )
+                                    failureCount.incrementAndGet()
+                                    firstFailure.compareAndSet(null, error)
                                     null
                                 }
                             }
@@ -443,6 +447,10 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             } finally {
                 if (scanPreviewHydrationJob === coroutineContext[Job]) {
                     scanPreviewHydrationJob = null
+                }
+                // 扫描可能有上万首，逐首记会淹没日志，只留数量和第一个原因
+                firstFailure.get()?.let { error ->
+                    NPLogger.w(TAG, "扫描预览补全本地歌曲失败: session=$sessionId, failed=${failureCount.get()}/${candidates.size}", error)
                 }
             }
         }
@@ -525,7 +533,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                 repo.refreshMissingLocalSongDurations(candidates)
             }.onFailure { error ->
                 if (error !is CancellationException) {
-                    NPLogger.w(TAG, "后台补全本地歌曲时长失败: ${error.message}")
+                    NPLogger.w(TAG, "后台补全本地歌曲时长失败: songs=${candidates.size}", error)
                 }
             }
         }
@@ -610,6 +618,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     fun syncFavoritesToNeteaseLiked(onResult: (NeteaseLikeSyncResult) -> Unit) {
         viewModelScope.launch {
             val result = repo.syncFavoritesToNeteaseLiked(AppContainer.neteaseClient)
+            logNeteaseSync("favorites -> liked", result)
             onResult(result)
         }
     }
@@ -620,6 +629,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     ) {
         viewModelScope.launch {
             val result = repo.syncSongsToNeteaseLiked(AppContainer.neteaseClient, songs)
+            logNeteaseSync("songs -> liked", result)
             onResult(result)
         }
     }
@@ -631,7 +641,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             onResult(
                 runCatching {
                     repo.fetchNeteaseRemotePlaylists(AppContainer.neteaseClient)
-                }
+                }.logFailure(TAG) { "读取网易云歌单列表失败" }
             )
         }
     }
@@ -647,8 +657,15 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                 targetPlaylistId = targetPlaylistId,
                 songs = songs
             )
+            logNeteaseSync("songs -> playlist $targetPlaylistId", result)
             onResult(result)
         }
+    }
+
+    private fun logNeteaseSync(operation: String, result: NeteaseLikeSyncResult) {
+        val summary = "网易云同步 $operation: total=${result.totalSongs}, added=${result.added}, existing=${result.skippedExisting}, " +
+            "unsupported=${result.skippedUnsupported}, failed=${result.failed}, message=${result.message}"
+        if (result.failed > 0) NPLogger.w(TAG, summary) else NPLogger.i(TAG, summary)
     }
 
     private fun isActiveScanSession(sessionId: Long, currentJob: Job): Boolean {

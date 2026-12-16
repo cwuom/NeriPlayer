@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +115,7 @@ fun LocalSongDetailsDialog(
                 details = loadState.details
                 error = loadState.error
             }
+            .logFailure("LocalSongDetails") { "Read local song details failed: songId=${song.id}" }
             .onFailure { error = UiText.Literal(it.message ?: it.javaClass.simpleName) }
     }
 

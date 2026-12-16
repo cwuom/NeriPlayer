@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.PendingDownloadDirectoryChange
@@ -76,6 +77,7 @@ internal class DownloadDirectoryPendingOwner(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            NPLogger.w("DownloadDirectory", "Switch download directory without migration failed", error)
             actions.showPreparationError(error)
         } finally {
             isPreparingState.value = false
@@ -89,6 +91,7 @@ internal class DownloadDirectoryPendingOwner(
             return
         }
         pendingChangeState.value = null
+        NPLogger.i("DownloadDirectory", "Download directory migration confirmed: toDefault=${change.targetUri == null}")
         actions.beginMigration()
         scope.launch { enqueueMigration(change) }
     }
@@ -97,6 +100,7 @@ internal class DownloadDirectoryPendingOwner(
         runCatching { gateway.enqueueMigration(change) }
             .onSuccess(actions::recordActiveWorkId)
             .onFailure { error ->
+                NPLogger.w("DownloadDirectory", "Start download directory migration failed", error)
                 actions.failMigration()
                 onInlineMessageChange(resources.getString(
                     CoreCommonR.string.settings_download_directory_pick_failed,

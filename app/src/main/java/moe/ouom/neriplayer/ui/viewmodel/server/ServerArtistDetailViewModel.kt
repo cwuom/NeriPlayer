@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
@@ -44,7 +45,10 @@ class ServerArtistDetailViewModel(
         val revision = snapshot.revision ?: return
         val updated = try { repository.cachedArtist(artist) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { return }
+        catch (error: Exception) {
+            NPLogger.fallback("ServerArtistDetail", "Cached artist artwork unavailable: artist=${artist.id}", error)
+            return
+        }
         if (state.value.artist == artist && state.value.revision == revision &&
             repository.accounts.profile(artist.profileId)?.revision == revision) {
             mutableState.value = state.value.copy(artist = updated)
@@ -82,7 +86,8 @@ class ServerArtistDetailViewModel(
                 repository.accounts.profiles.collect { reconcileProfile() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w("ServerArtistDetail", "Load music server accounts failed", error)
                 mutableState.value = state.value.copy(
                     loading = false, error = CoreCommonR.string.server_error_load_accounts
                 )
@@ -95,6 +100,7 @@ class ServerArtistDetailViewModel(
         val artist = snapshot.artist ?: return
         val profile = repository.accounts.profile(artist.profileId)
         if (profile == null) {
+            NPLogger.w("ServerArtistDetail", "Server account no longer available: profile=${artist.profileId}, artist=${artist.id}")
             request?.cancel()
             version++
             mutableState.value = snapshot.copy(
@@ -135,12 +141,14 @@ class ServerArtistDetailViewModel(
                     }
                 }
                 val page = repository.artistAlbums(artist.profileId, artist.id, force)
+                NPLogger.d("ServerArtistDetail", "Artist loaded: id=${artist.id}, albums=${page.albums.size}")
                 val updated = repository.cachedArtist(page.artists.singleOrNull() ?: artist)
                 if (!isCurrent(requestVersion, artist, revision)) return@launch
                 mutableState.value = state.value.copy(artist = updated, albums = page.albums, loading = false, error = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                NPLogger.w("ServerArtistDetail", "Load failed: profile=${artist.profileId}, artist=${artist.id}, force=$force", error)
                 if (!isCurrent(requestVersion, artist, revision)) return@launch
                 mutableState.value = state.value.copy(loading = false, error = subsonicErrorMessageRes(error))
             }

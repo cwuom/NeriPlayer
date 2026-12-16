@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import android.content.ClipData
 import android.content.Context
@@ -232,7 +233,7 @@ fun LyricShareSheet(
                                     lyrics = selectedLines,
                                     queue = queue
                                 )
-                            }
+                            }.logFailure("LyricShare") { "Create lyric card failed: songId=${song.id}, lines=${selectedLines.size}" }
                             result.onFailure {
                                 onShowMessage(
                                     composeResources.getString(CoreCommonR.string.lyric_share_card_failed)
@@ -459,7 +460,7 @@ private suspend fun shareSong(
     if (song.isLocalSong()) {
         val shared = runCatching {
             LocalMediaSupport.shareSongFile(context, song)
-        }.getOrElse { false }
+        }.logFailure("LyricShare") { "Share local song failed: songId=${song.id}" }.getOrElse { false }
         if (!shared) {
             onShowMessage(context.getString(CoreCommonR.string.local_song_share_failed))
         }

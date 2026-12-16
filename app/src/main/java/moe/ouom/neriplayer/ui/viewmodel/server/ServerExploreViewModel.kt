@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
@@ -20,6 +21,8 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+
+private const val TAG = "ServerExploreViewModel"
 
 internal data class ServerExploreSection(
     val profile: SubsonicProfile,
@@ -87,7 +90,8 @@ internal class ServerExploreViewModel(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "Load music server accounts failed", error)
                 mutableState.update { it.copy(accountsLoading = false, accountsError = CoreCommonR.string.server_error_load_accounts) }
             }
         }
@@ -183,6 +187,8 @@ internal class ServerExploreViewModel(
                 if (debounce) delay(300)
                 val page = permits.withPermit { repository.browse(key, force) }
                 if (!isCurrent(id, version, requestToken)) return@launch
+                NPLogger.d(TAG, "Server results loaded: profile=$id, kind=${key.kind}, offset=$offset, songs=${page.songs.size}, " +
+                    "albums=${page.albums.size}, artists=${page.artists.size}, hasMore=${page.hasMore}")
                 updateSection(id) { current ->
                     val previous = if (more) current.page else ServerBrowsePage()
                     val songs = (previous.songs + page.songs).distinctBy { it.stableKey() }
@@ -206,6 +212,7 @@ internal class ServerExploreViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                NPLogger.w(TAG, "Server results failed: profile=$id, kind=${key.kind}, offset=$offset", error)
                 if (isCurrent(id, version, requestToken)) updateSection(id) {
                     it.copy(loading = false, error = MusicServerViewModel.userError(error), failedMore = more)
                 }

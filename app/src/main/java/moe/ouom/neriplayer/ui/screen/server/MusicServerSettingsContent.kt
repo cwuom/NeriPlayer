@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
@@ -53,7 +54,10 @@ fun MusicServerSettingsContent() {
         loaded = false; error = null
         try { repository.accounts.load(); loaded = true }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { error = CoreCommonR.string.server_error_load_accounts }
+        catch (failure: Exception) {
+            NPLogger.w("MusicServerSettings", "Load music server accounts failed", failure)
+            error = CoreCommonR.string.server_error_load_accounts
+        }
     }
     MusicServerAccountsContent(
         profiles = profiles,
@@ -77,9 +81,15 @@ fun MusicServerSettingsContent() {
             onConfirm = {
                 busy = true; error = null
                 scope.launch {
-                    try { repository.accounts.remove(profile.id); removing = null }
+                    try {
+                        repository.accounts.remove(profile.id); removing = null
+                        NPLogger.i("MusicServerSettings", "Music server account removed: profile=${profile.id}")
+                    }
                     catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { error = CoreCommonR.string.server_error_remove_account; removing = null }
+                    catch (failure: Exception) {
+                        NPLogger.w("MusicServerSettings", "Remove music server account failed: profile=${profile.id}", failure)
+                        error = CoreCommonR.string.server_error_remove_account; removing = null
+                    }
                     finally { busy = false }
                 }
             })
