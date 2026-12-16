@@ -1,0 +1,341 @@
+package moe.ouom.neriplayer.ui.viewmodel.playlist.importer
+
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
+import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
+import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
+import moe.ouom.neriplayer.platform.playlistimport.enrich.ImportTrackLyrics
+import moe.ouom.neriplayer.platform.playlistimport.enrich.ImportTrackMetadata
+import moe.ouom.neriplayer.platform.playlistimport.link.PlaylistImportLink
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchResult
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
+import moe.ouom.neriplayer.platform.playlistimport.source.RemoteImportPlaylist
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlaylistImportSessionTest {
+    private var sessionScope: CoroutineScope? = null
+
+    @After
+    fun tearDown() {
+        sessionScope?.cancel()
+    }
+
+    @Test
+    fun `typing parses the text and suggests no name for plain lists`() = runTest {
+        val session = session(FakePorts())
+
+        session.setText("晴天 - 周杰伦\n海阔天空 - Beyond")
+        assertTrue(session.state.value.parsing)
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertFalse(state.parsing)
+        assertEquals(2, state.draft.entries.size)
+        assertTrue(state.canStart)
+    }
+
+    @Test
+    fun `confident matches are ticked and uncertain ones wait for the user`() = runTest {
+        val ports = FakePorts(
+            scores = mapOf("晴天" to candidate(1, "晴天", 96), "夜曲" to candidate(2, "夜曲", 58, ImportMatchSource.BILIBILI))
+        )
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦\n夜曲 - 周杰伦\n不存在的歌 - 谁")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertEquals(PlaylistImportStage.REVIEW, state.stage)
+        assertEquals(
+            listOf(PlaylistImportRowStatus.MATCHED, PlaylistImportRowStatus.UNCERTAIN, PlaylistImportRowStatus.UNMATCHED),
+            state.rows.map { it.status }
+        )
+        assertEquals(listOf(true, false, false), state.rows.map { it.willImport })
+        val summary = summarizeImportRows(state.rows)
+        assertEquals(1, summary.neteaseFound)
+        assertEquals(1, summary.bilibiliFound)
+        assertEquals(1, summary.selected)
+    }
+
+    @Test
+    fun `import writes the ticked songs with cover and lyrics`() = runTest {
+        val ports = FakePorts(
+            scores = mapOf("晴天" to candidate(1, "晴天", 96), "夜曲" to candidate(2, "【4K】夜曲 现场", 80, ImportMatchSource.BILIBILI)),
+            metadata = ImportTrackMetadata("夜曲", "周杰伦", "https://example.test/cover.jpg", "mid"),
+            lyrics = ImportTrackLyrics("[00:01.00]夜曲", null, EditableLyricMatchSource.KUGOU, "hash")
+        )
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦\n夜曲 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.setPlaylistName("  周杰伦精选  ")
+        session.confirmImport()
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertEquals(PlaylistImportStage.DONE, state.stage)
+        val result = requireNotNull(state.result)
+        assertEquals("周杰伦精选", result.playlistName)
+        assertFalse(result.appended)
+        assertEquals(2, result.addedCount)
+        assertEquals(1, result.neteaseCount)
+        assertEquals(1, result.bilibiliCount)
+        val saved = ports.created.single().second
+        val bili = saved.single { !it.isNeteaseSource() }
+        assertEquals("夜曲", bili.customName)
+        assertEquals("https://example.test/cover.jpg", bili.customCoverUrl)
+        assertEquals("[00:01.00]夜曲", bili.matchedLyric)
+    }
+
+    @Test
+    fun `an existing playlist with the same name is appended to`() = runTest {
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)), existing = mapOf("旧歌单" to 42L))
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.setPlaylistName("旧歌单")
+        assertTrue(session.state.value.appendsToExisting)
+        session.confirmImport()
+        advanceUntilIdle()
+
+        val result = requireNotNull(session.state.value.result)
+        assertTrue(result.appended)
+        assertEquals(42L, result.playlistId)
+        assertTrue(ports.created.isEmpty())
+        assertEquals(listOf(42L), ports.appended.map { it.first })
+    }
+
+    @Test
+    fun `reserved names and empty selections are refused`() = runTest {
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)), reserved = setOf("我喜欢的音乐"))
+        val session = session(ports)
+        val notices = mutableListOf<PlaylistImportNotice>()
+        collectNotices(session, notices)
+        runCurrent()
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.setPlaylistName("我喜欢的音乐")
+        session.confirmImport()
+        session.setPlaylistName("可以用的名字")
+        session.setAllIncluded(false)
+        session.confirmImport()
+        advanceUntilIdle()
+
+        assertEquals(PlaylistImportStage.REVIEW, session.state.value.stage)
+        assertEquals(listOf(PlaylistImportNotice.NAME_RESERVED, PlaylistImportNotice.NOTHING_SELECTED), notices)
+        assertTrue(ports.created.isEmpty())
+    }
+
+    @Test
+    fun `links are expanded and failures are reported without losing the rest`() = runTest {
+        val ports = FakePorts(
+            scores = mapOf("晴天" to candidate(1, "晴天", 96), "稻香" to candidate(3, "稻香", 93)),
+            remote = mapOf(
+                PlaylistImportLink.NeteasePlaylist(123L) to RemoteImportPlaylist(
+                    name = "链接里的歌单",
+                    entries = listOf(PlaylistImportEntry("稻香", "周杰伦")),
+                    declaredCount = 3
+                )
+            )
+        )
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦\nhttps://music.163.com/playlist?id=123\nhttps://music.163.com/playlist?id=999")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertEquals(PlaylistImportStage.REVIEW, state.stage)
+        assertEquals(listOf("晴天", "稻香"), state.rows.map { it.entry.title })
+        assertEquals(1, state.failedLinkCount)
+        assertEquals(2, state.missingRemoteCount)
+        assertEquals("链接里的歌单", state.playlistName)
+    }
+
+    @Test
+    fun `choosing another candidate re-ticks the row and skipping unticks it`() = runTest {
+        val first = candidate(1, "晴天", 96)
+        val second = candidate(9, "晴天 (Live)", 74, ImportMatchSource.BILIBILI)
+        val session = session(FakePorts(scores = mapOf("晴天" to first), extraCandidates = listOf(second)))
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.selectCandidate(0, null)
+        assertFalse(session.state.value.rows.single().willImport)
+        session.selectCandidate(0, second.key)
+        advanceUntilIdle()
+
+        val row = session.state.value.rows.single()
+        assertTrue(row.willImport)
+        assertEquals(second.key, row.selected?.key)
+    }
+
+    @Test
+    fun `stopping midway keeps finished rows and marks the rest unmatched`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)), pauseAfterFirst = gate)
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦\n夜曲 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        assertEquals(PlaylistImportStage.MATCHING, session.state.value.stage)
+        session.stopMatching()
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertEquals(PlaylistImportStage.REVIEW, state.stage)
+        assertEquals(
+            listOf(PlaylistImportRowStatus.MATCHED, PlaylistImportRowStatus.UNMATCHED),
+            state.rows.map { it.status }
+        )
+    }
+
+    @Test
+    fun `a failed save returns to review with a notice`() = runTest {
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)), failSave = true)
+        val session = session(ports)
+        val notices = mutableListOf<PlaylistImportNotice>()
+        collectNotices(session, notices)
+        runCurrent()
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.confirmImport()
+        advanceUntilIdle()
+
+        assertEquals(PlaylistImportStage.REVIEW, session.state.value.stage)
+        assertNull(session.state.value.result)
+        assertEquals(listOf(PlaylistImportNotice.SAVE_FAILED), notices)
+    }
+
+    /** backgroundScope 里的协程不会被 advanceUntilIdle 推进，所以会话用一个单独的作用域 */
+    private fun TestScope.session(ports: FakePorts): PlaylistImportSession {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher + SupervisorJob())
+        sessionScope = scope
+        return PlaylistImportSession(scope, ports, workDispatcher = dispatcher, parseDebounceMs = 10L)
+    }
+
+    private fun collectNotices(session: PlaylistImportSession, into: MutableList<PlaylistImportNotice>) {
+        requireNotNull(sessionScope).launch { session.notices.collect { into += it } }
+    }
+}
+
+private fun candidate(
+    id: Long,
+    name: String,
+    score: Int,
+    source: ImportMatchSource = ImportMatchSource.NETEASE
+): ImportMatchCandidate {
+    val bili = source == ImportMatchSource.BILIBILI
+    return ImportMatchCandidate(
+        song = SongItem(
+            id = id,
+            name = name,
+            artist = if (bili) "某个UP主" else "周杰伦",
+            album = if (bili) buildBiliSongAlbum(cid = id, bvid = "BV1xx411c7m$id") else "专辑",
+            albumId = 0L,
+            durationMs = 240_000L,
+            coverUrl = if (bili) "https://example.test/frame.jpg" else "https://example.test/album.jpg",
+            channelId = if (bili) "bilibili" else "netease"
+        ),
+        source = source,
+        score = score,
+        reading = PlaylistImportReading(name, "周杰伦")
+    )
+}
+
+/** 按歌名查表给出匹配结果的假依赖，歌单写入只记录调用 */
+private class FakePorts(
+    private val scores: Map<String, ImportMatchCandidate> = emptyMap(),
+    private val extraCandidates: List<ImportMatchCandidate> = emptyList(),
+    private val metadata: ImportTrackMetadata? = null,
+    private val lyrics: ImportTrackLyrics? = null,
+    private val remote: Map<PlaylistImportLink, RemoteImportPlaylist> = emptyMap(),
+    private val existing: Map<String, Long> = emptyMap(),
+    private val reserved: Set<String> = emptySet(),
+    private val pauseAfterFirst: CompletableDeferred<Unit>? = null,
+    private val failSave: Boolean = false
+) : PlaylistImportPorts {
+    val created = mutableListOf<Pair<String, List<SongItem>>>()
+    val appended = mutableListOf<Pair<Long, List<SongItem>>>()
+
+    override val maxPlaylistNameLength: Int = 40
+
+    override suspend fun resolveLink(link: PlaylistImportLink): RemoteImportPlaylist =
+        remote[link] ?: throw IOException("unreachable")
+
+    override suspend fun match(
+        entries: List<PlaylistImportEntry>,
+        onResult: suspend (index: Int, result: ImportMatchResult) -> Unit
+    ) {
+        entries.forEachIndexed { index, entry ->
+            if (index == 1) pauseAfterFirst?.await()
+            val best = scores[entry.title]
+            onResult(index, ImportMatchResult(entry, best, listOfNotNull(best) + if (best == null) emptyList() else extraCandidates))
+        }
+    }
+
+    override suspend fun findMetadata(entry: PlaylistImportEntry, candidate: ImportMatchCandidate): ImportTrackMetadata? =
+        metadata.takeIf { candidate.source == ImportMatchSource.BILIBILI }
+
+    override suspend fun findLyrics(
+        entry: PlaylistImportEntry,
+        candidate: ImportMatchCandidate,
+        metadata: ImportTrackMetadata?
+    ): ImportTrackLyrics? = lyrics.takeIf { candidate.source == ImportMatchSource.BILIBILI }
+
+    override fun defaultPlaylistName(): String = "导入的歌单"
+
+    override fun isReservedPlaylistName(name: String): Boolean = name in reserved
+
+    override fun findPlaylistIdByName(name: String): Long? = existing[name]
+
+    override suspend fun createPlaylist(name: String, songs: List<SongItem>): Pair<Long, Int> {
+        if (failSave) throw IOException("disk full")
+        created += name to songs
+        return 7L to songs.size
+    }
+
+    override suspend fun appendToPlaylist(playlistId: Long, songs: List<SongItem>): Int {
+        appended += playlistId to songs
+        return songs.size
+    }
+}
