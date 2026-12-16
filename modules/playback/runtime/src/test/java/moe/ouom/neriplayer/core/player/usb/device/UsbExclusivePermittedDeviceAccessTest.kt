@@ -10,6 +10,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -219,6 +220,46 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `a capture interface with only a feedback OUT endpoint is not a playable output`() {
+        val captureWithFeedback = usbDevice(
+            "/dev/bus/usb/001/002",
+            "USB Capture",
+            streamingInterface(
+                endpoint(UsbConstants.USB_DIR_IN, UsbConstants.USB_ENDPOINT_XFER_ISOC),
+                endpoint(UsbConstants.USB_DIR_OUT, UsbConstants.USB_ENDPOINT_XFER_ISOC, usage = 0x10)
+            )
+        )
+        attach(captureWithFeedback)
+        grant(captureWithFeedback)
+        val audioManager = audioManager()
+        `when`(audioManager.getDevices(AudioManager.GET_DEVICES_ALL)).thenReturn(emptyArray())
+
+        assertFalse(isSystemUsbAudioRoutingAbsent(context(usbManager, audioManager)))
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager)))
+    }
+
+    @Test
+    fun `descriptor channel counts come from the permitted dac and release the probe connection`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface(playbackEndpoint()))
+        attach(dac)
+        val context = context(usbManager)
+        assertEquals(emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context))
+        verify(usbManager, never()).openDevice(any())
+
+        grant(dac)
+        assertEquals("a refused connection reads nothing", emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context))
+
+        `when`(usbManager.openDevice(dac)).thenReturn(connection)
+        `when`(connection.rawDescriptors).thenReturn(uac2PlaybackDescriptors(channels = 4))
+        assertEquals(listOf(4), permittedUsbAudioOutputChannelCounts(context))
+        verify(connection).close()
+
+        `when`(connection.rawDescriptors).thenThrow(IllegalStateException("device gone"))
+        assertEquals(emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context))
+        verify(connection, org.mockito.Mockito.times(2)).close()
+    }
+
+    @Test
     fun `any usb device the system published means routing is enabled`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface(playbackEndpoint()))
         attach(dac)
@@ -286,10 +327,13 @@ class UsbExclusivePermittedDeviceAccessTest {
     private fun playbackEndpoint(): UsbEndpoint =
         endpoint(UsbConstants.USB_DIR_OUT, UsbConstants.USB_ENDPOINT_XFER_ISOC)
 
-    private fun endpoint(direction: Int, type: Int): UsbEndpoint =
+    /** [usage] 是 bmAttributes 的用途位：0x00 数据，0x10 反馈，0x20 隐式反馈数据 */
+    private fun endpoint(direction: Int, type: Int, usage: Int = 0x00): UsbEndpoint =
         mock(UsbEndpoint::class.java).also {
             `when`(it.direction).thenReturn(direction)
             `when`(it.type).thenReturn(type)
+            `when`(it.address).thenReturn(direction or 0x01)
+            `when`(it.attributes).thenReturn(type or usage)
         }
 
     private fun usbDevice(path: String, product: String, vararg interfaces: UsbInterface): UsbDevice =

@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbExclusiveDeviceSelectionOutcome
 import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
+import moe.ouom.neriplayer.core.player.usb.device.permittedUsbAudioOutputChannelCounts
 import moe.ouom.neriplayer.core.player.usb.device.selectUsbExclusiveDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
@@ -202,7 +203,7 @@ internal object UsbExclusiveOutputFormatResolver {
     }
 
     /**
-     * 系统报告了声道能力就按报告选一个；没有报告时（停用 USB 音频转接）不知道 DAC 收几声道，
+     * 系统报告或描述符读出了声道能力就按它选一个；两边都没有时不知道 DAC 收几声道，
      * 声道兼容开启时先试立体声再试原声道，交给 native 按描述符逐个校验，单声道 DAC 也能打开
      */
     private fun channelCandidates(
@@ -222,7 +223,11 @@ internal object UsbExclusiveOutputFormatResolver {
     ): ReportedUsbOutput? {
         if (systemUsbOutputs.isNotEmpty()) return null
         if (!isSystemUsbAudioRoutingAbsent(context, deviceKey)) return null
-        return ReportedUsbOutput(sampleRates = standardUsbAudioSampleRates, channelCounts = emptyList())
+        // 系统不报告能力时按 DAC 自己的描述符取声道数，只有多声道备用设置的声卡才打得开
+        return ReportedUsbOutput(
+            sampleRates = standardUsbAudioSampleRates,
+            channelCounts = permittedUsbAudioOutputChannelCounts(context, deviceKey)
+        )
     }
 
     private fun failure(error: String): UsbOutputFormatResolution {
