@@ -60,7 +60,10 @@ object NPLogger {
 
     // logcat 自带环形缓冲，晚半秒落盘也能补回，攒批写减少磁盘唤醒
     private val systemSink = LogFileSink(logScope, capacity = 8_192, batchDelayMs = 500L, onNewFile = ::pruneOldFiles)
-    private val systemCapture = SystemLogCapture(onLine = { line -> systemSink.offer { line + "\n" } })
+    private val clearBoundary = LogClearBoundary()
+    private val systemCapture = SystemLogCapture(
+        onLine = { line -> systemSink.offerIf({ line + "\n" }) { !clearBoundary.covers(line) } }
+    )
 
     /**
      * Initializes the logger. Prefer calling once early (e.g., Application.onCreate).
@@ -119,7 +122,7 @@ object NPLogger {
     fun setSystemLogCaptureEnabled(context: Context, enabled: Boolean) {
         if (enabled == systemCapture.isRunning) return
         if (enabled && openLogFile(context, systemSink, "logcat")) {
-            systemCapture.ignoreBefore = readClearedAt(context)
+            clearBoundary.restore(clearMarker(context))
             systemCapture.start()
         } else {
             systemCapture.stop()
@@ -143,13 +146,15 @@ object NPLogger {
     /** Also forgets queued, remembered and not yet captured entries, so cleared logs cannot come back. */
     fun clearLogFiles(context: Context): Boolean {
         val directory = resolveLogDirectory(context)
-        markCleared(context)
-        val truncated = appSink.truncate() and systemSink.truncate()
+        // 边界要先于清空生效，清空之后才入队的旧记录会被它挡下
+        val remembered = clearBoundary.mark(clearMarker(context))
+        if (!remembered) Log.w(appTag, "Cleared logs may be captured again after a restart: the clear time was not saved")
+        val truncated = (appSink.truncate() and systemSink.truncate()) && remembered
         if (!directory.exists()) return truncated
 
-        val active = setOfNotNull(appSink.activeFile, systemSink.activeFile)
-        val cleared = clearAllFiles(directory.listFiles().orEmpty().filterNot(active::contains)) { entry ->
-            runCatching { entry.deleteRecursively() }.getOrDefault(false)
+        // 写入器随时可能换到新分段，删除前才判断是否在用，否则会删掉清空之后的日志
+        val cleared = clearAllFiles(directory.listFiles().orEmpty().asIterable()) { entry ->
+            isActive(entry) || runCatching { entry.deleteRecursively() }.getOrDefault(false)
         }
         if (!directory.exists()) {
             directory.mkdirs()
@@ -157,17 +162,9 @@ object NPLogger {
         return cleared && truncated
     }
 
-    // 关闭再开启或重启进程后仍要生效，所以落到文件
-    private fun markCleared(context: Context) {
-        val clearedAt = formatDiagnosticTime(System.currentTimeMillis())
-        systemCapture.ignoreBefore = clearedAt
-        runCatching { File(context.filesDir, CLEARED_AT_FILE).writeText(clearedAt) }
-            .onFailure { Log.w(appTag, "Failed to remember when logs were cleared", it) }
-    }
+    private fun isActive(file: File): Boolean = file == appSink.activeFile || file == systemSink.activeFile
 
-    private fun readClearedAt(context: Context): String? = runCatching {
-        File(context.filesDir, CLEARED_AT_FILE).takeIf(File::exists)?.readText()
-    }.getOrNull()
+    private fun clearMarker(context: Context): File = File(context.filesDir, CLEARED_AT_FILE)
 
     private fun log(level: Int, tag: String?, message: Any?, tr: Throwable? = null) =
         log(level, tag, message, tr, debugBuild = BuildConfig.DEBUG)

@@ -29,7 +29,7 @@ object NetworkDns : Dns {
     private val transport by lazy {
         // DNS requests run on a separate dispatcher and never inherit media authentication
         OkHttpClient.Builder()
-            .logHttpDiagnostics("doh")
+            .logHttpDiagnostics("doh", showPath = false)
             .proxySelector(DynamicProxySelector)
             .followRedirects(false)
             .callTimeout(8, TimeUnit.SECONDS)

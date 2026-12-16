@@ -68,8 +68,12 @@ internal class LogFileSink(
         synchronized(writeLock) { output = null }
     }
 
-    fun offer(record: LogRecord) {
+    fun offer(record: LogRecord) = offerIf(record) { true }
+
+    /** [wanted] 和入队在同一把锁里判断，正在清空日志时不会把刚判断过的旧记录再放回来 */
+    fun offerIf(record: LogRecord, wanted: () -> Boolean) {
         synchronized(queueLock) {
+            if (!wanted()) return
             if (record is LogEntry) history?.add(record)
             if (!accepting) return
             if (queue.size >= capacity) {
