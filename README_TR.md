@@ -78,7 +78,7 @@ kullanıcıya ait verilere odaklanan, Android 9 (API 28) ve üzeri için yerel b
 | :--- | :--- |
 | **Çok Kaynaklı ve Kendi Sunucunuz** | Tek bir paylaşılan kuyrukta NetEase Cloud Music, Bilibili, YouTube Music, yerel sesler ve Navidrome / OpenSubsonic (Önizleme) |
 | **Şarkı Sözleri** | Satır ve kelime senkronlu LRC / YRC / TTML, Bilibili CC altyazıları, çeviri, transliterasyon ve çok kaynaklı eşleştirme; yüzen pencere, durum çubuğu, Bluetooth / araç ve sistem çıktıları |
-| **Ses ve Görseller** | Media3 motoru, kendi DSP'si, 10 bantlı ekolayzer, AutoEQ, 32-bit çıktı, USB özel modu, DLNA / UPnP yayını; Material You ve Clean temaları, akışkan arka plan, widget'lar ve başlatıcı kısayolları |
+| **Ses ve Görseller** | Media3 motoru, kendi DSP'si, 10 bantlı ekolayzer, AutoEQ, karaoke vokal ayırma, 32-bit çıktı, USB özel modu, DLNA / UPnP yayını; Material You ve Clean temaları, akışkan arka plan, widget'lar ve başlatıcı kısayolları |
 | **Önce Yerel ve Kullanıcıya Ait Senkronizasyon** | Veriler varsayılan olarak cihazda kalır; isteğe bağlı olarak kendi GitHub deponuza veya WebDAV uzak sunucunuza meta veri senkronizasyonu |
 | **Yerleşik Kurtarma** | Çevrimdışı mod, güvenli mod, JVM / Native çökme günlükleri, ANR izleri ve hata ayıklama probları |
 
@@ -137,6 +137,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 - **Oynatma yedeği (fallback)**: NetEase önce kaliteyi düşürür; Bilibili yedeği açıkken adaylar başlık, sanatçı ve süreye göre eşleştirilir ve tekrarlanan hatalar atlanır.
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
+- **Karaoke**: Oynatıcıdaki tek dokunuş, şarkıyı cihaz üzerinde vokal ve altyapı olarak ayırır; ikisinin sesi ayrı ayrı ayarlanabilir. Şarkı çalarken çalışır, cihaza uygun performans modunu önerir; iş parçacığı, örtüşme, önden işleme ve CPU sınırı elle de ayarlanabilir. İlk kullanımda model ve çalışma zamanı [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1) üzerinden indirilir (yaklaşık 30 MB, dosyadan içe aktarma da mümkündür). Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
 - **USB özel çıktısı**: UAC1.0 ve UAC2.0 Type I PCM DAC'lere bit-kusursuz (bit-perfect) çıktı; USB takılma olaylarına yanıt verme kapatılabilir.
 - **DLNA / UPnP yayını**: **Now Playing** (Şu An Çalınıyor) çıktı sayfasından yerel ağ (LAN) oynatıcılarını tarayın veya manuel olarak ekleyin; kayıpsız FLAC doğrudan aktarımı, WAV uyumluluk yedeği ve uyarlanabilir doğrudan akış desteğiyle.
 - **Arka planda oynatma**: Uygulama değiştirdiğinizde veya NeriPlayer'ı Son Kullanılanlar'dan kaydırıp kapattığınızda müzik ön plan medya servisi üzerinden çalmaya devam eder.
@@ -417,7 +418,8 @@ Yayınlanan çalışmalar [Releases](https://github.com/cwuom/NeriPlayer/release
 ### Ses çıktısı
 
 - 32-bit yüksek çözünürlüklü çıktı; ses yüksekliği dengelemeyi, kanal dengesini, ses görselleştirmeyi ve uygulama içi oynatma hızını atlar. Bu özelliklere ihtiyacınız olduğunda kapatın.
-- DLNA / UPnP yayını, telefonun ve oynatıcının aynı yerel ağda (LAN) olmasını gerektirir; yayın sırasında kod çözme uzak oynatıcıda gerçekleştiğinden yerel DSP efektleri ve oynatma hızı atlanır.
+- Karaoke, arm64 işlemci ve yaklaşık 3 GB veya daha fazla bellek gerektirir. 44,1 / 48 / 88,2 / 96 / 176,4 / 192 kHz mono ve stereo sesi destekler, diğer biçimlerde özgün kayıt çalınır. Altyapıda bir miktar vokal kalabilir; sonuç şarkıdan şarkıya değişir.
+- DLNA / UPnP yayını, telefonun ve oynatıcının aynı yerel ağda (LAN) olmasını gerektirir; yayın sırasında kod çözme uzak oynatıcıda gerçekleştiğinden yerel DSP efektleri, karaoke ve oynatma hızı atlanır.
 
 ### Bluetooth araç
 
@@ -496,6 +498,8 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg): Media3 uzantısı üzerinden FLAC ve ALAC için öncelikli kod çözücü
 - [libusb](https://github.com/libusb/libusb): USB özel çıkışı için cihaz erişimi
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
+- [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma modelini cihaz üzerinde çalıştırır
+- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ve [Free Music Archive](https://github.com/mdeff/fma) veri kümesi: bu modelin eğitim hedeflerinin ve eğitim seslerinin kaynağı
 
 ### Ağ, Birlikte Dinle ve senkronizasyon
 

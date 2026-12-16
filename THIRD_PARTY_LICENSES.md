@@ -25,6 +25,15 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（经 `np-submodule/miuix` 示例中的移植版本改写）
   - 引用：简洁风格增强底栏透镜使用的圆角矩形折射与色散着色器，位于 [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - 许可：Apache-2.0
+- [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
+  - 引用：卡拉 OK 人声分离的推理运行时。安装包内只有 Java 接口，原生库由应用按需从 [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1) 下载，取自 Maven Central 且未经修改
+  - 许可：BSD-3-Clause
+- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
+  - 引用：ExecuTorch Android 接口的依赖，fbjni 的原生库随上述运行库一起下载
+  - 许可：Apache-2.0
+- libc++
+  - 引用：随上述运行库一起下载的 `libc++_shared.so`
+  - 许可：Apache-2.0 WITH LLVM-exception
 
 ### 超级岛改编与 Native 授权
 
@@ -56,6 +65,15 @@ This document records selected source imports and adaptations. It is not an exha
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (adapted from the port in the `np-submodule/miuix` example)
   - Contribution: the rounded-rect refraction and dispersion shader used by the enhanced clean-style tab bar lens, in [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - License: Apache-2.0
+- [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
+  - Contribution: the inference runtime for karaoke vocal separation. The APK contains only its Java interface. The app downloads the native library on demand from [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), unmodified from Maven Central
+  - License: BSD-3-Clause
+- [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
+  - Contribution: dependencies of the ExecuTorch Android interface. The native fbjni library is downloaded with the runtime above
+  - License: Apache-2.0
+- libc++
+  - Contribution: `libc++_shared.so`, downloaded with the runtime above
+  - License: Apache-2.0 WITH LLVM-exception
 
 ### Super Island adaptations and native licensing
 

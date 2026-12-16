@@ -241,6 +241,14 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback lowers the quality automatically when permission, a playable result or a full track is unavailable.
 - If the track is still unplayable, a Bilibili source or local audio is matched automatically, according to settings.
 
+### Karaoke
+
+- `KaraokeAudioSink` sits before the effects and output sinks. It hands decoded PCM to a background thread for separation, then mixes vocals and accompaniment at their own levels. It passes audio through untouched when off.
+- Separation slides over windows of about 6 seconds, works ahead of playback, and keeps the vocals. When it falls behind, the original plays without interruption.
+- Sources at 88.2 kHz and above are downsampled before separation. The accompaniment is the original samples minus the vocals, so high-frequency content is kept.
+- The manifest, model, and inference runtime are downloaded from a GitHub Release or imported from files. The runtime's SHA-256 is pinned in the app, and it is loaded only after it passes the check.
+- The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
+
 ### USB exclusive playback
 
 Supported devices and options:

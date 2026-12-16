@@ -79,7 +79,7 @@
 | :--- | :--- |
 | **多源在线与自建库** | 网易云音乐、Bilibili、YouTube Music、本地音频与 Navidrome / OpenSubsonic（预览版）共用一个播放队列 |
 | **歌词** | LRC / YRC / TTML 逐行与逐字歌词、Bilibili CC 字幕、翻译音译、多源匹配；支持悬浮窗、状态栏、蓝牙 / 车载与系统级输出 |
-| **音频与视觉** | Media3 引擎、自研 DSP、10 段 EQ、AutoEQ、32-bit 输出、USB 独占、DLNA / UPnP 投送；Material You 与 Clean 主题、流体背景、桌面小组件、启动器快捷方式 |
+| **音频与视觉** | Media3 引擎、自研 DSP、10 段 EQ、AutoEQ、卡拉 OK 人声分离、32-bit 输出、USB 独占、DLNA / UPnP 投送；Material You 与 Clean 主题、流体背景、桌面小组件、启动器快捷方式 |
 | **本地优先与自有同步** | 数据默认保存在本地；可选把元数据同步到你自己的 GitHub 仓库或 WebDAV |
 | **可恢复运行** | 脱机模式、安全模式、JVM / Native 崩溃日志、ANR 记录与调试探针 |
 
@@ -138,6 +138,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **播放兜底**：网易云音乐不可播时先降音质；开启兜底后按歌名、歌手与时长匹配 Bilibili 候选，连续失败自动跳过。
 - **YouTube Music 兼容**：保留并轮换有效身份 Cookie；缓存的 `player.js` 或播放候选失效时回退到 EJS / HLS。
 - **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、逐曲响度均衡（记忆每首歌的响度，支持 ReplayGain 标签与分源偏移）与 32-bit 高解析输出，关闭后完全旁路。
+- **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1) 下载模型与运行库（约 30 MB，也可从文件导入），之后离线可用，音频不会上传。
 - **USB 独占**：支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，比特完美输出，可单独关闭插入响应。
 - **DLNA / UPnP 投送**：在播放页输出设备面板扫描或手动添加局域网渲染器，支持无损 FLAC 直传、WAV 兼容后备与在线音源自适应直传。
 - **后台播放**：切到其他应用或从最近任务划掉后，音乐通过媒体前台服务继续播放。
@@ -422,7 +423,8 @@ NeriPlayer 可把本地元数据同步到**你自己的** GitHub 仓库或 WebDA
 ### 音频输出
 
 - 开启 32-bit 高解析输出后，响度均衡、声道平衡、音频可视化与应用内倍速会被旁路，需要这些功能时请关闭该开关。
-- DLNA / UPnP 投送需手机与渲染器处于同一局域网且允许组播或直连访问；投送期间由远端设备解码，本机 DSP 音效与倍速不作用于远端输出。
+- 卡拉 OK 需要 arm64 处理器和约 3 GB 以上内存，支持 44.1 / 48 / 88.2 / 96 / 176.4 / 192 kHz 的单声道或立体声，其他格式播放原声；伴奏中可能残留少量人声，效果因歌曲而异。
+- DLNA / UPnP 投送需手机与渲染器处于同一局域网且允许组播或直连访问；投送期间由远端设备解码，本机 DSP 音效、卡拉 OK 与倍速不作用于远端输出。
 
 ### 蓝牙车载
 
@@ -504,6 +506,8 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg)：通过 Media3 扩展优先解码 FLAC 与 ALAC
 - [libusb](https://github.com/libusb/libusb)：USB 独占输出的设备访问
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
+- [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型
+- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 与 [Free Music Archive](https://github.com/mdeff/fma) 数据集：人声分离模型的训练目标与训练音频来源
 
 ### 网络、一起听与同步
 
