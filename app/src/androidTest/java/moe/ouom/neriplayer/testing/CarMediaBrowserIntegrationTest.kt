@@ -11,12 +11,17 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -36,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -201,6 +207,55 @@ class CarMediaBrowserIntegrationTest {
         assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())
     }
 
+    /**
+     * AOSP 蓝牙栈只拿到系统会话的 token，再用支持库控制器读写随机和循环（AVRCP 播放器设置），
+     * 这里走同一条路径：等扩展 Binder 就绪、设置目标值、收变更回调。
+     */
+    @Test
+    fun bluetoothStyleControllerReadsAndSetsShuffleAndRepeat() {
+        children(connectBrowser())
+        val token = playbackSessionToken()
+        val controller = MediaControllerCompat(context, MediaSessionCompat.Token.fromToken(token))
+        val modes = PlaybackModeRecorder(controller)
+        instrumentation.runOnMainSync { controller.registerCallback(modes) }
+        try {
+            assertTrue("会话没有交出扩展 Binder，蓝牙读不到随机和循环", modes.ready.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+            val initialShuffle = controller.shuffleMode
+            val initialRepeat = controller.repeatMode
+            assertEquals(shuffleModeOf(PlayerManager.shuffleModeFlow.value), initialShuffle)
+            assertTrue("循环模式必须有效", initialRepeat != PlaybackStateCompat.REPEAT_MODE_INVALID)
+            val actions = controller.playbackState.actions
+            assertTrue(actions and PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE != 0L)
+            assertTrue(actions and PlaybackStateCompat.ACTION_SET_REPEAT_MODE != 0L)
+            assertEquals(
+                "扩展 Binder 就绪后播放状态不能和系统会话脱节",
+                MediaController(context, token).playbackState?.state,
+                controller.playbackState.state,
+            )
+
+            try {
+                val shuffled = shuffleModeOf(!PlayerManager.shuffleModeFlow.value)
+                modes.setAndAwait(shuffle = shuffled)
+                assertEquals(shuffled, shuffleModeOf(PlayerManager.shuffleModeFlow.value))
+
+                for ((sessionMode, playerMode) in REPEAT_MODES) {
+                    modes.setAndAwait(repeat = sessionMode)
+                    assertEquals(playerMode, PlayerManager.repeatModeFlow.value)
+                }
+
+                // 应用内切换同样要通知车机
+                instrumentation.runOnMainSync { PlayerManager.setShuffle(!PlayerManager.shuffleModeFlow.value) }
+                modes.await(shuffle = initialShuffle)
+            } finally {
+                modes.setAndAwait(shuffle = initialShuffle, repeat = initialRepeat)
+            }
+            assertFalse("设置随机和循环不能开始播放", hasActivePlayback())
+            assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())
+        } finally {
+            instrumentation.runOnMainSync { controller.unregisterCallback(modes) }
+        }
+    }
+
     @Test
     fun disconnectKeepsRestoredPausedPlaybackState() {
         assumeFalse("已有服务绑定无法验证本次浏览解绑生命周期", serviceWasActive)
@@ -310,7 +365,54 @@ class CarMediaBrowserIntegrationTest {
         PlayerManager.isPlayingFlow.value || PlayerManager.playWhenReadyFlow.value ||
             PlayerManager.playbackControlPlayingFlow.value
 
+    private fun shuffleModeOf(enabled: Boolean): Int =
+        if (enabled) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE
+
+    /** 只认变更回调：蓝牙收到回调才会把新值上报车机，单查当前值发现不了漏通知 */
+    private inner class PlaybackModeRecorder(
+        private val controller: MediaControllerCompat,
+    ) : MediaControllerCompat.Callback() {
+        val ready = CountDownLatch(1)
+        private val shuffle = MutableStateFlow(PlaybackStateCompat.SHUFFLE_MODE_INVALID)
+        private val repeat = MutableStateFlow(PlaybackStateCompat.REPEAT_MODE_INVALID)
+
+        override fun onSessionReady() {
+            shuffle.value = controller.shuffleMode
+            repeat.value = controller.repeatMode
+            ready.countDown()
+        }
+
+        override fun onShuffleModeChanged(shuffleMode: Int) {
+            shuffle.value = shuffleMode
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            repeat.value = repeatMode
+        }
+
+        fun setAndAwait(shuffle: Int? = null, repeat: Int? = null) {
+            instrumentation.runOnMainSync {
+                shuffle?.let(controller.transportControls::setShuffleMode)
+                repeat?.let(controller.transportControls::setRepeatMode)
+            }
+            await(shuffle, repeat)
+        }
+
+        fun await(shuffle: Int? = null, repeat: Int? = null) = runBlocking {
+            withTimeout(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)) {
+                shuffle?.let { expected -> this@PlaybackModeRecorder.shuffle.first { it == expected } }
+                repeat?.let { expected -> this@PlaybackModeRecorder.repeat.first { it == expected } }
+            }
+        }
+    }
+
     private companion object {
+        /** 会话取值与播放器取值，依次切换 */
+        val REPEAT_MODES = listOf(
+            PlaybackStateCompat.REPEAT_MODE_ONE to Player.REPEAT_MODE_ONE,
+            PlaybackStateCompat.REPEAT_MODE_ALL to Player.REPEAT_MODE_ALL,
+            PlaybackStateCompat.REPEAT_MODE_NONE to Player.REPEAT_MODE_OFF,
+        )
         const val TIMEOUT_SECONDS = 25L
         const val ACTION_BIND_CAR = "moe.ouom.neriplayer.action.BIND_CAR"
         const val ROOT_CHILDREN_LIMIT_HINT = "androidx.media.MediaBrowserCompat.Extras.KEY_ROOT_CHILDREN_LIMIT"

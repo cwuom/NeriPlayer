@@ -30,6 +30,7 @@ internal interface PlaybackServicePlayerHost {
     val playbackPositionFlow: StateFlow<Long>
     val playbackSoundStateFlow: StateFlow<PlaybackSoundState>
     val shuffleModeFlow: StateFlow<Boolean>
+    val repeatModeFlow: StateFlow<Int>
     val currentAudioDeviceFlow: StateFlow<AudioDevice?>
     val sleepTimerStateFlow: StateFlow<SleepTimerState>
     val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload>
@@ -89,6 +90,7 @@ internal interface PlaybackServicePlayerHost {
     fun setCurrentFavorite(favorite: Boolean)
     fun setShuffle(enabled: Boolean)
     fun cycleRepeatMode()
+    fun setRepeatMode(repeatMode: Int)
     fun handleAudioBecomingNoisy(): Boolean
     fun shouldMuteListenTogetherListenerForAudioRouteLoss(): Boolean
     fun updateLiveUpdateArtwork(song: SongItem, artwork: Bitmap?, coverSource: String?)

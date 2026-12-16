@@ -221,6 +221,10 @@ internal object LanPlayerQueueBinding {
         LanQueueEdit("MODE", repeatMode = PlayerQueueNavigationOwner.nextRepeatMode(queue.repeatMode))
     }
 
+    fun repeat(mode: Int, source: PlaybackCommandSource): Boolean = consume(source) { queue ->
+        LanQueueEdit("MODE", repeatMode = mode).takeIf { queue.repeatMode != mode }
+    }
+
     fun shuffle(enabled: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("MODE", shuffleEnabled = enabled)
     }

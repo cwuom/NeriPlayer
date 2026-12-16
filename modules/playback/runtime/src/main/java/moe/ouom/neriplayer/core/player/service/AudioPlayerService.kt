@@ -116,11 +116,10 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.core.player.ltw.toSongItem
 import moe.ouom.neriplayer.data.ltw.playback.currentTrack
 import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetProgressRefreshBucket
-import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_CYCLE_REPEAT
-import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_TOGGLE_SHUFFLE
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
 import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
+import moe.ouom.neriplayer.core.player.service.car.CarPlaybackModeCommand
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBindingOwner
 import moe.ouom.neriplayer.core.player.service.car.androidCarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.carQueueIndex
@@ -735,16 +734,8 @@ class AudioPlayerService : Service() {
             updateAll()
         }
         override fun pause(source: String, stopService: Boolean) = handleExternalPauseCommand(source, stopService)
-        override fun next() {
-            if (!promoteMediaSessionPlayback()) return
-            playerHost.next()
-            updateAll()
-        }
-        override fun previous() {
-            if (!promoteMediaSessionPlayback()) return
-            playerHost.previous()
-            updateAll()
-        }
+        override fun next() = skipFromMediaSession(playerHost::next)
+        override fun previous() = skipFromMediaSession(playerHost::previous)
         override fun seek(positionMs: Long) {
             playerHost.seekTo(positionMs)
             updatePlaybackState(force = true)
@@ -752,6 +743,7 @@ class AudioPlayerService : Service() {
             updatePlaybackWidget(force = true)
         }
         override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action, extras)
+        override fun changePlaybackMode(command: CarPlaybackModeCommand) = command.applyTo(playerHost).also { updateAll() }
         // 读取播放快照会触发同步初始化，运行时就绪前按未播放处理，由 onPlay 排队
         override fun isPlaybackActive() = playerRuntimeReady && presentationOwner.isPlaybackControlPlaying()
         override fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit {
@@ -763,6 +755,12 @@ class AudioPlayerService : Service() {
             return { job.cancel() }
         }
     })
+
+    private fun skipFromMediaSession(skip: () -> Unit) {
+        if (!promoteMediaSessionPlayback()) return
+        skip()
+        updateAll()
+    }
 
     private fun resumeFromMediaSession() {
         if (!playerHost.hasItems() && !playerHost.audioRouteMuteSuppressedFlow.value) return
@@ -807,8 +805,6 @@ class AudioPlayerService : Service() {
             }
             ACTION_TOGGLE_FLOATING_LYRICS -> applyFloatingLyricsExternalAction(legacyHideAction = false)
             LEGACY_ACTION_HIDE_FLOATING_LYRICS -> applyFloatingLyricsExternalAction(legacyHideAction = true)
-            CAR_ACTION_TOGGLE_SHUFFLE -> playerHost.setShuffle(!playerHost.shuffleModeFlow.value)
-            CAR_ACTION_CYCLE_REPEAT -> playerHost.cycleRepeatMode()
             else -> return
         }
         updateAll()

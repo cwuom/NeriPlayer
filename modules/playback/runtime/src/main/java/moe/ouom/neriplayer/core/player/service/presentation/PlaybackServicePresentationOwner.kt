@@ -26,6 +26,7 @@ import android.media.AudioAttributes
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
+import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -111,7 +112,10 @@ internal fun mediaSessionPlaybackActions(): Long =
         PlaybackState.ACTION_PREPARE or
         PlaybackState.ACTION_PREPARE_FROM_MEDIA_ID or
         PlaybackState.ACTION_PREPARE_FROM_SEARCH or
-        PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM
+        PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM or
+        // 系统没有随机和循环的操作位，支持库控制器按这两位判断能不能设置
+        PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE or
+        PlaybackStateCompat.ACTION_SET_REPEAT_MODE
 
 internal fun serviceFavoriteControlFingerprint(canToggleFavorite: Boolean, favorite: Boolean): Int = when {
     !canToggleFavorite -> 0
@@ -153,6 +157,7 @@ internal class PlaybackServicePresentationOwner(
     private var favoriteSongKeys: Set<String> = emptySet()
     private var bluetoothMode = BluetoothMetadataMode.SongAndLyrics
     private var metadataModeJob: Job? = null
+    private var playbackModesJob: Job? = null
     private var lastActiveQueueItemId = MediaSession.QueueItem.UNKNOWN_ID.toLong()
     private val carArtwork = CarArtworkPublicationOwner(scope, port) {
         invalidateMetadataSnapshot()
@@ -170,6 +175,9 @@ internal class PlaybackServicePresentationOwner(
                 updateMetadata()
             }
         }
+        // 应用内切换随机或循环时也要通知车机，新会话先补发一次当前值
+        playbackModesJob?.cancel()
+        playbackModesJob = scope.launch { source.playbackModes().collect(port::setPlaybackModes) }
     }
 
     fun sessionOrNull(): MediaSession? = port.sessionOrNull()
