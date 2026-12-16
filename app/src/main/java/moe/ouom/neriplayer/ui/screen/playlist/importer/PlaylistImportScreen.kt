@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -87,14 +88,14 @@ internal fun PlaylistImportScreen(
     val session = viewModel.session
     val preview = viewModel.preview
     val state by session.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmLeave by remember { mutableStateOf(false) }
     var candidateRowIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(session) {
         merge(session.notices, preview.notices).collect { notice ->
-            snackbarHostState.showNeriSnackbar(context.getString(notice.messageRes()))
+            snackbarHostState.showNeriSnackbar(resources.getString(notice.messageRes()))
         }
     }
     // 试听没有通知栏控制，切到后台就停
@@ -204,6 +205,7 @@ private fun ImportPages(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val clipboard = LocalClipboard.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -227,7 +229,7 @@ private fun ImportPages(
                             ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                         if (pasted.isBlank()) {
                             snackbarHostState.showNeriSnackbar(
-                                context.getString(AppR.string.playlist_import_clipboard_empty)
+                                resources.getString(AppR.string.playlist_import_clipboard_empty)
                             )
                         } else {
                             session.setText(pasted)
