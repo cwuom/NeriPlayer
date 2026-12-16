@@ -215,7 +215,7 @@ internal fun MoreOptionsMainContent(
                 onClick = onOpenListenTogether
             )
             PlaybackStatsAction(originalSong)
-            NeteaseRoamingAction()
+            NeteaseRoamingAction(offlineMode)
         }
         MoreOptionsGroup {
             MetadataAndPlaybackActions(
@@ -723,11 +723,13 @@ private fun DislikeSongAction(song: SongItem) {
  * 漫游是账号级功能，和当前放的是哪个平台的歌无关，所以只看有没有登录网易云。
  */
 @Composable
-private fun NeteaseRoamingAction() {
+private fun NeteaseRoamingAction(offlineMode: Boolean) {
     val loggedIn = remember { AppContainer.neteaseClient.hasLogin() }
     if (!loggedIn) return
     val station = NeteaseRoaming.station
     val state by station.state.collectAsStateWithLifecycle()
+    // 离线时不开新的电台；已经在播的留着入口，方便结束
+    if (offlineMode && state.mode == null) return
     var showSheet by remember { mutableStateOf(false) }
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.home_netease_private_fm),
@@ -740,7 +742,7 @@ private fun NeteaseRoamingAction() {
         NeteaseRoamingSheet(
             state = state,
             onSelect = { mode ->
-                station.start(mode)
+                if (!offlineMode) station.start(mode)
                 showSheet = false
             },
             onStop = {

@@ -40,7 +40,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseDailyRecommendLoader
+import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseDailyRecommendPages
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 
 /** 歌曲行里封面右缘到行左缘的距离：行内边距 16 + 序号 48 + 封面 48 + 间距 12 */
@@ -67,22 +68,35 @@ private val SongRowTextStart = 124.dp
 /**
  * 每日推荐二级页多出来的状态：每首歌的推荐理由，以及历史日推的日期切换。
  *
- * [selectedDate] 为 null 表示今天；选了历史日期后列表换成那一天的日推。
+ * [selectedDate] 是用户点选的日期，null 表示今天；[shownDate] 是列表里这些歌真正所属的日期。
+ * 两者在切换日期的加载期间不同：标题跟着 [shownDate] 走，免得新日期的标题下面还是旧日期的歌。
  */
 @Stable
 internal class NeteaseDailyRecommendListState(
-    private val loader: NeteaseDailyRecommendLoader
+    private val loader: NeteaseDailyRecommendPages
 ) {
     var historyDates by mutableStateOf<List<String>>(emptyList())
         private set
     var selectedDate by mutableStateOf<String?>(null)
+    var shownDate by mutableStateOf<String?>(null)
+        private set
     var reasons by mutableStateOf<Map<Long, String>>(emptyMap())
         private set
 
-    suspend fun load(): Result<List<SongItem>> = runCatching {
-        val page = selectedDate?.let { loader.loadHistory(it) } ?: loader.loadToday()
-        reasons = page.reasons
-        page.songs
+    /**
+     * 换日期失败时把选中项退回列表里还显示着的那一天；
+     * 同一天刷新失败则什么都不动，旧列表照常可用
+     */
+    suspend fun load(): Result<List<SongItem>> {
+        val target = selectedDate
+        return runCatching {
+            val page = target?.let { loader.loadHistory(it) } ?: loader.loadToday()
+            reasons = page.reasons
+            shownDate = target
+            page.songs
+        }.onFailure { error ->
+            if (error !is CancellationException && selectedDate == target) selectedDate = shownDate
+        }
     }
 
     /** 历史日期拿不到（非会员、网络失败）时只是不显示切换条，不影响今天的列表 */
@@ -116,7 +130,7 @@ internal fun neteaseHomeSongListTitle(
     source: NeteaseHomeSongSource,
     daily: NeteaseDailyRecommendListState?
 ): String {
-    val date = daily?.selectedDate ?: return stringResource(source.titleRes)
+    val date = daily?.shownDate ?: return stringResource(source.titleRes)
     return stringResource(CoreCommonR.string.home_daily_history_title, neteaseDailyDateLabel(date))
 }
 
@@ -176,7 +190,11 @@ internal fun NeteaseDailySongRowFrame(reason: String?, row: @Composable () -> Un
     }
 }
 
-/** 二级页的两个导出面板：导出选中的歌、导出整个列表 */
+/**
+ * 二级页的两个导出面板：导出选中的歌、导出整个列表。
+ *
+ * [scope] 必须是页面的作用域：点了导出面板就关，写歌单、结果提示和撤销都得活过面板
+ */
 @Composable
 internal fun NeteaseHomeSongExportSheets(
     showSelected: Boolean,
@@ -186,6 +204,7 @@ internal fun NeteaseHomeSongExportSheets(
     playlists: List<LocalPlaylist>,
     repo: LocalPlaylistRepository,
     snackbarHostState: SnackbarHostState,
+    scope: CoroutineScope,
     onDismissSelected: () -> Unit,
     onDismissAll: () -> Unit
 ) {
@@ -198,6 +217,7 @@ internal fun NeteaseHomeSongExportSheets(
             playlists = playlists,
             repo = repo,
             snackbarHostState = snackbarHostState,
+            scope = scope,
             onDismiss = onDismissSelected,
             // 导出选中项后面板留着，与改动前的行为一致
             onExported = {}
@@ -212,6 +232,7 @@ internal fun NeteaseHomeSongExportSheets(
             playlists = playlists,
             repo = repo,
             snackbarHostState = snackbarHostState,
+            scope = scope,
             onDismiss = onDismissAll,
             onExported = onDismissAll
         )
@@ -227,11 +248,11 @@ private fun NeteaseHomeSongExportSheet(
     playlists: List<LocalPlaylist>,
     repo: LocalPlaylistRepository,
     snackbarHostState: SnackbarHostState,
+    scope: CoroutineScope,
     onDismiss: () -> Unit,
     onExported: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     PlaylistExportSheet(
         title = stringResource(CoreCommonR.string.playlist_export_to_local),
         playlists = playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },

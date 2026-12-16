@@ -399,6 +399,7 @@ fun NeteaseHomeSongListScreen(
         playlists = allPlaylists,
         repo = repo,
         snackbarHostState = snackbarHostState,
+        scope = scope,
         onDismissSelected = { showExportSheet = false },
         onDismissAll = { showExportAllSheet = false }
     )

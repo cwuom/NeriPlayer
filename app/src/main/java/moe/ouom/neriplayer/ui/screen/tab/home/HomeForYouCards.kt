@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,11 +76,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.roaming.NeteaseRoaming
 import moe.ouom.neriplayer.core.roaming.NeteaseRoamingState
@@ -102,6 +106,9 @@ private val ForYouBlockTopPadding = 6.dp
 private val ForYouTabletCardHeight = 188.dp
 private val DailyCardMinHeight = 172.dp
 private const val DailyCoverCount = 3
+
+/** 日历页多久核对一次今天的日期；只在页面可见时跑 */
+private const val TodayRefreshIntervalMs = 60_000L
 private val DailyCardBase = Color(0xFF26262B)
 
 /** 窄于这个宽度的窗口用小一号的封面，给标题留出位置 */
@@ -252,10 +259,9 @@ private fun homeDailyCardSubtitle(section: HomeSectionState<SongItem>): String =
 @Composable
 private fun DailyDateLeaf() {
     val locale = LocalConfiguration.current.locales[0]
-    val (month, day) = remember(locale) {
-        val now = Date()
-        SimpleDateFormat("MMM", locale).format(now) to Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-    }
+    val today = rememberToday()
+    val month = remember(locale, today) { DateTimeFormatter.ofPattern("MMM", locale).format(today) }
+    val day = today.dayOfMonth
     Column(
         modifier = Modifier
             .size(width = 44.dp, height = 48.dp)
@@ -277,6 +283,21 @@ private fun DailyDateLeaf() {
             maxLines = 1
         )
     }
+}
+
+/** 今天的日期。回到前台时重新取，卡片开着跨过零点也会跟着换 */
+@Composable
+private fun rememberToday(): LocalDate {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val today by produceState(LocalDate.now(), lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = LocalDate.now()
+                delay(TodayRefreshIntervalMs)
+            }
+        }
+    }
+    return today
 }
 
 @Composable
