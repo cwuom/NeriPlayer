@@ -165,11 +165,11 @@ class PlayerManagerQueueRemovalTest {
         }
         withQueue(songs, currentIndex = 0) { _, commands ->
             val edits = installRoomQueue(songs, 0)
-            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_OFF)
-            assertTrue("the room already uses this mode", edits.isEmpty())
-
             manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_ONE)
-            assertEquals(Player.REPEAT_MODE_ONE, edits.single().repeatMode)
+            // the room has not confirmed the first request, so taking it back must still reach the host
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_OFF)
+            assertEquals(listOf(Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_OFF), edits.map { it.repeatMode })
+            assertTrue(edits.all { it.type == "MODE" && it.shuffleEnabled == null })
             assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
             assertTrue(commands.isEmpty())
         }

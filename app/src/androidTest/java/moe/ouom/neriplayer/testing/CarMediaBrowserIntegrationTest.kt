@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.service.car.CarMediaBrowserService
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
@@ -213,7 +214,10 @@ class CarMediaBrowserIntegrationTest {
      */
     @Test
     fun bluetoothStyleControllerReadsAndSetsShuffleAndRepeat() {
+        // 目录加载完成时播放器已恢复存档，之后读到的模式才可信
         children(connectBrowser())
+        assumeFalse("开随机会关掉心动模式，测试后无法复原", PlayerManager.heartbeatModeFlow.value == HeartbeatMode.ON)
+        assumeFalse("已开的随机重开后会重排队列，测试后无法复原", PlayerManager.shuffleModeFlow.value)
         val token = playbackSessionToken()
         val controller = MediaControllerCompat(context, MediaSessionCompat.Token.fromToken(token))
         val modes = PlaybackModeRecorder(controller)
