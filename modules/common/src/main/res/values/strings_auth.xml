@@ -160,4 +160,11 @@
     <string name="favorite_netease_sync_in_progress">正在同步收藏</string>
     <string name="favorite_netease_sync_complete">收藏已同步</string>
     <string name="favorite_netease_sync_failed">网易云收藏同步失败，请检查登录状态和网络后重试。</string>
+    <plurals name="favorite_netease_sync_skipped">
+        <item quantity="other">%1$d 首歌曲未能同步，已跳过。</item>
+    </plurals>
+    <plurals name="favorite_netease_sync_pending">
+        <item quantity="other">还有 %1$d 首歌曲暂未同步，请稍后重试。</item>
+    </plurals>
+    <string name="favorite_netease_sync_reason">网易云返回：%1$s</string>
 </resources>

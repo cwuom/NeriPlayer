@@ -46,6 +46,7 @@ import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
@@ -60,7 +61,8 @@ internal data class NowPlayingCoverToolbarLayoutSpec(
     val iconSize: Dp,
     val minimumTouchTarget: Dp,
     val compactHeight: Boolean = false,
-    val lyricsAdjustBehavior: Boolean = wideLandscape
+    val lyricsAdjustBehavior: Boolean = wideLandscape,
+    val tabletop: Boolean = false
 )
 
 internal fun resolveNowPlayingCoverToolbarLayoutSpec(
@@ -70,7 +72,8 @@ internal fun resolveNowPlayingCoverToolbarLayoutSpec(
     iconSize: Dp,
     minimumTouchTarget: Dp,
     compactHeight: Boolean,
-    lyricsAdjustBehavior: Boolean = wideLandscape
+    lyricsAdjustBehavior: Boolean = wideLandscape,
+    tabletop: Boolean = false
 ): NowPlayingCoverToolbarLayoutSpec = NowPlayingCoverToolbarLayoutSpec(
     wideLandscape = wideLandscape,
     compactPortrait = compactPortrait,
@@ -79,7 +82,8 @@ internal fun resolveNowPlayingCoverToolbarLayoutSpec(
     iconSize = iconSize,
     minimumTouchTarget = minimumTouchTarget,
     compactHeight = compactHeight,
-    lyricsAdjustBehavior = lyricsAdjustBehavior
+    lyricsAdjustBehavior = lyricsAdjustBehavior,
+    tabletop = tabletop
 )
 
 internal data class NowPlayingCoverToolbarStatus(
@@ -121,8 +125,8 @@ internal fun nowPlayingLyricsToolbarDescription(
 internal fun toolbarWidthFraction(spec: NowPlayingCoverToolbarLayoutSpec): Float =
     if (spec.wideLandscape && !spec.compactHeight) 0.9f else 1f
 
-private fun toolbarHorizontalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
-    if (spec.wideLandscape) 0.dp else toolbarPortraitHorizontalInset(spec.compactPortrait)
+internal fun toolbarHorizontalInset(spec: NowPlayingCoverToolbarLayoutSpec): Dp =
+    if (spec.wideLandscape || spec.tabletop) 0.dp else toolbarPortraitHorizontalInset(spec.compactPortrait)
 
 private fun toolbarPortraitHorizontalInset(compactPortrait: Boolean): Dp =
     if (compactPortrait) 4.dp else 16.dp
@@ -147,8 +151,12 @@ internal fun toolbarRowVerticalPadding(spec: NowPlayingCoverToolbarLayoutSpec): 
 internal fun toolbarRowArrangement(
     layout: PlaybackActionToolbarLayout,
     spec: NowPlayingCoverToolbarLayoutSpec
-): Arrangement.Horizontal = if (layout.useEqualWidthSlots) Arrangement.Start
-else toolbarSpacedArrangement(spec)
+): Arrangement.Horizontal = when {
+    layout.useEqualWidthSlots -> Arrangement.Start
+    // 半折叠时和上方播放键用同一种等宽格子
+    spec.tabletop -> NowPlayingTabletopGrid
+    else -> toolbarSpacedArrangement(spec)
+}
 
 private fun toolbarSpacedArrangement(spec: NowPlayingCoverToolbarLayoutSpec): Arrangement.Horizontal =
     if (spec.wideLandscape || spec.docked) Arrangement.SpaceEvenly else Arrangement.SpaceBetween

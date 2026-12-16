@@ -39,33 +39,62 @@ private const val NETEASE_PLAYLIST_ADD_BACKOFF_MS = 1_000L
 sealed interface NeteasePlaylistAddOutcome {
     data object Ok : NeteasePlaylistAddOutcome
 
-    /** 网易云明确拒绝了这批歌曲, [message] 是接口返回的原因 */
-    data class Rejected(val code: Int, val message: String?) : NeteasePlaylistAddOutcome {
+    /**
+     * 网易云明确拒绝了这批歌曲, [message] 是接口返回的原因。
+     * [interruptedBy] 是单曲补救请求没有得到明确答复的原因, 不为 null 时稍后重试仍可能成功。
+     */
+    data class Rejected(
+        val code: Int,
+        val message: String?,
+        val interruptedBy: Transient? = null
+    ) : NeteasePlaylistAddOutcome {
         val reason: String
             get() = message ?: "code $code"
     }
 
     /** 网络异常、响应无法解析或被限流, 稍后重试可能成功 */
-    data class Transient(val code: Int, val message: String?) : NeteasePlaylistAddOutcome
+    data class Transient(val code: Int, val message: String?) : NeteasePlaylistAddOutcome {
+        /** 没有拿到可用的响应，和服务端明确限流不同 */
+        val isNetworkFailure: Boolean
+            get() = code == -1
+    }
 }
 
 data class NeteasePlaylistBatchAddResult(
     val addedIds: Set<Long>,
     val failedIds: Set<Long>,
     /** [failedIds] 中被网易云明确拒绝的歌曲及拒绝原因 */
-    val rejections: Map<Long, NeteasePlaylistAddOutcome.Rejected> = emptyMap()
-)
+    val rejections: Map<Long, NeteasePlaylistAddOutcome.Rejected> = emptyMap(),
+    /** 重试耗尽后让剩余歌曲不再提交的原因，全部提交过时为 null */
+    val stoppedBy: NeteasePlaylistAddOutcome.Transient? = null
+) {
+    /** [failedIds] 中因限流或网络问题没有得到明确答复的歌曲及原因, 稍后重试可能成功 */
+    val interruptions: Map<Long, NeteasePlaylistAddOutcome.Transient>
+        get() {
+            val reasons = LinkedHashMap<Long, NeteasePlaylistAddOutcome.Transient>()
+            for (id in failedIds) {
+                val rejected = rejections[id]
+                val reason = if (rejected == null) stoppedBy else rejected.interruptedBy
+                if (reason != null) reasons[id] = reason
+            }
+            return reasons
+        }
+}
 
 data class NeteasePlaylistFailedSongResolution(
     val unresolvedFailedIds: Set<Long>,
     val skippedUnsupported: Int
 )
 
-/** [pause] 用于限流退避, 参数是需要等待的毫秒数 */
+/**
+ * [pause] 用于限流退避, 参数是需要等待的毫秒数。
+ * [stopWhenSongThrottled] 为 true 时, 单曲补救请求持续被限流后不再提交剩余歌曲。
+ */
 suspend fun addNeteasePlaylistSongIdsInBatches(
     songIds: List<Long>,
     batchSize: Int,
     pause: (Long) -> Unit,
+    stopWhenSongThrottled: Boolean = false,
     addBatch: suspend (List<Long>) -> NeteasePlaylistAddOutcome
 ): NeteasePlaylistBatchAddResult {
     require(batchSize > 0) { "batchSize must be positive" }
@@ -76,7 +105,8 @@ suspend fun addNeteasePlaylistSongIdsInBatches(
         .toList()
     val adder = NeteasePlaylistBatchAdder(
         addBatch = addBatch,
-        pause = pause
+        pause = pause,
+        stopWhenSongThrottled = stopWhenSongThrottled
     )
     for (batch in batches) {
         adder.submit(batch)
@@ -86,17 +116,18 @@ suspend fun addNeteasePlaylistSongIdsInBatches(
 
 private class NeteasePlaylistBatchAdder(
     private val addBatch: suspend (List<Long>) -> NeteasePlaylistAddOutcome,
-    private val pause: (Long) -> Unit
+    private val pause: (Long) -> Unit,
+    private val stopWhenSongThrottled: Boolean
 ) {
     private val addedIds = LinkedHashSet<Long>()
     private val failedIds = LinkedHashSet<Long>()
     private val rejections = LinkedHashMap<Long, NeteasePlaylistAddOutcome.Rejected>()
     private var transientRetries = 0
-    private var stopped = false
+    private var stoppedBy: NeteasePlaylistAddOutcome.Transient? = null
 
     suspend fun submit(ids: List<Long>) {
         currentCoroutineContext().ensureActive()
-        if (stopped) {
+        if (stoppedBy != null) {
             failedIds.addAll(ids)
             return
         }
@@ -112,7 +143,7 @@ private class NeteasePlaylistBatchAdder(
         }
     }
 
-    fun result() = NeteasePlaylistBatchAddResult(addedIds, failedIds, rejections)
+    fun result() = NeteasePlaylistBatchAddResult(addedIds, failedIds, rejections, stoppedBy)
 
     private suspend fun reject(ids: List<Long>, rejected: NeteasePlaylistAddOutcome.Rejected) {
         if (ids.size > 1 && rejected.code !in NETEASE_WHOLE_BATCH_REJECTION_CODES) {
@@ -125,12 +156,13 @@ private class NeteasePlaylistBatchAdder(
         NPLogger.w("LocalPlaylistRepo", "NetEase rejected songs $ids: code=${rejected.code}, message=${rejected.message}")
         failedIds.addAll(ids)
         ids.forEach { rejections[it] = rejected }
+        if (stopWhenSongThrottled) stoppedBy = rejected.interruptedBy?.takeUnless { it.isNetworkFailure }
     }
 
     private suspend fun retryLater(ids: List<Long>, transient: NeteasePlaylistAddOutcome.Transient) {
         if (transientRetries >= NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES) {
             NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist still failing after $transientRetries retries, stop syncing: $transient")
-            stopped = true
+            stoppedBy = transient
             failedIds.addAll(ids)
             return
         }

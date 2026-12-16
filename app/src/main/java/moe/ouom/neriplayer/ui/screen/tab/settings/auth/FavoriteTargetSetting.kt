@@ -7,11 +7,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSyncResult
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
@@ -31,7 +33,7 @@ internal fun FavoriteTargetSetting(
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf<Int?>(null) }
+    var feedback by remember { mutableStateOf<NeteaseFavoriteSyncResult?>(null) }
 
     fun applyTarget(selected: FavoriteTarget) {
         if (busy) return
@@ -40,13 +42,7 @@ internal fun FavoriteTargetSetting(
         scope.launch {
             try {
                 sync.setTarget(selected)
-                if (selected != FavoriteTarget.LOCAL) {
-                    feedback = if (sync.refresh()) {
-                        CoreCommonR.string.favorite_netease_sync_complete
-                    } else {
-                        CoreCommonR.string.favorite_netease_sync_failed
-                    }
-                }
+                if (selected != FavoriteTarget.LOCAL) feedback = sync.refresh(retrySkipped = true)
             } finally {
                 busy = false
             }
@@ -76,8 +72,8 @@ internal fun FavoriteTargetSetting(
                             enabled = !busy
                         )
                     }
-                    val message = if (busy) CoreCommonR.string.favorite_netease_sync_in_progress else feedback
-                    if (message != null) Text(stringResource(message))
+                    if (busy) Text(stringResource(CoreCommonR.string.favorite_netease_sync_in_progress))
+                    else feedback?.let { Text(it.message()) }
                 }
             },
             dismissButton = {
@@ -97,6 +93,17 @@ internal fun FavoriteTargetSetting(
             }
         )
     }
+}
+
+@Composable
+private fun NeteaseFavoriteSyncResult.message(): String = when (this) {
+    NeteaseFavoriteSyncResult.Failed -> stringResource(CoreCommonR.string.favorite_netease_sync_failed)
+    is NeteaseFavoriteSyncResult.Synced -> listOfNotNull(
+        stringResource(CoreCommonR.string.favorite_netease_sync_complete).takeIf { pending == 0 },
+        if (skipped > 0) pluralStringResource(CoreCommonR.plurals.favorite_netease_sync_skipped, skipped, skipped) else null,
+        reason?.let { stringResource(CoreCommonR.string.favorite_netease_sync_reason, it) },
+        if (pending > 0) pluralStringResource(CoreCommonR.plurals.favorite_netease_sync_pending, pending, pending) else null
+    ).joinToString("\n")
 }
 
 private fun FavoriteTarget.labelRes(): Int = when (this) {

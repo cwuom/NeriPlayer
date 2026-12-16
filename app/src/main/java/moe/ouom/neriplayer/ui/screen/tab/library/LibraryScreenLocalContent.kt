@@ -23,8 +23,8 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
-import androidx.compose.material.icons.outlined.History
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
+import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalPlaylistCreateRowActions
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
@@ -396,17 +396,8 @@ internal fun LocalPlaylistList(
                     leadingContent = {
                         LibraryCoverPlaceholder(icon = Icons.Rounded.Add, tone = LibraryCoverTone.Accent)
                     },
-                    // 全部本地歌单的操作记录放在这里，已删除的歌单也能找回
                     trailingContent = {
-                        HapticIconButton(
-                            onClick = { showPlaylistHistory = true },
-                            enabled = !selectionMode
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = stringResource(AppR.string.playlist_history_open)
-                            )
-                        }
+                        LocalPlaylistCreateRowActions(enabled = !selectionMode) { showPlaylistHistory = true }
                     },
                     colors = ListItemDefaults.colors(
                         containerColor = Color.Transparent

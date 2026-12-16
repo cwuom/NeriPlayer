@@ -9,9 +9,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarLayoutSpec
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarHorizontalInset
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarPreferredPadding
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarRowArrangement
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.toolbarRowVerticalPadding
@@ -180,6 +182,21 @@ class NowPlayingCoverActionToolbarTest {
         assertSame(Arrangement.SpaceBetween, toolbarRowArrangement(layout(), spec()))
         assertSame(Arrangement.SpaceEvenly, toolbarRowArrangement(layout(), spec(docked = true)))
         assertSame(Arrangement.SpaceEvenly, toolbarRowArrangement(layout(), spec(wide = true)))
+    }
+
+    @Test
+    fun `half folded toolbar shares the transport columns in every orientation`() {
+        listOf(spec(), spec(wide = true), spec(compact = true)).forEach { flat ->
+            val tabletop = flat.copy(compactHeight = true, tabletop = true)
+            assertSame(NowPlayingTabletopGrid, toolbarRowArrangement(layout(), tabletop))
+            assertEquals(1f, toolbarWidthFraction(tabletop), 0f)
+            assertEquals(0.dp, toolbarHorizontalInset(tabletop))
+            assertEquals(0.dp, toolbarPreferredPadding(tabletop))
+            assertEquals(0.dp, toolbarVerticalInset(tabletop))
+        }
+        assertSame(Arrangement.Start, toolbarRowArrangement(layout(equalSlots = true), spec().copy(tabletop = true)))
+        assertEquals(16.dp, toolbarHorizontalInset(spec()))
+        assertEquals(0.dp, toolbarHorizontalInset(spec(wide = true)))
     }
 
     @Test
