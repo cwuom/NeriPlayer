@@ -13,8 +13,16 @@ import moe.ouom.neriplayer.data.model.SongItem
 internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateStore) {
     private val _playlistStarts = MutableStateFlow(0L)
 
-    /** 每次用一张歌单开始新队列时加一，重播同一张歌单也算；队列内的重排和歌曲更新不算 */
+    /**
+     * 每次队列里的歌曲对象被调用方传入的平台数据换掉时加一：用一张歌单开始新队列（重播同一张也算），
+     * 或点播、插入一首队列里已有的歌。队列内的重排和歌曲更新不算
+     */
     val playlistStarts: StateFlow<Long> = _playlistStarts.asStateFlow()
+
+    /** 队列里已有的歌被调用方传入的新对象替换：身份集合没变，但投影到旧对象上的歌词覆盖没了 */
+    fun noteQueuedSongReplaced() {
+        _playlistStarts.update { it + 1 }
+    }
 
     fun prepareForNewEngine() {
         // 新 Media3 引擎默认关闭随机模式，持久化模式随后由恢复流程应用

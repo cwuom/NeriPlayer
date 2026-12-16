@@ -26,6 +26,9 @@ internal object PlayerManagerPlaybackQueueCommandsPort : PlaybackQueueCommandsPo
     override fun updateCurrentQueue(bumpDisplayRevision: Boolean, transform: (PlayerQueueSnapshot) -> PlayerQueueSnapshot?): PlayerQueueSnapshot? =
         PlayerManager.updateCurrentQueue(bumpDisplayRevision, transform)
 
+    override fun noteQueuedSongReplaced() =
+        PlayerManager.queueSessionBindings.noteQueuedSongReplaced()
+
     override fun debugStackHint(): String =
         PlayerManager.debugStackHint(skipFrames = 2, maxFrames = 6)
 

@@ -121,6 +121,7 @@ internal class PlaybackQueueCommands(
             existingIndex = planned.existingIndex
             planned.queue
         } ?: return
+        if (existingIndex >= 0) port.noteQueuedSongReplaced()
         // 从搜索、百科等入口点播的歌是用户自己选的，关心动时不能当心动歌删掉
         heartbeat.releaseHeartbeatOwnership(song)
         playbackResume.allowAutoResumeForSession()
@@ -369,6 +370,7 @@ internal class PlaybackQueueCommands(
             insertedIndex = planned.insertedIndex
             planned.queue
         } ?: return
+        if (existingIndex >= 0) port.noteQueuedSongReplaced()
         heartbeat.releaseHeartbeatOwnership(song)
         NPLogger.d(
             "NERI-PlayerManager",
@@ -423,6 +425,8 @@ internal interface PlaybackQueueCommandsPort {
     fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
     fun requestUsbExclusiveLoudPlaybackConfirmation(commandSource: PlaybackCommandSource, bypassWarning: Boolean, continuePlayback: () -> Unit): Boolean
     fun updateCurrentQueue(bumpDisplayRevision: Boolean, transform: (PlayerQueueSnapshot) -> PlayerQueueSnapshot?): PlayerQueueSnapshot?
+    /** 队列里已有的歌被传入的新对象替换后调用，已保存的歌词覆盖要重新投影到新对象上 */
+    fun noteQueuedSongReplaced()
     fun debugStackHint(): String
     fun playAtIndex(index: Int, resumePositionMs: Long = 0L, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, forceStartupProtectionFade: Boolean = false, startPaused: Boolean = false, allowRememberedLongFormPosition: Boolean = commandSource == PlaybackCommandSource.LOCAL)
     fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>? = null, currentIndex: Int? = null, positionMs: Long? = null, shouldPlay: Boolean? = null)

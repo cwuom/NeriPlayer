@@ -261,6 +261,26 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `queueing a song that is already in the queue asks for its saved lyrics again`() {
+        val songs = listOf(song(1), song(2), song(3))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val starts = manager.queueSessionBindings.playlistStarts
+            val before = starts.value
+            // 搜索页给的是平台原始数据的新对象，身份和队列里那首一样，但没有用户保存的歌词
+            val fresh = song(3).copy(name = "Song 3 from search")
+
+            manager.queueCommands.addToQueueNextImpl(fresh)
+
+            assertSame(fresh, manager.currentPlaylist[1])
+            assertEquals(before + 1, starts.value)
+
+            manager.queueCommands.addToQueueEndImpl(song(9))
+
+            assertEquals("a brand new identity is covered by the identity trigger", before + 1, starts.value)
+        }
+    }
+
+    @Test
     fun `removing all 500 rows publishes one queue command and stops the player once`() {
         val songs = List(500) { song(it.toLong()) }
         withQueue(songs, currentIndex = 250) { fake, commands ->
