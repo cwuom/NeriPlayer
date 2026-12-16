@@ -113,7 +113,7 @@ class AutoSettingsGeneratedTest {
         assertEquals(
             HomeRadarSubSectionIds.DEFAULT_ORDER,
             parseHomeSectionOrder(
-                "personal_radar,radar_playlists,daily_recommend,private_fm",
+                "daily_recommend,private_fm,personal_radar,radar_playlists",
                 HomeRadarSubSectionIds.DEFAULT_ORDER
             )
         )

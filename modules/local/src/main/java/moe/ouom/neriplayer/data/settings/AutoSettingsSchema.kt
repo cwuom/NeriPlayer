@@ -603,7 +603,7 @@ object AutoSettingsSchema {
         @AutoSetting(
             key = "home_radar_order",
             type = SettingValueType.String,
-            defaultString = "personal_radar,radar_playlists,daily_recommend,private_fm",
+            defaultString = "daily_recommend,private_fm,personal_radar,radar_playlists",
             order = 74,
             ui = SettingUiType.Custom
         )

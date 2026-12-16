@@ -102,6 +102,9 @@
     <string name="netease_qr_login_web_fallback">Use web login fallback</string>
     <string name="netease_qr_login_cookie_incomplete">Sign-in was confirmed, but the Cookie was incomplete. Try again</string>
     <string name="netease_qr_login_hint">The QR code is created by the NetEase API. The app watches its status and saves cookies after confirmation.</string>
+    <string name="netease_qr_login_retrying">Connection unstable, retrying…</string>
+    <string name="netease_qr_login_auto_refreshed">The previous QR code expired and was replaced automatically.</string>
+    <string name="netease_qr_login_channel_switched">NetEase rejected the previous sign-in method. A new QR code was created another way — please scan again.</string>
     <string name="youtube_web_login">YouTube Login</string>
     <string name="settings_netease_login_browser_hint">Opens NetEase QR login. After you scan and confirm, cookies are saved automatically. If it fails, use the web login fallback on the QR page.</string>
     <string name="settings_bili_login_browser_hint">Opens Bilibili QR login and saves cookies after confirmation. If it fails, use the web login fallback on the QR page.</string>

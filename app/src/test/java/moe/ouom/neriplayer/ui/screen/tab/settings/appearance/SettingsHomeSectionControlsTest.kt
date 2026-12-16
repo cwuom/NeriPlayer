@@ -108,8 +108,8 @@ class SettingsHomeSectionControlsTest {
                     HomeTrendingSubSectionIds.DEFAULT_ORDER.drop(2)
             )
             verify(repository).setHomeRadarOrder(
-                listOf(HomeRadarSubSectionIds.RADAR_PLAYLISTS, HomeRadarSubSectionIds.PERSONAL_RADAR) +
-                    HomeRadarSubSectionIds.DEFAULT_ORDER.drop(2)
+                HomeRadarSubSectionIds.DEFAULT_ORDER.take(2) +
+                    listOf(HomeRadarSubSectionIds.RADAR_PLAYLISTS, HomeRadarSubSectionIds.PERSONAL_RADAR)
             )
             verify(repository).setHomeRecommendedOrder(
                 listOf(HomeRecommendedSubSectionIds.DAILY_RESOURCE, HomeRecommendedSubSectionIds.PERSONALIZED) +

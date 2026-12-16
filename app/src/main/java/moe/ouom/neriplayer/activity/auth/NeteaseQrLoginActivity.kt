@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseQrLoginChannel
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseQrLoginSession
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteaseQrLoginClient
 import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
 import moe.ouom.neriplayer.data.auth.web.normalizeNeteaseWebLoginCookies
@@ -68,6 +70,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         private const val LOG_TAG = "NERI-NeteaseQrLogin"
         private const val POLL_INTERVAL_MS = 1_000L
         private const val QR_SIZE_DP = 216
+        private const val STATE_QR_SESSION = "netease_qr_session"
     }
 
     private val qrClient by lazy { NeteaseQrLoginClient(this) }
@@ -81,6 +84,14 @@ class NeteaseQrLoginActivity : ComponentActivity() {
     private lateinit var retryButton: MaterialButton
     private lateinit var webFallbackButton: MaterialButton
     private var pollRound: Int = 0
+    private val tolerance = NeteaseQrPollTolerance()
+
+    /** 正在轮询的二维码；置空表示这张码已经有了结论，回到前台也不再接着查 */
+    private var currentSession: NeteaseQrLoginSession? = null
+    private var sessionCreatedAtMs: Long = 0L
+
+    /** 下一张码先试哪套接口；某一套不行时换成另一套 */
+    private var preferredChannel = NeteaseQrLoginChannel.WEB
 
     private val webLoginLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -105,7 +116,24 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         foregroundWebLoginToken = ForegroundWebLoginGuard.enter("netease")
 
         buildLayout()
-        startQrLogin()
+        // 去网易云扫码时本页可能被系统回收，重建后接着查原来那张码，否则用户刚扫的就作废了
+        startQrLogin(
+            restored = decodeNeteaseQrSavedSession(
+                savedInstanceState?.getString(STATE_QR_SESSION),
+                System.currentTimeMillis()
+            )
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val session = currentSession ?: return
+        outState.putString(
+            STATE_QR_SESSION,
+            encodeNeteaseQrSavedSession(
+                NeteaseQrSavedSession(session, qrClient.restorableCookies(session), sessionCreatedAtMs)
+            )
+        )
     }
 
     override fun onDestroy() {
@@ -286,87 +314,151 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         }
     }
 
-    private fun startQrLogin() {
+    /**
+     * [restored] 不为空时接着用它，不重新生成。[automaticHintRes] 不为空表示这次是自动换码，
+     * 用它向用户说明原因，并且不清零自动换码的额度。
+     */
+    private fun startQrLogin(restored: NeteaseQrSavedSession? = null, automaticHintRes: Int? = null) {
         pollJob?.cancel()
-        qrClient.reset()
+        currentSession = null
+        if (automaticHintRes == null) tolerance.reset()
         pollRound = 0
-        NPLogger.d(LOG_TAG, "Start QR login")
+        NPLogger.d(
+            LOG_TAG,
+            "Start QR login restored=${restored != null} automatic=${automaticHintRes != null} channel=$preferredChannel"
+        )
         pollJob = lifecycleScope.launch {
-            setLoadingState(true)
-            setStatus(getString(CoreCommonR.string.netease_qr_login_loading))
-            hintText.text = getString(CoreCommonR.string.netease_qr_login_hint)
-            qrImage.setImageDrawable(null)
-
-            val session = try {
-                withContext(Dispatchers.IO) { qrClient.createSession() }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                setLoadingState(false)
-                setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, error.readableMessage()))
-                NPLogger.w(LOG_TAG, "Create QR login session failed", error)
-                return@launch
-            }
-            NPLogger.d(
-                LOG_TAG,
-                "QR session ready key=${session.key.take(4)}...${session.key.takeLast(4)} " +
-                    "chainId=${session.chainId} ydDeviceTokenLength=${session.ydDeviceToken.length} " +
-                    "seedCookieKeys=${session.seedCookieKeys}"
-            )
-
+            val session = restored?.let(::resumeSavedSession) ?: createSessionOrNull() ?: return@launch
+            hintText.text = getString(automaticHintRes ?: CoreCommonR.string.netease_qr_login_hint)
             val bitmap = withContext(Dispatchers.Default) {
                 createQrBitmap(session.qrContent, QR_SIZE_DP.dp())
             }
             qrImage.setImageBitmap(bitmap)
             setLoadingState(false)
             setStatus(getString(CoreCommonR.string.netease_qr_login_waiting))
+            currentSession = session
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 pollQrLogin(session)
             }
         }
     }
 
-    private suspend fun pollQrLogin(session: moe.ouom.neriplayer.data.model.netease.auth.NeteaseQrLoginSession) {
-        while (shouldPollNeteaseQrLogin(lifecycle.currentState, hasReturned)) {
+    /** 接不上（客户端接口的码缺了设备号）时返回 null，调用方重新出码 */
+    private fun resumeSavedSession(saved: NeteaseQrSavedSession): NeteaseQrLoginSession? {
+        qrClient.reset()
+        if (!qrClient.restoreSession(saved.session, saved.cookies)) return null
+        sessionCreatedAtMs = saved.createdAtMs
+        return saved.session
+    }
+
+    private suspend fun createSessionOrNull(): NeteaseQrLoginSession? {
+        qrClient.reset()
+        setLoadingState(true)
+        setStatus(getString(CoreCommonR.string.netease_qr_login_loading))
+        qrImage.setImageDrawable(null)
+        val session = try {
+            val rejected = tolerance.rejectedChannels()
+            withContext(Dispatchers.IO) { qrClient.createSession(preferredChannel, excluded = rejected) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            setLoadingState(false)
+            setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, error.readableMessage()))
+            NPLogger.w(LOG_TAG, "Create QR login session failed", error)
+            return null
+        }
+        sessionCreatedAtMs = System.currentTimeMillis()
+        NPLogger.d(
+            LOG_TAG,
+            "QR session ready channel=${session.channel} key=${session.key.take(4)}...${session.key.takeLast(4)} " +
+                "chainId=${session.chainId} ydDeviceTokenLength=${session.ydDeviceToken.length} " +
+                "seedCookieKeys=${session.seedCookieKeys}"
+        )
+        return session
+    }
+
+    private suspend fun pollQrLogin(session: NeteaseQrLoginSession) {
+        while (currentSession === session && shouldPollNeteaseQrLogin(lifecycle.currentState, hasReturned)) {
             pollRound += 1
-            NPLogger.d(LOG_TAG, "Poll round=$pollRound")
-            val check = try {
-                withContext(Dispatchers.IO) { qrClient.checkLogin(session) }
+            val outcome = try {
+                classifyNeteaseQrCheck(withContext(Dispatchers.IO) { qrClient.checkLogin(session) })
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, error.readableMessage()))
-                NPLogger.w(LOG_TAG, "Check QR login failed", error)
-                return
+                NPLogger.w(LOG_TAG, "Check QR login failed round=$pollRound", error)
+                NeteaseQrPollOutcome.Glitch(error.readableMessage())
             }
-            NPLogger.d(
-                LOG_TAG,
-                "Poll round=$pollRound code=${check.code} message=${check.message} cookieKeys=${check.cookies.keys}"
-            )
-
-            when (check.code) {
-                801 -> setStatus(getString(CoreCommonR.string.netease_qr_login_waiting))
-                802 -> setStatus(getString(CoreCommonR.string.netease_qr_login_scanned))
-                803 -> {
-                    finishWithCookies(check.cookies)
-                    return
-                }
-                800 -> {
-                    setErrorStatus(getString(CoreCommonR.string.netease_qr_login_expired))
-                    return
-                }
-                else -> {
-                    val message = check.message.ifBlank { "code=${check.code}" }
-                    NPLogger.w(LOG_TAG, "Unexpected QR status code=${check.code} message=$message")
-                    setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, message))
-                    return
-                }
-            }
-            delay(POLL_INTERVAL_MS.milliseconds)
+            NPLogger.d(LOG_TAG, "Poll round=$pollRound outcome=${outcome.javaClass.simpleName}")
+            val nextDelayMs = handlePollOutcome(session, outcome) ?: return
+            delay(nextDelayMs.milliseconds)
         }
     }
 
-    private fun finishWithCookies(cookies: Map<String, String>) {
+    /** 返回下一轮轮询前要等多久；返回 null 表示这张码到此为止 */
+    private fun handlePollOutcome(session: NeteaseQrLoginSession, outcome: NeteaseQrPollOutcome): Long? = when (outcome) {
+        NeteaseQrPollOutcome.Waiting -> {
+            tolerance.onHealthyPoll()
+            setStatus(getString(CoreCommonR.string.netease_qr_login_waiting))
+            POLL_INTERVAL_MS
+        }
+        NeteaseQrPollOutcome.Scanned -> {
+            tolerance.onHealthyPoll()
+            setStatus(getString(CoreCommonR.string.netease_qr_login_scanned))
+            POLL_INTERVAL_MS
+        }
+        is NeteaseQrPollOutcome.Confirmed ->
+            if (finishWithCookies(outcome.cookies)) null else retryOrGiveUp(session, incompleteCookieMessage())
+        NeteaseQrPollOutcome.ConfirmedWithoutCredential -> retryOrGiveUp(session, incompleteCookieMessage())
+        NeteaseQrPollOutcome.Expired -> {
+            if (tolerance.tryAutoRefresh()) {
+                NPLogger.d(LOG_TAG, "QR expired, refreshing automatically")
+                startQrLogin(automaticHintRes = CoreCommonR.string.netease_qr_login_auto_refreshed)
+            } else {
+                currentSession = null
+                setErrorStatus(getString(CoreCommonR.string.netease_qr_login_expired))
+            }
+            null
+        }
+        is NeteaseQrPollOutcome.Rejected -> {
+            switchChannelAfterRejection(session, outcome.message)
+            null
+        }
+        is NeteaseQrPollOutcome.Glitch ->
+            retryOrGiveUp(session, getString(CoreCommonR.string.netease_qr_login_failed, outcome.message))
+    }
+
+    /** 这套接口被网易云拒了：另一套还没试过就自动换过去出一张新码，都试过了才报错 */
+    private fun switchChannelAfterRejection(session: NeteaseQrLoginSession, message: String) {
+        val next = tolerance.channelAfterRejection(session.channel)
+        NPLogger.w(LOG_TAG, "QR login rejected on ${session.channel}: $message, next=$next")
+        preferredChannel = session.channel.other()
+        if (next != null) {
+            startQrLogin(automaticHintRes = CoreCommonR.string.netease_qr_login_channel_switched)
+        } else {
+            currentSession = null
+            setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, message))
+        }
+    }
+
+    private fun incompleteCookieMessage() = getString(CoreCommonR.string.netease_qr_login_cookie_incomplete)
+
+    /** 这张码先留着重试；连续失败到上限才判它失败，把 [failureText] 亮给用户 */
+    private fun retryOrGiveUp(session: NeteaseQrLoginSession, failureText: String): Long? {
+        val delayMs = tolerance.nextRetryDelayMs()
+        if (delayMs == null) {
+            currentSession = null
+            // 用户再点刷新时换另一套接口试
+            preferredChannel = session.channel.other()
+            setErrorStatus(failureText)
+            return null
+        }
+        NPLogger.w(LOG_TAG, "QR poll will retry in ${delayMs}ms: $failureText")
+        setStatus(getString(CoreCommonR.string.netease_qr_login_retrying))
+        return delayMs
+    }
+
+    /** 凭据齐全就带着结果关页并返回 true；不齐返回 false，由调用方决定重试还是报错 */
+    private fun finishWithCookies(cookies: Map<String, String>): Boolean {
         val normalized = normalizeNeteaseWebLoginCookies(cookies)
         NPLogger.d(
             LOG_TAG,
@@ -374,22 +466,24 @@ class NeteaseQrLoginActivity : ComponentActivity() {
                 "hasMusicU=${normalized["MUSIC_U"].isNullOrBlank().not()} hasCsrf=${normalized["__csrf"].isNullOrBlank().not()}"
         )
         if (normalized["MUSIC_U"].isNullOrBlank()) {
-            setErrorStatus(getString(CoreCommonR.string.netease_qr_login_cookie_incomplete))
             NPLogger.w(LOG_TAG, "QR login confirmed but cookie is incomplete, keys=${cookies.keys}")
-            return
+            return false
         }
 
         hasReturned = true
+        currentSession = null
         val json = JSONObject().apply {
             normalized.forEach { (key, value) -> put(key, value) }
         }.toString()
         setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
         NPLogger.d(LOG_TAG, "QR login OK, cookie keys=${normalized.keys}")
         finish()
+        return true
     }
 
     private fun openWebFallback() {
         pollJob?.cancel()
+        currentSession = null
         NPLogger.d(LOG_TAG, "Open web fallback login")
         webLoginLauncher.launch(loginIntent(this, NeteaseWebLoginActivity::class.java))
     }
