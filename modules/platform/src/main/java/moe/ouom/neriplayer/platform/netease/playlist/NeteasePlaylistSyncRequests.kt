@@ -19,9 +19,9 @@ internal class NeteasePlaylistAddSession(
     private val client: NeteaseClient,
     private val playlistId: Long,
     private val pause: (Long) -> Unit,
+    private var likedPlaylistIdentity: ParsedNeteasePlaylistId? = null,
     private val addSongs: (List<Long>) -> String = { client.addSongsToPlaylist(playlistId, it) }
 ) {
-    private var likedPlaylistIdentity: ParsedNeteasePlaylistId? = null
     private val likeSong = client.createSongLiker()
     private val verifiedAdd = client.createVerifiedPlaylistAdder(playlistId)
     private var useVerifiedRequests = false
@@ -76,8 +76,8 @@ internal class NeteasePlaylistAddSession(
             likeTransientRetries += 1
             outcome = addNeteaseLikedSong(client, songId, likeSong)
         }
-        // 喜欢接口不可用时保留原始拒绝，避免中止仍能正常添加的其它歌曲
-        return if (outcome is NeteasePlaylistAddOutcome.Transient) rejected else outcome
+        // 喜欢接口不可用时保留原始拒绝并附上中断原因，避免中止仍能正常添加的其它歌曲
+        return if (outcome is NeteasePlaylistAddOutcome.Transient) rejected.copy(interruptedBy = outcome) else outcome
     }
 }
 

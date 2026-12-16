@@ -39,8 +39,15 @@ private const val NETEASE_PLAYLIST_ADD_BACKOFF_MS = 1_000L
 sealed interface NeteasePlaylistAddOutcome {
     data object Ok : NeteasePlaylistAddOutcome
 
-    /** 网易云明确拒绝了这批歌曲, [message] 是接口返回的原因 */
-    data class Rejected(val code: Int, val message: String?) : NeteasePlaylistAddOutcome {
+    /**
+     * 网易云明确拒绝了这批歌曲, [message] 是接口返回的原因。
+     * [interruptedBy] 是单曲补救请求没有得到明确答复的原因, 不为 null 时稍后重试仍可能成功。
+     */
+    data class Rejected(
+        val code: Int,
+        val message: String?,
+        val interruptedBy: Transient? = null
+    ) : NeteasePlaylistAddOutcome {
         val reason: String
             get() = message ?: "code $code"
     }
@@ -60,7 +67,19 @@ data class NeteasePlaylistBatchAddResult(
     val rejections: Map<Long, NeteasePlaylistAddOutcome.Rejected> = emptyMap(),
     /** 重试耗尽后让剩余歌曲不再提交的原因，全部提交过时为 null */
     val stoppedBy: NeteasePlaylistAddOutcome.Transient? = null
-)
+) {
+    /** [failedIds] 中因限流或网络问题没有得到明确答复的歌曲及原因, 稍后重试可能成功 */
+    val interruptions: Map<Long, NeteasePlaylistAddOutcome.Transient>
+        get() {
+            val reasons = LinkedHashMap<Long, NeteasePlaylistAddOutcome.Transient>()
+            for (id in failedIds) {
+                val rejected = rejections[id]
+                val reason = if (rejected == null) stoppedBy else rejected.interruptedBy
+                if (reason != null) reasons[id] = reason
+            }
+            return reasons
+        }
+}
 
 data class NeteasePlaylistFailedSongResolution(
     val unresolvedFailedIds: Set<Long>,

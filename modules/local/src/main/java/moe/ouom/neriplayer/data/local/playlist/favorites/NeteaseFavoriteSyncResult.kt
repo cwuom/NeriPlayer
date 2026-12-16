@@ -38,10 +38,10 @@ internal class NeteaseFavoriteSyncReport {
     /** [confirmed] 是写入后重新读到的云端收藏；接口返回成功但没有出现在里面的歌曲也算未同步 */
     fun recordAdded(candidates: Set<Long>, confirmed: Set<Long>, result: NeteasePlaylistBatchAddResult) {
         val missing = candidates - confirmed
-        val rejected = missing intersect result.rejections.keys
-        val unsent = (missing intersect result.failedIds) - rejected
-        skip(missing - unsent, rejected.firstOrNull()?.let { result.rejections.getValue(it).reason })
-        postpone(unsent)
+        val rejections = result.rejections.filter { (id, rejected) -> id in missing && rejected.interruptedBy == null }
+        val unanswered = (missing intersect result.failedIds) - rejections.keys
+        skip(missing - unanswered, rejections.values.firstOrNull()?.reason)
+        postpone(unanswered)
     }
 
     fun toResult() = NeteaseFavoriteSyncResult.Synced(skippedIds.size, pendingIds.size, reason)

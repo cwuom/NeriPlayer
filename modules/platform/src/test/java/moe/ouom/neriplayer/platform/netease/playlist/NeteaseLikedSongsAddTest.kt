@@ -88,6 +88,28 @@ class NeteaseLikedSongsAddTest {
         assertEquals(true, result?.stoppedBy?.isNetworkFailure)
     }
 
+    @Test
+    fun `an unavailable like fallback keeps its reason without blocking other songs`() = runTest {
+        for ((response, reason) in listOf(
+            "invalid" to NeteasePlaylistAddOutcome.Transient(-1, null),
+            """{"code":503}""" to NeteasePlaylistAddOutcome.Transient(503, null)
+        )) {
+            val client = client()
+            `when`(client.addSongsToPlaylist(eq(91L), anyList())).thenAnswer { invocation ->
+                if (1L in invocation.getArgument<List<Long>>(1)) """{"code":524}""" else """{"code":200}"""
+            }
+            `when`(client.likeSong(1L)).thenReturn(response)
+
+            val result = add(client, listOf(1L, 2L), pause = {})
+
+            assertEquals(setOf(2L), result?.addedIds)
+            assertEquals(mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, null, reason)), result?.rejections)
+            assertEquals(mapOf(1L to reason), result?.interruptions)
+            assertNull(result?.stoppedBy)
+            verify(client).getLikedPlaylistId(0L)
+        }
+    }
+
     private suspend fun add(
         client: NeteaseClient,
         ids: List<Long>,

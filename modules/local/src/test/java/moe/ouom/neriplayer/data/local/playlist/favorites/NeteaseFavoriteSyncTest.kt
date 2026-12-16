@@ -213,6 +213,69 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `an upload that shows up late can still be removed from NetEase`() = runBlocking {
+        setLocal(1L)
+        var visible = false
+        readRemote = { if (visible) remote.toSet() else emptySet() }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), sync.refresh())
+        sync.refresh()
+        assertEquals(listOf(listOf(1L)), addRequests)
+        visible = true
+        setLocal()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(listOf(1L), unlikeRequests)
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `throttling while adding postpones removals instead of sending them`() = runBlocking {
+        val throttled = NeteasePlaylistAddOutcome.Transient(405, "操作频繁")
+        for (interrupted in listOf(
+            NeteasePlaylistBatchAddResult(emptySet(), setOf(1L), stoppedBy = throttled),
+            NeteasePlaylistBatchAddResult(
+                emptySet(), setOf(1L), mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, "环境异常", throttled))
+            )
+        )) {
+            setLocal(1L)
+            remote += 7L
+            shared = setOf(7L)
+            addRequests.clear()
+            add = { interrupted }
+            val sync = sync()
+
+            assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 2), sync.refresh())
+            assertEquals(emptyList<Long>(), unlikeRequests)
+            assertEquals(setOf(7L), shared)
+
+            sync.refresh()
+            assertEquals(listOf(listOf(1L), listOf(1L)), addRequests)
+        }
+    }
+
+    @Test
+    fun `a song whose fallback lost the network fails the sync and is sent again`() = runBlocking {
+        setLocal(1L, 2L)
+        add = {
+            remote += 2L
+            val offline = NeteasePlaylistAddOutcome.Transient(-1, "offline")
+            NeteasePlaylistBatchAddResult(
+                setOf(2L), setOf(1L), mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, "环境异常", offline))
+            )
+        }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+        assertEquals(setOf(2L), shared)
+
+        sync.refresh()
+        assertEquals(listOf(listOf(1L, 2L), listOf(1L)), addRequests)
+    }
+
+    @Test
     fun `confirming an upload keeps songs imported in the same sync shared`() = runBlocking {
         setLocal(1L)
         remote += 5L

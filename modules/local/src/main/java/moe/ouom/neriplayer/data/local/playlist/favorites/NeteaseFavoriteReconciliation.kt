@@ -23,11 +23,22 @@ internal data class NeteaseFavoriteChanges(
     val addRemote: Set<Long>,
     val removeRemote: Set<Long>
 ) {
-    /** 不再向网易云请求 [ids]；只改本地的移除不受影响 */
-    fun withoutRequestsFor(ids: Set<Long>) = copy(
-        addLocal = addLocal - ids,
-        addRemote = addRemote - ids,
-        removeRemote = removeRemote - ids
+    /** 去掉 [skipped] 里同一方向的网易云请求；歌曲换了方向说明状态已变，仍需处理，只改本地的移除也不受影响 */
+    fun withoutRequestsIn(skipped: NeteaseFavoriteChanges) = copy(
+        addLocal = addLocal - skipped.addLocal,
+        addRemote = addRemote - skipped.addRemote,
+        removeRemote = removeRemote - skipped.removeRemote
+    )
+
+    val requestedIds: Set<Long>
+        get() = addLocal + addRemote + removeRemote
+
+    /** 只保留 [ids] 对应的网易云请求 */
+    fun requestsFor(ids: Set<Long>) = NeteaseFavoriteChanges(
+        addLocal = addLocal intersect ids,
+        removeLocal = emptySet(),
+        addRemote = addRemote intersect ids,
+        removeRemote = removeRemote intersect ids
     )
 }
 

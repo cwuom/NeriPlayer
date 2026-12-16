@@ -18,7 +18,10 @@ suspend fun addNeteaseLikedSongIds(
     addToPlaylist: (Long, List<Long>) -> String
 ): NeteasePlaylistBatchAddResult? = withContext(Dispatchers.IO) {
     val playlistId = resolveLikedNeteasePlaylistId(client) ?: return@withContext null
-    val addSession = NeteasePlaylistAddSession(client, playlistId, pause) { ids -> addToPlaylist(playlistId, ids) }
+    val likedPlaylist = ParsedNeteasePlaylistId(playlistId, success = true)
+    val addSession = NeteasePlaylistAddSession(client, playlistId, pause, likedPlaylist) { ids ->
+        addToPlaylist(playlistId, ids)
+    }
     addNeteasePlaylistSongIdsInBatches(
         songIds = songIds,
         batchSize = NETEASE_PLAYLIST_ADD_BATCH_SIZE,
