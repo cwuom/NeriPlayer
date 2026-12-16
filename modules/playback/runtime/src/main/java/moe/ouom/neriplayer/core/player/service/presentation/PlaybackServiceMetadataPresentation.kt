@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.identity.playbackVisualKey
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
+import moe.ouom.neriplayer.core.player.service.car.UCAR_METADATA_COLLECT_STATE
 import moe.ouom.neriplayer.core.player.service.car.library.CarMediaIds
 import java.util.IdentityHashMap
 
@@ -132,6 +133,7 @@ internal fun serviceMetadataSnapshot(
     artworkUri: String? = null,
     mediaId: String? = null,
     colorOsLyricInfo: String? = null,
+    ucarCollectState: String? = null,
 ): PlaybackMetadataSnapshot = PlaybackMetadataSnapshot(
     songKey = song?.playbackVisualKey(),
     title = text.title,
@@ -148,6 +150,7 @@ internal fun serviceMetadataSnapshot(
     numTracks = queueSize.toLong(),
     artworkUri = artworkUri,
     colorOsLyricInfo = colorOsLyricInfo,
+    ucarCollectState = ucarCollectState,
 )
 
 internal fun serviceMediaMetadata(
@@ -172,6 +175,7 @@ internal fun serviceMediaMetadata(
     addOptionalAlbum(builder, snapshot.album)
     addOptionalDescription(builder, snapshot.displayDescription)
     addArtworkUri(builder, snapshot.artworkUri)
+    addUcarCollectState(builder, snapshot.ucarCollectState)
     val baseline = builder.build()
     val lyricInfo = snapshot.colorOsLyricInfo ?: return baseline
     val candidate = builder.putString("lyricInfo", lyricInfo)
@@ -238,6 +242,11 @@ private fun addOptionalAlbum(builder: MediaMetadata.Builder, album: String?) {
 
 private fun addOptionalDescription(builder: MediaMetadata.Builder, description: String?) {
     if (description != null) builder.putString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION, description)
+}
+
+/** UCar 车联宿主按这个键是否存在决定要不要显示收藏按钮，不能收藏时不写入 */
+private fun addUcarCollectState(builder: MediaMetadata.Builder, collectState: String?) {
+    if (collectState != null) builder.putString(UCAR_METADATA_COLLECT_STATE, collectState)
 }
 
 private fun addArtworkUri(builder: MediaMetadata.Builder, artworkUri: String?) {

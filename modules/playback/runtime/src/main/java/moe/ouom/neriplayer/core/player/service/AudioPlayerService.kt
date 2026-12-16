@@ -120,6 +120,7 @@ import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_CYCLE_REPEAT
 import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_TOGGLE_SHUFFLE
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
+import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBindingOwner
 import moe.ouom.neriplayer.core.player.service.car.androidCarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.carQueueIndex
@@ -750,7 +751,7 @@ class AudioPlayerService : Service() {
             updateNotification()
             updatePlaybackWidget(force = true)
         }
-        override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action)
+        override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action, extras)
         // 读取播放快照会触发同步初始化，运行时就绪前按未播放处理，由 onPlay 排队
         override fun isPlaybackActive() = playerRuntimeReady && presentationOwner.isPlaybackControlPlaying()
         override fun scheduleMediaButtonClickTimeout(action: () -> Unit): () -> Unit {
@@ -795,8 +796,10 @@ class AudioPlayerService : Service() {
         return true
     }
 
-    private fun handleMediaSessionCustomAction(action: String) {
+    private fun handleMediaSessionCustomAction(action: String, extras: Bundle?) {
         when (action) {
+            UCAR_ACTION_COLLECT -> presentationOwner.resolveUcarCollectTarget(playerHost.currentSongFlow.value, extras)
+                ?.let(playerHost::setCurrentFavorite)
             ACTION_TOGGLE_FAV -> {
                 if (canToggleFavoriteFromExternalSurface(playerHost.currentSongFlow.value)) {
                     playerHost.toggleCurrentFavorite()

@@ -85,6 +85,8 @@ internal interface PlaybackServicePlayerHost {
     fun seekTo(positionMs: Long)
     fun restoreAudioRouteMute()
     fun toggleCurrentFavorite()
+    /** 把当前曲目设为指定收藏状态，重复调用结果不变 */
+    fun setCurrentFavorite(favorite: Boolean)
     fun setShuffle(enabled: Boolean)
     fun cycleRepeatMode()
     fun handleAudioBecomingNoisy(): Boolean

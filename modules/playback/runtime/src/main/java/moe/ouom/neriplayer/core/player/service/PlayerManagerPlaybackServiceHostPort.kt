@@ -94,6 +94,8 @@ internal object PlayerManagerPlaybackServiceHostPort : PlaybackServicePlayerHost
     override fun seekTo(positionMs: Long) = PlayerManager.seekTo(positionMs)
     override fun restoreAudioRouteMute() = PlayerManager.restoreAudioRouteMute()
     override fun toggleCurrentFavorite() = PlayerManager.toggleCurrentFavorite()
+    override fun setCurrentFavorite(favorite: Boolean) =
+        if (favorite) PlayerManager.addCurrentToFavorites() else PlayerManager.removeCurrentFromFavorites()
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
     override fun cycleRepeatMode() = PlayerManager.cycleRepeatMode()
     override fun handleAudioBecomingNoisy() = PlayerManager.handleAudioBecomingNoisy()
