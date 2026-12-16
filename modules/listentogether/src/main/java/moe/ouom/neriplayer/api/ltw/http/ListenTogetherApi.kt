@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.api.ltw.http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.listentogether.protocol.listenTogetherProtocolJson
 import moe.ouom.neriplayer.listentogether.protocol.readListenTogetherResponse
 import moe.ouom.neriplayer.data.model.ltw.ListenTogetherServerTestResult
@@ -124,6 +125,7 @@ class ListenTogetherApi(
                         message = "reachable"
                     )
                 } else {
+                    NPLogger.w("NERI-ListenTogether", "server test: not a listen-together worker, status=${response.code}, bodyChars=${body.length}")
                     ListenTogetherServerTestResult(
                         ok = false,
                         message = "invalid_response"
@@ -131,6 +133,7 @@ class ListenTogetherApi(
                 }
             }
         }.getOrElse {
+            NPLogger.w("NERI-ListenTogether", "server test failed: baseUrl=$normalizedBaseUrl", it)
             ListenTogetherServerTestResult(
                 ok = false,
                 message = it.message ?: it.javaClass.simpleName

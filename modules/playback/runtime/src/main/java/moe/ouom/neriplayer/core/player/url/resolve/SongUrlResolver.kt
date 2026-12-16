@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.core.player.runtime.source.retrySongUrlResolution
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.core.player.url.songUrlResultLabel
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.playback.shouldPreferListenTogetherSourceBeforeNeteaseFallback
 import moe.ouom.neriplayer.data.ltw.playback.shouldSuppressListenTogetherResolverError
@@ -140,7 +141,7 @@ internal class SongUrlResolver(
             bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
             NPLogger.d(
                 "NERI-PlayerManager",
-                "resolveSongUrl: hit local playback cache for song=${song.name}"
+                "resolveSongUrl: local copy decides playback: id=${song.id}, song=${song.name}, result=${songUrlResultLabel(localResult)}"
             )
             return mergeListenTogetherFallbackResult(
                 localResult = localResult,
@@ -155,6 +156,10 @@ internal class SongUrlResolver(
             ) && isDirectStreamUrl(song.streamUrl)
         ) {
             bili.prepareBiliPlaybackSkipsForResolvedPlayback(song, playbackRequestTokenOverride)
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "resolveSongUrl: use song stream url directly: id=${song.id}, url=${playbackLogReference(song.streamUrl)}"
+            )
             return SongUrlResult.Success(song.streamUrl.orEmpty())
         }
         return resolveCachedOrRemotePlayback(
@@ -314,7 +319,7 @@ internal class SongUrlResolver(
             if (retryAttempt > 0) {
                 NPLogger.w(
                     "NERI-PlayerManager",
-                    "resolveSongUrl: retry=$retryAttempt/${retryBudget.maxRetries}, song=${song.name}, source=${song.album}"
+                    "resolveSongUrl: retry=$retryAttempt/${retryBudget.maxRetries}, id=${song.id}, song=${song.name}, source=${song.album}"
                 )
             }
             val suppressError = suppressResolverError || !isFinalAttempt

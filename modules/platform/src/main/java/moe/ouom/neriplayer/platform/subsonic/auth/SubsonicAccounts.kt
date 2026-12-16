@@ -15,6 +15,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicCoverReference
@@ -104,6 +106,7 @@ class SubsonicAccounts(
             }
             if (expectedRevision != null) {
                 if (current.none { it.id == profile.id && it.revision == expectedRevision && it.username == profile.username }) {
+                    NPLogger.w(TAG, "保存服务器账号时配置已变化: profile=${profile.id}, expectedRevision=$expectedRevision")
                     throw SubsonicException(-1, "Configuration changed", SubsonicFailureKind.CONFIG_CHANGED)
                 }
             }
@@ -113,6 +116,7 @@ class SubsonicAccounts(
                 putString("password:${profile.id}", password)
             }) { "无法保存服务器账号" }
             publish(all)
+            NPLogger.i(TAG, "服务器账号已保存: profile=${profile.id}, enabled=${profile.enabled}, revision=${profile.revision}")
         }
     }
 
@@ -124,15 +128,20 @@ class SubsonicAccounts(
                 remove("password:$id")
             }) { "无法移除服务器账号" }
             publish(all)
+            NPLogger.i(TAG, "服务器账号已移除: profile=$id")
         }
     }
 
     private fun publish(profiles: List<SubsonicProfile>) {
+        NPLogger.d(TAG, "服务器账号列表: total=${profiles.size}, enabled=${profiles.count { it.enabled }}")
         snapshot = profiles
         state.value = profiles
     }
 
-    private fun readProfiles(): List<SubsonicProfile> {
+    private fun readProfiles(): List<SubsonicProfile> = runCatching(::decodeProfiles)
+        .logFailure(TAG) { "读取加密的服务器账号失败" }.getOrThrow()
+
+    private fun decodeProfiles(): List<SubsonicProfile> {
         val data = JSONArray(preferences.getString("profiles", "[]"))
         return List(data.length()) { index ->
             val item = data.getJSONObject(index)
@@ -149,6 +158,8 @@ class SubsonicAccounts(
     }.toString()
 
     companion object {
+        private const val TAG = "NERI-SubsonicAccounts"
+
         fun draft(label: String, address: String, username: String): SubsonicProfile {
             val url = address.trim().toHttpUrl()
             require(url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null) {

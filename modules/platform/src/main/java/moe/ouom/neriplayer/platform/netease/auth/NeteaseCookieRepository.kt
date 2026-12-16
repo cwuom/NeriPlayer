@@ -164,6 +164,11 @@ class NeteaseCookieRepository(private val context: Context) {
         _authHealthFlow = MutableStateFlow(
             evaluateNeteaseAuthHealth(initialBundle)
         )
+        NPLogger.i(
+            "NERI-CookieRepo",
+            "Loaded NetEase auth: state=${_authHealthFlow.value.state}, ageMs=${_authHealthFlow.value.ageMs}, " +
+                "keys=${initialBundle.cookies.keys.joinToString()}, persistent=$isAuthStoragePersistent, compatibilityStorage=$requiresCompatibilityStorageWarning"
+        )
     }
 
     fun getCookiesOnce(): Map<String, String> = _cookieFlow.value
@@ -211,7 +216,10 @@ class NeteaseCookieRepository(private val context: Context) {
         savedAt: Long = System.currentTimeMillis()
     ): Boolean {
         return synchronized(mutationLock) {
-            if (_cookieFlow.value != expectedCookies) return@synchronized false
+            if (_cookieFlow.value != expectedCookies) {
+                NPLogger.d("NERI-CookieRepo", "Skipped session cookie update: account changed since the request started")
+                return@synchronized false
+            }
             saveCookiesLocked(cookies, savedAt)
         }
     }
@@ -274,6 +282,7 @@ class NeteaseCookieRepository(private val context: Context) {
             )
             encryptedPrefs = AccountPreferencesOpener.fallback(context, NETEASE_AUTH_PREFS)
             runCatching { encryptedPrefs.getString(KEY_NETEASE_AUTH_BUNDLE, null).orEmpty() }
+                .onFailure { NPLogger.w("NERI-CookieRepo", "Compatibility storage is unreadable too, NetEase login is lost.", it) }
                 .getOrDefault("")
         }
         if (raw.isNotBlank()) {
@@ -303,7 +312,10 @@ class NeteaseCookieRepository(private val context: Context) {
             val prefs = runBlocking { context.cookieDataStore.data.first() }
             val json = prefs[CookieKeys.NETEASE_COOKIE_JSON] ?: "{}"
             jsonToMap(json)
-        }.getOrDefault(emptyMap())
+        }
+            // JSON 解析异常的消息可能带出 Cookie 内容，只记类型
+            .onFailure { NPLogger.w("NERI-CookieRepo", "Failed to read legacy NetEase cookies, migration skipped: ${it.javaClass.simpleName}") }
+            .getOrDefault(emptyMap())
     }
 
     private fun migrateLegacyCookies(): NeteaseAuthBundle? {
@@ -351,13 +363,18 @@ class NeteaseCookieRepository(private val context: Context) {
 
     @SuppressLint("UseKtx")
     private fun writeAuthBundle(bundle: NeteaseAuthBundle?): Boolean = runCatching {
-        if (!isAuthStoragePersistent) return false
+        if (!isAuthStoragePersistent) {
+            NPLogger.w("NERI-CookieRepo", "NetEase auth not written: secure storage is not persistent, clearing=${bundle == null}")
+            return false
+        }
         // ktx edit 不返回 commit 结果，只有落盘成功才发布新的账号状态
         encryptedPrefs.edit().apply {
             remove(AccountPreferencesOpener.LEGACY_MIGRATION_PENDING)
             if (bundle == null) remove(KEY_NETEASE_AUTH_BUNDLE)
             else putString(KEY_NETEASE_AUTH_BUNDLE, bundle.toJson())
-        }.commit()
+        }.commit().also { committed ->
+            if (!committed) NPLogger.w("NERI-CookieRepo", "NetEase auth commit was rejected by storage, clearing=${bundle == null}")
+        }
     }.onFailure { error ->
         NPLogger.w("NERI-CookieRepo", "Failed to write NetEase secure prefs", error)
     }.getOrDefault(false)

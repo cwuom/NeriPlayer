@@ -80,6 +80,7 @@ internal class LibraryYouTubeRefreshOwner(
         try {
             val playlists = load()
             currentCoroutineContext().ensureActive()
+            NPLogger.d("LibraryViewModel", "refreshYouTubeMusicPlaylists success: count=${playlists.size}")
             state.update {
                 it.copy(youtubeMusicPlaylists = playlists, youtubeMusicError = null)
             }
@@ -87,6 +88,7 @@ internal class LibraryYouTubeRefreshOwner(
             throw error
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
+            NPLogger.w("LibraryViewModel", "refreshYouTubeMusicPlaylists failed, clearing the list", error)
             state.update {
                 it.copy(youtubeMusicPlaylists = emptyList(), youtubeMusicError = error.message)
             }

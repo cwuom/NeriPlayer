@@ -102,7 +102,8 @@ internal class ManagedDownloadStorageLyricsSidecarLookup(
                     }
                 } catch (error: SecurityException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    NPLogger.fallback("ManagedDownloadLyricsPerf", "枚举歌词父目录失败: ${parent.uri}", error)
                     emptyList()
                 }
                 if (!forceRefresh && treeChildRegistry.peekTreeChildren(parent) == null) {
@@ -180,7 +181,8 @@ internal class ManagedDownloadStorageLyricsSidecarLookup(
                     children.map { child -> child.toStoredEntry() }
                 } catch (error: SecurityException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    NPLogger.fallback("ManagedDownloadLyricsPerf", "枚举歌词目录失败: ${directory.uri}", error)
                     emptyList()
                 }
                 mergeSidecarBundles(

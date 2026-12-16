@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile
 import android.content.Context
@@ -79,7 +80,8 @@ object FolderArtworkLocator {
         synchronized(directoryCache) {
             if (directoryCache.containsKey(cacheKey)) return@withContext directoryCache[cacheKey]
         }
-        val found = runCatching { findInTree(context, tree, storagePath) }.getOrNull()
+        val found = runCatching { findInTree(context, tree, storagePath) }
+            .logFallback("FolderArtwork") { "Folder artwork lookup failed: folder=${storagePath.documentId}" }.getOrNull()
         synchronized(directoryCache) { directoryCache[cacheKey] = found }
         found
     }

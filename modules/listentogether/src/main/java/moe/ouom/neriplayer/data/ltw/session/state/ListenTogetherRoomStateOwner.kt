@@ -88,15 +88,24 @@ class ListenTogetherRoomStateOwner(
         lastControllerLocalControlAtElapsedMs: Long = 0L,
         controllerLocalControlCooldownMs: Long = 0L
     ): AcceptedRoomState? = synchronized(lock) {
-        if (activeRoomId != state.roomId) return@synchronized null
+        if (activeRoomId != state.roomId) {
+            NPLogger.d(TAG, "accept(): drop state of another room, source=${source.logName}, active=$activeRoomId, incoming=${state.roomId}")
+            return@synchronized null
+        }
         val current = mutableRoomState.value
         val latest = latestListenTogetherAcceptedRoomVersion(lastAppliedVersion, current)
-        if (state.version < latest) return@synchronized null
+        if (state.version < latest) {
+            NPLogger.d(TAG, "accept(): drop stale state, source=${source.logName}, version=${state.version}, latest=$latest")
+            return@synchronized null
+        }
         if (isSuppressedLocalEcho(
                 state, cause, current, latest, currentUserId,
                 lastControllerLocalControlAtElapsedMs, controllerLocalControlCooldownMs
             )
-        ) return@synchronized null
+        ) {
+            NPLogger.d(TAG, "accept(): drop echo of recent local control, source=${source.logName}, version=${state.version}, latest=$latest")
+            return@synchronized null
+        }
         if (current != null && state.version == latest) {
             lastAppliedVersion = maxOf(lastAppliedVersion, current.version)
             clearRepairIfSatisfied(state.version, source)
@@ -168,7 +177,10 @@ class ListenTogetherRoomStateOwner(
 
     fun recordSocketMessage(message: ListenTogetherSocketEnvelope): Boolean = synchronized(lock) {
         val roomId = activeRoomId ?: return@synchronized false
-        if (isForeignRoomMessage(message, roomId)) return@synchronized false
+        if (isForeignRoomMessage(message, roomId)) {
+            NPLogger.d(TAG, "recordSocketMessage(): drop message of another room, type=${message.type}, active=$roomId, incoming=${message.roomId}")
+            return@synchronized false
+        }
         observer.onSocketMessageAccepted()
         recordVersionGap(message.state?.version ?: message.version, roomId)
         true

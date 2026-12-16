@@ -40,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.settings.navigation.DEFAULT_START_DESTINATION
 import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsKeys
@@ -104,7 +105,8 @@ fun readStartDestinationSnapshotOrNull(context: Context): StartDestinationSnapsh
         runBlocking {
             context.dataStore.data.first().toStartDestinationSnapshot()
         }
-    }.getOrNull() ?: return readCachedStartDestinationSnapshot(context)
+    }.logFailure("StartDestination") { "Failed to load the start page setting" }
+        .getOrNull() ?: return readCachedStartDestinationSnapshot(context)
 
     return initializeStartDestinationSnapshotIfMissing(context, snapshot)
 }
@@ -119,7 +121,7 @@ private fun warmStartDestinationSnapshot(context: Context) {
     startDestinationSnapshotWarmupScope.launch {
         runCatching {
             appContext.dataStore.data.first().toStartDestinationSnapshot()
-        }.onSuccess { snapshot ->
+        }.logFailure("StartDestination") { "Failed to warm the start page setting" }.onSuccess { snapshot ->
             initializeStartDestinationSnapshotIfMissing(appContext, snapshot)
         }
     }

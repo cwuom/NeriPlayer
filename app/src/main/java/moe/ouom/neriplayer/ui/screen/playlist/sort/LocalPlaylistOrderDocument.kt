@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.local.playlist.sort.MAX_PLAYLIST_ORDER_ENTRIES
 import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
 import moe.ouom.neriplayer.data.local.playlist.sort.matchPlaylistOrder
@@ -84,6 +86,7 @@ internal suspend fun loadPlaylistOrderImport(
 ): PlaylistOrderImportState {
     val document = withContext(Dispatchers.IO) {
         runCatching { readPlaylistOrderDocument(context, uri) }
+            .logFailure("PlaylistOrderImport") { "Read order document failed" }
             .getOrDefault(PlaylistOrderDocumentResult.Unreadable)
     }
     val text = when (document) {
@@ -104,6 +107,7 @@ internal suspend fun loadPlaylistOrderImport(
             )
         }
         val match = matchPlaylistOrder(songs, parsed.entries) { ensureActive() }
+        NPLogger.d("PlaylistOrderImport", "Order document parsed: entries=${parsed.entries.size}, songs=${songs.size}, matched=${match.hasMatch}")
         if (match.hasMatch) {
             PlaylistOrderImportState.Matched(match)
         } else {

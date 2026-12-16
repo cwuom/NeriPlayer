@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.platform.bilibili.playback.resolver
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 
+private const val TAG = "NERI-BiliSongResolver"
 private val biliPartPrefixRegex = Regex("^\\d+\\.\\s*")
 private val biliPartSeparatorRegex = Regex("\\s[-\\u2013\\u2014]\\s")
 private val biliBvidRegex = Regex("BV[0-9A-Za-z]{10}")
@@ -227,7 +229,10 @@ private suspend fun resolveByBvid(
         songName = song.name,
         preferredCid = preferredCid
     )
-    if (preferredCid != null && pageInfo == null) return null
+    if (preferredCid != null && pageInfo == null) {
+        NPLogger.w(TAG, "视频里没有指定的分 P: bvid=$bvid, cid=$preferredCid, pages=${videoInfo.pages.size}")
+        return null
+    }
     return ResolvedBiliSong(
         avid = videoInfo.aid,
         cid = pageInfo?.cid ?: 0L,
@@ -266,6 +271,7 @@ private suspend fun resolveByCandidates(
         )
     }
 
+    NPLogger.w(TAG, "按 avid 找不到指定的分 P: avid=${song.id}, legacyAvid=$legacyAvid, cid=$preferredCid, directFound=${direct != null}, legacyFound=${legacy != null}")
     return null
 }
 
@@ -278,7 +284,10 @@ private suspend fun resolveDirect(song: SongItem, client: BiliClient): ResolvedB
 
     val looksDirect = pageInfo?.part == song.name || videoInfo.title == song.name ||
         videoInfo.pages.size == 1
-    if (!looksDirect) return null
+    if (!looksDirect) {
+        NPLogger.d(TAG, "avid 对应的视频与歌名对不上，改按旧版编码解析: avid=${song.id}, pages=${videoInfo.pages.size}")
+        return null
+    }
 
     val cid = pageInfo?.cid ?: 0L
     return ResolvedBiliSong(
@@ -313,6 +322,7 @@ private suspend fun fetchBiliVideoOrNull(
     fetch()
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (error: Exception) {
+    NPLogger.w(TAG, "读取视频信息失败", error)
     null
 }

@@ -30,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +118,7 @@ internal fun SettingsNeteaseAuthDialogs(
             val webLoginLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult()
             ) { result ->
+                NPLogger.i("SettingsAuthDialogs", "NetEase login page closed: resultCode=${result.resultCode}")
                 if (result.resultCode == android.app.Activity.RESULT_OK) {
                     val json = result.data?.getStringExtra(NeteaseQrLoginActivity.RESULT_COOKIE) ?: "{}"
                     vm.importCookiesFromMap(parseCookieMap(json))

@@ -64,7 +64,7 @@ internal class PlaybackCoverSourceResolver(private val sources: PlaybackCoverSou
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        NPLogger.d("NERI-APS", "Managed cover lookup failed: file=$name, message=${error.message}")
+        NPLogger.fallback("NERI-APS", "Managed cover lookup failed: file=$name, forceRefresh=$forceRefresh", error)
         null
     }
 

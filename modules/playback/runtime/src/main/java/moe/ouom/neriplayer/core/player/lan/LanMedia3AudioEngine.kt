@@ -143,11 +143,13 @@ internal class LanMedia3AudioEngine(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                NPLogger.w(LOG_TAG, "room audio error code=${error.errorCodeName} preparing=$preparing ${diagnostics()}", error)
                 if (!preparing && activeSource != null) reportError()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (activeSource != null && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                    NPLogger.i(LOG_TAG, "audio focus lost, room audio interrupted")
                     onInterrupted()
                 }
             }
@@ -155,6 +157,7 @@ internal class LanMedia3AudioEngine(
             override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
                 if (activeSource != null && player.playWhenReady &&
                     playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
+                    NPLogger.i(LOG_TAG, "transient audio focus loss, room audio interrupted")
                     player.pause()
                     onInterrupted()
                 }
@@ -403,7 +406,10 @@ internal class LanMedia3AudioEngine(
                 onSeekUnavailable()
                 return false
             }
-            if (withTimeoutOrNull(loadDeadlineMs - now()) { awaitReady(id, ticket) } != true) return false
+            if (withTimeoutOrNull(loadDeadlineMs - now()) { awaitReady(id, ticket) } != true) {
+                if (generation == ticket) NPLogger.w(LOG_TAG, "scheduled start rejected: media not ready expectedGeneration=$ticket ${diagnostics()}")
+                return false
+            }
             if (now() <= plan.deadlineMs) return playAtDeadline(id, ticket, plan, offsetMs, nudgeMs)
             missedDeadline = true
         }

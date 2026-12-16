@@ -284,7 +284,7 @@ internal class AudioHlsResumeStore(
         return runCatching {
             deserialize(checkpointFile.readText(Charsets.UTF_8))
         }.onFailure { error ->
-            NPLogger.w(TAG, "读取 HLS 恢复点失败: ${checkpointFile.name}, ${error.message}")
+            NPLogger.w(TAG, "读取 HLS 恢复点失败: ${checkpointFile.name}, ${error.message}", error)
         }.getOrNull()
     }
 

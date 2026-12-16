@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.network.isPlaybackNetworkUsable
@@ -49,6 +50,7 @@ internal class YouTubePlaybackUrls(
     ): SongUrlResult = withContext(Dispatchers.IO) {
         val videoId = extractYouTubeMusicVideoId(song.mediaUri)
         if (videoId.isNullOrBlank()) {
+            NPLogger.w("NERI-PlayerManager", "YouTube Music video id missing: id=${song.id}, song=${song.name}, mediaUri=${playbackLogReference(song.mediaUri)}")
             if (!suppressError) {
                 sideEffects.emitError {
                     events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.error_no_play_url)))

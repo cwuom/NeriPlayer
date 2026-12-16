@@ -111,7 +111,7 @@ internal fun copyLyricReference(
             }
         } ?: error("unable to open lyric sidecar: $reference")
     }.onFailure {
-        NPLogger.w(LOCAL_MEDIA_TAG, "copy lyric sidecar failed for $reference: ${it.message}")
+        NPLogger.w(LOCAL_MEDIA_TAG, "copy lyric sidecar failed for $reference", it)
         target.delete()
     }
 }

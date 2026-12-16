@@ -302,7 +302,7 @@ class BiliClient(
             )
             return html5Streams
         }
-        return lastInfo?.toProgressiveFallbackStreamInfos().orEmpty()
+        return lastInfo?.toProgressiveFallbackStreamInfos().orEmpty().also { NPLogger.w(TAG, "No DASH or html5 audio, progressive=${it.size}: bvid=$bvid cid=$cid") }
     }
 
     // 视频基础信息 //
@@ -1020,7 +1020,9 @@ class BiliClient(
             page += 1
         }
 
-        return out.distinctBy { "${it.itemType}:${it.mediaId}" }
+        val unique = out.distinctBy { "${it.itemType}:${it.mediaId}" }
+        NPLogger.d(TAG, "Collected folders fetched: pages=${page - 1}, expected=$expectedCount, received=${out.size}, unique=${unique.size}")
+        return unique
     }
 
     private fun parseFavFolderListResult(data: JSONObject): FavFolderListResult {
@@ -1089,6 +1091,7 @@ class BiliClient(
                 break
             }
         }
+        NPLogger.d(TAG, "Bili paged fetch finished: pages=${pages.first}..${pages.last}, items=${items.size}, missingPages=$missingPages")
         BiliPagedItems(items, missingPages)
     }
 
@@ -1240,7 +1243,7 @@ class BiliClient(
             .build()
 
         return http.newCall(req).executeOrThrow().use { resp ->
-            resp.body.string()
+            logBiliRejection(url.encodedPath, resp.body.string())
         }
     }
 
@@ -1425,7 +1428,7 @@ class BiliClient(
         if (stored["SESSDATA"].isNullOrBlank()) {
             return@withContext false
         }
-        runCatching { requestNavLoginMid(stored) > 0L }.getOrNull()
+        runCatching { requestNavLoginMid(stored) > 0L }.onFailure { NPLogger.w(TAG, "Login session check failed, state stays unknown", it) }.getOrNull()
     }
 
     /**
@@ -1453,7 +1456,7 @@ class BiliClient(
         val jo = JSONObject(text)
         val data = jo.optJSONObject("data") ?: JSONObject()
         val loggedIn = jo.optInt("code", -1) == 0 && data.optBoolean("isLogin", false)
-        return if (loggedIn) data.optLong("mid", 0L) else 0L
+        return (if (loggedIn) data.optLong("mid", 0L) else 0L).also { NPLogger.d(TAG, "Nav login check: code=${jo.optInt("code", -1)}, loggedIn=$loggedIn, hasMid=${it > 0L}") }
     }
 
     // 工具 / 扩展 //

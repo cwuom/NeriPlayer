@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.task
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
@@ -588,6 +589,12 @@ internal class DownloadTaskStore(
         }
         return updateTask(songKey, expectedAttemptId) { task ->
             task.withStatus(status, failureReason)
+        }.also { applied ->
+            NPLogger.d(
+                "DownloadTaskStore",
+                "下载任务显示状态: songKey=$songKey, status=$status, attemptId=$expectedAttemptId, " +
+                    "failureReason=$failureReason, applied=$applied"
+            )
         }
     }
 

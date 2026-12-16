@@ -266,7 +266,7 @@ internal class PlayerEngineHandles(
                     }) {
                         isActive && owner.canWriteCache && playbackMediaCacheOwner === owner && cache === primary
                     }
-                    NPLogger.d("NERI-PlayerCache", "retained audio import: resources=${result.copiedResources}, bytes=${result.copiedBytes}, deferred=${result.skippedResources + result.failedResources}")
+                    NPLogger.d("NERI-PlayerCache", "retained audio import: resources=${result.copiedResources}, bytes=${result.copiedBytes}, skipped=${result.skippedResources}, failed=${result.failedResources}")
                 }
             }
         }

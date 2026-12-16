@@ -20,6 +20,8 @@ package moe.ouom.neriplayer.activity.auth
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import android.webkit.WebResourceError
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import moe.ouom.neriplayer.platform.youtube.api.auth.toJson
 import android.annotation.SuppressLint
@@ -303,6 +305,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
+        NPLogger.i("NERI-YouTubeLogin", "YouTube web login closed: returned=$hasReturned")
         if (hasLiveWebView) {
             persistObservedAuthIfNeeded()
             CookieManager.getInstance().flush()
@@ -340,6 +343,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
                 )
             }
         } catch (error: Throwable) {
+            NPLogger.w("NERI-YouTubeLogin", "Manual session read failed", error)
             showNeriViewSnackbar(
                 webView,
                 getString(
@@ -501,6 +505,10 @@ class YouTubeWebLoginActivity : ComponentActivity() {
         val health = evaluateYouTubeAuthHealth(bundle)
         if (health.state == YouTubeAuthState.Missing || health.activeCookieKeys.isEmpty()) {
             if (showFailureSnack) {
+                NPLogger.w(
+                    "NERI-YouTubeLogin",
+                    "Manual session read incomplete: state=${health.state}, loginKeys=${health.loginCookieKeys}, activeKeys=${health.activeCookieKeys}"
+                )
                 showCookieMissingSnack()
             }
             return
@@ -525,7 +533,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     loginVerifier.verifyBlocking(bundle)
                 }
-            }
+            }.logFailure("NERI-YouTubeLogin") { "Login session verification request failed" }
             loginVerificationInFlight = false
             dismissVerifyingSnack()
             if (hasReturned) {
@@ -581,7 +589,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
                 .putExtra(RESULT_AUTH_JSON, bundle.toJson())
                 .putExtra(RESULT_COOKIE, cookieJson)
         )
-        NPLogger.d(
+        NPLogger.i(
             "NERI-YouTubeLogin",
             "Login OK, pageConfirmed=$pageConfirmedSession verifiedLoggedIn=${verificationState?.loggedIn == true} cookie keys=${bundle.cookies.keys} authUser=${bundle.xGoogAuthUser}"
         )
@@ -723,7 +731,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             val previousHadLiveSession = observedPageSessionState.hasLiveSessionSignal()
             observedPageSessionState = state
             if (!previousHadLiveSession && state.hasLiveSessionSignal()) {
-                NPLogger.d(
+                NPLogger.i(
                     "NERI-YouTubeLogin",
                     "Confirmed live page session loggedIn=${state.loggedIn} hasYtcfg=${state.hasYtcfg}"
                 )
@@ -804,6 +812,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             capturedHeaders = null
             observedPageSessionState = ObservedPageSessionState()
             super.onPageStarted(view, url, favicon)
+            logLoginPage("NERI-YouTubeLogin", "started", url)
             loginCompletionWatcher.scheduleCheck()
         }
 
@@ -811,9 +820,10 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             CookieManager.getInstance().flush()
             capturePageSessionState()
             persistObservedAuthIfNeeded()
+            logLoginPage("NERI-YouTubeLogin", "finished", url)
             if (shouldReturnToYouTubeAfterLogin(url)) {
-                NPLogger.d(
-                    "YouTubeWebLogin",
+                NPLogger.i(
+                    "NERI-YouTubeLogin",
                     "login landed off-site, returning to YouTube Music to harvest cookies"
                 )
                 view?.loadUrl(YOUTUBE_MUSIC_RETURN_URL)
@@ -821,6 +831,22 @@ class YouTubeWebLoginActivity : ComponentActivity() {
             }
             loginCompletionWatcher.scheduleCheck()
             super.onPageFinished(view, url)
+        }
+
+        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+            super.onReceivedError(view, request, error)
+            val page = request?.takeIf { it.isForMainFrame }?.url ?: return
+            NPLogger.w("NERI-YouTubeLogin", "Login page load error: code=${error?.errorCode} desc=${error?.description} page=${page.host}${page.path}")
+        }
+
+        override fun onReceivedHttpError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            errorResponse: WebResourceResponse?
+        ) {
+            super.onReceivedHttpError(view, request, errorResponse)
+            val page = request?.takeIf { it.isForMainFrame }?.url ?: return
+            NPLogger.w("NERI-YouTubeLogin", "Login page HTTP error: status=${errorResponse?.statusCode} page=${page.host}${page.path}")
         }
 
         // 应用内的 WebView 共用渲染进程，返回 false 时渲染进程被回收或崩溃会连带结束整个登录进程

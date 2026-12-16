@@ -170,6 +170,11 @@ internal class ExternalLyricOutputOwner(
             val (loadedLyrics, preferredSource, fromPreferredResult) = loadLyrics(song)
             val sortedLyrics = loadedLyrics.sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "external lyrics loaded: id=${song.id}, song=${song.name}, lines=${sortedLyrics.size}, " +
+                    "source=$preferredSource, fromPreferred=$fromPreferredResult"
+            )
 
             synchronized(monitor) {
                 val currentSong = port.currentSong()
@@ -233,6 +238,7 @@ internal class ExternalLyricOutputOwner(
             )
                 .sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
+            NPLogger.d("NERI-PlayerManager", "external translated lyrics loaded: id=${song.id}, lines=${loadedTranslations.size}")
 
             synchronized(monitor) {
                 val currentSong = port.currentSong()

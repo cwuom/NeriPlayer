@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_FINGERPRINT_URL
 import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_FINGERPRINT_USER_AGENT
 import moe.ouom.neriplayer.platform.bilibili.api.http.executeBiliOrThrow
@@ -36,6 +37,7 @@ internal class BiliCookieSession(
             fetchAnonymousCookies().also { cookies ->
                 cachedAnonymousCookies = cookies
                 anonymousCookiesCachedAt = lockedNow
+                NPLogger.d("NERI-BiliClient", "匿名设备 Cookie 已刷新: keys=${cookies.keys}")
             }
         }
     }

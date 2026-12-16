@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.PlaybackStatsInsights
 import moe.ouom.neriplayer.data.stats.PlaybackStatsQuery
@@ -37,13 +38,15 @@ internal fun rememberListeningInsights(
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    NPLogger.w("PlaybackStatsInsights", "Load listening insights failed: query=$query", error)
                     value = value.copy(loading = false, failed = true)
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w("PlaybackStatsInsights", "Observe listening statistics failed", error)
             value = value.copy(loading = false, failed = true)
         }
     }

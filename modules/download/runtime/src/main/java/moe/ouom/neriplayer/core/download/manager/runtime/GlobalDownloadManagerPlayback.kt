@@ -409,7 +409,7 @@ internal class DownloadExistingAudio(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "已下载歌曲封面侧载修复失败: ${song.name} - ${error.message}")
+            NPLogger.w(TAG, "已下载歌曲封面侧载修复失败: ${song.name} - ${error.message}", error)
             return downloadedSong
         }
         val repairedCover = sidecarReferences.coverReference

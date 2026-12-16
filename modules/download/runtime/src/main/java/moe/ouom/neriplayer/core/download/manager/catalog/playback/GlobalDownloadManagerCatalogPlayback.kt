@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.DownloadedPlaybackResolution
@@ -112,7 +113,7 @@ internal fun hydrateDownloadedSidecarLyricsFast(
             )
         }
     }.onFailure { error ->
-        NPLogger.w(TAG, "下载播放首屏歌词读取失败: ${error.message}")
+        NPLogger.w(TAG, "下载播放首屏歌词读取失败: ${error.message}", error)
     }.getOrNull() ?: return song
     return song.copy(
         matchedLyric = if (lyrics.hasOriginalSidecar) {
@@ -156,7 +157,7 @@ internal fun resolveAudioDuration(context: Context, location: String): Long {
             runCatching { retriever.release() }
         }
     }.getOrElse { error ->
-        NPLogger.w(TAG, "读取下载音频时长失败: ${error.message}")
+        NPLogger.w(TAG, "读取下载音频时长失败: ${error.message}", error)
         0L
     }
 }
@@ -439,7 +440,7 @@ internal class DownloadCatalogPlayback(
                             resolveLyricFallbacks = false,
                             allowSlowLocalInspection = false
                         )
-                    }.getOrNull()
+                    }.logFallback(TAG) { "播放前补全下载歌曲信息失败: file=${audio.name}" }.getOrNull()
                 }
                 val quickSongBase = (quickDownloadedSong ?: song).toPlaybackSongItem(
                     playbackUri = playbackUri,
@@ -521,7 +522,7 @@ internal class DownloadCatalogPlayback(
                 resolveLyricFallbacks = false,
                 allowSlowLocalInspection = false
             )
-        }.getOrNull() ?: quickDownloadedSong ?: song
+        }.logFallback(TAG) { "后台补全播放中的下载歌曲信息失败" }.getOrNull() ?: quickDownloadedSong ?: song
         val hydratedDurationMs = refreshedSong.durationMs
             .takeIf { it > 0L }
             ?: quickSong.durationMs.takeIf { it > 0L }

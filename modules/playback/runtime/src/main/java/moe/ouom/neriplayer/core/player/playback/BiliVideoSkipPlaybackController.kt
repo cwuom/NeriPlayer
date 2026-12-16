@@ -170,7 +170,7 @@ object BiliVideoSkipPlaybackController {
                     } catch (error: Exception) {
                         NPLogger.w(
                             TAG,
-                            "Bili target loading failed: attempt=${attempt + 1}",
+                            "Bili target loading failed: id=${song.id}, attempt=${attempt + 1}",
                             error
                         )
                         null
@@ -181,6 +181,7 @@ object BiliVideoSkipPlaybackController {
                     }
                 }
                 if (target == null) {
+                    NPLogger.w(TAG, "Bili skip target unavailable, segments are not skipped: id=${song.id}, token=$requestToken")
                     synchronized(lock) {
                         if (targetLoadJob === coroutineContext[Job]) {
                             targetLoadJob = null

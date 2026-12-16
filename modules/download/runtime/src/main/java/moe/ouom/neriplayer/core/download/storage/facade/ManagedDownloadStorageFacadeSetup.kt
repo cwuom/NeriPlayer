@@ -82,7 +82,7 @@ internal class ManagedDownloadStorageBootstrap(
                                 terminalTemporaryWriteRecovery.externalSignalRequiredCount
                     )
                 }.onFailure { error ->
-                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.message}")
+                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.message}", error)
                 }.getOrDefault(StartupRecoveryResult())
             }
             startupRecovery.record(result)

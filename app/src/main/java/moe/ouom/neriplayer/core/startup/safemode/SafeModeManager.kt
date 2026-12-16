@@ -2,14 +2,18 @@ package moe.ouom.neriplayer.core.startup.safemode
 
 import android.content.Context
 import android.net.Uri
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.config.ConfigExportOptions
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import java.io.File
 
 internal object SafeModeManager {
+    private const val TAG = "SafeMode"
 
     fun shouldEnterSafeMode(context: Context): Boolean {
-        return SafeModeCrashReports(context).hasPendingReport()
+        val pending = SafeModeCrashReports(context).hasPendingReport()
+        if (pending) NPLogger.w(TAG, "Previous run left a crash report, starting in safe mode")
+        return pending
     }
 
     suspend fun readPendingCrashReport(context: Context): CrashReportStore.PendingCrashReport? {
@@ -54,13 +58,16 @@ internal object SafeModeManager {
 
     suspend fun clearAllCookiesAndLoginOptions(context: Context) {
         SafeModeResetActions(context).clearAllCookiesAndLoginOptions()
+        NPLogger.w(TAG, "All platform logins cleared from safe mode")
     }
 
     suspend fun resetAppSettings(context: Context) {
         SafeModeResetActions(context).resetAppSettings()
+        NPLogger.w(TAG, "App settings reset from safe mode")
     }
 
     fun restoreNormalStartup(context: Context) {
+        NPLogger.i(TAG, "Leaving safe mode")
         SafeModeCrashReports(context).clearPendingReport()
     }
 }

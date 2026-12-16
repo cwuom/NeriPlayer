@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.core.player.service.lyrics
 
 import android.content.Context
-import android.util.Log
 import androidx.core.content.edit
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -40,14 +40,14 @@ internal object ShizukuXmsfNetworkHelper {
         val appContext = context.applicationContext
         val uid = runCatching { appContext.packageManager.getPackageUid(XMSF_PACKAGE, 0) }
             .getOrElse {
-                Log.i(TAG, "XMSF is not installed")
+                NPLogger.i(TAG, "XMSF is not installed")
                 markBlocked(appContext, false)
                 return false
             }
         // Playback must never open a permission dialog. The settings sheet is the explicit
         // permission entry point; here we only wait for a cold-start binder and check the grant.
         if (!ShizukuPermissionHelper.isPermissionGrantedWhenReady()) {
-            Log.w(TAG, "Shizuku is unavailable or permission is not granted")
+            NPLogger.w(TAG, "Shizuku is unavailable or permission is not granted")
             return false
         }
 
@@ -57,16 +57,16 @@ internal object ShizukuXmsfNetworkHelper {
             repeat(MAX_RETRIES) { attempt ->
                 try {
                     ShizukuHook.setPackageNetworkingEnabled(uid, enabled)
-                    Log.d(TAG, "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid")
+                    NPLogger.d(TAG, "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid")
                     if (enabled) markBlocked(appContext, false)
                     return@withContext true
                 } catch (error: Throwable) {
                     lastFailure = error
-                    Log.w(TAG, "Capsulyric hook attempt ${attempt + 1}/$MAX_RETRIES failed", error)
+                    NPLogger.w(TAG, "Capsulyric hook attempt ${attempt + 1}/$MAX_RETRIES failed", error)
                     if (attempt + 1 < MAX_RETRIES) delay(RETRY_DELAY_MS)
                 }
             }
-            Log.w(TAG, "No compatible XMSF firewall backend", lastFailure)
+            NPLogger.w(TAG, "No compatible XMSF firewall backend", lastFailure)
             false
         }
     }

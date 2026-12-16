@@ -163,7 +163,7 @@ internal suspend fun collectFolderCandidatesWithDocumentFile(
             throw error
         } catch (error: Exception) {
             failed++
-            NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "scanFolderSongs failed to list ${directory.uri}: ${error.message}")
+            NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "scanFolderSongs failed to list ${directory.uri}", error)
             null
         } ?: continue
 
@@ -434,10 +434,10 @@ internal suspend fun queryFolderChildren(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(
+            NPLogger.fallback(
                 LOCAL_AUDIO_IMPORT_TAG,
-                "queryFolderChildren projection failed: uri=$parentUri, " +
-                    "includeDuration=$includeDuration, error=${error.message}"
+                "queryFolderChildren projection failed: uri=$parentUri, includeDuration=$includeDuration",
+                error
             )
             null
         }

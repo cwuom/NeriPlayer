@@ -31,7 +31,7 @@ internal object PersistentDownloadClearProgressStore {
                     .putInt(TOTAL_ITEM_COUNT_KEY, progress.totalItemCount)
             }
         }.onFailure { error ->
-            NPLogger.w(TAG, "保存下载清空进度失败: ${error.message}")
+            NPLogger.w(TAG, "保存下载清空进度失败: ${error.message}", error)
         }
     }
 
@@ -54,7 +54,7 @@ internal object PersistentDownloadClearProgressStore {
                 totalItemCount = preferences.getInt(TOTAL_ITEM_COUNT_KEY, 0)
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "读取下载清空进度失败: ${error.message}")
+            NPLogger.w(TAG, "读取下载清空进度失败: ${error.message}", error)
         }.getOrNull()
     }
 
@@ -63,7 +63,7 @@ internal object PersistentDownloadClearProgressStore {
             // 清理完成后进程可能立即被回收，异步 edit 会让旧进度在下次启动复活
             preferences(context).edit(commit = true) { clear() }
         }.onFailure { error ->
-            NPLogger.w(TAG, "清除下载清空进度失败: ${error.message}")
+            NPLogger.w(TAG, "清除下载清空进度失败: ${error.message}", error)
         }
     }
 

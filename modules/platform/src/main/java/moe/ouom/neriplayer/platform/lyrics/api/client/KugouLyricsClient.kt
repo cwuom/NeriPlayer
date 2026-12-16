@@ -33,7 +33,7 @@ class KugouLyricsClient(private val okHttpClient: OkHttpClient) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.d(TAG, "Kugou search failed: ${error.message}")
+                NPLogger.fallback(TAG, "Kugou search failed: keyword=$keyword", error)
                 emptyList()
             }
         }

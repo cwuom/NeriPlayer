@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.host.verifyTargetSyncCompletion
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.host.logSyncResult
 
 class GitHubSyncManager private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -76,6 +77,7 @@ class GitHubSyncManager private constructor(context: Context) {
         withContext(Dispatchers.IO) {
             val started = System.nanoTime()
             var outcome = "failed"
+            NPLogger.i("GitHubSyncManager", "GitHub sync started: startup=$triggerByAppStartup")
             try {
                 executeInitializedSync(expectedTargetId, triggerByAppStartup).also { result ->
                     outcome = syncOutcome(result)
@@ -87,7 +89,7 @@ class GitHubSyncManager private constructor(context: Context) {
                 NPLogger.i("GitHubSyncManager", "GitHub sync total: ${(System.nanoTime() - started) / 1_000_000L} ms, startup=$triggerByAppStartup, outcome=$outcome")
             }
         }
-    }
+    }.also { logSyncResult("GitHubSyncManager", it) }
 
     internal fun syncOutcome(result: Result<SyncResult>): String = result.fold(
         onSuccess = { if (it.success) "success" else "deferred" },

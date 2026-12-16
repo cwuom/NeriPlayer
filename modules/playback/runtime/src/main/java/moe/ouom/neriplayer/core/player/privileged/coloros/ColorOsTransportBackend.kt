@@ -8,6 +8,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONObject
 
 internal interface ColorOsTransportChannel : AutoCloseable {
@@ -84,6 +85,7 @@ internal class ColorOsTransportBackend(
                     else -> ColorOsConfigStatus.ERROR
                 }
                 val detail = if (error is TimeoutCancellationException) "transport_timeout" else "transport_reply_failed"
+                NPLogger.w("NERI-ColorOsConfig", "privileged call failed: operation=$operation, uid=$uid, status=$status, submitted=${submitted.get()}", error)
                 throw ColorOsConfigException(status, detail)
             }
         }

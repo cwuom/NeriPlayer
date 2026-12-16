@@ -1880,7 +1880,7 @@ class AudioPlayerService : Service() {
             false
         } catch (e: RuntimeException) {
             if (isForegroundStartNotAllowed(e)) {
-                NPLogger.w("NERI-APS", "startForeground not allowed right now, reason=$reason: ${e.message}")
+                NPLogger.w("NERI-APS", "startForeground not allowed right now, reason=$reason", e)
                 false
             } else {
                 throw e

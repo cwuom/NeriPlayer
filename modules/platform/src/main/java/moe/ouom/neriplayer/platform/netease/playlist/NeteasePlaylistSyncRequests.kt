@@ -42,6 +42,7 @@ internal class NeteasePlaylistAddSession(
         val outcome = addNeteasePlaylistSongIdsBatch(client, playlistId, ids)
         if (outcome is NeteasePlaylistAddOutcome.Rejected && outcome.code == 524) {
             // 先完成云端校验，避免将需要令牌的整批歌曲反复拆分提交
+            NPLogger.i("LocalPlaylistRepo", "addSongsToPlaylist needs web verification: playlistId=$playlistId, size=${ids.size}")
             val verified = addVerifiedBatch(ids) ?: return outcome
             if (verified == NeteasePlaylistAddOutcome.Ok) useVerifiedRequests = true
             return verified
@@ -55,7 +56,7 @@ internal class NeteasePlaylistAddSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            NPLogger.w("LocalPlaylistRepo", "Verified playlist add failed for playlistId=$playlistId")
+            NPLogger.w("LocalPlaylistRepo", "Verified playlist add failed for playlistId=$playlistId, size=${ids.size}", error)
             NeteasePlaylistAddOutcome.Transient(-1, error.message)
         }
     }
@@ -361,7 +362,7 @@ private fun retryNeteaseSessionRequest(
     request: () -> String
 ): String? {
     runCatching { client.ensureWeapiSession() }.onFailure {
-        NPLogger.w("LocalPlaylistRepo", "$ensureFailureMessage: ${it.message}")
+        NPLogger.w("LocalPlaylistRepo", "$ensureFailureMessage: ${it.message}", it)
     }
     return runCatching(request).onFailure { error ->
         NPLogger.e("LocalPlaylistRepo", "$retryFailureMessage: ${error.message}", error)
@@ -402,6 +403,11 @@ internal fun buildNeteasePlaylistSyncPlan(
         }
     }
 
+    NPLogger.i(
+        "LocalPlaylistRepo",
+        "NetEase playlist sync plan: playlistId=$targetPlaylistId, total=$totalSongs, supported=${validatedSummary.supportedSongs}, " +
+            "unsupported=${validatedSummary.skippedUnsupported}, existing=$skippedExisting, pending=${pendingCandidates.size}, remoteTracks=${targetSnapshot.trackIds.size}"
+    )
     val message = if (pendingCandidates.isEmpty()) {
         allSyncedMessage()
     } else {
@@ -433,6 +439,7 @@ internal fun reconcileNeteasePlaylistAddResult(
             val recovered = failedIds.filter { it in snapshot.trackIds }
             addedIds.addAll(recovered)
             failedIds.removeAll(recovered.toSet())
+            NPLogger.d("LocalPlaylistRepo", "Recheck after add: playlistId=$targetPlaylistId, alreadyPresent=${recovered.size}, stillFailed=${failedIds.size}")
         }
     }
     return NeteasePlaylistBatchAddResult(

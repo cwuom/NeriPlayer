@@ -647,7 +647,8 @@ internal fun buildShareableFileUri(context: Context, sourceFile: File): Uri? {
     }.getOrElse {
         NPLogger.w(
             LOCAL_MEDIA_SHARE_TAG,
-            "Failed to stage share file for ${sourceFile.absolutePath}: ${it.message}"
+            "Failed to stage share file for ${sourceFile.absolutePath}",
+            it
         )
         return null
     }
@@ -656,7 +657,8 @@ internal fun buildShareableFileUri(context: Context, sourceFile: File): Uri? {
     }.getOrElse {
         NPLogger.w(
             LOCAL_MEDIA_SHARE_TAG,
-            "FileProvider failed for staged share file ${stagedFile.absolutePath}: ${it.message}"
+            "FileProvider failed for staged share file ${stagedFile.absolutePath}",
+            it
         )
         null
     }
@@ -749,7 +751,8 @@ internal fun prepareShareableContentFileImpl(
         partial.delete()
         NPLogger.w(
             LOCAL_MEDIA_SHARE_TAG,
-            "Failed to stage content URI for sharing: $sourceUri: ${error.message}"
+            "Failed to stage content URI for sharing: $sourceUri",
+            error
         )
     }.getOrNull()
 }

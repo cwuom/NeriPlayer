@@ -52,8 +52,12 @@ class ListenTogetherRoomSocketEventOwner(
 
     fun onRoomState(message: ListenTogetherSocketEnvelope) {
         val state = message.state ?: return
-        if (shouldIgnore(message)) return
+        if (shouldIgnore(message)) {
+            NPLogger.d(TAG, "onRoomState(): ignore own echo or duplicate, version=${state.version}, cause=${causeType(message)}")
+            return
+        }
         if (shouldDefer(state, message.causedBy)) {
+            NPLogger.d(TAG, "onRoomState(): defer until local track finish is committed, version=${state.version}, cause=${causeType(message)}")
             recentEvents.markInbound(message.causedBy?.eventId)
             return
         }
@@ -169,6 +173,7 @@ class ListenTogetherRoomSocketEventOwner(
         val accepted = port.accept(
             state, message.expectedPositionMs, RoomStateSource.WEB_SOCKET_ROOM_STATUS, message.causedBy
         ) ?: return
+        NPLogger.w(TAG, "onRoomSuspended(): roomId=${state.roomId}, version=${state.version}, message=${message.message}")
         if (!isController(port.session())) observedControllerOffline = true
         port.updateNotice(resolveListenTogetherRoomNotice(accepted.state, message.message))
     }
@@ -183,6 +188,7 @@ class ListenTogetherRoomSocketEventOwner(
         if (shouldApplyResumedState(controller, message.causedBy?.userUuid)) {
             port.applyToPlayer(accepted.state, message.message, accepted.expectedPositionMs)
         }
+        NPLogger.i(TAG, "onRoomResumed(): roomId=${state.roomId}, version=${state.version}, controller=$controller, message=${message.message}")
         observedControllerOffline = false
         port.updateNotice(
             resolveListenTogetherRoomNotice(accepted.state, message.message, showControllerReconnected = showReconnected),

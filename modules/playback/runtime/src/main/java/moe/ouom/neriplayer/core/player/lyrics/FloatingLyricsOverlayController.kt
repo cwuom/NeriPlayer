@@ -25,6 +25,8 @@ import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
@@ -39,6 +41,8 @@ import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import kotlin.math.roundToInt
 
 private const val CONTENT_UPDATE_COALESCE_MS = 16L
+
+private const val TAG = "NERI-FloatingLyrics"
 
 internal class FloatingLyricsOverlayController {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -79,6 +83,7 @@ internal class FloatingLyricsOverlayController {
         updateLayout()
     }
     private var startedActivityCount = 0
+    private var missingPermissionLogged = false
 
     fun initialize(app: Application) {
         if (application === app) {
@@ -221,6 +226,7 @@ internal class FloatingLyricsOverlayController {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { context.startActivity(intent) }
             .recoverCatching { context.startActivity(fallbackIntent) }
+            .logFailure(TAG) { "open overlay permission settings failed" }
             .isSuccess
     }
 
@@ -243,8 +249,12 @@ internal class FloatingLyricsOverlayController {
             return false
         }
         if (!hasOverlayPermission(app)) {
+            // 每行歌词都会走到这里，缺权限只在刚变成缺失时记一次
+            if (!missingPermissionLogged) NPLogger.w(TAG, "floating lyrics enabled but overlay permission is missing")
+            missingPermissionLogged = true
             return false
         }
+        missingPermissionLogged = false
         return !isHiddenWhileAppIsVisible()
     }
 
@@ -290,7 +300,7 @@ internal class FloatingLyricsOverlayController {
         rootView = root
         val params = buildLayoutParams().also(::applyStoredPosition)
         val added = runCatching { manager.addView(root, params) }
-            .onFailure { NPLogger.w("NERI-FloatingLyrics", "floating lyrics overlay could not be added", it) }
+            .onFailure { NPLogger.w(TAG, "floating lyrics overlay could not be added", it) }
             .isSuccess
         if (!added) {
             // 权限被收回或系统拒绝窗口时保持未显示状态，下次同步再试
@@ -302,6 +312,7 @@ internal class FloatingLyricsOverlayController {
             return
         }
         layoutParams = params
+        NPLogger.d(TAG, "floating lyrics overlay shown: x=${params.x}, y=${params.y}, width=${params.width}")
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {
@@ -583,7 +594,12 @@ internal class FloatingLyricsOverlayController {
         val manager = windowManager
         val view = rootView
         if (manager != null && view != null) {
-            runCatching { manager.removeView(view) }
+            runCatching { manager.removeView(view) }.logFallback(TAG) { "remove floating lyrics overlay failed" }
+            NPLogger.d(
+                TAG,
+                "floating lyrics overlay removed: enabled=${preferences.enabled}, temporarilyHidden=$temporarilyHidden, " +
+                    "hiddenInApp=${isHiddenWhileAppIsVisible()}, hasLyric=${!displayedContent.lyric.isNullOrBlank()}"
+            )
         }
         rootView = null
         longPressDragController?.cancel()

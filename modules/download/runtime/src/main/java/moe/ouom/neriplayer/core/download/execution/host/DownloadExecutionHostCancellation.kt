@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.execution.host
 
 import android.content.Context
 import android.os.Build
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
@@ -130,6 +131,7 @@ internal class DownloadExecutionHostCancellation(
         val idleOperationIds = synchronized(admission.executionAdmissionLock) {
             ownedOperationIds.filterNot(admission::isExecuting)
         }
+        NPLogger.i("DownloadExecutionHost", "取消全部后台下载宿主: owned=${ownedOperationIds.size}, idle=${idleOperationIds.size}")
         idleOperationIds.forEach { operationId ->
             scheduling.releaseHostAdmissionIfIdle(appContext, operationId)
         }
@@ -298,6 +300,11 @@ internal class DownloadExecutionHostCancellation(
                     errorCode = "HOST_STOPPED"
                 )
             }
+            NPLogger.i(
+                "DownloadExecutionHost",
+                "后台宿主停止下载: operationId=$normalizedId, song=${request.song.name}, state=$currentState, " +
+                    "userStopped=$rescheduleBlocked, retryPrepared=$retryPrepared"
+            )
             if (cancelExecutionBackends) {
                 cancelExecutionBackends(appContext, normalizedId)
             }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.settings.owner
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.storage.ExtraCacheClearResult
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearOutcome
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
@@ -31,6 +32,7 @@ internal class AppSettingsCacheClearOwner(
                 deletedFiles = result.deletedFiles + extra.deletedFiles
             )
         }
+        NPLogger.i("CacheClear", "Cache cleared: options=$options, success=${result.success}, freedBytes=${result.freedBytes}, files=${result.deletedFiles}")
         return formatExtraResult(result)
     }
 }

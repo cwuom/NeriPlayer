@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.metadata.resolveLyricTextForPlayback
 import moe.ouom.neriplayer.data.local.media.isLocalSong
@@ -152,7 +153,8 @@ internal suspend fun resolveBackgroundTranslated(
     resolveBackgroundTranslatedUnchecked(inputs, raw, sources)
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (error: Exception) {
+    NPLogger.fallback("NowPlayingLyrics", "翻译歌词解析失败，本次不显示翻译", error)
     emptyList()
 }
 
@@ -202,7 +204,8 @@ internal suspend fun resolveBackgroundPhonetic(
     resolveBackgroundPhoneticUnchecked(inputs, netease, sources)
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (error: Exception) {
+    NPLogger.fallback("NowPlayingLyrics", "音译歌词解析失败，本次不显示音译", error)
     emptyList()
 }
 

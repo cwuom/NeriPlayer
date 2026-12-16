@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.data.settings.bootstrap
  * Updated: 2026/4/5
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.settings.playback.sanitized
 import moe.ouom.neriplayer.data.model.settings.bootstrap.BootstrapSettingsSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsKeys
@@ -49,6 +51,7 @@ import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLE
 import moe.ouom.neriplayer.core.download.policy.settings.normalizeDownloadParallelism
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val TAG = "BootstrapSettings"
 private const val BOOTSTRAP_SNAPSHOT_PREFS = "bootstrap_settings_snapshot"
 private const val BOOTSTRAP_SNAPSHOT_READY_KEY = "ready"
 private const val BOOTSTRAP_BYPASS_PROXY_KEY = "bypass_proxy"
@@ -77,6 +80,7 @@ fun readBootstrapSettingsSnapshotSync(context: Context): BootstrapSettingsSnapsh
     }
 
     if (Looper.myLooper() == Looper.getMainLooper()) {
+        NPLogger.i(TAG, "No cached bootstrap settings yet, using default proxy, YouTube and download settings until they load")
         warmBootstrapSettingsSnapshot(context)
         return BootstrapSettingsSnapshot()
     }
@@ -85,7 +89,7 @@ fun readBootstrapSettingsSnapshotSync(context: Context): BootstrapSettingsSnapsh
         runBlocking {
             synchronizeBootstrapSettingsSnapshot(context)
         }
-    }.getOrElse {
+    }.logFailure(TAG) { "Failed to load bootstrap settings, using defaults" }.getOrElse {
         BootstrapSettingsSnapshot()
     }
 }
@@ -99,8 +103,9 @@ fun warmBootstrapSettingsSnapshot(context: Context) {
             persistWarmedBootstrapSettingsSnapshot(appContext, snapshot)
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // a later caller can retry after a transient DataStore failure
+            NPLogger.w(TAG, "Failed to warm bootstrap settings, startup keeps using the cached or default values", error)
         } finally {
             bootstrapSnapshotWarmupRunning.set(false)
         }

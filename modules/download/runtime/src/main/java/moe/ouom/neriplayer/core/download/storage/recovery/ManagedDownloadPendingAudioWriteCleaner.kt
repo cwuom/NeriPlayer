@@ -41,7 +41,7 @@ internal object ManagedDownloadPendingAudioWriteCleaner {
             }
             result
         }.onFailure {
-            NPLogger.w(tag, "清理下载提交残留失败: ${it.message}")
+            NPLogger.w(tag, "清理下载提交残留失败: ${it.message}", it)
         }.getOrDefault(StartupRecoveryResult())
     }
 

@@ -130,7 +130,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     init {
         // 本地歌单
         viewModelScope.launch {
-            if (!localRepo.awaitInitialized()) return@launch
+            if (!localRepo.awaitInitialized()) {
+                NPLogger.e("LibraryViewModel", "Local playlists unavailable: repository failed to initialize")
+                return@launch
+            }
             localRepo.playlists.collect { list ->
                 _uiState.value = _uiState.value.copy(localPlaylists = list)
             }
@@ -240,7 +243,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 .distinctBy { "${it.kind}:${it.mediaId}" }
         }
 
-        NPLogger.d("LibraryViewModel-Bili", mapped)
+        NPLogger.d("LibraryViewModel-Bili", "Bilibili library loaded: count=${mapped.size}, kinds=${mapped.groupingBy { it.kind }.eachCount()}")
         return LibraryBilibiliLoadResult.Loaded(mapped)
     }
 
@@ -375,6 +378,8 @@ internal class LibraryNeteaseRefreshOwner(
                     val albums = async { loadResult { loadAlbums(userId) } }
                     val playlistResult = playlists.await()
                     val albumResult = albums.await()
+                    NPLogger.d("LibraryViewModel", "NetEase library loaded: playlists=${playlistResult.getOrNull()?.size}, " +
+                        "albums=${albumResult.getOrNull()?.size}")
                     state.update {
                         it.copy(
                             neteasePlaylists = playlistResult.getOrDefault(it.neteasePlaylists),
@@ -387,6 +392,7 @@ internal class LibraryNeteaseRefreshOwner(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                NPLogger.w("LibraryViewModel", "Refresh NetEase library failed: account unavailable", error)
                 state.update { it.copy(neteaseError = error.message) }
             } finally {
                 if (refreshJob === coroutineContext[Job]) {
@@ -411,6 +417,7 @@ internal class LibraryNeteaseRefreshOwner(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
+        NPLogger.w("LibraryViewModel", "Refresh NetEase library failed", error)
         Result.failure(error)
     }
 }

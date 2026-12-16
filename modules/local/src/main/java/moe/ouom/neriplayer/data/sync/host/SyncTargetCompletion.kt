@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 
 internal suspend fun verifyTargetSyncCompletion(
@@ -23,6 +24,7 @@ internal suspend fun verifyTargetSyncCompletion(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
+        NPLogger.w("SyncProtocolUpgrade", "Could not confirm the protocol version after the upgrade sync", error)
         Result.failure(error)
     }
 }

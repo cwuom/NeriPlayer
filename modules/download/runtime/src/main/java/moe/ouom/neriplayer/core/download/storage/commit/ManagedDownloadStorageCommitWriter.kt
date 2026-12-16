@@ -747,8 +747,8 @@ internal class ManagedDownloadStorageCommitWriter(
     private fun findTreeChild(context: Context, parent: DocumentFile, displayName: String): DocumentFile? {
         val listing = try {
             ManagedDownloadTreeChildQuery.queryChildrenNow(context, parent)
-        } catch (_: Exception) {
-            null
+        } catch (error: Exception) {
+            NPLogger.fallback(tag, "列出目标目录失败，改用逐项查找: $displayName", error); null
         }
         if (listing?.isComplete != true) return parent.findFile(displayName)
         val child = listing.children.firstOrNull { it.name == displayName } ?: return null

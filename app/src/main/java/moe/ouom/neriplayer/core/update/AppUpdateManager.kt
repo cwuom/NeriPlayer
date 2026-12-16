@@ -112,6 +112,7 @@ internal class AppUpdateManager(
         val settings = preferences.first()
         val now = clock()
         if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
+            NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
             return null
         }
         if (state.value.isBusy) return null
@@ -122,6 +123,7 @@ internal class AppUpdateManager(
     }
 
     suspend fun skip(candidate: AppUpdateCandidate) {
+        NPLogger.i(TAG, "用户跳过版本: ${candidate.version}")
         memory.setSkippedBuildUuid(candidate.buildUuid)
     }
 
@@ -131,6 +133,11 @@ internal class AppUpdateManager(
         downloadJob = scope.launch {
             val settings = preferences.first()
             val installed = withContext(io) { installedApk() }
+            NPLogger.i(
+                TAG,
+                "开始下载更新: version=${candidate.version}, channel=${candidate.channel}, apk=${candidate.apk.name}, size=${candidate.apk.size}, " +
+                    "hasDelta=${candidate.delta != null}, deltaEnabled=${settings.deltaEnabled}, baseAvailable=${installed.file != null}"
+            )
             mutableState.value = AppUpdateState.Downloading(candidate, initialProgress(candidate, settings, installed))
             var apk: File? = null
             try {
@@ -144,6 +151,7 @@ internal class AppUpdateManager(
                 beginInstall(candidate, apk)
                 installer.install(apk)
             } catch (error: CancellationException) {
+                NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
                 mutableState.value = AppUpdateState.Available(candidate)
                 throw error
             } catch (error: Exception) {
@@ -165,6 +173,7 @@ internal class AppUpdateManager(
         val current = state.value
         val candidate = current.candidate ?: return
         val apk = (current as? AppUpdateState.Failed ?: return).apk
+        NPLogger.i(TAG, "重试安装更新: version=${candidate.version}, hasPackage=${apk?.isFile == true}")
         if (apk == null || !apk.isFile) {
             downloadAndInstall()
             return
@@ -183,6 +192,7 @@ internal class AppUpdateManager(
 
     fun onInstallStatus(status: AppUpdateInstallStatus, message: String?, confirmation: Intent?) {
         val installing = state.value as? AppUpdateState.Installing
+        NPLogger.i(TAG, "安装会话状态: $status, message=$message, hasConfirmation=${confirmation != null}, installing=${installing != null}")
         when (status) {
             AppUpdateInstallStatus.PendingUserAction -> mutableConfirmation.value = confirmation
             // 自更新成功时进程通常已被系统结束，能收到说明安装器保留了旧进程
@@ -203,6 +213,7 @@ internal class AppUpdateManager(
     /** 确认页拉不起来时会话不会再回调，转为安装失败让用户重试，而不是一直停在安装中 */
     fun onConfirmationUnavailable() {
         val installing = state.value as? AppUpdateState.Installing ?: return
+        NPLogger.w(TAG, "系统安装确认页无法打开: version=${installing.candidate.version}")
         mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
     }
 
@@ -217,9 +228,11 @@ internal class AppUpdateManager(
             val result = resolve(settings.channel)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
+                NPLogger.i(TAG, "检查期间更新通道已改变，丢弃结果: channel=${settings.channel}")
                 publish(AppUpdateState.Idle)
                 return null
             }
+            NPLogger.i(TAG, "检查更新完成: channel=${settings.channel}, current=${localBuild.versionName}, ${describe(result)}")
             when (result) {
                 is AppUpdateCheckResult.Available -> publish(AppUpdateState.Available(result.candidate))
                 is AppUpdateCheckResult.AvailableExternally -> publish(AppUpdateState.AvailableExternally(result.build))
@@ -237,12 +250,20 @@ internal class AppUpdateManager(
         }
     }
 
+    private fun describe(result: AppUpdateCheckResult): String = when (result) {
+        is AppUpdateCheckResult.Available -> "发现新版本 ${result.candidate.version}, delta=${result.candidate.delta != null}"
+        is AppUpdateCheckResult.AvailableExternally -> "发现外部构建 ${result.build.version}"
+        is AppUpdateCheckResult.UpToDate -> "无需更新, latest=${result.latestVersion}, currentIsNewer=${result.currentIsNewer}"
+        is AppUpdateCheckResult.NoCompatibleBuild -> "没有适合此设备的安装包, latest=${result.latestVersion}"
+    }
+
     private suspend fun resolve(channel: AppUpdateChannel): AppUpdateCheckResult {
         val feed = try {
             source.fetch(channel)
         } catch (error: AppUpdateException) {
             // ci-build 由合并后的 master 推送创建；在那之前直接读 master 的 CI 运行
             if (channel != AppUpdateChannel.Ci || error.error != AppUpdateError.NoRelease) throw error
+            NPLogger.fallback(TAG, "ci-build 尚未发布，改查 CI 运行", error)
             val run = ciRuns.latestSuccessfulRun() ?: throw error
             return AppUpdateResolver.resolveCiRun(run, localBuild)
         }

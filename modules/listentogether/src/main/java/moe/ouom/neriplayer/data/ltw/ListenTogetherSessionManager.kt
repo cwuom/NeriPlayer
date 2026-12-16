@@ -700,7 +700,7 @@ class ListenTogetherSessionManager(
                 override fun onProtocolError(rawText: String, error: Throwable) {
                     NPLogger.w(
                         "NERI-ListenTogether",
-                        "WebSocket protocol decode failed: ${error.message}, raw=${rawText.take(512)}"
+                        "WebSocket protocol decode failed: ${error.message}, raw=${rawText.take(512)}", error
                     )
                     _sessionState.value = _sessionState.value.copy(
                         lastError = "Protocol: ${error.message ?: error.javaClass.simpleName}"
@@ -1406,7 +1406,7 @@ class ListenTogetherSessionManager(
     }
 
     private fun onReconnectRefreshFailure(error: Throwable, reason: String) {
-        NPLogger.w(TAG, "refreshRoomStateAfterReconnect(): reason=$reason, error=${error.message}")
+        NPLogger.w(TAG, "refreshRoomStateAfterReconnect(): reason=$reason, error=${error.message}", error)
         val message = error.message ?: error.javaClass.simpleName
         _sessionState.value = _sessionState.value.copy(lastError = message)
         if (connectionRecoveryOwner.handleTerminalFailure(message, "refresh_after_reconnect")) return

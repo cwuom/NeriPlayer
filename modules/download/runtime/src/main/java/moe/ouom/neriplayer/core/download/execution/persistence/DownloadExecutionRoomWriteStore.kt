@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.persistence.batch.DownloadExecutionRoomBatchStore
 import android.content.Context
 import androidx.room.withTransaction
@@ -20,6 +21,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.DownloadOperationState
 import moe.ouom.neriplayer.data.model.download.normalizeDownloadOperationId
 import moe.ouom.neriplayer.data.model.stableKey
+
+private const val TAG = "DownloadExecutionRoomStore"
 
 internal fun canStartBatchForCurrentNetworkImpl(
     batch: DownloadBatchEntity,
@@ -163,10 +166,17 @@ internal class DownloadExecutionRoomWriteStore(
                     ?: return@withTransaction false
             } else null
             if (expectedAttemptId != null && request?.attemptId != expectedAttemptId) {
+                NPLogger.d(
+                    TAG,
+                    "忽略旧代次的下载状态回写: operationId=$operationId, requested=$state, " +
+                        "expectedAttempt=$expectedAttemptId, currentAttempt=${request?.attemptId}"
+                )
                 return@withTransaction false
             }
             val nextState = resolveDownloadOperationState(current.state, state)
-                ?: return@withTransaction false
+                ?: return@withTransaction false.also {
+                    NPLogger.d(TAG, "下载状态不允许变更: operationId=$operationId, ${current.state} -> $state, error=$errorCode")
+                }
             val settlesBatchCompletion = nextState == DownloadOperationState.COMPLETED.wireName ||
                 nextState == DownloadOperationState.FINALIZED.wireName
             if (nextState == current.state) {
@@ -187,6 +197,7 @@ internal class DownloadExecutionRoomWriteStore(
                     nowMs = nowMs
                 )
                 if (isAutomaticDownloadRetryExhausted(errorCode, retryPlan.retryCount)) {
+                    NPLogger.w(TAG, "下载自动重试次数用尽: operationId=$operationId, retryCount=${retryPlan.retryCount}, error=$errorCode")
                     val changed = dao.transitionState(
                         operationId, listOf(current.state), "INVALID", nowMs,
                         "${errorCode}_RETRY_EXHAUSTED"
@@ -201,6 +212,11 @@ internal class DownloadExecutionRoomWriteStore(
                     }
                     return@withTransaction changed
                 }
+                NPLogger.d(
+                    TAG,
+                    "下载等待重试: operationId=$operationId, from=${current.state}, retryCount=${retryPlan.retryCount}, " +
+                        "retryInMs=${retryPlan.nextRetryAtMs?.minus(nowMs)}, notBefore=$retryNotBeforeMs, error=$errorCode"
+                )
                 return@withTransaction dao.transitionToRetryable(
                     operationId = operationId,
                     expectedStates = listOf(current.state),
@@ -220,6 +236,7 @@ internal class DownloadExecutionRoomWriteStore(
                 updatedAtMs = nowMs,
                 errorCode = errorCode
             ) > 0
+            NPLogger.d(TAG, "下载状态变更: operationId=$operationId, ${current.state} -> $nextState, changed=$changed, error=$errorCode")
             if (changed && settlesBatchCompletion) {
                 // 最终 operation 和批次成员必须原子落库，避免进程恰好在
                 // UI 异步终态回写前退出后留下永久待处理成员
@@ -656,6 +673,11 @@ internal class DownloadExecutionRoomWriteStore(
         }
     }
 
+    private fun denyStart(operationId: String, reason: String): Boolean {
+        NPLogger.d(TAG, "下载暂不能开始执行: operationId=$operationId, reason=$reason")
+        return false
+    }
+
     internal suspend fun tryStartImpl(
         context: Context,
         operationId: String,
@@ -666,13 +688,13 @@ internal class DownloadExecutionRoomWriteStore(
     ): Boolean {
         return database.withTransaction {
             val dao = database.downloadOperationDao()
-            var target = dao.findHeader(operationId) ?: return@withTransaction false
+            var target = dao.findHeader(operationId) ?: return@withTransaction denyStart(operationId, "记录不存在")
             if (target.libraryId != currentLibraryId(context)) {
                 if (
                     target.stopRequestedByUser ||
                         target.state !in ACTIVE_OPERATION_STATES
                 ) {
-                    return@withTransaction false
+                    return@withTransaction denyStart(operationId, "属于其他下载目录且状态为 ${target.state}")
                 }
                 val rebound = dao.rehomeOperationLibrary(
                     operationId = operationId,
@@ -681,15 +703,15 @@ internal class DownloadExecutionRoomWriteStore(
                     states = listOf(target.state),
                     updatedAtMs = System.currentTimeMillis()
                 ) > 0
-                if (!rebound) return@withTransaction false
+                if (!rebound) return@withTransaction denyStart(operationId, "改绑到当前下载目录失败")
                 target = dao.findHeader(operationId) ?: return@withTransaction false
             }
-            if (target.stopRequestedByUser) return@withTransaction false
+            if (target.stopRequestedByUser) return@withTransaction denyStart(operationId, "用户已停止")
             if (
                 target.state == DownloadOperationState.RETRYABLE.wireName &&
                     !isRetryDeadlineReady(target.nextRetryAtMs, nowMs)
             ) {
-                return@withTransaction false
+                return@withTransaction denyStart(operationId, "未到重试时间，还差 ${target.nextRetryAtMs?.minus(nowMs)}ms")
             }
             val expectedStates = buildList {
                 add("PENDING_QUEUE")
@@ -699,27 +721,27 @@ internal class DownloadExecutionRoomWriteStore(
                     addAll(INTERRUPTED_DOWNLOAD_OPERATION_STATES)
                 }
             }
-            if (target.state !in expectedStates) return@withTransaction false
+            if (target.state !in expectedStates) return@withTransaction denyStart(operationId, "状态为 ${target.state}")
             if (access.hasOtherValidWaitingStorageMutation(database, target)) {
-                return@withTransaction false
+                return@withTransaction denyStart(operationId, "同一歌曲有任务在等待下载目录变更")
             }
             val batchId = target.batchId
             val batchGeneration = target.batchGeneration
             if (batchId != null || batchGeneration != null) {
                 if (batchId == null || batchGeneration == null) {
-                    return@withTransaction false
+                    return@withTransaction denyStart(operationId, "批次信息不完整")
                 }
                 val batch = database.downloadBatchDao()
                     .findBatch(batchId, batchGeneration)
-                    ?: return@withTransaction false
+                    ?: return@withTransaction denyStart(operationId, "所属批次已不存在: $batchId")
                 // 网络代际和 RUNNING 转换必须在同一事务内检查，避免旧确认越过新等待态
                 if (!canStartBatchForCurrentNetworkImpl(batch, currentNetworkGeneration)) {
-                    return@withTransaction false
+                    return@withTransaction denyStart(operationId, "所属批次在等待网络或正在清空: stateBits=${batch.stateBits}")
                 }
             }
 
             if (!winsExecutionClaim(database, dao, target, operationId)) {
-                return@withTransaction false
+                return@withTransaction denyStart(operationId, "同一歌曲的另一个任务优先")
             }
             if (target.state in DURABLE_CORE_EXECUTION_STATES) {
                 return@withTransaction true

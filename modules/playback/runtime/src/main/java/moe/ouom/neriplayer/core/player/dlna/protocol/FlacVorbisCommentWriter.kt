@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
  * Pure-Kotlin lossless FLAC METADATA_BLOCK_VORBIS_COMMENT writer.
@@ -114,7 +115,8 @@ object FlacVorbisCommentWriter {
             if (targetFile.exists()) targetFile.delete()
             succeeded = tmpFile.renameTo(targetFile)
             succeeded
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback("NERI-DlnaCast", "write FLAC tags for casting failed, serve untagged file", error)
             false
         } finally {
             if (!succeeded && tmpFile.exists()) {

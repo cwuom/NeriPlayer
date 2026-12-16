@@ -11,6 +11,9 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -33,6 +36,7 @@ import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.readCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
+import moe.ouom.neriplayer.core.player.url.songUrlResultLabel
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -404,6 +408,10 @@ internal class DlnaPlaybackBridge(
                         publishResolvedAudioInfoIfCurrent(song, forPrequeue, refreshed)
                         return DlnaUrlResolution.Success(refreshed)
                     }
+                    NPLogger.w(
+                        "NERI-PlayerManager",
+                        "no castable source: id=${song.id}, cachedMime=$cachedMime, rendererCompatible=$rendererCompatible, refreshed=${songUrlResultLabel(refreshed)}"
+                    )
                     if (!rendererCompatible) {
                         val msg = port.getLocalizedString(
                             CoreCommonR.string.dlna_err_cached_format_unsupported,
@@ -463,11 +471,12 @@ internal class DlnaPlaybackBridge(
         requestToken: Long
     ): Boolean {
         if (!DlnaCastManager.isCastingActive()) return false
+        NPLogger.d("NERI-PlayerManager", "track start handed to renderer: id=${song.id}, token=$requestToken, positionMs=$resumePositionMs, startPaused=$startPaused")
         runCatching {
             engine.player.playWhenReady = false
             engine.player.stop()
             engine.player.clearMediaItems()
-        }
+        }.logFallback("NERI-PlayerManager") { "silence local player before casting failed" }
         playbackAttempt.finishPendingMediaLoad()
         playbackResume.updateResumeRequested(!startPaused)
         nowPlaying.publishPlayWhenReady(!startPaused)
@@ -609,6 +618,7 @@ internal class DlnaPlaybackBridge(
                     runCatching { cacheDataSource.close() }
                 }
                 if (tmp.length() != contentLength) {
+                    NPLogger.w("NERI-PlayerManager", "cached audio export is incomplete: key=$cacheKey, copied=${tmp.length()}/$contentLength")
                     return@runCatching null
                 }
                 if (target.exists()) target.delete()
@@ -621,7 +631,7 @@ internal class DlnaPlaybackBridge(
                 } else {
                     null
                 }
-            }.getOrNull()
+            }.logFailure("NERI-PlayerManager") { "export cached audio for casting failed: key=$cacheKey" }.getOrNull()
         } finally {
             if (!committed && tmp.exists()) {
                 tmp.delete()

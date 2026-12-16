@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.lanltw.transport
 
 import androidx.annotation.VisibleForTesting
 import okhttp3.*
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.lanltw.core.LanClock
 import moe.ouom.neriplayer.lanltw.protocol.LanCodec
@@ -32,11 +33,19 @@ class LanWebSocketClient(private val http: OkHttpClient, private val clock: LanC
                 val t3 = clock.nowMs()
                 if (generations.get() != ticket) return
                 val message = LanCodec.decode(text)
-                if (message == null) { webSocket.close(1008, "Invalid message"); return }
+                if (message == null) {
+                    NPLogger.w("LAN-Socket", "stage=invalid-message chars=${text.length}")
+                    webSocket.close(1008, "Invalid message"); return
+                }
                 onMessage(message, t3)
             }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { finish(false) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // 主动断开也会回调到这里，只记仍在使用的连接
+                if (generations.get() == ticket) NPLogger.w("LAN-Socket", "stage=socket-failed status=${response?.code}", t)
+                finish(false)
+            }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                NPLogger.i("LAN-Socket", "stage=closed-by-host code=$code reason=$reason current=${generations.get() == ticket}")
                 if (code == LAN_ROOM_DESTROYED_CLOSE_CODE) finish(true)
                 webSocket.close(code, reason)
             }
@@ -45,7 +54,10 @@ class LanWebSocketClient(private val http: OkHttpClient, private val clock: LanC
     }
     fun send(message: LanMessage): Boolean {
         val current = socket ?: return false
-        if (current.queueSize() > 256 * 1024) { close(); return false }
+        if (current.queueSize() > 256 * 1024) {
+            NPLogger.w("LAN-Socket", "stage=send-backlog bytes=${current.queueSize()} type=${message.type}")
+            close(); return false
+        }
         return current.send(LanCodec.encode(message))
     }
     fun close() { generations.incrementAndGet(); val previous = socket; socket = null; previous?.close(1000, "Leave"); previous?.cancel() }

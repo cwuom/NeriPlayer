@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.bilibili.api.history
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
 import java.io.IOException
 import moe.ouom.neriplayer.network.http.awaitResponse
@@ -31,7 +32,10 @@ internal class BiliHistoryApi(
 
     suspend fun reportHeartbeat(target: BiliPlayHistoryTarget, playedSec: Long) {
         val authenticated = authenticatedCookies() ?: return
-        if (isHistoryPaused(authenticated)) return
+        if (isHistoryPaused(authenticated)) {
+            NPLogger.d("NERI-BiliHistory", "账号已暂停观看历史，不上报: aid=${target.aid}, cid=${target.cid}")
+            return
+        }
         val form = buildBiliHeartbeatForm(target, playedSec, authenticated.csrf)
         val request = authenticated.request(HEARTBEAT_URL).post(form).build()
         val code = executeJson(request).optInt("code", -1)

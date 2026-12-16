@@ -224,6 +224,7 @@ class BiliWebLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         loginCompletionWatcher.stop()
+        NPLogger.i(LOG_TAG, "Bilibili web login closed: returned=$hasReturned")
         if (hasLiveWebView) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -260,6 +261,7 @@ class BiliWebLoginActivity : ComponentActivity() {
                 )
             )
             if (!shouldAutoCompleteBiliWebLogin(map)) {
+                NPLogger.w(LOG_TAG, "Manual cookie read incomplete, observed=${map.keys.intersect(IMPORTANT_COOKIE_KEYS.toSet())}")
                 showNeriViewSnackbar(
                     webView,
                     getString(CoreCommonR.string.snackbar_cookie_empty),
@@ -272,8 +274,10 @@ class BiliWebLoginActivity : ComponentActivity() {
                 map.forEach { (key, value) -> put(key, value) }
             }.toString()
             setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
+            NPLogger.i(LOG_TAG, "Login returned by manual cookie read, keys=${map.keys}")
             finish()
         } catch (error: Throwable) {
+            NPLogger.w(LOG_TAG, "Manual cookie read failed", error)
             showNeriViewSnackbar(
                 webView,
                 getString(CoreCommonR.string.snackbar_read_failed, error.message ?: error.javaClass.simpleName),
@@ -367,7 +371,7 @@ class BiliWebLoginActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             super.onPageStarted(view, url, favicon)
-            NPLogger.d(LOG_TAG, "Page started: $url")
+            logLoginPage(LOG_TAG, "started", url)
             val host = runCatching { url?.toUri()?.host }.getOrNull()
             if (hostMatchesAnyDomain(host, ALLOWED_LOGIN_DOMAINS)) {
                 loginCompletionWatcher.scheduleCheck()
@@ -384,7 +388,7 @@ class BiliWebLoginActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
-            NPLogger.d(LOG_TAG, "Page finished: $url")
+            logLoginPage(LOG_TAG, "finished", url)
             val host = runCatching { url?.toUri()?.host }.getOrNull()
             if (hostMatchesAnyDomain(host, ALLOWED_LOGIN_DOMAINS)) {
                 loginCompletionWatcher.scheduleCheck()
@@ -494,7 +498,7 @@ class BiliWebLoginActivity : ComponentActivity() {
             cookieMap.forEach { (k, v) -> put(k, v) }
         }.toString()
         setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
-        NPLogger.d(LOG_TAG, "Login OK, cookie keys=${cookieMap.keys}")
+        NPLogger.i(LOG_TAG, "Login OK, cookie keys=${cookieMap.keys}")
         finish()
         return true
     }

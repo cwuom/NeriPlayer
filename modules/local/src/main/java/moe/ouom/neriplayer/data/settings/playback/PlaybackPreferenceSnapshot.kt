@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.data.settings.playback
  * Updated: 2026/4/5
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_NETEASE_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_YOUTUBE_AUDIO_QUALITY
@@ -144,6 +146,7 @@ private const val PLAYBACK_LYRICON_ENABLED_KEY = "lyricon_enabled"
 private const val PLAYBACK_AMLL_LYRICS_ENABLED_KEY = "amll_lyrics_enabled"
 private const val PLAYBACK_PREFER_WORD_TIMED_LYRICS_KEY = "prefer_word_timed_lyrics"
 private const val PLAYBACK_DEFAULT_LYRIC_SOURCE_KEY = "default_lyric_source"
+private const val TAG = "PlaybackPreferences"
 private val playbackPreferenceSnapshotWarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 private val playbackPreferenceSnapshotWarmLock = Any()
 private val playbackPreferenceSnapshotPersistenceLock = Any()
@@ -154,7 +157,7 @@ private var playbackPreferenceSnapshotWarmScheduled = false
 suspend fun readPlaybackPreferenceSnapshot(context: Context): PlaybackPreferenceSnapshot {
     return runCatching {
         context.dataStore.data.first().toPlaybackPreferenceSnapshot()
-    }.getOrElse {
+    }.logFailure(TAG) { "Failed to load playback settings, using the cached or default values" }.getOrElse {
         readCachedPlaybackPreferenceSnapshot(context) ?: PlaybackPreferenceSnapshot()
     }.also { snapshot ->
         persistPlaybackPreferenceSnapshot(context, snapshot)
@@ -181,12 +184,14 @@ private fun schedulePlaybackPreferenceSnapshotWarm(context: Context) {
         }
         playbackPreferenceSnapshotWarmScheduled = true
     }
+    NPLogger.i(TAG, "No cached playback settings yet, using default quality and lyric settings until they load")
     playbackPreferenceSnapshotWarmScope.launch {
         try {
             val snapshot = context.dataStore.data.first().toPlaybackPreferenceSnapshot()
             persistPlaybackPreferenceSnapshot(context, snapshot)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             // 这里只做后台补热，失败时继续让调用方走默认值
+            NPLogger.w(TAG, "Failed to warm playback settings, playback keeps using defaults", error)
         } finally {
             playbackPreferenceSnapshotWarmScheduled = false
         }
@@ -199,7 +204,7 @@ internal suspend fun updatePlaybackPreferenceSnapshot(
 ) {
     val currentSnapshot = runCatching {
         context.dataStore.data.first().toPlaybackPreferenceSnapshot()
-    }.getOrElse {
+    }.logFailure(TAG) { "Failed to load playback settings, using the cached or default values" }.getOrElse {
         readCachedPlaybackPreferenceSnapshot(context) ?: PlaybackPreferenceSnapshot()
     }
     persistPlaybackPreferenceSnapshot(context, transform(currentSnapshot))

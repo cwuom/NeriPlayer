@@ -77,7 +77,7 @@ internal object ManagedDownloadMetadataCodec {
         return runCatching {
             ManagedDownloadStorageJsonCodec.downloadedAudioMetadataFromJsonObject(JSONObject(rawJson))
         }.onFailure {
-            NPLogger.w(TAG, "解析写回元数据失败: ${it.message}")
+            NPLogger.w(TAG, "解析写回元数据失败: ${it.message}", it)
         }.getOrNull()
     }
 
@@ -97,7 +97,7 @@ internal object ManagedDownloadMetadataCodec {
                 put("downloadFinalized", true)
             }.toString()
         }.onFailure {
-            NPLogger.w(TAG, "恢复 finalized 元数据失败: ${it.message}")
+            NPLogger.w(TAG, "恢复 finalized 元数据失败: ${it.message}", it)
         }.getOrNull()
     }
 

@@ -22,7 +22,7 @@ internal class AndroidListenTogetherNetworkMonitor(
             connectivityManager.registerDefaultNetworkCallback(candidate)
             callback = candidate
         } catch (error: RuntimeException) {
-            NPLogger.w(TAG, "register default network callback failed: ${error.message}")
+            NPLogger.w(TAG, "register default network callback failed", error)
         }
     }
 
@@ -32,7 +32,7 @@ internal class AndroidListenTogetherNetworkMonitor(
         try {
             connectivityManager()?.unregisterNetworkCallback(registered)
         } catch (error: RuntimeException) {
-            NPLogger.w(TAG, "unregister default network callback failed: ${error.message}")
+            NPLogger.w(TAG, "unregister default network callback failed", error)
         }
     }
 
@@ -40,7 +40,7 @@ internal class AndroidListenTogetherNetworkMonitor(
     override fun hasDefaultNetwork(): Boolean = try {
         connectivityManager()?.let { it.activeNetwork != null } ?: true
     } catch (error: RuntimeException) {
-        NPLogger.w(TAG, "read default network failed: ${error.message}")
+        NPLogger.w(TAG, "read default network failed", error)
         true
     }
 

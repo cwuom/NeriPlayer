@@ -52,9 +52,18 @@ internal class AndroidSyncLocalApplyHost(
     }
 
     override fun applyDeletions(data: SyncData, expectedMutationVersion: Long): Boolean {
-        if (!storage.mergePlaylistUsageDeletionBarriersIfMutationVersion(expectedMutationVersion, data.playlistUsageDeletions)) return false
-        if (!storage.setLyricOverridesIfMutationVersion(expectedMutationVersion, data.lyricOverrides)) return false
-        if (!storage.setPlaylistDeletionStateIfMutationVersion(expectedMutationVersion, data.playlists, clearRestored = false)) return false
+        if (!storage.mergePlaylistUsageDeletionBarriersIfMutationVersion(expectedMutationVersion, data.playlistUsageDeletions)) {
+            NPLogger.w(TAG, "Skip applying merged sync data because local usage deletion epoch changed")
+            return false
+        }
+        if (!storage.setLyricOverridesIfMutationVersion(expectedMutationVersion, data.lyricOverrides)) {
+            NPLogger.w(TAG, "Skip applying merged sync data because local lyric override epoch changed")
+            return false
+        }
+        if (!storage.setPlaylistDeletionStateIfMutationVersion(expectedMutationVersion, data.playlists, clearRestored = false)) {
+            NPLogger.w(TAG, "Skip applying merged sync data because local playlist deletion epoch changed")
+            return false
+        }
         val deletionStateApplied = storage.setDeletionStateIfMutationVersion(
             expectedMutationVersion = expectedMutationVersion,
             recentPlayDeletions = data.recentPlayDeletions,

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.catalog
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -176,6 +177,13 @@ internal object ManagedLibraryItemRoomStore {
                     )
                 }
                 .mapTo(linkedSetOf()) { row -> row.stableKey }
+            if (removedStableKeys.isNotEmpty()) {
+                NPLogger.i(
+                    "ManagedLibraryItemStore",
+                    "数据库移除目录里已不存在的下载歌曲: removed=${removedStableKeys.size}, incoming=${songs.size}, " +
+                        "library=$libraryId, first=${removedStableKeys.first()}"
+                )
+            }
             // 删除事实与预览同事务提交，完整备份尚未覆盖时也不会在重启后复活
             updateDeletedStableKeys(
                 database,

@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.sync.remote.SyncRemoteSnapshotDecoder
 import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
 import moe.ouom.neriplayer.data.sync.host.observeCurrentSyncProtocol
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.sync.host.logRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 
 internal class GitHubSyncBackend(
@@ -49,10 +50,12 @@ internal class GitHubSyncBackend(
     override val mutationConflictMessage = "Local state changed during GitHub sync"
 
     override suspend fun fetch(): Result<SyncDatasetRemoteSnapshot<Version>> =
-        fetchRemoteSnapshot()
+        fetchRemoteSnapshot().onSuccess { logRemoteSnapshot(TAG, it) }
 
-    override suspend fun refetch(version: Version): Result<SyncDatasetRemoteSnapshot<Version>> =
-        fetchRemoteSnapshot()
+    override suspend fun refetch(version: Version): Result<SyncDatasetRemoteSnapshot<Version>> {
+        NPLogger.w(TAG, "GitHub branch moved during upload, fetching remote again before retrying")
+        return fetch()
+    }
 
     override suspend fun upload(data: SyncDataset, version: Version): Result<Version> =
         uploadLocalData(data, version)
@@ -100,6 +103,7 @@ internal class GitHubSyncBackend(
 
     private suspend fun fetchLegacySnapshot(snapshot: GitHubArchiveHead): Result<SyncDatasetRemoteSnapshot<Version>> {
         val head = snapshot.head
+        NPLogger.i(TAG, "GitHub archive manifest not found, looking for legacy backup files")
         val fetched = SyncFallbackFileReader.read(
             preferredFileName = preferredFileName,
             fallbackFileNames = SyncDataSerializer.getReadFallbackFileNames(useDataSaver),
@@ -174,7 +178,8 @@ internal class GitHubSyncBackend(
         val head = resolveUploadHead(version).getOrElse { return Result.failure(it) }
         val prepareStarted = System.nanoTime()
         return archive.prepareCancellable(data).use { prepared ->
-            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms")
+            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms, " +
+                "objects=${prepared.paths.size}, alreadyRemote=${version.knownPaths.size}, dataSaver=$useDataSaver")
             val files = prepared.objects(version.knownPaths)
                 .map { it.path to it.content } + sequenceOf(SyncArchiveRepository.MANIFEST_FILE_NAME to prepared.content)
             val publishStarted = System.nanoTime()

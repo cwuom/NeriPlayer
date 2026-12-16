@@ -5,6 +5,7 @@ import android.util.LruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -76,6 +77,7 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             throw cancelled
         } catch (error: Exception) {
             serverFailure = error
+            NPLogger.fallback(TAG, "server lyrics request failed, try online match: id=${song.id}, song=${song.name}", error)
             emptyList()
         }
         val result = if (original.any { it.text.isNotBlank() }) {
@@ -119,7 +121,8 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             loader(request)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(TAG, "online lyrics match failed: id=${song.id}, song=${song.name}", error)
             return null
         }
         val accepted = PlayerLyricsProvider.selectFirstUsableAutomaticExternalLyrics(
@@ -133,6 +136,8 @@ internal class ServerLyricsResolver(private val clockNanos: () -> Long = System:
             matchedOnline = true, neteaseSongId = accepted.neteaseSongId, matchedSource = accepted.source)
     }
 }
+
+private const val TAG = "NERI-ServerLyrics"
 
 private val sharedServerLyricsResolver = ServerLyricsResolver()
 
@@ -206,7 +211,8 @@ internal suspend fun resolveServerTranslatedLyrics(
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true).translatedLyrics
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "translated lyrics unavailable: id=${song.id}, song=${song.name}", error)
         emptyList()
     }
 }
@@ -225,7 +231,8 @@ internal suspend fun resolveServerRomanizedLyrics(
         resolveServerLyrics(song, preferWordTimed, matcher, reuseExpiredEntry = true)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "romanized lyrics unavailable: id=${song.id}, song=${song.name}", error)
         return emptyList()
     }
     if (resolved.romanizedLyrics.isNotEmpty() || !resolved.matchedOnline) {

@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
@@ -73,7 +74,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
                 report = AppContainer.playbackStatsRepo.readListeningReport(period)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NPLogger.w("ListeningReport", "Generate listening report failed: period=$period", e)
                 loadFailed = true
             }
         }
@@ -92,7 +94,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
             launched = true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            NPLogger.w("ListeningReport", "Prepare listening report export failed", e)
             showExportMessage(context, R.string.report_save_failed)
         } finally {
             if (!launched) {
@@ -118,7 +121,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
                 if (source == selected) showExportMessage(context, R.string.report_saved)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NPLogger.w("ListeningReport", "Save listening report failed: period=$source, hasSnapshot=${snapshot != null}", e)
                 if (source == selected) showExportMessage(context, R.string.report_save_failed)
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { snapshot?.delete() }

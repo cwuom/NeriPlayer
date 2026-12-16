@@ -81,7 +81,8 @@ internal class NeteaseFallbackResolver(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "NERI-PlayerManager",
-                "Bili auto source search failed: query=$query, duration=$durationFilter, error=${error.message}"
+                "Bili auto source search failed: id=${song.id}, query=$query, duration=$durationFilter",
+                error
             )
             emptyList()
         }
@@ -98,7 +99,8 @@ internal class NeteaseFallbackResolver(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "NERI-PlayerManager",
-                "Bili auto source search retry failed: query=$query, error=${error.message}"
+                "Bili auto source search retry failed: id=${song.id}, query=$query",
+                error
             )
             emptyList()
         }
@@ -124,12 +126,16 @@ internal class NeteaseFallbackResolver(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "NERI-PlayerManager",
-                "Bili auto source stream resolve failed: bvid=${videoInfo.bvid}, cid=${pageMatch.page.cid}, error=${error.message}"
+                "Bili auto source stream resolve failed: bvid=${videoInfo.bvid}, cid=${pageMatch.page.cid}",
+                error
             )
             return null
         }
 
-        val selectedStream = audioStream?.takeIf { it.url.isNotBlank() } ?: return null
+        val selectedStream = audioStream?.takeIf { it.url.isNotBlank() } ?: run {
+            NPLogger.w("NERI-PlayerManager", "Bili auto source has no playable stream: bvid=${videoInfo.bvid}, streams=${availableStreams.size}")
+            return null
+        }
 
         val durationMs = pageMatch.page.durationSec
             .takeIf { it > 0 }
@@ -168,7 +174,8 @@ internal class NeteaseFallbackResolver(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "NERI-PlayerManager",
-                "Bili auto source video info failed: bvid=${candidate.bvid}, aid=${candidate.aid}, error=${error.message}"
+                "Bili auto source video info failed: bvid=${candidate.bvid}, aid=${candidate.aid}",
+                error
             )
             null
         }
@@ -210,7 +217,7 @@ internal class NeteaseFallbackResolver(
 
         NPLogger.w(
             "NERI-PlayerManager",
-            "Matched local audio not readable, skip local fallback: song=${song.name}"
+            "Matched local audio not readable, skip local fallback: id=${song.id}, song=${song.name}, candidates=${candidates.size}"
         )
         return null
     }

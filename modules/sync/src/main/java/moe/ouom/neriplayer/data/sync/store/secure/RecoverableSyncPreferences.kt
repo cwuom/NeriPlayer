@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.sync.store.secure
 import android.content.SharedPreferences
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.storage.SecurePreferencesOpener
 import moe.ouom.neriplayer.data.sync.store.state.KEY_CONFIGURATION_GENERATION
 import moe.ouom.neriplayer.data.sync.store.state.KEY_SYNC_MUTATION_VERSION
@@ -57,7 +58,10 @@ internal class RecoverableSyncPreferences(private val open: () -> SharedPreferen
                 listeners.forEach { listener -> runCatching { previous.unregisterOnSharedPreferenceChangeListener(listener) } }
             }
             current = null
-            throw if (error is SyncStorageUnavailableException) error else SyncStorageUnavailableException(error)
+            throw if (error is SyncStorageUnavailableException) error else {
+                NPLogger.w("NERI-SyncSecureStorage", "Secure sync storage access failed, will reopen on next use, session=$session", error)
+                SyncStorageUnavailableException(error)
+            }
         }
     }
 

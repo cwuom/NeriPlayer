@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution.worker
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.download.execution.persistence.REUSABLE_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHosts
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
@@ -33,12 +35,14 @@ class WifiBoundDownloadWakeWorker(
         val operationId = inputData.getString(OPERATION_ID_KEY)
             ?.let(::normalizeDownloadOperationId)
         if (operationId == null) {
-            if (!shouldHandoffWifiBoundDownloadWake(applicationContext.currentDownloadNetworkTypeOrNull())) {
+            val networkType = applicationContext.currentDownloadNetworkTypeOrNull()
+            if (!shouldHandoffWifiBoundDownloadWake(networkType)) {
+                NPLogger.d(TAG, "WIFI 唤醒时当前网络仍不可用，稍后重试: networkType=$networkType, attempt=$runAttemptCount")
                 return@withContext Result.retry()
             }
-            return@withContext if (
-                GlobalDownloadManager.recoverPendingDownloadsFromWifiWake(applicationContext)
-            ) {
+            val recovered = GlobalDownloadManager.recoverPendingDownloadsFromWifiWake(applicationContext)
+            NPLogger.i(TAG, "WIFI 可用，恢复等待中的下载: recovered=$recovered, attempt=$runAttemptCount")
+            return@withContext if (recovered) {
                 Result.success()
             } else {
                 Result.retry()
@@ -73,6 +77,7 @@ class WifiBoundDownloadWakeWorker(
     }
 
     companion object {
+        private const val TAG = "NERI-DownloadWifiWake"
         internal const val OPERATION_ID_KEY = "operation_id"
         private const val WORK_NAME_PREFIX = "download_wifi_wake_"
         private const val GLOBAL_WORK_NAME = "download_wifi_wake_all"
@@ -88,7 +93,7 @@ class WifiBoundDownloadWakeWorker(
                         buildGlobalRequest()
                     )
                 true
-            }.getOrDefault(false)
+            }.logFailure(TAG) { "登记 WIFI 唤醒失败，等待 WIFI 的下载不会自动恢复" }.getOrDefault(false)
         }
 
         fun schedule(

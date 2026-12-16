@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.viewmodel.artist
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import android.app.Application
@@ -31,6 +32,8 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMedia
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailUrl
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
+
+private const val TAG = "NERI-YTCreatorVM"
 
 data class YouTubeMusicCreatorDetailUiState(
     val loading: Boolean = true,
@@ -100,6 +103,7 @@ class YouTubeMusicCreatorDetailViewModel(
                 if (!isCurrentRequest(creator.browseId, request)) {
                     return@launch
                 }
+                NPLogger.w(TAG, "load creator failed: browseId=${creator.browseId}, force=$forceRefresh", error)
                 _uiState.value = _uiState.value.copy(
                     loading = false,
                     error = feedbackText(
@@ -146,6 +150,7 @@ class YouTubeMusicCreatorDetailViewModel(
                 if (!isCurrentRequest(creatorBrowseId, request)) {
                     return@launch
                 }
+                NPLogger.w(TAG, "load creator playback queue failed: browseId=$creatorBrowseId, section=$sectionKey", error)
                 publishPlaybackQueueError(sectionKey, section.title, error)
             } finally {
                 clearPlaybackQueueLoading(creatorBrowseId, request)

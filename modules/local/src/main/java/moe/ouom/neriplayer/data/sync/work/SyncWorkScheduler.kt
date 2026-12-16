@@ -5,6 +5,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.sync.schedule.SyncWorkSchedulingPolicy
 
 internal class SyncWorkScheduler(
@@ -21,6 +22,7 @@ internal class SyncWorkScheduler(
         // 启动同步不能被等待播放结束的变更任务挡住，同一次启动请求仍按唯一任务去重
         val uniqueName = if (appStartup) "${workName}_startup" else workName
         manager().enqueueUniqueWork(uniqueName, delayedPolicy(userAction, append), delayedRequest(userAction, delayMs, appStartup))
+        NPLogger.d(TAG, "Sync requested: name=$uniqueName, delayMs=$delayMs, userAction=$userAction, append=$append")
     }
 
     fun delayedRequest(userAction: Boolean, delayMs: Long, appStartup: Boolean = false): OneTimeWorkRequest =
@@ -34,6 +36,7 @@ internal class SyncWorkScheduler(
     fun cancel() {
         manager().cancelAllWorkByTag(workName)
         manager().cancelAllWorkByTag(periodicName)
+        NPLogger.i(TAG, "Cancelled scheduled sync: name=$workName")
     }
 
     fun syncNow() {
@@ -42,6 +45,8 @@ internal class SyncWorkScheduler(
     }
 
     companion object {
+        private const val TAG = "SyncWorker"
+
         fun delayedPolicy(userAction: Boolean, append: Boolean): ExistingWorkPolicy =
             if (SyncWorkSchedulingPolicy.append(userAction, append)) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
     }

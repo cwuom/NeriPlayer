@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 
@@ -54,6 +55,7 @@ internal fun webProxyConfig(route: Proxy?): ProxyConfig? {
 }
 
 object WebViewNetworkRoute {
+    private const val TAG = "NERI-WebViewRoute"
     private val immediateExecutor = Executor { it.run() }
     private val transitions = WebProxyTransitions({ DynamicProxySelector.overrideProxy }, ::install)
 
@@ -76,7 +78,10 @@ object WebViewNetworkRoute {
 
     private suspend fun install(route: Proxy?): Boolean {
         try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return false
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                NPLogger.w(TAG, "WebView cannot override its proxy, requested route=${route ?: "follow system"}")
+                return false
+            }
             val controller = ProxyController.getInstance()
             val config = webProxyConfig(route)
             if (config == null) {
@@ -86,13 +91,16 @@ object WebViewNetworkRoute {
                     controller.setProxyOverride(config, immediateExecutor) { done.resume(Unit) }
                 }
             }
+            NPLogger.d(TAG, "WebView proxy installed: ${route ?: "follow system"}")
             return true
         } catch (error: CancellationException) {
             throw error
-        } catch (_: RuntimeException) {
+        } catch (error: RuntimeException) {
             // the WebView provider can be missing or updating while the app is running
+            NPLogger.w(TAG, "WebView proxy install failed, route=${route ?: "follow system"}", error)
             return false
-        } catch (_: LinkageError) {
+        } catch (error: LinkageError) {
+            NPLogger.w(TAG, "WebView provider cannot install proxy, route=${route ?: "follow system"}", error)
             return false
         }
     }

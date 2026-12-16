@@ -7,6 +7,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicLong
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
  * Pure-Kotlin MP3 ID3v2.3 (UTF-16LE BOM) writer that prepends/replaces ID3v2.3
@@ -57,7 +58,8 @@ object Mp3Id3TagWriter {
             if (targetFile.exists()) targetFile.delete()
             succeeded = tmpFile.renameTo(targetFile)
             succeeded
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback("NERI-DlnaCast", "write MP3 tags for casting failed, serve untagged file", error)
             false
         } finally {
             if (!succeeded && tmpFile.exists()) {

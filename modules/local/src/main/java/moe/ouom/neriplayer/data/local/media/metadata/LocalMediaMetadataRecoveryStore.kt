@@ -301,6 +301,7 @@ object LocalMediaMetadataRecoveryStore {
             currentCoroutineContext().ensureActive()
             if (recoverCandidate(context, targetKey, records)) recoveredCount++ else allResolved = false
         }
+        if (candidates.isNotEmpty()) NPLogger.i(TAG, "检查未完成的元信息写入: 音频=${candidates.size}, 已恢复=$recoveredCount, 全部解决=$allResolved")
         return RecoveryPass(recoveredCount, allResolved)
     }
 
@@ -593,7 +594,8 @@ object LocalMediaMetadataRecoveryStore {
         source: File,
         recoveryRecord: LocalMetadataRecoveryRecord
     ): Boolean {
-        val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull() ?: return false
+        val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "rw") }
+            .onFailure { error -> NPLogger.w(TAG, "SAF 音频没有写入权限: $uri", error) }.getOrNull() ?: return false
         return runCatching {
             descriptor.use { target ->
                 replaceOwnedDescriptor(target, source, recoveryRecord)

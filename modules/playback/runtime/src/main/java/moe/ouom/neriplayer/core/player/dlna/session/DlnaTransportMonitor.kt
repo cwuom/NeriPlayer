@@ -33,7 +33,7 @@ internal class DlnaTransportMonitor(
 ) {
     private val rendererReachability = DlnaRendererReachability()
     private val genaRenewal = DlnaGenaRenewalScheduler(session.scope, controlClient::renewGena) {
-        NPLogger.w(DLNA_CAST_LOG_TAG, "GENA renew failed: ${it.message}")
+        NPLogger.w(DLNA_CAST_LOG_TAG, "GENA renew failed", it)
     }
     private val pollNudgeChannel = Channel<Unit>(Channel.CONFLATED)
     private var pollJob: Job? = null
@@ -86,6 +86,7 @@ internal class DlnaTransportMonitor(
                 val confirmedMidPause = session.rendererMediaConfirmed && isMidTrackPause(transport, posInfo?.positionMs, posInfo?.durationMs, startupGrace, progress.lastPlayingPositionMs, elapsedSinceLastPlayingMs, playCmdSentForGen, progress.playCommandStartPosMs, elapsedSincePlayCmdMs)
                 lockController().followTransport(transport, session.desiredRemotePlaying, confirmedMidPause)
                 if (shouldAdoptExternalResume(transport, progress.currentTrackUriLoadedGen == activeTrackGen, session.userPausedOrStopped, session.desiredRemotePlaying, nowMonoMs, progress.lastUserPauseAtMs)) {
+                    NPLogger.i(DLNA_CAST_LOG_TAG, "playback resumed on the renderer itself: gen=$activeTrackGen")
                     synchronized(session.sessionStateLock) {
                         session.updateDesiredRemotePlaying(true)
                         session.markUserPausedOrStopped(false)
@@ -217,6 +218,12 @@ internal class DlnaTransportMonitor(
         if (decision !is DlnaCastStateMachine.PollDecision.KeepPolling ||
             transport == DlnaTransportState.TRANSITIONING
         ) {
+            if (progress.lastObservedTransportState != transport) {
+                NPLogger.d(
+                    DLNA_CAST_LOG_TAG,
+                    "renderer state ${progress.lastObservedTransportState} -> $transport: gen=$activeTrackGen, positionMs=$posMs, durationMs=$durMs"
+                )
+            }
             progress.observeTransportState(transport)
         }
 
@@ -261,6 +268,7 @@ internal class DlnaTransportMonitor(
     }
 
     private suspend fun dispatchTrackEndedFromPoll(connectionGen: Long, endedGen: Long) {
+        NPLogger.i(DLNA_CAST_LOG_TAG, "renderer finished track: gen=$endedGen, lastPlayingPositionMs=${progress.lastPlayingPositionMs}")
         progress.markStartedPlaying(false)
         progress.clearPlayCommand()
         progress.resetStoppedPolls()

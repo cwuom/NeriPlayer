@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.platform.youtube.api.playback
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+
 /**
  * googlevideo 拒绝直链 (403) 的记录
  *
@@ -11,6 +13,7 @@ package moe.ouom.neriplayer.platform.youtube.api.playback
  * 这种情况一次就够: 每首歌都要白等几秒, VISIONOS 却一次就成
  */
 internal object YouTubeStreamRejections {
+    private const val TAG = "YouTubeMusicPlayback"
     private const val GVS_REJECTION_THRESHOLD = 2
     private const val GVS_COOLDOWN_MS = 30L * 60L * 1000L
     private const val TOKENLESS_FIRST_MS = 30L * 60L * 1000L
@@ -59,8 +62,10 @@ internal object YouTubeStreamRejections {
                 ++gvsRejections >= GVS_REJECTION_THRESHOLD
             ) {
                 gvsCoolingDownUntilMs = nowMs + GVS_COOLDOWN_MS
+                NPLogger.w(TAG, "GVS PO tokens keep being rejected, prefer tokenless clients: rejections=$gvsRejections, cooldownMs=$GVS_COOLDOWN_MS")
             }
             if (!hadPoToken && clientName in DIRECT_CLIENTS_REQUIRING_PO_TOKEN) {
+                NPLogger.w(TAG, "stream without PO token rejected, prefer tokenless clients: client=$clientName, durationMs=$TOKENLESS_FIRST_MS")
                 tokenlessFirstUntilMs = nowMs + TOKENLESS_FIRST_MS
             }
             return true
@@ -76,6 +81,7 @@ internal object YouTubeStreamRejections {
     fun recordGvsTokenUnavailable(nowMs: Long = System.currentTimeMillis(), expectedGeneration: Long? = null) {
         synchronized(lock) {
             if (isStaleLocked(expectedGeneration)) return
+            NPLogger.w(TAG, "GVS PO token cannot be minted, prefer tokenless clients: durationMs=$TOKENLESS_FIRST_MS")
             tokenlessFirstUntilMs = nowMs + TOKENLESS_FIRST_MS
         }
     }

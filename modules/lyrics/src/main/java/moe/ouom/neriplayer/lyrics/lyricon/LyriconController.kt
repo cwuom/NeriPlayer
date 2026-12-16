@@ -76,6 +76,7 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
                 onDisconnected { NPLogger.d("LyriconManager", "Disconnected") }
                 onConnectTimeout { NPLogger.d("LyriconManager", "ConnectTimeout") }
             }
+            NPLogger.i("LyriconManager", "Lyric output registered: superLyricAvailable=${SuperLyricHelper.isAvailable()}")
 
         } catch (e: Exception) {
             NPLogger.e("LyriconManager", "Failed to initialize LyriconProvider", e)
@@ -83,6 +84,7 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
     }
 
     fun setEnabled(isEnabled: Boolean) {
+        NPLogger.d("LyriconManager", "Lyric output enabled: $enabled -> $isEnabled, providerReady=${provider != null}")
         enabled = isEnabled
         if (isEnabled) {
             ensurePublisherRegistered()
@@ -257,6 +259,9 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
                 lyrics = lyriconLyrics
             )
 
+            NPLogger.d("LyriconManager", "Lyric output song: id=${song.id}, lines=${lyriconLyrics.size}, " +
+                "translated=${translationMatchesByIndex.size}, offsetMs=$lyricOffsetMs")
+
             // 先同步显示选项，避免接收方按占位歌词或上一首的设置处理本次歌词
             provider?.player?.setDisplayTranslation(translatedLyrics?.isNotEmpty() == true)
             provider?.player?.setSong(lyriconSong)
@@ -407,6 +412,6 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
             if (SuperLyricHelper.isAvailable() && !SuperLyricHelper.isPublisherRegistered()) {
                 SuperLyricHelper.registerPublisher()
             }
-        }
+        }.onFailure { NPLogger.w("LyriconManager", "Failed to register the SuperLyric publisher", it) }
     }
 }

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.core.player.timer
  * Created: 2026/1/6
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import android.os.SystemClock
@@ -56,6 +57,10 @@ class SleepTimerManager(
     private val onTimerStateChanged: (SleepTimerState) -> Unit = {},
     private val nowMsProvider: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
+    private companion object {
+        const val TAG = "NERI-SleepTimer"
+    }
+
     private var timerJob: Job? = null
 
     private val _timerState = MutableStateFlow(SleepTimerState())
@@ -106,6 +111,7 @@ class SleepTimerManager(
                         )
                     )
                 } else {
+                    NPLogger.i(TAG, "sleep timer expired, stopping playback: totalMs=$totalMillis")
                     onTimerExpired()
                     updateTimerState(SleepTimerState())
                 }
@@ -176,7 +182,12 @@ class SleepTimerManager(
         state: SleepTimerState,
         notifyStateChanged: Boolean = true
     ) {
+        val previous = _timerState.value
         _timerState.value = state
+        // 启动新定时器前会先取消，没有定时器时的取消不记
+        if (state.isActive || previous.isActive) {
+            NPLogger.i(TAG, "sleep timer: active=${previous.isActive}/${previous.mode} -> ${state.isActive}/${state.mode}, totalMs=${state.totalMillis}")
+        }
         if (notifyStateChanged) {
             onTimerStateChanged(state)
         }

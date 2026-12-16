@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
@@ -64,6 +65,7 @@ class FollowedArtistImportViewModel internal constructor(
         if (source != FAVORITE_SOURCE_NETEASE_ARTIST && source != FAVORITE_SOURCE_YOUTUBE_ARTIST) return
         val account = currentAccount(source)
         if (account == null) {
+            NPLogger.w("FollowedArtistImport", "Import skipped: not signed in, source=$source")
             _uiState.value = FollowedArtistImportUiState(
                 source = source, error = FollowedArtistImportError.LOGIN_REQUIRED
             )
@@ -78,6 +80,7 @@ class FollowedArtistImportViewModel internal constructor(
                     if (currentAccount(source) != account) return@withContext null
                     mergeArtists(source, artists, startedAt)
                 }
+                NPLogger.i("FollowedArtistImport", "Import finished: source=$source, imported=$imported, accountChanged=${imported == null}")
                 _uiState.value = if (imported == null) {
                     FollowedArtistImportUiState(
                         source = source, error = FollowedArtistImportError.ACCOUNT_CHANGED
@@ -88,7 +91,8 @@ class FollowedArtistImportViewModel internal constructor(
             } catch (error: CancellationException) {
                 _uiState.value = FollowedArtistImportUiState(source = source)
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w("FollowedArtistImport", "Import failed: source=$source", error)
                 _uiState.value = FollowedArtistImportUiState(
                     source = source, error = FollowedArtistImportError.FAILED
                 )

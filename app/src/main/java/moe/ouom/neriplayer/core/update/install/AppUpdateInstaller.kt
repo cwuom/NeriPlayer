@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 
@@ -43,6 +44,7 @@ internal class AppUpdateInstaller(private val context: Context) : AppUpdatePacka
                     session.fsync(output)
                 }
                 session.commit(statusReceiver(sessionId).intentSender)
+                NPLogger.i("AppUpdate", "安装会话已提交: sessionId=$sessionId, size=${apk.length()}")
             }
         } catch (error: IOException) {
             installer.abandonSession(sessionId)

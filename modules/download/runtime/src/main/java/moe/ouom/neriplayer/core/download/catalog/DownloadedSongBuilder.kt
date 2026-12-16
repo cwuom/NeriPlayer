@@ -151,7 +151,7 @@ internal class DownloadedSongBuilder(
         runCatching {
             LocalMediaSupport.inspect(context, playbackUri.toUri())
         }.onFailure { error ->
-        NPLogger.w(loggerTag, "读取已下载音频标签失败: ${storedAudio.name} - ${error.message}")
+        NPLogger.w(loggerTag, "读取已下载音频标签失败: ${storedAudio.name} - ${error.message}", error)
         }.getOrNull()
     }
 

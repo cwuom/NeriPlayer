@@ -732,6 +732,7 @@ object AppContainer {
                     val favoriteSession = neteaseClient.openFavoriteSession()
                     neteaseClient.setPersistedCookies(currentCookies)
                     neteaseFavoriteSync.invalidateAccount()
+                    NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
                     if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
                         scope.launch { neteaseFavoriteSync.refresh() }
                     }
@@ -745,6 +746,7 @@ object AppContainer {
             enabled && hasYouTubeRotationPrerequisites(auth.cookies)
         }.distinctUntilChanged()
             .onEach { eligible ->
+                NPLogger.d("AppContainer", "YouTube auth rotation: scheduled=$eligible")
                 if (eligible) YouTubeAuthRotationWorker.schedulePeriodicRotation(application)
                 else YouTubeAuthRotationWorker.cancelPeriodicRotation(application)
             }
@@ -756,6 +758,7 @@ object AppContainer {
             .drop(1)
             .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
             .onEach { bundle ->
+                NPLogger.i("AppContainer", "YouTube auth changed: featureEnabled=${YouTubeFeatureGate.isEnabled()}, cookies=${bundle.cookies.size}")
                 if (!YouTubeFeatureGate.isEnabled()) {
                     return@onEach
                 }

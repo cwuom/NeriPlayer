@@ -41,6 +41,7 @@ internal class LocalPlaylistLegacyStorage(
     ): PlaylistLoadResult {
         val recovered = recoverFromBackup(primaryWasCorrupt)
         if (recovered != null) return recovered
+        NPLogger.w("LocalPlaylistRepo", "No stored playlists could be read, starting empty: primaryCorrupt=$primaryWasCorrupt")
         val corruptPrimaryPreserved = primaryWasCorrupt && !writePolicy.corruptPrimaryNeedsQuarantine
         return emptyPlaylistLoadResult(allowEmptyMigrationWrite).copy(
             allowRoomPromotion = allowEmptyMigrationWrite || corruptPrimaryPreserved
@@ -67,6 +68,11 @@ internal class LocalPlaylistLegacyStorage(
             return null
         }
         val repairSucceeded = primaryReadyForRestore && restorePlaylistBackup(backupText)
+        NPLogger.w(
+            "LocalPlaylistRepo",
+            "Playlists recovered from backup: playlists=${backupParsed.normalized.size}, " +
+                "songs=${backupParsed.normalized.sumOf { it.songs.size }}, primaryCorrupt=$primaryWasCorrupt, rewritten=$repairSucceeded"
+        )
         return toLoadResult(backupParsed, allowMigrationWrite = repairSucceeded)
     }
 
@@ -175,7 +181,8 @@ internal class LocalPlaylistLegacyStorage(
         }.onFailure { error ->
             NPLogger.w(
                 "LocalPlaylistRepo",
-                "Failed to parse fast playlist preview: ${error.message}"
+                "Failed to parse fast playlist preview: playlist=$playlistId",
+                error
             )
         }.getOrNull()
     }

@@ -173,7 +173,8 @@ internal class ManagedDownloadStorageMetadata(
                 NPLogger.w(
                     TAG,
                     "读取清理 metadata 失败，保留 pending 证据: " +
-                        "name=${entry.name}, error=${error.message}"
+                        "name=${entry.name}, error=${error.message}",
+                    error
                 )
                 ManagedMetadataReadResult.Unavailable(error)
             }

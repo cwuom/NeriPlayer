@@ -332,7 +332,7 @@ class ListenTogetherControllerLinkOwner(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(TAG, "resolveAndPublish(): failed, stableKey=$stableKey, reason=$reason, error=${error.message}")
+                NPLogger.w(TAG, "resolveAndPublish(): failed, stableKey=$stableKey, reason=$reason, error=${error.message}", error)
             } finally {
                 if (resolveStableKey == stableKey) {
                     resolveStableKey = null
@@ -383,6 +383,7 @@ class ListenTogetherControllerLinkOwner(
                 playbackResolutionPending = false
             )
         ) {
+            NPLogger.d(TAG, "resolveAndPublish(): retry, stableKey=$stableKey, attempt=${attempt + 1}/${timing.resolutionAttempts}, previewOnly=${resolution.isPreviewOnly}")
             delay(timing.resolutionRetryDelayMs.milliseconds)
             return true
         }
@@ -398,6 +399,7 @@ class ListenTogetherControllerLinkOwner(
 
     private fun publishMissingStream(stableKey: String, reason: String, previewOnly: Boolean) {
         if (publishReadyIfPossible(stableKey, "current_stream_fallback:$reason")) return
+        NPLogger.w(TAG, "resolveAndPublish(): no shareable stream, stableKey=$stableKey, previewOnly=$previewOnly, reason=$reason")
         publishUnavailable(stableKey, if (previewOnly) "preview_only:$reason" else "unavailable:$reason")
     }
 

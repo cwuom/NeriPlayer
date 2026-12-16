@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlinx.coroutines.CancellationException
@@ -724,10 +725,9 @@ fun LocalPlaylistDetailScreen(
                 val persistGranted = runCatching {
                     context.contentResolver.takePersistableUriPermission(
                         uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     )
-                }.isSuccess
+                }.logFailure("LocalPlaylistScan") { "Persist scan folder permission failed" }.isSuccess
                 if (!persistGranted) {
                     scope.launch {
                         snackbarHostState.showNeriSnackbar(
@@ -744,10 +744,9 @@ fun LocalPlaylistDetailScreen(
                 if (granted) {
                     startDeviceAudioScan()
                 } else {
+                    NPLogger.w("LocalPlaylistScan", "Device scan blocked: audio permission denied")
                     scope.launch {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.download_scan_permission_required)
-                        )
+                        snackbarHostState.showNeriSnackbar(composeResources.getString(CoreCommonR.string.download_scan_permission_required))
                     }
                 }
             }
@@ -1561,7 +1560,7 @@ fun LocalPlaylistDetailScreen(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w("LocalPlaylistSort", "save sort order failed: ${error.message}")
+                NPLogger.w("LocalPlaylistSort", "save sort order failed", error)
                 false
             }
 

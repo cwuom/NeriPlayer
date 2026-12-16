@@ -35,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -103,10 +104,12 @@ internal fun MusicServerAccountEditorDialog(
                     scope.launch {
                         try {
                             onSave(label, address, username, password)
+                            NPLogger.i("MusicServerAccount", "Music server account saved: new=${profile == null}")
                             password = ""
                             onDismiss()
                         } catch (failure: Exception) {
                             if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                            NPLogger.w("MusicServerAccount", "Music server account rejected: new=${profile == null}", failure)
                             error = MusicServerViewModel.userError(failure, accountInput = true)
                             errorRevision++
                         } finally { busy = false }

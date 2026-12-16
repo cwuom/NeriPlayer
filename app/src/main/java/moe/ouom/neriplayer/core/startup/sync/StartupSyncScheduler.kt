@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.startup.sync
 
 import android.content.Context
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
@@ -44,13 +45,15 @@ internal class StartupSyncScheduler(
                 )
             }
 
+            NPLogger.i("StartupSync", "Startup sync plan: gitHub=${plan.scheduleGitHub}, webDav=${plan.scheduleWebDav}")
             if (plan.scheduleGitHub) {
                 scheduleGitHubSync(appContext, 0L)
             }
             if (plan.scheduleWebDav) {
                 scheduleWebDavSync(appContext, plan.webDavStaggerDelayMs)
             }
-        } catch (_: SyncStorageUnavailableException) {
+        } catch (error: SyncStorageUnavailableException) {
+            NPLogger.w("StartupSync", "Startup sync not scheduled: storage unavailable", error)
             // 保留原配置，后续启动或用户重试时再调度
         }
     }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.playlist.history
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,9 @@ internal class LocalPlaylistHistoryReverter(
         val loaded = entryIds.sortedDescending().map { recorder.load(it) }
         // 跳过读不出的一条再回退更早的，会在缺一步的状态上反向应用并报告成功，所以先全部读出再动手
         val entries = loaded.filterNotNull()
+        if (entries.size != loaded.size) {
+            NPLogger.w(TAG, "playlist history $action stopped: only ${entries.size} of ${loaded.size} records are readable")
+        }
         if (entries.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.MISSING)
         if (entries.size != loaded.size) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.UNREADABLE)
         var applied = 0
@@ -111,7 +115,13 @@ internal class LocalPlaylistHistoryReverter(
             skipped > 0 -> LocalPlaylistHistoryRevertStatus.PARTIAL
             else -> LocalPlaylistHistoryRevertStatus.DONE
         }
+        NPLogger.i(TAG, "playlist history $action: entries=${entries.map { it.id }.take(5)}, total=${entries.size}, " +
+            "playlist=$playlistScope, applied=$applied, skipped=$skipped, status=$status")
         return LocalPlaylistHistoryRevertResult(status, applied, skipped)
+    }
+
+    private companion object {
+        const val TAG = "PlaylistHistory"
     }
 
     private fun currentPlaylist(id: Long): LocalPlaylist? = state.playlists.value.firstOrNull { it.id == id }

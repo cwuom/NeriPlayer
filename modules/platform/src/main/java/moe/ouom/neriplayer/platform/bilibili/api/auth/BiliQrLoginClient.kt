@@ -137,7 +137,7 @@ class BiliQrLoginClient {
                 BILI_QR_LOG_TAG,
                 "HTTP GET done url=${url.encodedPath} status=${response.code} " +
                     "setCookieCount=${response.headers("Set-Cookie").size} " +
-                    "cookieKeys=${currentCookies().keys} bodyPreview=${text.compactForLog()}"
+                    "cookieKeys=${currentCookies().keys} bodyLength=${text.length}"
             )
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: $text")

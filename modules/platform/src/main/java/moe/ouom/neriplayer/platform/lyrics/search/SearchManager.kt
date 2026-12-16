@@ -56,7 +56,7 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            NPLogger.e("SearchManager", "Failed to find match", e)
+            NPLogger.e("SearchManager", "Failed to search $platform for $keyword", e)
             throw e
         }
     }
@@ -81,6 +81,7 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
             addAll(searchCandidates(songName, searchApi(MusicPlatform.CLOUD_MUSIC), "cloud"))
         }
         if (searchResults.isEmpty()) {
+            NPLogger.d("SearchManager", "No search result for $songName on any platform")
             return@withContext null
         }
 
@@ -93,7 +94,12 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
         if (candidate == null) {
             NPLogger.d(
                 "SearchManager",
-                "No duration-compatible lyric match for $songName / $songArtist"
+                "No duration-compatible lyric match for $songName / $songArtist, candidates=${searchResults.size}"
+            )
+        } else {
+            NPLogger.d(
+                "SearchManager",
+                "Matched $songName / $songArtist: source=${candidate.source}, id=${candidate.id}, duration=${candidate.duration}, candidates=${searchResults.size}"
             )
         }
         candidate
@@ -162,7 +168,8 @@ class SearchManager(private val searchApi: (MusicPlatform) -> SearchApi) {
         } catch (e: Exception) {
             NPLogger.w(
                 "SearchManager",
-                "Failed to search $label for $keyword: ${e.message}"
+                "Failed to search $label for $keyword: ${e.message}",
+                e
             )
             emptyList()
         }

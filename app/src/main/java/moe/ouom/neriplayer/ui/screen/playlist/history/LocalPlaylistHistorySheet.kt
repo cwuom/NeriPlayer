@@ -12,6 +12,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.border
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistSegmentedToggle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
@@ -222,7 +223,7 @@ internal fun LocalPlaylistHistorySheet(
         if (busyId != null) return
         busyId = id
         scope.launch {
-            val result = runCatching { block() }.getOrNull()
+            val result = runCatching { block() }.logFailure("PlaylistHistory") { "Revert playlist history failed: entry=$id" }.getOrNull()
             busyId = null
             message = resources.getString(
                 when (result?.status) {
@@ -450,7 +451,7 @@ internal fun LocalPlaylistHistorySheet(
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (error: Exception) {
-                                NPLogger.w("PlaylistHistory", "clear failed: ${error.message}")
+                                NPLogger.w("PlaylistHistory", "clear failed", error)
                                 message = resources.getString(AppR.string.playlist_history_clear_failed)
                             }
                         }

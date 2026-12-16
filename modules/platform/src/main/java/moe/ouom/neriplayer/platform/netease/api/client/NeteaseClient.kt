@@ -390,7 +390,7 @@ internal class NeteaseRequestSessionStore {
             }
             if (current.authCookieFingerprint() != neteaseAuthCookieFingerprint(snapshot)) {
                 NeteaseRequestSession(snapshot).also { replacement ->
-                    activeSession = replacement
+                    activeSession = replacement; NPLogger.i("NERI-NeteaseClient", "login identity replaced: hasMusicU=${!snapshot["MUSIC_U"].isNullOrBlank()}, keys=${snapshot.keys}")
                 }
             } else {
                 current.replacePersistedCookies(snapshot)
@@ -680,7 +680,7 @@ class NeteaseClient internal constructor(
             val message = String(bytes, StandardCharsets.UTF_8)
             throw IOException("HTTP ${response.code}: $message")
         }
-        return String(bytes, StandardCharsets.UTF_8)
+        return logNeteaseRejection(response.request.url.encodedPath, String(bytes, StandardCharsets.UTF_8))
     }
 
     @Throws(IOException::class)
@@ -843,12 +843,12 @@ class NeteaseClient internal constructor(
         return try {
             val code = JSONObject(resp).optInt("code", -1)
             if (code == 301 && hasLogin()) {
-                try { ensureWeapiSession() } catch (_: Exception) {}
+                try { ensureWeapiSession() } catch (e: Exception) { NPLogger.fallback("NERI-NeteaseClient", "getSongDownloadUrl($songId) session preheat failed after code=301", e) }
                 resp = call(usePersistedCookies = true)
             }
             resp
-        } catch (_: Exception) {
-            resp
+        } catch (e: Exception) {
+            NPLogger.fallback("NERI-NeteaseClient", "getSongDownloadUrl($songId) retry failed, keep first response", e); resp
         }
     }
 
@@ -1103,8 +1103,8 @@ class NeteaseClient internal constructor(
             withContext(Dispatchers.IO) { ensureWeapiSession(session) }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            NPLogger.w("NERI-NeteaseClient", "Verified playlist session refresh failed")
+        } catch (error: Exception) {
+            NPLogger.w("NERI-NeteaseClient", "Verified playlist session refresh failed", error)
         }
         if (sessionStore.currentSession() !== session) return "{\"code\":301}"
         return addBatch()
@@ -1116,8 +1116,8 @@ class NeteaseClient internal constructor(
             commentCheckToken()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            NPLogger.w("NERI-NeteaseClient", "Playlist verification unavailable")
+        } catch (error: Exception) {
+            NPLogger.w("NERI-NeteaseClient", "Playlist verification unavailable", error)
             ""
         }
     }
@@ -1177,7 +1177,7 @@ class NeteaseClient internal constructor(
                 { "code": 200, "playlists": [${items.joinToString(",")}] }
             """.trimIndent()
         } catch (e: Exception) {
-            """{ "code": 500, "msg": ${jsonQuote(e.message ?: "error")} }"""
+            NPLogger.w("NERI-NeteaseClient", "getRelatedPlaylists($playlistId) failed", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "error")} }"""
         }
     }
 
@@ -1233,7 +1233,7 @@ class NeteaseClient internal constructor(
                 put("count", created.length())
             }.toString()
         } catch (e: Exception) {
-            """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
+            NPLogger.w("NERI-NeteaseClient", "getUserCreatedPlaylists response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
     }
 
@@ -1263,7 +1263,7 @@ class NeteaseClient internal constructor(
                 put("count", created.length())
             }.toString()
         } catch (e: Exception) {
-            """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
+            NPLogger.w("NERI-NeteaseClient", "getUserStaredAlbums response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
     }
     
@@ -1292,7 +1292,7 @@ class NeteaseClient internal constructor(
                 put("count", subs.length())
             }.toString()
         } catch (e: Exception) {
-            """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
+            NPLogger.w("NERI-NeteaseClient", "getUserSubscribedPlaylists response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
     }
 
@@ -1326,7 +1326,7 @@ class NeteaseClient internal constructor(
                 """{ "code": 404, "msg": "liked playlist not found", "neriplayerLikedPlaylistNotFound": true }"""
             }
         } catch (e: Exception) {
-            """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
+            NPLogger.w("NERI-NeteaseClient", "getLikedPlaylistId response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
     }
 
@@ -1511,10 +1511,10 @@ class NeteaseClient internal constructor(
         try {
             val code = JSONObject(resp).optInt("code", 200)
             if (code == 301 && this.hasLogin()) {
-                try { this.ensureWeapiSession() } catch (_: Exception) {}
+                try { this.ensureWeapiSession() } catch (e: Exception) { NPLogger.fallback("NERI-NeteaseClient", "getLyricNew($songId) session preheat failed after code=301", e) }
                 resp = call()
             }
-        } catch (_: Exception) { }
+        } catch (e: Exception) { NPLogger.fallback("NERI-NeteaseClient", "getLyricNew($songId) retry failed, keep first response", e) }
         return resp
     }
 
@@ -1740,16 +1740,15 @@ class NeteaseClient internal constructor(
                     withContext(Dispatchers.IO) { ensureWeapiSession() }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                }
+                } catch (e: Exception) { NPLogger.fallback("NERI-NeteaseClient", "playmode list session preheat failed after code=301", e) }
                 resp = call(usePersistedCookies = true)
             }
             resp
         } catch (cancelled: CancellationException) {
             // 取消必须继续向上传播，否则会被当成一次普通的官方失败，污染熔断状态
             throw cancelled
-        } catch (_: Exception) {
-            resp
+        } catch (e: Exception) {
+            NPLogger.fallback("NERI-NeteaseClient", "playmode list retry failed, keep first response", e); resp
         }
     }
 }

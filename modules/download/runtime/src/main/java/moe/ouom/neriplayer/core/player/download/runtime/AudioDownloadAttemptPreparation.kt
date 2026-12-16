@@ -5,6 +5,7 @@ import java.io.File
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
@@ -144,6 +145,12 @@ internal class AudioDownloadAttemptPreparation(
             operationId = effectiveOperationId,
             attemptId = attemptId,
             batchSessionId = batchSessionId
+        )
+        NPLogger.d(
+            AUDIO_DOWNLOAD_TAG,
+            "下载来源已确定: song=${song.name}, songKey=$songKey, operationId=$effectiveOperationId, " +
+                "attempt=${state.attemptNumber}, transport=$transportKind, mime=$mime, file=$fileName, " +
+                "resumeBytes=${resolveWorkingFileBytes(workingFile)}, source=${playbackLogReference(url)}"
         )
         return PreparedDownloadAttempt(
             resolved = resolved,

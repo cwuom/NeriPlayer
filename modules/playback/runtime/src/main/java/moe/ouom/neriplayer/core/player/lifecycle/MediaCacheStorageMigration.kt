@@ -60,7 +60,8 @@ internal suspend fun migrateRetainedMediaCacheResources(
             throw cancelled
         } catch (error: Exception) {
             failed++
-            NPLogger.w("NERI-PlayerManager", "retained media cache import failed; original store preserved", error)
+            // 几千个资源可能因同一原因失败，堆栈只留第一个，总数由调用方汇总
+            if (failed == 1) NPLogger.w("NERI-PlayerManager", "retained media cache import failed; original store preserved", error)
         }
     }
     return MediaCacheMigrationResult(copied, skipped, failed, copiedBytes)

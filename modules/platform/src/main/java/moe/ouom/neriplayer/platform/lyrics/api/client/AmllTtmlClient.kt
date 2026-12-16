@@ -39,7 +39,7 @@ class AmllTtmlClient(
         val results = runCatching {
             parseSearchResults(body)
         }.onFailure { error ->
-            NPLogger.d(TAG, "AMLL search response parse failed: ${error.message}")
+            NPLogger.fallback(TAG, "AMLL search response parse failed, chars=${body.length}", error)
         }.getOrDefault(emptyList())
         results
     }
@@ -78,7 +78,7 @@ class AmllTtmlClient(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "AMLL request failed: ${error.message}")
+            NPLogger.fallback(TAG, "AMLL request failed: ${request.url.redactedForLog()}", error)
             null
         }
     }

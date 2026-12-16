@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
@@ -116,6 +117,8 @@ class SyncProtocolUpgradeRepository(
         val preferences = verifiedPreferences()
         ensureTargetSupported(preferences, challenge.targetId)
         if (preferences[approvalKey(challenge.targetId)] != encodeChallenge(challenge)) {
+            NPLogger.w(TAG, "Sync paused until the user confirms the remote upgrade from protocol " +
+                "${challenge.fromVersion} to ${challenge.toVersion}")
             throw SyncProtocolUpgradeRequiredException(requiredMessage(), challenge)
         }
     }
@@ -142,6 +145,7 @@ class SyncProtocolUpgradeRepository(
         if (confirmed[approvalKey(challenge.targetId)] != encodeChallenge(challenge)) {
             throw SyncProtocolUpgradeRequiredException(requiredMessage(), challenge)
         }
+        NPLogger.i(TAG, "User confirmed the remote upgrade from protocol ${challenge.fromVersion} to ${challenge.toVersion}")
     }
 
     suspend fun confirmAllDevicesUpdated(allDevicesUpdated: Boolean) {
@@ -316,6 +320,7 @@ class SyncProtocolUpgradeRepository(
     private fun observedKey(targetId: String) = intPreferencesKey("$ObservedProtocolPrefix$targetId")
 
     companion object {
+        private const val TAG = "SyncProtocolUpgrade"
         const val CURRENT_PROTOCOL_VERSION = 4
         const val LEGACY_PROTOCOL_VERSION = 0
         private val ApprovedProtocolVersion = intPreferencesKey("approved_protocol_version")

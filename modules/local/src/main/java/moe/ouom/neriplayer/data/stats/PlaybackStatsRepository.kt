@@ -108,6 +108,7 @@ class PlaybackStatsRepository internal constructor(
             var state = roomStore.readPrimaryState()
             roomStore.cleanupAbandonedSnapshots()
             if (state == null) {
+                NPLogger.i("PlaybackStatsRepo", "No Room playback statistics yet, importing legacy files")
                 PlaybackStatsLegacyImporter(app, gson, roomStore).migrate()
                 state = checkNotNull(roomStore.readPrimaryState())
                 LegacyJsonCleanupRequests.schedule(app, "playback-stats-import")
@@ -115,6 +116,7 @@ class PlaybackStatsRepository internal constructor(
             _clearedAt.value = state.clearedAt
             initialLoadFailure = null
             initialized = true
+            NPLogger.i("PlaybackStatsRepo", "Playback statistics ready: revision=${state.revision}, clearedAt=${state.clearedAt}")
             startClearObservationLocked()
             drainPendingLocked()
             true
@@ -303,7 +305,7 @@ class PlaybackStatsRepository internal constructor(
         }
         val borrowed = try { store.retainValidated(cached.playback) }
         catch (failure: IOException) {
-            NPLogger.w("PlaybackStatsRepo", "Warm playback capture unavailable; recapturing the primary store: ${failure.message}")
+            NPLogger.w("PlaybackStatsRepo", "Warm playback capture unavailable; recapturing the primary store", failure)
             invalidateCaptureLocked()
             return null
         }
@@ -453,6 +455,7 @@ class PlaybackStatsRepository internal constructor(
                 val state = roomStore.clear(System.currentTimeMillis())
                 _clearedAt.value = state.clearedAt
                 pendingWrites = false
+                NPLogger.i("PlaybackStatsRepo", "Playback statistics cleared: clearedAt=${state.clearedAt}")
                 triggerSync()
             }
         }
@@ -466,6 +469,7 @@ class PlaybackStatsRepository internal constructor(
                 requireInitializedLocked()
                 if (!drainPendingLocked()) throw IOException("Playback statistics have pending journal entries")
                 roomStore.removeTracks(keys)
+                NPLogger.i("PlaybackStatsRepo", "Playback statistics removed for ${keys.size} tracks")
                 triggerSync()
             }
         }
@@ -520,7 +524,7 @@ class PlaybackStatsRepository internal constructor(
             SecureTokenStorage(app).markSyncMutation()
             GitHubSyncWorker.scheduleDelayedSync(app, triggerByUserAction = false, markMutation = false, initialDelayMs = PLAYBACK_STATS_SYNC_DELAY_MS)
             WebDavSyncWorker.scheduleDelayedSync(app, triggerByUserAction = false, markMutation = false, initialDelayMs = PLAYBACK_STATS_SYNC_DELAY_MS)
-        }
+        }.onFailure { NPLogger.w("PlaybackStatsRepo", "Failed to schedule sync after a playback statistics change", it) }
     }
 
     companion object {

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.os.SystemClock
 import android.system.Os
 import java.io.File
 import java.io.IOException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.describeCauseChain
 import moe.ouom.neriplayer.data.local.media.metadata.LocalMediaMetadataRecoveryStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
@@ -33,6 +35,8 @@ internal suspend fun importExternalSongs(context: Context, uris: List<Uri>): Loc
         treeDocumentId = configuredManagedDownloadTreeDocumentId()
     )
 
+    val started = SystemClock.elapsedRealtime()
+    var firstFailure: String? = null
     val distinctUris = uris.distinctBy { it.toString() }
     failedCount += clippedExternalImportCount(distinctUris.size)
     if (distinctUris.size > MAX_EXTERNAL_IMPORT_COUNT) {
@@ -83,6 +87,7 @@ internal suspend fun importExternalSongs(context: Context, uris: List<Uri>): Loc
                 copyInfo = sourceCopyInfo
             )
         }.getOrRethrowCancellation {
+            firstFailure = firstFailure ?: "copy ${it.describeCauseChain()}"
             NPLogger.e(LOCAL_AUDIO_IMPORT_TAG, "Failed to stabilize external audio: $uri", it)
         }
 
@@ -109,6 +114,7 @@ internal suspend fun importExternalSongs(context: Context, uris: List<Uri>): Loc
                 )
             }
         }.getOrRethrowCancellation {
+            firstFailure = firstFailure ?: "metadata ${it.describeCauseChain()}"
             NPLogger.e(
                 LOCAL_AUDIO_IMPORT_TAG,
                 "Failed to import stabilized external audio: ${stabilizedAudio.uri}",
@@ -130,6 +136,11 @@ internal suspend fun importExternalSongs(context: Context, uris: List<Uri>): Loc
         )
     }
 
+    NPLogger.i(
+        LOCAL_AUDIO_IMPORT_TAG,
+        "external import finished: requested=${uris.size}, distinct=${distinctUris.size}, songs=${songs.size}, failed=$failedCount, " +
+            "withheldManaged=$withheldManagedCount, elapsed=${SystemClock.elapsedRealtime() - started}ms, firstFailure=$firstFailure"
+    )
     LocalAudioImportResult(
         songs = orderScannedSongs(songs),
         failedCount = failedCount,
@@ -182,7 +193,7 @@ internal fun stabilizeExternalUri(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
-        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "读取外部音频显示名失败: uri=$uri, error=${error.message}")
+        NPLogger.fallback(LOCAL_AUDIO_IMPORT_TAG, "读取外部音频显示名失败: uri=$uri", error)
         null
     }
 
@@ -216,6 +227,7 @@ internal fun stabilizeExternalUri(
             resolvedCopyInfo.sizeBytes,
             resolvedCopyInfo.sourceLastModifiedAt
         )
+        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "已复制外部音频: ${targetFile.name}, bytes=${targetFile.length()}, expected=${resolvedCopyInfo.sizeBytes}")
     }
     resolvedCopyInfo.sourceLastModifiedAt
         ?.takeIf { it > 0L }
@@ -330,7 +342,7 @@ internal fun queryExternalAudioBaseInfo(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
-        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "读取外部音频基础信息失败: uri=$uri, error=${error.message}")
+        NPLogger.fallback(LOCAL_AUDIO_IMPORT_TAG, "读取外部音频基础信息失败: uri=$uri", error)
         null
     }
 }
@@ -367,7 +379,7 @@ internal fun queryExternalMediaStoreTimestamps(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
-        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "读取 MediaStore 时间失败: uri=$uri, error=${error.message}")
+        NPLogger.fallback(LOCAL_AUDIO_IMPORT_TAG, "读取 MediaStore 时间失败: uri=$uri", error)
         null
     }
 }
@@ -395,7 +407,7 @@ internal fun queryExternalDocumentTimestamp(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
-        NPLogger.d(LOCAL_AUDIO_IMPORT_TAG, "读取 SAF 时间失败: uri=$uri, error=${error.message}")
+        NPLogger.fallback(LOCAL_AUDIO_IMPORT_TAG, "读取 SAF 时间失败: uri=$uri", error)
         null
     }
 }

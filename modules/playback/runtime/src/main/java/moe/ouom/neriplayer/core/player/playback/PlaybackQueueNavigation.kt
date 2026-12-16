@@ -215,6 +215,7 @@ internal class PlaybackQueueNavigation(
 
     private fun finishLocalTrackEnd(isLastInPlaylist: Boolean) {
         if (sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
+            NPLogger.i("NERI-PlayerManager", "sleep timer stops playback at track end: isLastInPlaylist=$isLastInPlaylist")
             playbackTransport.pauseImpl()
             sleepTimerManager.cancel()
             return
@@ -267,7 +268,7 @@ internal class PlaybackQueueNavigation(
         )
         NPLogger.d(
             "NERI-PlayerManager",
-            "advanceAfterPlaybackFailure: source=$source, action=$action, currentIndex=$currentIndex, queueSize=${currentPlaylist.size}, repeatMode=$repeatModeSetting, shuffle=${player.shuffleModeEnabled}"
+            "advanceAfterPlaybackFailure: source=$source, action=$action, failures=${playbackAttempt.consecutivePlayFailures}, currentIndex=$currentIndex, queueSize=${currentPlaylist.size}, repeatMode=$repeatModeSetting, shuffle=${player.shuffleModeEnabled}"
         )
 
         dispatchFailureAdvance(action, commandSource)
@@ -621,6 +622,7 @@ internal class PlaybackQueueNavigation(
             requestedRepeatMode = repeatMode,
             requestedShuffleEnabled = shuffleEnabled,
         ) ?: return
+        NPLogger.d("NERI-PlayerManager", "apply room playback mode: repeatMode=${update.repeatMode}, shuffle=${update.shuffleEnabled}")
         applyRemoteRepeatMode(update.repeatMode)
         applyRemoteShuffleMode(update.shuffleEnabled)
         statePersistence.scheduleStatePersist()

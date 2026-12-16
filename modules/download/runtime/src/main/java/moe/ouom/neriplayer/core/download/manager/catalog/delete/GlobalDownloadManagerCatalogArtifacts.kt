@@ -62,7 +62,7 @@ internal class DownloadCatalogArtifacts(
                 expectedLeaseId = leaseId
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "写入下载 artifact 完成状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载 artifact 完成状态失败: ${error.message}", error)
         }.getOrNull()?.isApplied == true
     }
 
@@ -80,7 +80,7 @@ internal class DownloadCatalogArtifacts(
                 errorCode = errorCode
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "写入下载 artifact 重试状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载 artifact 重试状态失败: ${error.message}", error)
         }
     }
 
@@ -100,7 +100,7 @@ internal class DownloadCatalogArtifacts(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
-            NPLogger.w(TAG, "写入下载 artifact 空间等待状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载 artifact 空间等待状态失败: ${error.message}", error)
         }
     }
 
@@ -118,7 +118,7 @@ internal class DownloadCatalogArtifacts(
                 errorCode = errorCode
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "写入下载 artifact 修复状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载 artifact 修复状态失败: ${error.message}", error)
         }
     }
 
@@ -134,7 +134,7 @@ internal class DownloadCatalogArtifacts(
                 errorCode = errorCode
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "写入下载 artifact 缺失确认状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入下载 artifact 缺失确认状态失败: ${error.message}", error)
         }
     }
 
@@ -216,7 +216,7 @@ internal class DownloadCatalogArtifacts(
                 )
             }
         } catch (error: Exception) {
-            NPLogger.w(TAG, "释放下载 artifact lease 失败: ${error.message}")
+            NPLogger.w(TAG, "释放下载 artifact lease 失败: ${error.message}", error)
         }
     }
 
