@@ -62,6 +62,24 @@ class FloatingLyricsOverlayRefusedWindowTest {
         assertEquals(1, windowShadow.views.filterIsInstance<LinearLayout>().size)
     }
 
+    @Test
+    fun `the overlay window is added at its saved position instead of the top left corner`() {
+        overlay.updatePreferences(
+            FloatingLyricsPreferences(enabled = true, revealAnimationEnabled = false, positionX = 0.5f, positionY = 0.8f)
+        )
+        overlay.updateContent("current", null)
+        idle()
+
+        val addedAt = requireNotNull(refusing.addedAt) { "the overlay window was never added" }
+        assertTrue("the first frame must already sit at the saved height, was y=${addedAt.second}", addedAt.second > 0)
+        idle()
+        val settled = windowShadow.views.filterIsInstance<LinearLayout>().single().layoutParams as WindowManager.LayoutParams
+        assertEquals(addedAt.first, settled.x)
+        // 首帧高度是估的，量完后只会按估计误差微调，不会再从屏幕顶部跳下来
+        val drift = kotlin.math.abs(settled.y - addedAt.second)
+        assertTrue("the first layout pass moved the window by $drift px", drift < settled.y / 4)
+    }
+
     private fun idle() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
     }
@@ -70,11 +88,14 @@ class FloatingLyricsOverlayRefusedWindowTest {
     private class RefusingWindowApplication(base: Context) : Application() {
         var refuse = false
         var attempts = 0
+        /** addView 那一刻窗口参数里的位置 */
+        var addedAt: Pair<Int, Int>? = null
         private val real = base.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         private val windowManager = object : WindowManager by real {
             override fun addView(view: View, params: ViewGroup.LayoutParams) {
                 attempts++
                 if (refuse) throw WindowManager.BadTokenException("overlay permission revoked")
+                addedAt = (params as? WindowManager.LayoutParams)?.let { it.x to it.y }
                 real.addView(view, params)
             }
         }

@@ -286,19 +286,21 @@ internal class FloatingLyricsOverlayController {
         secondNextLyricTextView = secondNext
         title.setPlaybackActive(playbackActive)
         translation.setPlaybackActive(playbackActive)
+        // applyStoredPosition 要量 rootView 的尺寸，必须先赋值；否则窗口会先出现在左上角再跳到保存的位置
+        rootView = root
         val params = buildLayoutParams().also(::applyStoredPosition)
         val added = runCatching { manager.addView(root, params) }
             .onFailure { NPLogger.w("NERI-FloatingLyrics", "floating lyrics overlay could not be added", it) }
             .isSuccess
         if (!added) {
             // 权限被收回或系统拒绝窗口时保持未显示状态，下次同步再试
+            rootView = null
             lyricTextView = null
             translationTextView = null
             nextLyricTextView = null
             secondNextLyricTextView = null
             return
         }
-        rootView = root
         layoutParams = params
     }
 
