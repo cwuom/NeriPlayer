@@ -219,7 +219,60 @@ void rawConfigurationParsingStaysInBounds() {
 
 } // namespace
 
+// 逐个格式重试时同一次枚举只探测一次：没有结论的结果也复用，过期或换了设备地址才重新探测
+void probeResultIsReusedWithinOneEnumeration() {
+    using neri::usb::UsbBusSpeedProbeCache;
+    using neri::usb::UsbBusSpeedResolution;
+    using neri::usb::UsbEnumerationIdentity;
+    constexpr int64_t kSecond = 1'000'000;
+    const UsbEnumerationIdentity dac { 1, 4, 0x1234, 0x5678 };
+    UsbEnumerationIdentity replugged = dac;
+    replugged.deviceAddress = 5;
+    UsbEnumerationIdentity otherProduct = dac;
+    otherProduct.productId = 0x9999;
+
+    UsbBusSpeedProbeCache cache;
+    UsbBusSpeedResolution resolution;
+    assert(!cache.lookup(dac, 0, &resolution));
+
+    int probes = 0;
+    const auto open = [&](const UsbEnumerationIdentity& identity, int64_t nowMicros) {
+        UsbBusSpeedResolution cached;
+        if (cache.lookup(identity, nowMicros, &cached)) return cached;
+        ++probes;
+        const UsbBusSpeedResolution probed { LIBUSB_SPEED_UNKNOWN, "unknown" };
+        cache.store(identity, nowMicros, probed);
+        return probed;
+    };
+    // 8 个采样率 × 4 种位深布局，DEVICE_QUALIFIER 每次都超时
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        assert(open(dac, attempt * kSecond / 4).speed == LIBUSB_SPEED_UNKNOWN);
+    }
+    assert(probes == 1);
+    assert(open(replugged, 9 * kSecond).speed == LIBUSB_SPEED_UNKNOWN);
+    assert(probes == 2);
+    assert(!cache.lookup(dac, 9 * kSecond, &resolution));
+
+    cache.store(dac, 10 * kSecond, { LIBUSB_SPEED_UNKNOWN, "unknown" });
+    assert(cache.lookup(dac, 10 * kSecond + UsbBusSpeedProbeCache::kUnresolvedReuseMicros - 1, &resolution));
+    assert(!cache.lookup(dac, 10 * kSecond + UsbBusSpeedProbeCache::kUnresolvedReuseMicros, &resolution));
+    assert(!cache.lookup(dac, 9 * kSecond, &resolution));
+    assert(!cache.lookup(otherProduct, 10 * kSecond, &resolution));
+
+    // 有结论的速度在这次枚举里一直有效
+    cache.store(dac, 20 * kSecond, { LIBUSB_SPEED_HIGH, "device_qualifier" });
+    assert(cache.lookup(dac, 20 * kSecond + 3600 * kSecond, &resolution));
+    assert(resolution.speed == LIBUSB_SPEED_HIGH);
+    assert(std::strcmp(resolution.source, "device_qualifier") == 0);
+
+    // 读不到总线号和地址时没有可靠的身份，不缓存
+    UsbBusSpeedProbeCache anonymous;
+    anonymous.store({}, 0, { LIBUSB_SPEED_HIGH, "device_qualifier" });
+    assert(!anonymous.lookup({}, 0, &resolution));
+}
+
 int main() {
+    probeResultIsReusedWithinOneEnumeration();
     reportedSpeedIsKept();
     usb1DeviceIsFullSpeed();
     highBandwidthEndpointIsHighSpeed();

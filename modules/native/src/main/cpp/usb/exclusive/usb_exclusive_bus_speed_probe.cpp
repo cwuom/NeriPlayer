@@ -1,7 +1,9 @@
 #include "usb/exclusive/usb_exclusive_bus_speed_probe.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -122,6 +124,15 @@ UsbConfigurationSpeedTraits probeOtherSpeedConfiguration(libusb_device_handle* d
     );
 }
 
+std::mutex g_probeCacheLock;
+UsbBusSpeedProbeCache g_probeCache;
+
+int64_t steadyMicros() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()
+    ).count();
+}
+
 } // namespace
 
 UsbBusSpeedResolution probeUsbBusSpeed(libusb_device_handle* devh) {
@@ -131,10 +142,20 @@ UsbBusSpeedResolution probeUsbBusSpeed(libusb_device_handle* devh) {
     if (device == nullptr || !isUsbBusSpeedUnknown(evidence.reportedSpeed)) {
         return resolveUsbBusSpeed(evidence);
     }
+    UsbEnumerationIdentity identity;
+    identity.busNumber = libusb_get_bus_number(device);
+    identity.deviceAddress = libusb_get_device_address(device);
     libusb_device_descriptor descriptor {};
     if (libusb_get_device_descriptor(device, &descriptor) == LIBUSB_SUCCESS) {
         evidence.bcdUsb = descriptor.bcdUSB;
         evidence.controlPacketSize = descriptor.bMaxPacketSize0;
+        identity.vendorId = descriptor.idVendor;
+        identity.productId = descriptor.idProduct;
+    }
+    {
+        std::lock_guard<std::mutex> guard(g_probeCacheLock);
+        UsbBusSpeedResolution cached;
+        if (g_probeCache.lookup(identity, steadyMicros(), &cached)) return cached;
     }
     uint8_t configIndex = 0;
     evidence.activeConfiguration = activeConfigurationTraits(device, &configIndex);
@@ -144,7 +165,10 @@ UsbBusSpeedResolution probeUsbBusSpeed(libusb_device_handle* devh) {
     if (shouldProbeOtherSpeedConfiguration(evidence)) {
         evidence.otherSpeedConfiguration = probeOtherSpeedConfiguration(devh, configIndex);
     }
-    return resolveUsbBusSpeed(evidence);
+    const UsbBusSpeedResolution resolution = resolveUsbBusSpeed(evidence);
+    std::lock_guard<std::mutex> guard(g_probeCacheLock);
+    g_probeCache.store(identity, steadyMicros(), resolution);
+    return resolution;
 }
 
 } // namespace neri::usb::exclusive

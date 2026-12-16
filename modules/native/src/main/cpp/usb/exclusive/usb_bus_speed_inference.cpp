@@ -77,6 +77,32 @@ UsbBusSpeedResolution resolveDualSpeedDevice(const UsbBusSpeedEvidence& evidence
 
 } // namespace
 
+bool UsbBusSpeedProbeCache::lookup(
+    const UsbEnumerationIdentity& identity,
+    int64_t nowMicros,
+    UsbBusSpeedResolution* resolution
+) const {
+    if (!filled_ || !identity.valid() || !(identity == identity_)) return false;
+    if (isUsbBusSpeedUnknown(resolution_.speed)) {
+        const int64_t age = nowMicros - storedAtMicros_;
+        if (age < 0 || age >= kUnresolvedReuseMicros) return false;
+    }
+    if (resolution != nullptr) *resolution = resolution_;
+    return true;
+}
+
+void UsbBusSpeedProbeCache::store(
+    const UsbEnumerationIdentity& identity,
+    int64_t nowMicros,
+    const UsbBusSpeedResolution& resolution
+) {
+    if (!identity.valid()) return;
+    filled_ = true;
+    identity_ = identity;
+    resolution_ = resolution;
+    storedAtMicros_ = nowMicros;
+}
+
 bool isUsbBusSpeedUnknown(int reportedSpeed) {
     switch (reportedSpeed) {
         case LIBUSB_SPEED_LOW:
