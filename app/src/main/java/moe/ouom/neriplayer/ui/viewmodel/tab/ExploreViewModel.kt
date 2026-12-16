@@ -122,27 +122,42 @@ enum class SearchSource {
     LINK_RECOGNITION
 }
 
-enum class NeteaseExploreSearchType(val apiType: Int) {
-    SONG(apiType = 1),
-    PLAYLIST(apiType = 1000),
-    ARTIST(apiType = 100)
-}
-
-enum class BilibiliExploreSearchType {
+/**
+ * 探索页搜索类型标签的统一槽位
+ * 各平台的类型枚举都按这里的先后声明, 平台没有的槽位直接跳过,
+ * 这样切换平台时同一种类型始终排在相同的相对位置
+ */
+enum class ExploreSearchTypeSlot {
     SONG,
     VIDEO,
-    CREATOR
+    AUTHOR,
+    ALBUM,
+    PLAYLIST,
+    COMMUNITY_PLAYLIST
+}
+
+enum class NeteaseExploreSearchType(val apiType: Int, val slot: ExploreSearchTypeSlot) {
+    SONG(apiType = 1, slot = ExploreSearchTypeSlot.SONG),
+    ARTIST(apiType = 100, slot = ExploreSearchTypeSlot.AUTHOR),
+    PLAYLIST(apiType = 1000, slot = ExploreSearchTypeSlot.PLAYLIST)
+}
+
+enum class BilibiliExploreSearchType(val slot: ExploreSearchTypeSlot) {
+    SONG(ExploreSearchTypeSlot.SONG),
+    VIDEO(ExploreSearchTypeSlot.VIDEO),
+    CREATOR(ExploreSearchTypeSlot.AUTHOR)
 }
 
 enum class YouTubeExploreSearchType(
-    val filter: YouTubeMusicSearchFilter?
+    val filter: YouTubeMusicSearchFilter?,
+    val slot: ExploreSearchTypeSlot
 ) {
-    SONG(YouTubeMusicSearchFilter.Song),
-    VIDEO(YouTubeMusicSearchFilter.Video),
-    ALBUM(YouTubeMusicSearchFilter.Album),
-    FEATURED_PLAYLIST(YouTubeMusicSearchFilter.FeaturedPlaylist),
-    COMMUNITY_PLAYLIST(YouTubeMusicSearchFilter.CommunityPlaylist),
-    CREATOR(null)
+    SONG(YouTubeMusicSearchFilter.Song, ExploreSearchTypeSlot.SONG),
+    VIDEO(YouTubeMusicSearchFilter.Video, ExploreSearchTypeSlot.VIDEO),
+    CREATOR(null, ExploreSearchTypeSlot.AUTHOR),
+    ALBUM(YouTubeMusicSearchFilter.Album, ExploreSearchTypeSlot.ALBUM),
+    FEATURED_PLAYLIST(YouTubeMusicSearchFilter.FeaturedPlaylist, ExploreSearchTypeSlot.PLAYLIST),
+    COMMUNITY_PLAYLIST(YouTubeMusicSearchFilter.CommunityPlaylist, ExploreSearchTypeSlot.COMMUNITY_PLAYLIST)
 }
 
 data class NeteaseSearchArtistResult(
