@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.network.http
 
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
@@ -9,6 +10,7 @@ import mockwebserver3.SocketEffect
 import moe.ouom.neriplayer.common.logging.NPLogger
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +74,28 @@ class HttpDiagnosticsListenerTest {
         get("/cover-${System.nanoTime()}.png")
 
         assertFalse(NPLogger.recentLogs().contains("/cover-"))
+    }
+
+    @Test
+    fun `parallel connection attempts keep their own timing`() {
+        var now = 0L
+        val request = Request.Builder().url("https://music.example.com/song").build()
+        val call = client.newCall(request)
+        val listener = HttpDiagnosticsListener("race", request) { now }
+        val first = InetSocketAddress.createUnresolved("192.0.2.1", 443)
+        val second = InetSocketAddress.createUnresolved("192.0.2.2", 443)
+
+        listener.connectStart(call, first, Proxy.NO_PROXY)
+        now = 250
+        listener.connectStart(call, second, Proxy.NO_PROXY)
+        now = 300
+        listener.secureConnectStart(call)
+        now = 340
+        listener.secureConnectEnd(call, null)
+        listener.connectEnd(call, first, Proxy.NO_PROXY, Protocol.HTTP_2)
+
+        val summary = listener.summary(totalMs = 400)
+        assertTrue(summary, summary.contains("connectMs=300, tlsMs=40"))
     }
 
     @Test

@@ -177,7 +177,7 @@ object ExceptionHandler {
         val report = exceptionInfo + recentLogSection()
         if (isUncaught) {
             writeCrashLogSync(report)
-            // 写盘协程不会再有机会运行，排队中的日志要在这里落盘
+            // 写盘协程不会再有机会运行，排队中的日志在这里限时落盘，不阻塞后面的退出流程
             runCatching { NPLogger.flush() }
         } else {
             writeCrashLogToFile(report)

@@ -1,12 +1,13 @@
 package moe.ouom.neriplayer.common.logging
 
+import android.util.Log
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,21 +96,75 @@ class LogFileSinkTest {
     }
 
     @Test fun `turning logging on later starts with the remembered entries and never repeats queued ones`() {
-        val backlog = listOf(LogRecord { "remembered\n" })
-        val queued = sink()
-        queued.offer { "queued\n" }
-        queued.open(temporary.root, "log_a", backlog) { "" }
+        val queued = LogFileSink(scope, capacity = 16, batchDelayMs = 60_000, history = RecentLogBuffer(8))
+        queued.offer(entry("queued"))
+        queued.open(temporary.root, "log_a") { "" }
         queued.drain()
 
-        val reopened = sink()
+        val reopened = LogFileSink(scope, capacity = 16, batchDelayMs = 60_000, history = RecentLogBuffer(8))
         reopened.close()
-        reopened.open(temporary.root, "log_b", backlog) { "" }
-        reopened.offer { "new\n" }
+        reopened.offer(entry("remembered"))
+        reopened.open(temporary.root, "log_b") { "" }
+        reopened.offer(entry("new"))
         reopened.drain()
 
-        assertEquals("queued\n", File(temporary.root, "log_a.txt").readText())
-        assertEquals("remembered\nnew\n", File(temporary.root, "log_b.txt").readText())
+        assertEquals(listOf("queued"), messages("log_a.txt"))
+        assertEquals(listOf("remembered", "new"), messages("log_b.txt"))
     }
+
+    @Test fun `entries logged while the file is being opened are written exactly once`() {
+        val sink = LogFileSink(scope, capacity = 10_000, batchDelayMs = 60_000, history = RecentLogBuffer(10_000))
+        sink.close()
+        val producer = Thread { repeat(5_000) { index -> sink.offer(entry("entry-$index")) } }
+        producer.start()
+        sink.open(temporary.root, "log_a") { "" }
+        producer.join()
+        sink.drain()
+
+        assertEquals((0 until 5_000).map { "entry-$it" }, messages("log_a.txt"))
+    }
+
+    @Test fun `cleared history is not written back when logging is turned on again`() {
+        val sink = LogFileSink(scope, capacity = 16, batchDelayMs = 60_000, history = RecentLogBuffer(8))
+        sink.close()
+        sink.offer(entry("before clear"))
+        assertTrue(sink.truncate())
+        sink.open(temporary.root, "log_a") { "" }
+        sink.offer(entry("after clear"))
+        sink.drain()
+
+        assertEquals(listOf("after clear"), messages("log_a.txt"))
+    }
+
+    @Test fun `one oversized entry is cut so a part stays within its limit`() {
+        val sink = sink()
+        sink.open(temporary.root, "log_a") { "" }
+        sink.offer { "x".repeat(400_000) }
+        sink.drain()
+
+        val text = File(temporary.root, "log_a.txt").readText()
+        assertTrue(text.endsWith("… (400000 chars)\n"))
+        assertTrue(text.length < 270_000)
+    }
+
+    @Test fun `flushing before exit gives up on storage that never answers`() {
+        val release = CountDownLatch(1)
+        val stuck = sink()
+        stuck.open(temporary.root, "log_a") { release.await(); "" }
+        stuck.offer { "line\n" }
+
+        val startedAt = System.nanoTime()
+        flushWithin(timeoutMs = 100, sinks = listOf(stuck))
+        val waitedMs = (System.nanoTime() - startedAt) / 1_000_000
+
+        release.countDown()
+        assertTrue("waited $waitedMs ms", waitedMs < 5_000)
+    }
+
+    private fun entry(message: String) = LogEntry.now(Log.INFO, "Test", message, null)
+
+    private fun messages(name: String): List<String> =
+        File(temporary.root, name).readLines().map { it.substringAfter("I/Test: ") }
 
     @Test fun `clearing drops queued entries and empties the current file`() {
         val sink = sink()
@@ -134,21 +189,31 @@ class LogFileSinkTest {
     }
 
     @Test fun `pruning removes the oldest files and never the active one`() {
-        val files = (1..5).map { index ->
-            File(temporary.root, "log_$index.txt").apply {
-                writeText("x".repeat(100))
-                setLastModified(1_000_000L * index)
-            }
-        }
+        val files = logFiles(count = 5, bytes = 100)
         val unrelated = File(temporary.root, "notes.json").apply { writeText("keep") }
 
-        assertEquals(2, pruneLogFiles(temporary.root, keep = setOf(files[0]), maxFiles = 2, maxTotalBytes = 10_000))
-        assertTrue(files[0].exists())
-        assertFalse(files[1].exists())
-        assertFalse(files[2].exists())
+        assertEquals(3, prune(active = files[0], activeFileBytes = 100, maxFiles = 2, maxTotalBytes = 10_000))
 
-        assertEquals(1, pruneLogFiles(temporary.root, keep = setOf(files[0]), maxFiles = 10, maxTotalBytes = 100))
-        assertTrue(files[4].exists())
+        assertEquals(listOf("log_1.txt", "log_5.txt", "notes.json"), temporary.root.list().orEmpty().sorted())
         assertTrue(unrelated.exists())
     }
+
+    @Test fun `pruning leaves room for the active file to reach its limit`() {
+        val files = logFiles(count = 5, bytes = 100)
+
+        // 活动文件现在只有 100 字节，但之后会写到 250
+        assertEquals(2, prune(active = files[4], activeFileBytes = 250, maxFiles = 10, maxTotalBytes = 450))
+
+        assertEquals(listOf("log_3.txt", "log_4.txt", "log_5.txt"), temporary.root.list().orEmpty().sorted())
+    }
+
+    private fun logFiles(count: Int, bytes: Int): List<File> = (1..count).map { index ->
+        File(temporary.root, "log_$index.txt").apply {
+            writeText("x".repeat(bytes))
+            setLastModified(1_000_000L * index)
+        }
+    }
+
+    private fun prune(active: File, activeFileBytes: Long, maxFiles: Int, maxTotalBytes: Long) =
+        pruneLogFiles(temporary.root, setOf(active), activeFileBytes, maxFiles, maxTotalBytes)
 }

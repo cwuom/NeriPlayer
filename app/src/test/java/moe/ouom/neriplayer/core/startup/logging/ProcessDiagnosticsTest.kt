@@ -8,8 +8,10 @@ import android.content.Intent
 import android.net.NetworkCapabilities
 import android.os.Looper
 import android.os.PowerManager
+import java.io.File
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.ui.screen.debug.clearRuntimeLogs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +86,23 @@ class ProcessDiagnosticsTest {
 
         assertTrue(description, description.startsWith("transport=WIFI+VPN, validated=false"))
         assertFalse(description, description.contains("OTHER"))
+    }
+
+    @Test
+    fun `clearing from the log page also drops remembered entries`() {
+        NPLogger.setFileLoggingEnabled(app, true)
+        try {
+            val older = File(checkNotNull(NPLogger.getLogDirectory(app)), "log_older.txt").apply { writeText("old file") }
+            NPLogger.i("Unit", "entry before clearing")
+            NPLogger.flush()
+
+            assertEquals(2, clearRuntimeLogs(app))
+
+            assertFalse(older.exists())
+            assertEquals(0, countOf("entry before clearing"))
+        } finally {
+            NPLogger.setFileLoggingEnabled(app, false)
+        }
     }
 
     private fun addExit(reason: Int, processName: String, pid: Int) =

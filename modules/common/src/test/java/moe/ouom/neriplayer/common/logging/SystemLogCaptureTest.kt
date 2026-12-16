@@ -73,6 +73,35 @@ class SystemLogCaptureTest {
     }
 
     @Test
+    fun `lines from before the logs were cleared are not captured again`() {
+        val finished = CountDownLatch(1)
+        val blocked = BlockingProcess()
+        val capture = SystemLogCapture(
+            onLine = lines::add,
+            startProcess = { command ->
+                commands += command
+                if (commands.size == 1) {
+                    FinishedProcess(
+                        "2026-12-16 09:59:59.999  1  2 I Tag: before\n2026-12-16 10:00:00.000  1  2 I Tag: after\n"
+                    )
+                } else {
+                    finished.countDown()
+                    blocked
+                }
+            },
+            sleep = {}
+        )
+        capture.ignoreBefore = "2026-12-16 10:00:00.000"
+
+        capture.start()
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        capture.stop()
+
+        assertTrue(lines.none { it.endsWith("before") })
+        assertTrue(lines.any { it.endsWith("after") })
+    }
+
+    @Test
     fun `only complete timestamps are used to resume`() {
         assertEquals(
             "2026-12-16 10:00:00.123",

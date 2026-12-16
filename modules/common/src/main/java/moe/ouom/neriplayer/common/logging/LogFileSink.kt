@@ -17,6 +17,7 @@ internal class LogFileSink(
     private val capacity: Int,
     private val batchDelayMs: Long = 0L,
     private val maxFileBytes: Long = DEFAULT_MAX_FILE_BYTES,
+    private val history: RecentLogBuffer? = null,
     private val onNewFile: () -> Unit = {}
 ) {
     private val queueLock = Any()
@@ -36,15 +37,16 @@ internal class LogFileSink(
 
     /**
      * 打开前已经排队的记录会一并写入，启动最早期的日志不会丢。
-     * 关闭过之后队列是空的，[backlog] 用来补上开启之前的内容，用户往往是先遇到问题才去开日志。
+     * 关闭过之后队列是空的，用 [history] 补上开启之前的内容，用户往往是先遇到问题才去开日志。
      */
-    fun open(directory: File, baseName: String, backlog: List<LogRecord> = emptyList(), header: () -> String) {
+    fun open(directory: File, baseName: String, header: () -> String) {
         synchronized(writeLock) {
             writeFailed = false
             output = RollingLogFile(directory, baseName, maxFileBytes, header)
         }
         synchronized(queueLock) {
-            if (!accepting) queue.addAll(backlog)
+            // 取历史和开始接收在同一把锁里完成，同时记录的日志不会漏掉，也不会写两遍
+            if (!accepting && history != null) queue.addAll(history.snapshot())
             accepting = true
             if (writerJob?.isActive != true) {
                 writerJob = scope.launch {
@@ -68,6 +70,7 @@ internal class LogFileSink(
 
     fun offer(record: LogRecord) {
         synchronized(queueLock) {
+            if (record is LogEntry) history?.add(record)
             if (!accepting) return
             if (queue.size >= capacity) {
                 queue.removeFirst()
@@ -92,6 +95,7 @@ internal class LogFileSink(
     fun truncate(): Boolean = synchronized(writeLock) {
         synchronized(queueLock) {
             queue.clear()
+            history?.clear()
             droppedCount = 0
         }
         val file = activeFile ?: return true
@@ -99,17 +103,29 @@ internal class LogFileSink(
         runCatching { file.writeText("") }.isSuccess
     }
 
+    /** 批次和单条都限长，空文件收下一批后也不会超过分段上限 */
     private fun nextBatch(): String? {
-        val (records, dropped) = synchronized(queueLock) {
-            if (queue.isEmpty()) return null
-            val batch = ArrayList<LogRecord>(minOf(queue.size, BATCH_SIZE))
-            while (batch.size < BATCH_SIZE) batch += queue.removeFirstOrNull() ?: break
-            (batch to droppedCount).also { droppedCount = 0 }
+        val text = StringBuilder()
+        var count = 0
+        while (count < BATCH_SIZE && text.length < BATCH_CHARS) {
+            val (record, dropped) = poll() ?: break
+            if (dropped > 0) text.append("--- $dropped earlier entries dropped: log queue was full ---\n")
+            text.append(renderBounded(record))
+            count += 1
         }
-        return buildString {
-            if (dropped > 0) append("--- $dropped earlier entries dropped: log queue was full ---\n")
-            records.forEach { append(LogRedactor.redact(it.render())) }
-        }
+        return if (count == 0) null else text.toString()
+    }
+
+    private fun poll(): Pair<LogRecord, Long>? = synchronized(queueLock) {
+        val record = queue.removeFirstOrNull() ?: return null
+        val dropped = droppedCount
+        droppedCount = 0
+        record to dropped
+    }
+
+    private fun renderBounded(record: LogRecord): String {
+        val text = LogRedactor.redact(record.render())
+        return if (text.length <= BATCH_CHARS) text else "${text.take(BATCH_CHARS)}… (${text.length} chars)\n"
     }
 
     private fun write(target: RollingLogFile, text: String) {
@@ -126,6 +142,15 @@ internal class LogFileSink(
     companion object {
         private const val TAG = "NPLogger"
         private const val BATCH_SIZE = 256
+        private const val BATCH_CHARS = 256 * 1024
         const val DEFAULT_MAX_FILE_BYTES = 4L * 1024 * 1024
     }
+}
+
+/** 进程即将退出时调用：写盘可能卡在慢存储上，只等到 [timeoutMs]，不拖住系统的崩溃处理 */
+internal fun flushWithin(timeoutMs: Long, sinks: List<LogFileSink>) {
+    val writer = Thread({ sinks.forEach { sink -> runCatching { sink.drain() } } }, "neri-log-flush")
+    writer.isDaemon = true
+    writer.start()
+    writer.join(timeoutMs)
 }

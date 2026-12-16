@@ -28,6 +28,10 @@ internal class SystemLogCapture(
 
     private var session: Session? = null
 
+    /** 用户清空日志的时间；系统缓冲区里更早的内容不再写回，否则清理后旧记录会重新出现 */
+    @Volatile
+    var ignoreBefore: String? = null
+
     val isRunning: Boolean
         @Synchronized get() = session?.stopped == false
 
@@ -93,13 +97,19 @@ internal class SystemLogCapture(
                 for (line in lines) {
                     if (session.stopped) break
                     onReceived(line)
-                    onLine(line)
+                    if (!isCleared(line)) onLine(line)
                 }
             }
         } finally {
             process.destroy()
             session.process = null
         }
+    }
+
+    private fun isCleared(line: String): Boolean {
+        val clearedAt = ignoreBefore ?: return false
+        val timestamp = logcatTimestamp(line) ?: return false
+        return timestamp < clearedAt
     }
 
     internal companion object {
