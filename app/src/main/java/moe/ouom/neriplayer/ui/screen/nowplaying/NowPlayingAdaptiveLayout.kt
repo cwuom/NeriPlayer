@@ -296,20 +296,12 @@ internal fun NowPlayingTabletPortraitLayout(
     controls: @Composable () -> Unit,
     toolbar: @Composable () -> Unit,
     lyrics: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    fold: NowPlayingTabletopFold? = null
+    modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
         modifier = modifier.testTag("nowPlayingTabletPortraitLayout"),
         contentAlignment = Alignment.TopCenter
     ) {
-        if (fold?.splits(maxHeight) == true) {
-            NowPlayingTabletopLayout(
-                fold, topBar, { cover(it, NowPlayingTabletPortraitCoverMaxSize) },
-                identity, progress, controls, toolbar, lyrics.takeIf { lyricsVisible }
-            )
-            return@BoxWithConstraints
-        }
         val spec = resolveNowPlayingTabletPortraitLayoutSpec(maxWidth, maxHeight)
         val centeredProgress: @Composable () -> Unit = {
             Box(Modifier.width(spec.controlsWidth)) { progress() }
@@ -356,8 +348,7 @@ internal fun NowPlayingWideLayout(
     lyrics: @Composable (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     phoneLandscape: Boolean,
-    phoneTopActions: @Composable () -> Unit,
-    fold: NowPlayingTabletopFold? = null
+    phoneTopActions: @Composable () -> Unit
 ) {
     BoxWithConstraints(modifier.testTag("nowPlayingWideLayout")) {
         val spec = resolveNowPlayingWideLayoutSpec(maxWidth, maxHeight, phoneLandscape, LocalDensity.current.fontScale)
@@ -365,12 +356,6 @@ internal fun NowPlayingWideLayout(
             NowPlayingPhoneLandscape(
                 spec, topBar, cover, identity, phoneTopActions,
                 progress, controls, toolbar, lyrics
-            )
-        } else if (fold?.splits(maxHeight) == true) {
-            NowPlayingTabletopLayout(
-                fold, topBar, cover, { identity(false) }, progress, controls,
-                toolbar = { toolbar(false) },
-                lyrics = { lyrics(true) }
             )
         } else {
             NowPlayingTabletLandscape(
@@ -651,8 +636,7 @@ internal fun NowPlayingPortraitLayout(
     cover: @Composable () -> Unit,
     leadingContent: @Composable ColumnScope.() -> Unit,
     middleContent: (@Composable ColumnScope.() -> Unit)? = null,
-    trailingContent: @Composable ColumnScope.() -> Unit,
-    fold: NowPlayingTabletopFold?
+    trailingContent: @Composable ColumnScope.() -> Unit
 ) {
     val viewport = currentNowPlayingCoverViewport()
     val fillCover = middleContent == null
@@ -685,9 +669,6 @@ internal fun NowPlayingPortraitLayout(
         val spacing = minOf(beforeCoverSpacing.roundToPx(), height - fixedHeight)
         val coverTop = topBarPlaceable.height + spacing
         val coverBudget = height - fixedHeight - spacing
-        val controlsHeight = leadingPlaceable.height + trailingPlaceable.height
-        val tabletop = fold?.takeIf { it.splits(height.toDp(), coverTop.toDp(), controlsHeight.toDp()) }
-        val upperCoverSpace = tabletop?.let { it.upperHeight.roundToPx() - coverTop }
         val maxCoverHeight = if (fillCover) coverBudget else {
             val preferredSize = resolveNowPlayingCoverSize(
                 viewport.wideLandscape, viewport.landscape, viewport.windowWidth,
@@ -695,14 +676,9 @@ internal fun NowPlayingPortraitLayout(
             )
             minOf(preferredSize.roundToPx(), coverBudget)
         }
-        val coverPlaceable = coverMeasurable.measure(
-            childConstraints.copy(maxHeight = minOf(maxCoverHeight, upperCoverSpace ?: maxCoverHeight))
-        )
-        // 半折叠时封面在上半屏居中, 歌名和控件整组从折痕下方开始
-        val coverInset = upperCoverSpace?.let { (it - coverPlaceable.height) / 2 } ?: 0
-        val leadingTop = tabletop?.lowerTop?.roundToPx() ?: (coverTop + coverPlaceable.height)
+        val coverPlaceable = coverMeasurable.measure(childConstraints.copy(maxHeight = maxCoverHeight))
         // 歌词和置底留白共享剩余高度, 和原来 Column 的权重分配一致
-        val middleHeight = (height - leadingTop - controlsHeight).coerceAtLeast(0)
+        val middleHeight = (coverBudget - coverPlaceable.height).coerceAtLeast(0)
         val middlePlaceable = middleMeasurable.measure(
             Constraints(maxWidth = width, minHeight = middleHeight, maxHeight = middleHeight)
         )
@@ -710,7 +686,8 @@ internal fun NowPlayingPortraitLayout(
             fun centerX(placeableWidth: Int) =
                 Alignment.CenterHorizontally.align(placeableWidth, width, layoutDirection)
             topBarPlaceable.place(centerX(topBarPlaceable.width), 0)
-            coverPlaceable.place(centerX(coverPlaceable.width), coverTop + coverInset)
+            coverPlaceable.place(centerX(coverPlaceable.width), coverTop)
+            val leadingTop = coverTop + coverPlaceable.height
             leadingPlaceable.place(centerX(leadingPlaceable.width), leadingTop)
             middlePlaceable.place(centerX(middlePlaceable.width), leadingTop + leadingPlaceable.height)
             trailingPlaceable.place(centerX(trailingPlaceable.width), height - trailingPlaceable.height)

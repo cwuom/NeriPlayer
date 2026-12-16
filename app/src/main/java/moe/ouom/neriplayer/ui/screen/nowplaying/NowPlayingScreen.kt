@@ -217,7 +217,7 @@ private const val CoverSourceBadgeRevealDelayMs =
     LyricsPageTransitionDurationMs + CoverSourceBadgeRevealBufferMs
 private const val HighUiDensityScaleThreshold = 1.1f
 private const val CompactNowPlayingPortraitMaxHeightDp = 600f
-private const val PlaybackActionToolbarItemCount = 5
+internal const val PlaybackActionToolbarItemCount = 5
 private val PlaybackActionToolbarMinimumTouchTarget = 48.dp
 private val PlaybackActionToolbarSmallSlotThreshold = 40.dp
 private val NowPlayingMainControlsMinimumSpacing = 4.dp
@@ -1165,20 +1165,26 @@ fun NowPlayingScreen(
                             val nowPlayingControlSize = resolveNowPlayingPageControlSize(
                                 playbackControlLayoutPreferences, isLyricsMode
                             )
+                            val horizontalPadding = if (isLandscape) 16.dp else 20.dp
+                            val verticalPadding = if (isLandscape) 8.dp else 12.dp
+                            val tabletopFold = if (phoneLandscape) null else rememberNowPlayingTabletopFold(verticalPadding)
+                            val tabletop = tabletopFold != null
+                            val pageControlSizes = if (!tabletop) controlBaseSizes else
+                                resolveNowPlayingTabletopControlSizes(windowWidthDp - (horizontalPadding + NowPlayingTabletopContentInset) * 2)
                             val nowPlayingTopActionButtonSize = nowPlayingControlSize.scaleButtonSize(48.dp)
                             val nowPlayingTopActionIconSize = nowPlayingControlSize.scaleIconSize(24.dp)
                             val nowPlayingTopBarHeight = maxOf(56.dp, nowPlayingTopActionButtonSize)
                             val secondaryControlButtonSize = nowPlayingControlSize.scaleButtonSize(
-                                controlBaseSizes.secondaryButtonSize
+                                pageControlSizes.secondaryButtonSize
                             )
                             val primaryControlButtonSize = nowPlayingControlSize.scaleButtonSize(
-                                controlBaseSizes.primaryButtonSize
+                                pageControlSizes.primaryButtonSize
                             )
-                            val controlButtonSpacing = controlBaseSizes.spacing * nowPlayingControlSize.scale
+                            val controlButtonSpacing = pageControlSizes.spacing * nowPlayingControlSize.scale
                             val nowPlayingToolbarIconSize = nowPlayingControlSize.scaleIconSize(
-                                if (useWideLandscapeLayout) 22.dp else 20.dp
+                                if (tabletop) 24.dp else if (useWideLandscapeLayout) 22.dp else 20.dp
                             )
-                            val nowPlayingMainControlIconSize = nowPlayingControlSize.scaleIconSize(controlBaseSizes.iconSize)
+                            val nowPlayingMainControlIconSize = nowPlayingControlSize.scaleIconSize(pageControlSizes.iconSize)
                             val nowPlayingToolbarMinimumTouchTarget = nowPlayingControlSize.scaleButtonSize(
                                 PlaybackActionToolbarMinimumTouchTarget
                             )
@@ -1187,9 +1193,6 @@ fun NowPlayingScreen(
                                 isLyricsMode -> { { onShowLyricsScreenChange(false) } }
                                 else -> onNavigateUp
                             }
-                            val horizontalPadding = if (isLandscape) 16.dp else 20.dp
-                            val verticalPadding = if (isLandscape) 8.dp else 12.dp
-                            val tabletopFold = rememberNowPlayingTabletopFold(verticalPadding)
                             var contentModifier = Modifier
                                 .fillMaxSize()
                                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -1237,12 +1240,14 @@ fun NowPlayingScreen(
                                                             secondaryControlButtonSize.value)
                                             ).coerceAtLeast(18.dp)
                                     // Clean 的上一首/下一首也没有底座, 字形放大一档与主键呼应
-                                    val skipIconSize = if (NeriDesign.isClean) secondaryIconSize * 1.25f else secondaryIconSize
+                                    val skipIconSize = if (NeriDesign.isClean || tabletop) secondaryIconSize * 1.25f else secondaryIconSize
                                     // 主键按自身尺寸给字形, Clean 没有底座所以字形更大
                                     val primaryIconSize = (controlsLayout.primaryButtonSize *
                                             nowPlayingPrimaryGlyphRatio(NeriDesign.isClean)).coerceAtLeast(20.dp)
+                                    val keySlot = if (tabletop) maxWidth / PlaybackActionToolbarItemCount else 0.dp
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(controlsLayout.spacing),
+                                        modifier = if (tabletop) Modifier.fillMaxWidth() else Modifier,
+                                        horizontalArrangement = if (tabletop) NowPlayingTabletopGrid else Arrangement.spacedBy(controlsLayout.spacing),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         NowPlayingShuffleModeButton(
@@ -1267,7 +1272,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .size(controlsLayout.secondaryButtonSize)
+                                                .nowPlayingSkipKey(controlsLayout.secondaryButtonSize, keySlot)
                                         ) {
                                             Icon(
                                                 if (NeriDesign.isClean) Icons.Rounded.SkipPrevious else Icons.Outlined.SkipPrevious,
@@ -1289,7 +1294,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .size(controlsLayout.primaryButtonSize)
+                                                .nowPlayingPlayKey(controlsLayout.primaryButtonSize, keySlot)
                                         ) {
                                             PlaybackControlIndicator(
                                                 isPlaying = isPlaybackControlPlaying,
@@ -1317,7 +1322,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .size(controlsLayout.secondaryButtonSize)
+                                                .nowPlayingSkipKey(controlsLayout.secondaryButtonSize, keySlot)
                                         ) {
                                             Icon(
                                                 if (NeriDesign.isClean) Icons.Rounded.SkipNext else Icons.Outlined.SkipNext,
@@ -1494,7 +1499,7 @@ fun NowPlayingScreen(
                                     preferredSize = preferredSize
                                 )
                             }
-                            val portraitTrackIdentity: @Composable () -> Unit = {
+                            val trackIdentity: @Composable (NowPlayingTrackIdentityLayout) -> Unit = { layout ->
                                 NowPlayingTrackIdentity(
                                     display = resolveNowPlayingTrackDisplay(currentSong),
                                     visible = contentVisible,
@@ -1503,25 +1508,10 @@ fun NowPlayingScreen(
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
-                                    layout = coverPagePresentation.trackIdentityLayout
+                                    layout = layout
                                 )
                             }
-                            val trackIdentity: @Composable (Boolean) -> Unit = { compact ->
-                                NowPlayingTrackIdentity(
-                                    display = resolveNowPlayingTrackDisplay(currentSong),
-                                    visible = contentVisible,
-                                    marqueeEnabled = nowPlayingSongTitleMarqueeEnabled,
-                                    titleColor = targetNowPlayingColorScheme.onSurface,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this@AnimatedContent,
-                                    onArtistClick = openCurrentArtist,
-                                    layout = if (compact) {
-                                        NowPlayingTrackIdentityLayout.Compact
-                                    } else {
-                                        NowPlayingTrackIdentityLayout.Expanded
-                                    }
-                                )
-                            }
+                            val portraitTrackIdentity: @Composable () -> Unit = { trackIdentity(coverPagePresentation.trackIdentityLayout) }
                             val coverToolbar: @Composable (Boolean) -> Unit = { compactHeight ->
                                 NowPlayingCoverActionToolbar(
                                     spec = resolveNowPlayingCoverToolbarLayoutSpec(
@@ -1531,7 +1521,8 @@ fun NowPlayingScreen(
                                         iconSize = nowPlayingToolbarIconSize,
                                         minimumTouchTarget = nowPlayingToolbarMinimumTouchTarget,
                                         compactHeight = compactHeight,
-                                        lyricsAdjustBehavior = coverPagePresentation.lyricsAdjustBehavior
+                                        lyricsAdjustBehavior = coverPagePresentation.lyricsAdjustBehavior,
+                                        tabletop = tabletop
                                     ),
                                     status = NowPlayingCoverToolbarStatus(
                                         sleepTimerActive = sleepTimerState.isActive,
@@ -1611,51 +1602,67 @@ fun NowPlayingScreen(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
 
-                            if (useWideLandscapeLayout) {
-                                val wideLyricsContent: @Composable (Boolean) -> Unit = { compactHeight ->
-                                    NowPlayingWideLyrics(
-                                        fullPage = isLyricsMode,
-                                        compactHeight = compactHeight,
-                                        phoneLandscape = phoneLandscape,
-                                        availableWidth = windowWidthDp,
-                                        content = NowPlayingWideLyricsContent(
-                                            lyrics = lyrics,
-                                            translatedLyrics = translatedLyrics,
-                                            phoneticLyrics = phoneticLyrics,
-                                            plainTranslatedLyrics = plainTranslatedLyrics,
-                                            rawLyrics = rawLyricsText,
-                                            rawTranslatedLyrics = rawTranslatedLyricsText,
-                                            synced = embeddedLyricContent
-                                        ),
-                                        preferences = NowPlayingWideLyricsPreferences(
-                                            advancedEnabled = advancedLyricsEnabled,
-                                            showSecondary = showSecondaryLyrics,
-                                            usePhonetic = usePhoneticTranslation,
-                                            fontScales = lyricFontScales,
-                                            blurEnabled = lyricBlurEnabled,
-                                            blurAmount = lyricBlurAmount
-                                        ),
-                                        playback = embeddedLyricPlayback,
-                                        lowPowerRendering = lowPowerLyricsRendering,
-                                        actions = embeddedLyricActions,
-                                        onSeekTo = onLyricSeek
-                                    )
-                                }
+                            val wideLyricsContent: @Composable (Boolean) -> Unit = { compactHeight ->
+                                NowPlayingWideLyrics(
+                                    fullPage = isLyricsMode,
+                                    compactHeight = compactHeight,
+                                    phoneLandscape = phoneLandscape,
+                                    availableWidth = windowWidthDp,
+                                    content = NowPlayingWideLyricsContent(
+                                        lyrics = lyrics,
+                                        translatedLyrics = translatedLyrics,
+                                        phoneticLyrics = phoneticLyrics,
+                                        plainTranslatedLyrics = plainTranslatedLyrics,
+                                        rawLyrics = rawLyricsText,
+                                        rawTranslatedLyrics = rawTranslatedLyricsText,
+                                        synced = embeddedLyricContent
+                                    ),
+                                    preferences = NowPlayingWideLyricsPreferences(
+                                        advancedEnabled = advancedLyricsEnabled,
+                                        showSecondary = showSecondaryLyrics,
+                                        usePhonetic = usePhoneticTranslation,
+                                        fontScales = lyricFontScales,
+                                        blurEnabled = lyricBlurEnabled,
+                                        blurAmount = lyricBlurAmount
+                                    ),
+                                    playback = embeddedLyricPlayback,
+                                    lowPowerRendering = lowPowerLyricsRendering,
+                                    actions = embeddedLyricActions,
+                                    onSeekTo = onLyricSeek
+                                )
+                            }
+                            if (tabletopFold != null) {
+                                NowPlayingTabletopLayout(
+                                    fold = tabletopFold,
+                                    modifier = contentModifier,
+                                    topBar = coverTopBar,
+                                    cover = coverPanel,
+                                    identity = trackIdentity,
+                                    progress = nowPlayingProgressSection,
+                                    controls = mainPlaybackControls,
+                                    toolbar = { coverToolbar(true) },
+                                    lyricsVisible = shouldShowNowPlayingTabletopLyrics(
+                                        useWideLandscapeLayout, showCoverPageLyrics, immersiveMode, coverLyricsAvailable
+                                    ),
+                                    lyrics = { wideLyricsContent(false) }
+                                )
+                            } else if (useWideLandscapeLayout) {
                                 Box(modifier = contentModifier) {
                                     NowPlayingWideLayout(
                                         controlsAtBottom = nowPlayingControlsAtBottom,
                                         progressAtBottom = nowPlayingProgressAtBottom,
                                         topBar = if (phoneLandscape) coverBackBar else coverTopBar,
                                         cover = { coverPanel(it, resolveNowPlayingWideCoverMaxSize(tabletLandscape, immersiveMode)) },
-                                        identity = trackIdentity,
+                                        identity = { compact ->
+                                            trackIdentity(if (compact) NowPlayingTrackIdentityLayout.Compact else NowPlayingTrackIdentityLayout.Expanded)
+                                        },
                                         progress = nowPlayingProgressSection,
                                         controls = mainPlaybackControls,
                                         toolbar = coverToolbar,
                                         lyrics = wideLyricsContent,
                                         modifier = Modifier.fillMaxSize(),
                                         phoneLandscape = phoneLandscape,
-                                        phoneTopActions = coverTopActions,
-                                        fold = tabletopFold
+                                        phoneTopActions = coverTopActions
                                     )
                                 }
                             } else if (shouldUseNowPlayingTabletPortraitLayout(tabletPortrait, immersiveMode)) {
@@ -1666,7 +1673,7 @@ fun NowPlayingScreen(
                                         lyricsVisible = embeddedLyricsVisible,
                                         topBar = coverTopBar,
                                         cover = coverPanel,
-                                        identity = { trackIdentity(false) },
+                                        identity = { trackIdentity(NowPlayingTrackIdentityLayout.Expanded) },
                                         progress = nowPlayingProgressSection,
                                         controls = mainPlaybackControls,
                                         toolbar = { coverToolbar(false) },
@@ -1679,8 +1686,7 @@ fun NowPlayingScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         },
-                                        modifier = Modifier.fillMaxSize(),
-                                        fold = tabletopFold
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
                             } else if (immersiveMode || useCompactPortraitLayout) {
@@ -1691,8 +1697,7 @@ fun NowPlayingScreen(
                                         topBar = coverTopBar,
                                         cover = { coverPanel(Modifier, coverPagePresentation.preferredCoverSize) },
                                         leadingContent = portraitLeadingContent,
-                                        trailingContent = portraitTrailingContent,
-                                        fold = tabletopFold
+                                        trailingContent = portraitTrailingContent
                                     )
                                 }
                                 if (tabletPortrait) {
@@ -1715,8 +1720,7 @@ fun NowPlayingScreen(
                                     cover = { coverPanel(Modifier, NowPlayingParentSizedCover) },
                                     leadingContent = portraitLeadingContent,
                                     middleContent = portraitMiddleContent,
-                                    trailingContent = portraitTrailingContent,
-                                    fold = tabletopFold
+                                    trailingContent = portraitTrailingContent
                                 )
                             }
 
