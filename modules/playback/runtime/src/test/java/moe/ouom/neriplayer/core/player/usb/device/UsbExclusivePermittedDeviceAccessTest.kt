@@ -250,7 +250,7 @@ class UsbExclusivePermittedDeviceAccessTest {
         assertEquals("a refused connection reads nothing", emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context))
 
         `when`(usbManager.openDevice(dac)).thenReturn(connection)
-        `when`(connection.rawDescriptors).thenReturn(uac2PlaybackDescriptors(channels = 4))
+        `when`(connection.rawDescriptors).thenReturn(uac2PlaybackDescriptors(4))
         assertEquals(listOf(4), permittedUsbAudioOutputChannelCounts(context))
         verify(connection).close()
 

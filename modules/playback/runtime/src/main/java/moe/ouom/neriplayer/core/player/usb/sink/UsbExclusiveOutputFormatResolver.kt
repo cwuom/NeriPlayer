@@ -159,7 +159,7 @@ internal object UsbExclusiveOutputFormatResolver {
             )
 
         val reportedChannels = output.channelCounts
-        val channelCandidates = channelCandidates(preferences, inputChannelCount, reportedChannels)
+        val channelCandidates = channelCandidates(preferences, inputChannelCount, output)
         val resolvedChannels = channelCandidates.firstOrNull() ?: return failure(
             "channel_count_unsupported:input=$inputChannelCount supported=$reportedChannels"
         )
@@ -195,7 +195,12 @@ internal object UsbExclusiveOutputFormatResolver {
     }
 
     /** 系统报告的 DAC 能力；停用 USB 音频转接时没有这份报告，交给 native 按描述符逐个校验 */
-    private class ReportedUsbOutput(val sampleRates: List<Int>, val channelCounts: List<Int>) {
+    private class ReportedUsbOutput(
+        val sampleRates: List<Int>,
+        val channelCounts: List<Int>,
+        /** 声道数是从 DAC 描述符读的：只知道有哪些声道数，不知道各自配哪些采样率 */
+        val channelsFromDescriptors: Boolean = false
+    ) {
         constructor(device: AudioDeviceInfo) : this(
             sampleRates = device.sampleRates.filter { it > 0 },
             channelCounts = device.channelCounts.filter { it > 0 }
@@ -203,17 +208,29 @@ internal object UsbExclusiveOutputFormatResolver {
     }
 
     /**
-     * 系统报告或描述符读出了声道能力就按它选一个；两边都没有时不知道 DAC 收几声道，
-     * 声道兼容开启时先试立体声再试原声道，交给 native 按描述符逐个校验，单声道 DAC 也能打开
+     * 系统报告了声道能力就按它选一个。没有任何声道信息时不知道 DAC 收几声道，
+     * 声道兼容开启时先试立体声再试原声道，交给 native 按描述符逐个校验，单声道 DAC 也能打开。
+     * 描述符读出的声道数不带采样率：单声道 44.1 kHz 加立体声 48 kHz 的声卡，首选的立体声在
+     * 源采样率下打不开，所以其余允许的声道数留作备选
      */
     private fun channelCandidates(
         preferences: UsbExclusivePreferences,
         inputChannelCount: Int,
-        reportedChannels: List<Int>
+        output: ReportedUsbOutput
     ): List<Int> {
+        val reportedChannels = output.channelCounts
         val resolved = preferences.resolveChannelCount(inputChannelCount, reportedChannels) ?: return emptyList()
-        if (reportedChannels.isNotEmpty() || !preferences.channelCompatibilityEnabled) return listOf(resolved)
-        return listOf(STEREO_CHANNELS, resolved).distinct()
+        if (!preferences.channelCompatibilityEnabled) return listOf(resolved)
+        if (reportedChannels.isEmpty()) return listOf(STEREO_CHANNELS, resolved).distinct()
+        if (!output.channelsFromDescriptors) return listOf(resolved)
+        val candidates = mutableListOf(resolved)
+        val remaining = reportedChannels.filterTo(mutableListOf()) { it > 0 && it != resolved }
+        while (remaining.isNotEmpty()) {
+            val next = preferences.resolveChannelCount(inputChannelCount, remaining) ?: break
+            candidates += next
+            remaining -= next
+        }
+        return candidates
     }
 
     private fun routingAbsentOutput(
@@ -226,7 +243,8 @@ internal object UsbExclusiveOutputFormatResolver {
         // 系统不报告能力时按 DAC 自己的描述符取声道数，只有多声道备用设置的声卡才打得开
         return ReportedUsbOutput(
             sampleRates = standardUsbAudioSampleRates,
-            channelCounts = permittedUsbAudioOutputChannelCounts(context, deviceKey)
+            channelCounts = permittedUsbAudioOutputChannelCounts(context, deviceKey),
+            channelsFromDescriptors = true
         )
     }
 

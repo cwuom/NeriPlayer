@@ -68,7 +68,7 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
 
     @Test
     fun `a stereo source opens a dac whose descriptors only offer four channels`() {
-        val fourChannelOnly = routingDisabledContext(uac2PlaybackDescriptors(channels = 4))
+        val fourChannelOnly = routingDisabledContext(uac2PlaybackDescriptors(4))
 
         val resolved = resolve(fourChannelOnly).format!!
 
@@ -79,12 +79,29 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
 
     @Test
     fun `descriptor channel counts replace the stereo then mono guess`() {
-        val stereoOnly = routingDisabledContext(uac2PlaybackDescriptors(channels = 2))
+        val stereoOnly = routingDisabledContext(uac2PlaybackDescriptors(2))
 
         val resolved = resolve(stereoOnly, inputChannelCount = 1).format!!
 
         assertEquals(2, resolved.channelCount)
         assertEquals(emptyList<Int>(), resolved.alternativeChannelCounts)
+    }
+
+    @Test
+    fun `descriptor channel counts keep the other layouts as fallbacks`() {
+        // 单声道 44.1 kHz 加立体声 48 kHz 的声卡：立体声在源采样率下打不开，还得能退到单声道
+        val monoAndStereo = routingDisabledContext(uac2PlaybackDescriptors(1, 2))
+
+        val resolved = resolve(monoAndStereo, inputChannelCount = 1).format!!
+
+        assertEquals(2, resolved.channelCount)
+        assertEquals(listOf(1), resolved.alternativeChannelCounts)
+        assertEquals(listOf(2 to 44_100, 1 to 44_100),
+            UsbExclusiveOutputFormatResolver.openCandidates(resolved).take(2).map { it.channelCount to it.sampleRate })
+
+        val stereoAndFour = resolve(routingDisabledContext(uac2PlaybackDescriptors(4, 2))).format!!
+        assertEquals(2, stereoAndFour.channelCount)
+        assertEquals(listOf(4), stereoAndFour.alternativeChannelCounts)
     }
 
     @Test
