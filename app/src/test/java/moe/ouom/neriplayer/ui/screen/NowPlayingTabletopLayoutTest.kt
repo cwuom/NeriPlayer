@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,8 +29,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopFold
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTrackIdentityLayout
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPlayKey
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingSkipKey
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopControlSizes
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopFold
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldShowNowPlayingTabletopLyrics
@@ -88,14 +84,16 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
-    fun controlsGrowWithTheConsoleWithoutOverlapping() {
+    fun controlsStayModestOnWideConsolesAndShrinkOnNarrowOnes() {
         listOf(300.dp, 371.dp, 637.dp, 1200.dp).forEach { width ->
             val sizes = resolveNowPlayingTabletopControlSizes(width)
             assertTrue("$width", (sizes.primaryButtonSize + sizes.secondaryButtonSize) / 2 <= width / 5 * 0.9f)
             assertTrue("$width", sizes.primaryButtonSize > sizes.secondaryButtonSize)
         }
-        assertEquals(92.dp, resolveNowPlayingTabletopControlSizes(637.dp).primaryButtonSize)
-        assertEquals(64.dp, resolveNowPlayingTabletopControlSizes(637.dp).secondaryButtonSize)
+        listOf(637.dp, 1200.dp).forEach { width ->
+            assertEquals(64.dp, resolveNowPlayingTabletopControlSizes(width).primaryButtonSize)
+            assertEquals(48.dp, resolveNowPlayingTabletopControlSizes(width).secondaryButtonSize)
+        }
     }
 
     @Test
@@ -117,36 +115,18 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
-    fun transportKeysFillTheirColumnsOnlyWhenHalfFolded() {
-        render(700.dp, 840.dp) {
-            Column {
-                listOf(0.dp, 120.dp, 60.dp).forEach { slot ->
-                    Box(Modifier.nowPlayingPlayKey(80.dp, slot).testTag("play${slot.value.toInt()}"))
-                    Box(Modifier.nowPlayingSkipKey(64.dp, slot).testTag("skip${slot.value.toInt()}"))
-                }
-            }
-        }
-
-        assertEquals("普通版式保持正方形", Size(80f, 80f), bounds("play0").size)
-        assertEquals(Size(64f, 64f), bounds("skip0").size)
-        assertEquals(Size(114f, 80f), bounds("play120").size)
-        assertEquals(Size(96f, 64f), bounds("skip120").size)
-        assertEquals("窄格子里不会比高度更窄", Size(80f, 80f), bounds("play60").size)
-        assertEquals(Size(64f, 64f), bounds("skip60").size)
-    }
-
-    @Test
     fun gridKeepsTransportAndToolbarAlignedOnScreen() {
         render(700.dp, 840.dp) {
             TabletopSlots(
                 NowPlayingTabletopFold(380.dp, 380.dp),
-                controls = { GridRow("transport", listOf(64.dp, 64.dp, 92.dp, 64.dp, 64.dp)) },
+                controls = { GridRow("transport", listOf(48.dp, 48.dp, 64.dp, 48.dp, 48.dp)) },
                 toolbar = { GridRow("action", List(5) { 48.dp }) }
             )
         }
 
         repeat(5) { assertEquals(bounds("transport$it").center.x, bounds("action$it").center.x, 1f) }
         assertEquals(frame().center.x, bounds("transport2").center.x, 1f)
+        assertEquals("按键收在中间, 不随宽屏摊开", 96f, bounds("transport1").center.x - bounds("transport0").center.x, 1f)
     }
 
     @Test
@@ -167,6 +147,22 @@ class NowPlayingTabletopLayoutTest {
         assertTrue(cover.bottom < lyrics.bottom)
         assertEquals("进度条和封面同一条左沿", cover.left, bounds("progress").left, 1f)
         assertEquals("进度条和歌词同一条右沿", lyrics.right, bounds("progress").right, 1f)
+    }
+
+    @Test
+    fun shortStageMovesTheTitleIntoTheTopBarAndGivesLyricsTheFullHeight() {
+        renderTabletop(840.dp, 700.dp, NowPlayingTabletopFold(310.dp, 310.dp))
+
+        assertStageAbove(310f)
+        val cover = bounds("cover")
+        val title = bounds("identity")
+        val lyrics = bounds("lyrics")
+        assertTrue("歌名应在封面上沿之上", title.bottom < cover.top)
+        assertTrue("歌名应留在顶栏这一行", title.top >= frame().top - 4f)
+        assertTrue("歌名应让开右侧按钮", title.right <= bounds("topBar").right - 144f)
+        assertEquals(lyrics.left + 16f, title.left, 1f)
+        assertEquals("歌词用满封面的高度", cover.top, lyrics.top, 1f)
+        assertEquals(frame().top + 310f, lyrics.bottom, 1f)
     }
 
     @Test
@@ -214,19 +210,14 @@ class NowPlayingTabletopLayoutTest {
 
     private fun renderTabletop(width: Dp, height: Dp, fold: NowPlayingTabletopFold, withLyrics: Boolean = true) =
         render(width, height) {
-            TabletopSlots(
-                fold,
-                controls = { Slot("controls", 92.dp) },
-                toolbar = { Slot("toolbar", 48.dp) },
-                lyricsVisible = withLyrics
-            )
+            TabletopSlots(fold, lyricsVisible = withLyrics)
         }
 
     @Composable
     private fun TabletopSlots(
         fold: NowPlayingTabletopFold,
-        controls: @Composable () -> Unit,
-        toolbar: @Composable () -> Unit,
+        controls: @Composable () -> Unit = { Slot("controls", 64.dp) },
+        toolbar: @Composable () -> Unit = { Slot("toolbar", 48.dp) },
         lyricsVisible: Boolean = true
     ) = NowPlayingTabletopLayout(
         fold = fold,
@@ -234,13 +225,14 @@ class NowPlayingTabletopLayoutTest {
         cover = { modifier, size -> Cover(modifier, size) },
         identity = { layout ->
             SideEffect { identityLayout = layout }
-            Slot("identity", 60.dp)
+            Slot("identity", 48.dp)
         },
         progress = { Slot("progress", 48.dp) },
         controls = controls,
         toolbar = toolbar,
         lyricsVisible = lyricsVisible,
-        lyrics = { Box(Modifier.fillMaxSize().testTag("lyrics")) }
+        lyrics = { Box(Modifier.fillMaxSize().testTag("lyrics")) },
+        topActionsWidth = 144.dp
     )
 
     private fun render(width: Dp, height: Dp, content: @Composable () -> Unit) {

@@ -1182,7 +1182,7 @@ fun NowPlayingScreen(
                             )
                             val controlButtonSpacing = pageControlSizes.spacing * nowPlayingControlSize.scale
                             val nowPlayingToolbarIconSize = nowPlayingControlSize.scaleIconSize(
-                                if (tabletop) 24.dp else if (useWideLandscapeLayout) 22.dp else 20.dp
+                                if (useWideLandscapeLayout || tabletop) 22.dp else 20.dp
                             )
                             val nowPlayingMainControlIconSize = nowPlayingControlSize.scaleIconSize(pageControlSizes.iconSize)
                             val nowPlayingToolbarMinimumTouchTarget = nowPlayingControlSize.scaleButtonSize(
@@ -1244,7 +1244,6 @@ fun NowPlayingScreen(
                                     // 主键按自身尺寸给字形, Clean 没有底座所以字形更大
                                     val primaryIconSize = (controlsLayout.primaryButtonSize *
                                             nowPlayingPrimaryGlyphRatio(NeriDesign.isClean)).coerceAtLeast(20.dp)
-                                    val keySlot = if (tabletop) maxWidth / PlaybackActionToolbarItemCount else 0.dp
                                     Row(
                                         modifier = if (tabletop) Modifier.fillMaxWidth() else Modifier,
                                         horizontalArrangement = if (tabletop) NowPlayingTabletopGrid else Arrangement.spacedBy(controlsLayout.spacing),
@@ -1272,7 +1271,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .nowPlayingSkipKey(controlsLayout.secondaryButtonSize, keySlot)
+                                                .size(controlsLayout.secondaryButtonSize)
                                         ) {
                                             Icon(
                                                 if (NeriDesign.isClean) Icons.Rounded.SkipPrevious else Icons.Outlined.SkipPrevious,
@@ -1294,7 +1293,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .nowPlayingPlayKey(controlsLayout.primaryButtonSize, keySlot)
+                                                .size(controlsLayout.primaryButtonSize)
                                         ) {
                                             PlaybackControlIndicator(
                                                 isPlaying = isPlaybackControlPlaying,
@@ -1322,7 +1321,7 @@ fun NowPlayingScreen(
                                                     animatedVisibilityScope = this@AnimatedContent,
                                                     boundsTransform = LocalNowPlayingLyricsBoundsTransform.current
                                                 )
-                                                .nowPlayingSkipKey(controlsLayout.secondaryButtonSize, keySlot)
+                                                .size(controlsLayout.secondaryButtonSize)
                                         ) {
                                             Icon(
                                                 if (NeriDesign.isClean) Icons.Rounded.SkipNext else Icons.Outlined.SkipNext,
@@ -1644,7 +1643,8 @@ fun NowPlayingScreen(
                                     lyricsVisible = shouldShowNowPlayingTabletopLyrics(
                                         useWideLandscapeLayout, showCoverPageLyrics, immersiveMode, coverLyricsAvailable
                                     ),
-                                    lyrics = { wideLyricsContent(false) }
+                                    lyrics = { wideLyricsContent(false) },
+                                    topActionsWidth = nowPlayingTopActionButtonSize * 3
                                 )
                             } else if (useWideLandscapeLayout) {
                                 Box(modifier = contentModifier) {
