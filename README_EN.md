@@ -427,6 +427,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 
 - AVRCP has no lyric field, so car lyrics are sent through the track title field. Refresh rate and artwork depend on the phone OS and head unit.
 - Android Auto uses its standard in-car UI; no standalone Android Automotive OS build is provided.
+- Car projection hosts such as CarLife mixed casting on OPPO Car+ read the system media session to fill the in-car card and to control playback. The card's favorite button appears only for songs that can be favorited directly. The host's lyric panel, play mode button and media app entry depend on its certified app list and cannot be enabled from the app side.
 
 ### Lyrics
 
