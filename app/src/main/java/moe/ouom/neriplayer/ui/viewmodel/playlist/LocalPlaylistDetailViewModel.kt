@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.data.model.SongIdentity
@@ -94,6 +95,9 @@ private fun isLocalPlaybackReference(reference: String): Boolean {
         reference.startsWith("/")
 }
 
+/** 最近一次完成的扫描；[folderUri] 为空表示全盘扫描 */
+private class CompletedLibraryScan(val folderUri: Uri?, val songs: List<SongItem>)
+
 data class LocalMetadataProcessingState(
     val isProcessing: Boolean = false,
     val playlistId: Long? = null,
@@ -104,6 +108,9 @@ data class LocalMetadataProcessingState(
 @Suppress("unused")
 class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     application: Application,
+    private val libraryRefresh: () -> LocalLibraryAutoRefresh? = {
+        if (AppContainer.isInitialized()) AppContainer.localLibraryAutoRefresh else null
+    },
     playlistRepository: () -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(application) }
 ) : AndroidViewModel(application) {
     private companion object {
@@ -140,10 +147,12 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private var scanPreviewHydrationJob: Job? = null
     private var localDurationRefreshJob: Job? = null
     private var scanSessionId: Long = 0L
+    private var completedScan: CompletedLibraryScan? = null
 
     fun start(id: Long) {
         if (playlistId == id && _uiState.value.playlist?.id == id) return
         playlistId = id
+        if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
         playlistCollectJob?.cancel()
         localDurationRefreshJob?.cancel()
         localDurationRefreshJob = null
@@ -198,18 +207,19 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     }
 
     fun scanDeviceSongs(onResult: (LocalAudioImportResult) -> Unit) {
-        startLocalAudioScan(onResult) { onProgress ->
+        startLocalAudioScan(folderUri = null, onResult) { onProgress ->
             LocalAudioImportManager.scanDeviceSongs(app, onProgress)
         }
     }
 
     fun scanFolderSongs(folderUri: Uri, onResult: (LocalAudioImportResult) -> Unit) {
-        startLocalAudioScan(onResult) { onProgress ->
+        startLocalAudioScan(folderUri, onResult) { onProgress ->
             LocalAudioImportManager.scanFolderSongs(app, folderUri, onProgress)
         }
     }
 
     private fun startLocalAudioScan(
+        folderUri: Uri?,
         onResult: (LocalAudioImportResult) -> Unit,
         scanAction: suspend ((LocalAudioScanProgress) -> Unit) -> LocalAudioImportResult
     ) {
@@ -248,6 +258,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                     "scan action finished: session=$sessionId, songs=${result.songs.size}, failed=${result.failedCount}, completed=${result.completed}, elapsed=${scanElapsedMs}ms"
                 )
                 val finalizedResult = if (result.completed) {
+                    completedScan = CompletedLibraryScan(folderUri, result.songs)
+                    libraryRefresh()?.onScanCompleted(folderUri, result.songs)
                     val scanOptions = _scanPreviewState.value
                     val localPlaylists = repo.playlists.value.toList()
                     val completedProgress = LocalAudioScanProgress(
@@ -387,6 +399,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             scanPreviewHydrationJob?.cancel()
             scanPreviewHydrationJob = null
         }
+        completedScan = null
         _scanPreviewState.value = LocalScanPreviewState()
     }
 
@@ -452,10 +465,13 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         songs: List<SongItem>,
         onResult: (LocalAudioImportUiResult) -> Unit
     ) {
+        // 界面随后就会清空扫描预览，先取出这次扫描列出的全部文件
+        val scan = completedScan
         viewModelScope.launch {
             runLocalPlaylistMutationSafely("applyScannedSongs") {
                 repo.addScannedSongsToLocalFilesPlaylistWithResult(songs)
             }.onSuccess { addResult ->
+                scan?.let { libraryRefresh()?.onScanImported(it.folderUri, it.songs) }
                 onResult(
                     LocalAudioImportUiResult(
                         importedCount = addResult.addedCount,

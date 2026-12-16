@@ -1,0 +1,164 @@
+package moe.ouom.neriplayer.data.local.refresh
+
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.SongItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalLibraryDiffTest {
+    private val kept = fileSong("$MUSIC/kept.mp3")
+
+    private fun diff(baseline: List<SongItem>, scanned: List<SongItem>, entries: List<SongItem>): LocalLibraryDiff =
+        diffLocalLibrary(libraryFilesOf(baseline), libraryFilesOf(scanned), scanned, entries)
+
+    @Test
+    fun `an unchanged library produces no changes`() {
+        assertEquals(
+            LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyList()),
+            diff(baseline = listOf(kept), scanned = listOf(kept), entries = listOf(kept))
+        )
+    }
+
+    @Test
+    fun `files that appeared after the last scan are added once`() {
+        val fresh = fileSong("$MUSIC/fresh.mp3")
+
+        val changes = diff(listOf(kept), listOf(kept, fresh, fresh.copy(name = "again")), listOf(kept))
+
+        assertEquals(listOf(fresh), changes.additions)
+        assertTrue(changes.moves.isEmpty())
+        assertTrue(changes.modified.isEmpty())
+    }
+
+    @Test
+    fun `files the user left out or removed do not come back`() {
+        val leftOut = fileSong("$MUSIC/left-out.mp3", modifiedAtMs = 1_000_000L)
+        val touched = leftOut.copy(sourceModifiedAtMs = 9_000_000L)
+
+        val changes = diff(listOf(kept, leftOut), listOf(kept, touched), listOf(kept))
+
+        assertTrue(changes.additions.isEmpty())
+        assertTrue(changes.modified.isEmpty())
+    }
+
+    @Test
+    fun `an entry imported another way is not added again`() {
+        val shared = fileSong("$MUSIC/shared.mp3", mediaUri = mediaStoreUri(3))
+
+        val changes = diff(listOf(kept), listOf(kept, shared), listOf(kept, fileSong("$MUSIC/shared.mp3")))
+
+        assertTrue(changes.additions.isEmpty())
+        assertTrue(changes.moves.isEmpty())
+    }
+
+    @Test
+    fun `same names in different folders are separate files`() {
+        val other = fileSong("$MUSIC/live/kept.mp3")
+
+        assertEquals(listOf(other), diff(listOf(kept), listOf(kept, other), listOf(kept)).additions)
+    }
+
+    @Test
+    fun `a retagged file refreshes the existing entry`() {
+        val retagged = kept.copy(name = "new title", sourceModifiedAtMs = 5_000_000L)
+
+        assertEquals(listOf(kept), diff(listOf(kept), listOf(retagged), listOf(kept)).modified)
+    }
+
+    @Test
+    fun `modification times only count when both scans know them to the second`() {
+        val millisecondsApart = kept.copy(sourceModifiedAtMs = 1_000_999L)
+        val unknown = kept.copy(sourceModifiedAtMs = null)
+
+        assertTrue(diff(listOf(kept), listOf(millisecondsApart), listOf(kept)).modified.isEmpty())
+        assertTrue(diff(listOf(kept), listOf(unknown), listOf(kept)).modified.isEmpty())
+        assertTrue(diff(listOf(unknown), listOf(kept), listOf(kept)).modified.isEmpty())
+    }
+
+    @Test
+    fun `a moved file updates its entry and keeps what the user edited`() {
+        val entry = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(5)).copy(
+            customName = "my title",
+            customArtist = "my artist",
+            customCoverUrl = "/covers/mine.jpg",
+            userLyricOffsetMs = 250L,
+            matchedLyric = "[00:01]matched",
+            matchedLyricSource = MusicPlatform.CLOUD_MUSIC,
+            matchedSongId = "12"
+        )
+        val moved = fileSong("$MUSIC/sorted/new.mp3", mediaUri = mediaStoreUri(5))
+
+        val changes = diff(listOf(entry), listOf(moved), listOf(entry))
+
+        assertTrue(changes.additions.isEmpty())
+        val updated = changes.moves.single().scannedWithUserEdits()
+        assertEquals("$MUSIC/sorted/new.mp3", updated.localFilePath)
+        assertEquals("my title", updated.customName)
+        assertEquals("my artist", updated.customArtist)
+        assertEquals("/covers/mine.jpg", updated.customCoverUrl)
+        assertEquals(250L, updated.userLyricOffsetMs)
+        assertEquals("[00:01]matched", updated.matchedLyric)
+        assertEquals("12", updated.matchedSongId)
+    }
+
+    @Test
+    fun `lyrics stored in the file win over an older online match`() {
+        val entry = kept.copy(matchedLyric = "online", matchedLyricSource = MusicPlatform.CLOUD_MUSIC)
+        val inFile = kept.copy(matchedLyric = "embedded")
+
+        val updated = LocalLibraryMove(entry, inFile).scannedWithUserEdits()
+
+        assertEquals("embedded", updated.matchedLyric)
+        assertNull(updated.matchedLyricSource)
+        val edited = entry.copy(lyricSyncEdited = true, matchedLyric = "typed by hand")
+        assertEquals("typed by hand", LocalLibraryMove(edited, inFile).scannedWithUserEdits().matchedLyric)
+    }
+
+    @Test
+    fun `an entry saved without a path is recognised once its path is known`() {
+        val entry = fileSong(path = null, mediaUri = mediaStoreUri(8))
+        val nowWithPath = fileSong("$MUSIC/eight.mp3", mediaUri = mediaStoreUri(8))
+
+        val changes = diff(listOf(entry), listOf(nowWithPath), listOf(entry))
+
+        assertEquals(LocalLibraryDiff(emptyList(), emptyList(), emptyList()), changes)
+    }
+
+    @Test
+    fun `the observer lists every file but only lets new and modified ones through`() {
+        val modified = fileSong("$MUSIC/modified.mp3")
+        val observer = LocalLibraryScanObserver(libraryFilesOf(listOf(kept, modified)))
+        val fresh = fileSong("$MUSIC/fresh.mp3")
+        val touched = modified.copy(sourceModifiedAtMs = 7_000_000L)
+
+        assertEquals(listOf(touched, fresh), observer.select(listOf(kept, touched, fresh)))
+        assertTrue(observer.select(listOf(kept)).isEmpty())
+        assertEquals(
+            mapOf("$MUSIC/kept.mp3" to 1_000L, "$MUSIC/modified.mp3" to 7_000L, "$MUSIC/fresh.mp3" to 1_000L),
+            observer.files
+        )
+    }
+
+    @Test
+    fun `only files proven missing are forgotten`() {
+        val baseline = mapOf(
+            "$MUSIC/kept.mp3" to 1L,
+            "$MUSIC/deleted.mp3" to 1L,
+            "/storage/1A2B-3C4D/on-removed-card.mp3" to 1L,
+            mediaStoreUri(4) to 1L
+        )
+
+        val next = nextLibraryFiles(baseline, observed = mapOf("$MUSIC/kept.mp3" to 2L)) { it == "$MUSIC/deleted.mp3" }
+
+        assertEquals(
+            mapOf(
+                "$MUSIC/kept.mp3" to 2L,
+                "/storage/1A2B-3C4D/on-removed-card.mp3" to 1L,
+                mediaStoreUri(4) to 1L
+            ),
+            next
+        )
+    }
+}

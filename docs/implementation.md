@@ -443,6 +443,7 @@ USB 设备插入响应由设置控制，关闭后 Activity alias 和播放服务
 ### 本地导入与分享
 
 - `LocalAudioImportManager` 支持导入外部音频、扫描设备音乐。
+- `LocalLibraryAutoRefresh` 记住扫描过的来源和上次见过的文件，在启动、打开“本地文件”或 MediaStore 变化时只补充之后出现的文件，并移除确认已不存在的条目；存储卷未挂载或权限不足时保留条目。
 - 导入时复制附近的 `lrc/txt` 歌词文件与 `cover/folder/front` 封面图。
 - 分享本地歌曲时优先分享受控目录 URI。
 - SAF/content URI 无法直接暴露时，复制到 `cache/shared_local_media` 暂存后分享，该目录属于可清理缓存。

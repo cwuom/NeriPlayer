@@ -107,6 +107,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.AdsClick
         )
 
+        @AutoSetting(order = 41)
+        val localLibraryAutoRefreshEnabled = autoSwitchSetting(
+            key = "local_library_auto_refresh_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_local_library_auto_refresh,
+            descriptionRes = CoreCommonR.string.settings_local_library_auto_refresh_desc,
+            icon = AutoSettingIcon.LibraryMusic
+        )
+
         @AutoSetting(order = 42)
         val exploreSearchHistoryEnabled = autoSwitchSetting(
             key = "explore_search_history_enabled",

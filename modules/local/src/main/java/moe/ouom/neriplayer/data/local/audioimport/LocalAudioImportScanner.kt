@@ -28,18 +28,29 @@ internal class LocalAudioImportScanIds {
     fun next(): Long = counter.incrementAndGet()
 }
 
+/** 读取标签之前筛选扫描列出的歌曲；文件夹扫描会为 MediaStore 和目录遍历各调用一次 */
+internal fun interface ScannedSongSelection {
+    fun select(songs: List<SongItem>): List<SongItem>
+
+    companion object {
+        val ALL = ScannedSongSelection { it }
+    }
+}
+
 internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScanIds) {
     suspend fun scanFolderSongs(
         context: Context,
         folderUri: Uri,
-        onProgress: (LocalAudioScanProgress) -> Unit = {}
+        onProgress: (LocalAudioScanProgress) -> Unit = {},
+        selection: ScannedSongSelection = ScannedSongSelection.ALL
     ): LocalAudioImportResult = withContext(Dispatchers.IO) {
         scanFolderSongsInternal(
             context = context,
             folderUri = folderUri,
             onProgress = onProgress,
+            selection = selection,
             mediaStoreScan = { progress ->
-                scanExternalStorageFolderWithMediaStore(context, folderUri, progress)
+                scanExternalStorageFolderWithMediaStore(context, folderUri, progress, selection)
             }
         )
     }
@@ -54,6 +65,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             context = context,
             folderUri = folderUri,
             onProgress = onProgress,
+            selection = ScannedSongSelection.ALL,
             mediaStoreScan = { mediaStoreResult }
         )
     }
@@ -62,6 +74,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         context: Context,
         folderUri: Uri,
         onProgress: (LocalAudioScanProgress) -> Unit,
+        selection: ScannedSongSelection,
         mediaStoreScan: suspend (LocalAudioScanProgressEmitter) -> LocalAudioImportResult?
     ): LocalAudioImportResult {
         val scanStartedAt = SystemClock.elapsedRealtime()
@@ -126,7 +139,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         val completion = run {
             completeScannedSongs(
                 context = context,
-                songs = orderScannedSongs(quickSongs),
+                songs = orderScannedSongs(selection.select(quickSongs)),
                 progress = progress,
                 visitedDirectories = traversalResult.visitedDirectoryCount,
                 knownSidecarReferences = traversalResult.candidates.associate {
@@ -171,7 +184,8 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
      */
     suspend fun scanDeviceSongs(
         context: Context,
-        onProgress: (LocalAudioScanProgress) -> Unit = {}
+        onProgress: (LocalAudioScanProgress) -> Unit = {},
+        selection: ScannedSongSelection = ScannedSongSelection.ALL
     ): LocalAudioImportResult = withContext(Dispatchers.IO) {
         val scanStartedAt = SystemClock.elapsedRealtime()
         val progress = LocalAudioScanProgressEmitter(
@@ -194,7 +208,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         ) {
             LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
         }
-        DeviceMediaStoreScan(context, progress, scanStartedAt).scan()
+        DeviceMediaStoreScan(context, progress, scanStartedAt, selection).scan()
     }
 }
 

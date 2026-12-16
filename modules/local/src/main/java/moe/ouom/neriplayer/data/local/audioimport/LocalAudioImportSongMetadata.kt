@@ -110,6 +110,21 @@ private fun SongItem.withEditedLyricsFrom(song: SongItem): SongItem {
     )
 }
 
+/** 重新读取文件后，文件里没有歌词时保留 [entry] 在线匹配或手动编辑的歌词 */
+internal fun SongItem.withMatchedLyricsOf(entry: SongItem): SongItem {
+    val keepsOnlineMatch = entry.matchedLyricSource != null && matchedLyric == null
+    if (entry.lyricSyncEdited != true && !keepsOnlineMatch) return this
+    return copy(
+        matchedLyric = entry.matchedLyric,
+        matchedTranslatedLyric = entry.matchedTranslatedLyric,
+        matchedRomanizedLyric = entry.matchedRomanizedLyric,
+        matchedLyricSource = entry.matchedLyricSource,
+        matchedSongId = entry.matchedSongId,
+        lyricSyncRevision = entry.lyricSyncRevision,
+        lyricSyncEdited = entry.lyricSyncEdited
+    )
+}
+
 internal fun hydrateLocalSongMetadata(
     context: Context,
     song: SongItem,

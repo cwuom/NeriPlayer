@@ -196,6 +196,10 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                 AppContainer.youtubeMusicPlaylistCacheRepo.importLegacyCaches()
             }
             AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
+                AppContainer.localLibraryAutoRefresh.start()
+            }
+            AppContainer.launchBackgroundIo {
                 AppContainer.settingsRepo.usbDeviceAttachHandlingEnabledFlow.collect { enabled ->
                     UsbDeviceAttachHandling.applyComponentState(
                         this@NeriPlayerApplication,
