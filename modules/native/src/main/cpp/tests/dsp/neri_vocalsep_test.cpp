@@ -110,6 +110,15 @@ bool codecRejectsUnusableLayouts() {
     StftLayout tooShort;
     tooShort.frames = 2;
     CHECK(!WindowCodec(tooShort).valid());
+    // 帧与帧不重叠或重叠不到一半时，交界处的采样无法还原
+    for (const int hop : {4096, 2049}) {
+        StftLayout sparse;
+        sparse.hop = hop;
+        CHECK(!WindowCodec(sparse).valid());
+    }
+    StftLayout halfOverlap;
+    halfOverlap.hop = 2048;
+    CHECK(WindowCodec(halfOverlap).valid());
     return true;
 }
 

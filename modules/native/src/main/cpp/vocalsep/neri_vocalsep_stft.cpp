@@ -11,10 +11,10 @@ namespace {
 constexpr double kTwoPi = 6.283185307179586476925286766559;
 // 一次处理这么多帧再转置，频谱按频点连续写入时每次正好写满一条缓存行
 constexpr int kBlockFrames = 16;
-constexpr float kEnvelopeFloor = 1e-11f;
 
 bool layoutIsUsable(const StftLayout& layout) {
-    if (layout.fftSize < 16 || layout.hop <= 0 || layout.frames < 2) {
+    // 相邻帧至少重叠一半，窗函数平方叠加后处处不小于 0.5，逆变换才能还原每一个采样
+    if (layout.fftSize < 16 || layout.hop <= 0 || layout.hop > layout.fftSize / 2 || layout.frames < 2) {
         return false;
     }
     if (layout.bins <= 0 || layout.bins > layout.fftSize / 2) {
@@ -58,8 +58,7 @@ WindowCodec::WindowCodec(const StftLayout& layout) : layout_(layout), fft_(layou
     inverseEnvelope_.resize(static_cast<size_t>(windowFrames_));
     const size_t pad = static_cast<size_t>(layout.fftSize / 2);
     for (int i = 0; i < windowFrames_; ++i) {
-        const double value = envelope[pad + i];
-        inverseEnvelope_[static_cast<size_t>(i)] = value > kEnvelopeFloor ? static_cast<float>(1.0 / value) : 0.0f;
+        inverseEnvelope_[static_cast<size_t>(i)] = static_cast<float>(1.0 / envelope[pad + i]);
     }
 }
 
