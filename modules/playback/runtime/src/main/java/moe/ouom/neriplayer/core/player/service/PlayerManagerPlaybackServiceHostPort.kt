@@ -98,6 +98,8 @@ internal object PlayerManagerPlaybackServiceHostPort : PlaybackServicePlayerHost
         PlayerManager.currentSongFavorites.setFavorite(song, favorite)
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
     override fun cycleRepeatMode() = PlayerManager.cycleRepeatMode()
+    override val repeatModeFlow get() = PlayerManager.repeatModeFlow
+    override fun setRepeatMode(repeatMode: Int) = PlayerManager.queueNavigation.setRepeatModeImpl(repeatMode)
     override fun handleAudioBecomingNoisy() = PlayerManager.handleAudioBecomingNoisy()
     override fun shouldMuteListenTogetherListenerForAudioRouteLoss() =
         PlayerManager.shouldMuteListenTogetherListenerForAudioRouteLoss()

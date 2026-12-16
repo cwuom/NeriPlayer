@@ -221,6 +221,11 @@ internal object LanPlayerQueueBinding {
         LanQueueEdit("MODE", repeatMode = PlayerQueueNavigationOwner.nextRepeatMode(queue.repeatMode))
     }
 
+    /** 本地只有上次回传的模式，在这里去重会吞掉紧跟着的撤回请求，是否重复交给主控判断 */
+    fun repeat(mode: Int, source: PlaybackCommandSource): Boolean = consume(source) {
+        LanQueueEdit("MODE", repeatMode = mode)
+    }
+
     fun shuffle(enabled: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("MODE", shuffleEnabled = enabled)
     }
