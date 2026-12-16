@@ -874,9 +874,14 @@ class AudioPlayerService : Service() {
             NPLogger.w("NERI-APS", "onCreate ignored because safe mode is active")
             return
         }
+        markServiceInstanceActive()
+        ensurePlaybackNotificationChannel()
+    }
+
+    private fun markServiceInstanceActive() { // 前台失败后存活的服务不再走 onCreate，每次启动都要恢复
+        allowServiceRestart = true
         isServiceInstanceActive = true
         activeServiceInstance = this
-        ensurePlaybackNotificationChannel()
     }
 
     private fun startPlaybackService() {
@@ -1288,7 +1293,7 @@ class AudioPlayerService : Service() {
             startForegroundForSafeModeThenStop("safe_mode_start_command:$action:$startSource")
             return START_NOT_STICKY
         }
-        allowServiceRestart = true
+        markServiceInstanceActive()
         latestStartId = startId
 
         // 系统要求每次显式前台启动及时响应，应用内的前台状态可能与系统不同步
@@ -1820,9 +1825,9 @@ class AudioPlayerService : Service() {
     }
 
     private fun releaseMediaSessionAfterForegroundFailure(reason: String) {
-        if (presentationOwnerDelegate.isInitialized()) {
-            presentationOwner.releaseSessionAfterForegroundFailure(reason)
-        }
+        if (presentationOwnerDelegate.isInitialized()) presentationOwner.releaseSessionAfterForegroundFailure(reason)
+        closeArtworkOwnerForDestroy() // 在途的封面任务已被取消，清掉标记后重建的会话才会重新加载
+        dlnaKeepAliveController.close() // 重建的会话要重新配置远程音量
     }
 
     private fun releasePlayerAfterForegroundFailure(reason: String, preservePlayerRuntime: Boolean) {
