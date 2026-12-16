@@ -54,13 +54,21 @@ private fun ParsedPlaylistText.toDraft(): PlaylistImportDraft {
     )
 }
 
+/** [truncatedCount] 是去重之后因为超过上限被丢掉的歌曲数 */
+data class PlaylistImportMerge(
+    val entries: List<PlaylistImportEntry>,
+    val truncatedCount: Int = 0
+)
+
 /** 把链接展开出来的歌曲并进已有列表：去重，并且总数不超过上限 */
 fun mergePlaylistImportEntries(
     base: List<PlaylistImportEntry>,
     extra: List<PlaylistImportEntry>
-): List<PlaylistImportEntry> {
+): PlaylistImportMerge {
     val seen = HashSet<String>()
-    return (base + extra).filter { seen.add(it.duplicateKey()) }.take(MAX_PLAYLIST_IMPORT_ENTRIES)
+    val unique = (base + extra).filter { seen.add(it.duplicateKey()) }
+    val kept = unique.take(MAX_PLAYLIST_IMPORT_ENTRIES)
+    return PlaylistImportMerge(kept, unique.size - kept.size)
 }
 
 private fun PlaylistImportEntry.duplicateKey(): String {

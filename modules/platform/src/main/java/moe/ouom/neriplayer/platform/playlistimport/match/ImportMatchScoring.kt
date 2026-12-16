@@ -16,8 +16,13 @@ data class ImportTrackCandidate(
 /** [reading] 是得分最高的那种读法，导入时按它展示歌名歌手 */
 data class ImportMatchScore(
     val score: Int,
-    val reading: PlaylistImportReading
-)
+    val reading: PlaylistImportReading,
+    /** 候选和这种读法的版本标记不一致，分数已经被压在 [IMPORT_VERSION_MISMATCH_CEILING] 以内 */
+    val versionMismatch: Boolean = false
+) {
+    /** 再叠加别的加分时用的上限 */
+    val ceiling: Int get() = if (versionMismatch) IMPORT_VERSION_MISMATCH_CEILING else 100
+}
 
 private const val TITLE_WEIGHT = 62.0
 private const val ARTIST_WEIGHT = 38.0
@@ -31,7 +36,8 @@ private const val MIN_CONTAINMENT_RATIO = 0.6
  * 给曲库候选打 0..100 分。
  *
  * 歌名占大头：同名不同歌手只有 62 分，过不了自动采用的门槛，避免把翻唱当原唱；
- * 版本标记（现场、伴奏、翻唱、女声版…）不一致时歌名相似度被压到 0.45，歌手对得上也不到 70 分：
+ * 版本标记（现场、伴奏、翻唱、女声版…）不一致时歌名相似度被压到 0.45，
+ * 并且加完时长、专辑分之后总分封顶在 [IMPORT_VERSION_MISMATCH_CEILING]：
  * 够不着网易云的采用线，会接着去 B 站找原曲，实在没有才作为「待确认」留给用户。
  */
 fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate): ImportMatchScore {
@@ -39,7 +45,9 @@ fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate
         albumAdjustment(entry.album, candidate.album)
     return entry.readings.mapIndexed { index, reading ->
         val base = scoreReading(reading, candidate) + if (index == 0) PRIMARY_READING_BONUS else 0
-        ImportMatchScore(score = (base + adjustment).roundToInt().coerceIn(0, 100), reading = reading)
+        val mismatch = importVersionMarkers(reading.title) != importVersionMarkers(candidate.title)
+        val ceiling = if (mismatch) IMPORT_VERSION_MISMATCH_CEILING else 100
+        ImportMatchScore((base + adjustment).roundToInt().coerceIn(0, ceiling), reading, mismatch)
     }.maxBy { it.score }
 }
 

@@ -120,6 +120,8 @@ internal data class PlaylistImportUiState(
     val failedLinkCount: Int = 0,
     /** 链接里声明有、但平台没给全的歌曲数 */
     val missingRemoteCount: Int = 0,
+    /** 链接展开后总数超过上限、排在后面没能进核对列表的歌曲数 */
+    val truncatedLinkCount: Int = 0,
     /** 网易云搜索失败、只能靠 B 站匹配的歌曲数 */
     val neteaseUnavailableCount: Int = 0,
     val fetchLyrics: Boolean = true,

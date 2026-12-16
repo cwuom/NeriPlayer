@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
+import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
@@ -65,25 +66,24 @@ class PlaylistImportEnricher(
         preferWordTimed: Boolean = true
     ): ImportTrackLyrics? {
         if (candidate.source != ImportMatchSource.BILIBILI || candidate.direct) return null
-        val title = metadata?.title?.takeIf { it.isNotBlank() } ?: entry.title
-        val artist = metadata?.artist?.takeIf { it.isNotBlank() } ?: entry.artist
-        // 没有歌手只凭歌名找歌词，很容易拿到同名歌的词
-        if (title.isBlank() || artist.isBlank()) return null
+        val readings = importLyricReadings(entry, candidate, metadata)
         for (source in lyricSourceOrder) {
-            val request = EditableLyricMatchRequest(
-                keyword = "$title $artist",
-                trackName = title,
-                artistName = artist,
-                albumName = entry.album.takeIf { it.isNotBlank() },
-                // 以实际要播放的视频时长为准，时间轴对不上的歌词宁可不要
-                durationMs = candidate.song.durationMs.coerceAtLeast(0L),
-                preferWordTimed = preferWordTimed,
-                sources = setOf(source)
-            )
-            val match = guarded("lyrics $source") { sources.matchLyrics(request, source) }
-                ?.firstOrNull(::isUsableImportLyricMatch)
-            delay(pacingMs)
-            if (match != null) return match.toImportLyrics()
+            for (reading in readings) {
+                val request = EditableLyricMatchRequest(
+                    keyword = "${reading.title} ${reading.artist}",
+                    trackName = reading.title,
+                    artistName = reading.artist,
+                    albumName = entry.album.takeIf { it.isNotBlank() },
+                    // 以实际要播放的视频时长为准，时间轴对不上的歌词宁可不要
+                    durationMs = candidate.song.durationMs.coerceAtLeast(0L),
+                    preferWordTimed = preferWordTimed,
+                    sources = setOf(source)
+                )
+                val match = guarded("lyrics $source") { sources.matchLyrics(request, source) }
+                    ?.firstOrNull(::isUsableImportLyricMatch)
+                delay(pacingMs)
+                if (match != null) return match.toImportLyrics()
+            }
         }
         return null
     }
@@ -105,6 +105,26 @@ class PlaylistImportEnricher(
             null
         }
     }
+}
+
+/**
+ * 找歌词用的歌名歌手。QQ 音乐核对过的最可信；没有就先用匹配命中的读法，
+ * 「周杰伦 - 晴天」这种分不清先后的行再把另一种读法也试一遍，对不上的歌词匹配自己会拒掉。
+ * 没有歌手只凭歌名找歌词，很容易拿到同名歌的词，所以缺歌手的读法不用。
+ */
+internal fun importLyricReadings(
+    entry: PlaylistImportEntry,
+    candidate: ImportMatchCandidate,
+    metadata: ImportTrackMetadata?
+): List<PlaylistImportReading> {
+    val title = metadata?.title?.takeIf { it.isNotBlank() }
+    val artist = metadata?.artist?.takeIf { it.isNotBlank() }
+    val readings = if (title != null || artist != null) {
+        listOf(PlaylistImportReading(title ?: entry.title, artist ?: entry.artist))
+    } else {
+        entry.readings.sortedByDescending { it == candidate.reading }
+    }
+    return readings.filter { it.title.isNotBlank() && it.artist.isNotBlank() }
 }
 
 private fun ImportMatchCandidate.needsMetadata(): Boolean {

@@ -167,4 +167,33 @@ class ImportMatchScoringTest {
         val same = scoreImportTrack(entry, ImportTrackCandidate("七里香 (完整版)", "周杰伦")).score
         assertTrue("完整版 scored $same", same >= IMPORT_SCORE_HIGH)
     }
+
+    @Test
+    fun `duration and album bonuses cannot lift a wrong version over the ceiling`() {
+        val entry = PlaylistImportEntry("晴天", "周杰伦", album = "叶惠美", durationMs = 269_000L)
+        val live = scoreImportTrack(entry, ImportTrackCandidate("晴天 (Live)", "周杰伦", "叶惠美", 269_000L))
+
+        assertTrue(live.versionMismatch)
+        assertEquals(IMPORT_VERSION_MISMATCH_CEILING, live.ceiling)
+        assertTrue("score=${live.score}", live.score <= IMPORT_VERSION_MISMATCH_CEILING)
+        assertTrue(IMPORT_VERSION_MISMATCH_CEILING < IMPORT_NETEASE_ACCEPT_SCORE)
+
+        val studio = scoreImportTrack(entry, ImportTrackCandidate("晴天", "周杰伦", "叶惠美", 269_000L))
+        assertEquals(false, studio.versionMismatch)
+        assertEquals(100, studio.score)
+    }
+
+    @Test
+    fun `a video without the requested version stays to confirm`() {
+        val entry = PlaylistImportEntry("晴天 (Live)", "周杰伦", durationMs = 270_000L)
+
+        val studio = scoreImportBiliVideo(entry, video("周杰伦 晴天 官方MV", "杰威尔音乐", durationSec = 270, play = 2_000_000L))
+        assertTrue(studio.versionMismatch)
+        assertTrue("studio=${studio.score}", studio.score <= IMPORT_VERSION_MISMATCH_CEILING)
+        assertTrue("studio=${studio.score}", studio.score >= IMPORT_MIN_CANDIDATE_SCORE)
+
+        val live = scoreImportBiliVideo(entry, video("周杰伦 晴天 Live 演唱会现场", "音乐现场", durationSec = 270, play = 2_000_000L))
+        assertEquals(false, live.versionMismatch)
+        assertTrue("live=${live.score}", live.score >= IMPORT_SCORE_HIGH)
+    }
 }

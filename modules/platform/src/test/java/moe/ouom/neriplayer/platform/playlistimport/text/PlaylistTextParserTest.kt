@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.playlistimport.text
 
+import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportFormat
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportOrder
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
@@ -265,7 +266,7 @@ class PlaylistTextParserTest {
         val base = parsePlaylistImportText("晴天 - 周杰伦\n稻香 - 周杰伦").entries
         val extra = parsePlaylistImportText("稻香 - 周杰伦\n夜曲 - 周杰伦").entries
 
-        assertEquals(listOf("晴天", "稻香", "夜曲"), mergePlaylistImportEntries(base, extra).map { it.title })
+        assertEquals(listOf("晴天", "稻香", "夜曲"), mergePlaylistImportEntries(base, extra).entries.map { it.title })
     }
 
     @Test
@@ -291,5 +292,42 @@ class PlaylistTextParserTest {
 
         assertEquals(null, draft.name)
         assertEquals(listOf("晴天", "七里香", "后来"), draft.entries.map { it.title })
+    }
+
+    @Test
+    fun `merging reports how many songs fell off the cap`() {
+        val base = (1..MAX_PLAYLIST_IMPORT_ENTRIES - 2).map { PlaylistImportEntry("歌曲$it", "歌手") }
+        val extra = (1..7).map { PlaylistImportEntry("新歌$it", "歌手") } + base.first()
+
+        val merged = mergePlaylistImportEntries(base, extra)
+
+        assertEquals(MAX_PLAYLIST_IMPORT_ENTRIES, merged.entries.size)
+        // 重复的那首不算被截断
+        assertEquals(5, merged.truncatedCount)
+        assertEquals(0, mergePlaylistImportEntries(base, extra.take(2)).truncatedCount)
+    }
+
+    @Test
+    fun `a song's own artist list is not mistaken for the track list`() {
+        val draft = parsePlaylistImportText(
+            """{"tracks":[{"title":"Yellow","artists":[{"name":"Coldplay"},{"name":"Guest"}],""" +
+                """"album":{"name":"Parachutes","artists":[{"name":"A"},{"name":"B"},{"name":"C"}]}}]}"""
+        )
+
+        assertEquals(listOf("Yellow"), draft.entries.map { it.title })
+        assertEquals("Coldplay/Guest", draft.entries.single().artist)
+        assertEquals("Parachutes", draft.entries.single().album)
+    }
+
+    @Test(timeout = 3_000)
+    fun `share suffixes are stripped and long gaps do not stall the parser`() {
+        assertEquals("晴天", parsePlainPlaylistLine("晴天 - 周杰伦 (分享自 @QQ音乐)")?.parts?.first())
+        assertEquals(listOf("晴天", "周杰伦"), parsePlainPlaylistLine("晴天 - 周杰伦（来自@网易云音乐）")?.parts)
+        // @ 后面不是平台名的不动
+        assertTrue(parsePlainPlaylistLine("晴天 - 周杰伦 @某人")!!.parts.last().contains("某人"))
+
+        val gap = " ".repeat(20_000)
+        assertEquals(listOf("Song", "Artist"), parsePlainPlaylistLine("Song${gap}Artist")?.parts)
+        assertEquals("Song", parsePlainPlaylistLine("Song$gap@ 网易云音乐")?.parts?.single())
     }
 }

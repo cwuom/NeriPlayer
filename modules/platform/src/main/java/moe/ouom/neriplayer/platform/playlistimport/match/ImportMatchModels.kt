@@ -18,6 +18,12 @@ enum class ImportMatchConfidence {
 const val IMPORT_SCORE_HIGH = 85
 const val IMPORT_SCORE_MEDIUM = 70
 
+/**
+ * 版本对不上（要原曲给了现场，要现场给了原曲）的候选最高只到这里：
+ * 时长、专辑、搜索排名这些加分再多，也只是「待确认」，够不着网易云的采用线。
+ */
+const val IMPORT_VERSION_MISMATCH_CEILING = IMPORT_SCORE_MEDIUM - 1
+
 /** 网易云候选达到这个分数就直接采用，不再去 B 站找 */
 const val IMPORT_NETEASE_ACCEPT_SCORE = 72
 

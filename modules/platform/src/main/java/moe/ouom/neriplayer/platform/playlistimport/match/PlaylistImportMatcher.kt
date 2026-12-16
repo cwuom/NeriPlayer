@@ -143,7 +143,8 @@ class PlaylistImportMatcher(
             val match = scoreImportTrack(entry, ImportTrackCandidate(song.name, song.artist, song.album, song.durationMs))
             // 搜索结果靠前的更可能是原唱热门版本，同分时优先
             val rankBonus = (2 - index).coerceAtLeast(0)
-            ImportMatchCandidate(song, ImportMatchSource.NETEASE, (match.score + rankBonus).coerceAtMost(100), match.reading)
+            val score = (match.score + rankBonus).coerceAtMost(match.ceiling)
+            ImportMatchCandidate(song, ImportMatchSource.NETEASE, score, match.reading)
         }.keepBest()
     }
 

@@ -36,9 +36,9 @@ private val audioExtensionRegex = Regex(
     """\.(?:mp3|flac|wav|m4a|ogg|ape|aac|wma|opus|dsf|dff|alac|aiff?)$""",
     RegexOption.IGNORE_CASE
 )
-private val shareSuffixRegex = Regex(
-    """\s*[(（]?\s*(?:来自|分享自)?\s*@\s*(?:网易云音乐|QQ音乐|酷狗音乐|酷我音乐|汽水音乐|哔哩哔哩)\s*[)）]?\s*$"""
-)
+private const val MAX_PLAIN_WHITESPACE_RUN = 2
+private val sharePlatformNames = setOf("网易云音乐", "QQ音乐", "酷狗音乐", "酷我音乐", "汽水音乐", "哔哩哔哩")
+private val shareSuffixLeads = listOf("分享自", "来自")
 private val labelledLineRegex = Regex(
     """^(?:歌名|歌曲名?|曲名|标题|title|song|track)\s*[:：]\s*(.+?)\s*[,，;；\s]\s*""" +
         """(?:歌手|艺人|艺术家|演唱者?|artist|singer)\s*[:：]\s*(.+)$""",
@@ -54,6 +54,47 @@ private val wordCharacterRegex = Regex("""[\p{L}\p{N}]""")
 private val edgeSeparatorRegex = Regex("""^[\s\-–—:：,，|｜·]+|[\s\-–—:：,，|｜·]+$""")
 private val whitespaceRegex = Regex("""\s+""")
 private val quotePairs = listOf('"' to '"', '“' to '”', '「' to '」', '『' to '』', '\'' to '\'')
+
+/**
+ * 把三个以上连在一起的空白压成一个制表符或两个空格，都还是「宽间隔」分隔符，读法不变。
+ * 后面那些正则遇到成百上千个连续空格会成平方地回溯，在这里先把它们变短。
+ */
+private fun squeezeWhitespaceRuns(line: String): String {
+    val squeezed = StringBuilder(line.length)
+    var index = 0
+    while (index < line.length) {
+        if (!line[index].isWhitespace()) {
+            squeezed.append(line[index++])
+            continue
+        }
+        val start = index
+        var hasTab = false
+        while (index < line.length && line[index].isWhitespace()) {
+            hasTab = hasTab || line[index] == '\t'
+            index++
+        }
+        when {
+            index - start <= MAX_PLAIN_WHITESPACE_RUN -> squeezed.append(line, start, index)
+            hasTab -> squeezed.append('\t')
+            else -> squeezed.append("  ")
+        }
+    }
+    return squeezed.toString()
+}
+
+/**
+ * 去掉行尾的「(来自@网易云音乐)」。先找到 @ 再往两边看，不用正则：
+ * 一串可有可无的空白连在一起，遇到中间有几百个空格的行会回溯到卡住。
+ */
+private fun stripShareSuffix(line: String): String {
+    val at = line.lastIndexOf('@')
+    if (at < 0) return line
+    val platform = line.substring(at + 1).trim().trimEnd(')', '）').trim()
+    if (platform !in sharePlatformNames) return line
+    var head = line.substring(0, at).trimEnd()
+    shareSuffixLeads.firstOrNull { head.endsWith(it) }?.let { head = head.removeSuffix(it).trimEnd() }
+    return head.trimEnd('(', '（').trimEnd()
+}
 
 /** 「1 歌名」这种不带标点的序号只有在整段连续编号时才当序号去掉，否则会误伤「7 rings」 */
 internal fun hasSequentialBareNumbering(lines: List<String>): Boolean {
@@ -71,7 +112,7 @@ internal fun parsePlainPlaylistLine(
     rawLine: String,
     stripBareNumbers: Boolean = false
 ): PlainPlaylistLine? {
-    var text = rawLine.replace(shareSuffixRegex, "")
+    var text = stripShareSuffix(squeezeWhitespaceRuns(rawLine))
     text = punctuatedMarkerRegex.replaceFirst(text, "")
     if (stripBareNumbers) text = bareNumberMarkerRegex.replaceFirst(text, "")
     val (withoutDuration, durationMs) = splitTrailingDuration(text)

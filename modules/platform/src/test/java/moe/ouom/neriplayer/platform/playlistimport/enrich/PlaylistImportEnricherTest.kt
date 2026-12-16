@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -249,5 +250,37 @@ class PlaylistImportEnricherTest {
     fun `lyric text is normalised and unparseable text is kept`() {
         assertTrue(normalizeImportLyricText("[00:01.00]故事的小黄花\n[00:05.00]从出生那年就飘着").contains("故事的小黄花"))
         assertEquals("纯文本歌词", normalizeImportLyricText("  纯文本歌词  ").trim())
+    }
+
+    @Test
+    fun `an ambiguous line tries the matched reading first and then the other one`() = runTest {
+        // 「周杰伦 - 晴天」单独一行分不清先后：主读法把歌手当成了歌名
+        val entry = PlaylistImportEntry(
+            title = "周杰伦",
+            artist = "晴天",
+            alternatives = listOf(PlaylistImportReading("晴天", "周杰伦"))
+        )
+        lateinit var sources: FakeSources
+        sources = FakeSources(
+            lyrics = { source ->
+                val asked = sources.lyricRequests.last().second
+                if (asked.trackName == "晴天" && asked.artistName == "周杰伦") listOf(lyricMatch(source)) else emptyList()
+            }
+        )
+        val enricher = PlaylistImportEnricher(sources, pacingMs = 0L)
+
+        val matchedSwapped = candidate(biliSong)
+        assertEquals(
+            listOf(PlaylistImportReading("晴天", "周杰伦"), PlaylistImportReading("周杰伦", "晴天")),
+            importLyricReadings(entry, matchedSwapped, metadata = null)
+        )
+        assertNotNull(enricher.findLyrics(entry, matchedSwapped, metadata = null))
+        assertEquals(listOf("晴天"), sources.lyricRequests.map { it.second.trackName })
+
+        sources.lyricRequests.clear()
+        val matchedPrimary = matchedSwapped.copy(reading = entry.primaryReading)
+        val lyrics = enricher.findLyrics(entry, matchedPrimary, metadata = null)
+        assertEquals(EditableLyricMatchSource.KUGOU, lyrics?.source)
+        assertEquals(listOf("周杰伦", "晴天"), sources.lyricRequests.map { it.second.trackName })
     }
 }

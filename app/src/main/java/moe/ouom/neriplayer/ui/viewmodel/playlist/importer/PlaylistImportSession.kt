@@ -157,6 +157,7 @@ internal class PlaylistImportSession(
                 filter = PlaylistImportFilter.ALL,
                 failedLinkCount = 0,
                 missingRemoteCount = 0,
+                truncatedLinkCount = 0,
                 neteaseUnavailableCount = 0,
                 result = null
             )
@@ -236,11 +237,14 @@ internal class PlaylistImportSession(
         var entries = draft.entries
         var failed = 0
         var missing = 0
+        var truncated = 0
         var remoteName = ""
         draft.links.forEachIndexed { index, link ->
             try {
                 val playlist = withContext(workDispatcher) { ports.resolveLink(link) }
-                entries = mergePlaylistImportEntries(entries, playlist.entries)
+                val merged = mergePlaylistImportEntries(entries, playlist.entries)
+                entries = merged.entries
+                truncated += merged.truncatedCount
                 missing += playlist.missingCount
                 if (remoteName.isBlank()) remoteName = playlist.name
             } catch (cancellation: CancellationException) {
@@ -253,7 +257,7 @@ internal class PlaylistImportSession(
         }
         _state.update { current ->
             val named = if (nameEdited || current.playlistName.isNotBlank()) current else current.withPlaylistName(remoteName)
-            named.copy(failedLinkCount = failed, missingRemoteCount = missing)
+            named.copy(failedLinkCount = failed, missingRemoteCount = missing, truncatedLinkCount = truncated)
         }
         return entries
     }

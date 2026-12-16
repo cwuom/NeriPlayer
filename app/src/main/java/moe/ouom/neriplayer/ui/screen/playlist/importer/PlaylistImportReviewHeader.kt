@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -277,7 +278,9 @@ internal fun ImportLyricsToggle(
 @Composable
 internal fun ImportNotices(state: PlaylistImportUiState, modifier: Modifier = Modifier) {
     val error = MaterialTheme.colorScheme.error
-    if (state.failedLinkCount + state.missingRemoteCount + state.neteaseUnavailableCount == 0) return
+    val problems = state.failedLinkCount + state.missingRemoteCount + state.truncatedLinkCount +
+        state.neteaseUnavailableCount
+    if (problems == 0) return
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -304,6 +307,17 @@ internal fun ImportNotices(state: PlaylistImportUiState, modifier: Modifier = Mo
                     AppR.plurals.playlist_import_notice_remote_missing,
                     state.missingRemoteCount,
                     state.missingRemoteCount
+                ),
+                tint = error
+            )
+        }
+        if (state.truncatedLinkCount > 0) {
+            ImportIconLine(
+                icon = Icons.Rounded.PlaylistRemove,
+                text = pluralStringResource(
+                    AppR.plurals.playlist_import_truncated_count,
+                    state.truncatedLinkCount,
+                    state.truncatedLinkCount
                 ),
                 tint = error
             )

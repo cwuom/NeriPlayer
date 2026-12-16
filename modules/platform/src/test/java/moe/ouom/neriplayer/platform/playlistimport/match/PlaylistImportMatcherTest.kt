@@ -162,6 +162,22 @@ class PlaylistImportMatcherTest {
         // 每首歌最多重试一次；认定被限流之后不再发请求
         assertTrue("queries=${sources.neteaseQueries.size}", sources.neteaseQueries.size < entries.size * 2)
     }
+
+    @Test
+    fun `a first ranked live cut with the right duration still sends the search to bilibili`() = runTest {
+        val sources = FakeSources(
+            netease = { listOf(song(5L, "晴天 (Live)", "周杰伦").copy(durationMs = 240_000L)) },
+            bili = { listOf(video(77L, "【周杰伦】晴天 官方MV", "杰威尔音乐")) }
+        )
+        val entry = PlaylistImportEntry("晴天", "周杰伦", durationMs = 240_000L)
+        val result = PlaylistImportMatcher(sources, pacingMs = 0L).matchEntry(entry)
+
+        assertTrue(sources.biliQueries.isNotEmpty())
+        assertEquals(ImportMatchSource.BILIBILI, result.best?.source)
+        val live = result.candidates.single { it.source == ImportMatchSource.NETEASE }
+        assertTrue("live=${live.score}", live.score <= IMPORT_VERSION_MISMATCH_CEILING)
+        assertEquals(ImportMatchConfidence.LOW, live.confidence)
+    }
 }
 
 internal fun song(id: Long, name: String, artist: String, durationMs: Long = 0L) = SongItem(

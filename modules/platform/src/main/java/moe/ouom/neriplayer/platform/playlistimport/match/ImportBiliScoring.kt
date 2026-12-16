@@ -32,7 +32,10 @@ fun scoreImportBiliVideo(entry: PlaylistImportEntry, video: SearchVideoItem): Im
         val base = scoreBiliReading(reading, title, normalizeImportText(video.author))
         // 歌名都没对上时，时长和播放量不该把分数抬过门槛
         val score = if (base.titleHit) base.score + shared + (if (index == 0) 2 else 0) else base.score
-        ImportMatchScore(score = score.coerceIn(0, 100), reading = reading)
+        // 点名要现场版、伴奏版，视频却没提：多半是原曲，时长再像也只能待确认
+        val lacksVersion = lacksWantedVersion(reading, video.titlePlain)
+        val ceiling = if (lacksVersion) IMPORT_VERSION_MISMATCH_CEILING else 100
+        ImportMatchScore(score.coerceIn(0, ceiling), reading, lacksVersion)
     }.maxBy { it.score }
 }
 
@@ -69,6 +72,11 @@ private fun biliPenalty(reading: PlaylistImportReading, videoTitle: String): Int
     val extraVersions = (importVersionMarkers(videoTitle) - importVersionMarkers(wanted)).size
     val noise = biliNoiseMarkers.count { videoTitle.contains(it) && !wanted.contains(it) }
     return (extraVersions * BILI_VERSION_PENALTY + noise * BILI_NOISE_PENALTY).coerceAtMost(BILI_MAX_PENALTY)
+}
+
+private fun lacksWantedVersion(reading: PlaylistImportReading, videoTitle: String): Boolean {
+    val wanted = importVersionMarkers("${reading.title} ${reading.artist}")
+    return wanted.isNotEmpty() && !importVersionMarkers(videoTitle).containsAll(wanted)
 }
 
 private fun durationScore(expectedMs: Long, durationSec: Int): Int {

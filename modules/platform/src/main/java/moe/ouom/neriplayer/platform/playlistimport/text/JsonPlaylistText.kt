@@ -18,6 +18,7 @@ private val artistKeys = listOf(
     "author", "creator", "歌手", "艺术家", "艺人"
 )
 private val albumKeys = listOf("album", "al", "albumName", "album_name", "albumname", "专辑", "专辑名")
+private val songMetadataKeys = (artistKeys + albumKeys).toSet()
 private val millisecondDurationKeys = listOf("durationMs", "duration_ms", "dt")
 private val flexibleDurationKeys = listOf("duration", "interval", "time", "length", "时长")
 private val coverKeys = listOf("picUrl", "coverUrl", "cover", "img", "pic")
@@ -48,7 +49,10 @@ private fun findLargestSongArray(node: Any?, parentName: String?, depth: Int): J
     return when (node) {
         is JSONObject -> {
             val name = playlistNameKeys.firstNotNullOfOrNull { node.stringOrNull(it) } ?: parentName
+            // 歌曲自己的歌手、专辑字段里也是「带 name 的对象数组」，不能当成歌曲列表
+            val looksLikeSong = titleKeys.any { node.stringOrNull(it) != null }
             node.keys().asSequence()
+                .filterNot { key -> looksLikeSong && key in songMetadataKeys }
                 .mapNotNull { key -> findLargestSongArray(node.opt(key), name, depth + 1) }
                 .maxByOrNull { it.entries.size }
         }

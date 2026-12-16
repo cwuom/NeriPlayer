@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchResult
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import moe.ouom.neriplayer.platform.playlistimport.source.RemoteImportPlaylist
+import moe.ouom.neriplayer.platform.playlistimport.text.MAX_PLAYLIST_IMPORT_ENTRIES
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,6 +182,29 @@ class PlaylistImportSessionTest {
         assertEquals(1, state.failedLinkCount)
         assertEquals(2, state.missingRemoteCount)
         assertEquals("链接里的歌单", state.playlistName)
+    }
+
+    @Test
+    fun `songs that fall off the cap after expanding a link are counted`() = runTest {
+        val remoteEntries = (1..MAX_PLAYLIST_IMPORT_ENTRIES + 3).map { PlaylistImportEntry("歌曲$it", "歌手") }
+        val ports = FakePorts(
+            remote = mapOf(PlaylistImportLink.NeteasePlaylist(123L) to RemoteImportPlaylist("大歌单", remoteEntries))
+        )
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦\nhttps://music.163.com/playlist?id=123")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+
+        val state = session.state.value
+        assertEquals(MAX_PLAYLIST_IMPORT_ENTRIES, state.rows.size)
+        // 平台给全了，缺的 4 首是被上限挤掉的
+        assertEquals(0, state.missingRemoteCount)
+        assertEquals(4, state.truncatedLinkCount)
+
+        session.backToInput()
+        assertEquals(0, session.state.value.truncatedLinkCount)
     }
 
     @Test
