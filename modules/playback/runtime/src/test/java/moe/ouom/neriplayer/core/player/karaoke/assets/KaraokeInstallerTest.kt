@@ -192,6 +192,20 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `refreshing to a replacement that is not downloaded yet keeps the installed model`() = runBlocking {
+        installer().importFiles(
+            listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
+        )
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().replace(hash(weights), "cd".repeat(32)).toByteArray()
+
+        installer().refreshManifest()
+
+        val stored = checkNotNull(installer().cachedManifest())
+        assertEquals(listOf(false, true), stored.models.map(store::isModelInstalled))
+        assertArrayEquals(weights, store.modelFile(stored.models.last()).readBytes())
+    }
+
+    @Test
     fun `a partly downloaded file counts only for what is missing`() {
         files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
         val manifest = runBlocking { installer().refreshManifest() }

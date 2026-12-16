@@ -82,7 +82,8 @@ class KaraokeSeparationDeviceTest {
             { snapshot },
             { model, count ->
                 check(KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi))
-                ExecuTorchVocalSeparator.load(model, count).also { loaded = it }
+                // 载入不了就立即失败，否则下面的循环会一直等不到输出
+                checkNotNull(ExecuTorchVocalSeparator.load(model, count)).also { loaded = it }
             },
             listener
         )

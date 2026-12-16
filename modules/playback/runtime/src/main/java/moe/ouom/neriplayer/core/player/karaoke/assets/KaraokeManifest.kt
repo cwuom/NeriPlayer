@@ -11,6 +11,7 @@ internal const val KARAOKE_MANIFEST_SCHEMA = 1
 
 private val FileNamePattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 private val Sha256Pattern = Regex("[0-9a-f]{64}")
+private const val MAX_REUSED_ID_CHARS = 83
 private const val MAX_MODEL_BYTES = 512L * 1024 * 1024
 private const val MAX_RUNTIME_BYTES = 128L * 1024 * 1024
 
@@ -46,10 +47,16 @@ internal data class KaraokeManifest(
 
     fun latestOf(model: KaraokeManifestModel): KaraokeManifestModel = models.first { it.tier == model.tier }
 
-    /** 换上新清单时，把已经装好、但新清单里不再列出的模型留在后面，用户不必先重新下载才能继续用 */
+    /**
+     * 换上新清单时，把已经装好、但新清单里不再列出的模型文件留在后面，用户不必先重新下载才能继续用
+     * 新清单可能沿用原来的 id 换了文件，这时旧的那份改用带校验值的 id，两者才能并存
+     */
     fun keepingInstalled(previous: KaraokeManifest?, isInstalled: (KaraokeManifestModel) -> Boolean): KaraokeManifest {
-        val known = models.map { it.id }.toSet()
-        val kept = previous?.models.orEmpty().filter { it.id !in known && isInstalled(it) }
+        val files = models.map { it.file }.toSet()
+        val ids = models.map { it.id }.toSet()
+        val kept = previous?.models.orEmpty()
+            .filter { it.file !in files && isInstalled(it) }
+            .map { if (it.id in ids) it.copy(id = "${it.id.take(MAX_REUSED_ID_CHARS)}-${it.file.sha256.take(12)}") else it }
         return if (kept.isEmpty()) this else copy(models = models + kept)
     }
 }

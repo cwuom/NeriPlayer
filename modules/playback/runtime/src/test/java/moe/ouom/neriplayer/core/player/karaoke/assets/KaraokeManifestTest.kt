@@ -44,6 +44,30 @@ class KaraokeManifestTest {
     }
 
     @Test
+    fun `an installed model stays usable when the release reuses its id for another file`() {
+        val longId = "m".repeat(96)
+        val entry = model(longId, "standard").replace("$longId.pte", "m.pte")
+        val old = usable(manifest(entry))
+        val released = usable(manifest(entry.replace(hash, "cd".repeat(32))))
+
+        val merged = released.keepingInstalled(old) { it.file.sha256 == hash }
+
+        assertEquals(listOf("cd".repeat(32), hash), merged.models.map { it.file.sha256 })
+        assertEquals(longId, merged.choose(longId, KaraokeModelTier.STANDARD)?.id)
+        // 写到磁盘再读回来也不能丢，再次刷新时不会重复保留
+        assertEquals(merged, usable(merged.toJson()))
+        assertEquals(merged, released.keepingInstalled(merged) { it.file.sha256 == hash })
+    }
+
+    @Test
+    fun `a renamed entry for the same file is not kept twice`() {
+        val old = usable(manifest(model("m", "standard")))
+        val released = usable(manifest(model("m", "standard").replace("\"id\":\"m\"", "\"id\":\"m-renamed\"")))
+
+        assertEquals(released, released.keepingInstalled(old) { true })
+    }
+
+    @Test
     fun `a stored manifest reads back unchanged`() {
         val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
 
