@@ -8,7 +8,12 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.library.LocalTrackTagRecord
+import moe.ouom.neriplayer.data.local.library.localAlbumTrackSortPosition
+import moe.ouom.neriplayer.data.local.library.localTrackTagKey
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
 import moe.ouom.neriplayer.data.model.SongItem
@@ -99,15 +104,30 @@ internal fun rememberSortedLocalPlaylistSongs(
 ): List<SongItem> {
     // 统计还没读到时结果必然等于自定义顺序，跳过这次无意义的排序
     val waitingForStats = order.waitingForStats(statsByKey)
+    val trackTags = rememberTrackTagsForSort(order.field)
     if (order.field == LocalPlaylistSortField.CUSTOM || waitingForStats || songs.size <= LOCAL_PLAYLIST_SYNC_SORT_LIMIT) {
-        return remember(songs, order, statsByKey, waitingForStats) {
-            if (waitingForStats) songs else sortSongs(songs, order, statsByKey, albumOf)
+        return remember(songs, order, statsByKey, waitingForStats, trackTags) {
+            if (waitingForStats) songs else sortSongs(songs, order, statsByKey, albumOf, trackTags)
         }
     }
-    val sorted: State<List<SongItem>> = produceState(songs, songs, order, statsByKey) {
-        value = withContext(Dispatchers.Default) { sortSongs(songs, order, statsByKey, albumOf) }
+    val sorted: State<List<SongItem>> = produceState(songs, songs, order, statsByKey, trackTags) {
+        value = withContext(Dispatchers.Default) { sortSongs(songs, order, statsByKey, albumOf, trackTags) }
     }
     return sorted.value
+}
+
+/**
+ * 曲目号只在文件标签里，按它排序时才去订阅标签缓存
+ *
+ * 订阅曲库快照是为了让后台把还没读过的文件补上，标签读到一批列表就跟着重排一次
+ */
+@Composable
+private fun rememberTrackTagsForSort(field: LocalPlaylistSortField): Map<String, LocalTrackTagRecord>? {
+    if (field != LocalPlaylistSortField.TRACK_NUMBER) return null
+    val repository = AppContainer.localLibraryRepo
+    repository.snapshot.collectAsStateWithLifecycle()
+    val records by repository.tagRecords.collectAsStateWithLifecycle()
+    return records
 }
 
 /** 按播放统计排序但统计还在读取中；这时排序结果只是原顺序，不能当真 */
@@ -118,10 +138,19 @@ internal fun sortSongs(
     songs: List<SongItem>,
     order: LocalPlaylistSortOrder,
     statsByKey: Map<String, LocalPlaylistSongPlayStats>?,
-    albumOf: (SongItem) -> String
-): List<SongItem> = sortLocalPlaylistSongs(
-    songs = songs,
-    order = order,
-    statsFor = { song -> statsByKey?.get(song.stableKey()) },
-    albumOf = albumOf
-)
+    albumOf: (SongItem) -> String,
+    trackTags: Map<String, LocalTrackTagRecord>? = null
+): List<SongItem> {
+    // 只有按曲目号排序才需要标签；调用方没带的时候读当前缓存，保存为自定义顺序时和屏幕上看到的一致
+    val tags = when {
+        order.field != LocalPlaylistSortField.TRACK_NUMBER -> emptyMap()
+        else -> trackTags ?: AppContainer.localLibraryRepo.tagRecords.value
+    }
+    return sortLocalPlaylistSongs(
+        songs = songs,
+        order = order,
+        statsFor = { song -> statsByKey?.get(song.stableKey()) },
+        albumOf = albumOf,
+        trackPositionOf = { song -> localAlbumTrackSortPosition(song, localTrackTagKey(song)?.let { tags[it]?.tags }) }
+    )
+}

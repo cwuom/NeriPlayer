@@ -79,6 +79,31 @@ class LocalPlaylistSortPolicyTest {
     }
 
     @Test
+    fun `track number sort groups by album then follows disc and track`() {
+        val songs = listOf(
+            song(1, album = "Blue"),
+            song(2, album = "Amber"),
+            song(3, album = "Blue"),
+            song(4, album = ""),
+            song(5, album = "Blue"),
+            song(6, album = "Amber")
+        )
+        // 碟号在高位、曲目号在低位
+        val positions = mapOf(1L to (2L shl 32 or 1L), 3L to (1L shl 32 or 2L), 5L to (1L shl 32 or 1L), 2L to 7L, 6L to 7L)
+        fun sorted(descending: Boolean) = sortLocalPlaylistSongs(
+            songs = songs,
+            order = LocalPlaylistSortOrder(LocalPlaylistSortField.TRACK_NUMBER, descending),
+            statsFor = { null },
+            collator = collator,
+            trackPositionOf = { positions[it.id] ?: Long.MAX_VALUE }
+        ).map { it.id }
+
+        // 曲目号相同的保持歌单原顺序，没有专辑的始终在最后
+        assertEquals(listOf(2L, 6L, 5L, 3L, 1L, 4L), sorted(descending = false))
+        assertEquals(listOf(1L, 3L, 5L, 2L, 6L, 4L), sorted(descending = true))
+    }
+
+    @Test
     fun `missing album and unknown duration stay at the end in both directions`() {
         val songs = listOf(
             song(1, album = "", durationMs = 0L),

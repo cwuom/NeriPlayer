@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
@@ -90,6 +91,7 @@ internal fun LocalPlaylistSortField.labelRes(): Int = when (this) {
     LocalPlaylistSortField.TITLE -> AppR.string.playlist_sort_field_title
     LocalPlaylistSortField.ARTIST -> AppR.string.playlist_sort_field_artist
     LocalPlaylistSortField.ALBUM -> AppR.string.playlist_sort_field_album
+    LocalPlaylistSortField.TRACK_NUMBER -> AppR.string.playlist_sort_field_track_number
     LocalPlaylistSortField.DURATION -> AppR.string.playlist_sort_field_duration
     LocalPlaylistSortField.DATE_ADDED -> AppR.string.playlist_sort_field_date_added
     LocalPlaylistSortField.PLAY_COUNT -> AppR.string.playlist_sort_field_play_count
@@ -100,7 +102,7 @@ internal fun LocalPlaylistSortField.labelRes(): Int = when (this) {
 /** 方向文案跟着字段变化，"最多在前"比"降序"更容易理解 */
 @StringRes
 internal fun LocalPlaylistSortField.directionLabelRes(descending: Boolean): Int = when (this) {
-    LocalPlaylistSortField.CUSTOM ->
+    LocalPlaylistSortField.CUSTOM, LocalPlaylistSortField.TRACK_NUMBER ->
         if (descending) AppR.string.playlist_sort_direction_custom_desc else AppR.string.playlist_sort_direction_custom_asc
     LocalPlaylistSortField.TITLE, LocalPlaylistSortField.ARTIST, LocalPlaylistSortField.ALBUM ->
         if (descending) AppR.string.playlist_sort_direction_text_desc else AppR.string.playlist_sort_direction_text_asc
@@ -119,6 +121,7 @@ private fun LocalPlaylistSortField.icon(): ImageVector = when (this) {
     LocalPlaylistSortField.TITLE -> Icons.Outlined.SortByAlpha
     LocalPlaylistSortField.ARTIST -> Icons.Outlined.Person
     LocalPlaylistSortField.ALBUM -> Icons.Outlined.Album
+    LocalPlaylistSortField.TRACK_NUMBER -> Icons.Outlined.FormatListNumbered
     LocalPlaylistSortField.DURATION -> Icons.Outlined.Timer
     LocalPlaylistSortField.DATE_ADDED -> Icons.Outlined.CalendarToday
     LocalPlaylistSortField.PLAY_COUNT -> Icons.Outlined.Replay
@@ -130,6 +133,7 @@ private val SongInfoFields = listOf(
     LocalPlaylistSortField.TITLE,
     LocalPlaylistSortField.ARTIST,
     LocalPlaylistSortField.ALBUM,
+    LocalPlaylistSortField.TRACK_NUMBER,
     LocalPlaylistSortField.DURATION,
     LocalPlaylistSortField.DATE_ADDED
 )
@@ -164,7 +168,8 @@ internal fun localPlaylistSortHint(
         LocalPlaylistSortField.TITLE,
         LocalPlaylistSortField.ARTIST,
         LocalPlaylistSortField.DURATION -> null
-        LocalPlaylistSortField.ALBUM -> albumOf(song).takeIf { it.isNotBlank() }
+        LocalPlaylistSortField.ALBUM,
+        LocalPlaylistSortField.TRACK_NUMBER -> albumOf(song).takeIf { it.isNotBlank() }
         LocalPlaylistSortField.DATE_ADDED -> song.playlistAddedAtMs().takeIf { it > 0L }?.let {
             DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE)
         }

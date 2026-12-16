@@ -1,0 +1,189 @@
+package moe.ouom.neriplayer.data.local.library
+
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
+import moe.ouom.neriplayer.data.model.library.LocalTrackTags
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalAlbumBuilderTest {
+
+    private fun build(
+        songs: List<SongItem>,
+        tags: Map<SongItem, LocalTrackTags> = emptyMap()
+    ): List<LocalAlbumSummary> = buildLocalAlbums(songs, tags::get, ::directoryOfPath, "Unknown Artist")
+
+    @Test
+    fun `tracks follow disc and track tags instead of file names`() {
+        val intro = localSong("/storage/emulated/0/Music/Thief/zzz.flac", album = "Thief")
+        val second = localSong("/storage/emulated/0/Music/Thief/aaa.flac", album = "Thief")
+        val bonus = localSong("/storage/emulated/0/Music/Thief/bonus.flac", album = "Thief")
+        val albums = build(
+            listOf(bonus, second, intro),
+            mapOf(
+                intro to LocalTrackTags(trackNumber = 1, year = 2020),
+                second to LocalTrackTags(trackNumber = 2, year = 2020),
+                bonus to LocalTrackTags(trackNumber = 1, discNumber = 2)
+            )
+        )
+
+        val album = albums.single()
+        assertEquals(listOf(intro, second, bonus), album.songs)
+        assertEquals(listOf(1, 1, 2), album.tracks.map { it.discNumber })
+        assertEquals(2, album.discCount)
+        assertEquals(2020, album.year)
+        assertEquals("Artist", album.artist)
+        assertFalse(album.variousArtists)
+    }
+
+    @Test
+    fun `file name numbering is the fallback for untagged files`() {
+        val songs = listOf(
+            localSong("/storage/emulated/0/Music/Live/10 Encore.mp3", album = "Live"),
+            localSong("/storage/emulated/0/Music/Live/02 Second.mp3", album = "Live"),
+            localSong("/storage/emulated/0/Music/Live/01 First.mp3", album = "Live")
+        )
+
+        assertEquals(listOf(1, 2, 10), build(songs).single().tracks.map { it.trackNumber })
+    }
+
+    @Test
+    fun `disc sub folders belong to one album`() {
+        val songs = listOf(
+            localSong("/storage/emulated/0/Music/Alive/CD2/01 b.mp3", album = "Alive"),
+            localSong("/storage/emulated/0/Music/Alive/CD1/01 a.mp3", album = "Alive"),
+            localSong("/storage/emulated/0/Music/Alive/CD1/02 c.mp3", album = "Alive")
+        )
+
+        val album = build(songs).single()
+        assertEquals(listOf("01 a.mp3", "02 c.mp3", "01 b.mp3"), album.songs.map { it.localFileName })
+        assertEquals(listOf(1, 1, 2), album.tracks.map { it.discNumber })
+    }
+
+    @Test
+    fun `same title by different album artists stays separate`() {
+        val first = localSong("/storage/emulated/0/Music/A/1.mp3", album = "Greatest Hits", artist = "A")
+        val second = localSong("/storage/emulated/0/Music/B/1.mp3", album = "Greatest Hits", artist = "B")
+        val albums = build(
+            listOf(first, second),
+            mapOf(first to LocalTrackTags(albumArtist = "A"), second to LocalTrackTags(albumArtist = "B"))
+        )
+
+        assertEquals(2, albums.size)
+        assertNotEquals(albums[0].key, albums[1].key)
+        assertEquals(setOf("A", "B"), albums.map { it.artist }.toSet())
+    }
+
+    @Test
+    fun `same title in different folders stays separate without tags`() {
+        val albums = build(
+            listOf(
+                localSong("/storage/emulated/0/Music/A/1.mp3", album = "Greatest Hits", artist = "A"),
+                localSong("/storage/emulated/0/Music/B/1.mp3", album = "Greatest Hits", artist = "B")
+            )
+        )
+
+        assertEquals(2, albums.size)
+    }
+
+    @Test
+    fun `compilation in one folder is a single various artists album`() {
+        val albums = build(
+            listOf(
+                localSong("/storage/emulated/0/Music/Mix/01 a.mp3", album = "Mix", artist = "A"),
+                localSong("/storage/emulated/0/Music/Mix/02 b.mp3", album = "Mix", artist = "B"),
+                localSong("/storage/emulated/0/Music/Mix/03 c.mp3", album = "Mix", artist = "C")
+            )
+        )
+
+        val album = albums.single()
+        assertTrue(album.variousArtists)
+        assertEquals("", album.artist)
+        assertEquals(3, album.songs.size)
+    }
+
+    @Test
+    fun `partly tagged album keeps untagged tracks from the same folder`() {
+        val tagged = localSong("/storage/emulated/0/Music/Mix/01 a.mp3", album = "Mix", artist = "A")
+        val untagged = localSong("/storage/emulated/0/Music/Mix/02 b.mp3", album = "Mix", artist = "B")
+        val albums = build(listOf(tagged, untagged), mapOf(tagged to LocalTrackTags(albumArtist = "Various Artists")))
+
+        val album = albums.single()
+        assertEquals("Various Artists", album.artist)
+        assertEquals(listOf(tagged, untagged), album.songs)
+    }
+
+    @Test
+    fun `flat folder with clashing track numbers is split by artist`() {
+        val albums = build(
+            listOf(
+                localSong("/storage/emulated/0/Download/01 a.mp3", album = "Best", artist = "A"),
+                localSong("/storage/emulated/0/Download/02 a2.mp3", album = "Best", artist = "A"),
+                localSong("/storage/emulated/0/Download/01 b.mp3", album = "Best", artist = "B")
+            )
+        )
+
+        assertEquals(listOf(1, 2), albums.map { it.songs.size }.sorted())
+    }
+
+    @Test
+    fun `songs without album go to one unknown album listed last`() {
+        val albums = build(
+            listOf(
+                localSong("/storage/emulated/0/Download/b.mp3"),
+                localSong("/storage/emulated/0/Music/Zed/1.mp3", album = "Zed"),
+                localSong("/storage/emulated/0/Download/a.mp3", album = "Local Files")
+            )
+        )
+
+        assertEquals(listOf("Zed", ""), albums.map { it.title })
+        val unknown = albums.last()
+        assertEquals(LOCAL_UNKNOWN_ALBUM_KEY, unknown.key)
+        assertTrue(unknown.isUnknown)
+        assertEquals(listOf("a.mp3", "b.mp3"), unknown.songs.map { it.localFileName })
+    }
+
+    @Test
+    fun `folder name standing in for a missing album tag is not an album`() {
+        val memo = localSong("/storage/emulated/0/Download/voice memo.m4a", album = "Download")
+        val numbered = localSong("/storage/emulated/0/Music/Fantasy/01 Intro.mp3", album = "Fantasy")
+        val tagged = localSong("/storage/emulated/0/Music/Download/song.mp3", album = "Download")
+        val albums = build(
+            listOf(memo, numbered, tagged),
+            mapOf(
+                memo to LocalTrackTags(albumMissing = true),
+                // 文件名带曲目编号，多半是一张没打标签的专辑放在以专辑命名的文件夹里
+                numbered to LocalTrackTags(albumMissing = true),
+                tagged to LocalTrackTags()
+            )
+        )
+
+        assertEquals(listOf("Download", "Fantasy", ""), albums.map { it.title })
+        assertEquals(listOf(memo), albums.last().songs)
+        assertEquals(listOf(tagged), albums.first().songs)
+    }
+
+    @Test
+    fun `file name numbering ignores titles that merely start with a number`() {
+        assertNull(parseFileNameNumbering("7 Years.mp3"))
+        assertNull(parseFileNameNumbering("1979.mp3"))
+        assertEquals(7, parseFileNameNumbering("07 Years.mp3")?.track)
+        assertEquals(3, parseFileNameNumbering("3. Song.mp3")?.track)
+        val multiDisc = parseFileNameNumbering("2-05 Title.flac")!!
+        assertEquals(2, multiDisc.disc)
+        assertEquals(5, multiDisc.track)
+    }
+
+    @Test
+    fun `disc folder names are recognised`() {
+        assertEquals(1, discFolderNumber("/Music/Album/CD1"))
+        assertEquals(2, discFolderNumber("/Music/Album/Disc 2"))
+        assertEquals(3, discFolderNumber("/Music/Album/disk_03"))
+        assertNull(discFolderNumber("/Music/Album/CDs"))
+        assertNull(discFolderNumber("/Music/Discovery"))
+    }
+}

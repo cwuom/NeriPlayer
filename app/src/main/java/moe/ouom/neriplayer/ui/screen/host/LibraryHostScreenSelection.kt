@@ -22,7 +22,15 @@ package moe.ouom.neriplayer.ui.screen.host
  * Created: 2025/1/17
  */
 
+import android.content.Context
 import androidx.compose.runtime.saveable.mapSaver
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
@@ -70,6 +78,49 @@ internal fun resolveLibraryBackScene(
     }
 }
 
+/**
+ * 文件夹面包屑点上级目录：上级在返回栈里就退到它那一层，不在（比如从专辑直接跳进深层目录）就原地替换
+ */
+internal fun libraryParentsAfterNavigatingUp(
+    parents: List<LibrarySelectedItem>,
+    target: LibrarySelectedItem
+): List<LibrarySelectedItem> {
+    val index = parents.indexOfLast { it == target }
+    return if (index >= 0) parents.take(index) else parents
+}
+
+/** 本地页的专辑、文件夹入口统一换算成导航项，再交给宿主自己的打开流程 */
+internal fun localLibraryBrowser(open: (LibrarySelectedItem) -> Unit) = LocalLibraryBrowser(
+    openAlbum = { album ->
+        open(LibrarySelectedItem.LocalAlbum(album.key, album.songs.firstOrNull()?.stableKey()))
+    },
+    openFolder = { path -> open(LibrarySelectedItem.LocalFolder(path)) }
+)
+
+internal fun recordLocalPlaylistOpen(context: Context, playlist: LocalPlaylist) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = playlist.id,
+            name = playlist.name,
+            picUrl = playlist.displayCoverUrl(context),
+            trackCount = playlist.songs.size,
+            source = "local"
+        )
+    }
+}
+
+internal fun recordLocalArtistOpen(context: Context, artist: LocalArtistSummary) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.recordOpen(
+            id = artist.id,
+            name = artist.name,
+            picUrl = artist.displayCoverUrl(context),
+            trackCount = artist.songs.size,
+            source = PlaylistUsageRepository.SOURCE_LOCAL_ARTIST
+        )
+    }
+}
+
 internal fun LibrarySelectedItem.Hot.period(): PlaybackStatsPeriod {
     return if (monthly) PlaybackStatsPeriod.MONTH else PlaybackStatsPeriod.WEEK
 }
@@ -82,6 +133,11 @@ internal val librarySelectedItemSaver = mapSaver<LibrarySelectedItem?>(
 private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> LibrarySelectedItem?> = mapOf(
     "local" to { saved -> saved.savedNumber("playlistId")?.toLong()?.let(LibrarySelectedItem::Local) },
     "localArtist" to { saved -> saved.savedNonBlankString("artistName")?.let(LibrarySelectedItem::LocalArtist) },
+    "localAlbum" to { saved ->
+        saved.savedNonBlankString("albumKey")?.let { LibrarySelectedItem.LocalAlbum(it, saved.savedString("anchorSongKey")) }
+    },
+    // 多个存储卷并列时的顶层目录路径就是空串，不能当成缺失
+    "localFolder" to { saved -> saved.savedString("path")?.let(LibrarySelectedItem::LocalFolder) },
     "serverAlbum" to ::restoreServerAlbumItem,
     "serverArtist" to ::restoreServerArtistItem,
     "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },

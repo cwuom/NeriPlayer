@@ -4,6 +4,7 @@ import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
 import moe.ouom.neriplayer.common.search.pinyinSortText
+import moe.ouom.neriplayer.data.local.library.localAlbumTrackSortPosition
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -52,6 +53,11 @@ private sealed interface SortKey {
     }
 
     data class Number(val value: Long, override val missing: Boolean = false) : SortKey
+
+    /** 先比专辑名，同一张专辑里再比碟号和曲目号 */
+    class AlbumTrack(val album: Text, val position: Long) : SortKey {
+        override val missing: Boolean get() = album.missing
+    }
 }
 
 /**
@@ -65,22 +71,31 @@ internal fun sortLocalPlaylistSongs(
     order: LocalPlaylistSortOrder,
     statsFor: (SongItem) -> LocalPlaylistSongPlayStats?,
     albumOf: (SongItem) -> String = { it.album },
-    collator: Collator = localPlaylistTitleCollator()
+    collator: Collator = localPlaylistTitleCollator(),
+    trackPositionOf: (SongItem) -> Long = { localAlbumTrackSortPosition(it, null) }
 ): List<SongItem> {
     if (order.field == LocalPlaylistSortField.CUSTOM) {
         return if (order.descending) songs.asReversed().toList() else songs
     }
     if (songs.size < 2) return songs
-    val keyed = songs.map { song -> song to sortKeyOf(song, order.field, statsFor, albumOf, collator) }
+    val keyed = songs.map { song ->
+        val key = if (order.field == LocalPlaylistSortField.TRACK_NUMBER) {
+            SortKey.AlbumTrack(textKey(albumOf(song), collator), trackPositionOf(song))
+        } else {
+            sortKeyOf(song, order.field, statsFor, albumOf, collator)
+        }
+        song to key
+    }
     val comparator = Comparator<Pair<SongItem, SortKey>> { (_, left), (_, right) ->
         when {
             left.missing != right.missing -> if (left.missing) 1 else -1
             left.missing -> 0
             else -> {
                 val compared = when {
-                    left is SortKey.Text && right is SortKey.Text ->
-                        checkNotNull(left.key).compareTo(right.key).takeIf { it != 0 }
-                            ?: checkNotNull(left.tieBreaker).compareTo(right.tieBreaker)
+                    left is SortKey.Text && right is SortKey.Text -> compareText(left, right)
+                    left is SortKey.AlbumTrack && right is SortKey.AlbumTrack ->
+                        compareText(left.album, right.album).takeIf { it != 0 }
+                            ?: left.position.compareTo(right.position)
                     left is SortKey.Number && right is SortKey.Number -> left.value.compareTo(right.value)
                     else -> 0
                 }
@@ -90,6 +105,10 @@ internal fun sortLocalPlaylistSongs(
     }
     return keyed.sortedWith(comparator).map { it.first }
 }
+
+private fun compareText(left: SortKey.Text, right: SortKey.Text): Int =
+    checkNotNull(left.key).compareTo(right.key).takeIf { it != 0 }
+        ?: checkNotNull(left.tieBreaker).compareTo(right.tieBreaker)
 
 private fun sortKeyOf(
     song: SongItem,
@@ -101,7 +120,7 @@ private fun sortKeyOf(
     LocalPlaylistSortField.CUSTOM -> SortKey.Number(0L)
     LocalPlaylistSortField.TITLE -> textKey(song.displayName(), collator)
     LocalPlaylistSortField.ARTIST -> textKey(song.displayArtist(), collator)
-    LocalPlaylistSortField.ALBUM -> textKey(albumOf(song), collator)
+    LocalPlaylistSortField.ALBUM, LocalPlaylistSortField.TRACK_NUMBER -> textKey(albumOf(song), collator)
     LocalPlaylistSortField.DURATION -> SortKey.Number(song.durationMs, missing = song.durationMs <= 0L)
     LocalPlaylistSortField.DATE_ADDED -> song.playlistAddedAtMs().let { SortKey.Number(it, missing = it <= 0L) }
     // 没播放过的歌按 0 参与排序：升序时排在最前，正好用来优先听冷门歌

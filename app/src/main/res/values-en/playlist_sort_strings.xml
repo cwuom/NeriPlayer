@@ -15,6 +15,7 @@
     <string name="playlist_sort_field_title">Title</string>
     <string name="playlist_sort_field_artist">Artist</string>
     <string name="playlist_sort_field_album">Album</string>
+    <string name="playlist_sort_field_track_number">Track number</string>
     <string name="playlist_sort_field_duration">Duration</string>
     <string name="playlist_sort_field_date_added">Date added</string>
     <string name="playlist_sort_field_play_count">Play count</string>
