@@ -28,6 +28,26 @@ class UsbAudioDescriptorChannelsTest {
     }
 
     @Test
+    fun `alternates native cannot open as type I pcm contribute nothing`() {
+        val raw = deviceDescriptor() +
+            streamingAlternate(alternate = 1, protocol = UAC1) + uac1General() + uac1FormatTypeI(4) +
+            isoEndpoint(0x02, ADAPTIVE_DATA) +
+            // IEEE_FLOAT 的二声道备用设置
+            streamingAlternate(alternate = 2, protocol = UAC1) + uac1General(formatTag = 0x0003) +
+            uac1FormatTypeI(2) + isoEndpoint(0x02, ADAPTIVE_DATA) +
+            // 没有 AS_GENERAL，格式标签未知
+            streamingAlternate(alternate = 3, protocol = UAC1) + uac1FormatTypeI(6) +
+            isoEndpoint(0x02, ADAPTIVE_DATA) +
+            // UAC2：只有浮点位、以及不是 Type I 的备用设置
+            streamingAlternate(alternate = 1, protocol = UAC2, interfaceNumber = 2) +
+            uac2General(8, formats = 0x04) + isoEndpoint(0x03, ASYNC_DATA) +
+            streamingAlternate(alternate = 2, protocol = UAC2, interfaceNumber = 2) +
+            uac2General(1, formatType = 0x03) + isoEndpoint(0x03, ASYNC_DATA)
+
+        assertEquals(listOf(4), usbAudioOutputChannelCounts(raw))
+    }
+
+    @Test
     fun `capture alternates and feedback endpoints contribute nothing`() {
         val raw = deviceDescriptor() +
             // 录音接口：IN 数据端点加 OUT 反馈端点
@@ -78,9 +98,10 @@ class UsbAudioDescriptorChannelsTest {
     }
 }
 
-internal fun uac2PlaybackDescriptors(channels: Int): ByteArray =
-    deviceDescriptor() + streamingAlternate(alternate = 0, protocol = 0x20) +
-        streamingAlternate(alternate = 1, protocol = 0x20) + uac2General(channels) + isoEndpoint(0x01, 0x05)
+internal fun uac2PlaybackDescriptors(vararg channels: Int): ByteArray =
+    channels.foldIndexed(deviceDescriptor() + streamingAlternate(alternate = 0, protocol = 0x20)) { index, raw, count ->
+        raw + streamingAlternate(alternate = index + 1, protocol = 0x20) + uac2General(count) + isoEndpoint(0x01, 0x05)
+    }
 
 private fun bytes(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }
 
@@ -99,10 +120,11 @@ private fun interfaceDescriptor(
 private fun streamingAlternate(alternate: Int, protocol: Int, interfaceNumber: Int = 1): ByteArray =
     interfaceDescriptor(interfaceNumber, alternate, interfaceClass = 0x01, subclass = 0x02, protocol = protocol)
 
-private fun uac2General(channels: Int): ByteArray =
-    bytes(16, 0x24, 0x01, 0x02, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, channels, 0x03, 0x00, 0x00, 0x00, 0)
+private fun uac2General(channels: Int, formatType: Int = 0x01, formats: Int = 0x01): ByteArray =
+    bytes(16, 0x24, 0x01, 0x02, 0x00, formatType, formats, 0x00, 0x00, 0x00, channels, 0x03, 0x00, 0x00, 0x00, 0)
 
-private fun uac1General(): ByteArray = bytes(7, 0x24, 0x01, 0x01, 0x01, 0x01, 0x00)
+private fun uac1General(formatTag: Int = 0x0001): ByteArray =
+    bytes(7, 0x24, 0x01, 0x01, 0x01, formatTag and 0xFF, formatTag shr 8)
 
 private fun uac1FormatTypeI(channels: Int): ByteArray =
     bytes(11, 0x24, 0x02, 0x01, channels, 2, 16, 1, 0x80, 0xBB, 0x00)

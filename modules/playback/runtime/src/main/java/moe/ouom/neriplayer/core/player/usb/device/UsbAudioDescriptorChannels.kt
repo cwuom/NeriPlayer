@@ -16,6 +16,12 @@ private const val UAC1_FORMAT_TYPE_MIN_LENGTH = 8
 private const val UAC1_FORMAT_TYPE_CHANNELS_OFFSET = 4
 private const val UAC2_AS_GENERAL_LENGTH = 16
 private const val UAC2_AS_GENERAL_CHANNELS_OFFSET = 10
+private const val UAC2_AS_GENERAL_FORMAT_TYPE_OFFSET = 5
+private const val UAC2_AS_GENERAL_FORMATS_OFFSET = 6
+private const val UAC2_FORMAT_PCM_BIT = 0x01
+private const val UAC1_AS_GENERAL_MIN_LENGTH = 7
+private const val UAC1_AS_GENERAL_FORMAT_TAG_OFFSET = 5
+private const val UAC1_FORMAT_TAG_PCM = 0x0001
 private const val ENDPOINT_DIRECTION_IN = 0x80
 private const val ENDPOINT_TRANSFER_TYPE_MASK = 0x03
 private const val ENDPOINT_TRANSFER_ISOCHRONOUS = 0x01
@@ -34,6 +40,7 @@ internal fun isIsochronousAudioDataOutEndpoint(address: Int, attributes: Int): B
 /**
  * 从 [android.hardware.usb.UsbDeviceConnection.getRawDescriptors] 里读出播放接口各备用设置的声道数。
  * 系统停用 USB 音频转接时没有能力报告，只能靠描述符知道 DAC 收几声道；
+ * native 只打开 Type I PCM 的备用设置，浮点、压缩格式的声道数不算；
  * 解析不出来返回空列表，调用方退回逐个尝试
  */
 internal fun usbAudioOutputChannelCounts(rawDescriptors: ByteArray?): List<Int> {
@@ -41,11 +48,13 @@ internal fun usbAudioOutputChannelCounts(rawDescriptors: ByteArray?): List<Int> 
     val counts = LinkedHashSet<Int>()
     var streamingProtocol: Int? = null
     var settingChannels = 0
+    var settingIsPcm = false
     var settingHasOutput = false
 
     fun commitSetting() {
-        if (settingHasOutput && settingChannels > 0) counts += settingChannels
+        if (settingHasOutput && settingIsPcm && settingChannels > 0) counts += settingChannels
         settingChannels = 0
+        settingIsPcm = false
         settingHasOutput = false
     }
 
@@ -63,6 +72,7 @@ internal fun usbAudioOutputChannelCounts(rawDescriptors: ByteArray?): List<Int> 
             }
             DESCRIPTOR_TYPE_CS_INTERFACE -> streamingProtocol?.let { protocol ->
                 classSpecificChannelCount(raw, offset, length, protocol)?.let { settingChannels = it }
+                if (declaresTypeIPcm(raw, offset, length, protocol)) settingIsPcm = true
             }
             DESCRIPTOR_TYPE_ENDPOINT -> if (streamingProtocol != null &&
                 length >= ENDPOINT_DESCRIPTOR_MIN_LENGTH &&
@@ -89,6 +99,20 @@ private fun classSpecificChannelCount(raw: ByteArray, offset: Int, length: Int, 
             raw.unsigned(offset + UAC2_AS_GENERAL_CHANNELS_OFFSET)
         else -> null
     }?.takeIf { it > 0 }
+}
+
+/** UAC1 的格式标签在 AS_GENERAL 里；UAC2 的 AS_GENERAL 同时给出格式类型和格式位图 */
+private fun declaresTypeIPcm(raw: ByteArray, offset: Int, length: Int, protocol: Int): Boolean {
+    if (length < 3 || raw.unsigned(offset + 2) != AS_SUBTYPE_GENERAL) return false
+    return when (protocol) {
+        AUDIO_PROTOCOL_UAC1 -> length >= UAC1_AS_GENERAL_MIN_LENGTH &&
+            raw.unsigned(offset + UAC1_AS_GENERAL_FORMAT_TAG_OFFSET) or
+            (raw.unsigned(offset + UAC1_AS_GENERAL_FORMAT_TAG_OFFSET + 1) shl 8) == UAC1_FORMAT_TAG_PCM
+        AUDIO_PROTOCOL_UAC2 -> length >= UAC2_AS_GENERAL_LENGTH &&
+            raw.unsigned(offset + UAC2_AS_GENERAL_FORMAT_TYPE_OFFSET) == FORMAT_TYPE_I &&
+            raw.unsigned(offset + UAC2_AS_GENERAL_FORMATS_OFFSET) and UAC2_FORMAT_PCM_BIT != 0
+        else -> false
+    }
 }
 
 private fun ByteArray.unsigned(index: Int): Int = this[index].toInt() and 0xFF
