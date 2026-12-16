@@ -1631,13 +1631,13 @@ fun NowPlayingScreen(
                             }
                             if (tabletopFold != null) {
                                 NowPlayingTabletopLayout(
-                                    fold = tabletopFold,
+                                    fold = tabletopFold, immersive = immersiveMode,
                                     modifier = contentModifier,
                                     backBarHeight = nowPlayingTopBarHeight,
                                     backBar = coverBackBar,
                                     cover = coverPanel,
                                     lyrics = if (shouldShowNowPlayingTabletopLyrics(
-                                            useWideLandscapeLayout, showCoverPageLyrics, immersiveMode, coverLyricsAvailable
+                                            useWideLandscapeLayout, showCoverPageLyrics, coverLyricsAvailable
                                         )) ({ wideLyricsContent(false) }) else null,
                                     player = NowPlayingTabletopPlayer(
                                         identity = { trackIdentity(NowPlayingTrackIdentityLayout.Compact) },

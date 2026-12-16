@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -74,11 +75,10 @@ class NowPlayingTabletopLayoutTest {
 
     @Test
     fun lyricsFollowTheCoverLyricsSwitchExceptInLandscape() {
-        assertTrue(shouldShowNowPlayingTabletopLyrics(true, false, immersiveMode = false, hasLyrics = true))
-        assertTrue(shouldShowNowPlayingTabletopLyrics(false, true, immersiveMode = false, hasLyrics = true))
-        assertFalse(shouldShowNowPlayingTabletopLyrics(false, false, immersiveMode = false, hasLyrics = true))
-        assertFalse(shouldShowNowPlayingTabletopLyrics(true, true, immersiveMode = true, hasLyrics = true))
-        assertFalse(shouldShowNowPlayingTabletopLyrics(true, true, immersiveMode = false, hasLyrics = false))
+        assertTrue(shouldShowNowPlayingTabletopLyrics(true, false, hasLyrics = true))
+        assertTrue(shouldShowNowPlayingTabletopLyrics(false, true, hasLyrics = true))
+        assertFalse(shouldShowNowPlayingTabletopLyrics(false, false, hasLyrics = true))
+        assertFalse(shouldShowNowPlayingTabletopLyrics(true, true, hasLyrics = false))
     }
 
     @Test
@@ -140,6 +140,52 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
+    fun immersiveModeKeepsLyricsAndEnlargesTheCoverInLandscape() {
+        val page = DpSize(809.dp, 661.dp)
+        val fold = NowPlayingTabletopFold(318.dp, 318.dp)
+        val standard = metrics(page, fold)
+        renderTabletop(page.width, page.height, fold, immersive = true)
+
+        val cover = bounds("cover")
+        val lyrics = bounds("lyrics")
+        assertTrue("封面应明显变大: $cover", cover.width >= standard.coverSize.value * 1.15f)
+        assertTrue("歌词仍应有足够宽度: $lyrics", lyrics.width >= 260f)
+        assertTrue("歌词应在封面右侧", lyrics.left > cover.right)
+        assertEquals("歌词通到底", frame().bottom, lyrics.bottom, 1f)
+        assertEquals("进度条和封面同宽", cover.width, bounds("progress").width, 1f)
+        assertTrue("歌名紧跟封面", bounds("identity").top - cover.bottom in 0f..26f)
+        assertConsoleAtMostAThird()
+        assertTrue("控制区不应掉出页面", bounds("toolbar").bottom <= frame().bottom + 1f)
+    }
+
+    @Test
+    fun immersiveCoverNeverRunsUnderAPhysicalHinge() {
+        val page = DpSize(809.dp, 661.dp)
+        val occluded = NowPlayingTabletopFold(318.dp, 334.dp)
+        val immersive = metrics(page, occluded, immersive = true)
+
+        assertEquals(metrics(page, occluded).coverSize, immersive.coverSize)
+        assertTrue(immersive.contentTop + immersive.coverAreaHeight <= occluded.upperHeight)
+    }
+
+    @Test
+    fun immersiveModeGivesThePortraitCoverMoreOfThePage() {
+        val page = DpSize(661.dp, 793.dp)
+        val fold = NowPlayingTabletopFold(384.dp, 384.dp)
+
+        assertTrue(metrics(page, fold, immersive = true).coverSize >= metrics(page, fold).coverSize * 1.1f)
+    }
+
+    @Test
+    fun immersiveModeOnNarrowWindowUsesTheFullWidthAndStaysAboveTheHinge() {
+        renderTabletop(371.dp, 940.dp, NowPlayingTabletopFold(458.dp, 458.dp), immersive = true)
+
+        assertCoverAboveTitle(458f, 458f)
+        assertEquals(frame().width, bounds("cover").width, 1f)
+        assertTrue("歌词应放得下至少一句", bounds("lyrics").height > 80f)
+    }
+
+    @Test
     fun narrowWindowPutsLyricsBetweenTheTitleAndTheConsole() {
         renderTabletop(371.dp, 940.dp, NowPlayingTabletopFold(458.dp, 458.dp))
 
@@ -185,7 +231,7 @@ class NowPlayingTabletopLayoutTest {
 
     @Test
     fun narrowestSideLyricsWindowStillFitsAllFiveKeys() {
-        val metrics = resolveNowPlayingTabletopMetrics(590.dp, 384.dp, 48.dp)
+        val metrics = metrics(DpSize(590.dp, 793.dp), NowPlayingTabletopFold(384.dp, 384.dp))
 
         assertTrue(metrics.wide)
         assertTrue(metrics.columnWidth >= 270.dp)
@@ -194,11 +240,14 @@ class NowPlayingTabletopLayoutTest {
 
     @Test
     fun wideScreenNeverStretchesTheColumnPastTheCover() {
-        val metrics = resolveNowPlayingTabletopMetrics(1200.dp, 700.dp, 48.dp)
+        val metrics = metrics(DpSize(1200.dp, 1400.dp), NowPlayingTabletopFold(700.dp, 700.dp))
 
         assertEquals(400.dp, metrics.coverSize)
         assertEquals(metrics.coverSize, metrics.columnWidth)
     }
+
+    private fun metrics(page: DpSize, fold: NowPlayingTabletopFold, immersive: Boolean = false) =
+        resolveNowPlayingTabletopMetrics(page, fold, backBarHeight = 56.dp, immersive = immersive)
 
     private fun centers(sizes: IntArray, direction: LayoutDirection): List<Int> =
         arrange(sizes, direction).mapIndexed { index, position -> position + sizes[index] / 2 }
@@ -235,17 +284,20 @@ class NowPlayingTabletopLayoutTest {
         width: Dp,
         height: Dp,
         fold: NowPlayingTabletopFold,
-        withLyrics: Boolean = true
-    ) = render(width, height) { TabletopSlots(fold, withLyrics = withLyrics) }
+        withLyrics: Boolean = true,
+        immersive: Boolean = false
+    ) = render(width, height) { TabletopSlots(fold, withLyrics = withLyrics, immersive = immersive) }
 
     @Composable
     private fun TabletopSlots(
         fold: NowPlayingTabletopFold,
         controls: @Composable () -> Unit = { Slot("controls", 64.dp) },
         toolbar: @Composable () -> Unit = { Slot("toolbar", 48.dp) },
-        withLyrics: Boolean = true
+        withLyrics: Boolean = true,
+        immersive: Boolean = false
     ) = NowPlayingTabletopLayout(
         fold = fold,
+        immersive = immersive,
         backBarHeight = 56.dp,
         backBar = { Slot("backBar", 56.dp) },
         cover = { modifier, size -> Cover(modifier, size) },

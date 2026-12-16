@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -49,6 +50,14 @@ private val NowPlayingTabletopBodyMaxWidth = 960.dp
 private const val NowPlayingTabletopMainColumnFraction = 0.45f
 private val NowPlayingTabletopMainColumnMinWidth = 272.dp
 private val NowPlayingTabletopMainColumnMaxWidth = 400.dp
+
+// 沉浸模式下封面这一栏放宽, 歌词仍有近一半
+private const val NowPlayingTabletopImmersiveColumnFraction = 0.52f
+private val NowPlayingTabletopImmersiveColumnMaxWidth = 480.dp
+private val NowPlayingTabletopImmersivePaneSpacing = 20.dp
+
+// 封面越过折痕时, 给歌名和它上下的留白预留的高度
+private val NowPlayingTabletopTitleReserve = 96.dp
 private val NowPlayingTabletopPaneSpacing = 40.dp
 
 // 进度, 按键和工具栏合起来最多占页面的三成
@@ -91,7 +100,10 @@ internal val NowPlayingTabletopControlSizes = NowPlayingControlBaseSizes(
 
 /** 半折叠立在桌面时的上下分界, 以播放页内容区顶部为零点 */
 @Immutable
-internal data class NowPlayingTabletopFold(val upperHeight: Dp, val lowerTop: Dp)
+internal data class NowPlayingTabletopFold(val upperHeight: Dp, val lowerTop: Dp) {
+    /** 整块柔性屏的折痕没有宽度, 画面可以连续穿过 */
+    val isSeamless: Boolean get() = lowerTop <= upperHeight
+}
 
 /** 任意一半放不下对应内容时返回 null, 仍按整块屏幕排布 */
 internal fun Density.resolveNowPlayingTabletopFold(
@@ -119,13 +131,12 @@ internal fun rememberNowPlayingTabletopFold(contentVerticalPadding: Dp): NowPlay
     )
 }
 
-/** 横屏双栏始终有歌词栏, 竖屏跟随封面歌词开关; 沉浸模式只留封面和歌名 */
+/** 横屏双栏始终有歌词栏, 竖屏跟随封面歌词开关; 沉浸模式不影响歌词 */
 internal fun shouldShowNowPlayingTabletopLyrics(
     wideLandscape: Boolean,
     coverLyricsEnabled: Boolean,
-    immersiveMode: Boolean,
     hasLyrics: Boolean
-): Boolean = hasLyrics && !immersiveMode && (wideLandscape || coverLyricsEnabled)
+): Boolean = hasLyrics && (wideLandscape || coverLyricsEnabled)
 
 /**
  * 按键中心落在等宽格子的中心, 播放键一行和工具栏一行因此上下对齐;
@@ -167,35 +178,66 @@ internal data class NowPlayingTabletopMetrics(
     val horizontalInset: Dp,
     val contentTop: Dp,
     val coverSize: Dp,
+    val coverAreaHeight: Dp,
     val columnWidth: Dp
 )
 
-/** 有没有歌词都用同一套尺寸, 切换沉浸模式时封面只移动不缩放 */
-internal fun resolveNowPlayingTabletopMetrics(width: Dp, upperHeight: Dp, backBarHeight: Dp): NowPlayingTabletopMetrics {
-    val wide = width >= NowPlayingTabletopSideLyricsMinWidth
-    val shortStage = wide && upperHeight < NowPlayingTabletopShortStageHeight
-    val inset = if (shortStage) NowPlayingTabletopGutter else NowPlayingTabletopContentInset
+/** 有没有歌词都用同一套尺寸; [immersive] 只放大封面这一栏, 歌词照常显示 */
+internal fun resolveNowPlayingTabletopMetrics(
+    pageSize: DpSize,
+    fold: NowPlayingTabletopFold,
+    backBarHeight: Dp,
+    immersive: Boolean
+): NowPlayingTabletopMetrics {
+    val wide = pageSize.width >= NowPlayingTabletopSideLyricsMinWidth
+    val shortStage = wide && fold.upperHeight < NowPlayingTabletopShortStageHeight
     val contentTop = if (shortStage) NowPlayingTabletopShortStageTopGap else backBarHeight + NowPlayingTabletopTopGap
-    val contentWidth = minOf(width, NowPlayingTabletopBodyMaxWidth) - inset * 2
-    val columnShare = if (wide) contentWidth * NowPlayingTabletopMainColumnFraction else contentWidth
-    val columnMaxWidth = minOf(columnShare, NowPlayingTabletopMainColumnMaxWidth)
-    val coverSize = minOf(upperHeight - contentTop - NowPlayingTabletopHingeGap, columnMaxWidth)
+    val inset = if (shortStage) NowPlayingTabletopGutter else resolveNowPlayingTabletopInset(wide, immersive)
+    val contentWidth = minOf(pageSize.width, NowPlayingTabletopBodyMaxWidth) - inset * 2
+    val columnMaxWidth = resolveNowPlayingTabletopColumnWidth(contentWidth, wide, immersive)
+    val stageHeight = fold.upperHeight - contentTop - NowPlayingTabletopHingeGap
+    val belowHinge = resolveNowPlayingTabletopCoverOverhang(pageSize.height, fold, immersive && wide)
+    val coverSize = minOf(stageHeight + belowHinge, columnMaxWidth)
     return NowPlayingTabletopMetrics(
         wide = wide,
         horizontalInset = inset,
         contentTop = contentTop,
         coverSize = coverSize,
+        coverAreaHeight = maxOf(stageHeight, coverSize),
         columnWidth = if (wide) maxOf(coverSize, NowPlayingTabletopMainColumnMinWidth) else columnMaxWidth
     )
 }
 
+private fun resolveNowPlayingTabletopInset(wide: Boolean, immersive: Boolean): Dp =
+    if (immersive && !wide) 0.dp else NowPlayingTabletopContentInset
+
+private fun resolveNowPlayingTabletopColumnWidth(contentWidth: Dp, wide: Boolean, immersive: Boolean): Dp = when {
+    !wide -> minOf(contentWidth, NowPlayingTabletopMainColumnMaxWidth)
+    immersive ->
+        minOf(contentWidth * NowPlayingTabletopImmersiveColumnFraction, NowPlayingTabletopImmersiveColumnMaxWidth)
+    else -> minOf(contentWidth * NowPlayingTabletopMainColumnFraction, NowPlayingTabletopMainColumnMaxWidth)
+}
+
+/** 上半屏的高度已经用满, 沉浸模式想再大只能往折痕下面长; 有实体铰链遮挡时不越过 */
+private fun resolveNowPlayingTabletopCoverOverhang(
+    pageHeight: Dp,
+    fold: NowPlayingTabletopFold,
+    immersive: Boolean
+): Dp {
+    if (!immersive || !fold.isSeamless) return 0.dp
+    val coverBottom = pageHeight * (1f - NowPlayingTabletopConsoleMaxFraction) - NowPlayingTabletopTitleReserve
+    return maxOf(coverBottom - fold.upperHeight + NowPlayingTabletopHingeGap, 0.dp)
+}
+
 /**
  * 封面停在折痕以上, 歌名和控制区从折痕以下紧接着排, 同宽同边, 看上去是一整组;
- * 歌词在右侧从顶通到底, 窄屏则夹在歌名和控制区之间, 没有歌词时这一组居中
+ * 歌词在右侧从顶通到底, 窄屏则夹在歌名和控制区之间, 没有歌词时这一组居中;
+ * 沉浸模式放大封面, 宽屏上封面可以越过折痕, 歌名和控制区跟着下移
  */
 @Composable
 internal fun NowPlayingTabletopLayout(
     fold: NowPlayingTabletopFold,
+    immersive: Boolean,
     backBarHeight: Dp,
     backBar: @Composable () -> Unit,
     cover: @Composable (Modifier, Dp) -> Unit,
@@ -207,12 +249,13 @@ internal fun NowPlayingTabletopLayout(
         modifier = modifier.fillMaxSize().testTag("nowPlayingTabletopLayout"),
         contentAlignment = Alignment.TopCenter
     ) {
-        val metrics = resolveNowPlayingTabletopMetrics(maxWidth, fold.upperHeight, backBarHeight)
+        val metrics = resolveNowPlayingTabletopMetrics(DpSize(maxWidth, maxHeight), fold, backBarHeight, immersive)
         val consoleMaxHeight = maxHeight * NowPlayingTabletopConsoleMaxFraction
+        val paneSpacing = if (immersive) NowPlayingTabletopImmersivePaneSpacing else NowPlayingTabletopPaneSpacing
         Row(
             modifier = Modifier.widthIn(max = NowPlayingTabletopBodyMaxWidth).fillMaxSize()
                 .padding(start = metrics.horizontalInset, top = metrics.contentTop, end = metrics.horizontalInset),
-            horizontalArrangement = Arrangement.spacedBy(NowPlayingTabletopPaneSpacing, Alignment.CenterHorizontally)
+            horizontalArrangement = Arrangement.spacedBy(paneSpacing, Alignment.CenterHorizontally)
         ) {
             Column(Modifier.width(metrics.columnWidth).fillMaxHeight()) {
                 NowPlayingTabletopCover(fold, metrics, cover)
@@ -226,7 +269,7 @@ internal fun NowPlayingTabletopLayout(
     }
 }
 
-/** 封面贴着折痕上沿, 并把折痕和两侧留白一起让出来 */
+/** 封面平时贴着折痕上沿, 并把折痕和两侧留白一起让出来 */
 @Composable
 private fun NowPlayingTabletopCover(
     fold: NowPlayingTabletopFold,
@@ -234,7 +277,7 @@ private fun NowPlayingTabletopCover(
     cover: @Composable (Modifier, Dp) -> Unit
 ) {
     Box(
-        modifier = Modifier.fillMaxWidth().height(fold.upperHeight - metrics.contentTop - NowPlayingTabletopHingeGap),
+        modifier = Modifier.fillMaxWidth().height(metrics.coverAreaHeight),
         contentAlignment = Alignment.BottomCenter
     ) {
         cover(Modifier.size(metrics.coverSize), metrics.coverSize)
