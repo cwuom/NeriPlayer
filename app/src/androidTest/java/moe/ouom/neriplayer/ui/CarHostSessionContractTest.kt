@@ -17,16 +17,20 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.activity.MainActivity
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.startup.debug.DebugBuildWarningRepository
+import moe.ouom.neriplayer.core.startup.debug.debugBuildWarningDataStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.testutil.MediaBrowserIsolationRule
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
@@ -35,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +64,7 @@ class CarHostSessionContractTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context get() = instrumentation.targetContext
     private var host: MediaController? = null
+    private var restoreStartupState: (suspend () -> Unit)? = null
 
     @Before
     fun preparePlayer() {
@@ -82,7 +88,11 @@ class CarHostSessionContractTest {
                 }
                 composeRule.waitUntil(15_000L) { !AudioPlayerService.isInstanceActiveForDiagnostics() }
             } finally {
-                instrumentation.runOnMainSync { PlayerManager.release() }
+                try {
+                    instrumentation.runOnMainSync { PlayerManager.release() }
+                } finally {
+                    restoreStartupState?.let { restore -> runBlocking { restore() } }
+                }
             }
         }
     }
@@ -136,6 +146,10 @@ class CarHostSessionContractTest {
         awaitHost("独立的暂停键没有生效") { it.playbackState?.state == PlaybackState.STATE_PAUSED }
         pressMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
         awaitHost("独立的播放键没有生效") { it.isPlaying() }
+        // 车机切换音源时经 AVRCP 发来的停止键：会话不声明 ACTION_STOP，系统默认处理会直接丢弃它
+        pressMediaKey(KeyEvent.KEYCODE_MEDIA_STOP)
+        awaitHost("停止键没有让播放停下") { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+        assertEquals("停止键不能清掉当前曲目", songs[0].name, awaitHostController { true }.title())
     }
 
     @Test
@@ -143,15 +157,19 @@ class CarHostSessionContractTest {
         // 本地文件要匹配到在线曲目后才能直接收藏，车机卡片也只对这类曲目显示收藏按钮
         val songs = startPlayback(firstSongCollectable = true)
         val controller = awaitHostController { it.title() == songs[0].name && it.isPlaying() }
-        awaitHost("可收藏的曲目没有发布收藏键") { it.collectState() != null }
-        controller.requestCollect(false)
-        awaitHost("车机取消收藏没有生效") { it.collectState() == NOT_COLLECTED }
+        val initial = awaitHost("可收藏的曲目没有发布收藏键") { it.collectState() != null }.collectState()
+        // 宿主只在看到上一次结果后才会发出相反的目标；这里同样只在确有残留收藏时才先取消，
+        // 不发送观察不到结果的请求，避免它和后面的请求在收藏队列里并发
+        if (initial == COLLECTED) {
+            controller.requestCollect(false)
+            awaitHost("车机取消收藏没有生效") { it.collectState() == NOT_COLLECTED }
+        }
         try {
             // 连续点击时宿主会重复投递同一个目标状态，收藏不能被第二次请求反向切掉
             controller.requestCollect(true)
             controller.requestCollect(true)
             awaitHost("车机收藏没有生效") { it.collectState() == COLLECTED }
-            // 会话回调按顺序处理，暂停生效说明两次收藏请求都已处理完
+            // 会话回调按顺序处理，暂停生效说明两次收藏请求都已送达，再留出收藏写入完成的时间
             controller.transportControls.pause()
             awaitHost("车机暂停没有生效") { it.playbackState?.state == PlaybackState.STATE_PAUSED }
             Thread.sleep(COLLECT_SETTLE_MS)
@@ -240,9 +258,18 @@ class CarHostSessionContractTest {
     private fun acceptStartupScreens() {
         val activity = composeRule.activity
         val settingsRepository = SettingsRepository(activity.applicationContext)
-        val warningRepository = DebugBuildWarningRepository(activity.applicationContext)
+        val warningStore = activity.applicationContext.debugBuildWarningDataStore
         runBlocking {
-            warningRepository.acknowledge()
+            val warning = warningStore.data.first()
+            val disclaimer = settingsRepository.disclaimerAcceptedFlow.filterNotNull().first()
+            val onboarding = settingsRepository.startupOnboardingCompletedFlow.filterNotNull().first()
+            // 先登记恢复动作再修改，准备阶段中途失败时 tearDown 也能还原
+            restoreStartupState = {
+                warningStore.updateData { warning }
+                settingsRepository.setDisclaimerAccepted(disclaimer)
+                settingsRepository.setStartupOnboardingCompleted(onboarding)
+            }
+            DebugBuildWarningRepository(activity.applicationContext).acknowledge()
             settingsRepository.setDisclaimerAccepted(true)
             settingsRepository.setStartupOnboardingCompleted(true)
         }
@@ -301,11 +328,18 @@ class CarHostSessionContractTest {
     }
 
     private companion object {
+        // 系统媒体恢复会在播放后重绑浏览服务；车联宿主只读会话，整组用例期间关掉浏览入口
+        @ClassRule
+        @JvmField
+        val mediaBrowserIsolation: org.junit.rules.TestRule = MediaBrowserIsolationRule()
+
         const val HOST_TIMEOUT_MS = 30_000L
         const val SAMPLE_RATE = 22_050
         const val TONE_SECONDS = 60
         const val COLLECT_SETTLE_MS = 1_000L
-        const val MATCHED_SONG_ID = "1"
+
+        // 收藏按网易云 ID 匹配已有曲目，用不可能真实存在的 ID，避免改到设备上原有的收藏
+        const val MATCHED_SONG_ID = "9223372036854770568"
 
         // 宿主一侧的协议字面量，故意不引用应用内的常量：改动常量必须同时改这里
         const val UCAR_METADATA_COLLECT_STATE = "ucar.media.metadata.COLLECT_STATE"
