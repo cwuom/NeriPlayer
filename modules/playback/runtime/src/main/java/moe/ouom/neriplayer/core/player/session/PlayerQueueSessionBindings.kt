@@ -19,9 +19,12 @@ internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateSto
      */
     val playlistStarts: StateFlow<Long> = _playlistStarts.asStateFlow()
 
-    /** 队列里已有的歌被调用方传入的新对象替换：身份集合没变，但投影到旧对象上的歌词覆盖没了 */
-    fun noteQueuedSongReplaced() {
-        _playlistStarts.update { it + 1 }
+    /**
+     * 调用方传入的歌放进了队列。existingIndex >= 0 表示它换掉了队列里同一首歌的旧对象：
+     * 身份集合没变，但投影到旧对象上的歌词覆盖没了
+     */
+    fun noteSongPlacedInQueue(existingIndex: Int) {
+        if (existingIndex >= 0) _playlistStarts.update { it + 1 }
     }
 
     fun prepareForNewEngine() {
