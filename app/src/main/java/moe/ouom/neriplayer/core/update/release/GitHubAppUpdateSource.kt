@@ -72,7 +72,7 @@ internal class GitHubAppUpdateSource(
         return try {
             assetJson(asset.downloadUrl, DeltaManifest.serializer())
         } catch (error: AppUpdateException) {
-            NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${error.message}")
+            NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
             null
         }
     }

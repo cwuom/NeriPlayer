@@ -92,6 +92,7 @@ class ConfigTransferViewModel : ViewModel() {
         val resources = strings ?: return
         // 文件选择返回前进程重建时，需要重新选择保护选项
         val options = exportOptions ?: run {
+            NPLogger.w("ConfigTransferViewModel", "Config export rejected: options were lost before the file picker returned")
             _uiState.value = _uiState.value.copy(
                 lastExportSuccess = false,
                 lastExportMessage = resources.exportFailed(resources.exportOptionsExpired)
@@ -115,6 +116,7 @@ class ConfigTransferViewModel : ViewModel() {
             }
             result.fold(
                 onSuccess = { fileName ->
+                    NPLogger.i("ConfigTransferViewModel", "Config export finished: options=$options, protected=${password != null}")
                     _uiState.value = _uiState.value.copy(
                         isExporting = false,
                         exportProgress = null,
@@ -152,6 +154,8 @@ class ConfigTransferViewModel : ViewModel() {
                 val result = importWithPassword(manager, uri)
                 result.fold(
                     onSuccess = { importResult ->
+                        NPLogger.i("ConfigTransferViewModel", "Config import finished: settings=${importResult.restoredSettingsCount}, auth=${importResult.restoredAuthCount}, " +
+                            "sync=${importResult.restoredSyncCount}, warnings=${importResult.warningCodes}, recreate=${importResult.requiresActivityRecreate}")
                         _uiState.value = _uiState.value.copy(
                             isImporting = false,
                             importProgress = null,
@@ -162,6 +166,8 @@ class ConfigTransferViewModel : ViewModel() {
                     },
                     onFailure = { exception ->
                         val cancelled = exception is ConfigImportCancelledException
+                        // 异常消息可能带出配置内容，只记类型
+                        NPLogger.w("ConfigTransferViewModel", "Config import stopped: cancelled=$cancelled, error=${exception.javaClass.simpleName}")
                         _uiState.value = _uiState.value.copy(
                             isImporting = false,
                             importProgress = null,
@@ -191,6 +197,7 @@ class ConfigTransferViewModel : ViewModel() {
                 confirmCompatibilityStorage = ::awaitCompatibilityStorageConfirmation
             )
             if (result.exceptionOrNull() !is ConfigBackupPasswordException) return result
+            NPLogger.w("ConfigTransferViewModel", "Config import password rejected, asking again")
             invalidPassword = true
         }
     }
@@ -225,6 +232,7 @@ class ConfigTransferViewModel : ViewModel() {
     private suspend fun awaitCompatibilityStorageConfirmation(): Boolean = withContext(Dispatchers.Main.immediate) {
         val confirmation = CompletableDeferred<Boolean>()
         pendingCompatibilityConfirmation = confirmation
+        NPLogger.i("ConfigTransferViewModel", "Config import waiting for storage consent")
         _uiState.value = _uiState.value.copy(requiresAuthStorageConfirmation = true)
         try {
             confirmation.await()

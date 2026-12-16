@@ -155,6 +155,11 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
                 metadataDeferred = completion.metadataDeferred
             )
         )
+        NPLogger.i(
+            LOCAL_AUDIO_IMPORT_TAG,
+            "scanFolderSongs merged: mediaStore=${mediaStoreResult?.songs?.size}, folder=${songs.size}, " +
+                "total=${mergedResult.songs.size}, failed=${mergedResult.failedCount}, completed=${mergedResult.completed}, managedFolder=$scansManagedDirectory"
+        )
         progress.emit(
             phase = LocalAudioScanPhase.COMPLETED,
             processed = candidateCount,
@@ -220,7 +225,8 @@ private suspend fun traverseScanFolder(
         }
         NPLogger.w(
             LOCAL_AUDIO_IMPORT_TAG,
-            "scanFolderSongs fast traversal unavailable, fallback DocumentFile: ${error.message}"
+            "scanFolderSongs fast traversal unavailable, fallback DocumentFile",
+            error
         )
         collectFolderCandidatesWithDocumentFile(
             context = context,

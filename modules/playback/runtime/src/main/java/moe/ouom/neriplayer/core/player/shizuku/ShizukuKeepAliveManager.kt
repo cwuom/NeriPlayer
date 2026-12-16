@@ -8,7 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.util.Log
+import moe.ouom.neriplayer.common.logging.NPLogger
 import rikka.shizuku.Shizuku
 
 /**
@@ -40,7 +40,7 @@ object ShizukuKeepAliveManager {
     private val bindTimeoutRunnable = Runnable {
         if (binding) {
             binding = false
-            Log.w(TAG, "Shizuku user service bind timed out")
+            NPLogger.w(TAG, "Shizuku user service bind timed out")
             scheduleRetry()
         }
     }
@@ -52,6 +52,7 @@ object ShizukuKeepAliveManager {
         }
     }
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        NPLogger.w(TAG, "Shizuku binder died; waiting for it to come back")
         mainHandler.post {
             binding = false
             boundBinder = null
@@ -76,13 +77,13 @@ object ShizukuKeepAliveManager {
             resetBackoff()
             mainHandler.removeCallbacks(retryRunnable)
             mainHandler.removeCallbacks(bindTimeoutRunnable)
-            Log.i(TAG, "Shizuku user service connected: $name")
+            NPLogger.i(TAG, "Shizuku user service connected: $name")
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             binding = false
             boundBinder = null
-            Log.w(TAG, "Shizuku user service disconnected: $name")
+            NPLogger.w(TAG, "Shizuku user service disconnected: $name")
             scheduleRetry()
         }
     }
@@ -107,6 +108,7 @@ object ShizukuKeepAliveManager {
         appContext = context
         if (this.active == active) return
         this.active = active
+        NPLogger.i(TAG, "Shizuku keepalive active=$active")
         if (active) {
             registerListeners()
             resetBackoff()
@@ -133,7 +135,7 @@ object ShizukuKeepAliveManager {
             .onFailure {
                 binding = false
                 mainHandler.removeCallbacks(bindTimeoutRunnable)
-                Log.w(TAG, "Unable to bind Shizuku user service", it)
+                NPLogger.w(TAG, "Unable to bind Shizuku user service", it)
                 scheduleRetry()
             }
     }
@@ -144,13 +146,14 @@ object ShizukuKeepAliveManager {
         boundBinder = null
         // remove = true also stops the daemon process once the feature is switched off.
         runCatching { Shizuku.unbindUserService(userServiceArgs(context), serviceConnection, true) }
-            .onFailure { Log.w(TAG, "Unable to unbind Shizuku user service", it) }
+            .onFailure { NPLogger.w(TAG, "Unable to unbind Shizuku user service", it) }
     }
 
     private fun scheduleRetry() {
         if (!active) return
         mainHandler.removeCallbacks(retryRunnable)
         mainHandler.postDelayed(retryRunnable, retryDelayMs)
+        NPLogger.d(TAG, "Shizuku user service rebind scheduled in ${retryDelayMs}ms")
         retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_DELAY_MS)
     }
 

@@ -12,6 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.common.time.elapsedMillisSince
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
@@ -124,7 +125,7 @@ internal class DownloadCatalogScan(
                 ) {
                     runCatching {
                         ManagedDownloadMigrationCheckpointStore(context).readRequest()?.autoResume == true
-                    }.getOrDefault(true)
+                    }.logFallback(TAG) { "读取迁移请求失败，按仍在迁移处理" }.getOrDefault(true)
                 } else {
                     false
                 }
@@ -201,7 +202,7 @@ internal class DownloadCatalogScan(
             val fastIndexRebuildToken = runCatching {
                 ManagedDownloadStorage.captureFastIndexRebuildToken(context)
             }.onFailure { error ->
-                NPLogger.w(TAG, "无法建立 Managed SAF fast index 扫描令牌: ${error.message}")
+                NPLogger.w(TAG, "无法建立 Managed SAF fast index 扫描令牌: ${error.message}", error)
             }.getOrNull()
             var snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
                 context = context,
@@ -363,13 +364,18 @@ internal class DownloadCatalogScan(
                 }
                 return false
             }
+            NPLogger.w(
+                TAG,
+                "确认下载目录为空，将清空已下载歌曲列表: existing=${existingSongs.size}, " +
+                    "root=$scanRootKey, previousRoot=${downloadedSongCatalog.rootKey}"
+            )
             runCatching {
                 managedDownloadArtifactCoordinator.reconcileEmptyConfirmed(
                     context = context,
                     rootKey = scanRootKey
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "确认下载目录为空后清理 artifact 失败: ${error.message}")
+                NPLogger.w(TAG, "确认下载目录为空后清理 artifact 失败: ${error.message}", error)
             }
         } else if (songs.isNotEmpty()) {
             managedLibraryReconciler.reset()
@@ -413,7 +419,7 @@ internal class DownloadCatalogScan(
         runCatching {
             managedDownloadArtifactCoordinator.reconcileCatalog(context, songs)
         }.onFailure { error ->
-            NPLogger.w(TAG, "扫描后回填下载 artifact 索引失败: ${error.message}")
+            NPLogger.w(TAG, "扫描后回填下载 artifact 索引失败: ${error.message}", error)
         }
         if (existingSongs != songs) {
             if (
@@ -435,6 +441,7 @@ internal class DownloadCatalogScan(
                     ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_METADATA_CHANGE
                 )
             }
+            NPLogger.i(TAG, "已下载歌曲列表随扫描更新: previous=${existingSongs.size}, now=${songs.size}, root=$scanRootKey")
         } else if (!downloadedSongCatalog.ready) {
             synchronized(downloadedSongCatalog.mutationLock) {
                 if (
@@ -557,7 +564,7 @@ internal class DownloadCatalogScan(
             NPLogger.w(TAG, "删除待收敛时 metadata 暂不可读，保留目录: count=${error.references.size}")
             return ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.INCOMPLETE_METADATA_READ)
         } catch (error: Exception) {
-            NPLogger.w(TAG, "删除待收敛时刷新未能确认物理目录，保留现有 catalog: ${error.message}")
+            NPLogger.w(TAG, "删除待收敛时刷新未能确认物理目录，保留现有 catalog: ${error.message}", error)
             return ManagedLibraryRefreshOutcome.Failed(error.message ?: error::class.java.simpleName)
         } finally {
             catalogRefresh.updateRefreshing(false)
@@ -602,7 +609,7 @@ internal class DownloadCatalogScan(
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Throwable) {
-                        NPLogger.w(TAG, "写入 Managed SAF fast index 失败: ${error.message}")
+                        NPLogger.w(TAG, "写入 Managed SAF fast index 失败: ${error.message}", error)
                     }
                 }
             }
@@ -646,7 +653,8 @@ internal class DownloadCatalogScan(
                         } catch (error: Throwable) {
                             NPLogger.w(
                                 TAG,
-                                "$failureLogPrefix: ${rebuildItem.audio.name} - ${error.message}"
+                                "$failureLogPrefix: ${rebuildItem.audio.name} - ${error.message}",
+                                error
                             )
                             null
                         }
@@ -734,7 +742,7 @@ internal class DownloadCatalogScan(
         runCatching {
             managedDownloadArtifactCoordinator.reconcileCatalog(context, restoredSongs)
         }.onFailure { error ->
-            NPLogger.w(TAG, "回填下载 artifact 索引失败: ${error.message}")
+            NPLogger.w(TAG, "回填下载 artifact 索引失败: ${error.message}", error)
         }
         // Room 恢复会拒绝其他根目录的 catalog，因此访问 SAF 前先发布当前 catalog
         downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))

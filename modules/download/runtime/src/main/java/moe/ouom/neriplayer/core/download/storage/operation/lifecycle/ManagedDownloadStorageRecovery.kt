@@ -137,7 +137,8 @@ internal class ManagedDownloadStorageTerminalCleanup(
                 TAG,
                 "终态临时写入清理缺少权限，保留等待恢复: " +
                     "root=${currentEntry.root.identity}, " +
-                    "targets=${currentEntry.targetNames.size}, error=${error.message}"
+                    "targets=${currentEntry.targetNames.size}, error=${error.message}",
+                error
             )
             StartupRecoveryResult(
                 failedCount = currentEntry.targetNames.size,
@@ -400,7 +401,7 @@ internal class ManagedDownloadStorageTerminalCleanup(
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: SecurityException) {
-            NPLogger.w(TAG, "最终发布准备恢复缺少权限，保留等待恢复: ${error.message}")
+            NPLogger.w(TAG, "最终发布准备恢复缺少权限，保留等待恢复: ${error.message}", error)
             StartupRecoveryResult(failedCount = 1, externalSignalRequiredCount = 1)
         } catch (error: Exception) {
             NPLogger.w(

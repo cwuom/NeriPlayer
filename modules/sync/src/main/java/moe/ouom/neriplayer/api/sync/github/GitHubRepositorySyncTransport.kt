@@ -142,9 +142,11 @@ internal class GitHubRepositorySyncTransport(
             bytes += file.second.size
             if (buffered.size > GitHubArchiveCommit.MAX_FILES || bytes > GitHubArchiveCommit.MAX_CONTENT_BYTES) {
                 // 仅重放已经读取的项，归档对象流可能只能消费一次
+                NPLogger.d(TAG, "Archive upload plan: route=tree, exceeded batch limit at files=${buffered.size}, bytes=$bytes, retained=${retained.size}")
                 return ArchiveUploadPlan(buffered.asSequence() + iterator.asSequence(), null)
             }
         }
+        NPLogger.d(TAG, "Archive upload plan: route=batch, files=${buffered.size}, bytes=$bytes, retained=${retained.size}")
         return ArchiveUploadPlan(buffered.asSequence(), buffered)
     }
 
@@ -213,9 +215,11 @@ internal class GitHubRepositorySyncTransport(
 
     private suspend fun classifyReferenceFailure(owner: String, repo: String, head: GitHubSyncHead, error: GitHubGraphQlException): Nothing {
         coroutineContext.ensureActive()
+        NPLogger.w(TAG, "Archive publication rejected: branch=${head.branch}, staleReference=${error.staleReference}, rateLimited=${error.rateLimited}", error)
         if (error.staleReference) throw GitHubContentConflictException(409, error.message.orEmpty())
         // 重读只用于识别不同服务器的冲突错误，不替代提交时的版本条件
         if (getBranchHead(owner, repo, head.branch) != head.sha) {
+            NPLogger.w(TAG, "Archive publication conflict: branch=${head.branch} moved since it was read, expected=${head.sha}")
             throw GitHubContentConflictException(409, "GitHub sync branch changed before atomic publication")
         }
         throw error
@@ -421,6 +425,7 @@ internal class GitHubRepositorySyncTransport(
             return directContent to head
         }
 
+        NPLogger.i(TAG, "Remote backup file is missing: path=$path, branch=$branch, strict=$strict")
         if (strict) {
             throw GitHubFileNotFoundException("Remote backup file not found: $path")
         }
@@ -517,6 +522,7 @@ internal class GitHubRepositorySyncTransport(
         val updatedTreeSha = createSyncFileTree(owner, repo, treeSha, path, contentBlobSha)
         val commitSha = createSyncFileCommit(owner, repo, updatedTreeSha, expectedHead, message)
         updateBranchRef(owner, repo, branch, commitSha)
+        NPLogger.i(TAG, "Sync file committed: path=$path, bytes=${content.size}, branch=$branch, base=$expectedHead, commit=$commitSha")
         return commitSha
     }
 
@@ -779,7 +785,11 @@ internal class GitHubRepositorySyncTransport(
     ): Nothing {
         val body = SyncResponseBodyReader.read(response.body, maxResponseBytes, call?.let { it::cancel }).toString(Charsets.UTF_8)
         val rateLimit = GitHubRateLimitPolicy.fromResponse(response, body, nowMillis())
-        if (rateLimit != null) throw rateCheckpoint?.recordRateLimit(rateLimit) ?: rateLimit
+        if (rateLimit != null) {
+            NPLogger.w(TAG, "$operation rate limited: status=${response.code}, remaining=${response.header("X-RateLimit-Remaining")}, " +
+                "reset=${response.header("X-RateLimit-Reset")}, retryAfter=${response.header("Retry-After")}")
+            throw rateCheckpoint?.recordRateLimit(rateLimit) ?: rateLimit
+        }
         throwForResponse(response.code, body, operation, detectConflict)
     }
 
@@ -800,6 +810,7 @@ internal class GitHubRepositorySyncTransport(
         operation: String,
         detectConflict: Boolean = false
     ): Nothing {
+        NPLogger.w(TAG, "$operation rejected: status=$statusCode, detectConflict=$detectConflict, message=${errorMessage(body)}")
         if (statusCode == 401) {
             throw TokenExpiredException(tokenExpiredMessage)
         }

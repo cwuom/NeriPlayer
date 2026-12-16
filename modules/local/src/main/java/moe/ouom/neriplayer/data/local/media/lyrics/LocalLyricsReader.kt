@@ -140,7 +140,8 @@ internal fun inspectEmbeddedLyricsImpl(
             throw error
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(LOCAL_MEDIA_TAG, "embedded lyrics source cannot be opened: $sourceUri", error)
             null
         } ?: return@forEach
         val metadata = try {
@@ -149,7 +150,8 @@ internal fun inspectEmbeddedLyricsImpl(
             throw error
         } catch (error: SecurityException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(LOCAL_MEDIA_TAG, "embedded lyrics cannot be parsed: $sourceUri", error)
             null
         } ?: return@forEach
         return LocalLyricsScanMetadata(

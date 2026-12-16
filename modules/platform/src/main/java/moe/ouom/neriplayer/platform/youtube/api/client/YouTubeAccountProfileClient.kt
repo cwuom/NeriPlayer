@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.youtube.api.client
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAccountProfile
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
@@ -63,12 +64,17 @@ class YouTubeAccountProfileClient(private val okHttpClient: OkHttpClient) {
         // 不完整的页面没有登录标志, 按读取失败交给调用方重试, 不能当成被登出
         val loggedIn = YouTubeMusicParser.parseBootstrapLoggedInFlag(html)
             ?: throw IOException("YouTube account profile bootstrap has no LOGGED_IN flag")
-        if (!loggedIn) return YouTubeAccountProfileResult.SignedOut
+        if (!loggedIn) {
+            NPLogger.w("YouTubeAccountProfile", "page answered as guest, saved session is no longer accepted: cookieKeys=${snapshot.cookies.keys}")
+            return YouTubeAccountProfileResult.SignedOut
+        }
         val root = JSONObject(executeText(accountMenuRequest(snapshot, bootstrap, locale)))
         currentCoroutineContext().ensureActive()
         return parseYouTubeAccountProfile(root)
             ?.let(YouTubeAccountProfileResult::Loaded)
-            ?: YouTubeAccountProfileResult.Unavailable
+            ?: YouTubeAccountProfileResult.Unavailable.also {
+                NPLogger.w("YouTubeAccountProfile", "account menu has no active account")
+            }
     }
 
     private suspend fun executeText(request: Request): String =

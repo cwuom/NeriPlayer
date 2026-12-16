@@ -63,7 +63,8 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
                 .ifBlank { PlayerManager.getLocalizedString(CoreCommonR.string.device_bluetooth_headset) },
             type = device.type
         )
-    } catch (_: SecurityException) {
+    } catch (error: SecurityException) {
+        NPLogger.fallback("NERI-PlayerManager", "bluetooth device name is not readable, treat as A2DP: type=${device.type}", error)
         AudioDevice(
             PlayerManager.getLocalizedString(CoreCommonR.string.device_bluetooth_headset),
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP

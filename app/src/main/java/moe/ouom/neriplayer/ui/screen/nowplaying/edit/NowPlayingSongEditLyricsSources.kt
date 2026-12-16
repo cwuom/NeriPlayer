@@ -143,7 +143,7 @@ private inline fun <T> readEditSongLyricsSource(label: String, block: () -> T): 
 } catch (error: SecurityException) {
     throw error
 } catch (error: Exception) {
-    NPLogger.w("NowPlayingLyrics", "编辑器读取${label}失败: ${error.message}")
+    NPLogger.w("NowPlayingLyrics", "编辑器读取${label}失败", error)
     null
 }
 
@@ -198,7 +198,7 @@ internal suspend fun readEditSongEmbeddedLyrics(
         NPLogger.e("NowPlayingLyrics", "补充读取嵌入歌词时目录授权失效", error)
         EditSongEmbeddedReadResult.PermissionLost
     } catch (error: Exception) {
-        NPLogger.w("NowPlayingLyrics", "补充读取嵌入歌词失败: ${error.message}")
+        NPLogger.w("NowPlayingLyrics", "补充读取嵌入歌词失败", error)
         EditSongEmbeddedReadResult.Loaded(null)
     }
 }

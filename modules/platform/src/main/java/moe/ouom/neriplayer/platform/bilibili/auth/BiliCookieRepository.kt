@@ -133,6 +133,11 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
         _authHealthFlow = MutableStateFlow(
             evaluateBiliAuthHealth(initialBundle)
         )
+        NPLogger.i(
+            "NERI-BiliCookieRepo",
+            "Loaded Bili auth: state=${_authHealthFlow.value.state}, ageMs=${_authHealthFlow.value.ageMs}, " +
+                "keys=${initialBundle.cookies.keys.joinToString()}, persistent=$isAuthStoragePersistent, compatibilityStorage=$requiresCompatibilityStorageWarning"
+        )
     }
 
     override fun getCookiesOnce(): Map<String, String> = _cookieFlow.value
@@ -167,7 +172,10 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
      */
     fun saveUserMid(mid: Long, requestedWith: Map<String, String>): Boolean = synchronized(writeLock) {
         val current = _authFlow.value
-        if (current.cookies != requestedWith) return false
+        if (current.cookies != requestedWith) {
+            NPLogger.d("NERI-BiliCookieRepo", "Skipped mid backfill: account changed since the request started")
+            return false
+        }
         saveCookies(current.withUserMid(mid).cookies, savedAt = current.savedAt)
         true
     }
@@ -197,6 +205,7 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
             NPLogger.w("NERI-BiliCookieRepo", "Failed to read Bili secure prefs, recovering storage.", error)
             encryptedPrefs = AccountPreferencesOpener.fallback(context, BILI_AUTH_PREFS)
             runCatching { encryptedPrefs.getString(KEY_BILI_AUTH_BUNDLE, null).orEmpty() }
+                .onFailure { NPLogger.w("NERI-BiliCookieRepo", "Compatibility storage is unreadable too, Bili login is lost.", it) }
                 .getOrDefault("")
         }
         if (raw.isNotBlank()) {
@@ -226,7 +235,10 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
             val prefs = runBlocking { context.biliCookieStore.data.first() }
             val json = prefs[BiliCookieKeys.COOKIE_JSON] ?: "{}"
             jsonToMap(json)
-        }.getOrDefault(emptyMap())
+        }
+            // JSON 解析异常的消息可能带出 Cookie 内容，只记类型
+            .onFailure { NPLogger.w("NERI-BiliCookieRepo", "Failed to read legacy Bili cookies, migration skipped: ${it.javaClass.simpleName}") }
+            .getOrDefault(emptyMap())
     }
 
     private fun migrateLegacyCookies(): BiliAuthBundle? {
@@ -274,13 +286,18 @@ class BiliCookieRepository(private val context: Context) : BiliCookieSource {
 
     @SuppressLint("UseKtx")
     private fun writeAuthBundle(bundle: BiliAuthBundle?): Boolean = runCatching {
-        if (!isAuthStoragePersistent) return false
+        if (!isAuthStoragePersistent) {
+            NPLogger.w("NERI-BiliCookieRepo", "Bili auth not written: secure storage is not persistent, clearing=${bundle == null}")
+            return false
+        }
         // ktx edit 不返回 commit 结果，只有落盘成功才发布新的账号状态
         encryptedPrefs.edit().apply {
             remove(AccountPreferencesOpener.LEGACY_MIGRATION_PENDING)
             if (bundle == null) remove(KEY_BILI_AUTH_BUNDLE)
             else putString(KEY_BILI_AUTH_BUNDLE, bundle.toJson())
-        }.commit()
+        }.commit().also { committed ->
+            if (!committed) NPLogger.w("NERI-BiliCookieRepo", "Bili auth commit was rejected by storage, clearing=${bundle == null}")
+        }
     }.onFailure { error ->
         NPLogger.w("NERI-BiliCookieRepo", "Failed to write Bili secure prefs", error)
     }.getOrDefault(false)

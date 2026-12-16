@@ -90,7 +90,7 @@ class CloudMusicSearchApi(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(TAG, "网易云歌词获取失败，继续使用歌曲详情: ${error.message.orEmpty()}")
+                NPLogger.w(TAG, "网易云歌词获取失败，继续使用歌曲详情: id=$id", error)
                 null to null
             }
             metadata.copy(
@@ -120,6 +120,11 @@ class CloudMusicSearchApi(
             "https://music.163.com/api/song/lyric?id=${id}&lv=-1&tv=-1&rv=-1&yv=-1&ytv=-1&yrv=-1"
         val lyricJson = executeRequest(lyricUrl) as String
         val lyricResponse = json.decodeFromString<CloudMusicLyricResponse>(lyricJson)
+        NPLogger.d(
+            TAG,
+            "网易云歌词类型: id=$id, yrc=${!lyricResponse.yrc?.lyric.isNullOrBlank()}, lrc=${!lyricResponse.lrc?.lyric.isNullOrBlank()}, " +
+                "ytlrc=${!lyricResponse.ytlrc?.lyric.isNullOrBlank()}, tlyric=${!lyricResponse.tlyric?.lyric.isNullOrBlank()}"
+        )
         return Pair(
             lyricResponse.yrc?.lyric?.takeIf(String::isNotBlank)
                 ?: lyricResponse.lrc?.lyric?.let(::normalizeLegacyLrcTimestamps),

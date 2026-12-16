@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.storage.StorageCacheKind
 import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
@@ -58,7 +59,8 @@ internal class StorageCacheEstimateState {
             if (generation == ownGeneration) estimate = result
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback("StorageCacheEstimate", "Cache clear estimate failed: retainedSongs=${next.retainedSongs}", error)
             // 无法估算时保留未知状态，不能回退到未扣除保留项的总占用
         } finally {
             if (generation == ownGeneration) loading = false

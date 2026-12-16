@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
@@ -41,6 +42,8 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.resolveRefreshedMediaStar
 import moe.ouom.neriplayer.core.player.runtime.refresh.shouldApplyRefreshResult
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.core.player.url.playbackAudioDescription
+import moe.ouom.neriplayer.core.player.url.songUrlResultLabel
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
@@ -107,7 +110,9 @@ internal class PlaybackUrlRefresher(
 
         // 重新取流可能仍返回同一组被拒绝的 CDN 地址
         val requestToken = playbackAttempt.requestToken
-        return urlRefresh.tryClaimBiliHttpErrorRefresh(requestToken)
+        val claimed = urlRefresh.tryClaimBiliHttpErrorRefresh(requestToken)
+        if (!claimed) NPLogger.w("NERI-PlayerManager", "Bili url already refreshed once for this request: id=${song.id}, token=$requestToken")
+        return claimed
     }
 
     private fun resumePlaybackFallback(
@@ -190,7 +195,7 @@ internal class PlaybackUrlRefresher(
         if (LocalSongSupport.isLocalSong(song, engine.application) && !allowLocalSongRecovery) return
         NPLogger.d(
             "NERI-PlayerManager",
-            "refreshCurrentSongUrl: song=${song.name}, resumePositionMs=$resumePositionMs, allowFallback=$allowFallback, reason=$reason, bypassCooldown=$bypassCooldown, resumePlaybackAfterRefresh=$resumePlaybackAfterRefresh, commandSource=$resumedPlaybackCommandSource, stack=[${debugStackHint()}]"
+            "refreshCurrentSongUrl: id=${song.id}, song=${song.name}, token=${playbackAttempt.requestToken}, resumePositionMs=$resumePositionMs, allowFallback=$allowFallback, reason=$reason, bypassCooldown=$bypassCooldown, resumePlaybackAfterRefresh=$resumePlaybackAfterRefresh, commandSource=$resumedPlaybackCommandSource, stack=[${debugStackHint()}]"
         )
         val cacheKey = playbackMediaItems.computeCacheKey(
             song = song,
@@ -305,6 +310,11 @@ internal class PlaybackUrlRefresher(
     ) {
         val semantics = request.semantics
         val accepted = canApplyRefreshResult(request, song)
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "refresh stream url finished: reason=${semantics.reason}, id=${song.id}, token=${semantics.requestGeneration}, " +
+                "result=${songUrlResultLabel(result)}, accepted=$accepted, allowFallback=${semantics.allowFallback}"
+        )
         when {
             result is SongUrlResult.Success -> {
                 val action = resolveRefreshApplyAction(
@@ -330,7 +340,10 @@ internal class PlaybackUrlRefresher(
                         resumePositionMs = semantics.resumePositionMs,
                         resumePlaybackAfterRefresh = semantics.resumePlaybackAfterRefresh
                     )
-                    if (!applied) return@withContext
+                    if (!applied) {
+                        NPLogger.d("NERI-PlayerManager", "refreshed media dropped: request changed, reason=${semantics.reason}, id=${song.id}")
+                        return@withContext
+                    }
                     if (!gate.runMutation {}) return@withContext
                     val resumedCommandSource = semantics.resumedPlaybackCommandSource
                     if (
@@ -392,7 +405,10 @@ internal class PlaybackUrlRefresher(
                             held = networkResume.holdPlaybackForNetworkIfOffline("refresh_failed:${semantics.reason}")
                         }
                     }
-                    if (held) return
+                    if (held) {
+                        NPLogger.d("NERI-PlayerManager", "refresh failed while offline, waiting for network: reason=${semantics.reason}")
+                        return
+                    }
                 }
                 if (!gate.runMutation {
                         events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.player_playback_network_error)))
@@ -532,6 +548,12 @@ internal class PlaybackUrlRefresher(
                 }
             ) return@withContext
             applied = true
+            NPLogger.i(
+                "NERI-PlayerManager",
+                "refreshed media applied: reason=${semantics.reason}, id=${song.id}, token=${semantics.requestGeneration}, " +
+                    "audio=${playbackAudioDescription(selectedAudioInfo)}, positionMs=$startPositionMs, " +
+                    "resume=$resumePlaybackAfterRefresh, url=${playbackLogReference(selectedUrl)}"
+            )
         }
         return applied
     }

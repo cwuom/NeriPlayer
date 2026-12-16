@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
@@ -64,10 +65,14 @@ internal data class PlaybackServiceTimerInputs(
     val remaining: String,
 )
 
+/** 随机和循环的当前取值，[repeatMode] 取播放器的循环模式 */
+internal data class PlaybackServiceModes(val shuffleEnabled: Boolean, val repeatMode: Int)
+
 internal interface PlaybackServicePresentationSource {
     fun playback(): PlaybackServicePlaybackSnapshot
     fun metadata(): PlaybackServiceMetadataInputs
     fun bluetoothMetadataModes(): Flow<BluetoothMetadataMode> = emptyFlow()
+    fun playbackModes(): Flow<PlaybackServiceModes> = emptyFlow()
     fun timer(): PlaybackServiceTimerInputs
     fun favoriteSongKeys(): Set<String>
     fun localPlaylistsReady(): Boolean
@@ -105,6 +110,9 @@ internal class AndroidPlaybackServicePresentationSource(
 
     override fun bluetoothMetadataModes(): Flow<BluetoothMetadataMode> =
         PlayerDependencies.repositories.settingsRepo.bluetoothMetadataModeFlow
+
+    override fun playbackModes(): Flow<PlaybackServiceModes> =
+        combine(playerHost.shuffleModeFlow, playerHost.repeatModeFlow, ::PlaybackServiceModes)
 
     override fun metadata(): PlaybackServiceMetadataInputs = PlaybackServiceMetadataInputs(
         payload = playerHost.externalBluetoothLyricPayloadFlow.value,

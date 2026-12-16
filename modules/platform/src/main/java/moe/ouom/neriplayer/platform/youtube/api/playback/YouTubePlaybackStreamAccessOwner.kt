@@ -445,7 +445,8 @@ class YouTubePlaybackStreamAccessOwner(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "YouTubeMusicPlayback",
-                "prefetch GVS PO token failed: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, error=${error.message}"
+                "prefetch GVS PO token failed: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, error=${error.message}",
+                error
             )
             return null
         }
@@ -557,7 +558,8 @@ class YouTubePlaybackStreamAccessOwner(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "YouTubeMusicPlayback",
-                "Await prefetched GVS PO token failed: videoId=$videoId, error=${error.message}"
+                "Await prefetched GVS PO token failed: videoId=$videoId, error=${error.message}",
+                error
             )
             null
         }
@@ -649,7 +651,13 @@ class YouTubePlaybackStreamAccessOwner(
             masterManifestUrl = resolvedManifestUrl,
             preferredQualityKey = preferredQualityKey,
             durationMs = durationMs
-        ) ?: return null
+        ) ?: run {
+            NPLogger.w(
+                "YouTubeMusicPlayback",
+                "HLS manifest has no usable audio playlist: client=${profile.clientName}, quality=$preferredQualityKey, manifestChars=${masterManifest.length}"
+            )
+            return null
+        }
         return hlsPlayableAudio(selectedAudioPlaylist, resolvedManifestUrl, durationMs, profile.clientName)
     }
 

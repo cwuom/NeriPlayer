@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 fun interface YouTubePrefetchTask {
     suspend fun prefetch(videoId: String)
@@ -30,8 +31,9 @@ class YouTubePrefetchRunner(
                             task.prefetch(videoId)
                         } catch (error: CancellationException) {
                             throw error
-                        } catch (_: Exception) {
+                        } catch (error: Exception) {
                             // Individual prefetch failures should not abort the rest of the batch.
+                            NPLogger.fallback("NERI-PlayerManager", "YouTube prefetch task failed: videoId=$videoId", error)
                         }
                     }
                 }

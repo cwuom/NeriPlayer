@@ -25,9 +25,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONObject
 import org.json.JSONTokener
 
+private const val TAG = "YouTubeEjsWebView"
 private const val YOUTUBE_EJS_WEBVIEW_CACHE_DIRECTORY = "youtube/ejs_webview"
 private const val YOUTUBE_EJS_WEBVIEW_PAGE_FILE_NAME = "session.html"
 private const val YOUTUBE_EJS_WEBVIEW_PAGE_PATH = "/youtube-ejs/$YOUTUBE_EJS_WEBVIEW_PAGE_FILE_NAME"
@@ -183,6 +185,7 @@ internal class YouTubeEjsWebViewFallbackSolver(
             return it
         }
         discardSession()
+        val startedAtMs = System.currentTimeMillis()
         writeDocument(playerScript)
         val created = createSession(playerJsUrl)
         return try {
@@ -191,8 +194,11 @@ internal class YouTubeEjsWebViewFallbackSolver(
                 buildYouTubeEjsWebViewSessionResultScript()
             )
             if (!isYouTubeEjsPlayerSessionReady(initializationResponse)) {
+                // 脚本自身的报错只在这份响应里，抛出的异常带不出去
+                NPLogger.w(TAG, "player session init rejected: playerJsUrl=$playerJsUrl, response=${initializationResponse.take(400)}")
                 throw IOException("local WebView EJS player session did not initialize")
             }
+            NPLogger.d(TAG, "player session ready: playerJsUrl=$playerJsUrl, elapsedMs=${System.currentTimeMillis() - startedAtMs}")
             created.also { session = it }
         } catch (error: Throwable) {
             destroyWebView(created.webView)
@@ -289,6 +295,7 @@ internal class YouTubeEjsWebViewFallbackSolver(
                         view: WebView,
                         detail: RenderProcessGoneDetail
                     ): Boolean {
+                        NPLogger.w(TAG, "renderer gone didCrash=${detail.didCrash()}, session dropped")
                         rendererDead.set(true)
                         pageReady.completeExceptionally(
                             IOException("local EJS WebView renderer exited")

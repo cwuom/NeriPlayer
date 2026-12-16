@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.MAX_CONSECUTIVE_FAILURES
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
@@ -64,6 +65,7 @@ import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
 import moe.ouom.neriplayer.core.player.url.mergeListenTogetherFallbackResult
+import moe.ouom.neriplayer.core.player.url.playbackAudioDescription
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefreshState
 import moe.ouom.neriplayer.core.player.url.refresh.PlaybackUrlRefresher
@@ -182,7 +184,7 @@ internal class SongPlaybackStart(
             (player.isPlaying || player.playWhenReady)
         NPLogger.d(
             "NERI-PlayerManager",
-                "playAtIndex: index=$index, song=${song.name}, resumePositionMs=$resolvedResumePositionMs, " +
+                "playAtIndex: index=$index, id=${song.id}, song=${song.name}, resumePositionMs=$resolvedResumePositionMs, " +
                 "transitionFade=$useTrackTransitionFade, usbTransitionProtection=" +
                 "$useUsbTransitionProtection, source=$commandSource, " +
                 "forceStartupProtectionFade=$forceStartupProtectionFade, " +
@@ -406,6 +408,7 @@ internal class SongPlaybackStart(
             }
         )
         if (!shouldApplyResolvedMedia(requestToken, playbackRequestToken) || !scope.isActive) {
+            NPLogger.d("NERI-PlayerManager", "播放请求在淡出期间过期: id=${song.id}, requestToken=$requestToken, currentToken=$playbackRequestToken")
             return PlaybackResolutionOutcome.ABANDONED
         }
 
@@ -474,6 +477,7 @@ internal class SongPlaybackStart(
             return PlaybackResolutionOutcome.ABANDONED
         }
         if (!appliedResolvedMedia) {
+            NPLogger.d("NERI-PlayerManager", "播放请求在装载前过期: id=${song.id}, requestToken=$requestToken, currentToken=$playbackRequestToken")
             return PlaybackResolutionOutcome.ABANDONED
         }
         maybeWarmNextYouTubeMusicAfterCurrentResolved()
@@ -502,10 +506,6 @@ internal class SongPlaybackStart(
             selectedCandidate?.expectedContentLength ?: result.expectedContentLength
         val selectedRepresentationIdentity =
             selectedCandidate?.representationIdentity ?: result.representationIdentity
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "Using custom cache key: $cacheKey for song: ${request.song.name}"
-        )
         val cacheSynchronization = playbackCacheDescriptors.synchronizeCachedPlaybackDescriptor(
             cacheKey = cacheKey,
             ownerSong = request.song,
@@ -519,6 +519,14 @@ internal class SongPlaybackStart(
                     requestActive = true
                 )
             }
+        )
+        NPLogger.i(
+            "NERI-PlayerManager",
+            "playback media resolved: token=${request.requestToken}, id=${request.song.id}, song=${request.song.name}, " +
+                "audio=${playbackAudioDescription(selectedAudioInfo)}, mime=$selectedMimeType, preview=${result.isPreviewClip}, " +
+                "candidates=${playbackAttempt.candidates.size}, contentLength=$selectedExpectedContentLength, " +
+                "cacheKey=$cacheKey, cacheSync=$cacheSynchronization, url=${playbackLogReference(selectedUrl)}, " +
+                "elapsedMs=${SystemClock.elapsedRealtime() - request.startedAtMs}"
         )
         return ResolvedPlaybackCandidate(selectedUrl, selectedMimeType, selectedAudioInfo, cacheSynchronization)
     }
@@ -567,6 +575,10 @@ internal class SongPlaybackStart(
         playbackAttempt.resetProgressBaseline(startPositionMs)
         playbackProgressOwner.clearPendingSeekPosition()
         player.prepare()
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "player prepare: token=${request.requestToken}, startPositionMs=$startPositionMs, autoPlay=$resumePlaybackRequested"
+        )
         if (resumePlaybackRequested) {
             managedStart.startPlayerPlaybackWithFade(startPlan)
             progressUpdates.startProgressUpdates()
@@ -713,7 +725,9 @@ private class PlaybackStartRequest(
     val forceStartupProtectionFade: Boolean,
     val startPlanOverride: PlaybackStartPlan?,
     val startPaused: Boolean,
-)
+) {
+    val startedAtMs = SystemClock.elapsedRealtime()
+}
 
 internal interface SongPlaybackStartTransportPort {
     fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean)

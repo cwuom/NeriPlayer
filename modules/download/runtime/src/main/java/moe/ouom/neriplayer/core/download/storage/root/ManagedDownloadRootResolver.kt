@@ -6,18 +6,24 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.download.storage.ROOT_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.TREE_ROOT_CACHE_VALIDATE_INTERVAL_MS
 import moe.ouom.neriplayer.common.storage.directory.ManagedDownloadDirectoryIdentity
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
 
 private const val JVM_FALLBACK_DIRECTORY_NAME = "neriplayer-jvm"
+private const val TAG = "ManagedDownloadRoot"
 
 internal class ManagedDownloadRootResolver(
     private val locks: ManagedDownloadTreeDirectoryLocks
 ) {
     @Volatile
     private var cachedTreeRoot: CachedTreeRoot? = null
+
+    @Volatile
+    private var lastReportedUnavailability: String? = null
 
     fun normalizeDirectoryUri(uriString: String?): String? {
         return ManagedDownloadDirectoryIdentity.normalizeDirectoryUri(uriString)
@@ -54,6 +60,7 @@ internal class ManagedDownloadRootResolver(
             !hasPersistedWritePermissionForIdentity(context, identity)
         ) {
             invalidateCachedTreeRoot(normalizedUri, identity)
+            reportUnavailable(identity, "持久化读写授权不存在或只剩其中一项")
             return null
         }
         resolveCachedTreeRoot(context, normalizedUri, identity)?.let { return it }
@@ -65,6 +72,10 @@ internal class ManagedDownloadRootResolver(
             val tree = DocumentFile.fromTreeUri(context, treeUri) ?: return@synchronized null
             tree.takeIf { isAccessibleDirectory(context, it) }
                 ?.let { rememberCachedTreeRoot(normalizedUri, identity, ManagedDownloadRootHandle.TreeRoot(it)) }
+                ?: run {
+                    reportUnavailable(identity, "授权仍在，但目录已不存在或拒绝访问")
+                    null
+                }
         }
     }
 
@@ -134,12 +145,20 @@ internal class ManagedDownloadRootResolver(
     ): Boolean {
         val permissions = runCatching {
             context.contentResolver.persistedUriPermissions
-        }.getOrNull() ?: return false
+        }.logFailure(TAG) { "读取已授权目录列表失败，按未授权处理: directory=$identity" }.getOrNull() ?: return false
         return permissions.any { permission ->
             permission.isReadPermission &&
                 permission.isWritePermission &&
                 ManagedDownloadDirectoryIdentity.directoryIdentity(permission.uri.toString()) == identity
         }
+    }
+
+    // 目录不可用期间每次读写都会重新解析，原因不变时只记第一次
+    private fun reportUnavailable(identity: String, reason: String) {
+        val report = "$identity|$reason"
+        if (lastReportedUnavailability == report) return
+        lastReportedUnavailability = report
+        NPLogger.w(TAG, "自定义下载目录不可访问: directory=$identity, reason=$reason")
     }
 
     private fun isAccessibleDirectory(context: Context, directory: DocumentFile): Boolean {
@@ -191,6 +210,10 @@ internal class ManagedDownloadRootResolver(
         identity: String,
         root: ManagedDownloadRootHandle.TreeRoot
     ): ManagedDownloadRootHandle.TreeRoot {
+        if (lastReportedUnavailability != null) {
+            lastReportedUnavailability = null
+            NPLogger.i(TAG, "自定义下载目录恢复可访问: directory=$identity")
+        }
         cachedTreeRoot = CachedTreeRoot(
             identity = identity,
             normalizedUri = normalizedUri,

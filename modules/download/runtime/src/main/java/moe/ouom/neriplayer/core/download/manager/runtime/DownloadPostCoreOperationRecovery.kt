@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.manager.runtime
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
@@ -319,14 +320,14 @@ internal class DownloadPostCoreOperationRecovery(
                 }
                 val operationState = runCatching {
                     DownloadExecutionRoomStore.state(context, operationId)
-                }.getOrNull()
+                }.logFallback(TAG) { "收尾恢复读取下载状态失败: operationId=$operationId" }.getOrNull()
                 val artifactState = runCatching {
                     managedDownloadArtifactCoordinator.currentStateAnyRoot(
                         context = context,
                         song = song,
                         expectedLeaseId = expectedArtifactLeaseId
                     )
-                }.getOrNull()
+                }.logFallback(TAG) { "收尾恢复读取成品状态失败: operationId=$operationId" }.getOrNull()
                 val durablePostCore = isDownloadFinalizationDurablySettled(
                     operationState = operationState,
                     artifactState = artifactState?.name
@@ -511,7 +512,7 @@ internal class DownloadPostCoreOperationRecovery(
                         context = context,
                         operationIds = listOf(operationId)
                     )[operationId]?.lastErrorCode
-                }.getOrNull()
+                }.logFallback(TAG) { "读取下载错误码失败: operationId=$operationId" }.getOrNull()
                 return if (lastErrorCode == ARTIFACT_LEASE_CONTENDED_ERROR_CODE) {
                     DownloadExecutionResult.AlreadyHandled
                 } else {

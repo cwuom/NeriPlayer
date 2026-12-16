@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.viewmodel.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import android.app.Application
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
@@ -57,6 +59,7 @@ import moe.ouom.neriplayer.ui.viewmodel.youtube.YouTubeMusicLibraryGateway
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadFailure
 import moe.ouom.neriplayer.data.model.playlist.PlaylistLoadFailure
 
+private const val TAG = "NERI-YTPlaylistVM"
 private const val YOUTUBE_MUSIC_PLAYLIST_SIGNATURE_TRACK_LIMIT = 100
 internal const val YOUTUBE_MUSIC_PLAYLIST_CACHE_FRESHNESS_MS = 6L * 60L * 60L * 1000L
 
@@ -225,20 +228,16 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
                 if (cached != null) {
                     publishCachedPlaylist(cached, playlist, allowPrefetch = false)
                 } else {
-                    _uiState.value = _uiState.value.copy(
-                        loading = false,
-                        error = PlaylistLoadFailure.Offline
-                    )
+                    NPLogger.w(TAG, "offline without cached playlist: browseId=${playlist.browseId}")
+                    _uiState.value = _uiState.value.copy(loading = false, error = PlaylistLoadFailure.Offline)
                 }
             }
             return
         }
         val gateway = libraryGateway()
         if (gateway == null) {
-            _uiState.value = _uiState.value.copy(
-                loading = false,
-                error = PlaylistLoadFailure.Unknown
-            )
+            NPLogger.e(TAG, "library gateway missing: browseId=${playlist.browseId}")
+            _uiState.value = _uiState.value.copy(loading = false, error = PlaylistLoadFailure.Unknown)
             return
         }
         playlistLoadJob = viewModelScope.launch {
@@ -260,6 +259,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
                         }
                     }.getOrElse { error ->
                         if (error is CancellationException) throw error
+                        NPLogger.w(TAG, "playlist refresh failed, keeping cache: browseId=${playlist.browseId}", error)
                         publishCachedPlaylist(cached, playlist, error = playlistLoadFailure(error))
                         return@launch
                     }
@@ -291,7 +291,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
                         withContext(Dispatchers.IO) {
                             gateway.getPlaylistDetailPreview(playlist.browseId)
                         }
-                    }.getOrNull()?.let { preview ->
+                    }.logFallback(TAG) { "playlist preview failed: browseId=${playlist.browseId}" }.getOrNull()?.let { preview ->
                         if (preview.fullyLoaded && (preview.hasUsableTracks() || preview.filteredEmpty)) {
                             publishRemotePlaylist(
                                 detail = preview,
@@ -336,6 +336,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
                         allTracksLoaded = false
                     )
                 } else {
+                    NPLogger.w(TAG, "playlist has no usable tracks: browseId=${playlist.browseId}, declared=${playlist.trackCount}")
                     _uiState.value = _uiState.value.copy(
                         loading = false,
                         error = null,
@@ -346,6 +347,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                NPLogger.w(TAG, "playlist load failed: browseId=${playlist.browseId}, previewShown=$previewPublished", error)
                 val cached = withContext(Dispatchers.IO) {
                     playlistCacheRepo.read(playlist.browseId, includeHiddenTracks = true)
                 }
@@ -391,6 +393,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
             ).forDisplay(YouTubeContentSettings.preferences.value, cached.containsUnfilteredTracks)
         }
         _uiState.value = cachedState
+        NPLogger.d(TAG, "published cached playlist: browseId=${cached.browseId}, tracks=${cachedState.tracks.size}, loading=$loading, error=$error")
         if (allowPrefetch && !loading && error == null && cachedState.tracks.isNotEmpty()) {
             prefetchQueue(cachedState.tracks, 0, "yt_playlist_detail_cached")
         }
@@ -429,6 +432,8 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
             }
         }
         _uiState.value = state
+        NPLogger.d(TAG, "published remote playlist: browseId=${fallback.browseId}, tracks=${state.tracks.size}, " +
+            "declared=${detail.trackCount}, complete=${detail.fullyLoaded}, source=$prefetchSource")
         if (state.tracks.isNotEmpty()) {
             prefetchQueue(state.tracks, 0, prefetchSource)
         }

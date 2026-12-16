@@ -6,6 +6,7 @@ package moe.ouom.neriplayer.core.player.lifecycle
 
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
@@ -91,7 +92,7 @@ internal class PlayerRelease(
     private fun logPlaybackReleaseBegin() {
         NPLogger.d(
             "NERI-PlayerManager",
-            "release(): begin, currentSong=${nowPlaying.currentSong.value?.name}, queueSize=${queueStore.snapshot().playlist.size}, currentIndex=${queueStore.snapshot().currentIndex}, isPlaying=${playbackStatus.isPlaying.value}, mediaUrl=${currentMedia.mediaUrl.value}, stack=[${debugStackHint()}]"
+            "release(): begin, currentSong=${nowPlaying.currentSong.value?.name}, queueSize=${queueStore.snapshot().playlist.size}, currentIndex=${queueStore.snapshot().currentIndex}, isPlaying=${playbackStatus.isPlaying.value}, mediaUrl=${playbackLogReference(currentMedia.mediaUrl.value)}, stack=[${debugStackHint()}]"
         )
     }
 

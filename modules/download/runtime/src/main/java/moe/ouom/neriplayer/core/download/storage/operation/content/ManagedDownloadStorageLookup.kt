@@ -553,7 +553,7 @@ internal class ManagedDownloadStorageFastIndex(
     internal fun restoreFastIndexPreviewBlocking(context: Context): Boolean {
         val index = runCatching { readFastIndexWithRootEntriesBlocking(context) }
             .getOrElse { error ->
-                NPLogger.w(TAG, "读取 Managed SAF fast index 失败，回退完整重建: ${error.message}")
+                NPLogger.w(TAG, "读取 Managed SAF fast index 失败，回退完整重建: ${error.message}", error)
                 return false
             }
             ?: return false

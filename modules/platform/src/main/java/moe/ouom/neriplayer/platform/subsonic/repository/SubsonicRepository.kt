@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -33,6 +34,8 @@ data class ServerArtist(val profileId: String, val id: String, val name: String,
     val imageUrl: String? get() = coverUrl ?: fallbackCoverUrl
 }
 
+private const val TAG = "NERI-SubsonicRepo"
+
 /** Minimal album/search/playback adapter using the application's existing song and lyric models. */
 class SubsonicRepository(val accounts: SubsonicAccounts, private val client: SubsonicClient,
                         val browseCache: SubsonicBrowseCache = SubsonicBrowseCache()) {
@@ -44,7 +47,10 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 if (accounts.isLoaded) {
                     try { browseCache.retainProfiles(profiles.filter { it.enabled }.associate { it.id to it.revision }) }
                     catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { /* Storage failure must not disable server access. */ }
+                    catch (error: Exception) {
+                        /* Storage failure must not disable server access. */
+                        NPLogger.fallback(TAG, "清理已移除账号的浏览缓存失败", error)
+                    }
                 }
             }
         }
@@ -99,6 +105,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 ServerLibraryCategory.ARTISTS -> ServerBrowsePage(artists = fetchArtists(profileId))
             }
             requireRevision(key)
+            NPLogger.i(TAG, "服务器目录加载完成: category=$category, force=$refresh, albums=${page.albums.size}, songs=${page.songs.size}, artists=${page.artists.size}")
             page
         }
         requireRevision(key)
@@ -290,13 +297,22 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     /** Return the existing playback result with an opaque URL; authentication occurs on HTTP open. */
     suspend fun playback(song: SongItem, forceRefresh: Boolean = false): SongUrlResult {
         accounts.load()
-        val ref = ServerSongRef.from(song) ?: return SongUrlResult.Failure
-        val profile = accounts.profile(ref.profileId) ?: return SongUrlResult.RequiresLogin
+        val ref = ServerSongRef.from(song)
+        if (ref == null) {
+            NPLogger.w(TAG, "歌曲没有有效的服务器引用: song=${song.id}")
+            return SongUrlResult.Failure
+        }
+        val profile = accounts.profile(ref.profileId)
+        if (profile == null) {
+            NPLogger.w(TAG, "歌曲所属服务器账号不存在或已停用: song=${song.id}, profile=${ref.profileId}")
+            return SongUrlResult.RequiresLogin
+        }
         val cached = synchronized(audioMetadata) { audioMetadata[ref] }
             ?.takeIf { !forceRefresh && it.revision == profile.revision &&
                 System.nanoTime() - it.savedAt < 300_000_000_000L }?.metadata
         val metadata = cached ?: subsonicAudioMetadata(fetchSong(ref))
             .also { rememberAudio(ref, profile.revision, it) }
+        NPLogger.d(TAG, "服务器歌曲播放信息: song=${song.id}, cached=${cached != null}, mime=${metadata.info.mimeType}, bytes=${metadata.size}")
         return SongUrlResult.Success(url = ref.resourceUrl(),
             durationMs = song.durationMs.takeIf { it > 0L }, representationIdentity = metadata.representation,
             cacheKeyOverride = ref.cacheKey, audioInfo = metadata.info, mimeType = metadata.info.mimeType,
@@ -332,6 +348,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         val response = try {
             call(ref.profileId, "getLyricsBySongId", mapOf("id" to ref.songId))
         } catch (error: SubsonicException) {
+            NPLogger.fallback(TAG, "按歌曲 ID 取歌词失败: song=${song.id}, legacy=${optionalLyricsUnavailable(error)}", error)
             if (optionalLyricsUnavailable(error)) return legacyLyrics(song, ref)
             throw error
         }
@@ -342,6 +359,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             val parsed = parseLyricsTrack(track, song.durationMs)
             if (parsed.any { it.text.isNotBlank() }) return parsed
         }
+        NPLogger.d(TAG, "服务器没有可用歌词: song=${song.id}, tracks=${tracks.size}")
         return emptyList()
     }
 
@@ -353,6 +371,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
                 if (song.name.isNotBlank()) put("title", song.name)
             })
         } catch (error: SubsonicException) {
+            NPLogger.fallback(TAG, "按歌名取歌词失败: song=${song.id}, optional=${optionalLyricsUnavailable(error)}", error)
             if (optionalLyricsUnavailable(error)) return emptyList()
             throw error
         }
@@ -397,6 +416,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             if (optionalLyricsUnavailable(error)) 0 else throw error
         }
         if (accounts.profile(profileId)?.revision != revision) throw SubsonicException.accountUnavailable()
+        NPLogger.d(TAG, "服务器歌词扩展版本: profile=$profileId, songLyrics=$version")
         lyricVersions[profileId] = revision to version
         return version
     }
@@ -404,15 +424,20 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
     private suspend fun call(profileId: String, method: String,
                              parameters: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
         val credentials = try { accounts.credentials(profileId) }
-        catch (_: IllegalStateException) { throw SubsonicException.accountUnavailable() }
+        catch (error: IllegalStateException) {
+            NPLogger.w(TAG, "取不到服务器凭据: method=$method, profile=$profileId", error)
+            throw SubsonicException.accountUnavailable()
+        }
         val result = try {
             withTimeout(15_000L) { client.call(credentials.profile, credentials.password, method, parameters) }
         } catch (timeout: TimeoutCancellationException) {
             // Preserve cancellation of the calling screen/song, but expose our own request timeout.
             currentCoroutineContext().ensureActive()
+            NPLogger.w(TAG, "服务器请求超时: method=$method, limitMs=15000")
             throw SubsonicException(-1, "Request timed out", SubsonicFailureKind.TIMEOUT)
         }
         if (accounts.profile(profileId)?.revision != credentials.profile.revision) {
+            NPLogger.d(TAG, "请求期间服务器配置已变化，丢弃结果: method=$method, revision=${credentials.profile.revision}")
             throw SubsonicException.accountUnavailable()
         }
         result

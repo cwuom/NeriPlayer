@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.netease.api.playback.parser
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -7,6 +8,7 @@ import org.json.JSONObject
  * 统一解析网易云播放响应，避免把 JSONObject.NULL 误当成字符串 "null"
  */
 object NeteasePlaybackResponseParser {
+    private const val TAG = "NERI-NeteasePlayback"
 
     sealed class PlaybackResult {
         data class Success(
@@ -48,6 +50,7 @@ object NeteasePlaybackResponseParser {
 
     fun parsePlayback(rawResponse: String, originalDurationMs: Long): PlaybackResult {
         val root = runCatching { JSONObject(rawResponse) }.getOrElse {
+            NPLogger.w(TAG, "播放地址响应不是 JSON: chars=${rawResponse.length}, error=${it.javaClass.simpleName}")
             return PlaybackResult.Failure(FailureReason.UNKNOWN)
         }
 
@@ -100,6 +103,12 @@ object NeteasePlaybackResponseParser {
         val cannotListenReason: Int? = data.optJSONObject("freeTrialPrivilege")
             ?.optIntOrNull("cannotListenReason")
         val fee: Int = data.optInt("fee", 0)
+        // 这里的业务码、付费类型和不可听原因归并成失败类型后就看不到了
+        NPLogger.w(
+            TAG,
+            "接口没有给出播放地址: songId=${data.optLong("id")}, dataCode=$dataCode, fee=$fee, " +
+                "cannotListenReason=$cannotListenReason, level=${data.optString("level")}, payed=${data.optInt("payed")}"
+        )
 
         return when {
             dataCode == 404 -> PlaybackResult.Failure(FailureReason.NO_PERMISSION)

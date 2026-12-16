@@ -115,7 +115,9 @@ internal class PlaylistModernDetailSearch(
     val headerFocused: Boolean,
     val onHeaderFocusChanged: (Boolean) -> Unit,
     val dockedFocused: Boolean,
-    val onDockedFocusChanged: (Boolean) -> Unit
+    val onDockedFocusChanged: (Boolean) -> Unit,
+    /** 页面一出现搜索就已经开着（从下一级返回）时传 true，不去抢焦点、弹键盘 */
+    val holdFocus: Boolean = false
 )
 
 @Composable
@@ -248,7 +250,7 @@ internal fun PlaylistModernDetailFrame(
                 searchFieldComposed,
                 searchFieldFocusInHeader
             ) {
-                if (!searchFieldComposed) return@LaunchedEffect
+                if (!searchFieldComposed || search.holdFocus) return@LaunchedEffect
                 val shouldAutoFocus = shouldRequestPlaylistSearchFocus(
                     showSearch,
                     selectionMode,

@@ -8,6 +8,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 private val indexedMediaSpanName = Regex("([0-9]+)\\.[0-9]+\\.[0-9]+\\.v3\\.exo")
 private val indexedMediaUidName = Regex("[0-9a-f]+\\.uid")
@@ -68,6 +69,9 @@ internal fun verifyMediaCacheIndex(directory: File, provider: DatabaseProvider) 
             }
         }
         // 文件长度索引可由文件重建，移除失真的派生记录可避免库误删实际音频
+        if (stale.isNotEmpty()) {
+            NPLogger.w("NERI-PlayerCache", "cached file lengths differ from the index, rebuild their records: count=${stale.size}/${lengths.size}")
+        }
         stale.forEach { name -> provider.writableDatabase.delete(table, "name = ?", arrayOf(name)) }
     }
 }

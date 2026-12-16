@@ -1025,7 +1025,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
     }
 
     private fun syncCounterDeviceId(): String {
-        return runCatching { syncStorage.getOrCreateDeviceId() }
+        return runCatching { syncStorage.getOrCreateDeviceId() }.onFailure { NPLogger.fallback("PlaylistUsageRepo", "Sync device id unavailable, counting usage under the fallback id", it) }
             .getOrDefault(fallbackCounterDeviceId)
     }
 
@@ -1117,7 +1117,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                 triggerByUserAction = false,
                 markMutation = true
             )
-        }
+        }.onFailure { NPLogger.w("PlaylistUsageRepo", "Failed to schedule sync after a usage change", it) }
     }
 }
 

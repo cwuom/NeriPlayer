@@ -11,6 +11,7 @@ import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.lanltw.core.LanNtpEstimator
 import moe.ouom.neriplayer.lanltw.protocol.LanCodec
@@ -56,16 +57,20 @@ class LanWebAudioEngine(
                 if (current != null && request.url.path == "/media/${current.first}") {
                     return runCatching { WebResourceResponse("application/octet-stream", null, current.second.open()).apply {
                         responseHeaders = mapOf("Cache-Control" to "no-store", "Content-Length" to current.second.byteLength.toString())
-                    } }.getOrElse { blocked() }
+                    } }.logFailure(TAG) { "stage=media-open-failed bytes=${current.second.byteLength}" }.getOrElse { blocked() }
                 }
                 if (request.url.path?.startsWith("/assets/lan-audio/") != true) return blocked()
                 return assetLoader.shouldInterceptRequest(request.url) ?: blocked()
             }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                NPLogger.e(TAG, "stage=renderer-gone crashed=${detail.didCrash()} initialized=$initialized")
                 fail("AUDIO_ENGINE"); destroy(); return true
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) fail("AUDIO_ENGINE")
+                if (request.isForMainFrame) {
+                    NPLogger.e(TAG, "stage=page-failed code=${error.errorCode} description=${error.description}")
+                    fail("AUDIO_ENGINE")
+                }
             }
         }
         loadUrl("https://$ORIGIN/assets/lan-audio/index.html")
@@ -81,21 +86,26 @@ class LanWebAudioEngine(
     private fun handle(text: String) {
         val event = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         when (event["event"]?.jsonPrimitive?.contentOrNull) {
-            "ready" -> pageReady.complete(Unit)
+            "ready" -> { NPLogger.d(TAG, "stage=page-ready"); pageReady.complete(Unit) }
             "reply" -> {
                 val id = event["id"]?.jsonPrimitive?.intOrNull ?: return
                 val waiter = pending.remove(id) ?: return
                 val error = event["error"]?.jsonPrimitive?.contentOrNull
                 if (error == null) waiter.complete(event["result"] ?: JsonNull) else waiter.completeExceptionally(IllegalStateException(error))
             }
-            "state" -> { state = LanAudioState.parse(event); onState(state) }
+            "state" -> {
+                val previousContext = state.contextState
+                state = LanAudioState.parse(event)
+                if (state.contextState != previousContext) NPLogger.i(TAG, "stage=context-state $previousContext -> ${state.contextState} latencyMs=${state.outputLatencyMs}")
+                onState(state)
+            }
             "ended" -> onEnded()
             "resync" -> if (initialized) onFailure("AUDIO_SUSPENDED")
             "diagnostic" -> {
                 val detail = event["detail"].toString()
                 if (recentDiagnostics.size >= 128) recentDiagnostics.removeFirst()
                 recentDiagnostics.addLast(detail)
-                NPLogger.d("LAN-WebAudio", detail)
+                NPLogger.d(TAG, detail)
             }
         }
     }
@@ -111,6 +121,13 @@ class LanWebAudioEngine(
         val request = buildJsonObject { put("id", id); put("op", op); put("data", data) }
         webView.evaluateJavascript("NeriBeatSyncAudio.dispatch($request)", null)
         return try { withTimeout(if (op == "load") 90_000L else 10_000L) { result.await() } }
+        catch (error: IllegalStateException) {
+            // 对时每轮都会调用，失败时只体现为同步状态变化；协程取消也是 IllegalStateException
+            if (op != "ntp" && (error !is CancellationException || error is TimeoutCancellationException)) {
+                NPLogger.w(TAG, "stage=command-failed op=$op context=${state.contextState}", error)
+            }
+            throw error
+        }
         finally { pending.remove(id) }
     }
     suspend fun initialize() {
@@ -162,5 +179,8 @@ class LanWebAudioEngine(
         pending.values.forEach { it.cancel() }; pending.clear()
         webView.removeJavascriptInterface("LanAudioHost"); webView.stopLoading(); webView.destroy()
     }
-    companion object { private const val ORIGIN = "appassets.androidplatform.net" }
+    companion object {
+        private const val TAG = "LAN-WebAudio"
+        private const val ORIGIN = "appassets.androidplatform.net"
+    }
 }

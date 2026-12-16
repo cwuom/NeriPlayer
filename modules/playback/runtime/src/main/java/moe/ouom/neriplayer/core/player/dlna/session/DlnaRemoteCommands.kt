@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
@@ -59,6 +60,7 @@ internal class DlnaRemoteCommands(
             expectedConnGen = session.connectionGeneration
             expectedTrackGen = session.trackGeneration
         }
+        NPLogger.d(DLNA_CAST_LOG_TAG, "remote play requested: gen=$expectedTrackGen, loadedGen=${progress.currentTrackUriLoadedGen}")
         lockController().acquireCastLocks(forceRenew = true)
         val expectedUdn = device.udn
         session.scope.launch {
@@ -160,6 +162,7 @@ internal class DlnaRemoteCommands(
             expectedConnGen = session.connectionGeneration
             expectedTrackGen = session.trackGeneration
         }
+        NPLogger.d(DLNA_CAST_LOG_TAG, "remote pause requested: gen=$expectedTrackGen, loadedGen=${progress.currentTrackUriLoadedGen}")
         // 暂停期间不需要低延迟 Wi-Fi 和唤醒锁，继续持有只会耗电；恢复播放时 playRemote 会重新获取
         lockController().releaseCastLocks()
         val expectedUdn = device.udn

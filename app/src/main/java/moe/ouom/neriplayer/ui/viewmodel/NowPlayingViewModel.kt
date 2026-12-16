@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.viewmodel
  * Created: 2025/8/17
  */
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import android.content.Context
@@ -324,6 +325,7 @@ class NowPlayingViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                NPLogger.w("NowPlayingViewModel", "手动搜索失败: platform=${request.platform}, keyword=${request.keyword}", e)
                 if (searchRequestCoordinator.isLatest(requestToken)) {
                     _manualSearchState.update { current ->
                         if (!current.matches(request)) current else current.copy(
@@ -425,7 +427,7 @@ class NowPlayingViewModel : ViewModel() {
                 }
                 parseNeteaseArtistsFromSongDetail(raw)
             }.onSuccess(onResult).onFailure { error ->
-                NPLogger.e("NowPlayingViewModel", "解析网易云歌手失败", error)
+                NPLogger.e("NowPlayingViewModel", "解析网易云歌手失败: songId=$songId", error)
                 onError(error)
             }
         }
@@ -459,7 +461,7 @@ class NowPlayingViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.e("NowPlayingViewModel", "解析 B 站 UP 主失败", error)
+                NPLogger.e("NowPlayingViewModel", "解析 B 站 UP 主失败: songId=${song.id}, audioId=${song.audioId}", error)
                 onError(error)
             }
         }
@@ -491,7 +493,7 @@ class NowPlayingViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.e("NowPlayingViewModel", "解析 YouTube 创作者失败", error)
+                NPLogger.e("NowPlayingViewModel", "解析 YouTube 创作者失败: songId=${song.id}, artists=${artistNames.size}", error)
                 onError(error)
             }
         }
@@ -542,7 +544,7 @@ class NowPlayingViewModel : ViewModel() {
             } catch (error: CancellationException) {
                 throw error
             } catch (e: Exception) {
-                NPLogger.e("NowPlayingViewModel", "获取歌词失败", e)
+                NPLogger.e("NowPlayingViewModel", "获取歌词失败: songId=${song.id}, searchSongId=${selectedSong.id}, platform=${selectedSong.source}", e)
                 onComplete(false, LanguageManager.applyLanguage(context).getString(CoreCommonR.string.music_lyrics_fill_failed))
             }
         }
@@ -601,7 +603,7 @@ class NowPlayingViewModel : ViewModel() {
                     val coverFallbackUrl = withContext(Dispatchers.IO) {
                         val nearbyCover = runCatching {
                             LocalMediaSupport.resolveNearbyCoverUri(context, originalSong)
-                        }.getOrNull()
+                        }.logFallback("NowPlayingViewModel") { "读取同目录封面失败: songId=${originalSong.id}" }.getOrNull()
                         val storedCover = originalSong.originalCoverUrl
                             ?.takeIf { it.isNotBlank() && it != originalSong.customCoverUrl }
                             ?: originalSong.coverUrl
@@ -611,7 +613,7 @@ class NowPlayingViewModel : ViewModel() {
                             ?: LocalMediaSupport.peekCachedEmbeddedCoverUri(context, originalSong)
                             ?: runCatching {
                                 LocalMediaSupport.resolveCoverUri(context, originalSong)
-                            }.getOrNull()
+                            }.logFallback("NowPlayingViewModel") { "读取内嵌封面失败: songId=${originalSong.id}" }.getOrNull()
                     }
                     val info = buildLocalOriginalSongInfo(
                         song = originalSong,
@@ -659,7 +661,7 @@ class NowPlayingViewModel : ViewModel() {
                     }
                 }
             } catch (e: Exception) {
-                NPLogger.e("NowPlayingViewModel", "获取原始信息失败", e)
+                NPLogger.e("NowPlayingViewModel", "获取原始信息失败: songId=${originalSong.id}, channel=${originalSong.channelId}", e)
                 if (request.isCurrent) {
                     onResult(false, null, LanguageManager.applyLanguage(context).getString(CoreCommonR.string.music_restore_failed))
                 }

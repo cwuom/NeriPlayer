@@ -62,7 +62,7 @@ internal object UsbExclusiveFloatingKeepAlive {
                 showing = true
                 NPLogger.i(TAG, "floating keepalive shown reason=$reason")
             }
-            .onFailure { NPLogger.w(TAG, "floating keepalive add failed reason=$reason: ${it.message}") }
+            .onFailure { NPLogger.w(TAG, "floating keepalive add failed reason=$reason", it) }
     }
 
     private fun detach(reason: String) {

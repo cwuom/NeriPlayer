@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
@@ -53,7 +54,7 @@ internal class DownloadExecutionHostExecution(
                     state = "INVALID",
                     errorCode = "INVALID_OPERATION_PAYLOAD"
                 )
-                moe.ouom.neriplayer.common.logging.NPLogger.w(
+                NPLogger.w(
                     "NERI-DownloadHost",
                     "下载 operation 读取失败: operationId=$normalizedId, reason=missing_or_unreadable"
                 )
@@ -73,8 +74,9 @@ internal class DownloadExecutionHostExecution(
         ) {
             try {
                 operationStore.requestCancelSuspending(appContext, normalizedId)
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 // 清空栅栏已经生效，取消标记失败时由下一轮恢复继续收敛
+                logCancelMarkFailure(normalizedId, error)
             }
             scheduling.releaseHostAdmissionIfIdleSuspending(appContext, normalizedId)
             return@withContext DownloadExecutionResult.Cancelled
@@ -97,6 +99,13 @@ internal class DownloadExecutionHostExecution(
             ?.let { return@withContext it }
         claimExecutionAdmission(appContext, normalizedId, execution)?.let { return@withContext it }
         runClaimedExecution(context, appContext, normalizedId, initialRequest, execution, onRecoveryRequired)
+    }.also { result ->
+        NPLogger.d("NERI-DownloadHost", "下载执行结束: operationId=$operationId, result=$result")
+    }
+
+    private fun logCancelMarkFailure(operationId: String, error: Throwable) {
+        if (error is CancellationException) return
+        NPLogger.fallback("NERI-DownloadHost", "清空期间写入取消标记失败: operationId=$operationId", error)
     }
 
     private class ExecutionClaim(
@@ -226,6 +235,12 @@ internal class DownloadExecutionHostExecution(
         return try {
             startClaimedExecution(context, appContext, normalizedId, initialRequest, execution, onRecoveryRequired)
         } catch (cancellation: CancellationException) {
+            NPLogger.d(
+                "NERI-DownloadHost",
+                "下载执行被取消: operationId=$normalizedId, reason=${cancellation.message}, " +
+                    "systemRetry=${admission.isSystemRetryStopPending(normalizedId)}, " +
+                    "explicitStop=${admission.isExplicitSchedulerStopPending(normalizedId)}"
+            )
             handleExecutionCancellation(context, appContext, normalizedId, initialRequest) ?: throw cancellation
         } catch (error: Throwable) {
             persistExecutionFailure(context, appContext, normalizedId, initialRequest, error, onRecoveryRequired)
@@ -355,8 +370,9 @@ internal class DownloadExecutionHostExecution(
                 clearBlockedResult = true
                 try {
                     operationStore.requestCancelSuspending(appContext, normalizedId)
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
                     // 清空栅栏已经生效，取消标记失败时由下一轮恢复继续收敛
+                    logCancelMarkFailure(normalizedId, error)
                 }
             },
             stableKey = request.song.stableKey(),
@@ -478,8 +494,9 @@ internal class DownloadExecutionHostExecution(
             if (PersistentDownloadClearFenceStore.isActive(appContext)) {
                 try {
                     operationStore.requestCancelSuspending(appContext, normalizedId)
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
                     // 清空栅栏已经生效，取消标记失败时由恢复流程补写
+                    logCancelMarkFailure(normalizedId, error)
                 }
                 return@cleanup null
             }
@@ -508,8 +525,9 @@ internal class DownloadExecutionHostExecution(
                             clearBlockedStop = true
                             try {
                                 operationStore.requestCancelSuspending(appContext, normalizedId)
-                            } catch (_: Throwable) {
+                            } catch (error: Throwable) {
                                 // 清空栅栏已经生效，保留取消语义等待恢复路径重试
+                                logCancelMarkFailure(normalizedId, error)
                             }
                             false
                         },
@@ -549,6 +567,8 @@ internal class DownloadExecutionHostExecution(
         error: Throwable,
         onRecoveryRequired: () -> Unit
     ): DownloadExecutionResult {
+        // 持久化只留下异常类名，完整原因在这里记录一次
+        NPLogger.w("NERI-DownloadHost", "下载执行异常，等待重试: operationId=$normalizedId, song=${initialRequest.song.name}", error)
         var clearBlockedFailure = false
         PersistentDownloadClearFenceStore.withSchedulingPermitSuspending(
             context = appContext,
@@ -556,8 +576,9 @@ internal class DownloadExecutionHostExecution(
                 clearBlockedFailure = true
                 try {
                     operationStore.requestCancelSuspending(appContext, normalizedId)
-                } catch (_: Throwable) {
+                } catch (markError: Throwable) {
                     // 清空栅栏已经生效，失败记录由恢复流程补写
+                    logCancelMarkFailure(normalizedId, markError)
                 }
             },
             stableKey = initialRequest.song.stableKey(),

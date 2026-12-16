@@ -140,6 +140,7 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import kotlin.LazyThreadSafetyMode
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 private const val SHARED_HTTP_CONNECT_TIMEOUT_MS = 8_000L
 private const val SHARED_HTTP_READ_TIMEOUT_MS = 20_000L
@@ -347,6 +348,15 @@ object AppContainer {
         LocalPlaylistSortRepository(application)
     }
     /** 心动模式「不喜欢」名单（本地 DataStore，无官方接口可同步）。 */
+    val localLibraryRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val playlistRepo = LocalPlaylistRepository.getInstance(application)
+        moe.ouom.neriplayer.data.local.library.LocalLibraryRepository(
+            context = application,
+            playlists = playlistRepo.playlists,
+            playlistsReady = playlistRepo.initializationReadyFlow,
+            scope = scope
+        )
+    }
     val dislikedSongRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DislikedSongRepository(application)
     }
@@ -367,6 +377,7 @@ object AppContainer {
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理
     val sharedOkHttpClient by lazy {
         val clientBuilder = OkHttpClient.Builder()
+            .logHttpDiagnostics("shared")
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .addInterceptor(SubsonicResourceInterceptor { subsonicAccounts })
@@ -498,6 +509,7 @@ object AppContainer {
     // 资料请求保留授权快照，不经过会更新账号 Cookie 的共享拦截器
     private val youtubeAccountProfileHttpClientDelegate = lazy {
         val clientBuilder = OkHttpClient.Builder()
+            .logHttpDiagnostics("youtube-profile")
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .followRedirects(false)
@@ -534,6 +546,7 @@ object AppContainer {
     private val youtubeMusicDownloadPlaybackRepositoryDelegate = lazy {
         YouTubeMusicPlaybackRepository(
             okHttpClient = sharedOkHttpClient.newBuilder()
+                .logHttpDiagnostics("youtube-download")
                 .callTimeout(YOUTUBE_DOWNLOAD_PLAYBACK_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .build(),
             audioQualityProvider = { settingsRepo.youtubeAudioQualityFlow.first() },
@@ -582,6 +595,7 @@ object AppContainer {
     val listenTogetherApi by lazy { ListenTogetherApi(sharedOkHttpClient) }
     private val listenTogetherOkHttpClient by lazy {
         sharedOkHttpClient.newBuilder()
+            .logHttpDiagnostics("listen-together")
             .pingInterval(15, TimeUnit.SECONDS)
             .build()
     }
@@ -722,6 +736,7 @@ object AppContainer {
                     val favoriteSession = neteaseClient.openFavoriteSession()
                     neteaseClient.setPersistedCookies(currentCookies)
                     neteaseFavoriteSync.invalidateAccount()
+                    NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
                     if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
                         scope.launch { neteaseFavoriteSync.refresh() }
                     }
@@ -735,6 +750,7 @@ object AppContainer {
             enabled && hasYouTubeRotationPrerequisites(auth.cookies)
         }.distinctUntilChanged()
             .onEach { eligible ->
+                NPLogger.d("AppContainer", "YouTube auth rotation: scheduled=$eligible")
                 if (eligible) YouTubeAuthRotationWorker.schedulePeriodicRotation(application)
                 else YouTubeAuthRotationWorker.cancelPeriodicRotation(application)
             }
@@ -746,6 +762,7 @@ object AppContainer {
             .drop(1)
             .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
             .onEach { bundle ->
+                NPLogger.i("AppContainer", "YouTube auth changed: featureEnabled=${YouTubeFeatureGate.isEnabled()}, cookies=${bundle.cookies.size}")
                 if (!YouTubeFeatureGate.isEnabled()) {
                     return@onEach
                 }

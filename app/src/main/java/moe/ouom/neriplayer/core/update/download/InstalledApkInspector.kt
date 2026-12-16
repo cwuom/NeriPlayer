@@ -5,6 +5,7 @@ import android.os.Build
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipFile
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.InstalledApk
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
 
@@ -34,7 +35,8 @@ internal class InstalledApkInspector(
         // 只缓存成功的摘要；临时读取失败时下次检查再试，增量包仍有机会匹配
         val sha256 = try {
             ApkDeltaPatcher.sha256(file)
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            NPLogger.fallback(TAG, "读取已安装包摘要失败，本次不使用增量更新", error)
             return null
         }
         cachedKey = key
@@ -43,6 +45,7 @@ internal class InstalledApkInspector(
     }
 
     companion object {
+        private const val TAG = "AppUpdate"
         private val NATIVE_LIBRARY = Regex("lib/([^/]+)/[^/]+\\.so")
 
         /**
@@ -60,7 +63,8 @@ internal class InstalledApkInspector(
                     .mapNotNull { NATIVE_LIBRARY.matchEntire(it.name)?.groupValues?.get(1) }
                     .toSet()
             }
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            NPLogger.fallback(TAG, "读取已安装包 ABI 失败，按设备支持的 ABI 选择", error)
             emptySet()
         }
     }

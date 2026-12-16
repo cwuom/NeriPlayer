@@ -159,6 +159,7 @@ class DlnaMediaServer(
                     pool.execute { handleClient(client) }
                 } catch (_: RejectedExecutionException) {
                     activeClientSockets.remove(client)
+                    onLog("DlnaMediaServer dropped a connection: all $MAX_HTTP_WORKERS workers are busy")
                     runCatching { client.close() }
                 }
             }
@@ -276,6 +277,7 @@ class DlnaMediaServer(
                     client.soTimeout = 10_000
                     client.tcpNoDelay = false
                     if (!DlnaLanAddressResolver.isAuthorizedClient(client.inetAddress, allowedPeerHost)) {
+                        onLog("DlnaMediaServer rejected client ${client.inetAddress?.hostAddress}, expected renderer $allowedPeerHost")
                         sendSimpleResponse(client.getOutputStream(), "403 Forbidden")
                         return
                     }
@@ -411,6 +413,7 @@ class DlnaMediaServer(
     ) {
         val content = streams[path]
         if (content == null) {
+            onLog("DlnaMediaServer has no stream for this request: retired=${path in retiredTokens}, active=${streams.size}")
             if (path in retiredTokens) {
                 val gone = "HTTP/1.1 410 Gone\r\nRetry-After: 5\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 out.write(gone.toByteArray(Charsets.US_ASCII))
@@ -441,6 +444,7 @@ class DlnaMediaServer(
         }
 
         val length = end - start + 1L
+        onLog("DlnaMediaServer stream request: head=$isHead, range=$start-$end/$total, type=${content.contentType}")
         val headerText = buildString {
             append("HTTP/1.1 $statusLine\r\n")
             append("Server: $SERVER_BANNER\r\n")

@@ -53,6 +53,10 @@ class DownloadStorageRecoveryWorker(
             }
             val hasWaitingOperations =
                 DownloadRecoveryRoomStore(appContext).listWaitingStorageMutations().isNotEmpty()
+            NPLogger.d(
+                "NERI-DownloadStorageRecovery",
+                "检查等待存储空间的下载: promoted=$promotedCount, stillWaiting=$hasWaitingOperations, attempt=$runAttemptCount"
+            )
             if (hasWaitingOperations) {
                 Result.retry()
             } else {

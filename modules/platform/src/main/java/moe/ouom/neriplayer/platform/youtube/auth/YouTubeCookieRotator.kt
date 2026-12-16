@@ -452,7 +452,7 @@ class YouTubeCookieRotator(
             lastRotatedAtMs = nowMsProvider()
             consecutiveRejections += 1
             persistRotationState()
-            NPLogger.w(TAG, "rotate failed: ${error.message} rejections=$consecutiveRejections")
+            NPLogger.w(TAG, "rotate failed: ${error.message} rejections=$consecutiveRejections", error)
             YouTubeCookieRotationOutcome.NetworkError
         }
     }

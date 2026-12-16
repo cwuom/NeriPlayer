@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -17,6 +18,7 @@ internal class CacheAndQualitySettingsObservers(
     fun observeCacheSizeSetting() {
         session.ioScope.launch {
             settingsRepo().maxCacheSizeBytesFlow.collect { bytes ->
+                NPLogger.d("NERI-PlayerCache", "apply audio cache limit: bytes=$bytes")
                 engine.updateCacheSizeLimit(CacheSizePolicy.normalizeCacheSizeBytes(bytes))
             }
         }

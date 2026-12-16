@@ -104,6 +104,7 @@ class LanSessionManager(
         val track = playback.currentTrack() ?: error("SOURCE")
         val initial = InitialPlayback(track, playback.positionSeconds(), playback.isPlaying())
         val initialQueue = playback.currentQueue()
+        NPLogger.i("LAN-Session", "stage=host-start playing=${initial.playing} queue=${initialQueue?.entries?.size ?: 0}")
         initialQueue?.let(LanQueueTransfer::validateInitial)
         mutable.update { it.copy(preparing = initial.playing) }
         requireStart(name)
@@ -120,10 +121,17 @@ class LanSessionManager(
                 serverQueueSenders[peer] = LanQueueSender(child, { message ->
                     transportQueueMessage(peer, message); true
                 }) { server?.disconnect(peer) }
-                if (!host && engine?.snapshot()?.members?.none { it.host } == true) server?.disconnect(peer)
-                else if (engine?.join(peer, nickname, host, volume) != true) server?.disconnect(peer)
+                if (!host && engine?.snapshot()?.members?.none { it.host } == true) {
+                    NPLogger.w("LAN-Session", "stage=member-rejected peer=${peer.take(8)} reason=HOST_NOT_READY")
+                    server?.disconnect(peer)
+                } else if (engine?.join(peer, nickname, host, volume) != true) {
+                    NPLogger.w("LAN-Session", "stage=member-rejected peer=${peer.take(8)} host=$host members=${engine?.snapshot()?.members?.size}")
+                    server?.disconnect(peer)
+                } else NPLogger.i("LAN-Session", "stage=member-joined peer=${peer.take(8)} host=$host members=${engine?.snapshot()?.members?.size}")
             } } },
             onMessage = { peer, message -> child.launch { if (ticket.isCurrent) {
+                if (message.type == "LAN_LOAD_FAILED" || message.type == "LAN_STREAM_FAILED") NPLogger.w("LAN-Session",
+                    "stage=member-load-failed peer=${peer.take(8)} type=${message.type} code=${message.code} generation=${message.loadGeneration}")
                 if (message.type == "LAN_QUEUE_ACK") message.queueAck?.let { serverQueueSenders[peer]?.acknowledge(it) }
                 else if (message.type == "NTP_REQUEST") engine?.observe(peer, message.clientRTT, message.clientCompensationMs)
                 else if (!serverQueueIngress.receive(peer, message)) engine?.request(peer, message)
@@ -134,6 +142,7 @@ class LanSessionManager(
                 serverQueueIngress.remove(peer)
                 files.revoke(peer)
                 engine?.leave(peer)
+                NPLogger.i("LAN-Session", "stage=member-left peer=${peer.take(8)} host=$wasHost members=${engine?.snapshot()?.members?.size}")
                 if (wasHost) lost()
             } } },
             onFatal = { scope.launch { if (ticket.isCurrent) leave("NETWORK") } })
@@ -146,11 +155,16 @@ class LanSessionManager(
         withContext(Dispatchers.IO) { transport.start() }
         val port = withTimeout(6000) { transport.ready.await() }
         mutable.update { it.copy(port = port) }
+        NPLogger.i("LAN-Session", "stage=host-ready port=$port mediaPort=${files.listeningPort}")
         child.launch {
             val address = try {
                 withContext(Dispatchers.IO) { lanHostAddress(context.getSystemService(ConnectivityManager::class.java)) }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { return@launch }
+            catch (error: Exception) {
+                NPLogger.w("LAN-Session", "stage=host-address-failed port=$port", error)
+                return@launch
+            }
+            if (address.isEmpty()) NPLogger.w("LAN-Session", "stage=host-address-missing port=$port")
             if (ticket.isCurrent) mutable.update { it.copy(address = address) }
         }
         discovery.advertise(id, name.trim(), port) { scope.launch { if (ticket.isCurrent) reportError("DISCOVERY") } }
@@ -158,7 +172,10 @@ class LanSessionManager(
             delay(2500)
             transport.expireHandshakes()
             serverQueueIngress.expire()
-            engine?.tick()?.forEach { peer -> serverQueueIngress.remove(peer); transport.disconnect(peer) }
+            engine?.tick()?.forEach { peer ->
+                NPLogger.w("LAN-Session", "stage=member-expired peer=${peer.take(8)} reason=NO_HEARTBEAT")
+                serverQueueIngress.remove(peer); transport.disconnect(peer)
+            }
             keepAlive.renew()
         } }
         targetUrl = "http://127.0.0.1:$port/ws"
@@ -179,6 +196,7 @@ class LanSessionManager(
         targetUrl = url.newBuilder().encodedPath("/ws").query(null).fragment(null).build().toString()
         hello = LanMessage("HELLO", protocolVersion = LAN_PROTOCOL_VERSION, roomId = roomId, name = name.trim())
         mutable.value = state.value.copy(address = url.host, port = url.port)
+        NPLogger.i("LAN-Session", "stage=join-start target=${url.host}:${url.port} discovered=${roomId != null}")
         connect()
     }
     private suspend fun requireStart(name: String) {
@@ -240,9 +258,11 @@ class LanSessionManager(
                         onUnseekableAction = { audioFailed(LAN_AUDIO_NOT_SEEKABLE) })
                     block()
                 } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                    NPLogger.w("LAN-Session", "stage=start-failed hosting=${state.value.hosting} code=TIMEOUT", timeout)
                     stopResources(); mutable.value = LanSessionState(nudgeMs = state.value.nudgeMs, error = "NETWORK")
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
+                    NPLogger.w("LAN-Session", "stage=start-failed hosting=${state.value.hosting}", error)
                     stopResources()
                     mutable.value = LanSessionState(nudgeMs = state.value.nudgeMs,
                         error = error.message?.takeIf { it in ERRORS } ?: "NETWORK")
@@ -260,7 +280,10 @@ class LanSessionManager(
         connectionReceiver = child.launch {
             try { for ((m, receivedAt) in incoming) { if (ticket.isCurrent && connectionTicket.isCurrent) receive(m, receivedAt) } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { if (ticket.isCurrent && connectionTicket.isCurrent) leave("NETWORK") }
+            catch (error: Exception) {
+                NPLogger.w("LAN-Session", "stage=receive-failed current=${ticket.isCurrent && connectionTicket.isCurrent}", error)
+                if (ticket.isCurrent && connectionTicket.isCurrent) leave("NETWORK")
+            }
         }
         val transport = LanWebSocketClient(clientHttp, clock)
         queueSender?.close()
@@ -274,13 +297,22 @@ class LanSessionManager(
         transport.connect(targetUrl, hello.copy(volume = playback.mediaVolume()), onOpen = {}, onMessage = { m, time ->
             // 在传输层收到回包时更新心跳，避免后续消息排队影响超时判断
             if (ticket.isCurrent && connectionTicket.isCurrent) responseAt = time
-            if (!incoming.trySend(m to time).isSuccess) scope.launch { if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) lost() }
+            if (!incoming.trySend(m to time).isSuccess) scope.launch { if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) {
+                NPLogger.w("LAN-Session", "stage=inbox-overflow type=${m.type}")
+                lost()
+            } }
         }, onFailure = { scope.launch { incoming.close(); if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) lost() } },
             onRoomClosed = { scope.launch {
                 incoming.close()
-                if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) leave()
+                if (ticket.isCurrent && connectionTicket.isCurrent && client === transport) {
+                    NPLogger.i("LAN-Session", "stage=room-closed-by-host")
+                    leave()
+                }
             } })
-        child.launch { delay(6000); if (!connected && client === transport) lost() }
+        child.launch { delay(6000); if (!connected && client === transport) {
+            NPLogger.w("LAN-Session", "stage=connect-timeout attempts=$attempts")
+            lost()
+        } }
     }
     private suspend fun receive(m: LanMessage, receivedAt: Double) {
         if (deferQueueControl(m)) return
@@ -324,6 +356,7 @@ class LanSessionManager(
         scheduler?.hold(message)
     }
     private fun queueError(code: String) {
+        NPLogger.w("LAN-Session", "stage=queue-edit-rejected code=$code queueRevision=${state.value.room?.queue?.revision}")
         mutable.update { it.copy(error = if (code == "SOURCE") "QUEUE_SOURCE" else code,
             preparing = it.preparing && it.room?.playback?.track != null) }
     }
@@ -344,6 +377,7 @@ class LanSessionManager(
         if (code == "SLEEP_TIMER") {
             if (state.value.audioSuspended) return
             mutable.update { it.copy(audioSuspended = true) }
+            NPLogger.i("LAN-Session", "stage=output-muted reason=SLEEP_TIMER hosting=${state.value.hosting}")
             sleepingOutput = true
             playback.muteHostForSleep(true)
             return
@@ -368,6 +402,7 @@ class LanSessionManager(
         val revision = scheduler?.playbackRevision
         sleepingOutput = false
         mutable.update { it.copy(audioSuspended = true) }
+        NPLogger.i("LAN-Session", "stage=output-suspended hosting=${current.hosting} preparing=$preparingOutput revision=$revision")
         scheduler?.interruptPlayback()
         if (current.hosting && connected) send(LanMessage("PAUSE"))
         else if (connected && preparingOutput && mediaId != null && revision != null && revision >= 0) {
@@ -381,6 +416,8 @@ class LanSessionManager(
         if (event.type == "LOAD_AUDIO_SOURCE") {
             mutable.value = state.value.copy(preparing = true, receivedBytes = 0, totalBytes = 0)
             val resource = event.streamResource
+            NPLogger.i("LAN-Session", "stage=load-source generation=${event.loadGeneration} track=${event.track?.stableKey} " +
+                "mime=${resource?.mimeType} bytes=${resource?.byteLength} complete=${resource?.completeFile() != null}")
             if (playback.completeSourcePreparation && resource?.completeFile() != null) {
                 beginTransferProgress(event.loadGeneration, resource.mediaId)
             } else clearTransferProgress()
@@ -390,7 +427,11 @@ class LanSessionManager(
     }
     private fun welcome(m: LanMessage) {
         val room = m.room
-        if (m.protocolVersion != LAN_PROTOCOL_VERSION || room == null || m.clientId == null) { leave("VERSION"); return }
+        if (m.protocolVersion != LAN_PROTOCOL_VERSION || room == null || m.clientId == null) {
+            NPLogger.w("LAN-Session", "stage=welcome-rejected remoteVersion=${m.protocolVersion} localVersion=$LAN_PROTOCOL_VERSION hasRoom=${room != null}")
+            leave("VERSION"); return
+        }
+        NPLogger.i("LAN-Session", "stage=connected attempts=$attempts members=${room.members.size} revision=${room.playback.revision} playing=${room.playback.playing}")
         hello = hello.copy(roomId = room.id)
         setMediaEndpoint(m)
         connected = true; attempts = 0; reconnect?.cancel(); responseAt = clock.nowMs()
@@ -402,7 +443,10 @@ class LanSessionManager(
         heartbeat = sessionScope?.launch {
             val liveness = LanPeerLiveness(15_000.0)
             while (isActive) {
-                if (liveness.check(clock.nowMs(), responseAt) == LanPeerLiveness.Status.EXPIRED) { lost(); return@launch }
+                if (liveness.check(clock.nowMs(), responseAt) == LanPeerLiveness.Status.EXPIRED) {
+                    NPLogger.w("LAN-Session", "stage=heartbeat-expired silentMs=${(clock.nowMs() - responseAt).toLong()}")
+                    lost(); return@launch
+                }
                 // 时钟探测的回包同时确认连接仍可用
                 val group = probeCounter++
                 probe(group, 0); delay(25); probe(group, 1)
@@ -441,6 +485,9 @@ class LanSessionManager(
         val result = (if (playback is LanScheduledAudioPort) playback.receiveProbe(m, receivedAt) else estimator?.response(m, receivedAt)) ?: return
         if (!connection.isCurrent) return
         val firstSync = result.synced && !state.value.synced
+        // 每轮对时都会走到这里，只在同步状态翻转时记录
+        if (firstSync) NPLogger.i("LAN-Session", "stage=clock-synced offsetMs=${result.offset} rttMs=${result.rtt}")
+        else if (!result.synced && state.value.synced) NPLogger.w("LAN-Session", "stage=clock-unsynced offsetMs=${result.offset} rttMs=${result.rtt}")
         offset = result.offset
         if (result.synced) (playback as? LanScheduledAudioPort)?.updateAudioClock(offset, receivedAt)
         mutable.value = state.value.copy(synced = result.synced, rttMs = result.rtt, phase = if (result.synced) "CONNECTED" else "SYNCING")
@@ -473,6 +520,7 @@ class LanSessionManager(
 
     private fun lost() {
         if (sessionScope == null || reconnect?.isActive == true) return
+        NPLogger.w("LAN-Session", "stage=connection-lost phase=${state.value.phase} hosting=${state.value.hosting} attempts=$attempts")
         connections.advance(); connected = false; heartbeat?.cancel(); scheduler?.close(); client?.close(); pendingProbes.clear()
         closeConnectionInbox()
         sourceRequests.advance(); sourceJob?.cancel(); sourceJob = null; resolvingSource = false
@@ -487,6 +535,7 @@ class LanSessionManager(
             keepAlive.renew()
             estimator?.reset(); (playback as? LanScheduledAudioPort)?.resetAudioClock(); offset = 0.0
             val base = (1000 * Math.pow(1.1, (attempts - 1).toDouble())).coerceAtMost(10000.0)
+            NPLogger.i("LAN-Session", "stage=reconnect attempt=$attempts baseDelayMs=${base.toLong()}")
             delay((base * (1 + Random.nextDouble() * .15)).toLong())
             connect()
         }
@@ -511,6 +560,7 @@ class LanSessionManager(
     }
     private fun queueSendFailed(code: String) {
         reportError(code)
+        NPLogger.w("LAN-Session", "stage=queue-send-failed code=$code initialUpload=${initialQueueHandoff.unconfirmedUpload != null}")
         val requestId = initialQueueHandoff.unconfirmedUpload?.requestId ?: return
         val revision = engine?.snapshot()?.queue?.revision ?: 0
         queueEditResult(LanQueueEditResult(requestId, revision, code))
@@ -534,7 +584,10 @@ class LanSessionManager(
             LanQueueControlAdmission.Decision.APPLY -> false
             LanQueueControlAdmission.Decision.STALE -> true
             LanQueueControlAdmission.Decision.WAIT -> {
-                if (deferredQueueControls.size >= 16) reportError("NETWORK") else deferredQueueControls.addLast(message)
+                if (deferredQueueControls.size >= 16) {
+                    NPLogger.w("LAN-Session", "stage=queue-control-overflow type=${message.type} queueRevision=${state.value.room?.queue?.revision}")
+                    reportError("NETWORK")
+                } else deferredQueueControls.addLast(message)
                 true
             }
         }
@@ -696,7 +749,7 @@ class LanSessionManager(
                 send(LanMessage("LAN_PRESENTATION_PUBLISHED", mediaId = mediaId, presentationResource = resource))
             }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { }
+        catch (error: Exception) { NPLogger.fallback("LAN-Session", "stage=presentation-updates-stopped track=${source.track.stableKey}", error) }
     }
     private fun beginTransferProgress(generation: Long?, mediaId: String?) {
         transferProgressGate.advance()
@@ -727,13 +780,13 @@ class LanSessionManager(
         val files = mediaServer ?: return null
         return try { presentation.publish(files, value) }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null }
+        catch (error: Exception) { NPLogger.fallback("LAN-Session", "stage=presentation-publish-failed", error); null }
     }
     private suspend fun resolvePresentation(resource: LanFileResource): LanSharedPresentation? =
         withTimeoutOrNull(5000) {
             try { presentation.resolve(resource) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+            catch (error: Exception) { NPLogger.fallback("LAN-Session", "stage=presentation-fetch-failed bytes=${resource.byteLength}", error); null }
         }
 
     fun setPermissions(value: LanPermissions) {
@@ -758,7 +811,11 @@ class LanSessionManager(
         mutable.update { it.copy(audioSuspended = false) }
     }
     fun reportError(code: String) {
-        if (code != "LOADING") pendingPlaybackRevision = -1
+        if (code != "LOADING") {
+            NPLogger.w("LAN-Session", "stage=error code=$code phase=${state.value.phase} hosting=${state.value.hosting} " +
+                "revision=${scheduler?.playbackRevision} synced=${state.value.synced}")
+            pendingPlaybackRevision = -1
+        }
         mutable.update {
             if (code == "LOADING") it.copy(error = null, preparing = true)
             else it.copy(error = code, preparing = false, pendingPlayback = null)
@@ -767,6 +824,7 @@ class LanSessionManager(
     fun clearError() { mutable.update { it.copy(error = null, preparing = false, receivedBytes = 0, totalBytes = 0) } }
     private fun send(message: LanMessage) { if (client?.send(message) != true && state.value.active) lost() }
     fun leave(error: String? = null) {
+        if (state.value.active) NPLogger.i("LAN-Session", "stage=leave code=$error phase=${state.value.phase} hosting=${state.value.hosting}")
         requests.advance()
         scope.launch { lifecycle.withLock { stopResources(); mutable.value = LanSessionState(nudgeMs = state.value.nudgeMs, error = error) } }
     }

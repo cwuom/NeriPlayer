@@ -88,7 +88,8 @@ internal class ManagedDownloadStorageCancelledCleanup(
             }.onFailure { error ->
                 NPLogger.w(
                     TAG,
-                    "取消清理进度回调失败，继续执行清理: ${error.message}"
+                    "取消清理进度回调失败，继续执行清理: ${error.message}",
+                    error
                 )
             }
         }
@@ -159,14 +160,16 @@ internal class ManagedDownloadStorageCancelledCleanup(
             NPLogger.w(
                 TAG,
                 "取消下载 pending 半成品清理缺少权限，保留等待恢复: " +
-                    "operations=${normalizedOperations.size}, error=${error.message}"
+                    "operations=${normalizedOperations.size}, error=${error.message}",
+                error
             )
             StartupRecoveryResult(failedCount = normalizedOperations.size)
         } catch (error: ManagedDownloadRootUnavailableException) {
             NPLogger.w(
                 TAG,
                 "取消下载 pending 半成品清理缺少目录，保留等待恢复: " +
-                    "operations=${normalizedOperations.size}, error=${error.message}"
+                    "operations=${normalizedOperations.size}, error=${error.message}",
+                error
             )
             StartupRecoveryResult(failedCount = normalizedOperations.size)
         } catch (error: Exception) {
@@ -486,7 +489,7 @@ internal class ManagedDownloadStorageCancelledCleanup(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
-                NPLogger.w(TAG, "孤儿 pending 清理进度回调失败: ${error.message}")
+                NPLogger.w(TAG, "孤儿 pending 清理进度回调失败: ${error.message}", error)
             }
         }
 

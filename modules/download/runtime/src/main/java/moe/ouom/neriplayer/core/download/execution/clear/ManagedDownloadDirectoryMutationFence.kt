@@ -85,7 +85,12 @@ internal class ManagedDownloadDirectoryMutationGate {
                     CompletableDeferred<Unit>().also { drainWaiter = it }
                 }
             }
-            waiter?.await()
+            if (waiter != null) {
+                val startedAtMs = System.currentTimeMillis()
+                NPLogger.i("DirectoryMutationFence", "下载目录变更等待进行中的提交结束: active=${synchronized(stateLock) { activeDownloadLeases }}")
+                waiter.await()
+                NPLogger.i("DirectoryMutationFence", "进行中的提交已结束，开始目录变更: waitedMs=${System.currentTimeMillis() - startedAtMs}")
+            }
             return MutationLease()
         } catch (error: Throwable) {
             reopenAfterFailedClose()
@@ -162,7 +167,8 @@ internal object ManagedDownloadDirectoryMutationFence {
         }.getOrElse { error ->
             NPLogger.w(
                 TAG,
-                "同步读取目录迁移状态失败，保守阻止旧播放引用: ${error.message}"
+                "同步读取目录迁移状态失败，保守阻止旧播放引用: ${error.message}",
+                error
             )
             true
         }
@@ -183,7 +189,8 @@ internal object ManagedDownloadDirectoryMutationFence {
         } catch (error: Exception) {
             NPLogger.w(
                 TAG,
-                "读取目录迁移状态失败，保守延后下载提交: ${error.message}"
+                "读取目录迁移状态失败，保守延后下载提交: ${error.message}",
+                error
             )
             true
         }
@@ -208,7 +215,8 @@ internal object ManagedDownloadDirectoryMutationFence {
             NPLogger.w(
                 TAG,
                 "持久化目录迁移等待状态失败，保留现有 operation 供恢复: " +
-                    "operationId=$operationId, error=${error.message}"
+                    "operationId=$operationId, error=${error.message}",
+                error
             )
         }
         return true

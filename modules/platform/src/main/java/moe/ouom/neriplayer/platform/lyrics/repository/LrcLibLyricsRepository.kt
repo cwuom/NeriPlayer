@@ -34,7 +34,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "LRCLIB getLyrics failed: ${error.message}")
+            NPLogger.fallback(TAG, "LRCLIB getLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
             null
         }
     }
@@ -59,7 +59,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "LRCLIB searchLyrics failed: ${error.message}")
+            NPLogger.fallback(TAG, "LRCLIB searchLyrics failed: track=$trackName, durationSeconds=$durationSeconds", error)
             null
         }
     }
@@ -71,7 +71,7 @@ class LrcLibLyricsRepository(private val client: LrcLibClient) {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "LRCLIB searchLyricsCandidates failed: ${error.message}")
+            NPLogger.fallback(TAG, "LRCLIB searchLyricsCandidates failed: keyword=$keyword", error)
             emptyList()
         }
     }

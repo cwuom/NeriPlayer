@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.data.settings.appearance
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.SettingsKeys
@@ -62,7 +63,7 @@ fun readThemePreferenceSnapshotSync(context: Context): ThemePreferenceSnapshot {
                 uiStyle = UiStyle.fromStorage(prefs[SettingsKeys.UI_STYLE])
             )
         }
-    }.getOrElse {
+    }.logFailure("ThemeSnapshot") { "Failed to load theme settings, caching the default theme" }.getOrElse {
         ThemePreferenceSnapshot()
     }.also { snapshot ->
         persistThemePreferenceSnapshot(context, snapshot)
@@ -80,7 +81,7 @@ private fun warmThemePreferenceSnapshot(context: Context) {
                 followSystemDark = prefs[SettingsKeys.FOLLOW_SYSTEM_DARK] ?: true,
                 uiStyle = UiStyle.fromStorage(prefs[SettingsKeys.UI_STYLE])
             )
-        }.onSuccess { snapshot ->
+        }.logFailure("ThemeSnapshot") { "Failed to warm theme settings, keeping the default theme" }.onSuccess { snapshot ->
             persistThemePreferenceSnapshot(appContext, snapshot)
         }
     }

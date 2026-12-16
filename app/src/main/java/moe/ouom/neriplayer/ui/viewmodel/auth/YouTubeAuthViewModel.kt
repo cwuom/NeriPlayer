@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.viewmodel.auth
  * Created: 2026/3/16
  */
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.youtube.api.auth.fromJson
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
@@ -46,6 +47,8 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthHealth
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.youtube.api.auth.evaluateYouTubeAuthHealth
 import moe.ouom.neriplayer.platform.youtube.auth.parseYouTubeAuthBundleFromRaw
+
+private const val TAG = "YouTubeAuthViewModel"
 
 data class YouTubeAuthUiState(
     val health: YouTubeAuthHealth = evaluateYouTubeAuthHealth(YouTubeAuthBundle()),
@@ -107,10 +110,12 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 AppContainer.changeYouTubeAuth { repo.clear() }
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "YouTube logout failed: saved session not cleared", error)
                 emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_clear_failed))
                 return@launch
             }
+            NPLogger.i(TAG, "YouTube logged out")
             _events.send(
                 YouTubeAuthEvent.ShowSnack(
                     UiText.Resource(CoreCommonR.string.auth_cookie_cleared)
@@ -134,6 +139,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
             savedAt = System.currentTimeMillis()
         )
         if (parsedBundle == null) {
+            NPLogger.w(TAG, "YouTube cookie import rejected: nothing parsed, inputLength=${raw.length}")
             emitSnack(UiText.Resource(CoreCommonR.string.auth_cookie_invalid))
             return
         }
@@ -148,6 +154,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
             )
             val health = evaluateYouTubeAuthHealth(normalized)
             if (health.state == YouTubeAuthState.Missing) {
+                NPLogger.w(TAG, "YouTube login rejected: login cookies missing, found=${health.loginCookieKeys}")
                 _events.send(
                     YouTubeAuthEvent.ShowSnack(
                         UiText.Resource(CoreCommonR.string.settings_youtube_auth_missing)
@@ -158,7 +165,8 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
 
             try {
                 AppContainer.changeYouTubeAuth { repo.saveAuth(normalized) }
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "YouTube login not saved: state=${health.state}", error)
                 emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
                 return@launch
             }
@@ -166,6 +174,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
                 health = repo.getAuthHealthOnce(),
                 hasSavedAuth = true
             )
+            NPLogger.i(TAG, "YouTube login saved: state=${health.state}, cookieKeys=${health.loginCookieKeys}")
             _events.send(YouTubeAuthEvent.LoginSuccess)
         }
     }

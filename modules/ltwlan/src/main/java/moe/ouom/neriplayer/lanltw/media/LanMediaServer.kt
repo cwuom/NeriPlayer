@@ -12,6 +12,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.SynchronousQueue
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** Session-only resource server. Paths come exclusively from the private resource registry. */
 class LanMediaServer internal constructor(maxHttpWorkers: Int) : NanoHTTPD(0) {
@@ -171,7 +172,9 @@ class LanMediaServer internal constructor(maxHttpWorkers: Int) : NanoHTTPD(0) {
             val grant = grants[token] ?: return unauthorized()
             val resource = resources[id] ?: return failure(Response.Status.NOT_FOUND)
             if (session.method == Method.HEAD) return head(resource)
-            val transfer = acquire(grant, resource) ?: return busy()
+            val transfer = acquire(grant, resource) ?: return busy().also {
+                NPLogger.d(TAG, "stage=transfer-busy peer=${grant.peer.take(8)} mime=${resource.mime} peerStreams=${grant.streams.size}")
+            }
             resource to transfer
         }
         val range = if ((resource.progressive || resource.completeAudio) && session.headers["if-range"] == null) {
@@ -227,8 +230,10 @@ class LanMediaServer internal constructor(maxHttpWorkers: Int) : NanoHTTPD(0) {
                 ?: newChunkedResponse(status, resource.mime, stream)
             body.contentRange?.let { response.addHeader("Content-Range", it) }
             return withRangeSupport(response, resource)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             val cancelled = transfer.cancelled
+            if (!cancelled) NPLogger.w(TAG, "stage=transfer-failed mime=${resource.mime} bytes=${resource.byteLength} " +
+                "progressive=${resource.progressive} range=${range != null}", error)
             runCatching { transfer.close() }
             if (cancelled && synchronized(this) { token !in grants }) return unauthorized()
             return if ((resource.progressive || resource.lazyArtwork) && !cancelled) busy() else failure(Response.Status.NOT_FOUND)
@@ -327,6 +332,7 @@ class LanMediaServer internal constructor(maxHttpWorkers: Int) : NanoHTTPD(0) {
             clients.add(clientHandler)
             try { pool.execute(clientHandler) } catch (_: java.util.concurrent.RejectedExecutionException) {
                 clients.remove(clientHandler)
+                NPLogger.w(TAG, "stage=workers-exhausted clients=${clients.size}")
                 (clientHandler as MediaClient).rejectBusy()
             }
         }
@@ -336,6 +342,7 @@ class LanMediaServer internal constructor(maxHttpWorkers: Int) : NanoHTTPD(0) {
     }
 
     private companion object {
+        const val TAG = "LAN-MediaServer"
         val resourceId = Regex("[a-f0-9-]{36}")
         const val MAX_PROGRESSIVE_TRANSFERS = 16
         const val MAX_STREAMS_PER_MEMBER = 2

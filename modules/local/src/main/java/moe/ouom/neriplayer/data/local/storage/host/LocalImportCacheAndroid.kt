@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.storage.host
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import android.content.Context
 import androidx.room.withTransaction
@@ -32,7 +33,12 @@ import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 internal fun androidLocalImportCache(context: Context, additionalSongs: () -> List<SongItem>): LocalImportCacheAccess {
     val references = LocalImportCoverReferences(context, additionalSongs)
     return LocalImportCache(
-        File(context.filesDir, "local_audio_covers"), references::read,
+        File(context.filesDir, "local_audio_covers"),
+        // 引用读不全时清理层会当作没有可清理的封面，这里留下真正原因
+        readReferences = {
+            runCatching { references.read() }
+                .logFallback("StorageUsage") { "Cleanable local covers cannot be determined" }.getOrThrow()
+        },
         referenceSnapshotValid = references::isSnapshotValid,
         fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
         isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse,

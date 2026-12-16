@@ -21,6 +21,7 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 internal const val NETEASE_QR_ORIGIN = "https://music.163.com/"
 private const val NETEASE_QR_SCAN_HOST = "music.163.com"
@@ -46,6 +47,7 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
     private val cookieStore: MutableMap<String, MutableList<Cookie>> = mutableMapOf()
     private val cookieLock = Any()
     private val http = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
+        .logHttpDiagnostics("netease-login")
         .cookieJar(object : CookieJar {
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 synchronized(cookieLock) {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.io.readBytesLimited
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.protocol.FlacHeaderInspector
 import moe.ouom.neriplayer.core.player.dlna.protocol.FlacVorbisCommentWriter
@@ -272,10 +273,9 @@ class LosslessSourceResolver(
         // 暂存文件可能在解析途中被淘汰或截断，IO 失败按普通失败处理而不是抛出
         val inspectedAndHash = try {
             FlacHeaderInspector.inspectFile(sourceFile) to computeSha256(sourceFile)
-        } catch (_: IOException) {
-            return@withContext ResolutionOutcome.Failed(
-                getLocalizedString(CoreCommonR.string.dlna_err_materialize_failed, emptyArray())
-            )
+        } catch (error: IOException) {
+            NPLogger.w("NERI-DlnaCast", "inspect cast source failed: id=${song.id}, bytes=${sourceFile.length()}", error)
+            return@withContext ResolutionOutcome.Failed(getLocalizedString(CoreCommonR.string.dlna_err_materialize_failed, emptyArray()))
         }
         val inspected = inspectedAndHash.first
         val sha256 = inspectedAndHash.second
@@ -660,9 +660,8 @@ class LosslessSourceResolver(
                             ResolutionOutcome.Failed(wavTooLargeMessage())
                         } catch (t: Throwable) {
                             if (pcmCacheFile != sourceFile) runCatching { pcmCacheFile.delete() }
-                            ResolutionOutcome.Failed(
-                                t.message ?: getLocalizedString(CoreCommonR.string.dlna_err_materialize_failed, emptyArray())
-                            )
+                            NPLogger.w("NERI-DlnaCast", "decode cast source to PCM failed: id=${song.id}, mode=${decision.mode}", t)
+                            ResolutionOutcome.Failed(t.message ?: getLocalizedString(CoreCommonR.string.dlna_err_materialize_failed, emptyArray()))
                         }
                     }
                 }
@@ -765,8 +764,8 @@ class LosslessSourceResolver(
             }
             if (!tmp.renameTo(target)) return null
             target
-        } catch (_: Throwable) {
-            null
+        } catch (error: Throwable) {
+            NPLogger.w("NERI-DlnaCast", "copy local audio for casting failed: ${moe.ouom.neriplayer.common.logging.playbackLogReference(uri.toString())}", error); null
         } finally {
             tmp.delete()
         }
@@ -840,8 +839,8 @@ class LosslessSourceResolver(
             if (!tmp.renameTo(target)) return null
             committed = true
             target
-        } catch (_: Throwable) {
-            null
+        } catch (error: Throwable) {
+            NPLogger.w("NERI-DlnaCast", "download cast source failed: ${moe.ouom.neriplayer.common.logging.playbackLogReference(url)}", error); null
         } finally {
             if (!committed) tmp.delete()
         }

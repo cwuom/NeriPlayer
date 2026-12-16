@@ -279,6 +279,7 @@ class PlayHistoryRepository private constructor(
         baselineTrusted = true
         pendingUiChanges = false
         initialized = true
+        NPLogger.i("PlayHistoryRepo", "History loaded: entries=${loaded.size}, roomEnabled=$roomStorageEnabled")
         return true
     }
 
@@ -404,7 +405,8 @@ class PlayHistoryRepository private constructor(
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w("PlayHistoryRepo", "Failed to decide whether play history should sync", error)
         }
     }
 
@@ -440,8 +442,8 @@ class PlayHistoryRepository private constructor(
         scope.launch {
             try {
                 block()
-            } catch (_: SyncStorageUnavailableException) {
-                NPLogger.w("PlayHistoryRepo", "Secure sync storage unavailable; local history and sync metadata retained")
+            } catch (error: SyncStorageUnavailableException) {
+                NPLogger.w("PlayHistoryRepo", "Secure sync storage unavailable; local history and sync metadata retained", error)
             }
         }
     }

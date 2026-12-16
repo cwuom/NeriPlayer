@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.yield
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
@@ -128,7 +129,8 @@ internal class SettingsStorageDetailsController(
             hasScanned = true
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w("SettingsStorage", "Storage usage scan failed", error)
             scanFailed = true
         } finally {
             loadingState.value = false

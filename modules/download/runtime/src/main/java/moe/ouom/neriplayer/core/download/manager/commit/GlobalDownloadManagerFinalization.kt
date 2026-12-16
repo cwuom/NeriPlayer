@@ -261,7 +261,7 @@ internal class DownloadFinalization(
                     expectedLeaseId = expectedArtifactLeaseId
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "更新下载 artifact 提交状态失败: ${error.message}")
+                NPLogger.w(TAG, "更新下载 artifact 提交状态失败: ${error.message}", error)
             }
         }
         val storedAudio = storedAudioHint

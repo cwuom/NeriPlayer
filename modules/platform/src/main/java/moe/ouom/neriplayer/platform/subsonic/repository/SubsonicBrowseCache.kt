@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
@@ -57,6 +58,8 @@ interface ServerBrowseStore {
     suspend fun artistHeaders(profileId: String, revision: Long): Map<String, ServerArtist> = emptyMap()
 }
 
+private const val TAG = "NERI-SubsonicCache"
+
 /** Shared requests keep running while any subscriber remains. Failed refreshes never replace snapshots. */
 class SubsonicBrowseCache(
     private val store: ServerBrowseStore? = null,
@@ -80,7 +83,7 @@ class SubsonicBrowseCache(
         pages[key] ?: if (key.persistent) {
             try { store?.read(key)?.also { remember(key, it) } }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null } // Cache storage must not prevent an online fetch.
+            catch (error: Exception) { NPLogger.fallback(TAG, "读取浏览缓存失败: kind=${key.kind}", error); null } // Cache storage must not prevent an online fetch.
         } else null
     }
 
@@ -94,7 +97,10 @@ class SubsonicBrowseCache(
                 saved.values.putAll(changed)
                 saved.loaded = true
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { /* Cached artwork remains useful if header storage is unavailable. */ }
+            catch (error: Exception) {
+                /* Cached artwork remains useful if header storage is unavailable. */
+                NPLogger.fallback(TAG, "读取歌手缓存失败: profile=$profileId", error)
+            }
         }
         val result = saved.values.toMutableMap()
         pages.entries.asSequence().filter { (key, _) ->
@@ -120,7 +126,10 @@ class SubsonicBrowseCache(
                             if (key.persistent) {
                                 try { store?.write(key, page) }
                                 catch (cancelled: CancellationException) { throw cancelled }
-                                catch (_: Exception) { /* In-memory snapshot remains useful. */ }
+                                catch (error: Exception) {
+                                    /* In-memory snapshot remains useful. */
+                                    NPLogger.fallback(TAG, "写入浏览缓存失败: kind=${key.kind}", error)
+                                }
                             }
                             remember(key, page)
                         }

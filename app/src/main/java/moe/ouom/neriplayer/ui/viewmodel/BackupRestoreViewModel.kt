@@ -108,6 +108,7 @@ class BackupRestoreViewModel internal constructor(
 
             result.fold(
                 onSuccess = { fileName ->
+                    NPLogger.i("BackupRestoreViewModel", "Playlist export finished: playlists=${_uiState.value.currentPlaylistCount}")
                     _uiState.value = _uiState.value.copy(
                         isExporting = false,
                         exportProgress = null,
@@ -144,6 +145,8 @@ class BackupRestoreViewModel internal constructor(
 
             result.fold(
                 onSuccess = { importResult ->
+                    NPLogger.i("BackupRestoreViewModel", "Playlist import finished: imported=${importResult.importedCount}, merged=${importResult.mergedCount}, " +
+                        "skipped=${importResult.skippedCount}, dislikes=${importResult.dislikeCount}, backupDate=${importResult.backupDate}")
                     _uiState.value = _uiState.value.copy(
                         isImporting = false,
                         importProgress = null,

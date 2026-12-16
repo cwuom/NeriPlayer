@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.content.Context
 import android.content.res.Resources
@@ -158,6 +159,7 @@ internal fun NeriAppNavigationHost(
         AppDetailNavigator(navController, nowPlaying)
     }
     LyricsAlbumReturnEffect(currentRoute, nowPlaying)
+    PageTraceEffect(currentRoute, mainTabs.selectedRoute, nowPlaying.show, offlineMode)
     val bottomBarItems = remember(showHomeTab, prefs.devModeEnabled) {
         appMainTabItems(showHomeTab, prefs.devModeEnabled)
     }
@@ -257,6 +259,14 @@ internal fun NeriAppNavigationHost(
     }
 }
 
+/** 路由是不带参数的模板，按顺序记下来就能还原用户走到问题现场的路径 */
+@Composable
+private fun PageTraceEffect(currentRoute: String?, mainTab: String, nowPlayingShown: Boolean, offlineMode: Boolean) {
+    LaunchedEffect(currentRoute, mainTab, nowPlayingShown, offlineMode) {
+        NPLogger.d("NERI-App", "Page shown: route=$currentRoute, tab=$mainTab, nowPlaying=$nowPlayingShown, offline=$offlineMode")
+    }
+}
+
 /**
  * 处理启动器快捷方式：等播放器引导完成后切换主标签页、继续播放或随机播放收藏
  * 收藏歌单最多等待 [LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS]，未就绪按空歌单处理
@@ -285,6 +295,7 @@ internal fun AppLauncherShortcutEffect(
         val request = launcherShortcutRequest ?: return@LaunchedEffect
         if (!playbackBootstrapReady) return@LaunchedEffect
 
+        NPLogger.i("NERI-App", "Handling launcher shortcut: action=${request.action}, hasItems=${PlayerManager.hasItems()}")
         launcherShortcutMainTabRoute(request.action)?.let { route ->
             latestNavigateToMainTab(route)
             latestOnLauncherShortcutRequestConsumed(request)
@@ -321,6 +332,7 @@ internal fun AppLauncherShortcutEffect(
                 } else {
                     emptyList()
                 }
+                NPLogger.i("NERI-App", "Shuffle favorites shortcut: playlistsReady=$playlistsReady, songs=${favoritesSongs.size}")
                 if (favoritesSongs.isEmpty()) {
                     latestNavigateToMainTab(Destinations.Library.route)
                     showLauncherShortcutToast(

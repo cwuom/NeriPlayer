@@ -238,7 +238,7 @@ internal object ManagedDownloadRecoveryFiles {
         return runCatching {
             ManagedDownloadStorageJsonCodec.workingResumeMetadataSongFromJson(rawJson)
         }.onFailure {
-            NPLogger.w(TAG, "解析下载恢复元数据失败: ${it.message}")
+            NPLogger.w(TAG, "解析下载恢复元数据失败: ${it.message}", it)
         }.getOrNull()
     }
 
@@ -361,7 +361,7 @@ internal object ManagedDownloadRecoveryFiles {
             }
             StagingMoveOutcome.MOVED
         } catch (error: Exception) {
-            NPLogger.w(TAG, "迁移旧下载断点失败: ${source.name}: ${error.message}")
+            NPLogger.w(TAG, "迁移旧下载断点失败: ${source.name}: ${error.message}", error)
             StagingMoveOutcome.FAILED
         } finally {
             if (temporary.exists()) cleanMigrationTemporary(temporary)

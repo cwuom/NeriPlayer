@@ -339,7 +339,7 @@ internal class DownloadCommitArtifacts(
                     errorCode = "CANCEL_AFTER_CORE_COMMIT"
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "写入 core audio 保留状态失败: ${error.message}")
+                NPLogger.w(TAG, "写入 core audio 保留状态失败: ${error.message}", error)
             }
         } else {
             runCatching {
@@ -359,7 +359,7 @@ internal class DownloadCommitArtifacts(
                     )
                 }
             }.onFailure { error ->
-                NPLogger.w(TAG, "写入下载 artifact 取消状态失败: ${error.message}")
+                NPLogger.w(TAG, "写入下载 artifact 取消状态失败: ${error.message}", error)
             }
         }
         expectedArtifactLeaseId?.let { leaseId ->

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import org.json.JSONObject
 
 data class XiaomiSuperIslandSettings(
@@ -137,7 +138,8 @@ data class XiaomiSuperIslandSettings(
                     xmsfCustomDurationMs = json.optInt("xmsfDuration", XMSF_STANDARD_DURATION_MS),
                     dismissDelayMs = json.optInt("dismissDelay", 0)
                 ).sanitized()
-            }.getOrDefault(XiaomiSuperIslandSettings())
+            }.logFallback("XiaomiSuperIsland") { "Failed to parse Super Island settings, using defaults" }
+                .getOrDefault(XiaomiSuperIslandSettings())
         }
     }
 }

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lanltw.playback
 
 import kotlinx.coroutines.*
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.lan.LanFileResource
 import moe.ouom.neriplayer.data.model.lan.LanMessage
 import moe.ouom.neriplayer.data.model.lan.LanSharedPresentation
@@ -64,6 +65,7 @@ class LanPlaybackScheduler(
             val ready = port.prepare(track, m.trackTimeSeconds ?: 0.0)
             ensureActive()
             if (!ready) {
+                NPLogger.w(TAG, "stage=prepare-failed generation=${m.loadGeneration} code=${port.preparationError} track=${track.stableKey}")
                 error(port.preparationError)
                 send(LanMessage("LAN_LOAD_FAILED", loadGeneration = m.loadGeneration, mediaId = resource.mediaId, code = port.preparationError))
                 return@launch
@@ -74,6 +76,7 @@ class LanPlaybackScheduler(
             }
             withTimeoutOrNull(30_000) { while (!synced()) delay(25) }
             if (!synced()) { recover(); return@launch }
+            NPLogger.d(TAG, "stage=source-ready generation=${m.loadGeneration}")
             send(LanMessage("AUDIO_SOURCE_READY", loadGeneration = m.loadGeneration, mediaId = resource.mediaId))
         }
     }
@@ -83,6 +86,8 @@ class LanPlaybackScheduler(
         val at = m.serverTimeToExecute ?: return
         val resource = m.streamResource?.takeIf(LanStreamResource::valid) ?: return error("SOURCE")
         if (!accept(m)) return
+        NPLogger.d(TAG, "stage=schedule type=${command.type} revision=$revision generation=${m.loadGeneration} " +
+            "position=${command.trackTimeSeconds} leadMs=${(at - clock.nowMs() - offset()).toLong()} synced=${synced()}")
         if (command.type == "PAUSE") barrierPlayback = false
         action?.cancel(); retry?.cancel(); pending = m
         bindStream(track, resource)
@@ -100,7 +105,8 @@ class LanPlaybackScheduler(
                     }
                     scheduleAudio(scheduledAudio, m, track, resource)
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) {
+                catch (failure: Exception) {
+                    NPLogger.w(TAG, "stage=schedule-failed type=${command.type} revision=$revision", failure)
                     if (command.type == "PLAY" && m.loadGeneration != null) rejectBarrier(m, resource) else recover()
                 }
                 return@launch
@@ -155,7 +161,7 @@ class LanPlaybackScheduler(
             }
             val ready = try { scheduledAudio?.armAudio(m, offset(), nudge()) ?: false }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { false }
+                catch (failure: Exception) { NPLogger.w(TAG, "stage=arm-failed revision=${m.revision}", failure); false }
             ensureActive()
             if (!ready || !synced()) { rejectBarrier(m, resource); return@launch }
             armedRevision = checkNotNull(m.revision)
@@ -180,6 +186,8 @@ class LanPlaybackScheduler(
     }
     private fun clearArm() { armedRevision = -1L; armedMediaId = null }
     private fun rejectBarrier(m: LanMessage, resource: LanStreamResource) {
+        NPLogger.w(TAG, "stage=start-rejected type=${m.type} revision=${m.revision} generation=${m.loadGeneration} " +
+            "armed=$armedRevision synced=${synced()} sameMedia=${resource.mediaId == port.preparedMediaId} prepareError=${port.preparationError}")
         clearArm(); pending = null
         scheduledAudio?.cancelAudioSchedule()
         port.pause()
@@ -271,6 +279,7 @@ class LanPlaybackScheduler(
     private fun matchesStream(resource: LanStreamResource): Boolean {
         if (resource.mediaId == port.preparedMediaId) return true
         pending = null
+        NPLogger.w(TAG, "stage=media-mismatch revision=$revision expected=${resource.mediaId.take(8)} prepared=${port.preparedMediaId?.take(8)}")
         port.pause()
         error("AUDIO_CONTENT")
         return false
@@ -307,6 +316,7 @@ class LanPlaybackScheduler(
     }
     private fun recover() {
         if (retry?.isActive == true) return
+        NPLogger.w(TAG, "stage=recover attempt=${recoveryAttempts + 1}/3 revision=$revision synced=${synced()} prepareError=${port.preparationError}")
         port.pause()
         if (++recoveryAttempts > 3) { error("LOAD_TIMEOUT"); return }
         error("LOADING")
@@ -330,4 +340,6 @@ class LanPlaybackScheduler(
         action?.cancel(); loading?.cancel(); retry?.cancel(); gainJob?.cancel(); resetPresentation()
         pending = null; clearArm(); barrierPlayback = false; reprepareRevision = -1L; resetRecovery(); scheduledAudio?.cancelAudioSchedule(); port.pause()
     }
+
+    private companion object { const val TAG = "LAN-Playback" }
 }

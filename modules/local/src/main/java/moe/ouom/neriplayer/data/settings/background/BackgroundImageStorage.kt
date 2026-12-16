@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.core.net.toUri
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 object BackgroundImageStorage {
     private const val DIRECTORY_NAME = "custom_background"
@@ -54,7 +55,10 @@ object BackgroundImageStorage {
             tempFile.outputStream().use { output ->
                 input.copyTo(output)
             }
-        } ?: return@withContext null
+        } ?: run {
+            NPLogger.w("BackgroundImage", "Background image source returned no stream: scheme=${sourceUri.scheme}, authority=${sourceUri.authority}")
+            return@withContext null
+        }
 
         if (!tempFile.renameTo(targetFile)) {
             tempFile.copyTo(targetFile, overwrite = true)

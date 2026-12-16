@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.STATE_PERSIST_DEBOUNCE_MS
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -240,7 +241,7 @@ internal class PlaybackHeartbeat(
 
     private fun isHeartbeatOfficialLoggedIn(): Boolean {
         val repository = heartbeatOfficialRepository ?: return false
-        return runCatching { repository.isLoggedIn() }.getOrDefault(false)
+        return runCatching { repository.isLoggedIn() }.logFallback(TAG) { "查询网易云登录状态失败，按未登录处理" }.getOrDefault(false)
     }
 
     /**

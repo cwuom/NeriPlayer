@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeDisplay
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
@@ -89,9 +90,13 @@ internal fun heartbeatDetailPageItems(
  */
 private suspend fun loadNeteaseSongDisplays(ids: List<Long>): Map<Long, DislikeDisplay> =
     withContext(Dispatchers.IO) {
-        val raw = runCatching { AppContainer.neteaseClient.getSongDetailCancellable(ids) }.getOrNull()
+        val raw = runCatching { AppContainer.neteaseClient.getSongDetailCancellable(ids) }
+            .logFallback("HeartbeatDislike") { "Load disliked song info failed: songs=${ids.size}" }
+            .getOrNull()
             ?: return@withContext emptyMap()
-        runCatching { parseSongDisplays(raw) }.getOrDefault(emptyMap())
+        runCatching { parseSongDisplays(raw) }
+            .logFallback("HeartbeatDislike") { "Parse disliked song info failed: songs=${ids.size}" }
+            .getOrDefault(emptyMap())
     }
 
 internal fun parseSongDisplays(raw: String): Map<Long, DislikeDisplay> {

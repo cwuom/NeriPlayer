@@ -12,12 +12,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.*
 import moe.ouom.neriplayer.core.download.RestoredMigrationManifest
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.ValidatedMigrationCopyReceipts
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
+import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG
 import moe.ouom.neriplayer.core.download.storage.audioExtensions
 import moe.ouom.neriplayer.core.download.storage.commit.sameManagedMigrationStoredEntryIdentity
 import moe.ouom.neriplayer.core.download.storage.facade.*
@@ -159,7 +161,8 @@ internal class ManagedDownloadStorageMigrationReceipts(
             treeDirectories.refreshManagedMigrationEntries(context, targetRoot)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback(MANAGED_DOWNLOAD_STORAGE_TAG, "枚举迁移目标目录失败，放弃复用已复制凭据", error)
             null
         }
         if (snapshot?.isComplete != true) return@coroutineScope null
@@ -201,7 +204,8 @@ internal class ManagedDownloadStorageMigrationReceipts(
                 treeDirectories.refreshManagedMigrationEntries(context, sourceRoot)
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                NPLogger.fallback(MANAGED_DOWNLOAD_STORAGE_TAG, "枚举迁移源目录失败，逐个核对已复制凭据", error)
                 null
             }
         }

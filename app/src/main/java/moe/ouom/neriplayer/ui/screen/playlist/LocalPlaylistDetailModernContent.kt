@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
@@ -690,8 +691,7 @@ internal fun LocalPlaylistDetailModernContent(
                                                     )
                                                 },
                                                 onClick = {
-                                                    showMoreMenu =
-                                                        false
+                                                    showMoreMenu = false
                                                     scope.launch {
                                                         val shared =
                                                             runCatching {
@@ -699,7 +699,7 @@ internal fun LocalPlaylistDetailModernContent(
                                                                     context,
                                                                     song
                                                                 )
-                                                            }.getOrElse { false }
+                                                            }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrElse { false }
                                                         if (!shared) {
                                                             snackbarHostState.showNeriSnackbar(
                                                                 composeResources.getString(

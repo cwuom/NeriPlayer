@@ -434,6 +434,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 )
             }
             onTargetVerified()
+            NPLogger.i(TAG, "迁移源目录没有可迁移的文件，直接切换目录: cleanupReceiptsReady=$cleanupReceiptsReady, minimumAudio=$minimumAudioCount")
             return MigrationResult(movedFiles = 0, skippedFiles = 0)
         }
 
@@ -543,6 +544,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             persistedJournal = persistedJournalForAttempt
         )
         onTargetNamePlanResolved(namePlan.targetNamesByReference)
+        NPLogger.d(TAG, "迁移计划已确定: files=${migrationEntries.size}, metadata=$metadataEntriesTotal, renamed=${namePlan.targetNamesByReference.size}, replacements=${namePlan.replacementPlansByReference.size}, fromManifest=$usePersistedManifest")
         val journal = persistPlannedMigration(
             migrationEntries, receiptValidation.sourceEntriesByReference, persistedJournalForAttempt, namePlan
         )
@@ -685,6 +687,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         }
         // 复制结果落盘后才能改写元数据或清理源文件，让目标成为权威副本
         onCopyReceiptsFlush()
+        NPLogger.i(TAG, "迁移复制阶段结束: copied=${copyResults.count { it.copiedEntry != null }}, reused=${reusableCopiesByReference.size}, sourceDeleted=${copyResults.count { it.sourceDeleted }}, failed=${copyResults.count { it.error != null }}, firstError=${copyResults.firstNotNullOfOrNull { it.error }?.message}")
         return MigrationCopies(copyResults, reusableCopiesByReference)
     }
 
@@ -838,6 +841,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         )
         copiedEntries = rewriteResult.copiedEntries
         if (rewriteResult.failedFiles > 0) {
+            NPLogger.w(TAG, "迁移改写 metadata 失败，回滚目标目录: failed=${rewriteResult.failedFiles}, copied=${copiedEntries.size}", rewriteResult.error)
             invalidateCopyReceipts(copiedEntries)
             migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = copiedEntries, targetRoot = targetRoot)
             verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
@@ -857,6 +861,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         )
         onCopyReceiptsFlush()
         if (verificationResult.failedFiles > 0) {
+            NPLogger.w(TAG, "迁移目标校验失败，回滚目标目录: failed=${verificationResult.failedFiles}, copied=${copiedEntries.size}", verificationResult.error)
             invalidateCopyReceipts(copiedEntries)
             migrationFinalizer.rollbackMigratedEntries(context = context, copiedEntries = copiedEntries, targetRoot = targetRoot)
             verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)

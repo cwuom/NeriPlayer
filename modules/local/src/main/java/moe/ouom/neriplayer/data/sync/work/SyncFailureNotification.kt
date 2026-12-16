@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal class SyncFailureNotification(
     private val context: Context,
@@ -21,7 +22,10 @@ internal class SyncFailureNotification(
     @param:StringRes private val title: Int
 ) {
     fun show(message: String) {
-        if (!canNotify()) return
+        if (!canNotify()) {
+            NPLogger.i("SyncWorker", "Sync failure notification not shown: notification permission is missing")
+            return
+        }
         deliver(message)
     }
 

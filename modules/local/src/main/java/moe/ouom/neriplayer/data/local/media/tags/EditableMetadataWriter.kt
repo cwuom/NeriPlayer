@@ -77,6 +77,7 @@ internal class EditableMetadataWriter(
     ): LocalMediaMetadataWriteOutcome = withContext(Dispatchers.IO) {
         val startedAtMs = SystemClock.elapsedRealtime()
         if (candidates.isEmpty()) {
+            NPLogger.w(LOCAL_MEDIA_TAG, "local metadata not written, the song has no writable location: song=${song.id}")
             return@withContext LocalMediaMetadataWriteOutcome.NOT_WRITABLE
         }
 

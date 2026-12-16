@@ -375,7 +375,7 @@ object PlayerLyricsProvider {
             runCatching {
                 lyricsCacheDirectory(application).deleteRecursively()
             }.onFailure {
-                NPLogger.w("NERI-PlayerManager", "清理歌词缓存失败: ${it.message}")
+                NPLogger.w("NERI-PlayerManager", "清理歌词缓存失败", it)
             }
         }
     }
@@ -508,7 +508,7 @@ object PlayerLyricsProvider {
             )
             return
         }
-        NPLogger.e("NERI-PlayerManager", "$operation failed: ${error.message}", error)
+        NPLogger.e("NERI-PlayerManager", "$operation failed", error)
     }
 
     internal fun buildNeteaseLyricsCacheEntry(rawResponse: String): NeteaseLyricsCacheEntry {
@@ -688,7 +688,7 @@ object PlayerLyricsProvider {
             runCatching {
                 buildNeteaseLyricsCacheEntry(file.readText(Charsets.UTF_8))
             }.onFailure {
-                NPLogger.w("NERI-PlayerManager", "读取持久化歌词缓存失败: ${it.message}")
+                NPLogger.w("NERI-PlayerManager", "读取持久化歌词缓存失败: songId=$songId", it)
             }.getOrNull()
         }
     }
@@ -710,7 +710,7 @@ object PlayerLyricsProvider {
                 temporary.delete()
             }
         }.onFailure {
-            NPLogger.w("NERI-PlayerManager", "写入持久化歌词缓存失败: ${it.message}")
+            NPLogger.w("NERI-PlayerManager", "写入持久化歌词缓存失败: songId=$songId", it)
         }
     }
 
@@ -763,7 +763,7 @@ object PlayerLyricsProvider {
         return try {
             parseBestLyricEntries(rawLyric).takeUnless(::hasCollapsedLyricEntryTimeline)
         } catch (error: Exception) {
-            NPLogger.w("NERI-PlayerManager", "$logPrefix: ${error.message}")
+            NPLogger.w("NERI-PlayerManager", "$logPrefix: length=${rawLyric.length}", error)
             null
         }
     }
@@ -1327,7 +1327,7 @@ object PlayerLyricsProvider {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            NPLogger.d("NERI-PlayerManager", "Bilibili CC 字幕歌词读取失败: ${error.message}")
+            NPLogger.fallback("NERI-PlayerManager", "Bilibili CC 字幕歌词读取失败: id=${song.id}, song=${song.name}", error)
             BiliSubtitleLyrics()
         }
         withLyricsCacheWriteLock {
@@ -1483,7 +1483,7 @@ object PlayerLyricsProvider {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d("NERI-PlayerManager", "默认歌词源匹配失败: ${error.message}")
+            NPLogger.fallback("NERI-PlayerManager", "默认歌词源匹配失败: source=$matchSource, id=${song.id}, song=${song.name}", error)
             emptyList()
         }
         val selected = selectFirstUsableAutomaticExternalLyrics(
@@ -1586,7 +1586,7 @@ object PlayerLyricsProvider {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    NPLogger.d("NERI-PlayerManager", "LRCLIB lookup failed: ${error.message}")
+                    NPLogger.fallback("NERI-PlayerManager", "LRCLIB lookup failed: id=${song.id}, song=${song.name}", error)
                     null
                 }
 
@@ -1703,7 +1703,7 @@ object PlayerLyricsProvider {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.e("NERI-PlayerManager", "getYouTubeMusicLyrics failed: ${error.message}", error)
+                NPLogger.e("NERI-PlayerManager", "getYouTubeMusicLyrics failed: id=${song.id}, song=${song.name}", error)
                 emptyList()
             }
         }

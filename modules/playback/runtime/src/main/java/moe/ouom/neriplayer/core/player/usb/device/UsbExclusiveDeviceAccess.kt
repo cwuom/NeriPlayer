@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 
 private const val TAG = "UsbExclusiveDeviceAccess"
@@ -112,7 +113,10 @@ internal fun openPermittedUsbAudioDevice(
         }
         UsbExclusiveDeviceSelectionOutcome.NONE -> return null
     }
-    val connection = usbManager.openDevice(targetDevice) ?: return null
+    val connection = usbManager.openDevice(targetDevice) ?: run {
+        NPLogger.w(TAG, "open usb audio device returned null: device=${targetDevice.deviceName}, vid=${targetDevice.vendorId}, pid=${targetDevice.productId}")
+        return null
+    }
     return targetDevice to connection
 }
 
@@ -127,7 +131,7 @@ private fun selectPermittedUsbAudioDevice(
                 runCatching { usbManager.hasPermission(device) }.getOrDefault(false) &&
                     device.hasAudioStreamingInterface()
             }
-    }.getOrElse { emptyList() }
+    }.logFailure(TAG) { "enumerate permitted usb audio devices failed" }.getOrElse { emptyList() }
     // host 侧持 VID+PID+label,精确匹配可靠,匹配不到不退回其它设备
     return selectUsbExclusiveDevice(
         candidates = candidates,
@@ -175,7 +179,7 @@ internal fun permittedUsbAudioOutputChannelCounts(
             connection.close()
         }
     }.getOrElse { error ->
-        NPLogger.w(TAG, "permittedUsbAudioOutputChannelCounts(): descriptor read failed: ${error.message}")
+        NPLogger.w(TAG, "permittedUsbAudioOutputChannelCounts(): descriptor read failed", error)
         emptyList()
     }
 }

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.config
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.model.config.TypedPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.config.AppConfigImportWarning
 
@@ -49,6 +51,10 @@ import java.util.Locale
 import moe.ouom.neriplayer.data.settings.playback.TrackInsightSourcePolicy
 
 internal class ConfigSettingsSanitizer(private val context: Context) {
+    private companion object {
+        const val TAG = "ConfigSettingsSanitizer"
+    }
+
     private val floatSettingNormalizers = FLOAT_SETTING_NORMALIZERS +
         (SettingsKeys.UI_DENSITY_SCALE.name to { scale: Float ->
             val configuration = context.resources.configuration
@@ -89,8 +95,19 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
             ints = ints,
             longs = longs,
             strings = strings
-        )
+        ).also { logSanitizedSettings(snapshot, it) }
     }
+
+    // 只记键名，值里可能有代理地址和目录
+    private fun logSanitizedSettings(source: TypedPreferenceSnapshot, result: TypedPreferenceSnapshot) {
+        val before = source.allValues()
+        val after = result.allValues()
+        val dropped = before.keys - after.keys
+        val adjusted = after.keys.filter { before[it] != after[it] }
+        NPLogger.i(TAG, "Config settings checked: kept=${after.size}, dropped=$dropped, adjusted=$adjusted")
+    }
+
+    private fun TypedPreferenceSnapshot.allValues(): Map<String, Any> = booleans + floats + ints + longs + strings
 
     private fun sanitizeFloatSettings(
         source: Map<String, Float>,
@@ -322,6 +339,7 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
             return
         }
         val access = inspectPersistedTreeAccess(normalized)
+        NPLogger.i(TAG, "Imported download directory access: $access")
         when {
             shouldClearImportedDownloadDirectory(access) -> {
                 strings.removeDownloadDirectory()
@@ -357,7 +375,7 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
         val uri = runCatching { uriString.toUri() }.getOrNull() ?: return false
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { true } ?: false
-        }.getOrDefault(false)
+        }.logFallback(TAG) { "Imported background image is not readable on this device" }.getOrDefault(false)
     }
 
     private fun inspectPersistedTreeAccess(uriString: String): PersistedTreeAccess {

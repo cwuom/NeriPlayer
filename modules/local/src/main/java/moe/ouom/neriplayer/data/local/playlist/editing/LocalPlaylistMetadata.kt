@@ -230,6 +230,7 @@ internal class LocalPlaylistMetadata(
                     }
                 }
                 if (!changed) {
+                    if (triggerSync) NPLogger.d("LocalPlaylistRepo", "Edited song info matches no playlist entry or is unchanged: song=${originalSong.id}")
                     return@commitPlaylistMutation
                 }
                 // 普通自动补全不唤醒同步，首次建立收藏关联由同批成员变更推进同步

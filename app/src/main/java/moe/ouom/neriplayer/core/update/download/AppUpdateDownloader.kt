@@ -67,7 +67,10 @@ internal class AppUpdateDownloader(
     ): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
         val target = File(directory, candidate.apk.name)
-        if (target.isFile && matches(target, candidate.apk)) return@withContext target
+        if (target.isFile && matches(target, candidate.apk)) {
+            NPLogger.d(TAG, "复用已校验的安装包: ${target.name}")
+            return@withContext target
+        }
         clearDirectory()
         val delta = candidate.delta
         if (preferDelta && delta != null && base != null) {
@@ -78,10 +81,10 @@ internal class AppUpdateDownloader(
             } catch (error: IOException) {
                 // 取消下载时 OkHttp 也会抛 IOException，此时不能误判为补丁失败
                 ensureActive()
-                NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: ${error.message}")
+                NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: delta=${delta.name}", error)
             } catch (error: AppUpdateException) {
                 ensureActive()
-                NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: ${error.message}")
+                NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: delta=${delta.name}", error)
             }
         }
         download(candidate.apk, target) { done -> onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, done, candidate.apk.size, false)) }
@@ -120,6 +123,7 @@ internal class AppUpdateDownloader(
             // 补丁头记录的目标与发布元数据必须一致，二者都校验过才接受
             if (!matches(partial, candidate.apk)) throw AppUpdateException(AppUpdateError.Verification, "Patched APK checksum mismatch")
             if (!partial.renameTo(target)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move patched APK")
+            NPLogger.i(TAG, "增量安装包合成并校验通过: ${target.name}")
             return target
         } finally {
             patchFile.delete()
@@ -136,6 +140,7 @@ internal class AppUpdateDownloader(
                 writeVerified(response, download, partial, cancelled) { done -> if (!cancelled()) onBytes(done) }
             }
             if (!partial.renameTo(destination)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move ${download.name}")
+            NPLogger.i(TAG, "更新文件下载并校验通过: ${download.name}, size=${download.size}")
         } finally {
             partial.delete()
         }

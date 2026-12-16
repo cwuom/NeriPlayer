@@ -673,7 +673,7 @@ internal class ManagedDownloadMigrationFinalizer(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val result = error.toStorageMutationResult()
+                val result = error.toStorageMutationResult().also { NPLogger.w(tag, "迁移后批量删除源文件失败: count=${deletionReferences.size}", error) }
                 deletionReferences.associateWith { result }
             }
         }
@@ -775,7 +775,7 @@ internal class ManagedDownloadMigrationFinalizer(
                 NPLogger.w(
                     tag,
                     "迁移后重写 metadata 引用失败: " +
-                        "${copied.copiedEntry.reference}, ${error.message}"
+                        "${copied.copiedEntry.reference}, ${error.message}", error
                 )
                 return MetadataRewriteOutcome(
                     copied = copied,
@@ -823,7 +823,7 @@ internal class ManagedDownloadMigrationFinalizer(
                 NPLogger.w(
                     tag,
                     "回写迁移后的 metadata 失败: " +
-                        "${copied.copiedEntry.reference}, ${error.message}"
+                        "${copied.copiedEntry.reference}, ${error.message}", error
                 )
                 return MetadataRewriteOutcome(
                     copied = copied,
@@ -854,7 +854,7 @@ internal class ManagedDownloadMigrationFinalizer(
             }.onFailure {
                 NPLogger.w(
                     tag,
-                    "恢复迁移 metadata 时间失败: ${rewrittenEntry.reference}, ${it.message}"
+                    "恢复迁移 metadata 时间失败: ${rewrittenEntry.reference}, ${it.message}", it
                 )
             }.exceptionOrNull()
             return MetadataRewriteOutcome(
@@ -1046,7 +1046,7 @@ internal class ManagedDownloadMigrationFinalizer(
         } catch (error: Throwable) {
             NPLogger.w(
                 tag,
-                "迁移 metadata 校验失败: ${migrationEntry.original.entry.reference}, ${error.message}"
+                "迁移 metadata 校验失败: ${migrationEntry.original.entry.reference}, ${error.message}", error
             )
             retryableMigrationIoFailure(
                 message = "迁移 metadata 校验暂时失败: ${migrationEntry.original.entry.name}",
@@ -1154,7 +1154,7 @@ internal class ManagedDownloadMigrationFinalizer(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            NPLogger.w(tag, "迁移文件 hash 校验失败: ${entry.reference}, ${error.message}")
+            NPLogger.w(tag, "迁移文件 hash 校验失败: ${entry.reference}, ${error.message}", error)
             retryableMigrationIoFailure(
                 message = "迁移文件 hash 校验暂时失败: ${entry.name}",
                 error = error
@@ -1301,7 +1301,7 @@ internal class ManagedDownloadMigrationFinalizer(
                 NPLogger.w(
                     tag,
                     "回滚迁移目标文件失败: " +
-                        "${migrationEntry.copiedEntry.reference}, ${error.message}"
+                        "${migrationEntry.copiedEntry.reference}, ${error.message}", error
                 )
                 error.toStorageMutationResult()
             }

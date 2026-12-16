@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import moe.ouom.neriplayer.common.logging.NPLogger
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -94,6 +95,7 @@ class WebDavArchiveLease internal constructor(
             WebDavArchiveLockResponse.read(response, root, authFailureMessage, token)
         }
         expiresAt = Math.addExact(start, grant.durationMs)
+        NPLogger.d(TAG, "WebDAV archive lease renewed: durationMs=${grant.durationMs}")
         requireLive()
     }
 
@@ -106,6 +108,7 @@ class WebDavArchiveLease internal constructor(
     }
 
     companion object {
+        private const val TAG = "WebDavArchiveLease"
         private const val REQUEST_MS = 60_000L
         private const val SAFETY_MS = 5_000L
 
@@ -117,6 +120,7 @@ class WebDavArchiveLease internal constructor(
             // query 可能选择其它资源视图，目录锁的覆盖范围无法从路径证明
             if (root.encodedQuery != null) {
                 if (knownSupported) throw IOException("A previously locked WebDAV query target cannot use unguarded sync")
+                NPLogger.i(TAG, "WebDAV target has a query string, syncing without a collection lock")
                 return null
             }
             val leaseClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
@@ -135,6 +139,7 @@ class WebDavArchiveLease internal constructor(
                 }
                 val lease = WebDavArchiveLease(root, grant.token, leaseClient, authorization, authFailureMessage,
                     now, Math.addExact(start, grant.durationMs), checkActive)
+                NPLogger.d(TAG, "WebDAV archive lease acquired: durationMs=${grant.durationMs}")
                 try { checkActive(); lease.requireLive(); lease }
                 catch (error: Exception) {
                     try { lease.close() } catch (closeError: Exception) { error.addSuppressed(closeError) }
@@ -151,11 +156,17 @@ class WebDavArchiveLease internal constructor(
         private fun readInitialGrant(response: Response, root: HttpUrl, client: OkHttpClient,
             authorization: String, authFailureMessage: String, knownSupported: Boolean): WebDavArchiveLockResponse.Grant? {
             // 坚果云对所有 LOCK 返回 403，未确认过锁能力的目标按不支持处理
-            if (response.code in setOf(403, 405, 501) && !knownSupported) return null
+            if (response.code in setOf(403, 405, 501) && !knownSupported) {
+                NPLogger.i(TAG, "WebDAV server does not support LOCK, syncing without a collection lock: status=${response.code}")
+                return null
+            }
             return try { WebDavArchiveLockResponse.read(response, root, authFailureMessage) }
             catch (error: Exception) {
                 val released = releaseFailedGrant(response, root, client, authorization, error)
-                if (error is WebDavUnsafeArchiveLeaseException && released && !knownSupported) null else throw error
+                if (error is WebDavUnsafeArchiveLeaseException && released && !knownSupported) {
+                    NPLogger.fallback(TAG, "WebDAV lock lease is unusable, syncing without a collection lock", error)
+                    null
+                } else throw error
             }
         }
 

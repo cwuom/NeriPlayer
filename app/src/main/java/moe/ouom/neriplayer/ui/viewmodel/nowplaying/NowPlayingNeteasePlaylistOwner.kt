@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.concurrent.RequestGeneration
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
@@ -17,6 +18,8 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.common.R as CoreCommonR
+
+private const val TAG = "NeteaseCollection"
 
 /** 保留最新反馈；页面重建打断展示时，由下一个播放页继续展示。 */
 internal class NeteaseCollectionFeedback {
@@ -83,7 +86,8 @@ internal class NowPlayingNeteasePlaylistOwner(
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "Load NetEase playlists for collection failed: songId=${song.id}", error)
                 if (request.isCurrent) {
                     mutableState.value = state.value.copy(
                         loading = false,
@@ -133,10 +137,13 @@ internal class NowPlayingNeteasePlaylistOwner(
                 // 网易云播放请求使用 song.id。明确标记提交副本的来源，避免同步逻辑回退到歌词匹配 ID。
                 val track = song.copy(channelId = "netease", audioId = null)
                 val result = addSong(playlist.id, track)
+                NPLogger.i(TAG, "Collect to NetEase playlist finished: songId=${song.id}, playlistId=${playlist.id}, " +
+                    "added=${result.added}, failed=${result.failed}, unsupported=${result.skippedUnsupported}")
                 feedback(neteasePlaylistCollectionResultText(result, playlist.name))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "Collect to NetEase playlist failed: songId=${song.id}, playlistId=${playlist.id}", error)
                 feedback(UiText.Resource(CoreCommonR.string.nowplaying_netease_playlist_failed, listOf(playlist.name)))
             } finally {
                 mutableState.value = state.value.copy(submitting = false)

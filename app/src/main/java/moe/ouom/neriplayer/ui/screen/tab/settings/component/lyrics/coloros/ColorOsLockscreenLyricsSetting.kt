@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsAccessMode
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigBackend
 import moe.ouom.neriplayer.core.player.privileged.coloros.ColorOsConfigCoordinator
@@ -134,14 +135,19 @@ internal suspend fun executeColorOsConfiguration(
         }
         // 先确认本机有目标资源，避免在不受支持的系统上请求提权
         loadColorOsSystemUiAsset(context)
-        ColorOsPrivilegedBackendFactory.open(context, mode).use { backend -> operation(backend) }
+        ColorOsPrivilegedBackendFactory.open(context, mode).use { backend -> operation(backend) }.also { result ->
+            NPLogger.i("ColorOsConfig", "ColorOS lockscreen configuration finished: action=$action, mode=$mode, status=${result.status}, detail=${result.detailCode}")
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: ColorOsConfigException) {
+        NPLogger.w("ColorOsConfig", "ColorOS lockscreen configuration rejected: action=$action, mode=$mode, status=${failure.status}", failure)
         ColorOsConfigResult(failure.status, canRestore = journalFile.exists(), detailCode = failure.detailCode)
-    } catch (_: SecurityException) {
+    } catch (error: SecurityException) {
+        NPLogger.w("ColorOsConfig", "ColorOS lockscreen configuration denied: action=$action, mode=$mode", error)
         ColorOsConfigResult(ColorOsConfigStatus.PERMISSION_DENIED, canRestore = journalFile.exists())
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w("ColorOsConfig", "ColorOS lockscreen configuration failed: action=$action, mode=$mode", error)
         ColorOsConfigResult(ColorOsConfigStatus.ERROR, canRestore = journalFile.exists())
     }
 }

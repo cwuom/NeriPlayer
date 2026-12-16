@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.playback
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.policy.command.ManualResumePlaybackDecision
@@ -54,6 +55,7 @@ internal class ServerPlaybackRecovery(
         withContext(Dispatchers.Main) {
             if (!shouldApplyResolvedMedia(requestToken, playbackAttempt.requestToken)) return@withContext
             val retryPositionMs = playbackProgressOwner.pendingSeekPositionOrNull() ?: positionMs
+            NPLogger.w("NERI-ServerPlayback", "keep server track for manual retry: id=${song.id}, token=$requestToken, positionMs=$retryPositionMs")
             port.stopPlaybackPreservingQueue(clearMediaUrl = true)
             playbackStatus.publishPosition(PlaybackStatusWriter.RECOVERY, retryPositionMs)
             playbackResume.setRestored(retryPositionMs, shouldResume = false)

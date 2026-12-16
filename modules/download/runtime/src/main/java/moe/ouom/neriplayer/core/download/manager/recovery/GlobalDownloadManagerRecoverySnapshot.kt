@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.manager.recovery
 
 import android.content.Context
 import java.util.Locale
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.CoreRecoveryAudioCandidate
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -78,7 +79,7 @@ private suspend fun addPendingRecoveryCandidates(context: Context, addCandidate:
             context = context,
             forceRefresh = true
         )
-    }.getOrNull()?.forEach(addCandidate)
+    }.logFallback("GlobalDownloadManager") { "恢复下载时枚举 pending 音频失败" }.getOrNull()?.forEach(addCandidate)
 }
 
 private class CoreMetadataProbeBudget(var remaining: Int = 8)
@@ -207,7 +208,7 @@ internal class DownloadCoreAudioLookup(
         }
 
         addCandidate(completedAudioReferences.peekCompletedAudioReference(song))
-        runCatching { downloadRuntime.resolveStoredAudio(context, song) }
+        runCatching { downloadRuntime.resolveStoredAudio(context, song) }.logFallback("GlobalDownloadManager") { "恢复下载时查找已有音频失败: song=${song.name}" }
             .getOrNull()
             ?.let(::addCandidate)
         downloadedSongCatalog.index.find(song)?.let { catalogSong ->
@@ -215,7 +216,7 @@ internal class DownloadCoreAudioLookup(
                 catalogSong.mediaUri,
                 catalogSong.filePath
             ).forEach { reference ->
-                runCatching { resolveStoredAudio(context, reference) }
+                runCatching { resolveStoredAudio(context, reference) }.logFallback("GlobalDownloadManager") { "恢复下载时解析音频引用失败: $reference" }
                     .getOrNull()
                     ?.let(::addCandidate)
             }
@@ -255,7 +256,7 @@ internal class DownloadCoreAudioLookup(
                     song = song,
                     forceRefresh = true
                 )
-            }.getOrNull()?.let(::addCandidate)
+            }.logFallback("GlobalDownloadManager") { "恢复下载时扫描目录查找音频失败: song=${song.name}" }.getOrNull()?.let(::addCandidate)
         }
     }
 
@@ -284,7 +285,7 @@ internal class DownloadCoreAudioLookup(
             if (!likelyCandidate) probeBudget.remaining--
             runCatching {
                 downloadedAudioMetadataStore.read(context, audio)
-            }.getOrNull()
+            }.logFallback("GlobalDownloadManager") { "恢复下载时读取音频元数据失败: file=${audio.name}" }.getOrNull()
         } else {
             null
         }

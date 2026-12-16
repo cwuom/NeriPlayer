@@ -2,6 +2,7 @@
 
 package moe.ouom.neriplayer.core.player.playback.seek
 
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.playback.canSeekWithinBufferedMedia
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
@@ -85,7 +86,7 @@ internal class PlaybackSeek(
     private fun logSeekRequested(positionMs: Long, commandSource: PlaybackCommandSource) {
         NPLogger.d(
             "NERI-PlayerManager",
-            "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${nowPlaying.currentSong.value?.name}, currentUrl=${currentMedia.mediaUrl.value}, stack=[${port.debugStackHint()}]"
+            "seekTo requested: positionMs=$positionMs, source=$commandSource, currentSong=${nowPlaying.currentSong.value?.name}, currentUrl=${playbackLogReference(currentMedia.mediaUrl.value)}, stack=[${port.debugStackHint()}]"
         )
     }
 

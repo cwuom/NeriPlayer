@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
 import moe.ouom.neriplayer.data.model.playback.forSource
@@ -49,11 +50,13 @@ class PlaybackQualityOwner(
         val source = port.currentAudioSource() ?: return
         if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
         if (key == mutablePreferredKeys.value.forSource(source)) return
+        NPLogger.d("NERI-PlayerManager", "quality changed by user: source=$source, quality=$key")
         scope.launch { port.persistPreferredQuality(source, key) }
     }
 
     fun scheduleRefresh(source: PlaybackAudioSource, reason: String) {
         if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
+        NPLogger.d("NERI-PlayerManager", "schedule quality refresh: source=$source, reason=$reason")
         refreshJobs.remove(source)?.cancel()
         refreshJobs[source] = scope.launch { port.refreshCurrentSong(source, reason) }
     }

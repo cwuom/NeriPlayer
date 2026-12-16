@@ -71,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -124,7 +125,7 @@ internal fun rememberMusicServerSearchEnabled(
         // 读取失败时只隐藏入口，具体错误由服务器设置页展示
         try { accounts.load() }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { }
+        catch (error: Exception) { NPLogger.fallback("ServerExplore", "Music server accounts unavailable, hiding server search", error) }
     }
     return remember(profiles) { profiles.any { it.enabled } }
 }

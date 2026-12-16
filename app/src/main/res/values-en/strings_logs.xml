@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Logs & Safe Mode -->
-    <string name="log_app">App Logs</string>
+    <string name="log_app">Runtime Logs</string>
     <string name="log_list">Log List</string>
     <string name="log_view">View Logs</string>
     <string name="log_export">Export</string>

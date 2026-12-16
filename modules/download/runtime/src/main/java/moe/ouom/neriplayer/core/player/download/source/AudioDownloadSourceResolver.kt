@@ -110,6 +110,7 @@ internal object AudioDownloadSourceResolver {
             refusals += primary
             refusals += fallback
         }
+        NPLogger.w(TAG, "网易云没有可下载的音源: songId=$songId, preferred=$preferredQuality, refusals=$refusals")
         throwIfNeteaseSourceRefused(songId, refusals)
         return null
     }
@@ -163,6 +164,7 @@ internal object AudioDownloadSourceResolver {
         ) {
             is NeteasePlaybackResponseParser.PlaybackResult.Success -> {
                 if (expectedSongId != null && parsed.songId != expectedSongId) {
+                    NPLogger.w(TAG, "网易云返回了另一首歌的音源: expected=$expectedSongId, actual=${parsed.songId}")
                     return NeteaseDownloadLookup.Missing
                 }
                 if (parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
@@ -185,6 +187,11 @@ internal object AudioDownloadSourceResolver {
             }
 
             is NeteasePlaybackResponseParser.PlaybackResult.Failure -> {
+                NPLogger.d(
+                    TAG,
+                    "网易云拒绝提供音源: songId=$expectedSongId, reason=${parsed.reason}, " +
+                        "requiresPurchase=${parsed.requiresPurchase}"
+                )
                 when {
                     parsed.reason != NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION ->
                         NeteaseDownloadLookup.Missing
@@ -194,7 +201,7 @@ internal object AudioDownloadSourceResolver {
             }
 
             NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin ->
-                NeteaseDownloadLookup.Missing
+                NeteaseDownloadLookup.Missing.also { NPLogger.w(TAG, "网易云要求登录后才能获取音源: songId=$expectedSongId") }
         }
     }
 
@@ -247,7 +254,10 @@ internal object AudioDownloadSourceResolver {
                     "videoId=$videoId, mode=${attempt.logLabel}, type=${candidate.streamType}"
             )
         }
-        val playableAudio = directPlayableAudio ?: fallbackPlayableAudio ?: return null
+        val playableAudio = directPlayableAudio ?: fallbackPlayableAudio ?: run {
+            NPLogger.w(TAG, "YouTube Music 所有策略都未得到音源: videoId=$videoId, attempts=${attempts.size}, avoidDirect=$avoidDirect")
+            return null
+        }
         if (directPlayableAudio == null && playableAudio.streamType == YouTubePlayableStreamType.HLS) {
             NPLogger.w(TAG, "YouTube Music 未拿到直链，回退 HLS: videoId=$videoId")
         }
@@ -329,7 +339,8 @@ internal object AudioDownloadSourceResolver {
             NPLogger.w(
                 TAG,
                 "YouTube Music 解析失败，切换下一策略: videoId=$videoId, " +
-                    "mode=${attempt.logLabel}, ${error.javaClass.simpleName} - ${error.message}"
+                    "mode=${attempt.logLabel}, ${error.javaClass.simpleName} - ${error.message}",
+                error
             )
             null
         }
@@ -355,13 +366,21 @@ internal object AudioDownloadSourceResolver {
         if (!isBiliSource(song)) {
             return null
         }
-        val resolved = resolveBiliSong(song, DownloadHosts.sources.biliClient) ?: return null
+        val resolved = resolveBiliSong(song, DownloadHosts.sources.biliClient) ?: run {
+            NPLogger.w(TAG, "B 站歌曲无法对应到具体分 P: songId=${song.id}, song=${song.name}")
+            return null
+        }
         val chosen: BiliAudioStreamInfo? = DownloadHosts.sources.biliPlaybackRepository
             .getBestPlayableAudio(
                 bvid = resolved.videoInfo.bvid,
                 cid = resolved.cid,
                 preferredKeyOverride = preferredQuality
             )
+        NPLogger.d(
+            TAG,
+            "B 站音频流选择: bvid=${resolved.videoInfo.bvid}, cid=${resolved.cid}, preferred=$preferredQuality, " +
+                "streamId=${chosen?.id}, kbps=${chosen?.bitrateKbps}, tag=${chosen?.qualityTag}, mime=${chosen?.mimeType}"
+        )
         val url = chosen?.url ?: return null
         return ResolvedDownloadSource(
             url = url,

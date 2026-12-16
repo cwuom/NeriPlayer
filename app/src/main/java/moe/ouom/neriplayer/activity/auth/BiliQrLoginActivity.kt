@@ -78,7 +78,7 @@ class BiliQrLoginActivity : ComponentActivity() {
     private val webLoginLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        NPLogger.d(LOG_TAG, "Web fallback resultCode=${result.resultCode}")
+        NPLogger.i(LOG_TAG, "Web fallback resultCode=${result.resultCode}")
         if (result.resultCode == RESULT_OK) {
             hasReturned = true
             setResult(RESULT_OK, result.data)
@@ -105,7 +105,7 @@ class BiliQrLoginActivity : ComponentActivity() {
         pollJob?.cancel()
         foregroundWebLoginToken?.close()
         foregroundWebLoginToken = null
-        NPLogger.d(LOG_TAG, "QR login activity destroyed")
+        NPLogger.i(LOG_TAG, "QR login activity destroyed: returned=$hasReturned, pollRounds=$pollRound")
         super.onDestroy()
     }
 
@@ -282,7 +282,7 @@ class BiliQrLoginActivity : ComponentActivity() {
         pollJob?.cancel()
         qrClient.reset()
         pollRound = 0
-        NPLogger.d(LOG_TAG, "Start QR login")
+        NPLogger.i(LOG_TAG, "Start QR login")
         pollJob = lifecycleScope.launch {
             setLoadingState(true)
             setStatus(getString(AppR.string.bili_qr_login_loading))
@@ -297,7 +297,7 @@ class BiliQrLoginActivity : ComponentActivity() {
                 NPLogger.w(LOG_TAG, "Create QR login session failed", error)
                 return@launch
             }
-            NPLogger.d(LOG_TAG, "QR session ready key=${session.key.take(4)}...${session.key.takeLast(4)}")
+            NPLogger.i(LOG_TAG, "QR session ready keyLength=${session.key.length}")
 
             val bitmap = withContext(Dispatchers.Default) {
                 createQrBitmap(session.qrContent, QR_SIZE_DP.dp())
@@ -359,13 +359,13 @@ class BiliQrLoginActivity : ComponentActivity() {
             cookies.forEach { (key, value) -> put(key, value) }
         }.toString()
         setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
-        NPLogger.d(LOG_TAG, "QR login OK, cookie keys=${cookies.keys}")
+        NPLogger.i(LOG_TAG, "QR login OK, cookie keys=${cookies.keys}")
         finish()
     }
 
     private fun openWebFallback() {
         pollJob?.cancel()
-        NPLogger.d(LOG_TAG, "Open web fallback login")
+        NPLogger.i(LOG_TAG, "Open web fallback login")
         webLoginLauncher.launch(loginIntent(this, BiliWebLoginActivity::class.java))
     }
 
@@ -376,8 +376,9 @@ class BiliQrLoginActivity : ComponentActivity() {
     }
 
     private fun setStatus(text: String) {
+        // 轮询每轮都会重设同一句状态，只记变化
+        if (statusText.text?.toString() != text) NPLogger.i(LOG_TAG, "UI status=$text")
         statusText.text = text
-        NPLogger.d(LOG_TAG, "UI status=$text")
         val surface = statusText.materialColor(com.google.android.material.R.attr.colorSurface, Color.WHITE)
         statusText.setTextColor(BILI_PINK)
         statusText.background = roundedBackground(ColorUtils.blendARGB(surface, BILI_PINK, 0.11f), 20.dp())

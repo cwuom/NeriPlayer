@@ -21,9 +21,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.DownloadIndexRoomStore
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore
+
+private const val TAG = "StorageUsage"
 
 internal fun storageLocations(context: Context): StorageLocations {
     val databaseFile = context.getDatabasePath(NeriUserDataDatabase.DATABASE_NAME)
@@ -41,18 +44,22 @@ internal fun storageLocations(context: Context): StorageLocations {
 }
 
 internal class AndroidStorageUsageSource(private val context: Context) : StorageUsageSource {
-    override suspend fun downloadLibraryUsage(): ManagedDownloadLibraryUsage =
+    // 扫描层会把失败换成空结果，原因只能在这里留下
+    override suspend fun downloadLibraryUsage(): ManagedDownloadLibraryUsage = runCatching {
         LocalMediaHostAccess.downloads.buildDownloadLibrarySnapshot(context, forceRefresh = true)
             .toManagedDownloadLibraryUsage()
+    }.logFailure(TAG) { "Download library usage unavailable, showing it as empty" }.getOrThrow()
 
-    override suspend fun platformCacheStats() =
+    override suspend fun platformCacheStats() = runCatching {
         PlatformPlaylistCacheRoomStore(NeriUserDataDatabase.getInstance(context))
             .storageStats(storagePlatformCaches.values.toList())
             .mapValues { (_, stats) -> stats.toStorageUsageStats() }
+    }.logFailure(TAG) { "Platform cache usage unavailable, showing it as empty" }.getOrThrow()
 
-    override suspend fun downloadIndexStats() =
+    override suspend fun downloadIndexStats() = runCatching {
         DownloadIndexRoomStore(NeriUserDataDatabase.getInstance(context)).storageStats()
             .toStorageUsageStats()
+    }.logFailure(TAG) { "Download index usage unavailable, showing it as empty" }.getOrThrow()
 }
 
 internal class AndroidStoragePlatformCaches(private val context: Context) : StoragePlatformCacheAccess {
@@ -61,7 +68,8 @@ internal class AndroidStoragePlatformCaches(private val context: Context) : Stor
     override suspend fun allocatedBytes(platforms: List<String>): Long =
         store.storageStats(platforms).values.sumOf { it.allocatedPageBytes }
 
-    override suspend fun clear(platforms: List<String>) = store.clearSelected(platforms)
+    override suspend fun clear(platforms: List<String>) = runCatching { store.clearSelected(platforms) }
+        .logFailure(TAG) { "Failed to clear platform caches: $platforms" }.getOrThrow()
 }
 
 class AndroidStorageCacheFiles(private val context: Context) : StorageCacheFileAccess {
@@ -87,7 +95,8 @@ class AndroidStorageCacheFiles(private val context: Context) : StorageCacheFileA
         }
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "Failed to clear cache directory ${file.name}", error)
         false
     }
 }

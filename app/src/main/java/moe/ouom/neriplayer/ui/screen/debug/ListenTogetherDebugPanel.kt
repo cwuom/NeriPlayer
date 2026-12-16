@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.ltw.validation.format
 import android.content.ClipData
 import android.content.Context
@@ -353,7 +354,7 @@ fun ListenTogetherRoomPanel(
                                             result.error ?: composeResources.getString(CoreCommonR.string.listen_together_debug_ws_unavailable)
                                         }
                                     }
-                                }.onFailure {
+                                }.logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure {
                                     showMessage(it.message ?: it.javaClass.simpleName)
                                 }
                             } ?: showMessage(
@@ -504,7 +505,7 @@ fun ListenTogetherRoomPanel(
                                             )
                                         }
                                     }
-                                }.onFailure { showMessage(it.message ?: it.javaClass.simpleName) }
+                                }.logFailure("ListenTogetherRoom") { "Update room settings failed: inRoom=$isInRoom, controller=$isController" }.onFailure { showMessage(it.message ?: it.javaClass.simpleName) }
                             } ?: showMessage(
                                 composeResources.getString(CoreCommonR.string.listen_together_action_unavailable)
                             )
@@ -686,7 +687,7 @@ private fun RoomActions(
                             currentSong = currentSong
                         )
                         sessionManager.connectWebSocket()
-                    }.onFailure {
+                    }.logFailure("ListenTogetherRoom") { "Create room failed: queue=${currentQueue.size}" }.onFailure {
                         onShowMessage(it.message ?: it.javaClass.simpleName)
                     }
                     onRunningActionChange(null)
@@ -762,7 +763,7 @@ private fun RoomActions(
                             joinSecret = invite.joinSecret
                         )
                         sessionManager.connectWebSocket()
-                    }.onFailure {
+                    }.logFailure("ListenTogetherRoom") { "Join room from clipboard failed" }.onFailure {
                         onShowMessage(it.message ?: it.javaClass.simpleName)
                     }
                     onRunningActionChange(null)
@@ -852,7 +853,7 @@ private fun ConnectedActions(
                     runCatching {
                         preferences.setNickname(nickname)
                         sessionManager.refreshRoomState(effectiveBaseUrl, roomId)
-                    }.onFailure {
+                    }.logFailure("ListenTogetherRoom") { "Refresh room state failed" }.onFailure {
                         onShowMessage(it.message ?: it.javaClass.simpleName)
                     }
                     onRunningActionChange(null)

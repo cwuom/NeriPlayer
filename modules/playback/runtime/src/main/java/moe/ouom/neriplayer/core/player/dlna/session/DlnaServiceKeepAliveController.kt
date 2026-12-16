@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorSpec
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorTransferMode
 import moe.ouom.neriplayer.core.player.policy.usb.isUsbExclusiveBackgroundAudioAnchorBuiltInRoute
@@ -215,7 +216,7 @@ internal class DlnaServiceKeepAliveController(
                     remoteSessionConfigured = true
                     remoteVolumeControlMode = controlType
                 }.onFailure { err ->
-                    NPLogger.w(TAG, "setPlaybackToRemote failed: ${err.message}")
+                    NPLogger.w(TAG, "setPlaybackToRemote failed", err)
                 }
             } else if (remoteVolumeProvider?.currentVolume != currentVol) {
                 runCatching { remoteVolumeProvider?.currentVolume = currentVol }
@@ -227,7 +228,7 @@ internal class DlnaServiceKeepAliveController(
             if (session != null) {
                 runCatching { session.setPlaybackToLocal(localAudioAttributes) }
                     .onFailure { err ->
-                        NPLogger.w(TAG, "setPlaybackToLocal restore failed: ${err.message}")
+                        NPLogger.w(TAG, "setPlaybackToLocal restore failed", err)
                     }
             }
         }
@@ -279,6 +280,7 @@ private class DlnaBackgroundAudioAnchor {
             val candidate = createTrackForSpec(reason, spec)
             if (candidate != null) return candidate
         }
+        NPLogger.w(TAG, "no background audio anchor could be created, renderer may drop while screen is off: reason=$reason")
         return null
     }
 
@@ -322,7 +324,7 @@ private class DlnaBackgroundAudioAnchor {
                 .setTransferMode(transferMode)
                 .setBufferSizeInBytes(bufferBytes)
                 .build()
-        }.getOrNull() ?: return null
+        }.logFallback(TAG) { "create anchor track failed: spec=${spec.name}" }.getOrNull() ?: return null
 
         if (track.state != AudioTrack.STATE_INITIALIZED) {
             runCatching { track.release() }
@@ -356,7 +358,7 @@ private class DlnaBackgroundAudioAnchor {
                 holder.track.play()
             }
             holder.track.playState == AudioTrack.PLAYSTATE_PLAYING
-        }.getOrDefault(false)
+        }.logFallback(TAG) { "start anchor track failed: spec=${holder.spec.name}" }.getOrDefault(false)
         if (!playing) {
             releaseLocked("play_failed:$reason")
             return false

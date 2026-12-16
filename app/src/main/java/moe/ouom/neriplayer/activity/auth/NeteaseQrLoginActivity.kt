@@ -96,7 +96,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
     private val webLoginLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        NPLogger.d(LOG_TAG, "Web fallback resultCode=${result.resultCode}")
+        NPLogger.i(LOG_TAG, "Web fallback resultCode=${result.resultCode}")
         if (result.resultCode == RESULT_OK) {
             hasReturned = true
             setResult(RESULT_OK, result.data)
@@ -140,7 +140,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         pollJob?.cancel()
         foregroundWebLoginToken?.close()
         foregroundWebLoginToken = null
-        NPLogger.d(LOG_TAG, "QR login activity destroyed")
+        NPLogger.i(LOG_TAG, "QR login activity destroyed: returned=$hasReturned, pollRounds=$pollRound")
         super.onDestroy()
     }
 
@@ -323,7 +323,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         currentSession = null
         if (automaticHintRes == null) tolerance.reset()
         pollRound = 0
-        NPLogger.d(
+        NPLogger.i(
             LOG_TAG,
             "Start QR login restored=${restored != null} automatic=${automaticHintRes != null} channel=$preferredChannel"
         )
@@ -368,9 +368,9 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             return null
         }
         sessionCreatedAtMs = System.currentTimeMillis()
-        NPLogger.d(
+        NPLogger.i(
             LOG_TAG,
-            "QR session ready channel=${session.channel} key=${session.key.take(4)}...${session.key.takeLast(4)} " +
+            "QR session ready channel=${session.channel} keyLength=${session.key.length} " +
                 "chainId=${session.chainId} ydDeviceTokenLength=${session.ydDeviceToken.length} " +
                 "seedCookieKeys=${session.seedCookieKeys}"
         )
@@ -411,7 +411,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         NeteaseQrPollOutcome.ConfirmedWithoutCredential -> retryOrGiveUp(session, incompleteCookieMessage())
         NeteaseQrPollOutcome.Expired -> {
             if (tolerance.tryAutoRefresh()) {
-                NPLogger.d(LOG_TAG, "QR expired, refreshing automatically")
+                NPLogger.i(LOG_TAG, "QR expired, refreshing automatically")
                 startQrLogin(automaticHintRes = CoreCommonR.string.netease_qr_login_auto_refreshed)
             } else {
                 currentSession = null
@@ -476,7 +476,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             normalized.forEach { (key, value) -> put(key, value) }
         }.toString()
         setResult(RESULT_OK, Intent().putExtra(RESULT_COOKIE, json))
-        NPLogger.d(LOG_TAG, "QR login OK, cookie keys=${normalized.keys}")
+        NPLogger.i(LOG_TAG, "QR login OK, cookie keys=${normalized.keys}")
         finish()
         return true
     }
@@ -484,7 +484,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
     private fun openWebFallback() {
         pollJob?.cancel()
         currentSession = null
-        NPLogger.d(LOG_TAG, "Open web fallback login")
+        NPLogger.i(LOG_TAG, "Open web fallback login")
         webLoginLauncher.launch(loginIntent(this, NeteaseWebLoginActivity::class.java))
     }
 
@@ -495,8 +495,9 @@ class NeteaseQrLoginActivity : ComponentActivity() {
     }
 
     private fun setStatus(text: String) {
+        // 轮询每轮都会重设同一句状态，只记变化
+        if (statusText.text?.toString() != text) NPLogger.i(LOG_TAG, "UI status=$text")
         statusText.text = text
-        NPLogger.d(LOG_TAG, "UI status=$text")
         val surface = statusText.materialColor(com.google.android.material.R.attr.colorSurface, Color.WHITE)
         val primary = statusText.materialColor(androidx.appcompat.R.attr.colorPrimary, Color.rgb(199, 37, 53))
         statusText.setTextColor(primary)

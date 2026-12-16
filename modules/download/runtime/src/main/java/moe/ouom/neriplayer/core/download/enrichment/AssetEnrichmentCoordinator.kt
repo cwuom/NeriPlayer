@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTraceToken
@@ -130,6 +131,7 @@ internal class AssetEnrichmentCoordinator(
                 if (!completionDelivered.compareAndSet(false, true)) return
                 try {
                     runCatching { onCompletion(error ?: terminalError.get()) }
+                        .logFailure("AssetEnrichment") { "资产增强完成回调失败: operationId=$normalizedId" }
                     runCatching {
                         DownloadOperationTrace.mark(
                             operationTraceToken,
@@ -165,6 +167,7 @@ internal class AssetEnrichmentCoordinator(
                     }
                 } catch (error: TimeoutCancellationException) {
                     runCatching { onTimeout(error) }
+                        .logFailure("AssetEnrichment") { "资产增强超时收尾失败: operationId=$normalizedId" }
                         .onFailure { callbackError ->
                             terminalError.compareAndSet(null, callbackError)
                         }

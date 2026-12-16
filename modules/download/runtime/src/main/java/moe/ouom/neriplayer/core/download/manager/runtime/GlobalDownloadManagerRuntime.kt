@@ -312,7 +312,7 @@ internal class DownloadRuntime(
                     state = state
                 )
             }.onFailure { error ->
-                NPLogger.w(TAG, "更新 managed_library_item 预览失败: ${error.message}")
+                NPLogger.w(TAG, "更新 managed_library_item 预览失败: ${error.message}", error)
             }
             upsertCompletedFastIndexEntry(
                 context = appContext,
@@ -419,7 +419,8 @@ internal class DownloadRuntime(
         NPLogger.w(
             TAG,
             "更新 managed library 快速索引失败: song=${song.name}, " +
-                "error=${result.error.message}"
+                "error=${result.error.message}",
+            result.error
         )
         catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
     }

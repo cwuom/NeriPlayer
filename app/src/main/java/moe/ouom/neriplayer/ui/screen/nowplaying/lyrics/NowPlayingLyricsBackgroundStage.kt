@@ -63,7 +63,10 @@ private fun readFullLocalLyrics(
     val scan = fast.localLyrics
     if (scan?.hasResolvedSidecar() == true) return scan
     return runCatching { sources.inspectLocal(request.context, song, includeEmbedded = true) }
-        .getOrElse { scan }
+        .getOrElse { error ->
+            NPLogger.fallback("NowPlayingLyrics", "本地歌词完整读取失败，沿用快读结果: songId=${song.id}", error)
+            scan
+        }
 }
 
 private fun eligibleBackgroundLocalSong(song: SongItem?, managed: Boolean): SongItem? {
@@ -96,7 +99,7 @@ private fun tryBackfillDownloadedLyrics(
     val song = request.song ?: return cached
     NPLogger.d("NowPlayingLyrics", "下载侧载快读不完整，执行一次后台补读: song=${song.name}")
     return runCatching { sources.downloaded(request.context, song) }
-        .onFailure { NPLogger.w("NowPlayingLyrics", "下载歌词读取失败: ${it.message}") }
+        .onFailure { NPLogger.w("NowPlayingLyrics", "下载歌词读取失败: songId=${song.id}", it) }
         .getOrNull() ?: cached
 }
 
@@ -143,7 +146,8 @@ private suspend fun readNeteaseOriginal(
         sources.neteaseOriginal(songId)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback("NowPlayingLyrics", "网易云原文歌词读取失败: songId=$songId", error)
         ""
     }
 }
@@ -159,7 +163,8 @@ private suspend fun readNeteaseRomanized(
         sources.neteaseRomanized(songId)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback("NowPlayingLyrics", "网易云音译歌词读取失败: songId=$songId", error)
         ""
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
@@ -72,7 +74,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
                 report = AppContainer.playbackStatsRepo.readListeningReport(period)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NPLogger.w("ListeningReport", "Generate listening report failed: period=$period", e)
                 loadFailed = true
             }
         }
@@ -91,7 +94,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
             launched = true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            NPLogger.w("ListeningReport", "Prepare listening report export failed", e)
             showExportMessage(context, R.string.report_save_failed)
         } finally {
             if (!launched) {
@@ -117,7 +121,8 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
                 if (source == selected) showExportMessage(context, R.string.report_saved)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                NPLogger.w("ListeningReport", "Save listening report failed: period=$source, hasSnapshot=${snapshot != null}", e)
                 if (source == selected) showExportMessage(context, R.string.report_save_failed)
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { snapshot?.delete() }
@@ -133,7 +138,7 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
 }
 
 @Composable
-internal fun ListeningReportAction(range: ListeningReportWindow) {
+internal fun ListeningReportAction(range: ListeningReportWindow, iconModifier: Modifier) {
     val vm = viewModel<ListeningReportViewModel>()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -142,7 +147,7 @@ internal fun ListeningReportAction(range: ListeningReportWindow) {
     }
     LaunchedEffect(range) { if (vm.selected != range) vm.close() }
     HapticIconButton(onClick = { vm.open(range) }) {
-        Icon(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.report_generate))
+        Icon(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.report_generate), modifier = iconModifier)
     }
     if (vm.selected != range) return
     val resources = LocalResources.current

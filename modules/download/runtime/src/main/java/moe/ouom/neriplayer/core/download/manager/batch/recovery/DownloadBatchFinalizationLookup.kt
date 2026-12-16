@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch.recovery
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.batch.*
 import android.content.Context
 import kotlin.time.Duration.Companion.milliseconds
@@ -192,7 +193,7 @@ internal class DownloadBatchFinalizationLookup(
             )
             val metadata = indexedMetadata ?: if (directMetadataProbeBudget > 0) {
                 directMetadataProbeBudget--
-                runCatching { downloadedAudioMetadataStore.read(context, audio) }.getOrNull()
+                runCatching { downloadedAudioMetadataStore.read(context, audio) }.logFallback(TAG) { "批量收尾读取音频元数据失败: file=${audio.name}" }.getOrNull()
             } else {
                 null
             }
@@ -215,7 +216,7 @@ internal class DownloadBatchFinalizationLookup(
             ?.let { audio ->
                 val metadata = runCatching {
                     downloadedAudioMetadataStore.read(context, audio)
-                }.getOrNull()
+                }.logFallback(TAG) { "批量收尾读取音频元数据失败: file=${audio.name}" }.getOrNull()
                 if (
                     metadata != null &&
                         isRecoveryMetadataOwnedBySong(metadata, song, normalizedOperationId)

@@ -84,7 +84,8 @@ private suspend fun persistOperationNetworkWait(
             NPLogger.w(
                 TAG,
                 "写入 WIFI 下载等待状态失败: operationId=${request.operationId}, " +
-                    "error=${error.message}"
+                    "error=${error.message}",
+                error
             )
         }
     }

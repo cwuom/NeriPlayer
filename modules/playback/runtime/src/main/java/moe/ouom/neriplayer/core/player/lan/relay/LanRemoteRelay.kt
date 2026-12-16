@@ -127,6 +127,7 @@ internal class LanRemoteRelay(
         action()
     } catch (error: IOException) {
         if (error !is LanSpoolSeekOutOfSpace && error !is LanSpoolReadCancelled && invalidated.compareAndSet(false, true)) {
+            NPLogger.w("LAN-Relay", "stage=read relay source invalidated", error)
             onInvalidated(if (error.message == "LOCAL_STORAGE") "LOCAL_STORAGE" else "SOURCE_CHANGED")
         }
         throw error

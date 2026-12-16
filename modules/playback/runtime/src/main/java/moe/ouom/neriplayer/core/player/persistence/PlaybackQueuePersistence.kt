@@ -7,6 +7,7 @@ import java.io.IOException
 import java.lang.reflect.Type
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
@@ -35,7 +36,7 @@ internal class PlaybackQueueLegacyStore(
                 this,
                 PersistedPlaybackState::class.java
             )
-        }?.getOrNull()
+        }?.logFailure("NERI-PlayerManager") { "legacy playback state is unreadable, position and mode will be lost" }?.getOrNull()
         return playbackState?.let(legacyData::withPlaybackState) ?: legacyData
     }
 
