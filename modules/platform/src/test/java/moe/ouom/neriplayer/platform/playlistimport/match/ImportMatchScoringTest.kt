@@ -47,6 +47,18 @@ class ImportMatchScoringTest {
     }
 
     @Test
+    fun `a track without an artist is only offered for confirmation`() {
+        val unsigned = track("晴天", "", durationMs = 270_000L)
+        val entry = PlaylistImportEntry("晴天", "周杰伦", durationMs = 270_000L)
+        val score = scoreImportTrack(entry, unsigned).score
+        assertTrue("score=$score", score in IMPORT_MIN_CANDIDATE_SCORE..IMPORT_UNCONFIRMED_ARTIST_CEILING)
+
+        // 原文也没写歌手时没有可核对的，按歌名打分
+        val titleOnly = scoreImportTrack(PlaylistImportEntry("晴天", ""), unsigned).score
+        assertTrue("titleOnly=$titleOnly", titleOnly >= IMPORT_NETEASE_ACCEPT_SCORE)
+    }
+
+    @Test
     fun `a live version loses to the studio version unless asked for`() {
         val studioEntry = PlaylistImportEntry("晴天", "周杰伦")
         val studio = scoreImportTrack(studioEntry, track("晴天", "周杰伦")).score

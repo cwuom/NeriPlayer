@@ -41,6 +41,8 @@ private const val MIN_CONTAINMENT_RATIO = 0.6
 /**
  * 给曲库候选打 0..100 分。
  *
+ * 候选没写歌手时无法确认是不是原唱，总分封顶在 [IMPORT_UNCONFIRMED_ARTIST_CEILING]。
+ *
  * 歌名占大头：同名不同歌手只有 62 分，过不了自动采用的门槛，避免把翻唱当原唱；
  * 版本标记（现场、伴奏、翻唱、女声版…）不一致时歌名相似度被压到 0.45，
  * 并且加完时长、专辑分之后总分封顶在 [IMPORT_VERSION_MISMATCH_CEILING]：
@@ -52,8 +54,10 @@ fun scoreImportTrack(entry: PlaylistImportEntry, candidate: ImportTrackCandidate
     return entry.readings.mapIndexed { index, reading ->
         val base = scoreReading(reading, candidate) + if (index == 0) PRIMARY_READING_BONUS else 0
         val mismatch = importVersionMarkers(reading.title) != importVersionMarkers(candidate.title)
-        val ceiling = if (mismatch) IMPORT_VERSION_MISMATCH_CEILING else 100
-        ImportMatchScore((base + adjustment).roundToInt().coerceIn(0, ceiling), reading, mismatch)
+        // 没署名的多是私人上传的翻录，歌名一字不差也不能直接采用
+        val unsigned = reading.artist.isNotBlank() && splitImportArtists(candidate.artist).isEmpty()
+        val unrated = ImportMatchScore(0, reading, mismatch, artistUnconfirmed = unsigned)
+        unrated.copy(score = (base + adjustment).roundToInt().coerceIn(0, unrated.ceiling))
     }.maxBy { it.score }
 }
 
