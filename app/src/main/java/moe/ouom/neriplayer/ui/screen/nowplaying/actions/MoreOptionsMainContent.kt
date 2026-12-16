@@ -96,6 +96,10 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.roaming.NeteaseRoaming
+import moe.ouom.neriplayer.ui.component.playback.roaming.NeteaseRoamingSheet
+import moe.ouom.neriplayer.ui.component.playback.roaming.neteaseRoamingModeTitleRes
+import androidx.compose.material.icons.outlined.Radio
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -211,6 +215,7 @@ internal fun MoreOptionsMainContent(
                 onClick = onOpenListenTogether
             )
             PlaybackStatsAction(originalSong)
+            NeteaseRoamingAction()
         }
         MoreOptionsGroup {
             MetadataAndPlaybackActions(
@@ -710,6 +715,41 @@ private fun DislikeSongAction(song: SongItem) {
             }
         }
     )
+}
+
+/**
+ * 「私人漫游」菜单项：打开模式面板，选一个场景后持续播放。
+ *
+ * 漫游是账号级功能，和当前放的是哪个平台的歌无关，所以只看有没有登录网易云。
+ */
+@Composable
+private fun NeteaseRoamingAction() {
+    val loggedIn = remember { AppContainer.neteaseClient.hasLogin() }
+    if (!loggedIn) return
+    val station = NeteaseRoaming.station
+    val state by station.state.collectAsStateWithLifecycle()
+    var showSheet by remember { mutableStateOf(false) }
+    MoreOptionsItem(
+        title = stringResource(CoreCommonR.string.home_netease_private_fm),
+        icon = Icons.Outlined.Radio,
+        hue = MoreHueTeal,
+        subtitle = state.mode?.let { stringResource(neteaseRoamingModeTitleRes(it)) },
+        onClick = { showSheet = true }
+    )
+    if (showSheet) {
+        NeteaseRoamingSheet(
+            state = state,
+            onSelect = { mode ->
+                station.start(mode)
+                showSheet = false
+            },
+            onStop = {
+                station.stop()
+                showSheet = false
+            },
+            onDismiss = { showSheet = false }
+        )
+    }
 }
 
 /**
