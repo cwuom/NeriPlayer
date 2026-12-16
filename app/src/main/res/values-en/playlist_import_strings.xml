@@ -4,23 +4,9 @@
     <string name="playlist_import_entry">Import playlist from clipboard</string>
     <string name="playlist_import_default_name">Imported playlist</string>
 
-    <string name="playlist_import_description">Paste a list of songs, a playlist share link or the contents of an exported playlist file.</string>
-    <string name="playlist_import_editor_label">Playlist text</string>
-    <string name="playlist_import_dock_waiting">No content entered</string>
-    <string name="playlist_import_review_ready">Matching finished</string>
-    <string name="playlist_import_stat_unmatched">Not found</string>
-    <string name="playlist_import_section_tracks">Tracks</string>
-    <string name="playlist_import_status_uncertain">Check · %1$d</string>
+    <string name="playlist_import_status_uncertain">To confirm</string>
     <string name="playlist_import_pick">Select</string>
-    <string name="playlist_import_dock_matching">Matched %1$d / %2$d</string>
-    <plurals name="playlist_import_dock_selected">
-        <item quantity="one">%1$d selected</item>
-        <item quantity="other">%1$d selected</item>
-    </plurals>
-    <string name="playlist_import_dock_none">No songs selected</string>
-    <string name="playlist_import_dock_import">Import</string>
-    <string name="playlist_import_dock_stop">Stop</string>
-    <string name="playlist_import_input_placeholder">One song per line, for example:\nYellow - Coldplay\nFix You - Coldplay</string>
+    <string name="playlist_import_input_placeholder">One song per line: Title - Artist\nPlaylist links are also supported</string>
     <string name="playlist_import_paste">Paste from clipboard</string>
     <string name="playlist_import_clear">Clear</string>
     <string name="playlist_import_clipboard_empty">No text on the clipboard</string>
@@ -29,9 +15,8 @@
         <item quantity="other">%1$d lines</item>
     </plurals>
 
-    <string name="playlist_import_detected_title">Detected</string>
     <string name="playlist_import_detected_empty">No songs recognised. Check the format of the text.</string>
-    <string name="playlist_import_parsing">Recognising…</string>
+    <string name="playlist_import_parsing">Recognising</string>
     <plurals name="playlist_import_song_count">
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
@@ -52,18 +37,8 @@
         <item quantity="one">%1$d more</item>
         <item quantity="other">%1$d more</item>
     </plurals>
-    <string name="playlist_import_format_plain">Plain text</string>
-    <string name="playlist_import_format_table">Table</string>
-    <string name="playlist_import_format_json">JSON</string>
-    <string name="playlist_import_format_lx">LX Music list</string>
-    <string name="playlist_import_format_m3u">M3U playlist</string>
-    <string name="playlist_import_format_link">Share link</string>
     <string name="playlist_import_link_hint">Songs in the links are loaded after matching starts</string>
 
-    <string name="playlist_import_leading_title_used">The first line “%1$s” will be used as the playlist name</string>
-    <string name="playlist_import_leading_title_as_song">Use as song</string>
-    <string name="playlist_import_leading_song_used">The first line will be imported as a song</string>
-    <string name="playlist_import_leading_song_as_title">Use as name</string>
     <string name="playlist_import_order_title">Order on each line</string>
     <string name="playlist_import_order_auto">Auto</string>
     <string name="playlist_import_order_title_first">Title first</string>
@@ -77,7 +52,6 @@
 
     <string name="playlist_import_name_label">Playlist name</string>
     <string name="playlist_import_name_append">A playlist with this name already exists. Songs will be added to it.</string>
-    <string name="playlist_import_name_new">A new playlist will be created</string>
     <string name="playlist_import_fetch_lyrics">Add lyrics to Bilibili tracks</string>
     <string name="playlist_import_fetch_lyrics_hint">Kugou is used first, then QQ Music</string>
 
@@ -86,12 +60,11 @@
     <string name="playlist_import_filter_uncertain">To confirm %1$d</string>
     <string name="playlist_import_filter_unmatched">Unmatched %1$d</string>
     <string name="playlist_import_select_all">Select all</string>
-    <string name="playlist_import_select_none">Select none</string>
+    <string name="playlist_import_select_none">Deselect all</string>
     <string name="playlist_import_filter_empty">No songs</string>
 
     <string name="playlist_import_source_netease">NetEase</string>
     <string name="playlist_import_source_bilibili">Bilibili</string>
-    <string name="playlist_import_status_pending">Matching…</string>
     <string name="playlist_import_status_unmatched">No matching source found</string>
     <string name="playlist_import_original_text">Original text: %1$s</string>
     <string name="playlist_import_include">Import this song</string>
@@ -113,25 +86,15 @@
     <string name="playlist_import_candidates_empty">No sources found</string>
     <string name="playlist_import_candidates_skip">Do not import this song</string>
 
-    <string name="playlist_import_selected_summary">NetEase %1$d · Bilibili %2$d</string>
-
     <string name="playlist_import_importing">Adding covers and lyrics</string>
     <string name="playlist_import_importing_plain">Saving the playlist</string>
 
-    <string name="playlist_import_done_title">Import complete</string>
-    <string name="playlist_import_done_created">Created playlist \"%1$s\"</string>
-    <string name="playlist_import_done_appended">Added to playlist \"%1$s\"</string>
-    <string name="playlist_import_done_stat_added">Imported</string>
-    <string name="playlist_import_done_stat_netease">NetEase</string>
-    <string name="playlist_import_done_stat_bilibili">Bilibili</string>
-    <string name="playlist_import_done_stat_lyrics">Lyrics added</string>
     <plurals name="playlist_import_done_skipped">
         <item quantity="one">%1$d song was already in the playlist and was not added again</item>
         <item quantity="other">%1$d songs were already in the playlist and were not added again</item>
     </plurals>
     <string name="playlist_import_done_open">Open playlist</string>
     <string name="playlist_import_done_again">Import another</string>
-    <string name="playlist_import_done_finish">Done</string>
 
     <string name="playlist_import_error_nothing_found">No songs to import were found</string>
     <string name="playlist_import_error_links_failed">The link could not be loaded. The playlist may be private or the link may have expired.</string>
@@ -142,4 +105,25 @@
     <string name="playlist_import_leave_message">Completed matches will not be kept.</string>
     <string name="playlist_import_leave_confirm">Discard</string>
     <string name="playlist_import_leave_stay">Continue</string>
+
+    <string name="playlist_import_first_line_as_name">Use the first line as the playlist name</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_stop">Stop matching</string>
+    <string name="playlist_import_none_selected">No songs selected</string>
+    <plurals name="playlist_import_confirm">
+        <item quantity="one">Import %1$d song</item>
+        <item quantity="other">Import %1$d songs</item>
+    </plurals>
+    <plurals name="playlist_import_done_created">
+        <item quantity="one">%1$d song imported</item>
+        <item quantity="other">%1$d songs imported</item>
+    </plurals>
+    <plurals name="playlist_import_done_appended">
+        <item quantity="one">%1$d song added to this playlist</item>
+        <item quantity="other">%1$d songs added to this playlist</item>
+    </plurals>
+    <plurals name="playlist_import_done_lyrics">
+        <item quantity="one">Lyrics added to %1$d song</item>
+        <item quantity="other">Lyrics added to %1$d songs</item>
+    </plurals>
 </resources>

@@ -6,23 +6,22 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,17 +29,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -95,22 +98,29 @@ internal fun PlaylistImportScreen(
         leave()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    ImportAurora()
+    val page = state.stage.page()
+    val topAppBarState = rememberTopAppBarState()
+    // 内容一屏放得下的页面不让标题栏跟着手指收起
+    val collapsible = page == ImportPage.REVIEW || (page == ImportPage.INPUT && state.text.isNotBlank())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = topAppBarState,
+        snapAnimationSpec = null,
+        canScroll = { collapsible }
+    )
+    LaunchedEffect(page) {
+        topAppBarState.heightOffset = 0f
+        topAppBarState.contentOffset = 0f
+    }
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = NavigationHostPageContentWindowInsets,
         containerColor = Color.Transparent,
         snackbarHost = {
             NeriSnackbarHost(hostState = snackbarHostState, bottomPadding = LocalMiniPlayerHeight.current)
         },
         topBar = {
-            TopAppBar(
-                title = {
-                    // 输入页正文里已有同名的大标题，标题栏不再重复
-                    if (state.stage != PlaylistImportStage.INPUT) {
-                        Text(stringResource(AppR.string.playlist_import_title))
-                    }
-                },
+            NeriLargeTopAppBar(
+                title = { Text(stringResource(AppR.string.playlist_import_title)) },
                 navigationIcon = {
                     HapticIconButton(onClick = leave) {
                         Icon(
@@ -119,24 +129,21 @@ internal fun PlaylistImportScreen(
                         )
                     }
                 },
-                windowInsets = WindowInsets.statusBars,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface
-                )
+                scrollBehavior = scrollBehavior,
+                windowInsets = WindowInsets.statusBars
             )
         }
     ) { padding ->
-        ImportPages(
-            state = state,
-            session = session,
-            snackbarHostState = snackbarHostState,
-            onOpenCandidates = { candidateRowIndex = it },
-            onOpenPlaylist = onOpenPlaylist,
-            onFinish = onBack,
-            modifier = Modifier.fillMaxSize().padding(padding)
-        )
-    }
+        Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            ImportPages(
+                state = state,
+                session = session,
+                snackbarHostState = snackbarHostState,
+                onOpenCandidates = { candidateRowIndex = it },
+                onOpenPlaylist = onOpenPlaylist,
+                modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()
+            )
+        }
     }
 
     candidateRowIndex?.let { index ->
@@ -172,7 +179,6 @@ private fun ImportPages(
     snackbarHostState: SnackbarHostState,
     onOpenCandidates: (Int) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
-    onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -183,9 +189,7 @@ private fun ImportPages(
         targetState = state.stage.page(),
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(tween(240, delayMillis = 60, easing = FastOutSlowInEasing)) +
-                slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 12 })
-                .togetherWith(fadeOut(tween(140)))
+            fadeIn(tween(220, delayMillis = 60, easing = FastOutSlowInEasing)).togetherWith(fadeOut(tween(140)))
         },
         label = "playlist-import-page"
     ) { page ->
@@ -235,12 +239,11 @@ private fun ImportPages(
             ImportPage.DONE -> state.result?.let { result ->
                 PlaylistImportDoneContent(
                     result = result,
-                    coverUrls = remember(state.rows) {
-                        state.rows.filter { it.willImport }.take(3).map { it.coverUrl }
+                    coverUrl = remember(state.rows) {
+                        state.rows.firstOrNull { it.willImport && it.coverUrl != null }?.coverUrl
                     },
                     onOpenPlaylist = { onOpenPlaylist(result.playlistId) },
-                    onImportAnother = session::reset,
-                    onFinish = onFinish
+                    onImportAnother = session::reset
                 )
             }
         }

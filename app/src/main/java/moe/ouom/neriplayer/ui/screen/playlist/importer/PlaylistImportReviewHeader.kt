@@ -1,65 +1,35 @@
 package moe.ouom.neriplayer.ui.screen.playlist.importer
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.PlaylistRemove
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
-import moe.ouom.neriplayer.ui.component.common.NeriSwitch
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
-import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportFilter
-import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportStage
+import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportProgress
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportSummary
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportUiState
 
-/** 歌单名直接写在页面最上面，像标题一样大，点一下就能改 */
+/** 歌单名直接在卡片里改，不再套一个输入框 */
 @Composable
 internal fun ImportNameEditor(
     state: PlaylistImportUiState,
@@ -67,327 +37,141 @@ internal fun ImportNameEditor(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val underline by animateColorAsState(
-        targetValue = if (focused) colors.primary else colors.outlineVariant,
-        label = "playlist-import-name-underline"
-    )
-    val nameStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(AppR.string.playlist_import_name_label),
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.onSurfaceVariant
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(
-                value = state.playlistName,
-                onValueChange = onNameChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = nameStyle.copy(color = colors.onSurface),
-                cursorBrush = SolidColor(colors.primary),
-                interactionSource = interaction,
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (state.playlistName.isEmpty()) {
-                            Text(
-                                text = stringResource(AppR.string.playlist_import_default_name),
-                                style = nameStyle,
-                                color = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                                maxLines = 1
-                            )
-                        }
-                        innerTextField()
+    val label = stringResource(AppR.string.playlist_import_name_label)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        BasicTextField(
+            value = state.playlistName,
+            onValueChange = onNameChange,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { innerTextField ->
+                Box {
+                    if (state.playlistName.isEmpty()) {
+                        Text(
+                            text = stringResource(AppR.string.playlist_import_default_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
                     }
+                    innerTextField()
                 }
-            )
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = null,
-                tint = if (focused) colors.primary else colors.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+            }
+        )
+        if (state.appendsToExisting) {
+            Text(
+                text = stringResource(AppR.string.playlist_import_name_append),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
             )
         }
-        Box(modifier = Modifier.fillMaxWidth().height(if (focused) 2.dp else 1.dp).background(underline))
-        Text(
-            text = stringResource(
-                if (state.appendsToExisting) {
-                    AppR.string.playlist_import_name_append
-                } else {
-                    AppR.string.playlist_import_name_new
-                }
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (state.appendsToExisting) colors.tertiary else colors.onSurfaceVariant
-        )
     }
 }
 
-/** 匹配进度和结果分布：一条按来源着色的比例条，下面三块数字 */
 @Composable
-internal fun ImportMatchOverview(
-    state: PlaylistImportUiState,
-    summary: PlaylistImportSummary,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    val matching = state.stage == PlaylistImportStage.MATCHING
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (matching) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+internal fun ImportMatchProgress(progress: PlaylistImportProgress, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(
-                    if (matching) AppR.string.playlist_import_matching else AppR.string.playlist_import_review_ready
-                ),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = stringResource(AppR.string.playlist_import_matching),
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = if (matching) {
-                    stringResource(AppR.string.playlist_import_count_progress, state.progress.done, state.progress.total)
-                } else {
-                    pluralStringResource(AppR.plurals.playlist_import_song_count, summary.total, summary.total)
-                },
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = colors.onSurfaceVariant
+                text = stringResource(AppR.string.playlist_import_count_progress, progress.done, progress.total),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        ImportDistributionBar(summary)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(
-                count = summary.neteaseFound,
-                label = stringResource(AppR.string.playlist_import_source_netease),
-                tint = ImportNeteaseColor
-            )
-            StatTile(
-                count = summary.bilibiliFound,
-                label = stringResource(AppR.string.playlist_import_source_bilibili),
-                tint = ImportBilibiliColor
-            )
-            StatTile(
-                count = summary.unmatched,
-                label = stringResource(AppR.string.playlist_import_stat_unmatched),
-                tint = colors.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImportDistributionBar(summary: PlaylistImportSummary) {
-    val colors = MaterialTheme.colorScheme
-    val total = summary.total.coerceAtLeast(1).toFloat()
-    val netease by animateFloatAsState(summary.neteaseFound / total, label = "playlist-import-bar-netease")
-    val bilibili by animateFloatAsState(summary.bilibiliFound / total, label = "playlist-import-bar-bilibili")
-    val unmatched by animateFloatAsState(summary.unmatched / total, label = "playlist-import-bar-unmatched")
-    val neutral = colors.onSurfaceVariant.copy(alpha = 0.45f)
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(8.dp)
-            .clip(CircleShape)
-            .background(colors.onSurface.copy(alpha = 0.07f))
-    ) {
-        val gap = 2.dp.toPx()
-        var x = 0f
-        listOf(netease to ImportNeteaseColor, bilibili to ImportBilibiliColor, unmatched to neutral)
-            .forEach { (fraction, color) ->
-                val width = size.width * fraction
-                if (width > 0.5f) {
-                    drawRect(color, Offset(x, 0f), Size((width - gap).coerceAtLeast(1f), size.height))
-                    x += width
-                }
-            }
-    }
-}
-
-@Composable
-private fun RowScope.StatTile(count: Int, label: String, tint: Color) {
-    val shown by animateIntAsState(count, label = "playlist-import-stat")
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(tint.copy(alpha = 0.10f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = shown.toString(),
-            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color = tint
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-internal fun ImportLyricsToggle(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.onSurface.copy(alpha = 0.045f))
-            // 整行是一个开关：读屏读到的是「补齐歌词，开关，已开启」，而不是一个没名字的开关
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Lyrics,
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                text = stringResource(AppR.string.playlist_import_fetch_lyrics),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = stringResource(AppR.string.playlist_import_fetch_lyrics_hint),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant
-            )
-        }
-        NeriSwitch(checked = checked, onCheckedChange = null)
+        ImportProgressBar(fraction = progress.fraction, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 internal fun ImportNotices(state: PlaylistImportUiState, modifier: Modifier = Modifier) {
-    val error = MaterialTheme.colorScheme.error
-    val problems = state.failedLinkCount + state.missingRemoteCount + state.truncatedLinkCount +
-        state.neteaseUnavailableCount
-    if (problems == 0) return
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(error.copy(alpha = 0.09f))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (state.failedLinkCount > 0) {
-            ImportIconLine(
-                icon = Icons.Rounded.LinkOff,
-                text = pluralStringResource(
-                    AppR.plurals.playlist_import_notice_links_failed,
-                    state.failedLinkCount,
-                    state.failedLinkCount
-                ),
-                tint = error
-            )
-        }
-        if (state.missingRemoteCount > 0) {
-            ImportIconLine(
-                icon = Icons.Rounded.ErrorOutline,
-                text = pluralStringResource(
-                    AppR.plurals.playlist_import_notice_remote_missing,
-                    state.missingRemoteCount,
-                    state.missingRemoteCount
-                ),
-                tint = error
-            )
-        }
-        if (state.truncatedLinkCount > 0) {
-            ImportIconLine(
-                icon = Icons.Rounded.PlaylistRemove,
-                text = pluralStringResource(
-                    AppR.plurals.playlist_import_truncated_count,
-                    state.truncatedLinkCount,
-                    state.truncatedLinkCount
-                ),
-                tint = error
-            )
-        }
-        if (state.neteaseUnavailableCount > 0) {
-            ImportIconLine(
-                icon = Icons.Rounded.CloudOff,
-                text = pluralStringResource(
-                    AppR.plurals.playlist_import_notice_netease_unavailable,
-                    state.neteaseUnavailableCount,
-                    state.neteaseUnavailableCount
-                ),
-                tint = error
+    val notices = listOf(
+        AppR.plurals.playlist_import_notice_links_failed to state.failedLinkCount,
+        AppR.plurals.playlist_import_notice_remote_missing to state.missingRemoteCount,
+        AppR.plurals.playlist_import_truncated_count to state.truncatedLinkCount,
+        AppR.plurals.playlist_import_notice_netease_unavailable to state.neteaseUnavailableCount
+    ).filter { it.second > 0 }
+    if (notices.isEmpty()) return
+    Column(modifier = modifier.padding(horizontal = ImportTextInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        notices.forEach { (text, count) ->
+            Text(
+                text = pluralStringResource(text, count, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
             )
         }
     }
 }
 
-/** 歌曲列表的小标题、全选开关和筛选条 */
+/** 筛选条，以及来源统计和全选 */
 @Composable
 internal fun ImportTracksHeader(
     filter: PlaylistImportFilter,
     summary: PlaylistImportSummary,
-    showBulkActions: Boolean,
+    /** 当前筛选下没有可勾选的歌曲时为 null，不显示全选 */
+    allIncluded: Boolean?,
     onFilterChange: (PlaylistImportFilter) -> Unit,
     onSetAll: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pagePadding = NeriDesign.tokens.pageHorizontalPadding
     val chips = listOf(
-        PlaylistImportFilter.ALL to stringResource(AppR.string.playlist_import_filter_all, summary.total),
-        PlaylistImportFilter.MATCHED to stringResource(AppR.string.playlist_import_filter_matched, summary.matched),
-        PlaylistImportFilter.UNCERTAIN to
-            stringResource(AppR.string.playlist_import_filter_uncertain, summary.uncertain),
-        PlaylistImportFilter.UNMATCHED to
-            stringResource(AppR.string.playlist_import_filter_unmatched, summary.unmatched)
-    )
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Triple(PlaylistImportFilter.ALL, AppR.string.playlist_import_filter_all, summary.total),
+        Triple(PlaylistImportFilter.MATCHED, AppR.string.playlist_import_filter_matched, summary.matched),
+        Triple(PlaylistImportFilter.UNCERTAIN, AppR.string.playlist_import_filter_uncertain, summary.uncertain),
+        Triple(PlaylistImportFilter.UNMATCHED, AppR.string.playlist_import_filter_unmatched, summary.unmatched)
+    ).filter { (value, _, count) -> count > 0 || value == PlaylistImportFilter.ALL || value == filter }
+    Column(modifier = modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = pagePadding, end = pagePadding - 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = ImportPagePadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = stringResource(AppR.string.playlist_import_section_tracks),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            if (showBulkActions) {
-                HapticTextButton(onClick = { onSetAll(true) }) {
-                    Text(stringResource(AppR.string.playlist_import_select_all))
-                }
-                HapticTextButton(onClick = { onSetAll(false) }) {
-                    Text(stringResource(AppR.string.playlist_import_select_none))
-                }
+            chips.forEach { (value, label, count) ->
+                NeriChoiceChip(
+                    selected = filter == value,
+                    onClick = { onFilterChange(value) },
+                    label = stringResource(label, count)
+                )
             }
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = pagePadding),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .heightIn(min = 48.dp)
+                .padding(start = ImportPagePadding, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            chips.forEach { (value, label) ->
-                NeriChoiceChip(selected = filter == value, onClick = { onFilterChange(value) }, label = label)
+            Text(
+                // 还没有结果时留空，行高不变，列表不会跳
+                text = if (summary.neteaseFound + summary.bilibiliFound > 0) {
+                    stringResource(
+                        AppR.string.playlist_import_source_summary,
+                        summary.neteaseFound,
+                        summary.bilibiliFound
+                    )
+                } else {
+                    ""
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            if (allIncluded != null) {
+                HapticTextButton(onClick = { onSetAll(!allIncluded) }) {
+                    Text(
+                        stringResource(
+                            if (allIncluded) AppR.string.playlist_import_select_none else AppR.string.playlist_import_select_all
+                        )
+                    )
+                }
             }
         }
     }
