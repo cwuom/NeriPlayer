@@ -18,8 +18,12 @@ internal class GitHubRateLimitedWorkerHost(
             return SyncWorkerOutcome.FAILURE
         }
         val remaining = error.retryAtMillis.coerceAtLeast(0L) - nowMillis().coerceAtLeast(0L)
-        NPLogger.w("SyncWorker", "GitHub rate limited, sync continues in ${remaining / 1_000L} s, manual=$manual")
-        scheduleContinuation(remaining.coerceAtLeast(1_000L), manual)
+        continueLater(remaining.coerceAtLeast(1_000L), manual)
         return SyncWorkerOutcome.SUCCESS
+    }
+
+    private fun continueLater(delayMillis: Long, manual: Boolean) {
+        NPLogger.w("SyncWorker", "GitHub rate limited, sync continues in ${delayMillis / 1_000L} s, manual=$manual")
+        scheduleContinuation(delayMillis, manual)
     }
 }

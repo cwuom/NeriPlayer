@@ -23,6 +23,21 @@ internal fun logRemoteSnapshot(tag: String, snapshot: SyncDatasetRemoteSnapshot<
     NPLogger.i(tag, "Remote data: migrationUpload=${snapshot.requiresMigrationUpload}, ${syncDataSummary(dataset.data)}")
 }
 
+/** 被取消时没有结果日志，只有耗时那一行能说明同步停在了哪个时间点 */
+internal suspend fun <T> loggedSync(
+    tag: String,
+    logResult: (T) -> Unit,
+    sync: suspend () -> T
+): T {
+    val started = System.nanoTime()
+    NPLogger.i(tag, "Sync started")
+    try {
+        return sync().also(logResult)
+    } finally {
+        NPLogger.i(tag, "Sync total: ${(System.nanoTime() - started) / 1_000_000L} ms")
+    }
+}
+
 internal fun logSyncResult(tag: String, result: Result<SyncResult>) {
     result.logFailure(tag) { "Sync failed" }.onSuccess {
         NPLogger.i(tag, "Sync result: kind=${it.messageKind}, success=${it.success}, " +

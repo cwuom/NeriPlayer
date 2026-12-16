@@ -36,17 +36,30 @@ internal class SyncRepositoryWorkerHost(
     override suspend fun synchronize(): Result<SyncResult> = sync()
 
     override suspend fun handleFailure(error: Throwable?, manual: Boolean, unexpected: Boolean): SyncWorkerOutcome {
-        if (error is SyncProtocolUpgradeRequiredException) return SyncWorkerOutcome.SUCCESS.also {
-            NPLogger.i(TAG, "$provider background sync stopped: the remote upgrade is waiting for confirmation")
-        }
+        if (error is SyncProtocolUpgradeRequiredException) return stoppedForUpgrade()
         val kind = classifier.classify(error)
         val silent = shouldReadSilentPreference(kind, manual) && readSilentFailure()
+        return conclude(error, kind, manual, unexpected, silent)
+    }
+
+    private fun conclude(
+        error: Throwable?,
+        kind: SyncWorkerFailureKind,
+        manual: Boolean,
+        unexpected: Boolean,
+        silent: Boolean
+    ): SyncWorkerOutcome {
         val decision = SyncWorkerFailurePolicy.decide(provider, kind, manual, unexpected, silent)
         // 同步本身的失败已由管理器记录，任务外层抛出的异常只会出现在这里
         NPLogger.w(TAG, "$provider background sync failed: kind=$kind, manual=$manual, unexpected=$unexpected, " +
             "notify=${decision.notify}, outcome=${decision.outcome}", error.takeIf { unexpected })
         if (decision.notify) notifyFailure(error)
         return decision.outcome
+    }
+
+    private fun stoppedForUpgrade(): SyncWorkerOutcome {
+        NPLogger.i(TAG, "$provider background sync stopped: the remote upgrade is waiting for confirmation")
+        return SyncWorkerOutcome.SUCCESS
     }
 
     private fun logBlocked(allowed: Boolean, reason: String) {
