@@ -197,7 +197,7 @@ class LocalAudioImportRawId3MetadataTest {
         result.songs.forEachIndexed { index, song -> assertEquals(songs[index], song) }
         verifyNoInteractions(resolver)
 
-        val hydrated = result.songs.map { hydrateLocalSongIdentityMetadata(context, it) }
+        val hydrated = hydrateDeferredSongIdentities(context, result.songs)
 
         assertEquals(257, hydrated.size)
         hydrated.forEach { song ->

@@ -110,6 +110,38 @@ private fun SongItem.withEditedLyricsFrom(song: SongItem): SongItem {
     )
 }
 
+/** 读取 [original] 的标签期间，用户在 [current] 上的修改不能被读取结果盖掉；读取结果自己改动的字段照常生效 */
+internal fun SongItem.withEditsSince(original: SongItem, current: SongItem): SongItem {
+    fun <T> latest(field: (SongItem) -> T): T = field(if (field(this) == field(original)) current else this)
+    val merged = copy(
+        customName = latest(SongItem::customName),
+        customArtist = latest(SongItem::customArtist),
+        customCoverUrl = latest(SongItem::customCoverUrl),
+        userLyricOffsetMs = latest(SongItem::userLyricOffsetMs)
+    )
+    // 恢复原歌词会清除编辑标记，所以只要歌词变过就整体沿用，不看标记
+    return if (current.hasSameLyricsAs(original)) merged else merged.withMatchedLyricsFrom(current)
+}
+
+private fun SongItem.hasSameLyricsAs(other: SongItem): Boolean = withMatchedLyricsFrom(other) == this
+
+/** 重新读取文件后，文件里没有歌词时保留 [entry] 在线匹配或手动编辑的歌词 */
+internal fun SongItem.withMatchedLyricsOf(entry: SongItem): SongItem {
+    val keepsOnlineMatch = entry.matchedLyricSource != null && matchedLyric == null
+    if (entry.lyricSyncEdited != true && !keepsOnlineMatch) return this
+    return withMatchedLyricsFrom(entry)
+}
+
+private fun SongItem.withMatchedLyricsFrom(entry: SongItem): SongItem = copy(
+    matchedLyric = entry.matchedLyric,
+    matchedTranslatedLyric = entry.matchedTranslatedLyric,
+    matchedRomanizedLyric = entry.matchedRomanizedLyric,
+    matchedLyricSource = entry.matchedLyricSource,
+    matchedSongId = entry.matchedSongId,
+    lyricSyncRevision = entry.lyricSyncRevision,
+    lyricSyncEdited = entry.lyricSyncEdited
+)
+
 internal fun hydrateLocalSongMetadata(
     context: Context,
     song: SongItem,

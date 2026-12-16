@@ -19,6 +19,8 @@
     <string name="settings_explore_search_history_desc">Show and record search keywords on Explore</string>
     <string name="settings_usb_device_attach_handling">Handle USB DAC Attach</string>
     <string name="settings_usb_device_attach_handling_desc">Turn off to stop NeriPlayer from opening to handle USB DACs or FreeDSP cables when attached</string>
+    <string name="settings_local_library_auto_refresh">Auto-update local music</string>
+    <string name="settings_local_library_auto_refresh_desc">After your first scan, new audio files are added and entries whose files are gone are removed. No files are ever deleted</string>
     <string name="settings_playback_idle_shutdown">Exit playback service when paused</string>
     <string name="settings_playback_idle_shutdown_desc">Remove notification after timeout; keep queue and progress</string>
     <string name="settings_prefer_high_refresh_rate">High Refresh Rate</string>

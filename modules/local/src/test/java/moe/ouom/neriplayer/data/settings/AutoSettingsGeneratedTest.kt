@@ -208,6 +208,10 @@ class AutoSettingsGeneratedTest {
             "explore_search_history_enabled" in booleanKeyNames
         )
         assertTrue(
+            "local library auto refresh switch should be exportable",
+            "local_library_auto_refresh_enabled" in booleanKeyNames
+        )
+        assertTrue(
             "USB attach handling switch should be exportable",
             "usb_device_attach_handling_enabled" in booleanKeyNames
         )
@@ -624,6 +628,17 @@ class AutoSettingsGeneratedTest {
         assertEquals("explore_search_history_enabled", setting.preferencesKey.name)
         assertEquals(true, setting.defaultValue)
         assertEquals(SettingUiType.Switch, AutoSettingsMetadata.setting(setting.key)?.ui)
+    }
+
+    @Test
+    fun localLibraryAutoRefreshDefaultsToEnabledInGeneralSettings() {
+        val setting = AutoSettingsSchema.general.localLibraryAutoRefreshEnabled
+        val metadata = AutoSettingsMetadata.setting(setting.key)
+
+        assertEquals("local_library_auto_refresh_enabled", setting.preferencesKey.name)
+        assertEquals(true, setting.defaultValue)
+        assertEquals(SettingUiType.Switch, metadata?.ui)
+        assertEquals(AutoSettingsSections.general, metadata?.section)
     }
 
     @Test

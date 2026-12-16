@@ -501,8 +501,7 @@ class LocalPlaylistRepository private constructor(
             playlistId, songs, hydrateLocalMetadata, preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
         )
 
-    @VisibleForTesting
-    internal suspend fun applySongMetadataUpdatesForTest(updates: List<SongMetadataUpdate>) =
+    internal suspend fun applySongMetadataUpdates(updates: List<SongMetadataUpdate>) =
         metadata.applySongMetadataUpdates(updates)
 
     @VisibleForTesting

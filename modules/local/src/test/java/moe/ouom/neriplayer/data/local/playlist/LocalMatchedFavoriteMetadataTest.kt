@@ -129,7 +129,7 @@ class LocalMatchedFavoriteMetadataTest : LocalPlaylistRepositoryTestSupport() {
             matchedLyricSource = null, matchedSongId = null, customName = "Scanned title"
         )
 
-        fixture.repository.applySongMetadataUpdatesForTest(listOf(
+        fixture.repository.applySongMetadataUpdates(listOf(
             SongMetadataUpdate(queueSong, candidate)
         ))
 

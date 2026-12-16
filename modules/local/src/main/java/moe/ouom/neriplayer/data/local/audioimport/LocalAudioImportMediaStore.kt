@@ -176,7 +176,8 @@ internal fun probeReadableContentReference(context: Context, uri: Uri): Boolean 
 internal class DeviceMediaStoreScan(
     private val context: Context,
     private val progress: LocalAudioScanProgressEmitter,
-    private val scanStartedAt: Long
+    private val scanStartedAt: Long,
+    private val songSelection: ScannedSongSelection = ScannedSongSelection.ALL
 ) {
     private val songs = mutableListOf<SongItem>()
     private var failed = 0
@@ -432,7 +433,7 @@ internal class DeviceMediaStoreScan(
             ) + indexedManagedSidecarReferences
             completeScannedSongs(
                 context = context,
-                songs = orderScannedSongs(songs),
+                songs = orderScannedSongs(songSelection.select(songs)),
                 progress = progress,
                 visitedDirectories = 0,
                 knownSidecarReferences = knownSidecarReferences
@@ -480,7 +481,8 @@ internal class DeviceMediaStoreScan(
 internal suspend fun scanExternalStorageFolderWithMediaStore(
     context: Context,
     folderUri: Uri,
-    progress: LocalAudioScanProgressEmitter
+    progress: LocalAudioScanProgressEmitter,
+    songSelection: ScannedSongSelection = ScannedSongSelection.ALL
 ): LocalAudioImportResult? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         return null
@@ -549,7 +551,7 @@ internal suspend fun scanExternalStorageFolderWithMediaStore(
     if (rawResult == null) return null
     val completion = completeScannedSongs(
         context = context,
-        songs = rawResult.songs,
+        songs = songSelection.select(rawResult.songs),
         progress = progress,
         visitedDirectories = 0,
         knownSidecarReferences = knownSidecarReferences

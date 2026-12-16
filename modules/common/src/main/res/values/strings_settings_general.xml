@@ -19,6 +19,8 @@
     <string name="settings_explore_search_history_desc">显示并记录探索页的搜索关键词</string>
     <string name="settings_usb_device_attach_handling">处理 USB DAC 插入</string>
     <string name="settings_usb_device_attach_handling_desc">关闭后，插入 USB DAC 或 FreeDSP 线束时不会唤起音理音理处理此设备</string>
+    <string name="settings_local_library_auto_refresh">自动更新本地音乐</string>
+    <string name="settings_local_library_auto_refresh_desc">扫描过一次后，自动加入新增的音频，并移除文件已不存在的条目；不会删除任何文件</string>
     <string name="settings_playback_idle_shutdown">暂停后退出播放服务</string>
     <string name="settings_playback_idle_shutdown_desc">暂停超时后移除通知，保留队列和进度</string>
     <string name="settings_prefer_high_refresh_rate">高刷新率</string>
