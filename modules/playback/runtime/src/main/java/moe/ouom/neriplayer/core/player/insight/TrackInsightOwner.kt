@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,10 +38,9 @@ internal class TrackInsightOwner(
     private val local = LocalInsightAnalysis(port, analysisDispatcher)
 
     fun observe(scope: CoroutineScope, song: Flow<SongItem?>, preferences: Flow<TrackInsightPreferences>) {
-        // 更换匹配不改变歌曲身份，但平台结论要重新取
-        val current = song.distinctUntilChangedBy { it?.stableKey() to it?.let(port::platformSubject) }
+        val current = song.map { Asked(it, it?.let(port::platformSubject)) }.distinctUntilChanged(Asked::isSameAs)
         scope.launch {
-            combine(current, preferences, recordings()) { item, chosen, _ -> item to chosen }.collectLatest { (item, chosen) ->
+            combine(current, preferences, recordings()) { asked, chosen, _ -> asked.song to chosen }.collectLatest { (item, chosen) ->
                 if (item != null && chosen.parts.any) ensure(item, chosen)
             }
         }
@@ -84,6 +83,22 @@ internal class TrackInsightOwner(
             if (!port.shouldDeferAnalysis()) port.currentAudio(song)?.let { return it }
             delay(AUDIO_POLL_MS)
         }
+    }
+
+    private class Asked(val song: SongItem?, private val subject: String?) {
+        private val key = song?.stableKey()
+        private val lengthMs = song?.durationMs ?: 0L
+
+        /**
+         * 歌曲信息更新后，是否还是同一个问题。
+         *
+         * 更换匹配不改变歌曲身份，但平台结论要重新取；时长也可能到开播后才补上，平台要靠它核对版本。
+         */
+        fun isSameAs(now: Asked): Boolean =
+            key == now.key && subject == now.subject && hasSameLength(now.lengthMs)
+
+        private fun hasSameLength(now: Long): Boolean =
+            if (lengthMs <= 0L) now <= 0L else InsightSource.Netease.coversAudio(lengthMs, now)
     }
 
     internal companion object {

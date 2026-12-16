@@ -262,6 +262,40 @@ class TrackInsightOwnerTest {
         assertNull(port.record(InsightSource.Netease))
     }
 
+    /** 有些歌开播后才从播放器得到时长；补上之后就要去核对版本，不能等到下次播放。 */
+    @Test
+    fun lengthLearnedWhilePlayingReachesThePlatform() = runTest {
+        val port = port().apply { answerAll(); resolves = { it.durationMs > 0L }; playingMs = 0L }
+        val current = MutableStateFlow<SongItem?>(song.copy(durationMs = 0L))
+        owner(port).observe(backgroundScope, current, MutableStateFlow(both))
+        advanceTimeBy(1_000)
+        current.value = song
+        port.playingMs = song.durationMs
+        advanceTimeBy(5_000)
+        assertEquals(chorus, port.record(InsightSource.Netease)?.chorus?.value)
+        assertEquals(60_000L, port.record(InsightSource.Netease)?.audioMs)
+
+        // 之后的小幅修正不算换了录音，不必再来一遍
+        current.value = song.copy(durationMs = 60_400L)
+        advanceTimeBy(5_000)
+        assertEquals(1, port.resolveCalls)
+        assertEquals(1, port.decodeCalls)
+    }
+
+    /** 只补上歌曲时长、播放器时长早已知道时，也要重新询问。 */
+    @Test
+    fun lengthAddedLaterIsEnoughToAskThePlatform() = runTest {
+        val port = port().apply { answerAll(); resolves = { it.durationMs > 0L } }
+        val current = MutableStateFlow<SongItem?>(song.copy(durationMs = 0L))
+        owner(port).observe(backgroundScope, current, MutableStateFlow(both))
+        advanceTimeBy(5_000)
+        assertNull(port.record(InsightSource.Netease))
+        current.value = song
+        advanceTimeBy(5_000)
+        assertEquals(chorus, port.record(InsightSource.Netease)?.chorus?.value)
+        assertEquals(1, port.decodeCalls)
+    }
+
     /** 下载的文件与正在播放的不是同一版录音时，后台连解码都不必做。 */
     @Test
     fun backgroundAnalysisYieldsToTheRecordingBeingPlayed() = runTest {
