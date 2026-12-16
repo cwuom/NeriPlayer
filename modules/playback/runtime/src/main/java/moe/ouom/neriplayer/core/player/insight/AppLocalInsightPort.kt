@@ -60,7 +60,7 @@ internal class AppLocalInsightPort(
     internal companion object {
         private const val POWER_CHECK_MS = 1_000L
 
-        /** 单线程且低优先级：系统会把它排到省电的小核上，也不与音频线程和界面争抢。 */
+        /** 单线程且低优先级：同一时间只分析一首，不与音频线程和界面争抢。 */
         val analysisDispatcher: CoroutineDispatcher by lazy {
             Executors.newSingleThreadExecutor { task ->
                 Thread({
