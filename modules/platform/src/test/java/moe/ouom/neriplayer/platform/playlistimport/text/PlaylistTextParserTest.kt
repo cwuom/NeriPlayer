@@ -319,6 +319,33 @@ class PlaylistTextParserTest {
         assertEquals("Parachutes", draft.entries.single().album)
     }
 
+    @Test
+    fun `an explicit order also applies to tab separated columns`() {
+        val text = "周杰伦\t晴天\t叶惠美\n林俊杰\t江南\t第二天堂"
+
+        val chosen = parsePlaylistImportText(text, PlaylistImportOrder.ARTIST_FIRST)
+        assertEquals(listOf("晴天", "江南"), chosen.entries.map { it.title })
+        assertEquals(listOf("周杰伦", "林俊杰"), chosen.entries.map { it.artist })
+        assertEquals(listOf("叶惠美", "第二天堂"), chosen.entries.map { it.album })
+        assertTrue(chosen.entries.all { it.alternatives.isEmpty() })
+
+        // 没人指定时照导出文件的列序读，三列以上不猜
+        val auto = parsePlaylistImportText(text)
+        assertEquals(listOf("周杰伦", "林俊杰"), auto.entries.map { it.title })
+        assertTrue(auto.entries.all { it.alternatives.isEmpty() })
+    }
+
+    @Test
+    fun `two bare columns keep the swapped reading until an order is chosen`() {
+        val auto = parsePlaylistImportText("周杰伦\t晴天").entries.single()
+        assertEquals("周杰伦", auto.title)
+        assertEquals(listOf(PlaylistImportReading("晴天", "周杰伦")), auto.alternatives)
+
+        val titleFirst = parsePlaylistImportText("晴天\t周杰伦", PlaylistImportOrder.TITLE_FIRST).entries.single()
+        assertEquals("晴天", titleFirst.title)
+        assertTrue(titleFirst.alternatives.isEmpty())
+    }
+
     @Test(timeout = 3_000)
     fun `share suffixes are stripped and long gaps do not stall the parser`() {
         assertEquals("晴天", parsePlainPlaylistLine("晴天 - 周杰伦 (分享自 @QQ音乐)")?.parts?.first())

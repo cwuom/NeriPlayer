@@ -17,6 +17,12 @@ internal data class PlainPlaylistLine(
         /** parts 已经是 歌名、歌手、专辑 的顺序 */
         ORDERED,
 
+        /**
+         * 用制表符或宽空格分开的几列。各家导出都是 歌名、歌手、专辑 的顺序，默认照这个读；
+         * 但它终究没有表头，用户明确选了「歌手在前」就听用户的
+         */
+        COLUMNS,
+
         /** 用分隔符拆开的两段以上，先后未知 */
         SPLIT,
 
@@ -144,7 +150,7 @@ private fun splitPlainPlaylistText(text: String): PlainPlaylistLine? {
     // 「晴天  -  周杰伦」这样两边多敲了空格的，拆出来中间会夹着一个孤零零的破折号
     val wideWords = wideParts.filter(wordCharacterRegex::containsMatchIn)
     if (wideWords.size >= 2) {
-        val kind = if (wideWords.size == wideParts.size) PlainPlaylistLine.Kind.ORDERED else PlainPlaylistLine.Kind.SPLIT
+        val kind = if (wideWords.size == wideParts.size) PlainPlaylistLine.Kind.COLUMNS else PlainPlaylistLine.Kind.SPLIT
         return PlainPlaylistLine(wideWords, kind)
     }
     val spacedParts = text.split(spacedSeparatorRegex).cleanParts()
@@ -196,16 +202,23 @@ private fun String.cleanPart(): String {
     return value
 }
 
-/** 按最终判定的顺序把中间结果落成条目；[orderCertain] 为 false 时保留对调读法 */
+/**
+ * 按最终判定的顺序把中间结果落成条目；[orderCertain] 为 false 时保留对调读法。
+ * [orderExplicit] 表示顺序是用户亲手选的，不是从文本里猜的。
+ */
 internal fun PlainPlaylistLine.toEntry(
     order: PlaylistImportOrder,
-    orderCertain: Boolean
+    orderCertain: Boolean,
+    orderExplicit: Boolean = false
 ): PlaylistImportEntry {
-    val artistFirst = kind == PlainPlaylistLine.Kind.SPLIT && order == PlaylistImportOrder.ARTIST_FIRST
+    val reorderable = kind == PlainPlaylistLine.Kind.SPLIT || (kind == PlainPlaylistLine.Kind.COLUMNS && orderExplicit)
+    val artistFirst = reorderable && order == PlaylistImportOrder.ARTIST_FIRST
     val title = if (artistFirst) parts[1] else parts[0]
     val artist = if (artistFirst) parts[0] else parts.getOrElse(1) { "" }
+    // 只有两列又没人指定顺序时，同样分不清先后
+    val guessedColumns = kind == PlainPlaylistLine.Kind.COLUMNS && parts.size == 2 && !orderExplicit
     val alternatives = buildList {
-        if (kind == PlainPlaylistLine.Kind.SPLIT && !orderCertain) {
+        if ((kind == PlainPlaylistLine.Kind.SPLIT && !orderCertain) || guessedColumns) {
             add(PlaylistImportReading(title = artist, artist = title))
         }
         wholeLine?.let { add(PlaylistImportReading(it)) }

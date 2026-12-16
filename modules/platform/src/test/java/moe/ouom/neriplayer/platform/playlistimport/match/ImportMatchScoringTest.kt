@@ -184,6 +184,21 @@ class ImportMatchScoringTest {
     }
 
     @Test
+    fun `an instrumental or cover video is not ticked for a plain request`() {
+        val entry = PlaylistImportEntry("晴天", "周杰伦", durationMs = 270_000L)
+
+        listOf("周杰伦 晴天 伴奏", "晴天 周杰伦 翻唱", "周杰伦 晴天 Live 演唱会").forEach { title ->
+            val other = scoreImportBiliVideo(entry, video(title, "音乐搬运", durationSec = 270, play = 2_000_000L))
+            assertTrue(title, other.versionMismatch)
+            assertTrue("$title scored ${other.score}", other.score <= IMPORT_VERSION_MISMATCH_CEILING)
+        }
+        // 括号里的画质、修复说明不算另一个版本
+        val official = scoreImportBiliVideo(entry, video("【4K修复版】周杰伦 晴天 官方MV", "杰威尔音乐", durationSec = 270))
+        assertEquals(false, official.versionMismatch)
+        assertTrue("official=${official.score}", official.score >= IMPORT_SCORE_HIGH)
+    }
+
+    @Test
     fun `a video without the requested version stays to confirm`() {
         val entry = PlaylistImportEntry("晴天 (Live)", "周杰伦", durationMs = 270_000L)
 

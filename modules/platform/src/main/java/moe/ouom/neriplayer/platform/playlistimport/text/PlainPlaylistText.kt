@@ -28,7 +28,9 @@ private const val ORDER_CERTAIN_MARGIN = 2
 
 internal data class PlaylistOrderDecision(
     val order: PlaylistImportOrder,
-    val certain: Boolean
+    val certain: Boolean,
+    /** 用户亲手选的顺序，连默认按列读的宽间隔文本也要跟着改 */
+    val explicit: Boolean = false
 )
 
 internal fun parsePlainPlaylistText(
@@ -52,7 +54,7 @@ internal fun parsePlainPlaylistText(
 
 private class ScannedPlaylistLine(val line: PlainPlaylistLine, val songLink: PlaylistImportLink?) {
     fun toEntry(decision: PlaylistOrderDecision): PlaylistImportEntry {
-        val entry = line.toEntry(decision.order, decision.certain)
+        val entry = line.toEntry(decision.order, decision.certain, decision.explicit)
         return when (songLink) {
             is PlaylistImportLink.NeteaseSong -> entry.copy(neteaseSongId = songLink.id)
             is PlaylistImportLink.BiliVideo -> entry.copy(biliBvid = songLink.bvid)
@@ -109,7 +111,8 @@ private class PlainPlaylistScan {
 
     /** 单曲分享语里书名号外的文字是寒暄，不当歌手 */
     private fun songLinkLine(parsed: PlainPlaylistLine, songLink: PlaylistImportLink?): PlainPlaylistLine {
-        if (songLink == null || parsed.kind != PlainPlaylistLine.Kind.ORDERED) return parsed
+        val fixedOrder = parsed.kind == PlainPlaylistLine.Kind.ORDERED || parsed.kind == PlainPlaylistLine.Kind.COLUMNS
+        if (songLink == null || !fixedOrder) return parsed
         return parsed.copy(parts = parsed.parts.take(1), kind = PlainPlaylistLine.Kind.TITLE_ONLY, wholeLine = null)
     }
 }
@@ -123,7 +126,7 @@ internal fun resolvePlaylistOrder(
     requested: PlaylistImportOrder,
     lines: List<PlainPlaylistLine>
 ): PlaylistOrderDecision {
-    if (requested != PlaylistImportOrder.AUTO) return PlaylistOrderDecision(requested, certain = true)
+    if (requested != PlaylistImportOrder.AUTO) return PlaylistOrderDecision(requested, certain = true, explicit = true)
     val splits = lines.filter { it.kind == PlainPlaylistLine.Kind.SPLIT }
     val lefts = splits.map { it.parts[0] }
     val rights = splits.map { it.parts[1] }
