@@ -155,6 +155,26 @@ class CarMediaSessionCallbackTest {
     }
 
     @Test
+    fun `the stop key from a head unit stops playback once even though stop is not advertised`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.ACTION_DOWN, 0))
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.ACTION_DOWN, 1))
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.ACTION_UP, 0))
+        assertEquals(listOf("media_session_stop:true"), port.calls)
+    }
+
+    @Test
+    fun `a pending headset click resolves before the stop key so playback ends stopped`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+        callback.headsetClicks(1)
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_STOP, KeyEvent.ACTION_DOWN, 0))
+        assertEquals(listOf("resume", "media_session_stop:true"), port.calls)
+        assertTrue(port.clickTimeouts.isEmpty())
+    }
+
+    @Test
     fun `cancelled headset clicks never reach the player`() {
         val port = FakePort()
         val callback = CarMediaSessionCallback(port)
