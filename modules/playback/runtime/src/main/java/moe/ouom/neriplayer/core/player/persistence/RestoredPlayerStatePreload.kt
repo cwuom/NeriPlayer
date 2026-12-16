@@ -155,7 +155,8 @@ private fun buildRestoredStateSnapshot(
         PlaybackLyricOverrideProjection(readLyricOverrides(identities)).restoredSnapshot(snapshot)
     }.onFailure { error ->
         if (error is CancellationException) throw error
-        NPLogger.w("NERI-PlayerManager", "Failed to rebuild restored state: queueSize=${data.playlist.size}, index=${data.index}", error)
+        // 损坏的旧队列文件会让 Gson 给出空的 playlist，这里不能再读它
+        NPLogger.w("NERI-PlayerManager", "Failed to rebuild restored state: index=${data.index}, shuffle=${data.shuffleEnabled}", error)
     }.getOrNull()
 }
 

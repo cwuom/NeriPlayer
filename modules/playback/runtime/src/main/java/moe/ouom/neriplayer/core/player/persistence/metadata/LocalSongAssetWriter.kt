@@ -289,10 +289,8 @@ internal class LocalSongAssetWriter(
         writeOverrideForTest?.let { return it(song, coverReference, writeCover, writeLyrics, writeSongInfo) }
         val writableSong = resolveLocalSidecarWriteSong(song)
             ?.takeIf { LocalSongSupport.isLocalSong(it, engine.application) }
-            ?: run {
-                NPLogger.w("NERI-PlayerManager", "local metadata write skipped: audio file is not writable, id=${song.id}, song=${song.name}")
-                return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
-            }
+            .also { if (it == null) NPLogger.w("NERI-PlayerManager", "local metadata write skipped: audio file is not writable, id=${song.id}, song=${song.name}") }
+            ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
         val writeSong = if (writeLyrics) {
             completeUnknownLocalWriteLyrics(writableSong, inspectEmbeddedLyrics)
                 ?: return LocalMediaMetadataWriteOutcome.FAILED
