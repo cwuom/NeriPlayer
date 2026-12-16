@@ -61,7 +61,7 @@ class NeteaseFavoriteSync(
     // 每次回到前台都会自动同步，没有成功过的请求只在手动同步时重试；由 mutex 保护
     private var skippedRequests: SkippedRequests? = null
 
-    // 网易云已接受、但还没在云端收藏里读到的歌曲，本地仍收藏时留给之后的同步确认；由 mutex 保护
+    // 网易云已接受、但还没在云端收藏里读到的歌曲，留给之后的同步确认；由 mutex 保护
     private var acceptedSongs: AccountSongs? = null
     private val snapshot = MutableStateFlow<Snapshot?>(null)
 
@@ -171,7 +171,7 @@ class NeteaseFavoriteSync(
         val accepted = acceptedSongs.idsFor(current.account)
         // 已接受的歌曲在云端出现后算两边共有，这样期间在本地取消的收藏才会同步到网易云
         shared += accepted intersect current.ids
-        acceptedSongs = AccountSongs(current.account, (accepted intersect local.keys) - current.ids)
+        acceptedSongs = AccountSongs(current.account, accepted - current.ids)
         val planned = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)

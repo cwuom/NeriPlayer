@@ -222,8 +222,10 @@ class NeteaseFavoriteSyncTest {
         assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), sync.refresh())
         sync.refresh()
         assertEquals(listOf(listOf(1L)), addRequests)
-        visible = true
         setLocal()
+        // 本地取消后先同步一次，此时云端仍然读不到这首歌
+        sync.refresh()
+        visible = true
 
         assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
         assertEquals(listOf(1L), unlikeRequests)
