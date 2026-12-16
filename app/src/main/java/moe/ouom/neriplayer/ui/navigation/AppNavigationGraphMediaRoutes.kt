@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.screen.history.RecentScreen
+import moe.ouom.neriplayer.ui.screen.playlist.importer.PlaylistImportScreen
 import moe.ouom.neriplayer.ui.screen.history.stats.PlaybackStatsScreen
 import moe.ouom.neriplayer.ui.screen.artist.BiliUploaderDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
@@ -484,6 +485,34 @@ internal fun NavGraphBuilder.registerLibraryDetailRoutes(
                 onBack = { navController.popBackStack() },
                 onSongClick = onSongClick,
                 offlineMode = offlineMode
+            )
+        }
+    }
+
+    composable(
+        route = Destinations.PlaylistImport.route,
+        enterTransition = {
+            transparentDetailEnterTransition(coherentFeedbackEnabled)
+        },
+        exitTransition = {
+            transparentDetailExitTransition(coherentFeedbackEnabled)
+        },
+        popEnterTransition = {
+            transparentDetailPopEnterTransition(coherentFeedbackEnabled)
+        },
+        popExitTransition = {
+            transparentDetailPopExitTransition(coherentFeedbackEnabled)
+        }
+    ) {
+        renderScene(Destinations.PlaylistImport.route) {
+            PlaylistImportScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPlaylist = { playlistId ->
+                    // 导入页用完就退栈，从歌单返回时直接回到媒体库
+                    navController.navigate(localPlaylistSourceRoute(playlistId)) {
+                        popUpTo(Destinations.PlaylistImport.route) { inclusive = true }
+                    }
+                }
             )
         }
     }

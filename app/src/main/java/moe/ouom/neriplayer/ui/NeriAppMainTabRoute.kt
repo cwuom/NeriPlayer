@@ -5,6 +5,7 @@ import android.content.res.Resources
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
@@ -29,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.host.ExploreHostScreen
 import moe.ouom.neriplayer.ui.screen.host.HomeHostRuntimeState
 import moe.ouom.neriplayer.ui.screen.host.HomeHostScreen
 import moe.ouom.neriplayer.ui.screen.host.LibraryHostScreen
+import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalOpenPlaylistImport
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsRoute
@@ -118,28 +120,32 @@ internal fun AppMainTabRoute(
         )
     }
     val libraryContent: @Composable () -> Unit = {
-        LibraryHostScreen(
-            onSongClick = playback::playSongsAndOpenNowPlaying,
-            onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
-            onPlayBiliAudioWithSourceRoute = playback::playBiliAudioAndOpenNowPlayingWithSource,
-            onPlayBiliPartsWithSourceRoute = playback::playBiliPartsAndOpenNowPlayingWithSource,
-            neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
-            neteaseAlbumSourceRoute = ::neteaseAlbumSourceRoute,
-            biliPlaylistSourceRoute = ::biliPlaylistSourceRoute,
-            localPlaylistSourceRoute = ::localPlaylistSourceRoute,
-            onOpenRecent = {
-                navController.navigate(Destinations.Recent.route)
-            },
-            onOpenStats = {
-                navController.navigate(Destinations.PlaybackStats.route)
-            },
-            reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Library.route),
-            offlineMode = offlineMode,
-            coherentFeedbackEnabled = coherentFeedbackEnabled,
-            renderScene = { sceneMotion, sceneDepth, sceneContent ->
-                navigationSceneRenderer.RenderMainTabNavigationScene(sceneMotion, sceneDepth, sceneContent)
-            }
-        )
+        CompositionLocalProvider(
+            LocalOpenPlaylistImport provides { navController.navigate(Destinations.PlaylistImport.route) }
+        ) {
+            LibraryHostScreen(
+                onSongClick = playback::playSongsAndOpenNowPlaying,
+                onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
+                onPlayBiliAudioWithSourceRoute = playback::playBiliAudioAndOpenNowPlayingWithSource,
+                onPlayBiliPartsWithSourceRoute = playback::playBiliPartsAndOpenNowPlayingWithSource,
+                neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
+                neteaseAlbumSourceRoute = ::neteaseAlbumSourceRoute,
+                biliPlaylistSourceRoute = ::biliPlaylistSourceRoute,
+                localPlaylistSourceRoute = ::localPlaylistSourceRoute,
+                onOpenRecent = {
+                    navController.navigate(Destinations.Recent.route)
+                },
+                onOpenStats = {
+                    navController.navigate(Destinations.PlaybackStats.route)
+                },
+                reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Library.route),
+                offlineMode = offlineMode,
+                coherentFeedbackEnabled = coherentFeedbackEnabled,
+                renderScene = { sceneMotion, sceneDepth, sceneContent ->
+                    navigationSceneRenderer.RenderMainTabNavigationScene(sceneMotion, sceneDepth, sceneContent)
+                }
+            )
+        }
     }
     val settingsContent: @Composable () -> Unit = {
         AppSettingsRoute(
