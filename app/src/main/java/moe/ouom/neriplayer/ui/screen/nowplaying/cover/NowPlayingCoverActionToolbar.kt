@@ -86,7 +86,9 @@ internal data class NowPlayingCoverToolbarStatus(
     val sleepTimerActive: Boolean,
     val lyricsAvailable: Boolean,
     val lyricsShowing: Boolean,
-    val activeColor: Color
+    val activeColor: Color,
+    /** 引导页里的预览不能改动真实的播放状态 */
+    val karaokeEnabled: Boolean
 )
 
 internal data class NowPlayingCoverToolbarActions(
@@ -298,7 +300,8 @@ private fun NowPlayingCoverToolbarRow(
             iconSize = layout.iconSize,
             activeColor = status.activeColor,
             normalColor = LocalContentColor.current,
-            modifier = buttonModifier.coverToolbarBounds("btn_karaoke", sharedTransitionScope, animatedVisibilityScope)
+            modifier = buttonModifier.coverToolbarBounds("btn_karaoke", sharedTransitionScope, animatedVisibilityScope),
+            enabled = status.karaokeEnabled
         )
         NowPlayingCoverLyricsButton(
             status, layout.iconSize, buttonModifier, sharedTransitionScope,

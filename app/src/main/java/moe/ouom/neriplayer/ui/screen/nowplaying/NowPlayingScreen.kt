@@ -1537,7 +1537,8 @@ fun NowPlayingScreen(
                                         sleepTimerActive = sleepTimerState.isActive,
                                         lyricsAvailable = coverLyricsAvailable,
                                         lyricsShowing = isLyricsMode,
-                                        activeColor = nowPlayingActiveIconColor
+                                        activeColor = nowPlayingActiveIconColor,
+                                        karaokeEnabled = secondaryActionsEnabled
                                     ),
                                     actions = coverToolbarActions,
                                     sharedTransitionScope = this@SharedTransitionLayout,

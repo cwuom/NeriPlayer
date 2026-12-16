@@ -130,7 +130,7 @@ class NowPlayingPhoneLandscapeActionsTest {
                                             compactHeight = compact,
                                             lyricsAdjustBehavior = false
                                         ),
-                                        status = NowPlayingCoverToolbarStatus(false, true, lyricsShowing, Color.Magenta),
+                                        status = NowPlayingCoverToolbarStatus(false, true, lyricsShowing, Color.Magenta, true),
                                         actions = actions,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = this
