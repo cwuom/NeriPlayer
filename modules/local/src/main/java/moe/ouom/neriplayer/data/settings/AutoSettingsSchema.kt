@@ -1509,6 +1509,15 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.settings_bypass_proxy_desc
         )
 
+        @AutoSetting(order = 40, ui = SettingUiType.Custom)
+        val listeningMcpPort = autoIntSetting(
+            key = "listening_mcp_port",
+            defaultValue = 8765,
+            titleRes = CoreCommonR.string.mcp_title,
+            descriptionRes = CoreCommonR.string.mcp_desc,
+            icon = AutoSettingIcon.Share
+        )
+
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)
         val proxyEndpoint = autoStringSetting(
             key = "network_proxy_endpoint",

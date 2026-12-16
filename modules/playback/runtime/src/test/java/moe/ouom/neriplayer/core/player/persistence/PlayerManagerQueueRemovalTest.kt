@@ -141,6 +141,41 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `setting an explicit repeat mode changes it once and ignores the current mode`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { fake, commands ->
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_ONE)
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_ONE)
+            assertEquals(Player.REPEAT_MODE_ONE, manager.repeatModeFlow.value)
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_OFF)
+            assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
+
+            assertEquals(listOf("PLAYBACK_MODE", "PLAYBACK_MODE"), commands.map { it.type })
+            assertEquals(listOf(Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_OFF), commands.map { it.repeatMode })
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `an explicit repeat mode respects room ownership`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0, listenTogether = cloudMember(allowControl = false)) { _, commands ->
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_ALL)
+            assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
+            assertTrue(commands.isEmpty())
+        }
+        withQueue(songs, currentIndex = 0) { _, commands ->
+            val edits = installRoomQueue(songs, 0)
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_ONE)
+            // the room has not confirmed the first request, so taking it back must still reach the host
+            manager.queueNavigation.setRepeatModeImpl(Player.REPEAT_MODE_OFF)
+            assertEquals(listOf(Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_OFF), edits.map { it.repeatMode })
+            assertTrue(edits.all { it.type == "MODE" && it.shuffleEnabled == null })
+            assertEquals(Player.REPEAT_MODE_OFF, manager.repeatModeFlow.value)
+            assertTrue(commands.isEmpty())
+        }
+    }
+
+    @Test
     fun `an authorized cloud member still cannot replace the room song with device local media`() {
         val songs = listOf(song(1), song(2))
         withQueue(songs, currentIndex = 0, listenTogether = cloudMember(allowControl = true)) { fake, commands ->

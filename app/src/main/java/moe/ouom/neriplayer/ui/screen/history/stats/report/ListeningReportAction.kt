@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
@@ -137,7 +138,7 @@ internal class ListeningReportViewModel(private val savedState: SavedStateHandle
 }
 
 @Composable
-internal fun ListeningReportAction(range: ListeningReportWindow) {
+internal fun ListeningReportAction(range: ListeningReportWindow, iconModifier: Modifier) {
     val vm = viewModel<ListeningReportViewModel>()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -146,7 +147,7 @@ internal fun ListeningReportAction(range: ListeningReportWindow) {
     }
     LaunchedEffect(range) { if (vm.selected != range) vm.close() }
     HapticIconButton(onClick = { vm.open(range) }) {
-        Icon(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.report_generate))
+        Icon(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.report_generate), modifier = iconModifier)
     }
     if (vm.selected != range) return
     val resources = LocalResources.current

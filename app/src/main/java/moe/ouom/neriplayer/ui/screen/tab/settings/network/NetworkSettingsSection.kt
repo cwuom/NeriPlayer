@@ -100,6 +100,8 @@ internal fun NetworkSettingsSection(
         onClick = { showDoh = true }
     )
 
+    ListeningMcpSettings(repository, highlightTargetId, highlightPulse, onHighlightFinished)
+
     if (showProxy && proxy != null) {
         ProxyDialog(endpoint, onDismiss = { showProxy = false }) { value ->
             scope.launch { repository.setSetting(schema.proxyEndpoint, value) }
