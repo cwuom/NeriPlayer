@@ -131,7 +131,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         outState.putString(
             STATE_QR_SESSION,
             encodeNeteaseQrSavedSession(
-                NeteaseQrSavedSession(session, qrClient.currentCookies(), sessionCreatedAtMs)
+                NeteaseQrSavedSession(session, qrClient.restorableCookies(session), sessionCreatedAtMs)
             )
         )
     }
@@ -343,9 +343,10 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         }
     }
 
-    private fun resumeSavedSession(saved: NeteaseQrSavedSession): NeteaseQrLoginSession {
+    /** 接不上（客户端接口的码缺了设备号）时返回 null，调用方重新出码 */
+    private fun resumeSavedSession(saved: NeteaseQrSavedSession): NeteaseQrLoginSession? {
         qrClient.reset()
-        qrClient.restoreCookies(saved.cookies)
+        if (!qrClient.restoreSession(saved.session, saved.cookies)) return null
         sessionCreatedAtMs = saved.createdAtMs
         return saved.session
     }
@@ -356,7 +357,8 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         setStatus(getString(CoreCommonR.string.netease_qr_login_loading))
         qrImage.setImageDrawable(null)
         val session = try {
-            withContext(Dispatchers.IO) { qrClient.createSession(preferredChannel) }
+            val rejected = tolerance.rejectedChannels()
+            withContext(Dispatchers.IO) { qrClient.createSession(preferredChannel, excluded = rejected) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

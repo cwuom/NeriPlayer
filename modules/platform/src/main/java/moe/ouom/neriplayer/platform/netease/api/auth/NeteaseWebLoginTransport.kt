@@ -76,6 +76,8 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
         .proxySelector(DynamicProxySelector)
         .build()
 
+    /** 复用同一个连接池、但 Cookie 完全独立的另一份传输，给下一次登录尝试用 */
+    internal fun fork(): NeteaseWebLoginTransport = NeteaseWebLoginTransport(http)
 
     internal fun reset() {
         synchronized(cookieLock) {
@@ -154,7 +156,7 @@ internal class NeteaseWebLoginTransport(baseClient: OkHttpClient? = null) {
 
     /**
      * 以桌面客户端身份发 eapi 请求，[path] 形如 `/eapi/login/qrcode/unikey`。
-     * 和网页端请求共用一个 Cookie 罐，登录确认后下发的凭据两边都能读到
+     * 和这份传输的网页端请求共用一个 Cookie 罐，登录确认后下发的凭据两边都能读到
      */
     internal fun executeEApiPost(path: String, params: Map<String, Any>): NeteaseQrHttpResult {
         NPLogger.d(NETEASE_QR_LOG_TAG, "HTTP POST path=$path params=${params.keys}")

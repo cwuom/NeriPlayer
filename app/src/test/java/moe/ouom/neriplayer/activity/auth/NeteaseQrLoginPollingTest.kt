@@ -63,6 +63,20 @@ class NeteaseQrLoginPollingTest {
     }
 
     @Test
+    fun `rejected channels stay excluded until the user starts over`() {
+        val tolerance = NeteaseQrPollTolerance()
+        assertTrue(tolerance.rejectedChannels().isEmpty())
+
+        tolerance.channelAfterRejection(NeteaseQrLoginChannel.WEB)
+        // 过期自动换码不算重新开始，被拒的接口仍然不能用
+        tolerance.tryAutoRefresh()
+        assertEquals(setOf(NeteaseQrLoginChannel.WEB), tolerance.rejectedChannels())
+
+        tolerance.reset()
+        assertTrue(tolerance.rejectedChannels().isEmpty())
+    }
+
+    @Test
     fun `retries back off and stop after too many consecutive failures`() {
         val tolerance = NeteaseQrPollTolerance(maxConsecutiveGlitches = 7)
 

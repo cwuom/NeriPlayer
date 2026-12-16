@@ -125,6 +125,9 @@ internal class NeteaseQrPollTolerance(
         return rejected.other().takeIf { it !in rejectedChannels }
     }
 
+    /** 被服务端拒过的接口；自动换码时不能再退回到它们上面 */
+    fun rejectedChannels(): Set<NeteaseQrLoginChannel> = rejectedChannels.toSet()
+
     /** 用户手动刷新或换了登录方式回来，额度重新算 */
     fun reset() {
         consecutiveGlitches = 0
@@ -133,7 +136,10 @@ internal class NeteaseQrPollTolerance(
     }
 }
 
-/** 页面被系统回收重建时要接着用的二维码：会话本身、请求用的 Cookie、生成时间 */
+/**
+ * 页面被系统回收重建时要接着用的二维码：会话本身、取码时本端放进请求里的 Cookie、生成时间。
+ * 服务端下发的 Cookie 不在其中：它们各有自己的域名和有效期，存成"名字 = 值"再放回去就对不上了
+ */
 internal data class NeteaseQrSavedSession(
     val session: NeteaseQrLoginSession,
     val cookies: Map<String, String>,
