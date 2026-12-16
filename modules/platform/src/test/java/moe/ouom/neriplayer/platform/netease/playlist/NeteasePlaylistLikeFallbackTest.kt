@@ -1,10 +1,13 @@
 package moe.ouom.neriplayer.platform.netease.playlist
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.eq
@@ -291,6 +294,20 @@ class NeteasePlaylistLikeFallbackTest {
         assertEquals(listOf(1_000L), pauses)
         verify(client).createSongLiker()
         verify(client, never()).likeSong(2L)
+    }
+
+    @Test
+    fun `cancelling during like backoff sends no further like request`() = runTest {
+        val client = mixedBatchClient()
+        `when`(client.likeSong(2L)).thenReturn("""{"code":503}""")
+
+        val job = launch {
+            NeteasePlaylistSync({ cancel() }) { it.name }.syncSongsToNeteasePlaylist(client, 91L, songs())
+        }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        verify(client).likeSong(2L)
     }
 
     @Test

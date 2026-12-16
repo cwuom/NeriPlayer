@@ -32,6 +32,7 @@ class NeteaseFavoriteSyncTest {
         NeteasePlaylistBatchAddResult(ids.toSet(), emptySet())
     }
     private var unlike: (Long) -> Unit = { remote -= it }
+    private var readRemote: () -> Set<Long> = { remote.toSet() }
 
     @Test
     fun `one rejected song no longer fails the whole sync`() = runBlocking {
@@ -157,6 +158,76 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `busy responses during removals pause instead of skipping songs`() = runBlocking {
+        setLocal()
+        remote += listOf(7L, 8L)
+        shared = setOf(7L, 8L)
+        unlike = { throw NeteaseApiException(429, null) }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 2), sync().refresh())
+        assertEquals(listOf(7L), unlikeRequests)
+    }
+
+    @Test
+    fun `losing the network while adding fails the sync but keeps confirmed songs`() = runBlocking {
+        setLocal(1L, 2L)
+        add = {
+            remote += 1L
+            NeteasePlaylistBatchAddResult(
+                setOf(1L), setOf(2L), stoppedBy = NeteasePlaylistAddOutcome.Transient(-1, "offline")
+            )
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync().refresh())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `a lost response does not fail the sync when NetEase saved every song`() = runBlocking {
+        setLocal(1L)
+        add = { ids ->
+            remote += ids
+            NeteasePlaylistBatchAddResult(
+                emptySet(), ids.toSet(), stoppedBy = NeteasePlaylistAddOutcome.Transient(-1, "timeout")
+            )
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync().refresh())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `a removal made after an unconfirmed upload still reaches NetEase`() = runBlocking {
+        setLocal(1L)
+        var reads = 0
+        readRemote = { if (++reads == 2) throw IOException("offline") else remote.toSet() }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+        assertEquals(emptySet<Long>(), shared)
+        setLocal()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `confirming an upload keeps songs imported in the same sync shared`() = runBlocking {
+        setLocal(1L)
+        remote += 5L
+        details[5L] = """{"id":5,"name":"song-5","ar":[{"name":"artist"}],"dt":1000}"""
+        add = { ids ->
+            remote -= 5L
+            remote += ids
+            NeteasePlaylistBatchAddResult(ids.toSet(), emptySet())
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync().refresh())
+        assertEquals(setOf(1L, 5L), shared)
+    }
+
+    @Test
     fun `local only target never contacts NetEase`() = runBlocking {
         setLocal(1L)
 
@@ -190,12 +261,13 @@ class NeteaseFavoriteSyncTest {
         )
     }
 
-    private fun client(): NeteaseClient {
-        val session = mock(NeteaseClient.FavoriteSession::class.java) { call ->
+    // 真实的 openFavoriteSession 每次都返回新对象
+    private fun session(): NeteaseClient.FavoriteSession =
+        mock(NeteaseClient.FavoriteSession::class.java) { call ->
             when (call.method.name) {
                 "isCurrent" -> true
                 "accountId" -> 9L
-                "likedIds" -> remote.toSet()
+                "likedIds" -> readRemote()
                 "setLiked" -> {
                     val id = call.getArgument<Long>(0)
                     unlikeRequests += id
@@ -205,15 +277,16 @@ class NeteaseFavoriteSyncTest {
                 else -> error("Unexpected call: ${call.method.name}")
             }
         }
-        return mock(NeteaseClient::class.java) { call ->
+
+    private fun client(): NeteaseClient =
+        mock(NeteaseClient::class.java) { call ->
             when (call.method.name) {
-                "openFavoriteSession" -> session
+                "openFavoriteSession" -> session()
                 "getSongDetailCancellable" ->
                     """{"code":200,"songs":[${call.getArgument<List<Long>>(0).mapNotNull(details::get).joinToString(",")}]}"""
                 else -> error("Unexpected call: ${call.method.name}")
             }
         }
-    }
 
     private fun settings(target: FavoriteTarget): SettingsRepository =
         mock(SettingsRepository::class.java) { call ->

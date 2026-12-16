@@ -11,6 +11,12 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
 /** 网易云要求重新登录的业务码，继续写入其他歌曲没有意义 */
 internal val NETEASE_LOGIN_REQUIRED_CODES = setOf(301, 401)
 
+/** 服务繁忙的业务码，NeteaseThrottledException 没有覆盖它们 */
+private val NETEASE_BUSY_CODES = setOf(429, 503)
+
+private fun NeteaseApiException.shouldPauseSync(): Boolean =
+    this is NeteaseRiskControlException || this is NeteaseThrottledException || code in NETEASE_BUSY_CODES
+
 internal data class NeteaseFavoriteChanges(
     val addLocal: Set<Long>,
     val removeLocal: Set<Long>,
@@ -63,7 +69,7 @@ internal suspend fun applyNeteaseRemoteFavoriteRemovals(
             removeRemote(id)
         } catch (error: NeteaseApiException) {
             if (error.code in NETEASE_LOGIN_REQUIRED_CODES) throw error
-            if (error is NeteaseRiskControlException || error is NeteaseThrottledException) {
+            if (error.shouldPauseSync()) {
                 report.postpone(queue.drop(index).filterNot(isLocallyFavorited))
                 return
             }

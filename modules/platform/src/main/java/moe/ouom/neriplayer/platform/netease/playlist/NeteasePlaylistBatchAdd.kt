@@ -46,14 +46,20 @@ sealed interface NeteasePlaylistAddOutcome {
     }
 
     /** 网络异常、响应无法解析或被限流, 稍后重试可能成功 */
-    data class Transient(val code: Int, val message: String?) : NeteasePlaylistAddOutcome
+    data class Transient(val code: Int, val message: String?) : NeteasePlaylistAddOutcome {
+        /** 没有拿到可用的响应，和服务端明确限流不同 */
+        val isNetworkFailure: Boolean
+            get() = code == -1
+    }
 }
 
 data class NeteasePlaylistBatchAddResult(
     val addedIds: Set<Long>,
     val failedIds: Set<Long>,
     /** [failedIds] 中被网易云明确拒绝的歌曲及拒绝原因 */
-    val rejections: Map<Long, NeteasePlaylistAddOutcome.Rejected> = emptyMap()
+    val rejections: Map<Long, NeteasePlaylistAddOutcome.Rejected> = emptyMap(),
+    /** 重试耗尽后让剩余歌曲不再提交的原因，全部提交过时为 null */
+    val stoppedBy: NeteasePlaylistAddOutcome.Transient? = null
 )
 
 data class NeteasePlaylistFailedSongResolution(
@@ -92,11 +98,11 @@ private class NeteasePlaylistBatchAdder(
     private val failedIds = LinkedHashSet<Long>()
     private val rejections = LinkedHashMap<Long, NeteasePlaylistAddOutcome.Rejected>()
     private var transientRetries = 0
-    private var stopped = false
+    private var stoppedBy: NeteasePlaylistAddOutcome.Transient? = null
 
     suspend fun submit(ids: List<Long>) {
         currentCoroutineContext().ensureActive()
-        if (stopped) {
+        if (stoppedBy != null) {
             failedIds.addAll(ids)
             return
         }
@@ -112,7 +118,7 @@ private class NeteasePlaylistBatchAdder(
         }
     }
 
-    fun result() = NeteasePlaylistBatchAddResult(addedIds, failedIds, rejections)
+    fun result() = NeteasePlaylistBatchAddResult(addedIds, failedIds, rejections, stoppedBy)
 
     private suspend fun reject(ids: List<Long>, rejected: NeteasePlaylistAddOutcome.Rejected) {
         if (ids.size > 1 && rejected.code !in NETEASE_WHOLE_BATCH_REJECTION_CODES) {
@@ -130,7 +136,7 @@ private class NeteasePlaylistBatchAdder(
     private suspend fun retryLater(ids: List<Long>, transient: NeteasePlaylistAddOutcome.Transient) {
         if (transientRetries >= NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES) {
             NPLogger.w("LocalPlaylistRepo", "addSongsToPlaylist still failing after $transientRetries retries, stop syncing: $transient")
-            stopped = true
+            stoppedBy = transient
             failedIds.addAll(ids)
             return
         }

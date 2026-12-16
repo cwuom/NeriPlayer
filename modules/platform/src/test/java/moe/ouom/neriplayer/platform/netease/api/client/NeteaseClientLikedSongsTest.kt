@@ -276,6 +276,21 @@ class NeteaseClientLikedSongsTest {
         assertThrows(IOException::class.java) { favoriteSession("{}").setLiked(42L, true) }
     }
 
+    @Test
+    fun `a favorite session refuses playlist writes after the account changes`() {
+        val client = NeteaseClient { error("Comment token is outside this test") }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        val requests = mutableListOf<Request>()
+        interceptSession(client.sessionStoreForTest().currentSession()) { requests += it }
+        val session = checkNotNull(client.openFavoriteSession())
+
+        assertEquals(200, JSONObject(session.addToPlaylist(91L, listOf(1L))).getInt("code"))
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-b", "__csrf" to "csrf-b"))
+        assertThrows(IllegalStateException::class.java) { session.addToPlaylist(91L, listOf(2L)) }
+
+        assertEquals(listOf("/weapi/playlist/manipulate/tracks"), requests.map { it.url.encodedPath })
+    }
+
     private fun favoriteSession(response: String): NeteaseClient.FavoriteSession {
         val client = NeteaseClient { error("Comment token is outside this test") }
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))

@@ -22,7 +22,7 @@ class NeteaseLikedSongsAddTest {
             if (2L in invocation.getArgument<List<Long>>(1)) """{"code":512,"message":"已下架"}""" else """{"code":200}"""
         }
 
-        val result = addNeteaseLikedSongIds(client, listOf(1L, 2L, 3L), noPause) { true }
+        val result = add(client, listOf(1L, 2L, 3L))
 
         assertEquals(setOf(1L, 3L), result?.addedIds)
         assertEquals(mapOf(2L to NeteasePlaylistAddOutcome.Rejected(512, "已下架")), result?.rejections)
@@ -35,7 +35,7 @@ class NeteaseLikedSongsAddTest {
         `when`(client.addSongsToPlaylist(91L, listOf(1L)))
             .thenReturn("""{"code":405}""", """{"code":200}""")
 
-        val result = addNeteaseLikedSongIds(client, listOf(1L), pauses::add) { true }
+        val result = add(client, listOf(1L), pauses::add)
 
         assertEquals(setOf(1L), result?.addedIds)
         assertEquals(listOf(1_000L), pauses)
@@ -45,7 +45,7 @@ class NeteaseLikedSongsAddTest {
     fun `a changed account stops before writing`() = runTest {
         val client = client()
 
-        val result = addNeteaseLikedSongIds(client, listOf(1L, 2L), noPause) { false }
+        val result = add(client, listOf(1L, 2L), isSameAccount = false)
 
         assertEquals(setOf(1L, 2L), result?.failedIds)
         assertEquals(setOf(301), result?.rejections?.values?.map { it.code }?.toSet())
@@ -57,9 +57,43 @@ class NeteaseLikedSongsAddTest {
         val client = client()
         `when`(client.getLikedPlaylistId(0L)).thenReturn("""{"code":503}""")
 
-        assertNull(addNeteaseLikedSongIds(client, listOf(1L), noPause) { true })
+        assertNull(add(client, listOf(1L)))
         verify(client, never()).addSongsToPlaylist(eq(91L), anyList())
     }
+
+    @Test
+    fun `songs are submitted through the session that started the sync`() = runTest {
+        val client = client()
+        val submitted = mutableListOf<Pair<Long, List<Long>>>()
+
+        val result = addNeteaseLikedSongIds(client, listOf(1L, 2L), noPause, isSameAccount = { true }) { playlist, ids ->
+            submitted += playlist to ids
+            """{"code":200}"""
+        }
+
+        assertEquals(setOf(1L, 2L), result?.addedIds)
+        assertEquals(listOf(91L to listOf(1L, 2L)), submitted)
+        verify(client, never()).addSongsToPlaylist(eq(91L), anyList())
+    }
+
+    @Test
+    fun `exhausted network retries report why the batch stopped`() = runTest {
+        val client = client()
+        `when`(client.addSongsToPlaylist(91L, listOf(1L))).thenThrow(IllegalStateException("offline"))
+
+        val result = add(client, listOf(1L), pause = {})
+
+        assertEquals(setOf(1L), result?.failedIds)
+        assertEquals(NeteasePlaylistAddOutcome.Transient(-1, "offline"), result?.stoppedBy)
+        assertEquals(true, result?.stoppedBy?.isNetworkFailure)
+    }
+
+    private suspend fun add(
+        client: NeteaseClient,
+        ids: List<Long>,
+        pause: (Long) -> Unit = noPause,
+        isSameAccount: Boolean = true
+    ) = addNeteaseLikedSongIds(client, ids, pause, { isSameAccount }, client::addSongsToPlaylist)
 
     private fun client(): NeteaseClient = mock(NeteaseClient::class.java).also { client ->
         `when`(client.hasLogin()).thenReturn(true)

@@ -1384,6 +1384,12 @@ class NeteaseClient internal constructor(
             }
         }
 
+        fun addToPlaylist(playlistId: Long, songIds: List<Long>): String = validate {
+            requestFavoriteEndpoint(
+                session, "/playlist/manipulate/tracks", buildNeteasePlaylistAddTracksParams(playlistId, songIds)
+            )
+        }
+
         private inline fun <T> validate(request: () -> T): T {
             check(isCurrent) { "NetEase account changed" }
             val result = request()

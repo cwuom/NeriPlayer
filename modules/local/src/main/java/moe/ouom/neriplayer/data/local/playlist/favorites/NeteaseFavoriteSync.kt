@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetails
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistBatchAddResult
 import moe.ouom.neriplayer.platform.netease.playlist.addNeteaseLikedSongIds
 import org.json.JSONObject
+import java.io.IOException
 
 class NeteaseFavoriteSync(
     private val settings: SettingsRepository,
@@ -32,7 +33,13 @@ class NeteaseFavoriteSync(
         NeteaseClient.FavoriteSession,
         List<Long>
     ) -> NeteasePlaylistBatchAddResult? = { client, session, ids ->
-        addNeteaseLikedSongIds(client, ids, pause = { Thread.sleep(it) }, isSameAccount = session::isCurrent)
+        addNeteaseLikedSongIds(
+            client = client,
+            songIds = ids,
+            pause = { Thread.sleep(it) },
+            isSameAccount = session::isCurrent,
+            addToPlaylist = session::addToPlaylist
+        )
     },
     private val local: () -> LocalPlaylistRepository
 ) {
@@ -44,12 +51,16 @@ class NeteaseFavoriteSync(
         val ids: Set<Long>
     )
 
-    private data class SkippedSongs(val session: NeteaseClient.FavoriteSession, val ids: Set<Long>)
+    // 每次打开的 FavoriteSession 都是新对象，按账号记录才能在多次同步之间生效
+    private data class AccountSongs(val account: Long, val ids: Set<Long>)
 
     private val mutex = Mutex()
 
     // 每次回到前台都会自动同步，网易云已经拒绝过的歌曲只在手动同步时重试；由 mutex 保护
-    private var skippedSongs: SkippedSongs? = null
+    private var skippedSongs: AccountSongs? = null
+
+    // 网易云已接受、但还没在云端收藏里读到的歌曲，留给下一次同步确认；由 mutex 保护
+    private var acceptedSongs: AccountSongs? = null
     private val snapshot = MutableStateFlow<Snapshot?>(null)
 
     val favorites = snapshot.map {
@@ -65,6 +76,7 @@ class NeteaseFavoriteSync(
             if (settings.favoriteTargetFlow.first() != target) {
                 settings.setFavoriteTarget(target)
                 snapshot.value = null
+                acceptedSongs = null
             }
         }
     }
@@ -152,7 +164,10 @@ class NeteaseFavoriteSync(
         val repository = requireLocalFavorites()
         val local = localSongs(repository)
         val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
-        val ignored = skippedSongs?.takeIf { !retrySkipped && it.session === current.session }?.ids.orEmpty()
+        // 上次已接受的歌曲在云端出现后算两边共有，这样期间在本地取消的收藏才会同步到网易云
+        shared += acceptedSongs.idsFor(current.account) intersect current.ids
+        acceptedSongs = null
+        val ignored = if (retrySkipped) emptySet() else skippedSongs.idsFor(current.account)
         val changes = planNeteaseFavoriteChanges(local.keys, current.ids, shared).withoutRequestsFor(ignored)
         val report = NeteaseFavoriteSyncReport()
         val remote = current.ids.toMutableSet()
@@ -191,7 +206,7 @@ class NeteaseFavoriteSync(
                 removeRemote = { id -> current.session.setLiked(id, false) }
             )
         } finally {
-            skippedSongs = SkippedSongs(current.session, ignored + report.skipped)
+            skippedSongs = AccountSongs(current.account, ignored + report.skipped)
             withContext(NonCancellable) {
                 if (current.session.isCurrent) {
                     publish(current.copy(ids = remote.toSet()))
@@ -220,13 +235,20 @@ class NeteaseFavoriteSync(
         val result = checkNotNull(addLikedSongs(client(), current.session, ids.toList())) {
             "NetEase liked playlist unavailable"
         }
+        acceptedSongs = AccountSongs(current.account, result.addedIds)
         check(result.rejections.values.none { it.code in NETEASE_LOGIN_REQUIRED_CODES }) { "NetEase login required" }
         // 以重新读到的收藏为准：没生效的歌曲一旦记为两边共有，下次同步会把本地收藏当成已取消而删掉
-        val confirmed = current.session.likedIds(current.account)
-        remote.clear()
+        val confirmed = ids intersect current.session.likedIds(current.account)
         remote += confirmed
+        acceptedSongs = AccountSongs(current.account, result.addedIds - confirmed)
         report.recordAdded(ids, confirmed, result)
+        // 响应丢失但云端已全部保存时不算失败
+        val interruption = result.stoppedBy?.takeIf { it.isNetworkFailure && confirmed.size < ids.size }
+        if (interruption != null) throw IOException("NetEase favorites upload interrupted: ${interruption.message}")
     }
+
+    private fun AccountSongs?.idsFor(account: Long): Set<Long> =
+        this?.takeIf { it.account == account }?.ids.orEmpty()
 
     private companion object {
         const val TAG = "NeteaseFavoriteSync"
