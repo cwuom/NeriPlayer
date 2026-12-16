@@ -98,6 +98,33 @@ class KaraokeEngineTest {
         assertFalse(engine.step())
 
         assertEquals(0L, stream.progress().bufferedVocalFrames)
+        assertEquals(listOf(model), listener.failures)
+        assertTrue(factory.created.single().closed)
+    }
+
+    @Test
+    fun `the model is loaded while the first window is still being buffered`() {
+        attachWithAudio(frames = 10)
+
+        assertFalse(engine.step())
+
+        assertEquals(1, factory.created.size)
+    }
+
+    @Test
+    fun `a model unloaded while idle is loaded again only when there is a window to separate`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        while (engine.step()) Unit
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertTrue(factory.created.single().closed)
+
+        repeat(3) { assertFalse(engine.step()) }
+        assertEquals(1, factory.created.size)
+
+        offer(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertEquals(2, factory.created.size)
     }
 
     @Test
@@ -118,11 +145,15 @@ class KaraokeEngineTest {
     )
 
     private fun attachWithAudio(frames: Int) {
+        offer(frames)
+        engine.attachForTest(stream)
+    }
+
+    private fun offer(frames: Int) {
         val buffer = ByteBuffer.allocate(frames * format.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
         repeat(frames * 2) { buffer.putShort((it % 1_000).toShort()) }
         buffer.flip()
         stream.offer(buffer, 0L)
-        engine.attachForTest(stream)
     }
 
     private class RecordingListener : KaraokeEngineListener {

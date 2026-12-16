@@ -11,6 +11,10 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
+/** 一个窗口最多这么多帧（约 24 秒）和这么多个频谱点，防止写错的清单让每块缓冲占用上百 MB 内存 */
+private const val MAX_WINDOW_FRAMES = 1 shl 20
+private const val MAX_SPECTRUM_CELLS = 1 shl 21
+
 /** 模型约定的频谱布局，随发布清单下发；默认值对应当前训练出的模型 */
 internal data class KaraokeStftLayout(
     val sampleRate: Int = 44_100,
@@ -22,9 +26,11 @@ internal data class KaraokeStftLayout(
     /** 一个推理窗口的采样帧数 */
     val windowFrames: Int get() = (frames - 1) * hop
 
+    /** 相邻两帧至少要重叠一半，否则逆变换在帧与帧的交界处还原不出波形 */
     val isUsable: Boolean
-        get() = fftSize in 16..65_536 && fftSize and (fftSize - 1) == 0 && hop in 1..fftSize &&
-            bins in 1..fftSize / 2 && frames in 2..4096 && windowFrames > fftSize / 2
+        get() = fftSize in 16..65_536 && fftSize and (fftSize - 1) == 0 && hop in 1..fftSize / 2 &&
+            bins in 1..fftSize / 2 && frames in 2..4096 && windowFrames in fftSize / 2 + 1..MAX_WINDOW_FRAMES &&
+            bins * frames <= MAX_SPECTRUM_CELLS
 }
 
 /** 已安装并可以载入的模型 */

@@ -59,7 +59,8 @@ private data class ControllerState(
     val installedIds: Set<String> = emptySet(),
     val install: KaraokeInstallState = KaraokeInstallState.Unknown,
     val pendingBytes: Long = 0L,
-    val loadFailed: Boolean = false,
+    /** 载入失败的模型；失败通知可能晚到，换了模型之后不能再算到新模型头上 */
+    val failedModelId: String? = null,
     val overheated: Boolean = false,
     val condition: KaraokePowerCondition = KaraokePowerCondition(),
     val tuning: KaraokeTuning = KaraokeTuning()
@@ -89,7 +90,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             onWindowMeasured = { audio, compute ->
                 scope.launch { if (tuner.onWindow(audio, compute)) change("speed") { it } }
             },
-            onLoadFailure = { scope.launch { change("load_failed") { it.copy(loadFailed = true) } } }
+            onLoadFailure = { id -> scope.launch { change("load_failed=$id") { it.copy(failedModelId = id) } } }
         )
         scope.launch { environment.storedSettings.collect(::applyStored) }
         scope.launch { environment.powerCondition.collect(::applyCondition) }
@@ -107,7 +108,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         tuner.reset()
         if (enabled) environment.runtime.retryLoading()
         environment.onEnabledChanged(enabled)
-        change("enabled=$enabled") { it.copy(enabled = enabled, loadFailed = false, overheated = false) }
+        change("enabled=$enabled") { it.copy(enabled = enabled, failedModelId = null, overheated = false) }
         environment.onPcmDemandChanged()
         return true
     }
@@ -194,7 +195,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         adoptManifest(manifest)
         val enable = enableWhenInstalled
         enableWhenInstalled = false
-        change("installed") { it.copy(loadFailed = false) }
+        change("installed") { it.copy(failedModelId = null) }
         if (enable) setEnabled(true)
     }
 
@@ -282,7 +283,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun blockerOf(state: ControllerState): KaraokeBlocker? = when {
         !advice.supported -> KaraokeBlocker.UNSUPPORTED_DEVICE
         activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
-        state.loadFailed -> KaraokeBlocker.LOAD_FAILED
+        activeModel(state)?.id == state.failedModelId -> KaraokeBlocker.LOAD_FAILED
         state.overheated -> KaraokeBlocker.THERMAL
         else -> null
     }

@@ -30,6 +30,12 @@ internal class KaraokeAssetStore(private val root: File) {
 
     fun partFile(file: KaraokeRemoteFile): File = File(downloadsDirectory, "${localName(file)}.part")
 
+    /** 这个文件还差多少字节没下载；比预期还长的半截文件会被丢弃重来 */
+    fun missingBytes(file: KaraokeRemoteFile): Long {
+        val partial = partFile(file).length()
+        return if (partial > file.sizeBytes) file.sizeBytes else file.sizeBytes - partial
+    }
+
     /** 文件名里带上校验值的前几位：发布页上同名文件换了内容时，旧文件不会被当成新文件使用或续传 */
     private fun localName(file: KaraokeRemoteFile): String = "${file.sha256.take(12)}-${file.name}"
 
@@ -66,9 +72,7 @@ internal class KaraokeAssetStore(private val root: File) {
     /** 把校验通过的下载文件放到模型目录 */
     fun installModel(verified: File, model: KaraokeManifestModel) {
         modelsDirectory.mkdirs()
-        val target = modelFile(model)
-        target.delete()
-        if (!verified.renameTo(target)) throw IOException("cannot move model into place")
+        if (!verified.renameTo(modelFile(model))) throw IOException("cannot move model into place")
     }
 
     /**
@@ -84,6 +88,8 @@ internal class KaraokeAssetStore(private val root: File) {
         try {
             archive.inputStream().use { extractLibraries(it, libraries, staging) }
             if (!runtimeDirectoryIsTrusted(staging, libraries)) return false
+            // 同一版本的运行库内容完全一样，已经装好的就不必替换，更不能先删掉它
+            if (runtimeDirectoryIsTrusted(target, libraries)) return true
             // 面向 Android 17 的应用只能载入只读的原生库；只读也能防止安装后被意外改写
             libraries.forEach { File(staging, it.fileName).setReadOnly() }
             target.deleteRecursively()

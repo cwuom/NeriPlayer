@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.locks.LockSupport
@@ -62,6 +63,10 @@ internal class KaraokeEngine(
     @Volatile
     private var stream: KaraokeStream? = null
 
+    /** 空闲太久卸载过模型，要等真的有窗口要算再载入 */
+    @Volatile
+    private var resting = false
+
     private var separator: VocalSeparator? = null
     private var loadedModel: KaraokeModelSpec? = null
     private var loadedThreads = 0
@@ -73,7 +78,7 @@ internal class KaraokeEngine(
     private var windowOut = FloatArray(0)
 
     fun attach(target: KaraokeStream) {
-        stream = target
+        connect(target)
         synchronized(monitor) {
             if (thread == null) {
                 thread = Thread(::loop, "NeriKaraoke").apply {
@@ -87,7 +92,10 @@ internal class KaraokeEngine(
 
     /** 只接入流，不启动线程；测试里由用例自己调用 [step] */
     @VisibleForTesting
-    internal fun attachForTest(target: KaraokeStream) {
+    internal fun attachForTest(target: KaraokeStream) = connect(target)
+
+    private fun connect(target: KaraokeStream) {
+        resting = false
         stream = target
     }
 
@@ -148,19 +156,35 @@ internal class KaraokeEngine(
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
         }
-        val threads = state.tuning.threads
-        val active = separatorFor(model, threads)
-        if (active == null || active.windowFrames != current.windowFrames) {
+        if (model.layout.windowFrames != current.windowFrames || hasFailed(model)) {
             current.setSeparating(false)
             return false
         }
         current.setSeparating(true)
-        val hop = hopFramesFor(active.windowFrames, state.tuning.overlapPercent)
+        val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
         val work = current.takeWork(scratchFor(current), hop)
+        // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
+        val active = if (work == null && resting) null else separatorFor(model, state.tuning.threads)
         if (work == null) {
             listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }
+        if (active == null) {
+            current.setSeparating(false)
+            return false
+        }
+        separate(current, work, active, model, state.tuning, hop)
+        return true
+    }
+
+    private fun separate(
+        current: KaraokeStream,
+        work: KaraokeWork,
+        active: VocalSeparator,
+        model: KaraokeModelSpec,
+        tuning: KaraokeTuning,
+        hop: Int
+    ) {
         current.decodeWindow(scratchView, work, windowIn)
         val started = nanoTime()
         active.separate(windowIn, work.step.validFrames, windowOut)
@@ -168,22 +192,24 @@ internal class KaraokeEngine(
         lastWorkNanos = nanoTime()
         current.publish(work, windowOut)
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
-        listener.onWindow(model, threads, advanced, elapsed / NANOS_PER_SECOND)
+        listener.onWindow(model, tuning.threads, advanced, elapsed / NANOS_PER_SECOND)
         val progress = current.progress()
         listener.onProgress(progress, current.format.sampleRate)
-        throttle(elapsed, state.tuning.cpuBudgetPercent, progress, current.format.sampleRate)
-        return true
+        throttle(elapsed, tuning.cpuBudgetPercent, progress, current.format.sampleRate)
     }
+
+    private fun hasFailed(model: KaraokeModelSpec): Boolean = synchronized(monitor) { failedModel } == model
 
     private fun separatorFor(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         separator?.let { if (loadedModel == model && loadedThreads == threads) return it }
-        if (synchronized(monitor) { failedModel } == model) return null
         closeSeparator()
         val created = separators.create(model, threads)
-        if (created == null) {
+        if (created == null || created.windowFrames != model.layout.windowFrames) {
+            created?.close()
             markFailed(model, null)
             return null
         }
+        resting = false
         separator = created
         loadedModel = model
         loadedThreads = threads
@@ -212,8 +238,10 @@ internal class KaraokeEngine(
         LockSupport.parkNanos(elapsedNanos * (100 - budgetPercent) / budgetPercent.coerceAtLeast(1))
     }
 
-    private fun unloadIfIdle() {
+    @VisibleForTesting
+    internal fun unloadIfIdle() {
         if (separator == null || nanoTime() - lastWorkNanos < UNLOAD_IDLE_NANOS) return
+        resting = true
         closeSeparator()
         listener.onUnloaded()
     }

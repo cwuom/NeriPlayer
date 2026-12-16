@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import org.pytorch.executorch.DType
 import org.pytorch.executorch.EValue
 import org.pytorch.executorch.Module
 import org.pytorch.executorch.Tensor
@@ -49,9 +50,10 @@ internal class ExecuTorchVocalSeparator private constructor(
         check(VocalWindowNativeBridge.analyze(codec, input, gain, spectrum)) { "analysis failed" }
         val result = module.forward(EValue.from(this.input))
         val estimate = result.firstOrNull()?.toTensor() ?: error("model returned no tensor")
+        check(estimate.dtype() == DType.FLOAT) { "model output is not float32" }
         check(estimate.numel() == spectrum.capacity().toLong()) { "unexpected model output size" }
-        val raw = estimate.getRawDataBuffer()
-        val direct = if (raw.isDirect) raw else copyToFallback(estimate)
+        val raw = estimate.getRawDataBuffer() as? FloatBuffer
+        val direct = raw?.takeIf { it.isDirect } ?: copyToFallback(estimate)
         check(VocalWindowNativeBridge.synthesize(codec, direct, 1f / gain, output)) { "synthesis failed" }
     }
 

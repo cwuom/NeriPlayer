@@ -55,8 +55,9 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     @Volatile
     var onWindowMeasured: ((Double, Double) -> Unit)? = null
 
+    /** 参数是载入失败的模型 id */
     @Volatile
-    var onLoadFailure: (() -> Unit)? = null
+    var onLoadFailure: ((String) -> Unit)? = null
 
     @Volatile
     private var formatSupported = true
@@ -131,7 +132,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
         NPLogger.e(TAG, "model ${model.id} could not be used", error)
-        onLoadFailure?.invoke()
+        onLoadFailure?.invoke(model.id)
     }
 
     override fun onUnloaded() {
@@ -161,7 +162,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 internal interface KaraokeRuntimePort {
     fun publish(snapshot: KaraokeRuntimeSnapshot)
     fun retryLoading()
-    fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: () -> Unit)
+    fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit)
 }
 
 @UnstableApi
@@ -170,7 +171,7 @@ internal object LiveKaraokeRuntimePort : KaraokeRuntimePort {
 
     override fun retryLoading() = KaraokeRuntime.retryLoading()
 
-    override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: () -> Unit) {
+    override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit) {
         KaraokeRuntime.onWindowMeasured = onWindowMeasured
         KaraokeRuntime.onLoadFailure = onLoadFailure
     }

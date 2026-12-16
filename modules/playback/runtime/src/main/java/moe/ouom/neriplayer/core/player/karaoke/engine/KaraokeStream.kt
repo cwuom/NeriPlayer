@@ -61,8 +61,7 @@ internal class KaraokeStream(
     private val frameBytes = format.frameBytes
     private val ratio = format.modelRatio
     private val windowSourceFrames = windowFrames * ratio
-    private val capacityFrames =
-        maxOf(minOf(lookaheadFrames, MAX_INPUT_BYTES / frameBytes), windowSourceFrames + 2 * format.sampleRate)
+    private var capacityFrames = capacityFor(lookaheadFrames)
     private val input = SlidingBytes((capacityFrames + KARAOKE_CHUNK_FRAMES) * frameBytes)
     private val vocals = VocalTrack(ratio, capacityFrames)
     private val codec = KaraokePcmCodec(format)
@@ -99,6 +98,19 @@ internal class KaraokeStream(
     /** 流已经结束，并且缓冲的数据都已交给下游 */
     val isDrained: Boolean
         get() = synchronized(lock) { ended && inFrame == outFrame }
+
+    /**
+     * 播放中调整最多提前处理多长时间的音频
+     * 已经缓冲的音频和人声都留着继续用；调短时不再接收新数据，等多出的部分播完
+     */
+    fun setLookahead(lookaheadFrames: Int) {
+        val wanted = capacityFor(lookaheadFrames)
+        synchronized(lock) {
+            if (wanted == capacityFrames) return
+            capacityFrames = wanted
+            fitBuffers()
+        }
+    }
 
     /** 接收解码出的 PCM，能放多少放多少；返回是否有数据被接收 */
     fun offer(buffer: ByteBuffer, presentationTimeUs: Long): Boolean {
@@ -181,6 +193,7 @@ internal class KaraokeStream(
             holding = holdForVocals
             holdStartedMs = HOLD_NOT_STARTED
             starved = false
+            fitBuffers()
         }
         onWorkChanged()
     }
@@ -250,6 +263,16 @@ internal class KaraokeStream(
             decimator.decimate(scratch, work.sourceFrames, target, valid)
         }
         target.fill(0f, valid * MODEL_CHANNELS, windowFrames * MODEL_CHANNELS)
+    }
+
+    private fun capacityFor(lookaheadFrames: Int): Int =
+        maxOf(minOf(lookaheadFrames, MAX_INPUT_BYTES / frameBytes), windowSourceFrames + 2 * format.sampleRate)
+
+    // 缓冲里的音频可能比新的上限还长，它们的人声也都要放得下
+    private fun fitBuffers() {
+        val frames = maxOf(capacityFrames, bufferedFrames())
+        input.resize((frames + KARAOKE_CHUNK_FRAMES) * frameBytes)
+        vocals.resize(frames)
     }
 
     private fun bufferedFrames(): Int = (inFrame - outFrame).toInt()

@@ -110,7 +110,7 @@ internal class WindowDecimator(private val kernel: ResampleKernel, private val c
 internal class VocalTrack(private val ratio: Int, capacityFrames: Int) {
     private val kernel = if (ratio > 1) ResampleKernel(ratio) else null
     private val reach = if (ratio > 1) RESAMPLE_REACH_FRAMES else 0
-    private val samples = SlidingFloats((capacityFrames / ratio + 1 + reach + KARAOKE_CHUNK_FRAMES) * MODEL_CHANNELS)
+    private val samples = SlidingFloats(samplesFor(capacityFrames))
     private val context = FloatArray(if (ratio > 1) (KARAOKE_CHUNK_FRAMES / ratio + 2 + 2 * reach) * MODEL_CHANNELS else 0)
     private val converted = FloatArray(if (ratio > 1) KARAOKE_CHUNK_FRAMES * MODEL_CHANNELS else 0)
     private var start = 0L
@@ -128,6 +128,9 @@ internal class VocalTrack(private val ratio: Int, capacityFrames: Int) {
         start = origin
         end = origin
     }
+
+    /** 按原曲 capacityFrames 帧重新分配空间，已有的人声保留 */
+    fun resize(capacityFrames: Int) = samples.resize(maxOf(samplesFor(capacityFrames), samples.size))
 
     fun append(data: FloatArray, offsetFrames: Int, frames: Int) {
         samples.append(data, offsetFrames * MODEL_CHANNELS, frames * MODEL_CHANNELS)
@@ -158,6 +161,9 @@ internal class VocalTrack(private val ratio: Int, capacityFrames: Int) {
         readOffset = 0
         return converted
     }
+
+    private fun samplesFor(capacityFrames: Int): Int =
+        (capacityFrames / ratio + 1 + reach + KARAOKE_CHUNK_FRAMES) * MODEL_CHANNELS
 
     private fun interpolate(table: ResampleKernel, position: Long, frames: Int) {
         val base = position / ratio

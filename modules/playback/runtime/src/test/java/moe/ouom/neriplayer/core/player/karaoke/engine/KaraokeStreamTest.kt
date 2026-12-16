@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 
 class KaraokeStreamTest {
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
@@ -138,12 +139,42 @@ class KaraokeStreamTest {
 
         stream.setSeparating(false)
         assertNull(stream.takeWork(ByteArray(window * format.frameBytes), hop))
+        val fading = checkNotNull(stream.nextOutput(dry, 0L)).toBytes()
+        stream.commitOutput()
+        // 这一块里人声从 0 升到约两成，既不是静音也没有直接跳回原声
+        val untouched = pcm(frames = 2 * KARAOKE_CHUNK_FRAMES).toBytes().copyOfRange(fading.size, 2 * fading.size)
+        val ratio = peak(fading).toFloat() / peak(untouched)
+        assertTrue("first chunk reached $ratio of the original", ratio in 0.1f..0.3f)
+        assertTrue(stream.progress().wet)
         val output = drain(dry)
 
         assertFalse(stream.progress().wet)
         val tail = output.bytes.copyOfRange(output.bytes.size - 1_000, output.bytes.size)
         val original = pcm(frames = 4 * window).toBytes()
         assertArrayEquals(original.copyOfRange(original.size - 1_000, original.size), tail)
+    }
+
+    @Test
+    fun `changing the lookahead keeps the buffered audio and its vocals`() {
+        val longer = 8 * 44_100
+        stream.flush(holdForVocals = true)
+        stream.setSeparating(true)
+        stream.setLookahead(longer)
+        val input = pcm(frames = longer + 100)
+        stream.offer(input, 0L)
+        assertEquals(100 * format.frameBytes, input.remaining())
+
+        // 调短之后，已经缓冲的 8 秒仍然要全部分离并播完
+        stream.setLookahead(0)
+        assertFalse(stream.offer(input, 0L))
+        stream.markEnded()
+        separateEverything()
+        assertEquals(longer.toLong(), stream.progress().bufferedVocalFrames)
+        val output = drain(accompanimentOnly)
+
+        assertEquals(longer * format.frameBytes, output.bytes.size)
+        assertTrue(output.bytes.all { it.toInt() == 0 })
+        assertTrue(stream.isDrained)
     }
 
     @Test
@@ -234,6 +265,11 @@ class KaraokeStreamTest {
             stream.decodeWindow(view, work, samples)
             assertTrue(stream.publish(work, samples))
         }
+    }
+
+    private fun peak(bytes: ByteArray): Int {
+        val samples = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return (0 until samples.remaining()).maxOf { abs(samples.get(it).toInt()) }
     }
 
     private fun sample(index: Int): Short = ((index * 7_919 + 13) % 20_001 - 10_000).toShort()

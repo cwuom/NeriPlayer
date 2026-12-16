@@ -124,7 +124,7 @@ class KaraokeControllerTest {
     @Test
     fun `a load failure is shown and cleared when karaoke is turned on again`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
-        port.onLoadFailure()
+        port.onLoadFailure("m")
         runCurrent()
         assertEquals(KaraokeBlocker.LOAD_FAILED, port.last.blocker)
 
@@ -133,6 +133,17 @@ class KaraokeControllerTest {
 
         assertNull(port.last.blocker)
         assertTrue(port.retries > 0)
+    }
+
+    @Test
+    fun `a late failure of another model does not block the current one`() = controllerTest(installed = true) { controller ->
+        controller.setEnabled(true)
+
+        port.onLoadFailure("replaced")
+        runCurrent()
+
+        assertNull(port.last.blocker)
+        assertEquals("m", port.last.model?.id)
     }
 
     @Test
@@ -252,7 +263,7 @@ class KaraokeControllerTest {
     private class FakePort : KaraokeRuntimePort {
         var last = KaraokeRuntimeSnapshot()
         var retries = 0
-        var onLoadFailure: () -> Unit = {}
+        var onLoadFailure: (String) -> Unit = {}
 
         override fun publish(snapshot: KaraokeRuntimeSnapshot) {
             last = snapshot
@@ -262,7 +273,7 @@ class KaraokeControllerTest {
             retries++
         }
 
-        override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: () -> Unit) {
+        override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit) {
             this.onLoadFailure = onLoadFailure
         }
     }

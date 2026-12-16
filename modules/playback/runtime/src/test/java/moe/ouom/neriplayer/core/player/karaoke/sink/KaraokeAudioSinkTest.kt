@@ -128,6 +128,63 @@ class KaraokeAudioSinkTest {
     }
 
     @Test
+    fun `the end is announced again until the output has finished draining`() {
+        delegate.endCallsNeeded = 3
+        host.enable()
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(frames = 100), 0L, 1))
+        host.nowMs = 5_000L
+
+        repeat(2) {
+            sink.playToEndOfStream()
+            assertFalse(sink.isEnded)
+        }
+        sink.playToEndOfStream()
+
+        assertEquals(3, delegate.endOfStreamCalls)
+        assertTrue(sink.isEnded)
+    }
+
+    @Test
+    fun `changing how far ahead to separate keeps the current stream`() {
+        host.enable()
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(frames = 100), 0L, 1))
+        val stream = checkNotNull(host.attached)
+        val full = pcm(frames = 12 * 44_100)
+        assertFalse(sink.handleBuffer(full, 0L, 1))
+
+        host.enable(lookaheadSeconds = 15)
+
+        assertTrue(sink.handleBuffer(full, 0L, 1))
+        assertSame(stream, host.attached)
+        assertNull(host.detached)
+    }
+
+    @Test
+    fun `a model with another window length starts a new stream after the buffered audio has played`() {
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
+        host.enable()
+        delegate.accepting = false
+        val first = pcm(frames = 300, seed = 2)
+        val second = pcm(frames = 200, seed = 7)
+        val expected = first.toBytes() + second.toBytes()
+        assertTrue(sink.handleBuffer(first, 0L, 1))
+        val old = host.attached
+
+        val longer = layout.copy(frames = 4_097)
+        host.enable(KaraokeModelSpec("long", File("long.pte"), longer, File("runtime")))
+        assertFalse(sink.handleBuffer(second, 0L, 1))
+        delegate.accepting = true
+        assertTrue(sink.handleBuffer(second, 0L, 1))
+
+        assertSame(old, host.detached)
+        assertEquals(longer.windowFrames, host.attached?.windowFrames)
+        assertArrayEquals(expected, delegate.bytesAfter(skipBuffers = 1))
+    }
+
+    @Test
     fun `a block the output refuses is offered again unchanged`() {
         sink.configure(stereo16(), 0, null)
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
@@ -249,12 +306,12 @@ class KaraokeAudioSinkTest {
         var detached: KaraokeStream? = null
         val formatSupport = ArrayList<Boolean>()
 
-        fun enable() {
+        fun enable(spec: KaraokeModelSpec = model, lookaheadSeconds: Int = 10) {
             snapshot = KaraokeRuntimeSnapshot(
                 enabled = true,
                 gains = MixGains(vocal = 0f, accompaniment = 1f),
-                model = model,
-                tuning = KaraokeTuning(lookaheadSeconds = 10)
+                model = spec,
+                tuning = KaraokeTuning(lookaheadSeconds = lookaheadSeconds)
             )
         }
 
@@ -282,6 +339,7 @@ class KaraokeAudioSinkTest {
         val times = ArrayList<Long>()
         val accepted = ArrayList<ByteArray>()
         val configured = ArrayList<Int>()
+        var endCallsNeeded = 1
         var endOfStreamCalls = 0
         var flushCalls = 0
         var releaseCalls = 0
@@ -311,7 +369,7 @@ class KaraokeAudioSinkTest {
         }
 
         override fun hasPendingData(): Boolean = false
-        override fun isEnded(): Boolean = endOfStreamCalls > 0
+        override fun isEnded(): Boolean = endOfStreamCalls >= endCallsNeeded
         override fun getCurrentPositionUs(sourceEnded: Boolean): Long = 0L
         override fun flush() {
             flushCalls++

@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokePcmFormat
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
+import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparator
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import okhttp3.OkHttpClient
@@ -76,11 +77,12 @@ class KaraokeSeparationDeviceTest {
         )
         val speeds = ArrayList<Double>()
         val listener = RecordingListener(speeds)
+        var loaded: VocalSeparator? = null
         val engine = KaraokeEngine(
             { snapshot },
             { model, count ->
                 check(KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi))
-                ExecuTorchVocalSeparator.load(model, count)
+                ExecuTorchVocalSeparator.load(model, count).also { loaded = it }
             },
             listener
         )
@@ -90,19 +92,23 @@ class KaraokeSeparationDeviceTest {
         val pending = ByteBuffer.wrap(input.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         val target = KaraokeMixTarget(wet = true, gains = snapshot.gains, holdTimeoutMs = Long.MAX_VALUE)
         var written = 0L
-        File(source, "output.pcm").outputStream().channel.use { output ->
-            while (!stream.isDrained) {
-                stream.offer(pending, 0L)
-                if (!pending.hasRemaining()) stream.markEnded()
-                while (engine.step()) Unit
-                while (true) {
-                    // 只在人声已经算好的范围内取数据，模拟推理跑在播放前面
-                    val chunk = stream.nextOutput(target, SystemClock.elapsedRealtime()) ?: break
-                    written += output.write(chunk)
-                    stream.commitOutput()
-                    if (pending.hasRemaining() && stream.progress().bufferedVocalFrames < format.sampleRate) break
+        try {
+            File(source, "output.pcm").outputStream().channel.use { output ->
+                while (!stream.isDrained) {
+                    stream.offer(pending, 0L)
+                    if (!pending.hasRemaining()) stream.markEnded()
+                    while (engine.step()) Unit
+                    while (true) {
+                        // 只在人声已经算好的范围内取数据，模拟推理跑在播放前面
+                        val chunk = stream.nextOutput(target, SystemClock.elapsedRealtime()) ?: break
+                        written += output.write(chunk)
+                        stream.commitOutput()
+                        if (pending.hasRemaining() && stream.progress().bufferedVocalFrames < format.sampleRate) break
+                    }
                 }
             }
+        } finally {
+            loaded?.close()
         }
         assertEquals(input.length(), written)
         assertTrue(listener.failures.isEmpty())

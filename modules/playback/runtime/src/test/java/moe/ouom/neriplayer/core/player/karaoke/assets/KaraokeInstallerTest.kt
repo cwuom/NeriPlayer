@@ -20,6 +20,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -188,6 +189,41 @@ class KaraokeInstallerTest {
         assertTrue(store.isModelInstalled(manifest.models.single()))
         assertEquals(files.getValue("rt.zip.size").size.toLong(), installer().pendingBytes(manifest, manifest.models.single()))
         assertTrue(File(root, "downloads").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a partly downloaded file counts only for what is missing`() {
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+        val manifest = runBlocking { installer().refreshManifest() }
+        val model = manifest.models.single()
+        val runtimeBytes = files.getValue("rt.zip").size.toLong()
+        val part = store.partFile(model.file).apply { parentFile?.mkdirs() }
+
+        part.writeBytes(weights.copyOf(300_000))
+        assertEquals(runtimeBytes + weights.size - 300_000, installer().pendingBytes(manifest, model))
+
+        // 比预期还长的半截文件会从头下载
+        part.writeBytes(ByteArray(weights.size + 1))
+        assertEquals(runtimeBytes + weights.size, installer().pendingBytes(manifest, model))
+    }
+
+    @Test
+    fun `an import that cannot store the model leaves the previous manifest in place`() {
+        val model = (parseKaraokeManifest(manifestJson(), KaraokeRuntimeCatalog.RUNTIME_ID) as KaraokeManifestResult.Usable)
+            .manifest.models.single()
+        // 目标位置被一个非空目录占住，模型放不进去
+        File(store.modelFile(model), "occupied").mkdirs()
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking {
+                installer().importFiles(
+                    listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
+                )
+            }
+        }
+
+        assertEquals(KaraokeInstallFailure.STORAGE, error.failure)
+        assertNull(installer().cachedManifest())
     }
 
     @Test

@@ -4,15 +4,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 只在尾部追加、从头部丢弃的定长缓冲
+ * 只在尾部追加、从头部丢弃的缓冲，容量只在 [resize] 时变化
  * 数据始终连续存放，空间不够时把剩余内容挪回开头，读取方不用处理回绕
  */
 internal class SlidingBytes(capacity: Int) {
-    private val array = ByteArray(capacity)
+    private var array = ByteArray(capacity)
     private var head = 0
 
-    /** 小端序视图，下标是 [offsetOf] 返回的数组位置 */
-    val view: ByteBuffer = ByteBuffer.wrap(array).order(ByteOrder.LITTLE_ENDIAN)
+    /** 小端序视图，下标是 [offsetOf] 返回的数组位置；[resize] 之后要重新取 */
+    var view: ByteBuffer = littleEndianView()
+        private set
 
     var size = 0
         private set
@@ -45,10 +46,21 @@ internal class SlidingBytes(capacity: Int) {
         target.put(array, head + position, count)
     }
 
+    /** 换成另一个容量，已有内容保留 */
+    fun resize(capacity: Int) {
+        require(capacity >= size) { "stored data does not fit" }
+        if (capacity == array.size) return
+        array = array.copyInto(ByteArray(capacity), 0, head, head + size)
+        head = 0
+        view = littleEndianView()
+    }
+
     fun clear() {
         head = 0
         size = 0
     }
+
+    private fun littleEndianView(): ByteBuffer = ByteBuffer.wrap(array).order(ByteOrder.LITTLE_ENDIAN)
 
     private fun makeRoom(count: Int) {
         if (head + size + count <= array.size) return
@@ -59,7 +71,8 @@ internal class SlidingBytes(capacity: Int) {
 
 /** [SlidingBytes] 的 float 版本，用来存放分离出的人声 */
 internal class SlidingFloats(capacity: Int) {
-    val array = FloatArray(capacity)
+    var array = FloatArray(capacity)
+        private set
     private var head = 0
 
     var size = 0
@@ -84,6 +97,14 @@ internal class SlidingFloats(capacity: Int) {
         head += count
         size -= count
         if (size == 0) head = 0
+    }
+
+    /** 换成另一个容量，已有内容保留 */
+    fun resize(capacity: Int) {
+        require(capacity >= size) { "stored data does not fit" }
+        if (capacity == array.size) return
+        array = array.copyInto(FloatArray(capacity), 0, head, head + size)
+        head = 0
     }
 
     fun clear() {

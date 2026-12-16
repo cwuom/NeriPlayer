@@ -53,11 +53,11 @@ internal class KaraokeInstaller(
         }
     }
 
-    private fun storeManifest(fetched: KaraokeManifest): KaraokeManifest {
-        val manifest = fetched.keepingInstalled(cachedManifest(), store::isModelInstalled)
-        store.writeManifest(manifest.toJson())
-        return manifest
-    }
+    private fun storeManifest(fetched: KaraokeManifest): KaraokeManifest =
+        withInstalledModels(fetched).also { store.writeManifest(it.toJson()) }
+
+    private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
+        fetched.keepingInstalled(cachedManifest(), store::isModelInstalled)
 
     fun isInstalled(model: KaraokeManifestModel): Boolean =
         abi != null && store.isRuntimeInstalled(abi) && store.isModelInstalled(model)
@@ -69,11 +69,11 @@ internal class KaraokeInstaller(
 
     fun delete(model: KaraokeManifestModel) = store.deleteModel(model)
 
-    /** 装好这个模型还要下载多少字节 */
+    /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
-        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let { manifest.runtimePackages[it]?.sizeBytes } ?: 0L
-        val weights = if (store.isModelInstalled(model)) 0L else model.file.sizeBytes
-        return runtime + weights
+        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let { manifest.runtimePackages[it] }
+        val weights = model.file.takeUnless { store.isModelInstalled(model) }
+        return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
     }
 
     /** @throws KaraokeInstallException */
@@ -152,7 +152,7 @@ internal class KaraokeInstaller(
         val imported = copies.asSequence()
             .filter { !it.zip && it.file.length() <= MAX_MANIFEST_BYTES }
             .firstNotNullOfOrNull { usableManifest(it.file.readText()) }
-        val manifest = imported?.let(::storeManifest) ?: cachedManifest()
+        val manifest = imported?.let(::withInstalledModels) ?: cachedManifest()
         var runtime = false
         var models = 0
         copies.forEach { copy ->
@@ -165,6 +165,8 @@ internal class KaraokeInstaller(
                 copy.zip && abi != null && store.installRuntime(copy.file, abi) -> runtime = true
             }
         }
+        // 清单最后写：中途失败时仍然沿用原来的清单和模型
+        if (imported != null && manifest != null) store.writeManifest(manifest.toJson())
         return KaraokeImportSummary(imported != null, runtime, models)
     }
 

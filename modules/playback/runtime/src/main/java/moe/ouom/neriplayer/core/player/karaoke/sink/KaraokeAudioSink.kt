@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import java.nio.ByteBuffer
 
 /** 播放线程需要的外部能力，测试里可以替换 */
+@UnstableApi
 internal interface KaraokeSinkHost {
     fun snapshot(): KaraokeRuntimeSnapshot
     fun holdTimeoutMs(): Long
@@ -24,11 +25,6 @@ internal interface KaraokeSinkHost {
 }
 
 private class PendingConfigure(val format: Format, val bufferSize: Int, val outputChannels: IntArray?)
-
-private class StreamKey(val format: KaraokePcmFormat, val windowFrames: Int, val lookaheadSeconds: Int) {
-    fun matches(other: StreamKey): Boolean =
-        format == other.format && windowFrames == other.windowFrames && lookaheadSeconds == other.lookaheadSeconds
-}
 
 /**
  * 卡拉 OK 处理级，排在音效和输出之前
@@ -46,7 +42,6 @@ internal class KaraokeAudioSink(
 ) : ForwardingAudioSink(delegate) {
     private var format: KaraokePcmFormat? = null
     private var stream: KaraokeStream? = null
-    private var streamKey: StreamKey? = null
     private var passthroughInput: ByteBuffer? = null
     private var pendingOutput: ByteBuffer? = null
     private var pendingTimeUs = 0L
@@ -79,11 +74,11 @@ internal class KaraokeAudioSink(
             if (!finishPendingConfigure(current)) return false
             return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
-        if (!state.wanted) {
-            // 已经关闭：不再接收新数据，等缓冲放完就回到直通
+        if (!keepUsing(current, state)) {
+            // 已经关闭，或者换了窗口长度不同的模型：不再接收新数据，等缓冲放完再按新的状态处理
             if (current.hasBufferedInput || pendingOutput != null) return false
             releaseStream()
-            return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
+            return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
         if (current.offer(buffer, presentationTimeUs)) pump(current)
         return !buffer.hasRemaining()
@@ -96,9 +91,13 @@ internal class KaraokeAudioSink(
             super.playToEndOfStream()
             return
         }
-        endRequested = true
-        current.markEnded()
+        if (!endRequested) {
+            endRequested = true
+            current.markEnded()
+        }
         pump(current)
+        // 下游一次不一定能收尾，播放器每次通知都要转达，直到下游真正放完
+        endForwarded = false
         forwardEndIfDrained(current)
     }
 
@@ -130,12 +129,7 @@ internal class KaraokeAudioSink(
                 deferredError = error
             }
         } else if (current != null) {
-            val state = host.snapshot()
-            if (state.wanted && streamKey?.let { keyFor(it.format, state)?.matches(it) } == true) {
-                current.flush(holdForVocals = true)
-            } else {
-                releaseStream()
-            }
+            if (keepUsing(current, host.snapshot())) current.flush(holdForVocals = true) else releaseStream()
         }
         super.flush()
     }
@@ -163,25 +157,27 @@ internal class KaraokeAudioSink(
     }
 
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
-        if (!state.wanted) return null
-        val key = keyFor(format ?: return null, state) ?: return null
+        val pcm = format
+        val model = state.model
+        if (!state.wanted || pcm == null || model == null) return null
         val created = KaraokeStream(
-            format = key.format,
-            windowFrames = key.windowFrames,
-            lookaheadFrames = key.lookaheadSeconds * key.format.sampleRate,
+            format = pcm,
+            windowFrames = model.layout.windowFrames,
+            lookaheadFrames = state.tuning.lookaheadSeconds * pcm.sampleRate,
             onWorkChanged = host::wake
         )
         // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
         if (!forwardedSinceFlush) created.flush(holdForVocals = true)
         stream = created
-        streamKey = key
         host.attach(created)
         return created
     }
 
-    private fun keyFor(pcm: KaraokePcmFormat, state: KaraokeRuntimeSnapshot): StreamKey? {
-        val model = state.model ?: return null
-        return StreamKey(pcm, model.layout.windowFrames, state.tuning.lookaheadSeconds)
+    // 提前处理的时长可以原地调整，声音不受影响；窗口长度变了只能重新开始，返回 false
+    private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
+        if (!state.wanted || state.model?.layout?.windowFrames != current.windowFrames) return false
+        current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
+        return true
     }
 
     // 下游未完全接收的原始缓冲必须原样重交，所以开关只能在缓冲边界生效
@@ -238,13 +234,15 @@ internal class KaraokeAudioSink(
         return true
     }
 
-    // 播放器可能只通知一次“流结束”，缓冲放完后要由这里补上对下游的通知
+    // 播放器通知“流结束”时缓冲可能还没放完，放完后要由这里补上对下游的通知
     private fun forwardEndIfDrained(current: KaraokeStream) {
-        if (!endRequested || endForwarded || pendingConfigure != null) return
-        if (!current.isDrained || pendingOutput != null) return
+        if (endForwarded || !endRequested || !readyToEnd(current)) return
         endForwarded = true
         super.playToEndOfStream()
     }
+
+    private fun readyToEnd(current: KaraokeStream): Boolean =
+        pendingConfigure == null && pendingOutput == null && current.isDrained
 
     private fun finishPendingConfigure(current: KaraokeStream): Boolean {
         if (!current.isDrained || pendingOutput != null) return false
@@ -281,7 +279,6 @@ internal class KaraokeAudioSink(
     private fun releaseStream() {
         stream?.let(host::detach)
         stream = null
-        streamKey = null
         pendingOutput = null
     }
 }

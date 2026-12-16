@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KaraokeManifestTest {
@@ -62,7 +64,8 @@ class KaraokeManifestTest {
                 model("future", "ultra"),
                 model("escape", "standard").replace("escape.pte", "../escape.pte"),
                 model("nohash", "standard").replace(hash, "xyz"),
-                model("layout", "standard").replace("\"tier\"", "\"frames\":1,\"tier\"")
+                model("layout", "standard").replace("\"tier\"", "\"frames\":1,\"tier\""),
+                model("gaps", "standard").replace("\"tier\"", "\"hop\":4096,\"tier\"")
             )
         )
 
@@ -71,6 +74,19 @@ class KaraokeManifestTest {
         assertEquals(KaraokeManifestResult.Invalid, parse(manifest(model("future", "ultra"))))
         assertEquals(KaraokeManifestResult.Invalid, parse("not json"))
         assertEquals(KaraokeManifestResult.Invalid, parse("{}"))
+    }
+
+    @Test
+    fun `a layout must overlap its frames and stay within the memory limits`() {
+        val layout = KaraokeStftLayout()
+
+        assertTrue(layout.isUsable)
+        assertTrue(layout.copy(hop = 2_048).isUsable)
+        assertFalse(layout.copy(hop = 2_049).isUsable)
+        assertFalse(layout.copy(hop = 4_096).isUsable)
+        assertFalse(layout.copy(hop = 2_048, frames = 1_024).isUsable)
+        assertFalse(layout.copy(bins = 2_048, hop = 256, frames = 1_025).isUsable)
+        assertFalse(KaraokeStftLayout(fftSize = 65_536, hop = 32_768, bins = 32_768, frames = 4_096).isUsable)
     }
 
     private fun parse(text: String) = parseKaraokeManifest(text, "rt")
