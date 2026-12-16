@@ -31,7 +31,9 @@ class NeteaseFavoriteSync(
         NeteaseClient,
         NeteaseClient.FavoriteSession,
         List<Long>
-    ) -> NeteasePlaylistBatchAddResult? = { client, session, ids -> addNeteaseLikedSongIds(client, session, ids) },
+    ) -> NeteasePlaylistBatchAddResult? = { client, session, ids ->
+        addNeteaseLikedSongIds(client, ids, pause = { Thread.sleep(it) }, isSameAccount = session::isCurrent)
+    },
     private val local: () -> LocalPlaylistRepository
 ) {
     data class FavoriteState(val account: Long, val ids: Set<Long>)

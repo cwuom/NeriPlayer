@@ -22,7 +22,7 @@ class NeteaseLikedSongsAddTest {
             if (2L in invocation.getArgument<List<Long>>(1)) """{"code":512,"message":"已下架"}""" else """{"code":200}"""
         }
 
-        val result = addNeteaseLikedSongIds(client, session(), listOf(1L, 2L, 3L), noPause)
+        val result = addNeteaseLikedSongIds(client, listOf(1L, 2L, 3L), noPause) { true }
 
         assertEquals(setOf(1L, 3L), result?.addedIds)
         assertEquals(mapOf(2L to NeteasePlaylistAddOutcome.Rejected(512, "已下架")), result?.rejections)
@@ -35,7 +35,7 @@ class NeteaseLikedSongsAddTest {
         `when`(client.addSongsToPlaylist(91L, listOf(1L)))
             .thenReturn("""{"code":405}""", """{"code":200}""")
 
-        val result = addNeteaseLikedSongIds(client, session(), listOf(1L), pauses::add)
+        val result = addNeteaseLikedSongIds(client, listOf(1L), pauses::add) { true }
 
         assertEquals(setOf(1L), result?.addedIds)
         assertEquals(listOf(1_000L), pauses)
@@ -45,7 +45,7 @@ class NeteaseLikedSongsAddTest {
     fun `a changed account stops before writing`() = runTest {
         val client = client()
 
-        val result = addNeteaseLikedSongIds(client, session(current = false), listOf(1L, 2L), noPause)
+        val result = addNeteaseLikedSongIds(client, listOf(1L, 2L), noPause) { false }
 
         assertEquals(setOf(1L, 2L), result?.failedIds)
         assertEquals(setOf(301), result?.rejections?.values?.map { it.code }?.toSet())
@@ -57,7 +57,7 @@ class NeteaseLikedSongsAddTest {
         val client = client()
         `when`(client.getLikedPlaylistId(0L)).thenReturn("""{"code":503}""")
 
-        assertNull(addNeteaseLikedSongIds(client, session(), listOf(1L), noPause))
+        assertNull(addNeteaseLikedSongIds(client, listOf(1L), noPause) { true })
         verify(client, never()).addSongsToPlaylist(eq(91L), anyList())
     }
 
@@ -66,7 +66,4 @@ class NeteaseLikedSongsAddTest {
         `when`(client.createSongLiker()).thenReturn { id -> client.likeSong(id) }
         `when`(client.getLikedPlaylistId(0L)).thenReturn("""{"code":200,"playlistId":91}""")
     }
-
-    private fun session(current: Boolean = true): NeteaseClient.FavoriteSession =
-        mock(NeteaseClient.FavoriteSession::class.java).also { `when`(it.isCurrent).thenReturn(current) }
 }

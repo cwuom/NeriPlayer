@@ -5,14 +5,15 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 
 /**
- * 把 [songIds] 批量加入 [session] 账号的“我喜欢的音乐”，找不到目标歌单时返回 null。
+ * 把 [songIds] 批量加入当前账号的“我喜欢的音乐”，找不到目标歌单时返回 null。
  * 被拒绝的歌曲会单独列在结果里，不影响同批的其他歌曲。
+ * [pause] 用于限流退避；[isSameAccount] 在每次写入前检查是否仍是发起同步的账号。
  */
 suspend fun addNeteaseLikedSongIds(
     client: NeteaseClient,
-    session: NeteaseClient.FavoriteSession,
     songIds: List<Long>,
-    pause: (Long) -> Unit = { Thread.sleep(it) }
+    pause: (Long) -> Unit,
+    isSameAccount: () -> Boolean
 ): NeteasePlaylistBatchAddResult? = withContext(Dispatchers.IO) {
     val playlistId = resolveLikedNeteasePlaylistId(client) ?: return@withContext null
     val addSession = NeteasePlaylistAddSession(client, playlistId, pause)
@@ -22,6 +23,6 @@ suspend fun addNeteaseLikedSongIds(
         pause = pause
     ) { ids ->
         // 换号后不再写入，避免把原账号的收藏写进新账号
-        if (session.isCurrent) addSession.add(ids) else NeteasePlaylistAddOutcome.Rejected(301, null)
+        if (isSameAccount()) addSession.add(ids) else NeteasePlaylistAddOutcome.Rejected(301, null)
     }
 }
