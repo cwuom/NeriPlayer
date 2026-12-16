@@ -33,6 +33,7 @@ import java.net.SocketAddress
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 class NetworkProxyEndpoint private constructor(val type: Proxy.Type, val host: String, val port: Int) {
     val uri: String
@@ -69,9 +70,18 @@ class NetworkProxyEndpoint private constructor(val type: Proxy.Type, val host: S
 }
 
 object DynamicProxySelector : ProxySelector() {
+    private const val TAG = "NERI-ProxySelector"
+
     // null follows Android, NO_PROXY connects directly, and a concrete proxy overrides Android
     @Volatile
     var overrideProxy: Proxy? = Proxy.NO_PROXY
+        set(value) {
+            val previous = field
+            field = value
+            if (value != previous) {
+                NPLogger.i(TAG, "Proxy route changed: ${previous ?: "follow system"} -> ${value ?: "follow system"}")
+            }
+        }
 
     private val systemProxyHosts = ConcurrentHashMap.newKeySet<String>()
 
@@ -92,7 +102,8 @@ object DynamicProxySelector : ProxySelector() {
         val proxies = systemDefault()?.select(uri).takeUnless { it.isNullOrEmpty() } ?: return listOf(Proxy.NO_PROXY)
         for (proxy in proxies) {
             val address = proxy.address() as? InetSocketAddress ?: continue
-            systemProxyHosts.add(address.hostString.trimEnd('.').lowercase(Locale.ROOT))
+            val added = systemProxyHosts.add(address.hostString.trimEnd('.').lowercase(Locale.ROOT))
+            if (added) NPLogger.i(TAG, "System proxy in use: ${proxy.type()} ${address.hostString}:${address.port}")
         }
         return proxies
     }

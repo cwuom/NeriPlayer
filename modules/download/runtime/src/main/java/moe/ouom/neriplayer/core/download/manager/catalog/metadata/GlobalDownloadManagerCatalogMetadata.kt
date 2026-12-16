@@ -202,7 +202,8 @@ internal class DownloadCatalogMetadata(
                 NPLogger.w(
                     TAG,
                     "同步下载歌曲元数据前无法确认目录快照，拒绝发布: " +
-                        "file=${resolvedStoredAudio.name}, error=${error.message}"
+                        "file=${resolvedStoredAudio.name}, error=${error.message}",
+                    error
                 )
                 catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
                 return@withLock DownloadedSongMetadataSyncOutcome.FAILED

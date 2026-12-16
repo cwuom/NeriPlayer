@@ -937,8 +937,17 @@ Verification commands:
 ### Debugging & Logs
 
 - Developer Mode: tap the **version number** 7 times in Settings. A standalone `Debug` tab appears in the bottom bar.
-- Regular file logging is enabled only in Developer Mode.
-- Crash logs are written independently by `ExceptionHandler` / `NativeCrashHandler`, regardless of Developer Mode.
+- File logs are written to `Android/data/<package>/files/logs` while Developer Mode or "Always Record Logs" is on:
+  - `log_*.txt`: `NPLogger` entries at DEBUG and above, with time, process/thread, and level.
+  - `logcat_*.txt`: Developer Mode only. Continuously captures logcat for this app's UID, including framework, codec, native, and third-party library output. It reads the existing buffer at start, so the last lines of the previous process are there too. The app has no `READ_LOGS` permission and cannot see other apps or `system_server`.
+  - Each file starts with the version, device, memory, and power state. A file rolls over at 4 MB, and the directory keeps at most 40 files and 64 MB.
+- Logging follows the process, not the UI, so it also works when only a service is started. Entries logged before the switch is read are queued in memory and not lost.
+- Crash logs are written independently by `ExceptionHandler` / `NativeCrashHandler`, regardless of Developer Mode. JVM crash reports include the last 300 log entries before the crash.
+- Adding log points:
+  - A failure must leave its reason. Use `NPLogger.w/e` with the exception when a feature stops working, and `NPLogger.fallback` when there is another path. In a `runCatching` chain use `logFailure` / `logFallback`; both ignore coroutine cancellation.
+  - Include context that locates the problem (song id, platform, state, counts, duration). Summarize loops in one entry, and do not log per frame, per audio buffer, or per progress tick.
+  - Do not log cookies, tokens, passwords, QR keys, or invite secrets. `LogRedactor` masks them before writing as a safety net, not as a replacement for judgement. Use `playbackLogReference` for media URLs.
+  - Attach `logHttpDiagnostics(name)` to every new `OkHttpClient`. It records status, timing, and failure reasons for each request.
 - The Debug tab has YouTube, Bili, NetEase, Search, and Listen Together probes, plus regular log and crash log viewers.
 
 Windows:

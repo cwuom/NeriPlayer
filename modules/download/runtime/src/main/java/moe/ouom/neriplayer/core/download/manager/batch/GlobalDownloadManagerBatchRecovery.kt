@@ -145,7 +145,8 @@ internal class DownloadBatchRecovery(
             } catch (error: Exception) {
                 NPLogger.w(
                     TAG,
-                    "批量下载 artifact claim 失败，继续现有恢复路径: ${error.message}"
+                    "批量下载 artifact claim 失败，继续现有恢复路径: ${error.message}",
+                    error
                 )
                 null
             }

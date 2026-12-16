@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.processing
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -297,6 +298,7 @@ class ManagedLibraryProcessingBusyException(
 ) : IllegalStateException("managed library processing is busy: ${activeReason?.name ?: "unknown"}")
 
 object ManagedLibraryProcessingCoordinator {
+    private const val TAG = "ManagedLibraryProcessing"
     private const val PREFERENCES_NAME = "managed_library_processing"
     private const val KEY_OPERATION_ID = "operation_id"
     private const val KEY_REASON = "reason"
@@ -398,7 +400,10 @@ object ManagedLibraryProcessingCoordinator {
             reason = reason,
             phase = phase,
             resumeWaitingOperation = resumeWaitingOperation
-        ) ?: return@withLock null
+        ) ?: run {
+            NPLogger.w(TAG, "下载库正被占用，拒绝新的整理: ${describeManagedLibraryProcessingBusy(mutableState.value, reason)}")
+            return@withLock null
+        }
         persist(context.applicationContext, next)
         mutableState.value = next
         resetProgressPersistence(next)
@@ -534,6 +539,7 @@ object ManagedLibraryProcessingCoordinator {
         context: Context,
         state: ManagedLibraryProcessingState
     ) = withContext(Dispatchers.IO) {
+        logTransition(previous = mutableState.value, next = state)
         val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
         val committed = if (state == ManagedLibraryProcessingState.Idle) {
             preferences.edit().clear().commit()
@@ -569,6 +575,24 @@ object ManagedLibraryProcessingCoordinator {
         }
     }
 
+    // 进度刷新也会落盘，这里只记状态和阶段的变化
+    private fun logTransition(
+        previous: ManagedLibraryProcessingState,
+        next: ManagedLibraryProcessingState
+    ) {
+        if (previous.javaClass == next.javaClass && previous.phase == next.phase &&
+            previous.operationId == next.operationId
+        ) {
+            return
+        }
+        NPLogger.i(
+            TAG,
+            "下载库整理状态: ${previous.javaClass.simpleName}/${previous.phase} -> ${next.javaClass.simpleName}/${next.phase}, " +
+                "operationId=${next.operationId ?: previous.operationId}, reason=${next.reason ?: previous.reason}, " +
+                "processed=${previous.processed}/${previous.total}"
+        )
+    }
+
     private fun readPersistedState(context: Context): ManagedLibraryProcessingState {
         val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
         val restoredRunning = isManagedLibraryProcessingOwnedByCurrentProcess(
@@ -584,7 +608,11 @@ object ManagedLibraryProcessingCoordinator {
             total = preferences.getIntOrNull(KEY_TOTAL),
             currentItem = preferences.getString(KEY_CURRENT_ITEM, null),
             restoredRunning = restoredRunning
-        )
+        ).also { restored ->
+            if (restored != ManagedLibraryProcessingState.Idle) {
+                NPLogger.i(TAG, "恢复上次未完成的下载库整理: ${describeManagedLibraryProcessingBusy(restored)}")
+            }
+        }
     }
 
     private fun shouldPersistProgress(state: ManagedLibraryProcessingState): Boolean {

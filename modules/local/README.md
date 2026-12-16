@@ -12,6 +12,7 @@
 
 - `local`：媒体、导入与歌单
 - `local/media/curation`、`local/media/metadata`：批量整理的写入授权、内嵌资源检查与元数据恢复事务
+- `local/refresh`：扫描来源记录、本地音乐自动刷新与文件存在性判断
 - `local/storage`：占用统计、扫描与清理
 - `settings`、`config`：设置与配置，KSP 在本库运行
 - `history`、`stats`、`playlist`：历史与使用统计
@@ -256,6 +257,7 @@ Sources are in `src/main/java/moe/ouom/neriplayer/data`:
 
 - `local`: media, imports, and playlists
 - `local/media/curation`, `local/media/metadata`: write authorization, embedded asset inspection, and metadata recovery transactions for batch curation
+- `local/refresh`: remembered scan sources, automatic library refresh, and file existence checks
 - `local/storage`: storage accounting, scans, and cleanup
 - `settings`, `config`: settings and configuration, with KSP run in this library
 - `history`, `stats`, `playlist`: history and usage statistics

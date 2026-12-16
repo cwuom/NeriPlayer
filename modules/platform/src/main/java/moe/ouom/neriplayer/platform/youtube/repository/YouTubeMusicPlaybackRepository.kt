@@ -399,7 +399,7 @@ class YouTubeMusicPlaybackRepository(
             )?.let { cached ->
                 NPLogger.d(
                     "YouTubeMusicPlayback",
-                    "getBestPlayableAudio cache hit: videoId=$videoId, type=${cached.streamType}, elapsedMs=${playbackElapsedMs(resolveStartedAtMs)}"
+                    "getBestPlayableAudio cache hit: videoId=$videoId, type=${cached.streamType}, mime=${cached.mimeType}, bitrateKbps=${cached.bitrateKbps}, elapsedMs=${playbackElapsedMs(resolveStartedAtMs)}"
                 )
                 return@withContext cached
             }
@@ -835,14 +835,14 @@ class YouTubeMusicPlaybackRepository(
                         }
                         NPLogger.d(
                             "YouTubeMusicPlayback",
-                            "finish playable audio resolve: videoId=$videoId, success=${resolved != null}, type=${resolved?.streamType}, elapsedMs=${playbackElapsedMs(startedAtMs)}"
+                            "finish playable audio resolve: videoId=$videoId, success=${resolved != null}, type=${resolved?.streamType}, mime=${resolved?.mimeType}, bitrateKbps=${resolved?.bitrateKbps}, bytes=${resolved?.contentLength}, durationMs=${resolved?.durationMs}, elapsedMs=${playbackElapsedMs(startedAtMs)}"
                         )
                         resolved
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         NPLogger.w(
                             "YouTubeMusicPlayback",
-                            "playable audio resolve failed: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, error=${error.message}"
+                            "playable audio resolve failed: videoId=$videoId, elapsedMs=${playbackElapsedMs(startedAtMs)}, error=${error.message}", error
                         )
                         throw error
                     }
@@ -1318,7 +1318,7 @@ class YouTubeMusicPlaybackRepository(
                         sawBootstrapSuspectOutcome = true
                         NPLogger.w(
                             "YouTubeMusicPlayback",
-                            "player client request failed: videoId=$videoId, client=${profile.clientName}, locale=${requestLocale.gl}/${requestLocale.hl}, error=${error.message}"
+                            "player client request failed: videoId=$videoId, client=${profile.clientName}, locale=${requestLocale.gl}/${requestLocale.hl}, error=${error.message}", error
                         )
                         if (error.isNonRetryablePlayerClientError()) {
                             PlayerClientHealthTracker.recordRejection(profile.clientName)

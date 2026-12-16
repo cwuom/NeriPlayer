@@ -21,14 +21,21 @@ internal class DownloadedSongCatalogStore(
             NPLogger.d(loggerTag, "主线程跳过下载歌曲目录阻塞恢复，等待后台预热")
             return null
         }
+        val startedAtMs = System.currentTimeMillis()
         val roomRestored = runCatching {
             runBlocking(Dispatchers.IO) {
                 roomStore(context).restore()
             }
         }.onFailure { error ->
-            NPLogger.w(loggerTag, "读取 Room 下载歌曲目录失败，尝试旧 JSON: ${error.message}")
+            NPLogger.w(loggerTag, "读取 Room 下载歌曲目录失败，尝试旧 JSON: ${error.message}", error)
         }.getOrNull()
-        return roomRestored ?: restoreDurableOrLegacyCatalog(context)
+        val restored = roomRestored ?: restoreDurableOrLegacyCatalog(context)
+        NPLogger.i(
+            loggerTag,
+            "已下载歌曲列表恢复: source=${if (roomRestored != null) "room" else "file"}, " +
+                "songs=${restored?.size}, elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+        )
+        return restored
     }
 
     fun persist(context: Context, songs: List<DownloadedSong>): Boolean {
@@ -147,7 +154,7 @@ internal class DownloadedSongCatalogStore(
                 readDownloadedSongsCatalog(reader, rootKey, includeOriginalLyrics = true)
             }
         }.onFailure { error ->
-            NPLogger.w(loggerTag, "读取或解析旧下载歌曲目录失败: ${error.message}")
+            NPLogger.w(loggerTag, "读取或解析旧下载歌曲目录失败: ${error.message}", error)
         }.getOrNull()
     }
 

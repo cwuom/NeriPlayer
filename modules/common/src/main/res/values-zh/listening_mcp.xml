@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">局域网 MCP</string>
+    <string name="mcp_desc">开启服务后，将提示词复制到同一局域网内的 AI 客户端，即可查询任意时段的听歌统计。</string>
+    <string name="mcp_port">端口</string>
+    <string name="mcp_starting">正在启动…</string>
+    <string name="mcp_running">局域网 MCP 已开启</string>
+    <string name="mcp_start">开启服务</string>
+    <string name="mcp_stop">停止服务</string>
+    <string name="mcp_copy_prompt">复制提示词</string>
+    <string name="mcp_prompt">请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：%1$s\n请求头：Authorization: Bearer %2$s\n请调用 get_listening_stats，按我指定的时段总结听歌情况。查近几天时请传正整数 days，例如近 14 天传 days=14，包含今天。回复时请勿显示访问令牌。</string>
+    <string name="mcp_reset">重置令牌</string>
+    <string name="mcp_reset_done">访问令牌已重置</string>
+    <string name="mcp_unavailable">无法连接局域网，请检查 Wi-Fi 或热点</string>
+    <string name="mcp_failed">服务启动失败，请检查端口或更换端口后重试</string>
+    <string name="mcp_token_failed">无法读取或保存访问令牌，请重试</string>
+    <string name="mcp_share">MCP 分享</string>
+</resources>

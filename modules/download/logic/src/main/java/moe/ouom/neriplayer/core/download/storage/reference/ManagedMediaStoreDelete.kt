@@ -107,7 +107,8 @@ fun <T> deleteAndConfirmDocuments(
         delete()
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback("ManagedMediaStoreDelete", "媒体库批量删除失败，逐项核对: count=${targets.size}", error)
         // Provider 可能已完成部分操作，逐项核对后再走原来的删除路径
     }
     return targets.filterTo(linkedSetOf()) { target ->

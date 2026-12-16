@@ -366,6 +366,6 @@ internal fun copyIfExists(source: File, target: File) {
         target.parentFile?.mkdirs()
         source.copyTo(target, overwrite = false)
     }.onFailure {
-        NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "Failed to copy sidecar ${source.absolutePath}: ${it.message}")
+        NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "Failed to copy sidecar ${source.absolutePath}", it)
     }
 }

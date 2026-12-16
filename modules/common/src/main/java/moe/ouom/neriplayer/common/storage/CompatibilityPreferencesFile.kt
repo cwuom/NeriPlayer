@@ -16,6 +16,7 @@ import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal class CompatibilityPreferencesFile(private val directory: File, name: String) {
     private val identifier = MessageDigest.getInstance("SHA-256")
@@ -33,7 +34,8 @@ internal class CompatibilityPreferencesFile(private val directory: File, name: S
         return try {
             val encoded = readKey(initializationFile)
             !keyFile.exists() || MessageDigest.isEqual(encoded, readKey(keyFile))
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback("AccountPreferences", "Unfinished account storage key is unreadable", error)
             false
         }
     }

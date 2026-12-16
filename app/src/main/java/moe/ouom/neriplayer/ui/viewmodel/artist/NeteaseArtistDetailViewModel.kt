@@ -131,7 +131,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 throw e
             } catch (e: Exception) {
                 if (artistGeneration != generation) return@launch
-                NPLogger.e(TAG, "load artist failed", e)
+                NPLogger.e(TAG, "load artist failed: artistId=${summary.id}, force=$forceRefresh", e)
                 publishLoadFailure(e)
             }
         }
@@ -207,7 +207,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 }
             }.onFailure { error ->
                 if (artistGeneration != generation) return@onFailure
-                NPLogger.e(TAG, "load more songs failed", error)
+                NPLogger.e(TAG, "load more songs failed: artistId=$requestedArtistId, offset=$offset", error)
                 _uiState.update { it.copy(songsLoadingMore = false) }
             }
         }
@@ -237,7 +237,7 @@ class NeteaseArtistDetailViewModel internal constructor(
                 }
             }.onFailure { error ->
                 if (artistGeneration != generation) return@onFailure
-                NPLogger.e(TAG, "load more albums failed", error)
+                NPLogger.e(TAG, "load more albums failed: artistId=$requestedArtistId, offset=$offset", error)
                 _uiState.update { it.copy(albumsLoadingMore = false) }
             }
         }
@@ -279,7 +279,7 @@ class NeteaseArtistDetailViewModel internal constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.e(TAG, "toggle artist follow failed", error)
+                NPLogger.e(TAG, "toggle artist follow failed: artistId=${header.id}", error)
                 publishFollowFailure(generation, header.id, error)
             }
         }

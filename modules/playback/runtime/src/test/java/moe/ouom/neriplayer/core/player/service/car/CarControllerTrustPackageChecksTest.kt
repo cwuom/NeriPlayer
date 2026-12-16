@@ -61,22 +61,23 @@ class CarControllerTrustPackageChecksTest {
     }
 
     @Test
-    fun `artwork follows the session for controllers the system trusts for media control`() {
+    fun `controllers the system trusts for media control are trusted for session artwork only`() {
         packagesFor(OTHER_APP_UID, "com.example.helper", "com.example.car")
         `when`(sessionManager.isTrustedForMediaControl(any())).thenReturn(true)
 
-        assertTrue(CarControllerTrust.isArtworkTrusted(context, OTHER_APP_UID))
-        verify(packageManager, never()).checkSignatures(anyString(), anyString())
+        assertTrue(CarControllerTrust.isSessionArtworkTrusted(context, OTHER_APP_UID))
+        assertFalse(CarControllerTrust.isArtworkTrusted(context, OTHER_APP_UID))
+        assertFalse(CarControllerTrust.isSessionArtworkTrusted(context, UNKNOWN_UID))
     }
 
     @Test
-    fun `artwork stays closed when the media control check is unavailable or fails`() {
+    fun `session artwork stays closed when the media control check is unavailable or fails`() {
         packagesFor(OTHER_APP_UID, "com.example.car")
         `when`(sessionManager.isTrustedForMediaControl(any())).thenThrow(SecurityException("denied"))
-        assertFalse(CarControllerTrust.isArtworkTrusted(context, OTHER_APP_UID))
+        assertFalse(CarControllerTrust.isSessionArtworkTrusted(context, OTHER_APP_UID))
 
         `when`(context.getSystemService(MediaSessionManager::class.java)).thenReturn(null)
-        assertFalse(CarControllerTrust.isArtworkTrusted(context, OTHER_APP_UID))
+        assertFalse(CarControllerTrust.isSessionArtworkTrusted(context, OTHER_APP_UID))
     }
 
     @Test

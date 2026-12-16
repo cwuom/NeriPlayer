@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.MEDIA_URL_STALE_MS
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
@@ -280,12 +281,13 @@ internal class PlaybackTransport(
                     currentIndex = 0
                 )
             }
-            else -> {}
+            else -> NPLogger.w("NERI-PlayerManager", "play ignored: queue is empty, source=$commandSource")
         }
     }
 
     private fun resumePendingMediaLoad(commandSource: PlaybackCommandSource) {
         val action = resolvePendingPlayAction(pendingLoadActive = true)
+        NPLogger.d("NERI-PlayerManager", "play requested while media is loading: source=$commandSource, token=$playbackRequestToken")
         playbackVolume.cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackResume.allowAutoResumeForSession()
         playbackResume.updateResumeRequested(action.resumePlaybackRequested)
@@ -424,6 +426,10 @@ internal class PlaybackTransport(
         val action = resolvePendingPauseAction(
             pendingLoadActive = true,
             exposedPositionMs = playbackPositionFlow.value
+        )
+        NPLogger.d(
+            "NERI-PlayerManager",
+            "pause requested while media is loading: reason=$debugReason, source=$commandSource, token=$playbackRequestToken, stack=[${debugStackHint()}]"
         )
         playbackStartupWatchdog.cancel(reason = debugReason)
         playbackVolume.cancelPendingPauseRequest(resetVolumeToFull = true)
@@ -688,7 +694,7 @@ internal class PlaybackTransport(
     fun stopCurrentPlaybackForListenTogetherAwaitingStream() {
         NPLogger.d(
             "NERI-PlayerManager",
-            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${currentSongFlow.value?.name}, mediaUrl=${currentMedia.mediaUrl.value}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
+            "stopCurrentPlaybackForListenTogetherAwaitingStream(): currentSong=${currentSongFlow.value?.name}, mediaUrl=${playbackLogReference(currentMedia.mediaUrl.value)}, targetStableKey=${listenTogetherGate.targetStableKey()}, stack=[${debugStackHint()}]"
         )
         playbackVolume.cancelPendingPauseRequest(resetVolumeToFull = true)
         playbackDemand.clear(reason = "listen_together_awaiting_stream")

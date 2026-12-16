@@ -11,6 +11,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DOWNLOAD_DIRECTORY_PREFLIGHT_TIMEOUT_MS
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.directoryProbeTimeoutFailure
@@ -116,6 +117,7 @@ internal class DownloadDirectorySelectionOwner(
 
     private fun reportFailure(error: Exception) {
         if (error is CancellationException) throw error
+        NPLogger.w("DownloadDirectory", "Switch download directory failed", error)
         onError(error)
     }
 }

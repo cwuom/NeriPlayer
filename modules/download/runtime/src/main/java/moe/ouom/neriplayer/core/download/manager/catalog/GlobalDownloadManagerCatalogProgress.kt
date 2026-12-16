@@ -137,7 +137,8 @@ internal class DownloadProgressController(
                         "写入下载进度检查点失败: operationId=" +
                             "${checkpoint.binding.operationId}, " +
                             "songKey=${checkpoint.progress.songKey}, " +
-                            "error=${error.message}"
+                            "error=${error.message}",
+                        error
                     )
                 }
             }
@@ -180,7 +181,8 @@ internal class DownloadProgressController(
             NPLogger.w(
                 TAG,
                 "退出前写入下载进度检查点失败: operationId=${binding.operationId}, " +
-                    "songKey=$songKey, error=${error.message}"
+                    "songKey=$songKey, error=${error.message}",
+                error
             )
         }
     }

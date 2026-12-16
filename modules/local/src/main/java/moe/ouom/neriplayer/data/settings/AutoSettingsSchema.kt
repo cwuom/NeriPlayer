@@ -107,6 +107,15 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.AdsClick
         )
 
+        @AutoSetting(order = 41)
+        val localLibraryAutoRefreshEnabled = autoSwitchSetting(
+            key = "local_library_auto_refresh_enabled",
+            defaultValue = true,
+            titleRes = CoreCommonR.string.settings_local_library_auto_refresh,
+            descriptionRes = CoreCommonR.string.settings_local_library_auto_refresh_desc,
+            icon = AutoSettingIcon.LibraryMusic
+        )
+
         @AutoSetting(order = 42)
         val exploreSearchHistoryEnabled = autoSwitchSetting(
             key = "explore_search_history_enabled",
@@ -1507,6 +1516,15 @@ object AutoSettingsSchema {
         val bypassProxy = autoSetting(
             titleRes = CoreCommonR.string.settings_bypass_proxy,
             descriptionRes = CoreCommonR.string.settings_bypass_proxy_desc
+        )
+
+        @AutoSetting(order = 40, ui = SettingUiType.Custom)
+        val listeningMcpPort = autoIntSetting(
+            key = "listening_mcp_port",
+            defaultValue = 8765,
+            titleRes = CoreCommonR.string.mcp_title,
+            descriptionRes = CoreCommonR.string.mcp_desc,
+            icon = AutoSettingIcon.Share
         )
 
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)

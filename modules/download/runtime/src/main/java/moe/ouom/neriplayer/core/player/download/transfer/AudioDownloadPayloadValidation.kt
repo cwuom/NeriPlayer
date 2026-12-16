@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.policy.hasDownloadedAudioDurationMismatch
 import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
@@ -96,7 +97,7 @@ internal suspend fun verifyDownloadedAudioPayload(
                 TagLib.getAudioProperties(descriptor.dup().detachFd())
                     ?.length?.toLong()?.takeIf { it > 0L }
             }
-        }.getOrNull()
+        }.logFallback(AUDIO_DOWNLOAD_TAG) { "TagLib 读取下载音频时长失败，改用平台解析: $displayFileName" }.getOrNull()
         val durationMs = containerDurationMs ?: retriever
             .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         val expectedDurationMs = resolvedSource?.durationMs?.takeIf { it > 0L } ?: song.durationMs

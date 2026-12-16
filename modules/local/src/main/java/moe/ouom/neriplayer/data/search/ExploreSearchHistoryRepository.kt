@@ -62,7 +62,7 @@ internal fun decodeExploreSearchHistory(raw: String?): List<String> {
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(DEFAULT_EXPLORE_SEARCH_HISTORY_LIMIT)
     }.getOrElse { error ->
-        NPLogger.w(TAG, "decode history failed: ${error.message}")
+        NPLogger.w(TAG, "decode history failed, search history starts empty", error)
         emptyList()
     }
 }

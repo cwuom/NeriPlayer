@@ -47,6 +47,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ fun LogViewerScreen(
                             snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.log_exported))
                         }
                     } catch (e: Exception) {
+                        NPLogger.w("LogViewer", "Export log failed: ${File(decodedFilePath).name}", e)
                         withContext(Dispatchers.Main) {
                             snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.log_export_failed, e.message))
                         }
@@ -116,6 +118,7 @@ fun LogViewerScreen(
                     logContent = lines
                 }
             } catch (e: FileNotFoundException) {
+                NPLogger.w("LogViewer", "Read log failed: ${File(decodedFilePath).name}", e)
                 withContext(Dispatchers.Main) {
                     logContent = emptyList()
                     snackbarHostState.showNeriSnackbar(composeResources.getString(AppR.string.log_cannot_read))

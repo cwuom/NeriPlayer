@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.curation.CommittedEmbeddedCover
 import moe.ouom.neriplayer.data.local.media.curation.EmbeddedCoverSizePreset
 import moe.ouom.neriplayer.data.local.media.curation.LocalEmbeddedAssetState
@@ -126,6 +127,7 @@ class LocalCurationCoordinator(
             writeParallelism = clampLocalCurationParallelism(options.writeParallelism)
         )
         ports.saveOptions(normalized)
+        NPLogger.i("LocalCuration", "Batch analysis started: songs=${items.size}, options=$normalized")
         activeJob?.cancel()
         synchronized(coverCache) { coverCache.clear() }
         val session = LocalCurationSession(
@@ -205,6 +207,7 @@ class LocalCurationCoordinator(
         val currentSongKey = ports.currentSongKey()
         val ordered = orderLocalCurationApply(current.items, currentSongKey).map(LocalCurationItem::key)
         val (playing, others) = ordered.partition { it == currentSongKey }
+        NPLogger.i("LocalCuration", "Batch write started: session=${current.id}, selected=${current.selectedCount}, includesPlaying=${playing.isNotEmpty()}")
         mutableSession.value = current.copy(stage = LocalCurationStage.APPLYING, cancelled = false)
         activeJob = scope.launch {
             applyItems(current.id, others, playing, current.options.writeParallelism)
@@ -286,6 +289,8 @@ class LocalCurationCoordinator(
                 }
             )
         }
+        val phases = mutableSession.value?.takeIf { it.id == sessionId }?.items.orEmpty().groupingBy { it.phase }.eachCount()
+        NPLogger.i("LocalCuration", "Batch analysis finished: session=$sessionId, cancelled=$cancelled, phases=$phases")
     }
 
     private suspend fun analyzeItem(item: LocalCurationItem, options: LocalCurationOptions): LocalCurationItem {
@@ -476,6 +481,10 @@ class LocalCurationCoordinator(
                     }
                 }
             ).also { finished = it }
+        }
+        finished?.let { result ->
+            val failures = result.items.mapNotNull { it.failure }.groupingBy { it }.eachCount()
+            NPLogger.i("LocalCuration", "Batch write finished: session=$sessionId, cancelled=$cancelled, applied=${result.appliedCount}, failures=$failures")
         }
         finished?.let { ports.notifyFinished(it.appliedCount, it.failedCount) }
     }

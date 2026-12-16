@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lan
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lan.track.LanLocalIdentity
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lan.track.lanServerTrack
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private const val MAX_LAN_DISPLAY_LENGTH = 512
+private const val TAG = "LAN-Playback"
 
 /** Player-owned command boundary. The LAN library receives values, never PlayerManager internals. */
 internal object LanPlaybackBinding {
@@ -33,6 +35,7 @@ internal object LanPlaybackBinding {
     val pendingQueueEdits: Boolean get() = LanPlayerQueueBinding.hasPendingMoves
     fun interrupt(reason: String = "AUDIO_SUSPENDED"): Boolean {
         if (!externalAudio) return false
+        NPLogger.i(TAG, "interrupt room audio: reason=$reason")
         interruptAudio?.invoke(reason)
         return true
     }
@@ -70,6 +73,7 @@ internal object LanPlaybackBinding {
     fun route(intent: String, source: PlaybackCommandSource, song: SongItem? = playerHost.currentSongFlow.value, position: Double = playerHost.playbackPositionFlow.value / 1000.0): Boolean {
         if (source != PlaybackCommandSource.LOCAL) return false
         val callback = command ?: return false
+        NPLogger.d(TAG, "local command handed to room: intent=$intent, id=${song?.id}, host=${isHost()}")
         if (intent == "NEXT") queueOffers.clear()
         callback(intent, track(song), position)
         return true
@@ -78,6 +82,7 @@ internal object LanPlaybackBinding {
         if (!active || source != PlaybackCommandSource.LOCAL) return false
         if (LanPlayerQueueBinding.playlist(songs, index, source, fromCurrentQueue)) return true
         val selected = track(songs.getOrNull(index))
+        NPLogger.d(TAG, "playlist handed to room: size=${songs.size}, index=$index, host=${isHost()}, trackResolved=${selected != null}")
         if (selected != null && isHost()) queueOffers.offer(songs, index, selected, fromCurrentQueue)
         command?.invoke("NEXT", selected, 0.0)
         return true
@@ -105,6 +110,7 @@ internal object LanPlaybackBinding {
             val next = index?.let { nextIndex ->
                 track(queue.getOrNull(nextIndex))?.also { queueOffers.offerNavigation(queue, nextIndex, it) }
             }
+            NPLogger.d(TAG, "host track ended: nextIndex=$index, nextResolved=${next != null}, lastInPlaylist=$lastInPlaylist")
             hostTrackEnded?.invoke(next, lastInPlaylist)
         } else {
             // 整张列表的末尾仍由房主报告，避免成员先到曲末时提前触发定时器

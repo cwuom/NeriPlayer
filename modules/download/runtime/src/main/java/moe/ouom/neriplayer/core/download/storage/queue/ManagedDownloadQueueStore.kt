@@ -21,13 +21,13 @@ internal object ManagedDownloadQueueStore {
         val rawPayload = runCatching {
             queueFile.readText(Charsets.UTF_8).takeIf(String::isNotBlank)
         }.onFailure {
-            NPLogger.w(TAG, "读取旧未完成下载队列失败: ${it.message}")
+            NPLogger.w(TAG, "读取旧未完成下载队列失败: ${it.message}", it)
         }.getOrNull() ?: return null
 
         return runCatching {
             ManagedDownloadStorageJsonCodec.parsePendingDownloadQueuePayload(rawPayload)
         }.onFailure {
-            NPLogger.w(TAG, "解析旧未完成下载队列失败: ${it.message}")
+            NPLogger.w(TAG, "解析旧未完成下载队列失败: ${it.message}", it)
         }.getOrNull()
     }
 
@@ -36,13 +36,13 @@ internal object ManagedDownloadQueueStore {
         val rawPayload = runCatching {
             keysFile.readText(Charsets.UTF_8).takeIf(String::isNotBlank)
         }.onFailure {
-            NPLogger.w(TAG, "读取旧已取消下载标记失败: ${it.message}")
+            NPLogger.w(TAG, "读取旧已取消下载标记失败: ${it.message}", it)
         }.getOrNull() ?: return null
 
         return runCatching {
             ManagedDownloadStorageJsonCodec.parseCancelledDownloadKeysPayload(rawPayload)
         }.onFailure {
-            NPLogger.w(TAG, "解析旧已取消下载标记失败: ${it.message}")
+            NPLogger.w(TAG, "解析旧已取消下载标记失败: ${it.message}", it)
         }.getOrNull()
     }
 }

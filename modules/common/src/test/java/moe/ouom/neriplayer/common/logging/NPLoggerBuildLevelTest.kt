@@ -55,21 +55,28 @@ class NPLoggerBuildLevelTest {
         }
     }
 
-    @Test fun `file entries carry level letter tag message and stack trace`() {
+    @Test fun `file entries carry thread level tag message and stack trace`() {
         val failure = IllegalStateException("boom")
-        val file = temporary.newFile("log.txt")
-        val levels = mapOf(Log.DEBUG to "D", Log.INFO to "I", Log.WARN to "W", Log.ERROR to "E", Log.VERBOSE to "U")
+        val levels = mapOf(Log.DEBUG to "D", Log.INFO to "I", Log.WARN to "W", Log.ERROR to "E", Log.VERBOSE to "V")
 
         mockStatic(Log::class.java).use { log ->
             log.`when`<String> { Log.getStackTraceString(failure) }.thenReturn("trace-lines")
             for ((level, letter) in levels) {
-                val line = NPLogger.formatFileLogEntry(NPLogger.LogFileEntry(file, 0L, level, "Neri: Net", "hello", null))
-                assertTrue(line, line.matches(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} $letter/Neri: Net: hello\n""")))
+                val line = entry(level, "hello", null).render()
+                assertTrue(
+                    line,
+                    line.matches(Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[12/34 worker] $letter/Neri: Net: hello\n"""))
+                )
             }
-            val withFailure = NPLogger.formatFileLogEntry(NPLogger.LogFileEntry(file, 0L, Log.ERROR, "Neri", "failed", failure))
-            assertTrue(withFailure, withFailure.endsWith(" E/Neri: failed\ntrace-lines\n"))
+            val withFailure = entry(Log.ERROR, "failed", failure).render()
+            assertTrue(withFailure, withFailure.endsWith(" E/Neri: Net: failed\ntrace-lines\n"))
         }
     }
+
+    private fun entry(level: Int, message: String, failure: Throwable?) = LogEntry(
+        timestampMs = 1_700_000_000_000L, pid = 12, tid = 34, thread = "worker",
+        level = level, tag = "Neri: Net", message = message, throwable = failure
+    )
 
     @Test fun `clearing logs while file logging is active removes older log files`() {
         val privateFiles = temporary.newFolder("private")

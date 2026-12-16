@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lan.LanSharedPresentationStore
 import moe.ouom.neriplayer.core.player.lan.track.isLanTemporaryServerSong
 import moe.ouom.neriplayer.core.player.metadata.BiliSubtitleLyricsOptions
@@ -127,6 +128,7 @@ internal class LyricsLoader(
             return shared.lyrics.map { moe.ouom.neriplayer.core.player.lan.restoreLanLyricLine(it) }
         }
         if (isLanTemporaryServerSong(song)) return emptyList()
+        val startedAtMs = System.currentTimeMillis()
         return PlayerLyricsProvider.getLyrics(
             song = song,
             application = engine.application,
@@ -151,7 +153,14 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        )
+        ).also { lines ->
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
+                    "defaultSource=${playerPreferences.lyricSource.defaultLyricSource}, skipPreferred=$skipPreferredSource, " +
+                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+            )
+        }
     }
 
     suspend fun getPreferredLyricSourceResult(

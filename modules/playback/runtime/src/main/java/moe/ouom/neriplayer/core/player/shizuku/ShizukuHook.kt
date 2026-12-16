@@ -20,8 +20,8 @@ import android.content.Context
 import android.net.IConnectivityManager
 import android.os.IBinder
 import android.os.INetworkManagementService
-import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.common.logging.NPLogger
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
 
@@ -63,7 +63,7 @@ internal object ShizukuHook {
             return
         } catch (error: Throwable) {
             typedFailure = error
-            Log.w(TAG, "Typed hooked connectivity path failed; trying network-management service", error)
+            NPLogger.w(TAG, "Typed hooked connectivity path failed; trying network-management service", error)
         }
 
         try {
@@ -71,14 +71,14 @@ internal object ShizukuHook {
             return
         } catch (networkManagementFailure: Throwable) {
             typedFailure.addSuppressed(networkManagementFailure)
-            Log.w(TAG, "Typed network-management path failed; using reflective fallback", networkManagementFailure)
+            NPLogger.w(TAG, "Typed network-management path failed; using reflective fallback", networkManagementFailure)
         }
 
         try {
             FirewallCompat.setPackageNetworkingEnabled(uid, enabled) { serviceName, stubClassName, label ->
                 getWrappedService(serviceName, stubClassName, label)
             }
-            Log.d(
+            NPLogger.d(
                 TAG,
                 "XMSF networking ${if (enabled) "restored" else "blocked"} for uid=$uid via reflection"
             )
@@ -113,7 +113,7 @@ internal object ShizukuHook {
             connectivityManager.setFirewallChainEnabled(chain, true)
         }
         connectivityManager.setUidFirewallRule(chain, uid, rule)
-        Log.i(
+        NPLogger.i(
             TAG,
             "XMSF network ${if (enabled) "restored" else "blocked"} for uid=$uid on chain=$chain"
         )
@@ -128,7 +128,7 @@ internal object ShizukuHook {
             networkManagementService.setFirewallChainEnabled(chain, true)
         }
         networkManagementService.setUidFirewallRule(chain, uid, rule)
-        Log.i(
+        NPLogger.i(
             TAG,
             "XMSF network ${if (enabled) "restored" else "blocked"} for uid=$uid on chain=$chain via network-management"
         )
@@ -138,7 +138,7 @@ internal object ShizukuHook {
         hookedConnectivityManager?.let { return it }
         return synchronized(this) {
             hookedConnectivityManager?.let { return@synchronized it }
-            Log.d(TAG, "Creating hooked IConnectivityManager")
+            NPLogger.d(TAG, "Creating hooked IConnectivityManager")
             val originalBinder = SystemServiceHelper.getSystemService(Context.CONNECTIVITY_SERVICE)
                 ?: error("connectivity binder is null")
             val originalCm = IConnectivityManager.Stub.asInterface(originalBinder)
@@ -155,7 +155,7 @@ internal object ShizukuHook {
         hookedNetworkManagementService?.let { return it }
         return synchronized(this) {
             hookedNetworkManagementService?.let { return@synchronized it }
-            Log.d(TAG, "Creating hooked INetworkManagementService")
+            NPLogger.d(TAG, "Creating hooked INetworkManagementService")
             val originalBinder = SystemServiceHelper.getSystemService("network_management")
                 ?: error("network_management binder is null")
             val originalService = INetworkManagementService.Stub.asInterface(originalBinder)
@@ -187,7 +187,7 @@ internal object ShizukuHook {
                 ?: error("$label wrapped asInterface returned null")
 
             hookedServiceCache[serviceName] = wrappedService
-            Log.i(TAG, "Created hooked service wrapper for $serviceName")
+            NPLogger.i(TAG, "Created hooked service wrapper for $serviceName")
             wrappedService
         }
     }

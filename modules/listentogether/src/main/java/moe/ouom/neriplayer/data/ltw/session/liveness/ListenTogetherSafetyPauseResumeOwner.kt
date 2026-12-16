@@ -43,6 +43,7 @@ internal class ListenTogetherSafetyPauseResumeOwner(
     private fun onResponse(roomId: String, response: ListenTogetherStateResponse) {
         val state = response.state
         if (!response.ok || state == null) {
+            NPLogger.w("NERI-ListenTogether", "listener safety resume rejected: roomId=$roomId, ok=${response.ok}, error=${response.error}")
             playback.retryListenTogetherSafetyPauseResume()
             port.setError(response.error ?: "listener_safety_resume_state_unavailable")
             return
@@ -61,6 +62,7 @@ internal class ListenTogetherSafetyPauseResumeOwner(
         val latest = roomToApply(roomId, responseState)
         val position = if (latest.version == responseState.version) expected else null
         val applied = port.apply(latest, LISTEN_TOGETHER_LISTENER_SAFETY_RESUME_CAUSE, position)
+        NPLogger.d("NERI-ListenTogether", "listener safety resume: applied=$applied, version=${latest.version}, positionMs=$position")
         if (applied) playback.completeListenTogetherSafetyPauseResume() else playback.retryListenTogetherSafetyPauseResume()
     }
 

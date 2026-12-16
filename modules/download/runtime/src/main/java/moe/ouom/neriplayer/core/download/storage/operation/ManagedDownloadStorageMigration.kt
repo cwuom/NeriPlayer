@@ -137,6 +137,11 @@ internal class ManagedDownloadStorageDirectoryAccess(
         LocalAssetInvalidationBus.publishRootChanged(generation)
         clearTreeDirectoryCache()
         snapshotPublication.invalidateSnapshotCache()
+        NPLogger.i(
+            TAG,
+            "下载目录设置已生效: directory=${directoryIdentity(directoryUri) ?: "default"}, " +
+                "generation=$generation, template=${settings.fileNameTemplate ?: "default"}"
+        )
     }
 
     internal suspend fun hasMigratableDownloadsImpl(
@@ -355,7 +360,7 @@ internal fun releasePersistedDirectoryPermissionImpl(context: Context, uriString
                 android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
     }.onFailure {
-        NPLogger.w(TAG, "释放下载目录权限失败: ${it.message}")
+        NPLogger.w(TAG, "释放下载目录权限失败: ${it.message}", it)
     }
 }
 
@@ -374,14 +379,16 @@ internal fun resolveUsesDocumentTreeSafelyImpl(
         NPLogger.w(
             TAG,
             "检查 SAF 下载目录时 provider 暂时不可用，保留 SAF 写入模式: " +
-                "${error.message}"
+                "${error.message}",
+            error
         )
         true
     } catch (error: Exception) {
         NPLogger.w(
             TAG,
             "检查配置 SAF 下载目录失败，保留 SAF 写入模式: " +
-                "${error.javaClass.simpleName}: ${error.message}"
+                "${error.javaClass.simpleName}: ${error.message}",
+            error
         )
         true
     }

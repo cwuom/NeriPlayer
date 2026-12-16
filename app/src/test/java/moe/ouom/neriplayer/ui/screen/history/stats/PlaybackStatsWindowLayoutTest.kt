@@ -69,15 +69,18 @@ class PlaybackStatsWindowLayoutTest {
         var sortMode = StatsSortMode.PLAY_COUNT
         var backCount = 0
         var clearCount = 0
+        var mcpShareCount = 0
         composeRule.setContent {
             PlaybackStatsTopBar(
                 sortMode = sortMode,
                 onSortModeChange = { sortMode = it },
                 onBack = { backCount++ },
-                onClearRequest = { clearCount++ }
+                onClearRequest = { clearCount++ },
+                onMcpShare = { mcpShareCount++ }
             )
         }
 
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.mcp_share)).performClick()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_back))
             .performClick()
         composeRule.onNodeWithContentDescription(context.getString(AppR.string.stats_clear_title))
@@ -92,6 +95,7 @@ class PlaybackStatsWindowLayoutTest {
 
         assertEquals(1, backCount)
         assertEquals(1, clearCount)
+        assertEquals(1, mcpShareCount)
         assertEquals(StatsSortMode.RECENT, sortMode)
         composeRule.onNodeWithText(context.getString(AppR.string.stats_sort_first_played))
             .assertDoesNotExist()

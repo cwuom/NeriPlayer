@@ -49,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -80,6 +79,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.core.di.AppContainer
+import androidx.compose.runtime.CompositionLocalProvider
+import moe.ouom.neriplayer.ui.screen.local.LocalLibraryDetailScene
+import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -110,6 +112,17 @@ sealed class LibrarySelectedItem : Parcelable {
     @Parcelize
     data class LocalArtist(val artistName: String) : LibrarySelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "localArtist", "artistName" to artistName)
+    }
+    /** [anchorSongKey] 是点开时专辑里的一首歌：标签读完后专辑的归类标识可能变，靠它还能找回同一张 */
+    @Parcelize
+    data class LocalAlbum(val albumKey: String, val anchorSongKey: String? = null) : LibrarySelectedItem() {
+        override fun saveState() = hashMapOf(
+            SAVED_TYPE_KEY to "localAlbum", "albumKey" to albumKey, "anchorSongKey" to anchorSongKey
+        )
+    }
+    @Parcelize
+    data class LocalFolder(val path: String) : LibrarySelectedItem() {
+        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "localFolder", "path" to path)
     }
     @Parcelize
     data class ServerAlbum(
@@ -278,7 +291,7 @@ internal fun LibraryHostScreen(
     var pendingTopAppBarContentOffset by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     // 保存当前选中的标签页类型，避免国际化切换后索引错位；null 时由媒体库打开排序后的第一个
     var selectedTab by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
-    val libraryStateHolder = rememberSaveableStateHolder()
+    val libraryStateHolder = rememberLibraryStateHolder(selected, creatorParents)
     val context = LocalContext.current
 
     fun openLibrarySelectedItem(item: LibrarySelectedItem) {
@@ -483,6 +496,10 @@ internal fun LibraryHostScreen(
                                 )
                         ) {
                             libraryStateHolder.SaveableStateProvider("library_screen") {
+                                CompositionLocalProvider(LocalLocalLibraryBrowser provides localLibraryBrowser { item ->
+                                    captureLibraryScrollPosition(LibraryScrollSource.Local)
+                                    openLibrarySelectedItem(item)
+                                }) {
                                 LibraryScreen(
                             initialTab = selectedTab,
                             onTabChange = { selectedTab = it },
@@ -512,29 +529,13 @@ internal fun LibraryHostScreen(
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(LibraryScrollSource.Local)
                                 openLibrarySelectedItem(LibrarySelectedItem.Local(playlist.id))
-                                AppContainer.launchBackgroundIo {
-                                    AppContainer.playlistUsageRepo.recordOpen(
-                                        id = playlist.id,
-                                        name = playlist.name,
-                                        picUrl = playlist.displayCoverUrl(context),
-                                        trackCount = playlist.songs.size,
-                                        source = "local"
-                                    )
-                                }
+                                recordLocalPlaylistOpen(context, playlist)
                             },
                             onLocalArtistClick = { artist ->
                                 skipDetailCloseAnimation = false
                                 captureLibraryScrollPosition(LibraryScrollSource.Local)
                                 openLibrarySelectedItem(LibrarySelectedItem.LocalArtist(artist.name))
-                                AppContainer.launchBackgroundIo {
-                                    AppContainer.playlistUsageRepo.recordOpen(
-                                        id = artist.id,
-                                        name = artist.name,
-                                        picUrl = artist.displayCoverUrl(context),
-                                        trackCount = artist.songs.size,
-                                        source = PlaylistUsageRepository.SOURCE_LOCAL_ARTIST
-                                    )
-                                }
+                                recordLocalArtistOpen(context, artist)
                             },
                             onHotPlaylistClick = { period ->
                                 skipDetailCloseAnimation = false
@@ -660,6 +661,7 @@ internal fun LibraryHostScreen(
                             onOpenRecent = onOpenRecent,
                             onOpenStats = onOpenStats
                         )
+                                }
                         }
                         }
                     } else {
@@ -693,6 +695,15 @@ internal fun LibraryHostScreen(
                                 offlineMode = offlineMode
                             )
                         }
+
+                        is LibrarySelectedItem.LocalAlbum, is LibrarySelectedItem.LocalFolder ->
+                            libraryStateHolder.SaveableStateProvider(scene.localLibraryStateKey().orEmpty()) {
+                                LocalLibraryDetailScene(
+                                    item = current, onBack = { closeSelectedDetail() }, onSongClick = onSongClick, offlineMode = offlineMode,
+                                    onOpen = { next -> creatorParents = creatorParents + current; openLibrarySelectedItem(next) },
+                                    onNavigateUpTo = { creatorParents = libraryParentsAfterNavigatingUp(creatorParents, it); openLibrarySelectedItem(it) }
+                                )
+                            }
 
                         is LibrarySelectedItem.ServerAlbum -> {
                             ServerAlbumDetailScreen(

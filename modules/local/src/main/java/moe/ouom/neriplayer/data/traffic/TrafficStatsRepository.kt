@@ -72,6 +72,7 @@ class TrafficStatsRepository internal constructor(
     // 首次访问常在主线程，Room 与旧 JSON 读取放到后台；写入先等待加载完成再叠加
     private val initialLoad: Job = scope.launch {
         val loaded = loadInitialStats()
+        NPLogger.d(TAG, "Traffic stats loaded: days=${loaded.size}, roomEnabled=$roomStorageEnabled, writesSuspended=$persistenceSuspended")
         statsMutex.withLock {
             persistedStats = loaded
             _dailyStats.value = loaded
@@ -139,6 +140,7 @@ class TrafficStatsRepository internal constructor(
                 persistJob = null
                 _dailyStats.value = emptyList()
                 persistGeneration += 1L
+                NPLogger.i(TAG, "Traffic stats cleared by user")
                 persistSnapshot(emptyList())
             }
         }

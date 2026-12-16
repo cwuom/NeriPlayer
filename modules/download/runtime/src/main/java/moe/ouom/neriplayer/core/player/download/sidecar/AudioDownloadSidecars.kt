@@ -294,7 +294,7 @@ internal class AudioDownloadSidecars(
             if (error is java.util.concurrent.CancellationException) {
                 throw error
             }
-            NPLogger.w(AUDIO_DOWNLOAD_TAG, "已下载封面修复请求失败: ${song.name} - ${error.message}")
+            NPLogger.w(AUDIO_DOWNLOAD_TAG, "已下载封面修复请求失败: ${song.name} - ${error.message}", error)
             null
         }
         val createdReferences = references.consumePartialSidecarReferences(songKey)

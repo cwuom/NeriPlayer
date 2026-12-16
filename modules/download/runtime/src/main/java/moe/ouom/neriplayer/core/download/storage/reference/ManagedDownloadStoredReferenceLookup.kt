@@ -5,6 +5,7 @@ import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.storage.audioExtensions
 import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
 import moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend
@@ -28,7 +29,8 @@ internal object ManagedDownloadStoredReferenceLookup {
             }?.takeIf { !it.isDirectory && (it.isPendingAudioWrite || it.extension in audioExtensions) }
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback("ManagedDownloadStorage", "查询已登记音频失败，按查不到处理: reference=$reference", error)
             // 查询失败仍沿用 nullable 契约，缺失确认和删除授权由原有恢复流程另行检查
             null
         }

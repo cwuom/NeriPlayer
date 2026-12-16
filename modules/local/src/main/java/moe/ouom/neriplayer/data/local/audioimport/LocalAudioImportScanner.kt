@@ -28,18 +28,52 @@ internal class LocalAudioImportScanIds {
     fun next(): Long = counter.incrementAndGet()
 }
 
+/** 读取标签之前筛选扫描列出的歌曲；文件夹扫描会为 MediaStore 和目录遍历各调用一次 */
+internal fun interface ScannedSongSelection {
+    fun select(songs: List<SongItem>): List<SongItem>
+
+    companion object {
+        val ALL = ScannedSongSelection { it }
+    }
+}
+
 internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScanIds) {
+    /** 列出来源内的全部歌曲交给 [selection] 过目，只为留下的歌曲读取标签；[folderUri] 为空时扫描全盘 */
+    suspend fun scanSelectedSongs(
+        context: Context,
+        folderUri: Uri?,
+        selection: ScannedSongSelection
+    ): LocalAudioImportResult {
+        val result = if (folderUri == null) {
+            scanDeviceSongs(context, selection = selection)
+        } else {
+            scanFolderSongs(context, folderUri, selection = selection)
+        }
+        if (!result.metadataDeferred) return result
+        // 手动扫描在预览里补读标签，这里没有预览，导入前就要补齐
+        return result.copy(songs = hydrateDeferredSongIdentities(context, result.songs), metadataDeferred = false)
+    }
+
+    /** 筛选扫描来自后台刷新，只读文件；未完成的标签写入由应用启动和手动扫描恢复 */
+    private suspend fun recoverInterruptedWrites(context: Context, selection: ScannedSongSelection) {
+        if (selection === ScannedSongSelection.ALL) {
+            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+        }
+    }
+
     suspend fun scanFolderSongs(
         context: Context,
         folderUri: Uri,
-        onProgress: (LocalAudioScanProgress) -> Unit = {}
+        onProgress: (LocalAudioScanProgress) -> Unit = {},
+        selection: ScannedSongSelection = ScannedSongSelection.ALL
     ): LocalAudioImportResult = withContext(Dispatchers.IO) {
         scanFolderSongsInternal(
             context = context,
             folderUri = folderUri,
             onProgress = onProgress,
+            selection = selection,
             mediaStoreScan = { progress ->
-                scanExternalStorageFolderWithMediaStore(context, folderUri, progress)
+                scanExternalStorageFolderWithMediaStore(context, folderUri, progress, selection)
             }
         )
     }
@@ -54,6 +88,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             context = context,
             folderUri = folderUri,
             onProgress = onProgress,
+            selection = ScannedSongSelection.ALL,
             mediaStoreScan = { mediaStoreResult }
         )
     }
@@ -62,6 +97,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         context: Context,
         folderUri: Uri,
         onProgress: (LocalAudioScanProgress) -> Unit,
+        selection: ScannedSongSelection,
         mediaStoreScan: suspend (LocalAudioScanProgressEmitter) -> LocalAudioImportResult?
     ): LocalAudioImportResult {
         val scanStartedAt = SystemClock.elapsedRealtime()
@@ -83,7 +119,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             progress = progress,
             phase = LocalAudioScanPhase.PREPARING
         ) {
-            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+            recoverInterruptedWrites(context, selection)
         }
 
         val root = DocumentFile.fromTreeUri(context, folderUri)
@@ -126,7 +162,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         val completion = run {
             completeScannedSongs(
                 context = context,
-                songs = orderScannedSongs(quickSongs),
+                songs = orderScannedSongs(selection.select(quickSongs)),
                 progress = progress,
                 visitedDirectories = traversalResult.visitedDirectoryCount,
                 knownSidecarReferences = traversalResult.candidates.associate {
@@ -155,6 +191,11 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
                 metadataDeferred = completion.metadataDeferred
             )
         )
+        NPLogger.i(
+            LOCAL_AUDIO_IMPORT_TAG,
+            "scanFolderSongs merged: mediaStore=${mediaStoreResult?.songs?.size}, folder=${songs.size}, " +
+                "total=${mergedResult.songs.size}, failed=${mergedResult.failedCount}, completed=${mergedResult.completed}, managedFolder=$scansManagedDirectory"
+        )
         progress.emit(
             phase = LocalAudioScanPhase.COMPLETED,
             processed = candidateCount,
@@ -171,7 +212,8 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
      */
     suspend fun scanDeviceSongs(
         context: Context,
-        onProgress: (LocalAudioScanProgress) -> Unit = {}
+        onProgress: (LocalAudioScanProgress) -> Unit = {},
+        selection: ScannedSongSelection = ScannedSongSelection.ALL
     ): LocalAudioImportResult = withContext(Dispatchers.IO) {
         val scanStartedAt = SystemClock.elapsedRealtime()
         val progress = LocalAudioScanProgressEmitter(
@@ -192,9 +234,9 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             progress = progress,
             phase = LocalAudioScanPhase.PREPARING
         ) {
-            LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context.applicationContext)
+            recoverInterruptedWrites(context, selection)
         }
-        DeviceMediaStoreScan(context, progress, scanStartedAt).scan()
+        DeviceMediaStoreScan(context, progress, scanStartedAt, selection).scan()
     }
 }
 
@@ -220,7 +262,8 @@ private suspend fun traverseScanFolder(
         }
         NPLogger.w(
             LOCAL_AUDIO_IMPORT_TAG,
-            "scanFolderSongs fast traversal unavailable, fallback DocumentFile: ${error.message}"
+            "scanFolderSongs fast traversal unavailable, fallback DocumentFile",
+            error
         )
         collectFolderCandidatesWithDocumentFile(
             context = context,

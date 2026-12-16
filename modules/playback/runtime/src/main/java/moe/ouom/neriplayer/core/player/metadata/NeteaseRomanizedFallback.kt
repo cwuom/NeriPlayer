@@ -43,7 +43,7 @@ internal suspend fun loadNeteaseRomanizedFallback(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        NPLogger.d("NERI-PlayerManager", "网易云音译回退匹配失败: ${error.message}")
+        NPLogger.fallback("NERI-PlayerManager", "网易云音译回退匹配失败: id=${song.id}, song=${song.name}", error)
         return emptyList()
     }
     for (match in matches) {

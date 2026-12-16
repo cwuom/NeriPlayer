@@ -100,6 +100,7 @@ class DislikedSongRepository internal constructor(
                 added = prefs.writeEntries(kept + entry.touched(revision), nowMs, deletions).any { it.ref == ref }
             }
         }
+        NPLogger.i(TAG, "dislike toggled: key=$key, kind=$kind, added=$added")
         return added
     }
 
@@ -139,6 +140,7 @@ class DislikedSongRepository internal constructor(
         editEntries { prefs, current, nowMs ->
             val (removed, kept) = current.partition(matches)
             if (removed.isEmpty()) return@editEntries
+            NPLogger.i(TAG, "dislikes removed: removed=${removed.size}, kept=${kept.size}")
             prefs.writeEntries(kept, nowMs, prefs.deletions() + tombstonesOf(removed, nowMs))
         }
     }
@@ -221,6 +223,7 @@ class DislikedSongRepository internal constructor(
             val restored = merged.entries.map { synced ->
                 restoreLocalFields(synced, localByRef, nowMs)
             }
+            NPLogger.d(TAG, "dislikes merged: local=${local.size}, incoming=${entries.size}, deletions=${deletions.size}, merged=${restored.size}, backup=$fromBackup")
             prefs.writeEntries(restored, nowMs, merged.deletions)
         }
     }

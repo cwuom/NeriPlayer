@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Logs & Safe Mode -->
-    <string name="log_app">应用日志</string>
+    <string name="log_app">运行日志</string>
     <string name="log_list">日志列表</string>
     <string name="log_view">日志查看</string>
     <string name="log_export">导出日志</string>

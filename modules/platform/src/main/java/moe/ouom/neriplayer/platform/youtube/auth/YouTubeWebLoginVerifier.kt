@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.youtube.auth
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 
@@ -61,12 +62,15 @@ class YouTubeWebLoginVerifier(
                     }
                 }
                 .build()
-            val html = runCatching { executeText(request) }.getOrNull() ?: return@forEach
+            val html = runCatching { executeText(request) }
+                .onFailure { NPLogger.w("YouTubeWebLoginVerifier", "login check page failed: origin=$origin", it) }
+                .getOrNull() ?: return@forEach
             val sessionState = parseYouTubeBootstrapSessionState(
                 html = html,
                 origin = origin
             )
             lastObservedState = sessionState
+            NPLogger.d("YouTubeWebLoginVerifier", "login check: origin=$origin, liveSession=${sessionState.hasLiveSessionSignal()}, chars=${html.length}")
             if (sessionState.hasLiveSessionSignal()) {
                 return sessionState
             }

@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.service.artwork.AndroidPlaybackCoverSources
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackCoverSourceResolver
@@ -19,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val ARTWORK_LOAD_TIMEOUT_MS = 15_000L
 private const val JPEG_QUALITY = 85
+private const val TAG = "NERI-CarArtwork"
 
 internal object CarArtworkStore {
     private data class Request(val song: SongItem, val source: String?)
@@ -43,10 +46,13 @@ internal object CarArtworkStore {
         cache(context).find(key)?.let { return@withContext it }
         val request = requests.get(key) ?: return@withContext null
         try {
-            withTimeoutOrNull(ARTWORK_LOAD_TIMEOUT_MS) { load(context, key, request) }
+            withTimeoutOrNull(ARTWORK_LOAD_TIMEOUT_MS) { load(context, key, request) }.also { file ->
+                if (file == null) NPLogger.d(TAG, "car artwork unavailable: id=${request.song.id}, source=${playbackLogReference(request.source)}")
+            }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(TAG, "car artwork failed: id=${request.song.id}", error)
             null
         }
     }
@@ -72,7 +78,8 @@ internal object CarArtworkStore {
         PlayerDependencies.presentation.loadArtwork(context, source, CAR_ARTWORK_SIZE_PX)
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "load car artwork failed: ${playbackLogReference(source)}", error)
         null
     }
 
@@ -103,7 +110,8 @@ internal object CarArtworkStore {
         publish(context, key, bitmap)
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "save car artwork failed", error)
         false
     }
 }

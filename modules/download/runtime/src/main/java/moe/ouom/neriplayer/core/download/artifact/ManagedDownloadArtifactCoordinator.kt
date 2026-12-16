@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.core.download.artifact
 
-import moe.ouom.neriplayer.data.identity.stableKey
-
 import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +7,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.core.download.policy.resolvedLocalFileName
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -147,7 +147,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 allowFreshTransferReclaim = allowFreshTransferReclaim,
                 allowPostCoreRecoveryReclaim = allowPostCoreRecoveryReclaim,
                 postCoreRecoveryPreviousLeaseId = postCoreRecoveryPreviousLeaseId
-            )
+            ).logClaim("other_root")
         }
         val discovered = if (current == null && reconcileStorage) {
             val discovered = discoverExistingAudio(appContext, song)
@@ -176,12 +176,12 @@ internal class ManagedDownloadArtifactCoordinator {
                 allowFreshTransferReclaim = allowFreshTransferReclaim,
                 allowPostCoreRecoveryReclaim = allowPostCoreRecoveryReclaim,
                 postCoreRecoveryPreviousLeaseId = postCoreRecoveryPreviousLeaseId
-            )
+            ).logClaim("existing")
         }
         if (discovered != null) {
             val inserted = dao.insertIfAbsent(discovered)
             if (inserted >= 0L) {
-                return discovered.toClaim(nowMs)
+                return discovered.toClaim(nowMs).logClaim("scan")
             }
             return dao.find(rootKey, stableKey)
                 ?.let { winner ->
@@ -211,7 +211,7 @@ internal class ManagedDownloadArtifactCoordinator {
         )
         val inserted = dao.insertIfAbsent(acquired)
         if (inserted >= 0L) {
-            return ManagedDownloadArtifactClaim.Acquired(acquired)
+            return ManagedDownloadArtifactClaim.Acquired(acquired).logClaim("new")
         }
         return dao.find(rootKey, stableKey)
             ?.let { winner ->
@@ -1342,7 +1342,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 forceRefresh = true,
                 includeMetadataLessAudioForLegacyUpgrade = true
             )
-        }.getOrNull() ?: return null
+        }.logFallback(MANAGED_DOWNLOAD_ARTIFACT_TAG) { "查找替代音频时扫描下载目录失败: $stableKey" }.getOrNull() ?: return null
         if (!snapshot.rootEntriesComplete) return null
         val candidates = (
             snapshot.audioEntriesByStableKey[stableKey].orEmpty() +
@@ -1370,7 +1370,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 forceRefresh = true,
                 includeMetadataLessAudioForLegacyUpgrade = true
             )
-        }.getOrNull() ?: return false
+        }.logFallback(MANAGED_DOWNLOAD_ARTIFACT_TAG) { "确认音频缺失时扫描下载目录失败: $stableKey" }.getOrNull() ?: return false
         if (!snapshot.rootEntriesComplete) return false
         val candidates = (
             snapshot.audioEntriesByStableKey[stableKey].orEmpty() +
@@ -1404,7 +1404,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 forceRefresh = true,
                 includeMetadataLessAudioForLegacyUpgrade = true
             )
-        }.getOrNull()
+        }.logFallback(MANAGED_DOWNLOAD_ARTIFACT_TAG) { "查找已有音频时扫描下载目录失败" }.getOrNull()
             ?.takeIf { snapshot -> snapshot.rootEntriesComplete }
     }
 
@@ -1417,7 +1417,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 forceRefresh = true,
                 includeMetadataLessAudioForLegacyUpgrade = true
             )
-        }.getOrNull()?.takeIf { snapshot -> snapshot.rootEntriesComplete }
+        }.logFallback(MANAGED_DOWNLOAD_ARTIFACT_TAG) { "核对已完成音频时扫描下载目录失败" }.getOrNull()?.takeIf { snapshot -> snapshot.rootEntriesComplete }
     }
 
     private suspend fun inspectFinalizedArtifactCompletion(
@@ -1680,9 +1680,9 @@ internal class ManagedDownloadArtifactCoordinator {
                     emptyList()
                 },
                 expectedLeaseId = normalizedLeaseId
-            ) ?: return@withTransaction
+            ) ?: return@withTransaction logArtifactUpdateSkipped(stableKey, state, "没有对应记录")
             if (!matchesLease(current, normalizedLeaseId)) {
-                return@withTransaction
+                return@withTransaction logArtifactUpdateSkipped(stableKey, state, "租约已被替换")
             }
             val nextState = resolveArtifactStateUpdate(
                 current = ManagedDownloadArtifactState.fromPersisted(current.state),
@@ -1698,7 +1698,7 @@ internal class ManagedDownloadArtifactCoordinator {
             if (nextState == currentState && nextState != state &&
                 !releaseLeaseAfterMonotonicUpdate
             ) {
-                return@withTransaction
+                return@withTransaction logArtifactUpdateSkipped(stableKey, state, "当前为 $currentState")
             }
             dao.upsert(
                 current.copy(
@@ -1716,7 +1716,7 @@ internal class ManagedDownloadArtifactCoordinator {
                         null
                     }
                 )
-            )
+            ).also { logArtifactTransition(stableKey, currentState, nextState, clearLease || releaseLeaseAfterMonotonicUpdate, errorCode) }
         }
     }
 
@@ -1736,7 +1736,7 @@ internal class ManagedDownloadArtifactCoordinator {
                 requestedState = state
             )
         ) {
-            return
+            return logArtifactUpdateSkipped(stableKey, state, "当前为 ${current.state}")
         }
         dao.updateLeaseFreeIfUnchanged(
             rootKey = rootKey,

@@ -6,6 +6,7 @@ import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
  * Pure-Kotlin ISO BMFF (M4A/MP4) faststart iTunes metadata (moov/udta/meta/ilst) writer.
@@ -104,7 +105,8 @@ object Mp4MetadataWriter {
             if (targetFile.exists()) targetFile.delete()
             succeeded = tmpFile.renameTo(targetFile)
             succeeded
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            NPLogger.fallback("NERI-DlnaCast", "write M4A tags for casting failed, serve untagged file", error)
             false
         } finally {
             if (!succeeded) {

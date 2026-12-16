@@ -320,9 +320,10 @@ internal class YouTubePrefetchOwner(
             if (error is CancellationException) {
                 throw error
             }
-            NPLogger.w(
+            NPLogger.fallback(
                 "NERI-PlayerManager",
-                "YouTube media prefetch failed: videoId=${spec.videoId}, cacheKey=$cacheKey, slot=${spec.slot}, source=${spec.source}, error=${error.message}"
+                "YouTube media prefetch failed: videoId=${spec.videoId}, cacheKey=$cacheKey, slot=${spec.slot}, source=${spec.source}",
+                error
             )
         } finally {
             unregisterStreamWarmup(cacheKey, createdJob)

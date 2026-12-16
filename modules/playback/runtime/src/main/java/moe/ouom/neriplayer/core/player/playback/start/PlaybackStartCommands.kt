@@ -85,7 +85,7 @@ internal class PlaybackStartCommands(
         }
         NPLogger.d(
             "NERI-PlayerManager",
-            "playPlaylist: size=${songs.size}, requestedStart=$startIndex, resolvedStart=${startIndex.coerceIn(0, songs.lastIndex)}, source=$commandSource, target=${targetSong.name}, stack=[${debugStackHint()}]"
+            "playPlaylist: size=${songs.size}, requestedStart=$startIndex, resolvedStart=${startIndex.coerceIn(0, songs.lastIndex)}, source=$commandSource, target=${targetSong.name}/${targetSong.id}, stack=[${debugStackHint()}]"
         )
         playbackResume.allowAutoResumeForSession()
         playbackAttempt.resetPlayFailures()
@@ -149,9 +149,11 @@ internal class PlaybackStartCommands(
         bypassLoudVolumeWarning: Boolean = false
     ) {
         lifecycle.ensureInitialized()
-        if (!initialized) return
-        if (currentPlaylist.isEmpty()) return
-        if (index !in currentPlaylist.indices) return
+        if (!playerReadyForCommand()) return
+        if (index !in currentPlaylist.indices) {
+            NPLogger.w("NERI-Player", "playFromQueue ignored: index=$index, queueSize=${currentPlaylist.size}")
+            return
+        }
         val targetSong = currentPlaylist[index]
         if (LanPlaybackBinding.playlist(currentPlaylist, index, commandSource, fromCurrentQueue = true)) return
         NPLogger.d(

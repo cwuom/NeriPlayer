@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.heartbeat
 
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeBlockingRule
 import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeTarget
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatBatchSelection
@@ -85,6 +86,7 @@ class OfficialHeartbeatSource(
             HeartbeatBatchSelection(songs, filteredByDislikes = songs.isEmpty() && pending.filteredByDislikes)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
+            NPLogger.w(LOG_TAG, "拉取心动推荐失败: seedSongId=${seedSong.id}, limit=$limit", error)
             HeartbeatBatchSelection(emptyList())
         }
     }
@@ -93,6 +95,7 @@ class OfficialHeartbeatSource(
         repository.fetchNextSong(currentSong.id, bypassCache)
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
+        NPLogger.w(LOG_TAG, "拉取下一首心动推荐失败: currentSongId=${currentSong.id}, bypassCache=$bypassCache", error)
         null
     }
 
@@ -100,6 +103,7 @@ class OfficialHeartbeatSource(
         val local = dislikedSongRepository ?: return emptyList()
         val entries = runCatching { local.snapshotEntries() }.getOrElse { error ->
             if (error is CancellationException) throw error
+            NPLogger.w(LOG_TAG, "读取不感兴趣列表失败，本次推荐不过滤", error)
             emptyList()
         }
         return entries.sortedByDescending { it.permanent }.map(::BlockingRule)
@@ -139,6 +143,7 @@ class OfficialHeartbeatSource(
     }
 
     companion object {
+        private const val LOG_TAG = "NERI-Heartbeat"
         private const val MAX_DISLIKE_RETRIES = 2
     }
 }

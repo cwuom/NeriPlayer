@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.service.presentation
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkSnapshot
 import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
 import android.graphics.Bitmap
@@ -188,7 +189,10 @@ private fun fitColorOsMetadataArtwork(candidate: MediaMetadata, baseline: MediaM
     val withoutBitmaps = MediaMetadata.Builder(candidate).apply {
         COLOR_OS_METADATA_BITMAP_KEYS.forEach { putBitmap(it, null) }
     }.build()
-    if (!fitsColorOsMetadataBudget(withoutBitmaps)) return baseline
+    if (!fitsColorOsMetadataBudget(withoutBitmaps)) {
+        NPLogger.d("NERI-APS", "ColorOS lyric payload exceeds the metadata budget, publish without lyrics")
+        return baseline
+    }
     for (maxDimensionPx in COLOR_OS_METADATA_ARTWORK_DIMENSIONS) {
         scaledColorOsMetadata(candidate, maxDimensionPx)?.let { return it }
     }
@@ -205,7 +209,8 @@ private fun scaledColorOsMetadata(candidate: MediaMetadata, maxDimensionPx: Int)
             builder.putBitmap(key, scaledBitmaps.getOrPut(bitmap) { bitmap.scaledForMetadata(maxDimensionPx) })
         }
         builder.build().takeIf(::fitsColorOsMetadataBudget).also { accepted = it != null }
-    } catch (_: RuntimeException) {
+    } catch (error: RuntimeException) {
+        NPLogger.fallback("NERI-APS", "scale ColorOS metadata artwork failed: maxDimensionPx=$maxDimensionPx", error)
         null
     } finally {
         // 成功发布的缩略图由元数据持有，失败候选只回收本次创建的副本，保留封面 owner 的原图
@@ -229,7 +234,8 @@ private fun fitsColorOsMetadataBudget(metadata: MediaMetadata): Boolean {
     return try {
         metadata.writeToParcel(parcel, 0)
         parcel.dataSize() <= COLOR_OS_METADATA_MAX_BYTES
-    } catch (_: RuntimeException) {
+    } catch (error: RuntimeException) {
+        NPLogger.fallback("NERI-APS", "measure ColorOS metadata failed, treat as oversized", error)
         false
     } finally {
         parcel.recycle()

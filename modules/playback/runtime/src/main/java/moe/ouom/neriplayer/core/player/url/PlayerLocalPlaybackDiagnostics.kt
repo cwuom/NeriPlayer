@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.url
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution
 
 internal fun playbackFailureSongDescription(song: SongItem, requestToken: Long): String =
@@ -11,6 +13,20 @@ internal fun playbackFailureSongDescription(song: SongItem, requestToken: Long):
         "sourceStableKeyPresent=${!song.sourceStableKey.isNullOrBlank()}, " +
         "mediaUri=${playbackLogReference(song.mediaUri)}, " +
         "localPath=${playbackLogReference(song.localFilePath)}, requestToken=$requestToken"
+
+internal fun playbackAudioDescription(info: PlaybackAudioInfo?): String = if (info == null) {
+    "unknown"
+} else {
+    "${info.source}/${info.qualityKey ?: "-"}/${info.codecLabel ?: "-"}/${info.bitrateKbps ?: "-"}kbps"
+}
+
+// Release 会混淆类名，结果类型要写成固定文本
+internal fun songUrlResultLabel(result: SongUrlResult): String = when (result) {
+    is SongUrlResult.Success -> "success"
+    SongUrlResult.WaitingForAuthoritativeStream -> "waiting_for_authoritative_stream"
+    SongUrlResult.RequiresLogin -> "requires_login"
+    SongUrlResult.Failure -> "failure"
+}
 
 internal fun logSongUrlResolutionRequest(
     song: SongItem,

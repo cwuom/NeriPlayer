@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch.recovery
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.batch.*
 import android.content.Context
 import kotlinx.coroutines.CancellationException
@@ -174,10 +175,10 @@ internal class DownloadBatchHostScheduling(
         } catch (error: Exception) {
             val latestState = runCatching {
                 DownloadExecutionRoomStore.state(session.context, request.operationId)
-            }.getOrNull()
+            }.logFallback(TAG) { "批量调度前读取下载状态失败: operationId=${request.operationId}" }.getOrNull()
             val latestRequest = runCatching {
                 DownloadExecutionRoomStore.read(session.context, request.operationId)
-            }.getOrNull()
+            }.logFallback(TAG) { "批量调度前读取下载请求失败: operationId=${request.operationId}" }.getOrNull()
             if (
                 latestState in IN_FLIGHT_OPERATION_STATES &&
                     latestRequest?.song?.stableKey() == songKey
@@ -485,7 +486,7 @@ internal class DownloadBatchHostScheduling(
                 errorCode = errorCode
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "写入批量 operation 重试状态失败: ${error.message}")
+            NPLogger.w(TAG, "写入批量 operation 重试状态失败: ${error.message}", error)
         }.getOrDefault(false)
         if (retryMarked) {
             // durable operation 已经成功回到 RETRYABLE，就不能把 UI/task terminal 同时标成 FAILED。
@@ -511,10 +512,10 @@ internal class DownloadBatchHostScheduling(
         } else {
             val latestState = runCatching {
                 DownloadExecutionRoomStore.state(context, request.operationId)
-            }.getOrNull()
+            }.logFallback(TAG) { "批量调度失败后读取下载状态失败: operationId=${request.operationId}" }.getOrNull()
             val latestRequest = runCatching {
                 DownloadExecutionRoomStore.read(context, request.operationId)
-            }.getOrNull()
+            }.logFallback(TAG) { "批量调度失败后读取下载请求失败: operationId=${request.operationId}" }.getOrNull()
             if (
                 latestState in IN_FLIGHT_OPERATION_STATES &&
                     latestRequest?.song?.stableKey() == songKey
@@ -539,7 +540,7 @@ internal class DownloadBatchHostScheduling(
                 errorCode = errorCode
             )
         }.onFailure { error ->
-            NPLogger.w(TAG, "释放批量 artifact 租约失败: ${error.message}")
+            NPLogger.w(TAG, "释放批量 artifact 租约失败: ${error.message}", error)
         }
         return false
     }

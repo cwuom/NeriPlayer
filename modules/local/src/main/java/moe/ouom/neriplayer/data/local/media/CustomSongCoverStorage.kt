@@ -40,6 +40,9 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.common.io.readBytesLimited
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
 import okhttp3.Request
 import java.io.File
 import java.net.URI
@@ -53,6 +56,7 @@ object CustomSongCoverStorage {
     private const val DIRECTORY_NAME = "custom_song_covers"
     private const val BACKUP_DIRECTORY_NAME = "bak"
     private const val MAX_COVER_BYTES = MAX_SOURCE_COVER_BYTES
+    private const val TAG = "CustomSongCover"
 
     internal var remoteCoverHttpClientProvider: () -> OkHttpClient = {
         DataHttpClients.shared
@@ -69,6 +73,7 @@ object CustomSongCoverStorage {
     ): Uri? = withContext(Dispatchers.IO) {
         val mimeType = context.contentResolver.getType(sourceUri)
         if (mimeType != null && !mimeType.startsWith("image/", ignoreCase = true)) {
+            NPLogger.w(TAG, "Picked cover is not an image: song=${song.id}, mime=$mimeType")
             return@withContext null
         }
 
@@ -76,8 +81,12 @@ object CustomSongCoverStorage {
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 input.readBytesLimited(MAX_COVER_BYTES)
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
-        if (!remoteCoverImageValidator(bytes)) return@withContext null
+        }.logFailure(TAG) { "Failed to read the picked cover: song=${song.id}, limit=$MAX_COVER_BYTES" }
+            .getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        if (!remoteCoverImageValidator(bytes)) {
+            NPLogger.w(TAG, "Picked cover cannot be decoded or is too large: song=${song.id}, bytes=${bytes.size}, mime=$mimeType")
+            return@withContext null
+        }
 
         val directory = File(context.filesDir, DIRECTORY_NAME)
         if (!directory.exists() && !directory.mkdirs()) {
@@ -90,7 +99,7 @@ object CustomSongCoverStorage {
         )
         runCatching {
             target.outputStream().use { output -> output.write(bytes) }
-        }.getOrNull() ?: return@withContext null
+        }.logFailure(TAG) { "Failed to save the picked cover: song=${song.id}" }.getOrNull() ?: return@withContext null
         Uri.fromFile(target)
     }
 
@@ -156,7 +165,8 @@ object CustomSongCoverStorage {
 
                 else -> null
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }.logFallback(TAG) { "Original cover cannot be copied, keeping the reference: song=${song.id}" }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
             ?: return@withContext normalizedReference
 
         if (!directory.exists() && !directory.mkdirs()) {
@@ -190,7 +200,8 @@ object CustomSongCoverStorage {
             } else {
                 normalizedReference
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.fallback(TAG, "Failed to back up the original cover, keeping the reference: song=${song.id}", error)
             normalizedReference
         } finally {
             if (temporary.exists()) {
@@ -370,11 +381,13 @@ object CustomSongCoverStorage {
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "Failed to download the cover: host=${request.url.host}", error)
             null
         }?.takeIf { it.isNotEmpty() } ?: return null
         currentCoroutineContext().ensureActive()
         if (!remoteCoverImageValidator(bytes)) {
+            NPLogger.w(TAG, "Downloaded cover cannot be decoded or is too large: host=${request.url.host}, bytes=${bytes.size}")
             return null
         }
         currentCoroutineContext().ensureActive()
@@ -447,7 +460,8 @@ object CustomSongCoverStorage {
                     ?.toURI()
                     ?.toString()
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "Failed to store a cover file: bytes=${bytes.size}", error)
             null
         } finally {
             if (temporary.exists()) temporary.delete()

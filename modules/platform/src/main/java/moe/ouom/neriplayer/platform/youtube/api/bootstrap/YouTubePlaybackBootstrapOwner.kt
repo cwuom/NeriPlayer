@@ -414,7 +414,7 @@ class YouTubePlaybackBootstrapOwner(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w("YouTubeMusicPlayback", "stale bootstrap refresh failed: ${error.message}")
+            NPLogger.w("YouTubeMusicPlayback", "stale bootstrap refresh failed: ${error.message}", error)
         }
     }
 
@@ -485,7 +485,7 @@ class YouTubePlaybackBootstrapOwner(
         val parsed = parseBootstrap(fetched, cached, forceRefresh)
         NPLogger.d(
             "YouTubeMusicPlayback",
-            "bootstrap parsed: forceRefresh=$forceRefresh, loggedIn=${parsed.loggedIn}, ytcfgMs=${playbackElapsedMs(parseStartedAtMs)}, elapsedMs=${playbackElapsedMs(startedAtMs)}"
+            "bootstrap parsed: forceRefresh=$forceRefresh, loggedIn=${parsed.loggedIn}, clientVersion=${parsed.webRemixClientVersion}, sts=${parsed.signatureTimestamp}, playerJsUrl=${parsed.playerJsUrl}, ytcfgMs=${playbackElapsedMs(parseStartedAtMs)}, elapsedMs=${playbackElapsedMs(startedAtMs)}"
         )
         publishBootstrap(parsed, cached, fetched.context.auth, authGeneration)
         return parsed
@@ -519,6 +519,7 @@ class YouTubePlaybackBootstrapOwner(
 
     private suspend fun recoveredAuthContext(error: IOException): BootstrapAuthContext {
         if (!isYouTubeAuthRecoverableFailure(error)) throw error
+        NPLogger.w("YouTubeMusicPlayback", "bootstrap answered with a recoverable auth failure, refreshing auth once", error)
         refreshRecoverableWebAuth(error)
         val refreshed = authContext(authProvider().normalized())
         if (refreshed.cookieHeader.isBlank()) throw error
@@ -630,7 +631,10 @@ class YouTubePlaybackBootstrapOwner(
         preparePlayerCaches(parsed, cached)
         val holdsLoginCookies = auth.hasLoginCookies()
         if (rejectDemotedBootstrap(cached, parsed, holdsLoginCookies)) return
-        if (authGeneration != authCacheGeneration) return
+        if (authGeneration != authCacheGeneration) {
+            NPLogger.d("YouTubeMusicPlayback", "bootstrap not cached: auth changed while it was loading")
+            return
+        }
         bootstrapCache = parsed
         archiveBootstrapIfAuthenticated(parsed, holdsLoginCookies)
     }
@@ -690,7 +694,7 @@ class YouTubePlaybackBootstrapOwner(
             ejsChallengeSolver?.warmPlayerScriptAsync(playerJsUrl)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            NPLogger.w("YouTubeMusicPlayback", "Warm player script cache failed: ${error.message}")
+            NPLogger.w("YouTubeMusicPlayback", "Warm player script cache failed: ${error.message}", error)
         }
     }
 

@@ -130,14 +130,67 @@ class UCarCollectPresentationTest {
             repeat(3) { owner.updatePlaybackState(force = true, floatingLyricsEnabled = false) }
 
             assertEquals(attempts, builders.metadataCount)
+            assertNull(owner.resolveUcarCollectTarget(current, request("1")))
         }
     }
 
     @Test
     fun `collect requests resolve to the requested state and only for collectable songs`() = runTest {
+        Builders().use { collectRequestsResolve(backgroundScope) }
+    }
+
+    @Test
+    fun `a collect request only applies to the song whose collect key is published`() = runTest {
+        Builders().use {
+            val shown = song(1)
+            val source = FakeSource(shown)
+            val owner = owner(source, backgroundScope)
+            assertNull(owner.resolveUcarCollectTarget(shown, request("1")))
+
+            owner.updateMetadata()
+            assertEquals(true, owner.resolveUcarCollectTarget(shown, request("1")))
+            // 请求排队期间已经切到下一首，但宿主看到的还是上一首
+            assertNull(owner.resolveUcarCollectTarget(song(2), request("1")))
+
+            source.song = song(2)
+            owner.updateMetadata()
+            assertNull(owner.resolveUcarCollectTarget(shown, request("1")))
+            assertEquals(true, owner.resolveUcarCollectTarget(song(2), request("1")))
+            assertEquals(listOf(source.song to true), owner.collected(request("1")))
+            assertEquals(emptyList<Pair<SongItem, Boolean>>(), owner.collected(request("unknown")))
+
+            owner.releaseSessionForDestroy()
+            assertNull(owner.resolveUcarCollectTarget(song(2), request("1")))
+        }
+    }
+
+    @Test
+    fun `a song the player does not own publishes no collect key and accepts no request`() = runTest {
+        Builders().use { builders ->
+            val roomSong = song(1)
+            val source = FakeSource(roomSong).apply { playerOwnsSong = false }
+            val owner = owner(source, backgroundScope)
+
+            owner.updateMetadata()
+            owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+
+            assertEquals(1, builders.metadataCount)
+            assertEquals(emptyList<String?>(), builders.collectStates())
+            assertNull(owner.resolveUcarCollectTarget(roomSong, request("1")))
+            assertEquals(emptyList<Pair<SongItem, Boolean>>(), owner.collected(request("1")))
+
+            source.playerOwnsSong = true
+            owner.updatePlaybackState(force = true, floatingLyricsEnabled = false)
+            assertEquals(listOf("0"), builders.collectStates())
+            assertEquals(true, owner.resolveUcarCollectTarget(roomSong, request("1")))
+        }
+    }
+
+    private fun collectRequestsResolve(scope: CoroutineScope) {
         val current = song(1)
         val source = FakeSource(current)
-        val owner = owner(source, backgroundScope)
+        val owner = owner(source, scope)
+        owner.updateMetadata()
 
         assertEquals(true, owner.resolveUcarCollectTarget(current, request("1")))
         assertEquals(false, owner.resolveUcarCollectTarget(current, request("0")))
@@ -153,6 +206,10 @@ class UCarCollectPresentationTest {
         source.playlistsReady = false
         assertNull(owner.resolveUcarCollectTarget(current, request("0")))
     }
+
+    /** 车机请求最终写入收藏的曲目和状态 */
+    private fun PlaybackServicePresentationOwner.collected(extras: Bundle): List<Pair<SongItem, Boolean>> =
+        buildList { handleUcarCollect(extras) { song, favorite -> add(song to favorite) } }
 
     private fun request(state: String): Bundle = mock(Bundle::class.java).also {
         `when`(it.getString(UCAR_EXTRA_COLLECT_STATE)).thenReturn(state)
@@ -171,14 +228,15 @@ class UCarCollectPresentationTest {
 
     private fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", 1, 10_000, null)
 
-    private class FakeSource(private val song: SongItem) : PlaybackServicePresentationSource {
+    private class FakeSource(var song: SongItem) : PlaybackServicePresentationSource {
         var favorites: Set<String> = emptySet()
         var playlistsReady = true
         var local = false
+        var playerOwnsSong = true
 
         override fun playback() = PlaybackServicePlaybackSnapshot(
             song = song,
-            playerSongPresent = true,
+            playerSongPresent = playerOwnsSong,
             playerPositionMs = 0L,
             roomPositionMs = 0L,
             buffering = false,

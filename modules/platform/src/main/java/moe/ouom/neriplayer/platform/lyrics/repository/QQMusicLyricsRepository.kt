@@ -56,7 +56,7 @@ class QQMusicLyricsRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.d(TAG, "AMLL QQ lyric lookup failed: ${error.message}")
+            NPLogger.fallback(TAG, "AMLL QQ lyric lookup failed: song=${metadata.details.id}", error)
             null
         }
     }

@@ -92,7 +92,7 @@ internal class YouTubeBootstrapStore(
         return runCatching {
             json.decodeFromString<YouTubePlaybackBootstrap>(file.readText())
         }.onFailure { error ->
-            NPLogger.w(TAG, "load failed, dropping snapshot: ${error.message}")
+            NPLogger.w(TAG, "load failed, dropping snapshot: ${error.message}", error)
             runCatching { file.delete() }
         }.getOrNull()?.takeIf { it.version == BOOTSTRAP_SNAPSHOT_VERSION_CURRENT }
     }
@@ -104,7 +104,7 @@ internal class YouTubeBootstrapStore(
             // cookieHeader 是 @Transient, 序列化时不会落盘, 恢复后由当前 auth 重新拼
             file.writeTextAtomically(json.encodeToString(bootstrap))
         }.onFailure { error ->
-            NPLogger.w(TAG, "save failed: ${error.message}")
+            NPLogger.w(TAG, "save failed: ${error.message}", error)
         }
     }
 

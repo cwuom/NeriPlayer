@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
@@ -15,6 +16,7 @@ import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstra
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistPublication
 import moe.ouom.neriplayer.data.local.playlist.persistence.isLocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
@@ -320,7 +322,7 @@ internal class LocalPlaylistOrdering(
                     )
                 )
                 true
-            }
+            }.also { logRestoreRejected(it, "playlist=${deleteResults.first().playlistId}, songs=${deleteResults.size}") }
         }
     }
 
@@ -438,7 +440,7 @@ internal class LocalPlaylistOrdering(
                     )
                 )
                 true
-            }
+            }.also { logRestoreRejected(it, "playlists=${deleteResults.map { result -> result.playlist.id }}") }
         }
     }
 
@@ -476,12 +478,13 @@ internal class LocalPlaylistOrdering(
                     val currentOrder = state.playlists.value.firstOrNull { it.id == playlistId }
                         ?.songs?.map { it.identity() }
                     // 预览快照与顺序写入共用提交锁，避免确认期间覆盖其他修改
-                    if (currentOrder != expectedOrder) return@commitPlaylistMutation false
+                    if (currentOrder != expectedOrder) return@commitPlaylistMutation false.also { logStaleReorder(playlistId) }
                     val orderedIdentities = newOrder.toSet()
                     if (newOrder.size != expectedOrder.size ||
                         orderedIdentities.size != newOrder.size ||
                         orderedIdentities != expectedOrder.toSet()
                     ) {
+                        logStaleReorder(playlistId)
                         return@commitPlaylistMutation false
                     }
                 }
@@ -792,6 +795,7 @@ internal class LocalPlaylistOrdering(
                 )
             }
         }
+        logAddResult(playlistId, songs.size, addedSongs.size)
         publication.publishLocked(updated, syncMutation = syncMutation)
         return addedSongs
     }
@@ -848,10 +852,24 @@ internal class LocalPlaylistOrdering(
                         )
                     }
                 }
+                logAddResult(LocalFilesPlaylist.SYSTEM_ID, hydratedSongs.size, addedSongs.size)
                 publication.publishLocked(updated, syncMutation = syncMutation)
                 LocalPlaylistSongAddResult(addedSongs)
             }
         }
+    }
+
+    // 提交日志只在歌单有变化时才有，全部重复或歌单不存在时只能从这里看出为什么没加进去
+    private fun logAddResult(playlistId: Long, requested: Int, added: Int) {
+        val found = state.playlists.value.any { it.id == playlistId }
+        NPLogger.d("LocalPlaylistRepo", "Add songs: playlist=$playlistId, found=$found, requested=$requested, added=$added, duplicates=${requested - added}")
+    }
+
+    private fun logStaleReorder(playlistId: Long) =
+        NPLogger.w("LocalPlaylistRepo", "Song order not saved, the playlist changed since the preview: playlist=$playlistId")
+
+    private fun logRestoreRejected(restored: Boolean, what: String) {
+        if (!restored) NPLogger.w("LocalPlaylistRepo", "Restore rejected, the target changed since the deletion: $what")
     }
 
     private fun mergeScannedMetadataIntoExistingSongs(

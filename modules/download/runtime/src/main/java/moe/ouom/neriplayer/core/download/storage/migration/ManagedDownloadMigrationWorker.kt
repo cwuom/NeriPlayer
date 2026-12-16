@@ -706,7 +706,7 @@ class ManagedDownloadMigrationWorker(
                     errorMessage = "下载清空持续进行，迁移等待用户明确重试"
                 )
             }
-            val fromDirectoryUri = effectiveRequest.fromDirectoryUri
+            val fromDirectoryUri = effectiveRequest.also { logMigrationStarted(it, logicalRetryAttemptCount) }.fromDirectoryUri
             val toDirectoryUri = effectiveRequest.toDirectoryUri
             val activeReplacementJournal = checkpointStore.readReplacementJournal()
             if (
@@ -853,7 +853,7 @@ class ManagedDownloadMigrationWorker(
                 onCopyReceiptsFlush = receiptBatcher::flush,
                 // 预检和复制期间共用同一目录租约，避免 SAF 大目录被重复枚举
                 pendingArtifactsPreflightVerified = true
-            )
+            ).also { result -> logMigrationResult(migrationWorkId, result) }
             if (!checkpointStore.isRequestCurrent(migrationWorkId)) {
                 NPLogger.i(
                     TAG,
@@ -1049,7 +1049,7 @@ class ManagedDownloadMigrationWorker(
                     return Result.success()
                 }
                 false -> error("无法清理已完成的迁移凭据")
-                true -> Unit
+                true -> NPLogger.i(TAG, "下载目录已切换并完成收尾: workId=$migrationWorkId, audio=$verifiedMinimumAudioCount")
             }
             return Result.success(
                 workDataOf(
@@ -1147,14 +1147,14 @@ class ManagedDownloadMigrationWorker(
                     )
                 }
             }
-            throw error
+            throw error.also { logMigrationStopped(logicalRetryAttemptCount) }
         } catch (error: Exception) {
             pendingArtifactPreflightBlocked = isPendingArtifactPreflightFailure(error)
             val retry = shouldRetryMigrationFailure(
                 error = error,
                 runAttemptCount = logicalRetryAttemptCount,
                 maxRetryAttempts = MAX_RETRY_ATTEMPTS
-            )
+            ).also { willRetry -> logMigrationFailure(migrationWorkId, error, logicalRetryAttemptCount, willRetry) }
             withContext(NonCancellable) {
                 if (retry) {
                     processingOperationId?.let { operationId ->
@@ -1386,7 +1386,7 @@ class ManagedDownloadMigrationWorker(
                 NPLogger.w(
                     TAG,
                     "迁移处理状态更新失败: operationId=$operationId, " +
-                        "waitForRetry=$waitForRetry, ${stateError.message}"
+                        "waitForRetry=$waitForRetry, ${stateError.message}", stateError
                 )
             }
         }

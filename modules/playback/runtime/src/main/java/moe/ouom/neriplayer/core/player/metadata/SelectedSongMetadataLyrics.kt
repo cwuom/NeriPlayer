@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.metadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
@@ -46,7 +47,8 @@ internal suspend fun fetchSelectedSongMetadataLyrics(
         matchLyrics(request)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback("NERI-PlayerManager", "fetch lyrics for selected metadata failed: id=${originalSong.id}, sources=${options.lyricSources}", error)
         emptyList()
     }
     currentCoroutineContext().ensureActive()

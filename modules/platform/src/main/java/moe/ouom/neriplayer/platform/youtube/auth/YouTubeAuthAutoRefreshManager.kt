@@ -362,7 +362,7 @@ class YouTubeAuthAutoRefreshManager(
             // 这种情况只做轻量轮换, 不起 WebView
             val rotateOnly = !gateDecision.allowed && gateDecision.reason == REASON_AUTH_VALID
             if (!gateDecision.allowed && !rotateOnly) {
-                return@refresh YouTubeAuthAutoRefreshResult(reason = gateDecision.reason)
+                NPLogger.d(TAG, "refresh gated reason=$reason gate=${gateDecision.reason} force=$force state=${initialHealth.state}"); return@refresh YouTubeAuthAutoRefreshResult(reason = gateDecision.reason)
             }
 
             // *PSIDTS 十分钟就换一次, 先走一次轻量轮换, 成了就完全不必起 WebView
@@ -561,7 +561,9 @@ class YouTubeAuthAutoRefreshManager(
     }
 
     private fun staleAuthResult() =
-        YouTubeAuthAutoRefreshResult(attempted = true, reason = "auth_changed")
+        YouTubeAuthAutoRefreshResult(attempted = true, reason = "auth_changed").also {
+            NPLogger.d(TAG, "refresh dropped: saved account changed while refreshing")
+        }
 
     private data class RefreshGateDecision(
         val allowed: Boolean,
@@ -628,7 +630,7 @@ class YouTubeAuthAutoRefreshManager(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        NPLogger.w(TAG, "refresh WebView unavailable: ${error.message}")
+        NPLogger.w(TAG, "refresh WebView unavailable: ${error.message}", error)
         null
     }
 
@@ -717,12 +719,15 @@ class YouTubeAuthAutoRefreshManager(
             }
         }
         if (!started) {
+            NPLogger.d(TAG, "refresh page not started: url=$url, proxy route unavailable, WebView released or account changed")
             pendingPageLoad = null
             return false
         }
-        return withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS.milliseconds) {
+        val loaded = withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS.milliseconds) {
             deferred.await()
-        } ?: false
+        }
+        if (loaded != true) NPLogger.w(TAG, "refresh page not loaded: url=$url, timedOut=${loaded == null}")
+        return loaded ?: false
     }
 
     private suspend fun readPageSnapshot(

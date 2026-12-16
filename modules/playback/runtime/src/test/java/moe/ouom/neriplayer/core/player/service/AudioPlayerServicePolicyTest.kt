@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.player.service.usb.shouldReassertUsbExclusiveFor
 import moe.ouom.neriplayer.core.player.service.usb.usbExclusiveKeepAliveIntervalMs
 import android.media.AudioManager
 import android.media.session.PlaybackState
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.lifecycle.Lifecycle
 import moe.ouom.neriplayer.core.player.audio.focus.shouldPauseUsbExclusiveForFocusChange
 import moe.ouom.neriplayer.core.player.audio.focus.shouldSuppressUsbExclusiveForFocusChange
@@ -233,6 +234,14 @@ class AudioPlayerServicePolicyTest {
         assertTrue(actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
         assertTrue(actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
         assertTrue(actions and PlaybackState.ACTION_SEEK_TO != 0L)
+    }
+
+    @Test
+    fun `media session actions advertise explicit shuffle and repeat control`() {
+        val actions = mediaSessionPlaybackActions()
+
+        assertTrue(actions and PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE != 0L)
+        assertTrue(actions and PlaybackStateCompat.ACTION_SET_REPEAT_MODE != 0L)
     }
 
     @Test

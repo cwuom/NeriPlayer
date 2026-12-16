@@ -306,7 +306,8 @@ internal class SongLyricPersistence(
                 }.getOrElse { error ->
                     NPLogger.w(
                         "PlayerManager",
-                        "本地歌词与嵌入元数据同步写入失败: ${error.message}"
+                        "本地歌词与嵌入元数据同步写入失败: id=${sidecarSong.id}, song=${sidecarSong.name}",
+                        error
                     )
                     false
                 }
@@ -332,7 +333,8 @@ internal class SongLyricPersistence(
                 } catch (error: Exception) {
                     NPLogger.w(
                         "PlayerManager",
-                        "本地歌词侧载写入失败: ${error.message}"
+                        "本地歌词侧载写入失败: id=${sidecarSong.id}, song=${sidecarSong.name}",
+                        error
                     )
                     false
                 }
@@ -380,13 +382,13 @@ internal class SongLyricPersistence(
                     NPLogger.d(
                         "PlayerManager",
                         "歌词更新已同步到本地仓库: id=${latestSong.id}, " +
-                            "lyric=${latestSong.matchedLyric?.take(32)}, " +
-                            "translated=${latestSong.matchedTranslatedLyric?.take(32)}"
+                            "lyricLength=${latestSong.matchedLyric?.length}, " +
+                            "translatedLength=${latestSong.matchedTranslatedLyric?.length}"
                     )
                 }.onFailure { error ->
                     NPLogger.e(
                         "PlayerManager",
-                        "歌词更新后台同步失败: ${error.message}",
+                        "歌词更新后台同步失败: id=${latestSong.id}, song=${latestSong.name}, isLocal=$isLocalSong",
                         error
                     )
                 }

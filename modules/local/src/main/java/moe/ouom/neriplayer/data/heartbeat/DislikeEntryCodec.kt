@@ -83,7 +83,7 @@ internal fun evictionOf(entries: List<DislikeEntry>): Pair<List<DislikeEntry>, L
 private inline fun <reified T> decodePreference(raw: String?, key: String): T? {
     if (raw.isNullOrBlank()) return null
     return runCatching { dislikeJson.decodeFromString<T>(raw) }.getOrElse { error ->
-        NPLogger.w(TAG, "decode $key failed: ${error.message}")
+        NPLogger.w(TAG, "decode $key failed, stored entries are ignored", error)
         null
     }
 }

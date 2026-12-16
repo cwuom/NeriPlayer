@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import okhttp3.HttpUrl
@@ -21,12 +22,23 @@ class SubsonicClient(private val client: OkHttpClient) {
             if (!response.isSuccessful) throw SubsonicException.http(response.code, response.header("Retry-After"))
             val body = response.body
             val source = body.source()
-            if (source.request(4L * 1024 * 1024 + 1)) throw SubsonicException(-1, "服务器响应过大")
+            if (source.request(4L * 1024 * 1024 + 1)) {
+                NPLogger.w(TAG, "响应超过 4 MiB: method=$method, contentLength=${body.contentLength()}")
+                throw SubsonicException(-1, "服务器响应过大")
+            }
             val root = try { JSONObject(source.readUtf8()).getJSONObject("subsonic-response") }
-            catch (_: org.json.JSONException) { throw SubsonicException(-1, "服务器响应格式不正确") }
+            catch (error: org.json.JSONException) {
+                // 异常消息会带上响应正文，只记类型
+                NPLogger.w(TAG, "响应不是 Subsonic JSON: method=$method, status=${response.code}, " +
+                    "contentType=${response.header("Content-Type")}, error=${error.javaClass.simpleName}")
+                throw SubsonicException(-1, "服务器响应格式不正确")
+            }
             if (root.optString("status") != "ok") {
                 val code = root.optJSONObject("error")?.optInt("code", -1) ?: -1
-                throw SubsonicException.protocol(code)
+                val failure = SubsonicException.protocol(code)
+                NPLogger.w(TAG, "服务器拒绝请求: method=$method, code=$code, kind=${failure.kind}, " +
+                    "server=${root.optString("type")} ${root.optString("serverVersion")}, api=${root.optString("version")}")
+                throw failure
             }
             root
         } } catch (cancelled: CancellationException) {
@@ -39,6 +51,7 @@ class SubsonicClient(private val client: OkHttpClient) {
     }
 
     companion object {
+        private const val TAG = "NERI-Subsonic"
         private val random = SecureRandom()
         fun requestUrl(profile: SubsonicProfile, password: String, method: String,
                        parameters: Map<String, String> = emptyMap()): HttpUrl {

@@ -205,7 +205,7 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
         fun create(context: Context): NeriUserDataDatabase {
             checkMainProcess(context)
             val appContext = context.applicationContext
-            when (val state = checkVersion(appContext)) {
+            when (val state = checkVersion(appContext).also { UserDatabaseEvents.report("User database file: $it") }) {
                 DatabaseVersionState.Missing, is DatabaseVersionState.Compatible -> Unit
                 is DatabaseVersionState.NewerThanApp -> throw DatabaseOpenException(
                     state,
@@ -221,7 +221,9 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
                 appContext,
                 NeriUserDataDatabase::class.java,
                 DATABASE_NAME
-            ).addMigrations(*allMigrations()).build()
+            ).addMigrations(*allMigrations().map(Migration::reported).toTypedArray())
+                .addCallback(ReportedDatabaseOpen)
+                .build()
         }
 
         /** 新版本只在这里登记，漏登会让旧版本用户升级时无法打开数据库 */

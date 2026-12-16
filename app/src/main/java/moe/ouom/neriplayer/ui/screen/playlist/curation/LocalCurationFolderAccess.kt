@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist.curation
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
@@ -64,6 +66,7 @@ internal fun takeLocalCurationFolderGrant(context: Context, uri: Uri, requireWri
             resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }.isSuccess)
     FolderArtworkLocator.clearCache()
+    NPLogger.i("LocalCuration", "Folder access picked: granted=$granted, requireWrite=$requireWrite")
     return granted
 }
 
@@ -78,7 +81,7 @@ internal fun LocalCurationFolderAccessCard(songs: List<SongItem>) {
     val access by produceState(LocalCurationFolderAccess(), songs, refreshKey) {
         value = runCatchingNonCancellation {
             resolveLocalCurationFolderAccess(FolderArtworkLocator.directoriesNeedingAccess(context, songs))
-        }.getOrDefault(LocalCurationFolderAccess())
+        }.logFallback("LocalCuration") { "Check folder access failed: songs=${songs.size}" }.getOrDefault(LocalCurationFolderAccess())
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {

@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
+import moe.ouom.neriplayer.common.logging.logFailure
 
 internal enum class TerminalTemporaryWriteCleanupRootType(
     private val persistedValue: String
@@ -634,6 +635,7 @@ internal class TerminalTemporaryWriteCleanupJournal(
 }
 
 internal object PersistentTerminalTemporaryWriteCleanupJournal {
+    private const val TAG = "TerminalTempCleanupJournal"
     private val lock = Any()
 
     fun enqueue(
@@ -643,7 +645,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): Boolean = synchronized(lock) {
         runCatching {
             journal(context).enqueue(root, targetNames)
-        }.getOrDefault(false)
+        }.logFailure(TAG) { "登记待清理临时文件失败: count=${targetNames.size}" }.getOrDefault(false)
     }
 
     fun enqueueTargets(
@@ -653,13 +655,13 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): Boolean = synchronized(lock) {
         runCatching {
             journal(context).enqueueTargets(root, targets)
-        }.getOrDefault(false)
+        }.logFailure(TAG) { "登记待清理临时文件失败: count=${targets.size}" }.getOrDefault(false)
     }
 
     fun snapshot(context: Context): TerminalTemporaryWriteCleanupJournalSnapshot = synchronized(lock) {
         runCatching {
             journal(context).snapshot()
-        }.getOrElse { error ->
+        }.logFailure(TAG) { "读取待清理临时文件记录失败" }.getOrElse { error ->
             TerminalTemporaryWriteCleanupJournalSnapshot.Unavailable(
                 "unable to read cleanup journal: ${error.javaClass.simpleName}"
             )
@@ -672,7 +674,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): Boolean = synchronized(lock) {
         runCatching {
             journal(context).consume(entry)
-        }.getOrDefault(false)
+        }.logFailure(TAG) { "核销临时文件清理记录失败" }.getOrDefault(false)
     }
 
     fun consumeWithResult(
@@ -681,7 +683,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): TerminalTemporaryWriteCleanupConsumeResult = synchronized(lock) {
         runCatching {
             journal(context).consumeWithResult(entry)
-        }.getOrDefault(TerminalTemporaryWriteCleanupConsumeResult.FAILED)
+        }.logFailure(TAG) { "核销临时文件清理记录失败" }.getOrDefault(TerminalTemporaryWriteCleanupConsumeResult.FAILED)
     }
 
     fun currentEntryIfTargetsMatch(
@@ -711,7 +713,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
                 targetNames = targetNames,
                 expectedFinalizationToken = expectedFinalizationToken
             )
-        }.getOrNull()
+        }.logFailure(TAG) { "登记最终发布准备失败: audio=$finalAudioName" }.getOrNull()
     }
 
     fun prepareFinalizationTargets(
@@ -732,7 +734,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
                 targets = targets,
                 expectedFinalizationToken = expectedFinalizationToken
             )
-        }.getOrNull()
+        }.logFailure(TAG) { "登记最终发布准备失败: audio=$finalAudioName" }.getOrNull()
     }
 
     fun preparationSnapshot(
@@ -740,7 +742,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): TerminalTemporaryWriteCleanupPreparationSnapshot = synchronized(lock) {
         runCatching {
             journal(context).preparationSnapshot()
-        }.getOrElse { error ->
+        }.logFailure(TAG) { "读取最终发布准备记录失败" }.getOrElse { error ->
             TerminalTemporaryWriteCleanupPreparationSnapshot.Unavailable(
                 "unable to read cleanup journal: ${error.javaClass.simpleName}"
             )
@@ -753,7 +755,7 @@ internal object PersistentTerminalTemporaryWriteCleanupJournal {
     ): Boolean = synchronized(lock) {
         runCatching {
             journal(context).completeFinalization(preparation)
-        }.getOrDefault(false)
+        }.logFailure(TAG) { "完成最终发布准备记录失败: audio=${preparation.finalAudioName}" }.getOrDefault(false)
     }
 
     private fun journal(context: Context): TerminalTemporaryWriteCleanupJournal {

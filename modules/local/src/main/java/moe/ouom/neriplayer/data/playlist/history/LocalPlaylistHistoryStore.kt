@@ -7,6 +7,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 
 internal data class LocalPlaylistHistoryLimits(
     val maxEntries: Int = 300,
@@ -36,12 +38,13 @@ internal class LocalPlaylistHistoryStore(
         if (!indexFile.exists()) return emptyList()
         val bytes = try {
             indexFile.readBytes()
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "playlist history index cannot be read", error)
             return null
         }
         val parsed = runCatching {
             gson.fromJson<List<LocalPlaylistHistorySummary?>>(String(bytes, Charsets.UTF_8), summaryListType)
-        }.getOrNull() ?: return null
+        }.logFailure(TAG) { "playlist history index is corrupt" }.getOrNull() ?: return null
         // 任何一条缺少必需字段都说明索引不可信，整体交给重建，不能只丢掉那一条而把它的记录文件当孤儿删掉
         val complete = parsed.all { summary ->
             listOf<Any?>(summary, summary?.action, summary?.playlistIds, summary?.playlistNames, summary?.revertOf, summary?.sampleSongs)
@@ -90,7 +93,8 @@ internal class LocalPlaylistHistoryStore(
             GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).use { reader ->
                 gson.fromJson(reader, LocalPlaylistHistoryEntry::class.java)
             }
-        }.getOrNull()?.takeIf { listOf<Any?>(it.changes, it.action, it.revertOf).all { field -> field != null } }
+        }.logFailure(TAG) { "playlist history entry is corrupt: id=$id" }
+            .getOrNull()?.takeIf { listOf<Any?>(it.changes, it.action, it.revertOf).all { field -> field != null } }
     }
 
     fun deleteEntry(id: Long) {
@@ -160,5 +164,6 @@ internal fun pruneLocalPlaylistHistory(
     return kept
 }
 
+private const val TAG = "PlaylistHistory"
 private const val TEMP_SUFFIX = ".tmp"
 private const val ENTRY_SUFFIX = ".json.gz"

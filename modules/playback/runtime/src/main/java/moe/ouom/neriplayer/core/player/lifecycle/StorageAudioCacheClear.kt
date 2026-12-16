@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.reusablePlaybackResourceCacheKey
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -18,6 +19,7 @@ import moe.ouom.neriplayer.data.model.storage.ExtraCacheClearResult
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 import org.json.JSONArray
 
+private const val TAG = "NERI-PlayerCache"
 internal const val CACHE_SONG_OWNERS = "${ContentMetadata.KEY_CUSTOM_PREFIX}neriplayer_cache_song_owners"
 
 internal fun selectRetainedCacheSongs(songs: List<SongItem>, count: Int): List<SongItem> =
@@ -57,7 +59,8 @@ internal suspend fun estimateAudioStorageCache(
     bytes
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (error: Exception) {
+    NPLogger.w(TAG, "estimate audio cache failed", error)
     null
 }
 
@@ -73,6 +76,9 @@ internal suspend fun clearAudioStorageCache(
     var success = true
     var deletedFiles = 0
     var confirmedBytes = 0L
+    var failedKeys = 0
+    var interrupted = false
+    var firstFailure: Exception? = null
     for (key in cache.keys.toList()) {
         currentCoroutineContext().ensureActive()
         try {
@@ -80,6 +86,7 @@ internal suspend fun clearAudioStorageCache(
             val oldSpans = cache.getCachedSpans(key)
             if (!removalGate { cache.removeResource(key) }) {
                 success = false
+                interrupted = true
                 break
             }
             val remaining = cache.getCachedSpans(key)
@@ -88,13 +95,19 @@ internal suspend fun clearAudioStorageCache(
             confirmedBytes += (oldSpans.sumOf { it.length } - remaining.sumOf { it.length }).coerceAtLeast(0)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             success = false
+            failedKeys++
+            if (firstFailure == null) firstFailure = error
         }
+    }
+    if (!success) {
+        NPLogger.w(TAG, "audio cache clear incomplete: failedKeys=$failedKeys, stoppedByTrackChange=$interrupted, deletedFiles=$deletedFiles", firstFailure)
     }
     val freed = try {
         (before - cache.cacheSpace).coerceAtLeast(0)
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        NPLogger.fallback(TAG, "read cache size after clear failed, use confirmed bytes", error)
         success = false
         confirmedBytes
     }

@@ -23,6 +23,9 @@ package moe.ouom.neriplayer.ui.viewmodel.playlist
  * Updated: 2026/3/23
  */
 
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import android.net.Uri
@@ -54,6 +57,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.data.model.SongIdentity
@@ -94,6 +98,9 @@ private fun isLocalPlaybackReference(reference: String): Boolean {
         reference.startsWith("/")
 }
 
+/** 最近一次完成的扫描；[folderUri] 为空表示全盘扫描 */
+private class CompletedLibraryScan(val folderUri: Uri?, val songs: List<SongItem>)
+
 data class LocalMetadataProcessingState(
     val isProcessing: Boolean = false,
     val playlistId: Long? = null,
@@ -104,6 +111,9 @@ data class LocalMetadataProcessingState(
 @Suppress("unused")
 class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     application: Application,
+    private val libraryRefresh: () -> LocalLibraryAutoRefresh? = {
+        if (AppContainer.isInitialized()) AppContainer.localLibraryAutoRefresh else null
+    },
     playlistRepository: () -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(application) }
 ) : AndroidViewModel(application) {
     private companion object {
@@ -140,8 +150,11 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private var scanPreviewHydrationJob: Job? = null
     private var localDurationRefreshJob: Job? = null
     private var scanSessionId: Long = 0L
+    private var completedScan: CompletedLibraryScan? = null
 
     fun start(id: Long) {
+        // 再次进入同一歌单会复用这个 ViewModel 并提前返回，刷新请求要放在前面
+        if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
         if (playlistId == id && _uiState.value.playlist?.id == id) return
         playlistId = id
         playlistCollectJob?.cancel()
@@ -153,7 +166,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             launch {
                 val preview = runCatching { repo.readFastPlaylist(id) }
                     .onFailure { error ->
-                        NPLogger.w(TAG, "读取本地歌单首屏快照失败: ${error.message}")
+                        NPLogger.w(TAG, "读取本地歌单首屏快照失败: playlistId=$id", error)
                     }
                     .getOrNull()
                     ?: return@launch
@@ -165,6 +178,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             }
             if (!repo.awaitInitialized()) {
                 if (playlistId != id) return@launch
+                NPLogger.e(TAG, "本地歌单仓库初始化失败，无法打开歌单: playlistId=$id")
                 _uiState.value = _uiState.value.copy(
                     initializationFailed = true,
                     requestedPlaylistId = id
@@ -198,18 +212,19 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     }
 
     fun scanDeviceSongs(onResult: (LocalAudioImportResult) -> Unit) {
-        startLocalAudioScan(onResult) { onProgress ->
+        startLocalAudioScan(folderUri = null, onResult) { onProgress ->
             LocalAudioImportManager.scanDeviceSongs(app, onProgress)
         }
     }
 
     fun scanFolderSongs(folderUri: Uri, onResult: (LocalAudioImportResult) -> Unit) {
-        startLocalAudioScan(onResult) { onProgress ->
+        startLocalAudioScan(folderUri, onResult) { onProgress ->
             LocalAudioImportManager.scanFolderSongs(app, folderUri, onProgress)
         }
     }
 
     private fun startLocalAudioScan(
+        folderUri: Uri?,
         onResult: (LocalAudioImportResult) -> Unit,
         scanAction: suspend ((LocalAudioScanProgress) -> Unit) -> LocalAudioImportResult
     ) {
@@ -248,6 +263,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                     "scan action finished: session=$sessionId, songs=${result.songs.size}, failed=${result.failedCount}, completed=${result.completed}, elapsed=${scanElapsedMs}ms"
                 )
                 val finalizedResult = if (result.completed) {
+                    completedScan = CompletedLibraryScan(folderUri, result.songs)
+                    libraryRefresh()?.onScanCompleted(folderUri, result.songs)
                     val scanOptions = _scanPreviewState.value
                     val localPlaylists = repo.playlists.value.toList()
                     val completedProgress = LocalAudioScanProgress(
@@ -387,6 +404,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             scanPreviewHydrationJob?.cancel()
             scanPreviewHydrationJob = null
         }
+        completedScan = null
         _scanPreviewState.value = LocalScanPreviewState()
     }
 
@@ -401,6 +419,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         val hydrationDispatcher = Dispatchers.IO.limitedParallelism(
             SCAN_PREVIEW_HYDRATION_PARALLELISM
         )
+        val failureCount = AtomicInteger()
+        val firstFailure = AtomicReference<Exception?>()
         scanPreviewHydrationJob = viewModelScope.launch {
             try {
                 val batches = candidates.chunked(SCAN_PREVIEW_HYDRATION_BATCH_SIZE)
@@ -416,10 +436,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Exception) {
-                                    NPLogger.w(
-                                        TAG,
-                                        "扫描预览补全本地歌曲失败: ${error.message}"
-                                    )
+                                    failureCount.incrementAndGet()
+                                    firstFailure.compareAndSet(null, error)
                                     null
                                 }
                             }
@@ -444,6 +462,10 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                 if (scanPreviewHydrationJob === coroutineContext[Job]) {
                     scanPreviewHydrationJob = null
                 }
+                // 扫描可能有上万首，逐首记会淹没日志，只留数量和第一个原因
+                firstFailure.get()?.let { error ->
+                    NPLogger.w(TAG, "扫描预览补全本地歌曲失败: session=$sessionId, failed=${failureCount.get()}/${candidates.size}", error)
+                }
             }
         }
     }
@@ -452,9 +474,12 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         songs: List<SongItem>,
         onResult: (LocalAudioImportUiResult) -> Unit
     ) {
+        // 界面随后就会清空扫描预览，先取出这次扫描列出的全部文件
+        val scan = completedScan
         viewModelScope.launch {
             runLocalPlaylistMutationSafely("applyScannedSongs") {
-                repo.addScannedSongsToLocalFilesPlaylistWithResult(songs)
+                val import = suspend { repo.addScannedSongsToLocalFilesPlaylistWithResult(songs) }
+                scan?.let { libraryRefresh()?.importScan(it.folderUri, it.songs, songs, import) } ?: import()
             }.onSuccess { addResult ->
                 onResult(
                     LocalAudioImportUiResult(
@@ -525,7 +550,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                 repo.refreshMissingLocalSongDurations(candidates)
             }.onFailure { error ->
                 if (error !is CancellationException) {
-                    NPLogger.w(TAG, "后台补全本地歌曲时长失败: ${error.message}")
+                    NPLogger.w(TAG, "后台补全本地歌曲时长失败: songs=${candidates.size}", error)
                 }
             }
         }
@@ -610,6 +635,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     fun syncFavoritesToNeteaseLiked(onResult: (NeteaseLikeSyncResult) -> Unit) {
         viewModelScope.launch {
             val result = repo.syncFavoritesToNeteaseLiked(AppContainer.neteaseClient)
+            logNeteaseSync("favorites -> liked", result)
             onResult(result)
         }
     }
@@ -620,6 +646,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     ) {
         viewModelScope.launch {
             val result = repo.syncSongsToNeteaseLiked(AppContainer.neteaseClient, songs)
+            logNeteaseSync("songs -> liked", result)
             onResult(result)
         }
     }
@@ -631,7 +658,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             onResult(
                 runCatching {
                     repo.fetchNeteaseRemotePlaylists(AppContainer.neteaseClient)
-                }
+                }.logFailure(TAG) { "读取网易云歌单列表失败" }
             )
         }
     }
@@ -647,8 +674,15 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                 targetPlaylistId = targetPlaylistId,
                 songs = songs
             )
+            logNeteaseSync("songs -> playlist $targetPlaylistId", result)
             onResult(result)
         }
+    }
+
+    private fun logNeteaseSync(operation: String, result: NeteaseLikeSyncResult) {
+        val summary = "网易云同步 $operation: total=${result.totalSongs}, added=${result.added}, existing=${result.skippedExisting}, " +
+            "unsupported=${result.skippedUnsupported}, failed=${result.failed}, message=${result.message}"
+        if (result.failed > 0) NPLogger.w(TAG, summary) else NPLogger.i(TAG, summary)
     }
 
     private fun isActiveScanSession(sessionId: Long, currentJob: Job): Boolean {

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.download.manager.runtime.DownloadExistingAudio
 import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
@@ -560,7 +561,7 @@ internal class DownloadCoreCommit(
                                 resolveExistingSidecars = false,
                                 operationId = enrichmentOperationId
                             )
-                        }
+                        }.logFallback(TAG) { "资产补齐超时后写入元数据失败: file=${publishedAudio.name}" }
                         runCatching {
                             managedDownloadArtifactCoordinator.markDegradedComplete(
                                 context = context,
@@ -569,7 +570,7 @@ internal class DownloadCoreCommit(
                                 errorCode = "ASSET_ENRICHMENT_TIMEOUT",
                                 retainLease = true
                             )
-                        }
+                        }.logFallback(TAG) { "资产补齐超时后写入成品状态失败: song=${song.name}" }
                         val degradedStatePersisted = runCatching {
                             DownloadExecutionRoomStore.updateState(
                                 context = context,

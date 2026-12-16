@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.queue
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.persistence.ACTIVE_OPERATION_STATES
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
@@ -46,6 +47,8 @@ private fun Collection<String>.normalizedStableKeys(): Set<String> {
         .filter(String::isNotBlank)
         .toSet()
 }
+
+private const val TAG = "DownloadRecoveryRoomStore"
 
 /** compatibility facade for v15 queue files; operation journal owns new work */
 internal class DownloadRecoveryRoomStore(
@@ -155,6 +158,13 @@ internal class DownloadRecoveryRoomStore(
                     database = database
                 )
                 operationId
+            }.also { operationIds ->
+                NPLogger.d(
+                    TAG,
+                    "下载写入持久队列: requested=${songs.size}, queued=${operationIds.size}, " +
+                        "alreadyRunning=${inFlightOperationIds.size}, reused=${existing.size}, " +
+                        "previouslyFailed=${failedKeys.size}, userInitiated=$userInitiated, wifiOnly=$requiresWifiNetwork"
+                )
             }
         }
     }
@@ -708,6 +718,7 @@ internal class DownloadRecoveryRoomStore(
         val parsed = ManagedDownloadQueueStore.readPendingDownloadQueueFile(queueFile) ?: return
         database.withTransaction {
             if (isLegacyQueueFileImportBlocked()) return@withTransaction
+            NPLogger.i(TAG, "旧版未完成下载队列导入数据库: count=${parsed.size}")
             parsed.sortedBy { it.order }.forEach { entry ->
                 DownloadExecutionRoomStore.upsert(
                     context = appContext,
@@ -751,6 +762,7 @@ internal class DownloadRecoveryRoomStore(
                 return@withTransaction
             }
             bootstrapLegacyQueueFile()
+            NPLogger.i(TAG, "旧版已取消下载标记导入数据库: count=${parsed.size}")
             parsed.filter(String::isNotBlank).distinct().forEach { stableKey ->
                 val existing = DownloadExecutionRoomStore.listByStates(
                     context = appContext,

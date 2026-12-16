@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
@@ -145,6 +146,7 @@ private fun g(icon: ImageVector, tint: Color) = SettingGlyph(icon, tint)
 internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     // general & interface
     "haptic_feedback_enabled" -> g(Icons.Rounded.Vibration, Indigo)
+    "local_library_auto_refresh_enabled" -> g(Icons.Rounded.LibraryMusic, Purple)
     "explore_search_history_enabled" -> g(Icons.Rounded.History, Blue)
     "usb_device_attach_handling_enabled" -> g(Icons.Rounded.Cable, Green)
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)

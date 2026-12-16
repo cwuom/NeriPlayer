@@ -12,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.curation.FolderArtworkLocator
 import moe.ouom.neriplayer.data.local.media.curation.LocalMediaWriteAccess
 import moe.ouom.neriplayer.data.local.media.curation.LocalMediaWriteAccessPlan
@@ -62,6 +63,7 @@ internal fun rememberLocalCurationWriteAccessRequester(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         if (result.resultCode != Activity.RESULT_OK) {
+            NPLogger.w("LocalCuration", "Media write consent denied: resultCode=${result.resultCode}")
             progress.pendingConsents.clear()
             denied()
         } else {

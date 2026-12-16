@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SkipNext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import androidx.compose.material3.Button
@@ -212,8 +213,8 @@ internal fun BiliVideoSkipIntervalsContent(
             loadTargetOptions()
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            emptyList()
+        } catch (error: Exception) {
+            NPLogger.w("BiliVideoSkip", "Load skip targets failed", error); emptyList()
         }
         targetOptions = options
         selectedTarget = options.firstOrNull { option -> option.target == initialTarget }

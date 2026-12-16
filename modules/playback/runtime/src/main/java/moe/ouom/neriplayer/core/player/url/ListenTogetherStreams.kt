@@ -461,7 +461,7 @@ internal class ListenTogetherStreams(
         val response = runCatching {
             neteaseClient().getSongDownloadUrl(song.id, level = requestedQuality)
         }.onFailure { failure ->
-            NPLogger.w("LAN-Source", "stage=netease-resolve quality=$requestedQuality type=${failure.javaClass.simpleName}")
+            NPLogger.fallback("LAN-Source", "stage=netease-resolve quality=$requestedQuality id=${song.id} failed", failure)
         }.getOrNull() ?: return null
         val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
         val outcome = when (parsed) {
@@ -469,7 +469,7 @@ internal class ListenTogetherStreams(
             is NeteasePlaybackResponseParser.PlaybackResult.Failure -> "FAILURE_${parsed.reason}"
             is NeteasePlaybackResponseParser.PlaybackResult.RequiresLogin -> "LOGIN"
         }
-        NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality outcome=$outcome")
+        NPLogger.i("LAN-Source", "stage=netease-resolve quality=$requestedQuality id=${song.id} outcome=$outcome")
         return parsed
     }
 

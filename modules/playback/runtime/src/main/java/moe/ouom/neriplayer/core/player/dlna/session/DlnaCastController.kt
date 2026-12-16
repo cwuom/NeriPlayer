@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.dlna.audio.LosslessSourceResolver
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.protocol.SsdpDiscoveryClient
@@ -122,7 +123,7 @@ internal class DlnaCastController(
                     PlayerDependencies.repositories.biliCookieRepo.getCookiesOnce()
                         .entries
                         .joinToString("; ") { "${it.key}=${it.value}" }
-                }.getOrDefault("")
+                }.logFallback(DLNA_CAST_LOG_TAG) { "read Bili login state for casting failed, continue signed out" }.getOrDefault("")
             },
             getLocalizedString = { resId, args -> localized(resId, *args) }
         ).also { resolver ->
@@ -216,6 +217,7 @@ internal class DlnaCastController(
                 val currentManualUdns = currentManuals.mapTo(HashSet()) { it.udn }
                 val filteredFound = found.filterNot { it.isManual && it.udn !in currentManualUdns }
                 val merged = mergeDiscoveredDevices(currentManuals, filteredFound)
+                NPLogger.i(DLNA_CAST_LOG_TAG, "DLNA discovery finished: responded=${found.size}, saved=${currentManuals.size}, listed=${merged.size}")
                 ensureDefaultDeviceOptions(merged)
                 session.updateCastState { state ->
                     val updatedActive = state.activeDevice?.let { active ->
@@ -257,6 +259,7 @@ internal class DlnaCastController(
                     state.copy(discoveredDevices = updated, errorMessage = null)
                 }
             }.onFailure { err ->
+                NPLogger.w(DLNA_CAST_LOG_TAG, "add DLNA device by address failed", err)
                 session.updateCastState { it.copy(errorMessage = err.message) }
             }
             withContext(Dispatchers.Main) {
@@ -293,6 +296,7 @@ internal class DlnaCastController(
         if (!initialized) return
         val host = session.playerHost
         host?.castBlockedReason()?.let { reason ->
+            NPLogger.w(DLNA_CAST_LOG_TAG, "cast to ${device.friendlyName} blocked: $reason")
             session.updateCastState { it.copy(errorMessage = reason) }
             host.onDlnaCastError(reason)
             return
@@ -321,6 +325,11 @@ internal class DlnaCastController(
             host?.currentPositionMs() ?: 0L
         }
 
+        NPLogger.i(
+            DLNA_CAST_LOG_TAG,
+            "connect renderer: device=${device.friendlyName}/${device.modelName}, previous=${previousDevice?.friendlyName}, " +
+                "song=${currentSong?.id}, positionMs=$resumePosMs, autoPlay=$shouldAutoPlay"
+        )
         // Capture handoff snapshot BEFORE pausing local player so canceling mid-connect restores exact state
         session.saveHandoffSnapshot(if (previousDevice == null || !session.rendererMediaConfirmed) {
             priorHandoff ?: LocalHandoffSnapshot(positionMs = resumePosMs, wasPlaying = shouldAutoPlay)
@@ -423,7 +432,8 @@ internal class DlnaCastController(
             ) ?: device
             if (connectionGen != session.connectionGeneration) return
 
-            val sinkProtocolInfo = controlClient.getProtocolInfo(refreshedDevice).getOrDefault("")
+            val sinkProtocolInfo = controlClient.getProtocolInfo(refreshedDevice)
+                .logFallback(DLNA_CAST_LOG_TAG) { "renderer protocol info unavailable, assume default formats" }.getOrDefault("")
             if (connectionGen != session.connectionGeneration) return
 
             val connectedDevice = refreshedDevice.copy(
@@ -476,6 +486,10 @@ internal class DlnaCastController(
                 autoPlayOnConnect = session.desiredRemotePlaying
             }
 
+            NPLogger.i(
+                DLNA_CAST_LOG_TAG,
+                "renderer connected: device=${connectedDevice.friendlyName}, flac=${connectedDevice.supportsFlac}, wav=${connectedDevice.supportsWav}, volume=$initialVolume, pendingSong=${requestToCast?.song?.id}"
+            )
             monitor.startPollingLoop(connectedDevice, connectionGen)
 
             if (requestToCast != null &&
@@ -493,7 +507,7 @@ internal class DlnaCastController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            NPLogger.e(DLNA_CAST_LOG_TAG, "selectDevice failed", e)
+            NPLogger.e(DLNA_CAST_LOG_TAG, "connect renderer failed: device=${device.friendlyName}", e)
             var shouldCleanup = false
             var failedHandoff: LocalHandoffSnapshot? = null
             synchronized(session.sessionStateLock) {
@@ -540,6 +554,11 @@ internal class DlnaCastController(
             seek.pendingTrackSeekMs ?: handoff?.positionMs ?: state.remotePositionMs
         }
 
+        NPLogger.i(
+            DLNA_CAST_LOG_TAG,
+            "leave renderer: device=${active?.friendlyName}, mediaConfirmed=$confirmed, positionMs=$resumePosMs, " +
+                "resumeLocal=$resumeLocalPlayback, keepPlaying=$resumePlaying"
+        )
         connectJob?.cancel()
         tracks.cancelCast()
         tracks.cancelNextPrequeue()

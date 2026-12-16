@@ -332,6 +332,9 @@ class SettingsRepository(private val context: Context) {
     val usbDeviceAttachHandlingEnabledFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.general.usbDeviceAttachHandlingEnabled)
 
+    val localLibraryAutoRefreshEnabledFlow: Flow<Boolean> =
+        settingFlow(AutoSettingsSchema.general.localLibraryAutoRefreshEnabled)
+
     val playbackServiceIdleShutdownMinutesFlow: Flow<Int> =
         autoSettingsRepository.playbackServiceIdleShutdownMinutesFlow
 

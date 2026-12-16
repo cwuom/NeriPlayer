@@ -127,7 +127,8 @@ internal class LocalPlaybackUrls(
                 retriever.extractMetadata(
                     android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
                 )?.toLongOrNull() ?: 0L
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.fallback("NERI-PlayerManager", "read local duration failed: ${playbackLogReference(localReference)}", error)
                 null
             } finally {
                 runCatching { retriever.release() }
