@@ -159,35 +159,10 @@ internal fun LocalPlaylistList(
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(
         initialValue = false
     )
-    val displayedLocalArtists = if (selectedLocalCategory == LOCAL_CATEGORY_ARTIST) {
-        val localArtists by produceState<List<LocalArtistSummary>?>(
-            initialValue = null,
-            key1 = playlists,
-            key2 = context
-        ) {
-            value = withContext(Dispatchers.Default) {
-                buildLocalArtistSummaries(playlists, context)
-            }
-        }
-        val artistSnapshot = localArtists
-        val artistQuery = localSearchQuery
-        val artistSortMode = localArtistSortMode
-        val displayedArtists by produceState<List<LocalArtistSummary>?>(
-            initialValue = null,
-            key1 = artistSnapshot,
-            key2 = artistQuery,
-            key3 = artistSortMode
-        ) {
-            value = withContext(Dispatchers.Default) {
-                artistSnapshot?.let { artists ->
-                    sortLocalArtists(filterLocalArtists(artists, artistQuery), artistSortMode)
-                }
-            }
-        }
-        displayedArtists
-    } else {
-        emptyList()
-    }
+    val displayedLocalArtists = rememberDisplayedLocalArtists(
+        playlists, selectedLocalCategory == LOCAL_CATEGORY_ARTIST, localSearchQuery, localArtistSortMode
+    )
+    val libraryBrowse = rememberLocalLibraryBrowseState(selectedLocalCategory, localSearchQuery)
     val editablePlaylists = remember(playlists, context) {
         playlists.filterNot { SystemLocalPlaylists.isSystemPlaylist(it, context) }
     }
@@ -295,9 +270,6 @@ internal fun LocalPlaylistList(
     // 平板边距、导航栏和 1180dp 上限都会让列表比窗口窄，歌手列数要按列表自己的宽度算
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val localArtistColumnCount = remember(maxWidth) { resolveLocalArtistColumnCount(maxWidth) }
-    val localArtistRows = remember(displayedLocalArtists, localArtistColumnCount) {
-        displayedLocalArtists.orEmpty().chunked(localArtistColumnCount)
-    }
     LazyColumn(
         state = reorderState.listState,
         contentPadding = PaddingValues(
@@ -322,63 +294,22 @@ internal fun LocalPlaylistList(
                     localArtistSortMode = sortMode
                     persistLocalArtistSortMode(context, sortMode)
                 },
-                onPlaylistSelected = {
-                    if (selectedLocalCategory != LOCAL_CATEGORY_PLAYLIST) {
+                libraryBrowse = libraryBrowse,
+                onCategorySelected = { category ->
+                    if (selectedLocalCategory != category) {
                         exitSelection()
-                        selectedLocalCategory = LOCAL_CATEGORY_PLAYLIST
-                    }
-                },
-                onArtistSelected = {
-                    if (selectedLocalCategory != LOCAL_CATEGORY_ARTIST) {
-                        exitSelection()
-                        selectedLocalCategory = LOCAL_CATEGORY_ARTIST
+                        selectedLocalCategory = category
                     }
                 }
             )
         }
 
         if (selectedLocalCategory == LOCAL_CATEGORY_ARTIST) {
-            if (displayedLocalArtists?.isEmpty() == true) {
-                item(key = "local_artist_empty") {
-                    LibrarySearchEmptyCard(
-                        titleResId = if (localSearchQuery.isBlank()) {
-                            CoreCommonR.string.library_local_artist_empty
-                        } else {
-                            CoreCommonR.string.library_local_search_empty
-                        },
-                        hintResId = if (localSearchQuery.isBlank()) {
-                            CoreCommonR.string.library_local_artist_hint
-                        } else {
-                            CoreCommonR.string.library_local_search_empty_hint
-                        },
-                        iconIsArtist = true
-                    )
-                }
-            }
-            items(
-                items = localArtistRows,
-                key = { row -> row.joinToString(separator = "|") { artist -> artist.stableKey } }
-            ) { rowArtists ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalArtistCardSpacing),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                ) {
-                    rowArtists.forEach { artist ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            LocalArtistGridCard(
-                                artist = artist,
-                                onClick = { onArtistClick(artist) },
-                                offlineMode = offlineMode
-                            )
-                        }
-                    }
-                    repeat(localArtistColumnCount - rowArtists.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
+            localArtistItems(
+                displayedLocalArtists, localArtistColumnCount, localSearchQuery.isNotBlank(), offlineMode, onArtistClick
+            )
+        } else if (libraryBrowse != null) {
+            localLibraryBrowseItems(libraryBrowse, localArtistColumnCount, offlineMode)
         } else {
                 if (selectionMode) {
                     item(key = "local_playlist_selection_header") {
@@ -933,48 +864,63 @@ internal fun LocalLibraryHeaderContent(
     onSearchQueryChange: (String) -> Unit,
     artistSortMode: LocalArtistSortMode,
     onArtistSortModeChange: (LocalArtistSortMode) -> Unit,
-    onPlaylistSelected: () -> Unit,
-    onArtistSelected: () -> Unit
+    libraryBrowse: LocalLibraryBrowseState?,
+    onCategorySelected: (Int) -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
-        LocalCategoryTabs(
-            selectedCategory = selectedLocalCategory,
-            onPlaylistSelected = onPlaylistSelected,
-            onArtistSelected = onArtistSelected
-        )
-        if (!selectionMode) {
-            if (selectedLocalCategory == LOCAL_CATEGORY_ARTIST) {
-                LocalArtistSearchAndSortRow(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    sortMode = artistSortMode,
-                    onSortModeChange = onArtistSortModeChange
-                )
-            } else {
-                LibraryInlineSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholderResId = CoreCommonR.string.library_local_playlist_search_hint
-                )
+        LocalCategoryTabs(selectedCategory = selectedLocalCategory, onCategorySelected = onCategorySelected)
+        if (selectionMode) return@Column
+        when {
+            libraryBrowse != null -> LocalLibrarySearchAndSortRow(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholderResId = if (libraryBrowse.showingAlbums) {
+                    AppR.string.local_library_album_search_hint
+                } else {
+                    AppR.string.local_library_folder_search_hint
+                },
+                sortDescriptionResId = AppR.string.local_library_sort
+            ) { dismiss ->
+                libraryBrowse.sortModes.forEach { mode ->
+                    LocalArtistSortMenuItem(
+                        selected = libraryBrowse.sortMode == mode,
+                        text = stringResource(mode.labelRes),
+                        onClick = {
+                            libraryBrowse.onSortModeChange(mode)
+                            dismiss()
+                        }
+                    )
+                }
             }
+            selectedLocalCategory == LOCAL_CATEGORY_ARTIST -> LocalArtistSearchAndSortRow(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                sortMode = artistSortMode,
+                onSortModeChange = onArtistSortModeChange
+            )
+            else -> LibraryInlineSearchField(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholderResId = CoreCommonR.string.library_local_playlist_search_hint
+            )
         }
     }
 }
 
+/** 标签顺序就是 LOCAL_CATEGORY_* 的取值顺序 */
 @Composable
 internal fun LocalCategoryTabs(
     selectedCategory: Int,
-    onPlaylistSelected: () -> Unit,
-    onArtistSelected: () -> Unit
+    onCategorySelected: (Int) -> Unit
 ) {
     LibrarySecondaryTabs(
         labels = listOf(
             stringResource(CoreCommonR.string.library_favorite_tab_playlists),
-            stringResource(CoreCommonR.string.library_favorite_tab_artists)
+            stringResource(CoreCommonR.string.library_favorite_tab_artists),
+            stringResource(AppR.string.local_library_tab_albums),
+            stringResource(AppR.string.local_library_tab_folders)
         ),
         selectedIndex = selectedCategory,
-        onSelected = { index ->
-            if (index == LOCAL_CATEGORY_ARTIST) onArtistSelected() else onPlaylistSelected()
-        }
+        onSelected = onCategorySelected
     )
 }

@@ -344,6 +344,15 @@ object AppContainer {
         LocalPlaylistSortRepository(application)
     }
     /** 心动模式「不喜欢」名单（本地 DataStore，无官方接口可同步）。 */
+    val localLibraryRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val playlistRepo = LocalPlaylistRepository.getInstance(application)
+        moe.ouom.neriplayer.data.local.library.LocalLibraryRepository(
+            context = application,
+            playlists = playlistRepo.playlists,
+            playlistsReady = playlistRepo.initializationReadyFlow,
+            scope = scope
+        )
+    }
     val dislikedSongRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DislikedSongRepository(application)
     }

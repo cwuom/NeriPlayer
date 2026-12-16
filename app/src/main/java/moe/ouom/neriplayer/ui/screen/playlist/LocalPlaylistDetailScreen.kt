@@ -167,7 +167,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReord
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
-import moe.ouom.neriplayer.ui.screen.playlist.sort.sortSongs
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.media.displayAlbum
@@ -1191,12 +1190,11 @@ fun LocalPlaylistDetailScreen(
                 readStats = { keys -> AppContainer.playbackStatsRepo.getStatsForTracks(keys) }
             )
             val sortStats = sortStatsSnapshot.byKey
-            val tabSongs = rememberSortedLocalPlaylistSongs(
-                songs = unsortedTabSongs,
-                order = sortOrder,
-                statsByKey = sortStats,
-                albumOf = sortAlbumOf
+            val displayedTab = rememberSortedLocalPlaylistSongs(
+                songs = unsortedTabSongs, order = sortOrder,
+                statsByKey = sortStats, albumOf = sortAlbumOf
             )
+            val tabSongs = displayedTab.songs
             // 头图取歌单原顺序的封面，切换排序时不跟着换图
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
@@ -1657,14 +1655,12 @@ fun LocalPlaylistDetailScreen(
                 statsByKey = sortStats,
                 albumOf = sortAlbumOf,
                 canOrganize = isCurrentTabReorderable,
-                statsReady = sortStatsSnapshot.current,
+                saveReady = sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, unsortedTabSongs),
                 onOrderChange = ::updateSortOrder,
                 onSaveAsCustomOrder = {
-                    val order = sortOrder
-                    val stats = sortStats
                     // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信，写进去等于报告了错误的成功
-                    if (sortStatsSnapshot.current) {
-                        persistSongOrder { songs -> sortSongs(songs, order, stats, sortAlbumOf) }
+                    if (sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, unsortedTabSongs)) {
+                        persistSongOrder { songs -> displayedTab.orderFor(songs, contentPreferences.visiblePlaylistSongs(songs)) }
                     }
                 },
                 onImportOrder = { match -> persistSongOrder { songs -> match.orderFor(songs) } }

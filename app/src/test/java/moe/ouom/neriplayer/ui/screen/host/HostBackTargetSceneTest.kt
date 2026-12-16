@@ -93,4 +93,24 @@ class HostBackTargetSceneTest {
             )
         )
     }
+
+    @Test
+    fun `open local library pages keep separate state until they leave the back stack`() {
+        val music = LibrarySelectedItem.LocalFolder("/storage/emulated/0/Music")
+        val album = LibrarySelectedItem.LocalAlbum("blue", "song-1")
+        val artist = LibrarySelectedItem.LocalArtist("Artist")
+        fun key(item: LibrarySelectedItem, parents: List<LibrarySelectedItem>) =
+            libraryNavigationScene(item, parents).localLibraryStateKey()
+
+        // 文件夹 → 专辑 → 同一个文件夹，两层各记各的位置
+        val lower = requireNotNull(key(music, emptyList()))
+        val middle = requireNotNull(key(album, listOf(music)))
+        val upper = requireNotNull(key(music, listOf(music, album)))
+        assertEquals(setOf(lower, middle, upper), openLocalLibraryStateKeys(music, listOf(music, album)))
+        assertEquals(3, setOf(lower, middle, upper).size)
+
+        // 盖在歌手页下面的文件夹还在返回栈里；回到根页面后全部清掉
+        assertEquals(setOf(lower), openLocalLibraryStateKeys(artist, listOf(music)))
+        assertEquals(emptySet<String>(), openLocalLibraryStateKeys(null, emptyList()))
+    }
 }
