@@ -59,6 +59,7 @@ import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 
@@ -203,6 +204,7 @@ internal class NeteaseRequestSession(
     }
 
     internal var okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .logHttpDiagnostics("netease")
         .cookieJar(cookieJar)
         // use a dynamic ProxySelector so bypass can be toggled at runtime
         .dns(NetworkDns)

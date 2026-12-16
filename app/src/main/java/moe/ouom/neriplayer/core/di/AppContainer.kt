@@ -139,6 +139,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import kotlin.LazyThreadSafetyMode
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 private const val SHARED_HTTP_CONNECT_TIMEOUT_MS = 8_000L
 private const val SHARED_HTTP_READ_TIMEOUT_MS = 20_000L
@@ -363,6 +364,7 @@ object AppContainer {
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理
     val sharedOkHttpClient by lazy {
         val clientBuilder = OkHttpClient.Builder()
+            .logHttpDiagnostics("shared")
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .addInterceptor(SubsonicResourceInterceptor { subsonicAccounts })
@@ -494,6 +496,7 @@ object AppContainer {
     // 资料请求保留授权快照，不经过会更新账号 Cookie 的共享拦截器
     private val youtubeAccountProfileHttpClientDelegate = lazy {
         val clientBuilder = OkHttpClient.Builder()
+            .logHttpDiagnostics("youtube-profile")
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .followRedirects(false)
@@ -530,6 +533,7 @@ object AppContainer {
     private val youtubeMusicDownloadPlaybackRepositoryDelegate = lazy {
         YouTubeMusicPlaybackRepository(
             okHttpClient = sharedOkHttpClient.newBuilder()
+                .logHttpDiagnostics("youtube-download")
                 .callTimeout(YOUTUBE_DOWNLOAD_PLAYBACK_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .build(),
             audioQualityProvider = { settingsRepo.youtubeAudioQualityFlow.first() },
@@ -578,6 +582,7 @@ object AppContainer {
     val listenTogetherApi by lazy { ListenTogetherApi(sharedOkHttpClient) }
     private val listenTogetherOkHttpClient by lazy {
         sharedOkHttpClient.newBuilder()
+            .logHttpDiagnostics("listen-together")
             .pingInterval(15, TimeUnit.SECONDS)
             .build()
     }

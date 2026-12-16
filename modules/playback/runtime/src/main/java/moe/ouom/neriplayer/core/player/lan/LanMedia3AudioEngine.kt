@@ -44,6 +44,7 @@ import android.net.Uri
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 
 internal class LanMedia3AudioEngine(
     context: Context,
@@ -58,7 +59,7 @@ internal class LanMedia3AudioEngine(
     private val resumeUnseekableLocally: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val http = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+    private val http = OkHttpClient.Builder().logHttpDiagnostics("lan-audio").proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val calls = LanProgressiveCalls(http)

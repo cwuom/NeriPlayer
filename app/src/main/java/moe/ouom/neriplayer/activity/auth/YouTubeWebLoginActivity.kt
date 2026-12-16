@@ -82,6 +82,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriViewSnackbar
 import moe.ouom.neriplayer.network.security.isAllowedMainFrameRequest
 import moe.ouom.neriplayer.util.platform.lockPortraitIfPhone
 import moe.ouom.neriplayer.activity.enableNeriEdgeToEdge
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -149,6 +150,7 @@ class YouTubeWebLoginActivity : ComponentActivity() {
     private val loginCompletionWatcher = WebLoginCompletionWatcher(::maybeReturnObservedAuth)
     private val loginVerificationClient by lazy {
         OkHttpClient.Builder()
+            .logHttpDiagnostics("youtube-login")
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .build()

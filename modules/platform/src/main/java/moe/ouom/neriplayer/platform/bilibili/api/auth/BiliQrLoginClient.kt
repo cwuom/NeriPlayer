@@ -7,6 +7,7 @@ import java.net.UnknownHostException
 import moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginCheckResult
 import moe.ouom.neriplayer.data.model.bilibili.auth.BiliQrLoginSession
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.HttpUrl
@@ -32,6 +33,7 @@ class BiliQrLoginClient {
     private val cookieStore: LinkedHashMap<String, String> = linkedMapOf()
     private val cookieLock = Any()
     private val http = OkHttpClient.Builder()
+        .logHttpDiagnostics("bili-login")
         .dns(NetworkDns)
         .proxySelector(DynamicProxySelector)
         .build()

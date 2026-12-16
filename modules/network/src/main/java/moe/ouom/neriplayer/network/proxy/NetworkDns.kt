@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.network.proxy
 
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -28,6 +29,7 @@ object NetworkDns : Dns {
     private val transport by lazy {
         // DNS requests run on a separate dispatcher and never inherit media authentication
         OkHttpClient.Builder()
+            .logHttpDiagnostics("doh", showPath = false)
             .proxySelector(DynamicProxySelector)
             .followRedirects(false)
             .callTimeout(8, TimeUnit.SECONDS)

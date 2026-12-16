@@ -937,8 +937,17 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 ### 调试与日志 / Debugging & Logs
 
 - 开发者模式：在设置页连续点击**版本号** 7 次开启，底栏出现独立 `Debug` 页。
-- 普通文件日志仅在开发者模式开启时启用。
-- 崩溃日志由 `ExceptionHandler` / `NativeCrashHandler` 独立落盘，与开发者模式无关。
+- 文件日志在开发者模式或「始终记录日志」开启时写入 `Android/data/<包名>/files/logs`：
+  - `log_*.txt`：`NPLogger` 的 DEBUG 及以上日志，带时间、进程 / 线程和级别。
+  - `logcat_*.txt`：仅开发者模式，持续采集本应用 UID 的 logcat，包含系统框架、解码器、Native 与第三方库的输出，启动时回读缓冲区，可看到上一个进程退出前的内容。没有 `READ_LOGS` 权限，读不到其它应用和 `system_server`。
+  - 每份文件开头有版本、机型、内存与电源状态，单个文件 4 MB 换新分段，目录最多保留 40 个文件、64 MB。
+- 日志开关随进程启动，不依赖界面，只拉起服务时也会记录。开关读出前的日志先在内存排队，不会丢失。
+- 崩溃日志由 `ExceptionHandler` / `NativeCrashHandler` 独立落盘，与开发者模式无关；JVM 崩溃报告附带崩溃前最近 300 条日志。
+- 新增日志点：
+  - 失败必须留下原因：功能失效用 `NPLogger.w/e` 并传入异常，有后备路径用 `NPLogger.fallback`；`runCatching` 链上用 `logFailure` / `logFallback`，它们会忽略协程取消。
+  - 写明能定位的上下文（歌曲 id、平台、状态、数量、耗时）。循环内汇总后记一条，不在每帧、每个音频缓冲或每次进度刷新时记录。
+  - 不记录 Cookie、Token、密码、二维码 key 和邀请码。`LogRedactor` 在写盘前兜底脱敏，不能代替调用方判断；直链用 `playbackLogReference`。
+  - 新建 `OkHttpClient` 时接上 `logHttpDiagnostics(名称)`，请求的状态、耗时和失败原因由它统一记录。
 - Debug 页包含 YouTube、Bili、Netease、Search、Listen Together 探针，以及普通日志和崩溃日志查看器。
 
 Windows：

@@ -65,8 +65,8 @@
     <string name="debug_youtube_probe_auth_logged_in">Signed in · %1$s · Cookies: %2$d</string>
     <string name="debug_youtube_probe_auth_state_missing">Missing</string>
     <string name="debug_youtube_probe_auth_state_valid">Valid</string>
-    <string name="debug_view_logs">View App Logs</string>
-    <string name="debug_view_logs_desc">View, copy and export runtime logs</string>
+    <string name="debug_view_logs">View Logs</string>
+    <string name="debug_view_logs_desc">View, copy and export app logs (log) and system logs (logcat)</string>
     <string name="debug_test_exception">Test Exception Handler</string>
     <string name="debug_test_exception_desc">Open the JVM, ANR, and native crash test menu</string>
     <string name="debug_test_exception_picker_title">Choose crash test type</string>
