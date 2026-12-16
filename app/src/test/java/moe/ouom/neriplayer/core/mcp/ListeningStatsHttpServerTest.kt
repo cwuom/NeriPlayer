@@ -22,6 +22,7 @@ class ListeningStatsHttpServerTest {
     private val server = ListeningStatsHttpServer("127.0.0.1", 0, { token }, ListeningStatsProtocol(::fixture))
     private val client = OkHttpClient()
     private var calls = 0
+    private var hourMs = 12_345L
 
     private fun fixture(window: ListeningReportWindow): ListeningReport {
         calls++
@@ -29,7 +30,7 @@ class ListeningStatsHttpServerTest {
             12_345, 1, 1, 1, true, listOf(ListeningReportRank("Song", 12_345, 1, "Artist")),
             listOf(ListeningReportRank("Artist", 12_345, 1)),
             ListeningReportRhythm(12_345, 12_345, List(7) { if (it == 1) 12_345L else 0L },
-                List(24) { if (it == 22) 12_345L else 0L }, LocalDate.of(2024, 2, 6)))
+                List(24) { if (it == 22) hourMs else 0L }, LocalDate.of(2024, 2, 6)))
     }
 
     @Before fun start() = server.start(3000, true)
@@ -50,12 +51,20 @@ class ListeningStatsHttpServerTest {
             assertEquals(12_345L, rhythm["averagePerPlayMs"]!!.jsonPrimitive.long)
             assertEquals(12_345L, rhythm["weekdayListenMs"]!!.jsonArray[1].jsonPrimitive.long)
             assertEquals(12_345L, rhythm["hourlyListenMs"]!!.jsonArray[22].jsonPrimitive.long)
+            assertEquals(true, rhythm["hourlyBreakdownComplete"]!!.jsonPrimitive.boolean)
             assertEquals("2024-02-06", rhythm["earliestTrackListenDate"]!!.jsonPrimitive.content)
             val track = stats["tracks"]!!.jsonArray.single().jsonObject
             assertEquals(setOf("name", "artist", "playCount", "listenMs"), track.keys)
             assertEquals(12_345L, track["listenMs"]!!.jsonPrimitive.long)
         }
         assertEquals(2, calls)
+    }
+
+    @Test fun flagsHourlyDistributionsThatCoverOnlyPartOfTheTotal() {
+        hourMs = 6_000
+        val rhythm = call("all")["result"]!!.jsonObject["structuredContent"]!!.jsonObject["listeningRhythm"]!!.jsonObject
+        assertEquals(6_000L, rhythm["hourlyListenMs"]!!.jsonArray[22].jsonPrimitive.long)
+        assertEquals(false, rhythm["hourlyBreakdownComplete"]!!.jsonPrimitive.boolean)
     }
 
     @Test fun acceptsDailyRollingCustomAndAllTimeReports() {
