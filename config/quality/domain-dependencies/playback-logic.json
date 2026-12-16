@@ -67,7 +67,14 @@
       "kotlin.*",
       "moe.ouom.neriplayer.data.model.insight.*"
     ],
-    "bridges": {}
+    "bridges": {},
+    "reasons": {
+      "java.lang.*": "纯计算：数学函数与语言基础类型",
+      "java.text.Normalizer*": "比较重复歌词前统一全半角与组合字符",
+      "java.util.*": "歌词分组与候选片段排序用到的集合",
+      "kotlin.*": "标准库",
+      "moe.ouom.neriplayer.data.model.insight.*": "本领域的输出：高潮、情绪与来源"
+    }
   },
   {
     "name": "playback-queue",

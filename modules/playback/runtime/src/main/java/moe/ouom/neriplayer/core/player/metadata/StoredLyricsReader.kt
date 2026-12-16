@@ -28,9 +28,10 @@ internal suspend fun readStoredLyrics(
         { PlayerDependencies.downloads.getLyricContent(application, song) }
     )
     texts.mapNotNull { it() }.firstOrNull { it.isNotBlank() }
-        ?.let { PlayerLyricsProvider.parseStoredLyric(it, song.durationMs) }
+        ?.let { PlayerLyricsProvider.parseLocalLyricOverride(it, song.durationMs, "已存歌词解析失败") }
         ?: NeteaseTrackInsightSource.subjectOf(song)
-            ?.let { PlayerLyricsProvider.peekNeteaseLyrics(it, neteaseCache) }
+            ?.let { neteaseCache.get(it) ?: PlayerLyricsProvider.readPersistedNeteaseLyricsEntry(it) }
+            ?.preferredLyricEntries
             .orEmpty()
 }
 

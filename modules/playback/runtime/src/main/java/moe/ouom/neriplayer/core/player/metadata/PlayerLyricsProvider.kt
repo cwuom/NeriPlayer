@@ -676,7 +676,7 @@ object PlayerLyricsProvider {
         }
     }
 
-    private fun readPersistedNeteaseLyricsEntry(songId: Long): NeteaseLyricsCacheEntry? {
+    internal fun readPersistedNeteaseLyricsEntry(songId: Long): NeteaseLyricsCacheEntry? {
         if (!PlayerDependencies.isInitialized()) {
             return null
         }
@@ -724,7 +724,7 @@ object PlayerLyricsProvider {
         }
     }
 
-    private fun parseLocalLyricOverride(
+    internal fun parseLocalLyricOverride(
         rawLyric: String?,
         durationMs: Long,
         logPrefix: String
@@ -739,13 +739,6 @@ object PlayerLyricsProvider {
             )
         }
     }
-
-    internal fun parseStoredLyric(text: String, durationMs: Long): List<LyricEntry>? =
-        parseLocalLyricOverride(text, durationMs, "已存歌词解析失败")
-
-    /** 只看内存与磁盘缓存，不请求也不刷新 */
-    internal fun peekNeteaseLyrics(songId: Long, cache: LruCache<Long, NeteaseLyricsCacheEntry>): List<LyricEntry>? =
-        (cache.get(songId) ?: readPersistedNeteaseLyricsEntry(songId))?.preferredLyricEntries
 
     internal fun parseConfirmedUserLyricEntries(song: SongItem, text: String?): List<LyricEntry>? {
         if (song.lyricSyncEdited != true || text == null) return null

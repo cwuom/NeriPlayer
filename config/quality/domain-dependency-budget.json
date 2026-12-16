@@ -48,7 +48,6 @@
   },
   "playback-logic.json": {
     "playback-queue": 21,
-    "player-audio-analysis": 5,
     "player-audio-processing": 6,
     "player-audio-reactive": 7,
     "player-policy-audio": 4,
