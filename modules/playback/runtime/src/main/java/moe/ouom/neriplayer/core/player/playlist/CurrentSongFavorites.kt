@@ -94,6 +94,13 @@ internal class CurrentSongFavorites(
         enqueueFavoriteMutation(song) { false }
     }
 
+    /** 把 [song] 设为指定收藏状态，重复调用结果不变。调用方已确定曲目，不再读取当前曲目。 */
+    fun setFavorite(song: SongItem, favorite: Boolean) {
+        port.ensureInitialized()
+        if (!engine.initialized) return
+        enqueueFavoriteMutation(song) { favorite }
+    }
+
     fun toggleCurrentFavorite() {
         port.ensureInitialized()
         if (!engine.initialized) return

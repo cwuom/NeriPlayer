@@ -25,6 +25,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.MediaMetadata
+import android.net.Uri
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -211,6 +212,7 @@ internal class AndroidPlaybackServicePresentationPort(
     }
 
     private fun releaseSessionSafely(session: MediaSession, failureMessage: String) {
+        CarArtworkProvider.setSessionArtwork(context, null)
         runCatching { releaseSession(session) }
             .onFailure { NPLogger.w("NERI-APS", failureMessage, it) }
     }
@@ -286,7 +288,12 @@ internal class AndroidPlaybackServicePresentationPort(
 
     // 会话释放后仍可能有排队的元数据、队列或状态更新到达，跳过即可，不能因此崩溃
     override fun setMetadata(metadata: MediaMetadata) {
-        mediaSession?.setMetadata(metadata)
+        val session = mediaSession ?: return
+        // 先登记封面再发布元数据，媒体控制器读到封面 URI 时就已经可以打开
+        CarArtworkProvider.setSessionArtwork(
+            context, metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)?.let(Uri::parse)
+        )
+        session.setMetadata(metadata)
     }
 
     override fun setQueue(

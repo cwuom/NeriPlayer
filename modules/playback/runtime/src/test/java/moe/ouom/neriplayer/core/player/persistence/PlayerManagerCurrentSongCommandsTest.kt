@@ -71,6 +71,18 @@ class PlayerManagerCurrentSongCommandsTest {
     }
 
     @Test
+    fun `setting a favorite by song does not depend on the current song`() {
+        manager.currentSongFavorites.setFavorite(song, favorite = true)
+        assertEquals(0, launchedJobs())
+
+        manager.engine.installForTest(initialized = true)
+        manager.currentSongFavorites.setFavorite(song, favorite = true)
+        manager.currentSongFavorites.setFavorite(song, favorite = false)
+
+        assertEquals(2, launchedJobs())
+    }
+
+    @Test
     fun `bili audio playback is ignored before initialization and with an empty selection`() {
         // 未初始化时点击只记日志，不能在主线程抛异常
         manager.playBiliVideoAsAudio(emptyList(), startIndex = 0)
