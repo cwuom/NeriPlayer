@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -25,12 +24,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopControlSizes
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopFold
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopLayout
-import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTrackIdentityLayout
-import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopControlSizes
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopFold
+import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopMetrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldShowNowPlayingTabletopLyrics
 import moe.ouom.neriplayer.ui.util.TabletopHinge
 import org.junit.Assert.assertArrayEquals
@@ -50,8 +50,6 @@ import org.robolectric.annotation.GraphicsMode
 class NowPlayingTabletopLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    private var identityLayout: NowPlayingTrackIdentityLayout? = null
 
     @Test
     fun hingeIsMeasuredFromThePlayerContentTop() {
@@ -84,19 +82,6 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
-    fun controlsStayModestOnWideConsolesAndShrinkOnNarrowOnes() {
-        listOf(300.dp, 371.dp, 637.dp, 1200.dp).forEach { width ->
-            val sizes = resolveNowPlayingTabletopControlSizes(width)
-            assertTrue("$width", (sizes.primaryButtonSize + sizes.secondaryButtonSize) / 2 <= width / 5 * 0.9f)
-            assertTrue("$width", sizes.primaryButtonSize > sizes.secondaryButtonSize)
-        }
-        listOf(637.dp, 1200.dp).forEach { width ->
-            assertEquals(64.dp, resolveNowPlayingTabletopControlSizes(width).primaryButtonSize)
-            assertEquals(48.dp, resolveNowPlayingTabletopControlSizes(width).secondaryButtonSize)
-        }
-    }
-
-    @Test
     fun gridCentersDifferentSizesOnTheSameColumns() {
         val transport = intArrayOf(64, 64, 92, 64, 64)
         val expected = listOf(50, 150, 250, 350, 450)
@@ -115,77 +100,104 @@ class NowPlayingTabletopLayoutTest {
     }
 
     @Test
-    fun gridKeepsTransportAndToolbarAlignedOnScreen() {
-        render(700.dp, 840.dp) {
+    fun coverTitleAndControlsFormOneGroupBesideFullHeightLyrics() {
+        renderTabletop(661.dp, 793.dp, NowPlayingTabletopFold(384.dp, 400.dp))
+
+        assertGroupAroundHinge(384f, 400f)
+        val cover = bounds("cover")
+        val lyrics = bounds("lyrics")
+        assertTrue("封面应在返回键下面", cover.top >= bounds("backBar").bottom)
+        listOf("progress", "controls", "toolbar").forEach {
+            assertEquals("$it 和封面同一条左沿", cover.left, bounds(it).left, 1f)
+            assertEquals("$it 和封面同一条右沿", cover.right, bounds(it).right, 1f)
+        }
+        assertTrue("歌词从封面上沿附近开始", lyrics.top <= cover.top + 1f)
+        assertEquals("歌词通到底", frame().bottom, lyrics.bottom, 1f)
+        assertTrue("歌词应比封面这一栏宽: $lyrics", lyrics.width > cover.width)
+    }
+
+    @Test
+    fun shortStageMovesTheBackKeyIntoTheGutter() {
+        renderTabletop(809.dp, 661.dp, NowPlayingTabletopFold(318.dp, 318.dp))
+
+        assertGroupAroundHinge(318f, 318f)
+        val cover = bounds("cover")
+        assertTrue("封面应和返回键同一行: $cover", cover.top < bounds("backBar").bottom)
+        assertTrue("封面应用满上半屏: $cover", cover.height > 280f)
+        assertEquals("返回键占一列, 封面让开", frame().left + 56f, cover.left, 1f)
+        assertEquals("另一侧留出同样的宽度", frame().right - 56f, bounds("lyrics").right, 1f)
+    }
+
+    @Test
+    fun groupIsCenteredWithoutLyrics() {
+        renderTabletop(809.dp, 661.dp, NowPlayingTabletopFold(318.dp, 318.dp), withLyrics = false)
+
+        assertGroupAroundHinge(318f, 318f)
+        composeRule.onNodeWithTag("nowPlayingLyricPane").assertDoesNotExist()
+        assertEquals(frame().center.x, bounds("cover").center.x, 1f)
+        assertEquals(frame().center.x, bounds("progress").center.x, 1f)
+        assertEquals("进度条和封面同宽", bounds("cover").width, bounds("progress").width, 1f)
+    }
+
+    @Test
+    fun narrowWindowPutsLyricsBetweenTheTitleAndTheConsole() {
+        renderTabletop(371.dp, 940.dp, NowPlayingTabletopFold(458.dp, 458.dp))
+
+        assertCoverAboveTitle(458f, 458f)
+        assertConsoleAtMostAThird()
+        val lyrics = bounds("lyrics")
+        assertEquals(frame().center.x, bounds("cover").center.x, 1f)
+        assertTrue("封面应占满窄屏宽度", bounds("cover").width > frame().width * 0.9f)
+        assertTrue("歌名应让开右侧按键", bounds("identity").right <= bounds("titleActions").left + 1f)
+        assertTrue(lyrics.top >= bounds("identity").bottom - 1f)
+        assertTrue("歌词应放得下至少一句", lyrics.height > 80f)
+        assertEquals("歌词文字和歌名同一条左沿", bounds("identity").left, lyrics.left + 16f, 1f)
+        assertEquals(console().top, lyrics.bottom, 1f)
+        assertEquals("控制区贴着底部", frame().bottom, console().bottom, 1f)
+    }
+
+    @Test
+    fun consoleNeverGrowsPastItsShareOfAShortWindow() {
+        renderTabletop(371.dp, 500.dp, NowPlayingTabletopFold(240.dp, 240.dp))
+
+        assertConsoleAtMostAThird()
+        assertTrue(console().bottom <= frame().bottom + 1f)
+    }
+
+    @Test
+    fun transportAndToolbarShareColumnsAtTheRealSizes() {
+        val secondary = NowPlayingTabletopControlSizes.secondaryButtonSize
+        val primary = NowPlayingTabletopControlSizes.primaryButtonSize
+        render(661.dp, 793.dp) {
             TabletopSlots(
-                NowPlayingTabletopFold(380.dp, 380.dp),
-                controls = { GridRow("transport", listOf(48.dp, 48.dp, 64.dp, 48.dp, 48.dp)) },
+                NowPlayingTabletopFold(384.dp, 384.dp),
+                controls = { GridRow("transport", listOf(secondary, secondary, primary, secondary, secondary)) },
                 toolbar = { GridRow("action", List(5) { 48.dp }) }
             )
         }
 
         repeat(5) { assertEquals(bounds("transport$it").center.x, bounds("action$it").center.x, 1f) }
-        assertEquals(frame().center.x, bounds("transport2").center.x, 1f)
-        assertEquals("按键收在中间, 不随宽屏摊开", 96f, bounds("transport1").center.x - bounds("transport0").center.x, 1f)
+        assertEquals("播放键对着封面正中", bounds("cover").center.x, bounds("transport2").center.x, 1f)
+        repeat(4) {
+            assertTrue("相邻按键之间应留缝", bounds("transport$it").right < bounds("transport${it + 1}").left)
+        }
     }
 
     @Test
-    fun stageAlignsTitleAndLyricsWithTheCoverEdges() {
-        renderTabletop(700.dp, 840.dp, NowPlayingTabletopFold(380.dp, 396.dp))
+    fun narrowestSideLyricsWindowStillFitsAllFiveKeys() {
+        val metrics = resolveNowPlayingTabletopMetrics(590.dp, 384.dp, 48.dp)
 
-        assertStageAbove(380f)
-        assertConsoleBelow(396f, "progress", "controls", "toolbar")
-        val cover = bounds("cover")
-        val title = bounds("identity")
-        val lyrics = bounds("lyrics")
-        assertEquals(cover.width, cover.height, 1f)
-        assertTrue(cover.right < title.left)
-        assertEquals("歌名让出歌词行自带的留白", lyrics.left + 16f, title.left, 1f)
-        assertEquals("歌词是主角, 歌名用小一号", NowPlayingTrackIdentityLayout.Compact, identityLayout)
-        assertEquals("歌名顶住封面上沿", cover.top, title.top, 1f)
-        assertEquals("歌词淡出到折痕边", frame().top + 380f, lyrics.bottom, 1f)
-        assertTrue(cover.bottom < lyrics.bottom)
-        assertEquals("进度条和封面同一条左沿", cover.left, bounds("progress").left, 1f)
-        assertEquals("进度条和歌词同一条右沿", lyrics.right, bounds("progress").right, 1f)
+        assertTrue(metrics.wide)
+        assertTrue(metrics.columnWidth >= 270.dp)
+        assertTrue("歌词不应比封面这一栏窄太多", 566.dp - 40.dp - metrics.columnWidth >= 250.dp)
     }
 
     @Test
-    fun shortStageMovesTheTitleIntoTheTopBarAndGivesLyricsTheFullHeight() {
-        renderTabletop(840.dp, 700.dp, NowPlayingTabletopFold(310.dp, 310.dp))
+    fun wideScreenNeverStretchesTheColumnPastTheCover() {
+        val metrics = resolveNowPlayingTabletopMetrics(1200.dp, 700.dp, 48.dp)
 
-        assertStageAbove(310f)
-        val cover = bounds("cover")
-        val title = bounds("identity")
-        val lyrics = bounds("lyrics")
-        assertTrue("歌名应在封面上沿之上", title.bottom < cover.top)
-        assertTrue("歌名应留在顶栏这一行", title.top >= frame().top - 4f)
-        assertTrue("歌名应让开右侧按钮", title.right <= bounds("topBar").right - 144f)
-        assertEquals(lyrics.left + 16f, title.left, 1f)
-        assertEquals("歌词用满封面的高度", cover.top, lyrics.top, 1f)
-        assertEquals(frame().top + 310f, lyrics.bottom, 1f)
-    }
-
-    @Test
-    fun stageCentersTheTitleBesideTheCoverWithoutLyrics() {
-        renderTabletop(840.dp, 700.dp, NowPlayingTabletopFold(310.dp, 310.dp), withLyrics = false)
-
-        assertStageAbove(310f)
-        composeRule.onNodeWithTag("nowPlayingLyricPane").assertDoesNotExist()
-        assertTrue(bounds("cover").right < bounds("identity").left)
-        assertEquals(bounds("cover").center.y, bounds("identity").center.y, 1f)
-        assertEquals(NowPlayingTrackIdentityLayout.LargeCover, identityLayout)
-    }
-
-    @Test
-    fun narrowWindowFillsTheStageWithTheCoverAndMovesTheTitleDown() {
-        renderTabletop(371.dp, 940.dp, NowPlayingTabletopFold(458.dp, 458.dp))
-
-        assertStageAbove(458f)
-        assertConsoleBelow(458f, "identity", "progress", "controls", "toolbar")
-        composeRule.onNodeWithTag("lyrics").assertDoesNotExist()
-        assertEquals(frame().center.x, bounds("cover").center.x, 1f)
-        assertTrue("封面应占满窄屏宽度", bounds("cover").width > frame().width * 0.9f)
-        assertEquals("封面居中时歌名也居中", NowPlayingTrackIdentityLayout.Expanded, identityLayout)
+        assertEquals(400.dp, metrics.coverSize)
+        assertEquals(metrics.coverSize, metrics.columnWidth)
     }
 
     private fun centers(sizes: IntArray, direction: LayoutDirection): List<Int> =
@@ -195,44 +207,56 @@ class NowPlayingTabletopLayoutTest {
         with(NowPlayingTabletopGrid) { Density(1f).arrange(500, sizes, direction, it) }
     }
 
-    private fun assertStageAbove(hinge: Float) = listOf("topBar", "cover").forEach {
-        val child = bounds(it)
-        assertTrue("$it 应有实际尺寸: $child", child.width > 0f && child.height > 0f)
-        assertTrue("$it 应留在折痕上方: $child", child.top >= frame().top - 1f && child.bottom <= frame().top + hinge + 1f)
+    private fun assertCoverAboveTitle(hingeTop: Float, hingeBottom: Float) {
+        val cover = bounds("cover")
+        assertEquals(cover.width, cover.height, 1f)
+        assertTrue("封面应留在折痕上方: $cover", cover.width > 0f && cover.bottom <= frame().top + hingeTop + 1f)
+        assertTrue("歌名应从折痕下方开始", bounds("identity").top >= frame().top + hingeBottom - 1f)
+        assertTrue("歌名应在控制区之上", bounds("identity").bottom <= console().top + 1f)
     }
 
-    private fun assertConsoleBelow(hinge: Float, vararg tags: String) {
-        val children = tags.map { bounds(it) }
-        assertTrue("控件应从折痕下方开始", children.first().top >= frame().top + hinge - 1f)
-        assertTrue("控件应完整可见", children.last().bottom <= frame().bottom + 1f)
-        children.zipWithNext { above, below -> assertTrue(above.bottom <= below.top + 1f) }
+    /** 封面, 歌名和控制区紧挨着, 中间只隔着折痕 */
+    private fun assertGroupAroundHinge(hingeTop: Float, hingeBottom: Float) {
+        assertCoverAboveTitle(hingeTop, hingeBottom)
+        assertConsoleAtMostAThird()
+        val title = bounds("identity")
+        assertTrue("歌名离封面太远", title.top - bounds("cover").bottom <= hingeBottom - hingeTop + 26f)
+        assertTrue("歌名离进度条太远", bounds("progress").top - title.bottom <= 24f)
     }
 
-    private fun renderTabletop(width: Dp, height: Dp, fold: NowPlayingTabletopFold, withLyrics: Boolean = true) =
-        render(width, height) {
-            TabletopSlots(fold, lyricsVisible = withLyrics)
-        }
+    private fun assertConsoleAtMostAThird() {
+        val console = console()
+        assertTrue("控制区不应超过页面的 30%: $console", console.height <= frame().height * 0.3f + 1f)
+    }
+
+    private fun console(): Rect = bounds("nowPlayingTabletopConsole")
+
+    private fun renderTabletop(
+        width: Dp,
+        height: Dp,
+        fold: NowPlayingTabletopFold,
+        withLyrics: Boolean = true
+    ) = render(width, height) { TabletopSlots(fold, withLyrics = withLyrics) }
 
     @Composable
     private fun TabletopSlots(
         fold: NowPlayingTabletopFold,
         controls: @Composable () -> Unit = { Slot("controls", 64.dp) },
         toolbar: @Composable () -> Unit = { Slot("toolbar", 48.dp) },
-        lyricsVisible: Boolean = true
+        withLyrics: Boolean = true
     ) = NowPlayingTabletopLayout(
         fold = fold,
-        topBar = { Slot("topBar", 56.dp) },
+        backBarHeight = 56.dp,
+        backBar = { Slot("backBar", 56.dp) },
         cover = { modifier, size -> Cover(modifier, size) },
-        identity = { layout ->
-            SideEffect { identityLayout = layout }
-            Slot("identity", 48.dp)
-        },
-        progress = { Slot("progress", 48.dp) },
-        controls = controls,
-        toolbar = toolbar,
-        lyricsVisible = lyricsVisible,
-        lyrics = { Box(Modifier.fillMaxSize().testTag("lyrics")) },
-        topActionsWidth = 144.dp
+        lyrics = if (withLyrics) ({ Box(Modifier.fillMaxSize().testTag("lyrics")) }) else null,
+        player = NowPlayingTabletopPlayer(
+            identity = { Slot("identity", 48.dp) },
+            actions = { Box(Modifier.size(96.dp, 48.dp).testTag("titleActions")) },
+            progress = { Slot("progress", 48.dp) },
+            controls = controls,
+            toolbar = toolbar
+        )
     )
 
     private fun render(width: Dp, height: Dp, content: @Composable () -> Unit) {

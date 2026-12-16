@@ -1169,8 +1169,7 @@ fun NowPlayingScreen(
                             val verticalPadding = if (isLandscape) 8.dp else 12.dp
                             val tabletopFold = if (phoneLandscape) null else rememberNowPlayingTabletopFold(verticalPadding)
                             val tabletop = tabletopFold != null
-                            val pageControlSizes = if (!tabletop) controlBaseSizes else
-                                resolveNowPlayingTabletopControlSizes(windowWidthDp - (horizontalPadding + NowPlayingTabletopContentInset) * 2)
+                            val pageControlSizes = if (tabletop) NowPlayingTabletopControlSizes else controlBaseSizes
                             val nowPlayingTopActionButtonSize = nowPlayingControlSize.scaleButtonSize(48.dp)
                             val nowPlayingTopActionIconSize = nowPlayingControlSize.scaleIconSize(24.dp)
                             val nowPlayingTopBarHeight = maxOf(56.dp, nowPlayingTopActionButtonSize)
@@ -1453,8 +1452,8 @@ fun NowPlayingScreen(
                                         iconSize = nowPlayingTopActionIconSize,
                                         sharedTransitionScope = this@SharedTransitionLayout,
                                         animatedVisibilityScope = this@AnimatedContent,
-                                        onNavigateUp = onPhoneLandscapeBack ?: onNavigateUp,
-                                        phoneLandscape = true
+                                        onNavigateUp = onTopBarNavigateUp,
+                                        phoneLandscape = phoneLandscape
                                     )
                                 }
                             }
@@ -1634,17 +1633,19 @@ fun NowPlayingScreen(
                                 NowPlayingTabletopLayout(
                                     fold = tabletopFold,
                                     modifier = contentModifier,
-                                    topBar = coverTopBar,
+                                    backBarHeight = nowPlayingTopBarHeight,
+                                    backBar = coverBackBar,
                                     cover = coverPanel,
-                                    identity = trackIdentity,
-                                    progress = nowPlayingProgressSection,
-                                    controls = mainPlaybackControls,
-                                    toolbar = { coverToolbar(true) },
-                                    lyricsVisible = shouldShowNowPlayingTabletopLyrics(
-                                        useWideLandscapeLayout, showCoverPageLyrics, immersiveMode, coverLyricsAvailable
-                                    ),
-                                    lyrics = { wideLyricsContent(false) },
-                                    topActionsWidth = nowPlayingTopActionButtonSize * 3
+                                    lyrics = if (shouldShowNowPlayingTabletopLyrics(
+                                            useWideLandscapeLayout, showCoverPageLyrics, immersiveMode, coverLyricsAvailable
+                                        )) ({ wideLyricsContent(false) }) else null,
+                                    player = NowPlayingTabletopPlayer(
+                                        identity = { trackIdentity(NowPlayingTrackIdentityLayout.Compact) },
+                                        actions = coverTopActions,
+                                        progress = nowPlayingProgressSection,
+                                        controls = mainPlaybackControls,
+                                        toolbar = { coverToolbar(true) }
+                                    )
                                 )
                             } else if (useWideLandscapeLayout) {
                                 Box(modifier = contentModifier) {

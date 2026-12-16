@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +27,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -33,33 +35,59 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingParentSizedCover
 import moe.ouom.neriplayer.ui.util.TabletopHinge
 import moe.ouom.neriplayer.ui.util.rememberTabletopHinge
 
 private val NowPlayingTabletopMinStageHeight = 200.dp
 private val NowPlayingTabletopMinConsoleHeight = 240.dp
-private val NowPlayingTabletopSideBySideMinWidth = 560.dp
-private val NowPlayingTabletopConsoleMaxWidth = 880.dp
 
-// 播放键和工具栏收在中间, 不随宽屏摊开
-private val NowPlayingTabletopControlsMaxWidth = 480.dp
+// 低于这个宽度时歌词接在歌名下面, 不再单独一栏
+private val NowPlayingTabletopSideLyricsMinWidth = 590.dp
+private val NowPlayingTabletopBodyMaxWidth = 960.dp
 
-// 封面矮于这个高度时歌名移进顶栏一行, 高度全部留给歌词
-private val NowPlayingTabletopRaisedTitleCoverHeight = 260.dp
-private val NowPlayingTabletopRaisedTitleGap = 8.dp
-private val NowPlayingTabletopPaneSpacing = 12.dp
+// 宽屏上封面到工具栏这一栏的宽度: 最多占版心的 45%, 其余给歌词; 最窄也要排得下五个按键
+private const val NowPlayingTabletopMainColumnFraction = 0.45f
+private val NowPlayingTabletopMainColumnMinWidth = 272.dp
+private val NowPlayingTabletopMainColumnMaxWidth = 400.dp
+private val NowPlayingTabletopPaneSpacing = 40.dp
 
-// 封面和折痕之间的留白
-private val NowPlayingTabletopHingeGap = 20.dp
+// 进度, 按键和工具栏合起来最多占页面的三成
+internal const val NowPlayingTabletopConsoleMaxFraction = 0.3f
 
-private val NowPlayingTabletopTitleSpacing = 12.dp
+// 歌词夹在中间时控制区收紧, 把高度让给歌词
+private val NowPlayingTabletopTightConsoleHeight = 232.dp
 
-// 歌词组件每行自带的左侧留白, 歌名缩进同样的距离才和歌词同一条左沿
+// 上半屏矮于这个高度时不再单独留一行顶栏, 返回键退到侧边, 高度全部留给封面和歌词
+private val NowPlayingTabletopShortStageHeight = 340.dp
+private val NowPlayingTabletopTopGap = 4.dp
+private val NowPlayingTabletopShortStageTopGap = 12.dp
+
+// 封面和歌名离折痕的留白, 两段加起来就是封面到歌名的距离
+private val NowPlayingTabletopHingeGap = 12.dp
+private val NowPlayingTabletopTitleSpacing = 20.dp
+
+// 歌词每行自带的左侧留白, 窄屏往左收回来才和歌名同一条左沿
 private val NowPlayingTabletopLyricInset = 16.dp
 
+// 有评论键时三个按键一起收窄, 给歌名让位
+private val NowPlayingTabletopTitleActionsMaxWidth = 240.dp
+
 // 顶栏图标自带点按留白, 内容缩进同样的距离后左右沿才对齐
-internal val NowPlayingTabletopContentInset = 12.dp
+private val NowPlayingTabletopContentInset = 12.dp
+
+// 更多键的三个点画在按键正中, 往外让出这一截才贴着封面右沿
+private val NowPlayingTabletopTitleActionsOutset = 20.dp
+
+// 返回键占一列, 另一侧留出同样的宽度, 版心保持居中
+private val NowPlayingTabletopGutter = 56.dp
+
+/** 只比平板版式大一档, 版面留给封面和歌词 */
+internal val NowPlayingTabletopControlSizes = NowPlayingControlBaseSizes(
+    secondaryButtonSize = 48.dp,
+    primaryButtonSize = 60.dp,
+    spacing = 0.dp,
+    iconSize = 24.dp
+)
 
 /** 半折叠立在桌面时的上下分界, 以播放页内容区顶部为零点 */
 @Immutable
@@ -99,17 +127,6 @@ internal fun shouldShowNowPlayingTabletopLyrics(
     hasLyrics: Boolean
 ): Boolean = hasLyrics && !immersiveMode && (wideLandscape || coverLyricsEnabled)
 
-/** 按键只比平板版式大一档, 把版面留给封面和歌词; 窄屏按格宽收敛, 相邻按键之间始终留缝 */
-internal fun resolveNowPlayingTabletopControlSizes(consoleWidth: Dp): NowPlayingControlBaseSizes {
-    val slot = minOf(consoleWidth, NowPlayingTabletopControlsMaxWidth) / PlaybackActionToolbarItemCount
-    return NowPlayingControlBaseSizes(
-        secondaryButtonSize = minOf(slot * 0.7f, 48.dp),
-        primaryButtonSize = minOf(slot * 0.9f, 64.dp),
-        spacing = 0.dp,
-        iconSize = 24.dp
-    )
-}
-
 /**
  * 按键中心落在等宽格子的中心, 播放键一行和工具栏一行因此上下对齐;
  * 放大控件后格子放不下时退回等间距
@@ -134,119 +151,142 @@ internal object NowPlayingTabletopGrid : Arrangement.Horizontal {
     }
 }
 
-/** 上半屏立着当舞台, 只放观看内容; 下半屏平放在桌面上当控制台 */
+/** 折痕以下的各段内容, 从上到下排列 */
+@Immutable
+internal class NowPlayingTabletopPlayer(
+    val identity: @Composable () -> Unit,
+    val actions: @Composable () -> Unit,
+    val progress: @Composable () -> Unit,
+    val controls: @Composable () -> Unit,
+    val toolbar: @Composable () -> Unit
+)
+
+@Immutable
+internal data class NowPlayingTabletopMetrics(
+    val wide: Boolean,
+    val horizontalInset: Dp,
+    val contentTop: Dp,
+    val coverSize: Dp,
+    val columnWidth: Dp
+)
+
+/** 有没有歌词都用同一套尺寸, 切换沉浸模式时封面只移动不缩放 */
+internal fun resolveNowPlayingTabletopMetrics(width: Dp, upperHeight: Dp, backBarHeight: Dp): NowPlayingTabletopMetrics {
+    val wide = width >= NowPlayingTabletopSideLyricsMinWidth
+    val shortStage = wide && upperHeight < NowPlayingTabletopShortStageHeight
+    val inset = if (shortStage) NowPlayingTabletopGutter else NowPlayingTabletopContentInset
+    val contentTop = if (shortStage) NowPlayingTabletopShortStageTopGap else backBarHeight + NowPlayingTabletopTopGap
+    val contentWidth = minOf(width, NowPlayingTabletopBodyMaxWidth) - inset * 2
+    val columnShare = if (wide) contentWidth * NowPlayingTabletopMainColumnFraction else contentWidth
+    val columnMaxWidth = minOf(columnShare, NowPlayingTabletopMainColumnMaxWidth)
+    val coverSize = minOf(upperHeight - contentTop - NowPlayingTabletopHingeGap, columnMaxWidth)
+    return NowPlayingTabletopMetrics(
+        wide = wide,
+        horizontalInset = inset,
+        contentTop = contentTop,
+        coverSize = coverSize,
+        columnWidth = if (wide) maxOf(coverSize, NowPlayingTabletopMainColumnMinWidth) else columnMaxWidth
+    )
+}
+
+/**
+ * 封面停在折痕以上, 歌名和控制区从折痕以下紧接着排, 同宽同边, 看上去是一整组;
+ * 歌词在右侧从顶通到底, 窄屏则夹在歌名和控制区之间, 没有歌词时这一组居中
+ */
 @Composable
 internal fun NowPlayingTabletopLayout(
     fold: NowPlayingTabletopFold,
-    topBar: @Composable () -> Unit,
+    backBarHeight: Dp,
+    backBar: @Composable () -> Unit,
     cover: @Composable (Modifier, Dp) -> Unit,
-    identity: @Composable (NowPlayingTrackIdentityLayout) -> Unit,
-    progress: @Composable () -> Unit,
-    controls: @Composable () -> Unit,
-    toolbar: @Composable () -> Unit,
-    lyricsVisible: Boolean,
-    lyrics: @Composable () -> Unit,
-    topActionsWidth: Dp,
+    lyrics: (@Composable () -> Unit)?,
+    player: NowPlayingTabletopPlayer,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().testTag("nowPlayingTabletopLayout")) {
-        val sideBySide = maxWidth >= NowPlayingTabletopSideBySideMinWidth
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.fillMaxWidth().height(fold.upperHeight).testTag("nowPlayingTabletopStage")) {
-                topBar()
-                val content = Modifier.fillMaxWidth().weight(1f)
-                    .padding(start = NowPlayingTabletopContentInset, top = 4.dp, end = NowPlayingTabletopContentInset)
-                if (sideBySide) {
-                    NowPlayingTabletopStageContent(cover, identity, lyrics.takeIf { lyricsVisible }, topActionsWidth, content)
-                } else {
-                    cover(content.padding(bottom = NowPlayingTabletopHingeGap), NowPlayingParentSizedCover)
-                }
-            }
-            Spacer(Modifier.height(fold.lowerTop - fold.upperHeight))
-            NowPlayingTabletopConsole(
-                if (sideBySide) null else ({ identity(NowPlayingTrackIdentityLayout.Expanded) }),
-                progress, controls, toolbar,
-                Modifier.widthIn(max = NowPlayingTabletopConsoleMaxWidth).fillMaxWidth().weight(1f)
-                    .padding(horizontal = NowPlayingTabletopContentInset)
-            )
-        }
-    }
-}
-
-/** 歌名和歌词同在封面右侧; 歌词借封面下方的留白淡出到折痕, 矮窗口也能露出下一句; 没有歌词时歌名相对封面居中 */
-@Composable
-private fun NowPlayingTabletopStageContent(
-    cover: @Composable (Modifier, Dp) -> Unit,
-    identity: @Composable (NowPlayingTrackIdentityLayout) -> Unit,
-    lyrics: (@Composable () -> Unit)?,
-    topActionsWidth: Dp,
-    modifier: Modifier
-) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
-        val coverSize = minOf(maxHeight - NowPlayingTabletopHingeGap, maxWidth * 0.48f)
-        val raiseTitle = lyrics != null && coverSize < NowPlayingTabletopRaisedTitleCoverHeight
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().testTag("nowPlayingTabletopLayout"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val metrics = resolveNowPlayingTabletopMetrics(maxWidth, fold.upperHeight, backBarHeight)
+        val consoleMaxHeight = maxHeight * NowPlayingTabletopConsoleMaxFraction
         Row(
-            modifier = Modifier.fillMaxWidth().height(coverSize + NowPlayingTabletopHingeGap),
-            horizontalArrangement = Arrangement.spacedBy(NowPlayingTabletopPaneSpacing)
+            modifier = Modifier.widthIn(max = NowPlayingTabletopBodyMaxWidth).fillMaxSize()
+                .padding(start = metrics.horizontalInset, top = metrics.contentTop, end = metrics.horizontalInset),
+            horizontalArrangement = Arrangement.spacedBy(NowPlayingTabletopPaneSpacing, Alignment.CenterHorizontally)
         ) {
-            cover(Modifier.size(coverSize), coverSize)
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight()
-                    .padding(bottom = if (lyrics == null) NowPlayingTabletopHingeGap else 0.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                val title = Modifier.padding(start = NowPlayingTabletopLyricInset)
-                Box(if (raiseTitle) title.padding(end = topActionsWidth).raisedAboveCover() else title) {
-                    // 有歌词时歌词是主角, 歌名收小一号让位
-                    identity(
-                        if (lyrics != null) NowPlayingTrackIdentityLayout.Compact
-                        else NowPlayingTrackIdentityLayout.LargeCover
-                    )
-                }
-                if (lyrics != null) {
-                    if (!raiseTitle) Spacer(Modifier.height(NowPlayingTabletopTitleSpacing))
-                    Box(Modifier.fillMaxWidth().weight(1f).testTag("nowPlayingLyricPane")) { lyrics() }
-                }
+            Column(Modifier.width(metrics.columnWidth).fillMaxHeight()) {
+                NowPlayingTabletopCover(fold, metrics, cover)
+                NowPlayingTabletopLowerColumn(player, lyrics.takeIf { !metrics.wide }, consoleMaxHeight)
+            }
+            lyrics.takeIf { metrics.wide }?.let { pane ->
+                Box(Modifier.weight(1f).fillMaxHeight().testTag("nowPlayingLyricPane")) { pane() }
             }
         }
+        Box(Modifier.fillMaxWidth()) { backBar() }
     }
 }
 
-/** 不占高度, 画在封面上沿之上, 也就是顶栏返回键和右侧按钮之间 */
-private fun Modifier.raisedAboveCover(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, 0) {
-        placeable.placeRelative(0, -placeable.height - NowPlayingTabletopRaisedTitleGap.roundToPx())
+/** 封面贴着折痕上沿, 并把折痕和两侧留白一起让出来 */
+@Composable
+private fun NowPlayingTabletopCover(
+    fold: NowPlayingTabletopFold,
+    metrics: NowPlayingTabletopMetrics,
+    cover: @Composable (Modifier, Dp) -> Unit
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(fold.upperHeight - metrics.contentTop - NowPlayingTabletopHingeGap),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        cover(Modifier.size(metrics.coverSize), metrics.coverSize)
+    }
+    Spacer(Modifier.height(fold.lowerTop - fold.upperHeight + NowPlayingTabletopHingeGap * 2))
+}
+
+@Composable
+private fun ColumnScope.NowPlayingTabletopLowerColumn(
+    player: NowPlayingTabletopPlayer,
+    lyrics: (@Composable () -> Unit)?,
+    consoleMaxHeight: Dp
+) {
+    NowPlayingTabletopTitleRow(player)
+    if (lyrics == null) {
+        Spacer(Modifier.height(NowPlayingTabletopTitleSpacing))
+        NowPlayingTabletopConsole(player, Modifier.fillMaxWidth().height(consoleMaxHeight))
+        return
+    }
+    Box(
+        Modifier.weight(1f).fillMaxWidth().offset(x = -NowPlayingTabletopLyricInset).testTag("nowPlayingLyricPane")
+    ) { lyrics() }
+    NowPlayingTabletopConsole(
+        player = player,
+        modifier = Modifier.fillMaxWidth().height(minOf(consoleMaxHeight, NowPlayingTabletopTightConsoleHeight))
+    )
+}
+
+@Composable
+private fun NowPlayingTabletopTitleRow(player: NowPlayingTabletopPlayer) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { player.identity() }
+        Box(
+            Modifier.widthIn(max = NowPlayingTabletopTitleActionsMaxWidth).offset(x = NowPlayingTabletopTitleActionsOutset)
+        ) { player.actions() }
     }
 }
 
 @Composable
-private fun NowPlayingTabletopConsole(
-    identity: (@Composable () -> Unit)?,
-    progress: @Composable () -> Unit,
-    controls: @Composable () -> Unit,
-    toolbar: @Composable () -> Unit,
-    modifier: Modifier
-) {
+private fun NowPlayingTabletopConsole(player: NowPlayingTabletopPlayer, modifier: Modifier) {
     val scroll = rememberScrollState()
     Column(
         modifier = modifier.testTag("nowPlayingTabletopConsole")
             .verticalScroll(scroll, enabled = hasMeasuredPortraitOverflow(scroll.maxValue)),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(NowPlayingTabletopTitleSpacing)
-        ) {
-            identity?.invoke()
-            progress()
-        }
-        val keys = Modifier.widthIn(max = NowPlayingTabletopControlsMaxWidth).fillMaxWidth()
-        Box(keys, contentAlignment = Alignment.Center) { controls() }
+        player.progress()
+        player.controls()
         // 次要操作降一级颜色, 让视线先落在播放键上
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-            Box(keys, contentAlignment = Alignment.Center) { toolbar() }
+            player.toolbar()
         }
     }
 }
