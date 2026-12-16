@@ -854,9 +854,9 @@ class NowPlayingScreenTest {
     }
 
     @Test
-    fun `playback action toolbar keeps normal spacing when five touch targets fit`() {
+    fun `playback action toolbar keeps normal spacing when six touch targets fit`() {
         val layout = resolvePlaybackActionToolbarLayout(
-            availableWidth = 300.dp,
+            availableWidth = 320.dp,
             preferredHorizontalPadding = 16.dp,
             defaultIconSize = 20.dp
         )
@@ -868,9 +868,9 @@ class NowPlayingScreenTest {
     }
 
     @Test
-    fun `playback action toolbar assigns five equal slots when high density width is narrow`() {
+    fun `playback action toolbar assigns six equal slots when high density width is narrow`() {
         val layout = resolvePlaybackActionToolbarLayout(
-            availableWidth = 220.dp,
+            availableWidth = 264.dp,
             preferredHorizontalPadding = 16.dp,
             defaultIconSize = 20.dp
         )
@@ -882,9 +882,9 @@ class NowPlayingScreenTest {
     }
 
     @Test
-    fun `playback action toolbar reduces icon size before a very narrow fifth slot overflows`() {
+    fun `playback action toolbar reduces icon size before a very narrow sixth slot overflows`() {
         val layout = resolvePlaybackActionToolbarLayout(
-            availableWidth = 190.dp,
+            availableWidth = 228.dp,
             preferredHorizontalPadding = 16.dp,
             defaultIconSize = 20.dp
         )

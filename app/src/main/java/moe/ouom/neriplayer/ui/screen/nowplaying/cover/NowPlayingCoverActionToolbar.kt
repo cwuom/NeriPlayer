@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
@@ -293,6 +294,12 @@ private fun NowPlayingCoverToolbarRow(
                 tint = toolbarActiveTint(isDlnaActive, status.activeColor, LocalContentColor.current)
             )
         }
+        KaraokeToolbarButton(
+            iconSize = layout.iconSize,
+            activeColor = status.activeColor,
+            normalColor = LocalContentColor.current,
+            modifier = buttonModifier.coverToolbarBounds("btn_karaoke", sharedTransitionScope, animatedVisibilityScope)
+        )
         NowPlayingCoverLyricsButton(
             status, layout.iconSize, buttonModifier, sharedTransitionScope,
             animatedVisibilityScope, actions.onLyrics, spec.lyricsAdjustBehavior

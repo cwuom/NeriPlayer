@@ -33,6 +33,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -202,6 +203,7 @@ import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarDescription
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarIcon
@@ -1119,19 +1121,8 @@ fun LyricsScreen(
                 .collectAsStateWithLifecycle().value.isCastingActive
             var showVolumeSheet by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { if (secondaryActionsEnabled) showVolumeSheet = true },
-                modifier = toolbarActionModifier.then(
-                    if (sharedTransitionScope != null && animatedContentScope != null) {
-                        with(sharedTransitionScope) {
-                            Modifier.sharedBounds(
-                                rememberSharedContentState(key = "btn_volume"),
-                                boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                                animatedVisibilityScope = animatedContentScope,
-                                enter = EnterTransition.None,
-                                exit = ExitTransition.None,
-                            ).zIndex(1f)
-                        }
-                    } else Modifier
-                )) {
+                modifier = toolbarActionModifier.lyricsToolbarBounds("btn_volume", sharedTransitionScope, animatedContentScope)
+            ) {
                 PlaybackOutputIcon(
                     roomActive = rememberPlaybackRoomActive(),
                     device = rememberAudioDeviceInfo(),
@@ -1139,6 +1130,14 @@ fun LyricsScreen(
                     tint = if (isDlnaActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
             }
+
+            KaraokeToolbarButton(
+                iconSize = toolbarLayout.iconSize,
+                activeColor = MaterialTheme.colorScheme.primary,
+                normalColor = MaterialTheme.colorScheme.onSurface,
+                modifier = toolbarActionModifier.lyricsToolbarBounds("btn_karaoke", sharedTransitionScope, animatedContentScope),
+                enabled = secondaryActionsEnabled
+            )
 
             // 横屏调整歌词行为，竖屏保留返回封面页入口
             @SuppressLint("UnusedContentLambdaTargetStateParameter")
@@ -1578,5 +1577,25 @@ private fun LyricsProgressSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** 与封面页工具栏上的同一个按钮共用位置动画；没有转场环境时不做处理 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.lyricsToolbarBounds(
+    sharedKey: String,
+    scope: SharedTransitionScope?,
+    visibility: AnimatedVisibilityScope?
+): Modifier {
+    if (scope == null || visibility == null) return this
+    return with(scope) {
+        this@lyricsToolbarBounds.sharedBounds(
+            rememberSharedContentState(key = sharedKey),
+            boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
+            animatedVisibilityScope = visibility,
+            enter = EnterTransition.None,
+            exit = ExitTransition.None
+        ).zIndex(1f)
     }
 }
