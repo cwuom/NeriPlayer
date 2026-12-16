@@ -18,7 +18,7 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val (renamed, unchanged) = playlist(repository, 1L).songs
         val gym = playlist(repository, 2L)
 
-        repository.applySongMetadataUpdatesForTest(
+        repository.applySongMetadataUpdates(
             listOf(
                 SongMetadataUpdate(renamed, renamed.copy(name = "Night drive", coverUrl = "https://img.example/night.jpg")),
                 SongMetadataUpdate(unchanged, unchanged)
@@ -41,8 +41,8 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         val song = playlist(repository, 1L).songs.single()
         val commits = storage.commitCount
 
-        repository.applySongMetadataUpdatesForTest(emptyList())
-        repository.applySongMetadataUpdatesForTest(listOf(SongMetadataUpdate(song, song)))
+        repository.applySongMetadataUpdates(emptyList())
+        repository.applySongMetadataUpdates(listOf(SongMetadataUpdate(song, song)))
 
         assertEquals(commits, storage.commitCount)
         assertEquals(listOf(song), playlist(repository, 1L).songs)
@@ -61,7 +61,7 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         )
         repository.updateSongMetadata(beforeEdit, edited)
 
-        repository.applySongMetadataUpdatesForTest(
+        repository.applySongMetadataUpdates(
             listOf(SongMetadataUpdate(beforeEdit, beforeEdit.copy(name = "new tag", matchedLyric = "embedded")))
         )
 
@@ -71,6 +71,24 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
         assertEquals("my artist", updated.customArtist)
         assertEquals(250L, updated.userLyricOffsetMs)
         assertEquals("typed by hand", updated.matchedLyric)
+    }
+
+    @Test
+    fun `lyrics restored while tags were being read stay restored`() = runTest {
+        val saved = playlist(1L, "Road trip", 11L)
+        saved.songs[0] = saved.songs[0].copy(matchedLyric = "original", lyricSyncEdited = false, lyricSyncRevision = 2L)
+        val repository = repository(storageWith(saved))
+        val beforeRestore = playlist(repository, 1L).songs.single()
+            .copy(matchedLyric = "typed by hand", lyricSyncEdited = true, lyricSyncRevision = 1L)
+
+        repository.applySongMetadataUpdates(
+            listOf(SongMetadataUpdate(beforeRestore, beforeRestore.copy(name = "new tag")))
+        )
+
+        val updated = playlist(repository, 1L).songs.single()
+        assertEquals("new tag", updated.name)
+        assertEquals("original", updated.matchedLyric)
+        assertEquals(false, updated.lyricSyncEdited)
     }
 
     private fun storageWith(vararg playlists: LocalPlaylist) =

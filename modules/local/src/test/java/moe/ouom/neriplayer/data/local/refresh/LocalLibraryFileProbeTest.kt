@@ -32,7 +32,6 @@ class LocalLibraryFileProbeTest {
     fun `a file gone from disk and from the media store is missing`() {
         assertEquals(MISSING, probe.stateOf(song))
         assertEquals(MISSING, probe.stateOf(pathOnly))
-        assertTrue(probe.isMissing("$MUSIC/a.mp3"))
     }
 
     @Test
@@ -67,7 +66,6 @@ class LocalLibraryFileProbeTest {
 
         assertEquals(UNKNOWN, probe.stateOf(song))
         assertEquals(UNKNOWN, probe.stateOf(contentOnly))
-        assertFalse(probe.isMissing("$MUSIC/a.mp3"))
     }
 
     @Test
@@ -93,7 +91,6 @@ class LocalLibraryFileProbeTest {
         storage.unmountedRoots += "/storage/1A2B-3C4D"
 
         assertEquals(UNKNOWN, probe.stateOf(fileSong(path)))
-        assertFalse(probe.isMissing(path))
 
         storage.unmountedRoots.clear()
         assertEquals(MISSING, probe.stateOf(fileSong(path)))
@@ -114,6 +111,27 @@ class LocalLibraryFileProbeTest {
     }
 
     @Test
+    fun `a path worked out from a document address does not make it readable`() {
+        val document = "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2Fa.mp3"
+        val song = fileSong(path = null, mediaUri = document)
+        storage.existingPaths += "$MUSIC/a.mp3"
+        assertFalse(probe.isReadable(song))
+
+        storage.contents[document] = PRESENT
+        assertTrue(probe.isReadable(song))
+    }
+
+    @Test
+    fun `a single picked document answers while its own grant lasts`() {
+        val document = "content://com.android.externalstorage.documents/document/1A2B-3C4D%3Aa.mp3"
+        storage.audioReadable = false
+        assertEquals(UNKNOWN, probe.stateOf(fileSong(path = null, mediaUri = document)))
+
+        storage.readableTrees += document
+        assertEquals(MISSING, probe.stateOf(fileSong(path = null, mediaUri = document)))
+    }
+
+    @Test
     fun `android 10 relies on the provider instead of the path`() {
         storage.pathsTrusted = false
 
@@ -127,6 +145,8 @@ class LocalLibraryFileProbeTest {
         storage.audioReadable = false
         val document = "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3A/document/1A2B-3C4D%3Aa.mp3"
 
+        assertEquals(UNKNOWN, probe.stateOf(fileSong(path = null, mediaUri = document)))
+        storage.readableTrees += "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3A"
         assertEquals(MISSING, probe.stateOf(fileSong(path = null, mediaUri = document)))
         storage.contents[document] = UNKNOWN
         assertEquals(UNKNOWN, probe.stateOf(fileSong(path = null, mediaUri = document)))

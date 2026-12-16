@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.document.LOCAL_MEDIA_TAG
 import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
 import moe.ouom.neriplayer.data.local.media.isSupportedLocalMediaUri
+import moe.ouom.neriplayer.data.local.media.isReadableLocalFile
 import moe.ouom.neriplayer.data.local.media.localMediaUriCandidates
 import moe.ouom.neriplayer.data.local.media.lyrics.AndroidEmbeddedLyricsProbe
 import moe.ouom.neriplayer.data.local.media.lyrics.EmbeddedLyricsProbe
@@ -44,10 +45,7 @@ internal class LocalMediaScanner(
     private val embeddedLyricsProbe: EmbeddedLyricsProbe = AndroidEmbeddedLyricsProbe
 ) {
     internal fun inspect(context: Context, song: SongItem): LocalMediaDetails? {
-        for (uri in song.localMediaUriCandidates()) {
-            if (!uri.isSupportedLocalMediaUri()) {
-                continue
-            }
+        for (uri in inspectionCandidates(context, song)) {
             runCatching { inspect(context, uri) }
                 .onSuccess { return it }
                 .onFailure {
@@ -57,15 +55,23 @@ internal class LocalMediaScanner(
         return null
     }
 
+    /** 文件删除重建后原来的内容地址会失效，路径还能读时改读路径，否则标题会退回地址末段的编号 */
+    private fun inspectionCandidates(context: Context, song: SongItem): List<Uri> {
+        val candidates = song.localMediaUriCandidates()
+        val hasReadableFile = candidates.any { uri -> directFilePath(uri)?.let { isReadableLocalFile(File(it)) } == true }
+        if (!hasReadableFile) return candidates
+        return candidates.filter { uri -> directFilePath(uri) != null || canOpenContent(context, uri) }
+    }
+
+    private fun canOpenContent(context: Context, uri: Uri): Boolean =
+        runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } }.getOrNull() == true
+
     internal fun inspectMetadataOnly(
         context: Context,
         song: SongItem,
         resolveCoverFallback: Boolean = true
     ): LocalMediaDetails? {
-        for (uri in song.localMediaUriCandidates()) {
-            if (!uri.isSupportedLocalMediaUri()) {
-                continue
-            }
+        for (uri in inspectionCandidates(context, song)) {
             runCatching {
                 inspectMetadataOnly(
                     context = context,

@@ -28,7 +28,7 @@ internal class LocalLibraryScanObserver(private val baseline: LocalLibraryFiles)
     override fun select(songs: List<SongItem>): List<SongItem> {
         libraryFilesOf(songs).forEach { (key, modified) -> observed.merge(key, modified, ::maxOf) }
         return songs.filter { song ->
-            val known = song.libraryKeys().firstNotNullOfOrNull(baseline::get) ?: return@filter true
+            val known = libraryKeysOf(song).firstNotNullOfOrNull(baseline::get) ?: return@filter true
             isModified(known, observed[localLibraryFileKey(song)])
         }
     }
@@ -66,12 +66,12 @@ internal fun diffLocalLibrary(
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
-        val known = song.libraryKeys().firstNotNullOfOrNull(baseline::get)
+        val known = libraryKeysOf(song).firstNotNullOfOrNull(baseline::get)
         val entryAtPath = path?.let(entriesByPath::get)
         val entryByContent = localLibraryContentReference(song)?.let(entriesByContent::get)
         when {
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
-                val observedAt = song.libraryKeys().firstNotNullOfOrNull(observed::get)
+                val observedAt = libraryKeysOf(song).firstNotNullOfOrNull(observed::get)
                 if (known != null && isModified(known, observedAt)) {
                     (entryAtPath ?: entryByContent)?.let { modified[key] = it }
                 }
@@ -94,9 +94,6 @@ internal fun LocalLibraryMove.scannedWithUserEdits(): SongItem {
     )
     return edited.withMatchedLyricsOf(entry)
 }
-
-private fun SongItem.libraryKeys(): List<String> =
-    listOfNotNull(localLibraryFilePath(this), localLibraryContentReference(this))
 
 /** 任一方没有路径时只能靠内容地址认定是同一个文件 */
 private fun SongItem?.isSameFileAs(path: String?): Boolean =

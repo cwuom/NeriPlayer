@@ -469,9 +469,9 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         // 界面随后就会清空扫描预览，先取出这次扫描列出的全部文件
         val scan = completedScan
         viewModelScope.launch {
-            scan?.let { libraryRefresh()?.recordImport(it.folderUri, it.songs) }
             runLocalPlaylistMutationSafely("applyScannedSongs") {
-                repo.addScannedSongsToLocalFilesPlaylistWithResult(songs)
+                val import = suspend { repo.addScannedSongsToLocalFilesPlaylistWithResult(songs) }
+                scan?.let { libraryRefresh()?.importScan(it.folderUri, it.songs, songs, import) } ?: import()
             }.onSuccess { addResult ->
                 onResult(
                     LocalAudioImportUiResult(

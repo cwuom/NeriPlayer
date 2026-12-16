@@ -119,7 +119,8 @@ internal fun SongItem.withEditsSince(original: SongItem, current: SongItem): Son
         customCoverUrl = latest(SongItem::customCoverUrl),
         userLyricOffsetMs = latest(SongItem::userLyricOffsetMs)
     )
-    return if (current.hasSameLyricsAs(original)) merged else merged.withMatchedLyricsOf(current)
+    // 恢复原歌词会清除编辑标记，所以只要歌词变过就整体沿用，不看标记
+    return if (current.hasSameLyricsAs(original)) merged else merged.withMatchedLyricsFrom(current)
 }
 
 private fun SongItem.hasSameLyricsAs(other: SongItem): Boolean = withMatchedLyricsFrom(other) == this

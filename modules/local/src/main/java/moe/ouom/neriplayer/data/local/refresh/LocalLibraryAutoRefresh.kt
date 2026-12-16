@@ -26,6 +26,14 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
+
+internal typealias ScanImport = suspend (
+    folderUri: Uri?,
+    scanned: List<SongItem>,
+    selected: List<SongItem>,
+    import: suspend () -> LocalPlaylistSongAddResult
+) -> LocalPlaylistSongAddResult
 
 /** 决定什么时候刷新：开启时、打开「本地文件」时、系统媒体库变化时 */
 class LocalLibraryAutoRefresh internal constructor(
@@ -33,7 +41,8 @@ class LocalLibraryAutoRefresh internal constructor(
     private val enabled: Flow<Boolean>,
     private val mediaChanges: Flow<Unit>,
     private val refresh: suspend () -> Unit,
-    private val recordScan: suspend (folderUri: Uri?, songs: List<SongItem>, imported: Boolean) -> Unit
+    private val recordScan: suspend (folderUri: Uri?, songs: List<SongItem>) -> Unit,
+    private val scanImport: ScanImport
 ) {
     constructor(context: Context, scope: CoroutineScope, enabled: Flow<Boolean>) :
         this(context, scope, enabled, LocalLibraryRefresher(context))
@@ -48,7 +57,8 @@ class LocalLibraryAutoRefresh internal constructor(
         enabled = enabled,
         mediaChanges = audioMediaChanges(context.applicationContext),
         refresh = { refresher.refresh() },
-        recordScan = refresher::recordScan
+        recordScan = refresher::recordScan,
+        scanImport = refresher::importScan
     )
 
     private val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -64,22 +74,24 @@ class LocalLibraryAutoRefresh internal constructor(
     }
 
     fun onScanCompleted(folderUri: Uri?, songs: List<SongItem>) {
-        scope.launch { recordScanSafely(folderUri, songs, imported = false) }
-    }
-
-    /** 在写入歌单之前调用：先记下没有勾选的歌曲，中途退出也不会被之后的刷新加进来 */
-    suspend fun recordImport(folderUri: Uri?, songs: List<SongItem>) =
-        recordScanSafely(folderUri, songs, imported = true)
-
-    private suspend fun recordScanSafely(folderUri: Uri?, songs: List<SongItem>, imported: Boolean) {
-        try {
-            recordScan(folderUri, songs, imported)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            NPLogger.w(TAG, "记录本地音乐扫描失败: ${error.message}")
+        scope.launch {
+            try {
+                recordScan(folderUri, songs)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "记录本地音乐扫描失败: ${error.message}")
+            }
         }
     }
+
+    /** 用 [import] 把 [selected] 写入歌单，同时记下这次扫描列出的全部文件；任一步失败都会抛出 */
+    suspend fun importScan(
+        folderUri: Uri?,
+        scanned: List<SongItem>,
+        selected: List<SongItem>,
+        import: suspend () -> LocalPlaylistSongAddResult
+    ): LocalPlaylistSongAddResult = scanImport(folderUri, scanned, selected, import)
 
     private suspend fun refreshOnTriggers() = coroutineScope {
         // merge 会忽略 conflate 的丢弃策略，用单独的通道才能把间隔内的通知合并成一次

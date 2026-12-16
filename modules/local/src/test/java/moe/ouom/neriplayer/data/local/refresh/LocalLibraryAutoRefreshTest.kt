@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh.Companion.
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh.Companion.MIN_REFRESH_INTERVAL
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh.Companion.REQUEST_DEBOUNCE
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
@@ -22,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 class LocalLibraryAutoRefreshTest {
     private val enabled = MutableStateFlow(true)
     private val mediaChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
-    private val recorded = mutableListOf<Pair<List<SongItem>, Boolean>>()
+    private val recorded = mutableListOf<List<SongItem>>()
     private var refreshes = 0
 
     private fun TestScope.autoRefresh(recordScan: () -> Unit = {}) = LocalLibraryAutoRefresh(
@@ -30,10 +31,11 @@ class LocalLibraryAutoRefreshTest {
         enabled = enabled,
         mediaChanges = mediaChanges,
         refresh = { refreshes++ },
-        recordScan = { _, songs, imported ->
+        recordScan = { _, songs ->
             recordScan()
-            recorded += songs to imported
-        }
+            recorded += songs
+        },
+        scanImport = { _, _, _, import -> import() }
     )
 
     private fun TestScope.settle(auto: LocalLibraryAutoRefresh) {
@@ -114,7 +116,8 @@ class LocalLibraryAutoRefreshTest {
             enabled = enabled,
             mediaChanges = flow { throw SecurityException("no provider") },
             refresh = { if (attempts++ == 0) throw IOException("disk full") },
-            recordScan = { _, _, _ -> }
+            recordScan = { _, _ -> },
+            scanImport = { _, _, _, import -> import() }
         )
         auto.start()
         advanceTimeBy(MIN_REFRESH_INTERVAL + 1.seconds)
@@ -136,7 +139,7 @@ class LocalLibraryAutoRefreshTest {
     }
 
     @Test
-    fun `finished and imported scans are recorded even when recording one fails`() = runTest {
+    fun `finished scans are recorded even after recording one failed`() = runTest {
         val songs = listOf(fileSong("$MUSIC/a.mp3"))
         var failures = 1
         val auto = autoRefresh { if (failures-- > 0) error("disk full") }
@@ -144,17 +147,15 @@ class LocalLibraryAutoRefreshTest {
         auto.onScanCompleted(null, songs)
         runCurrent()
         auto.onScanCompleted(null, songs)
-        auto.recordImport(null, songs)
         runCurrent()
 
-        assertEquals(setOf(songs to false, songs to true), recorded.toSet())
-        assertEquals(2, recorded.size)
+        assertEquals(listOf(songs), recorded)
     }
 
     @Test
-    fun `an import goes on when its scan cannot be recorded`() = runTest {
-        autoRefresh { throw IOException("disk full") }.recordImport(null, listOf(fileSong("$MUSIC/a.mp3")))
+    fun `an import returns what it added`() = runTest {
+        val added = LocalPlaylistSongAddResult(listOf(fileSong("$MUSIC/a.mp3")))
 
-        assertEquals(emptyList<Pair<List<SongItem>, Boolean>>(), recorded)
+        assertEquals(added, autoRefresh().importScan(null, added.addedSongs, added.addedSongs) { added })
     }
 }

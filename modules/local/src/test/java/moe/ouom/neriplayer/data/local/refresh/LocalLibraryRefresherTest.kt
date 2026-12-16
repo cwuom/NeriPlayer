@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,9 +106,16 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     private suspend fun scanAndImport(vararg imported: SongItem, treeUri: String? = null) {
-        repository.addScannedSongsToLocalFilesPlaylistWithResult(imported.toList())
-        refresher.recordScan(treeUri?.let(Uri::parse), onDisk[treeUri].orEmpty().toList(), imported = true)
+        importSongs(imported.toList(), treeUri) {
+            repository.addScannedSongsToLocalFilesPlaylistWithResult(imported.toList())
+        }
     }
+
+    private suspend fun importSongs(
+        songs: List<SongItem>,
+        treeUri: String? = null,
+        import: suspend () -> LocalPlaylistSongAddResult
+    ) = refresher.importScan(treeUri?.let(Uri::parse), onDisk[treeUri].orEmpty().toList(), songs, import)
 
     private fun localFiles(): List<String> = songsOf(LocalFilesPlaylist.SYSTEM_ID)
 
@@ -214,7 +222,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         onDisk.getValue(null).clear()
         storage.existingPaths.clear()
         var checks = 0
-        storage.onExists = { path -> if (++checks == 3) storage.existingPaths += path }
+        storage.onExists = { path -> if (++checks == 2) storage.existingPaths += path }
 
         refresher.refresh()
 
@@ -322,15 +330,11 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
-    fun `a left out file rewritten by an editor stays out`() = runTest {
+    fun `a left out file that leaves and comes back stays out`() = runTest {
         val kept = put("kept")
-        val leftOut = put("left out")
+        put("left out")
         scanAndImport(kept)
         delete("left out")
-        var checks = 0
-        storage.onExists = { path ->
-            if (path == leftOut.localFilePath && ++checks == 2) storage.existingPaths += path
-        }
         refresher.refresh()
         put("left out")
 
@@ -371,6 +375,66 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `songs whose import failed are picked up by the next refresh`() = runTest {
+        val selected = put("selected")
+        put("left out")
+
+        val failure = runCatching { importSongs(listOf(selected)) { throw IOException("disk full") } }
+        assertTrue(failure.exceptionOrNull() is IOException)
+
+        assertEquals(LocalLibraryRefreshResult(added = 1), refresher.refresh())
+        assertEquals(listOf("selected"), localFiles())
+    }
+
+    @Test
+    fun `nothing is imported when the left out songs cannot be recorded`() = runTest {
+        val selected = put("selected")
+        storeFile.mkdirs()
+        File(storeFile, "blocker").writeText("in the way")
+        var imports = 0
+
+        val failure = runCatching {
+            importSongs(listOf(selected)) { LocalPlaylistSongAddResult(emptyList()).also { imports++ } }
+        }
+
+        assertTrue(failure.isFailure)
+        assertEquals(0, imports)
+    }
+
+    @Test
+    fun `an import survives losing the record of what it added`() = runTest {
+        val selected = put("selected")
+        put("left out")
+
+        importSongs(listOf(selected)) {
+            val added = repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(selected))
+            storeFile.delete()
+            storeFile.mkdirs()
+            File(storeFile, "blocker").writeText("in the way")
+            added
+        }
+
+        assertEquals(listOf("selected"), localFiles())
+    }
+
+    @Test
+    fun `a file that moves back and forth is followed`() = runTest {
+        val here = fileSong("$MUSIC/here.mp3", mediaUri = mediaStoreUri(1))
+        val there = fileSong("$MUSIC/there.mp3", mediaUri = mediaStoreUri(1))
+        storage.contents[mediaStoreUri(1)] = LocalLibraryFileState.PRESENT
+        onDisk[null] = mutableListOf(here)
+        scanAndImport(here)
+
+        onDisk[null] = mutableListOf(there)
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+        assertFalse(here.localFilePath in LocalLibraryRefreshStore(storeFile).read().knownFiles(null))
+        onDisk[null] = mutableListOf(here)
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+
+        assertEquals(listOf("here"), localFiles())
+    }
+
+    @Test
     fun `an import can be recorded while a refresh is waiting`() = runTest {
         recheckDelay = 1.hours
         scanAndImport(put("a"))
@@ -379,7 +443,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         repository.playlists.first()
 
         val leftOut = put("left out")
-        refresher.recordScan(null, listOf(leftOut), imported = true)
+        importSongs(emptyList()) { LocalPlaylistSongAddResult(emptyList()) }
         running.cancelAndJoin()
 
         assertTrue(leftOut.localFilePath in LocalLibraryRefreshStore(storeFile).read().knownFiles(null))
@@ -388,15 +452,15 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     @Test
     fun `libraries imported before this feature are adopted by the next scan`() = runTest {
         val song = put("a")
-        refresher.recordScan(null, listOf(song), imported = false)
+        refresher.recordScan(null, listOf(song))
         assertFalse(storeFile.exists())
 
         repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(song))
-        refresher.recordScan(null, listOf(song), imported = false)
+        refresher.recordScan(null, listOf(song))
         put("b")
         assertEquals(1, refresher.refresh().added)
 
-        refresher.recordScan(Uri.parse("content://tree/browsed-only"), listOf(song), imported = false)
+        refresher.recordScan(Uri.parse("content://tree/browsed-only"), listOf(song))
         assertEquals(listOf(null), LocalLibraryRefreshStore(storeFile).read().sources.map { it.treeUri })
     }
 }

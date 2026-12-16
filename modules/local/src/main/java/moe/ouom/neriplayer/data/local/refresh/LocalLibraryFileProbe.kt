@@ -45,10 +45,8 @@ internal class LocalLibraryFileProbe(
 
     /** 文件打不开时读取标签会退回文件名，不能拿来更新歌单 */
     fun isReadable(song: SongItem): Boolean =
-        localLibraryFilePath(song)?.let(storage::canOpen) == true ||
+        localLibraryStoredPath(song)?.let(storage::canOpen) == true ||
             localLibraryContentReference(song)?.let(storage::openContent) == LocalLibraryFileState.PRESENT
-
-    fun isMissing(path: String): Boolean = stateOfPath(path) == LocalLibraryFileState.MISSING
 
     private fun stateOfPath(path: String): LocalLibraryFileState = when {
         storage.exists(path) -> LocalLibraryFileState.PRESENT
@@ -62,7 +60,7 @@ internal class LocalLibraryFileProbe(
     private fun missingContentState(path: String?, reference: String): LocalLibraryFileState {
         val conclusive = when {
             path != null -> storage.isVolumeMounted(path) && !storage.isRestricted(path) &&
-                (storage.canReadAudio() || !storage.isMediaStoreReference(reference))
+                isGranted(reference)
             // 卷卸载后 MediaStore 会隐藏它的全部记录，出现过的卷都在时才能相信记录已删除
             storage.isMediaStoreReference(reference) -> storage.canReadAudio() && knownVolumes.isNotEmpty() &&
                 storage.mountedVolumes().containsAll(knownVolumes)
@@ -70,4 +68,8 @@ internal class LocalLibraryFileProbe(
         }
         return if (conclusive) LocalLibraryFileState.MISSING else LocalLibraryFileState.UNKNOWN
     }
+
+    /** 授权失效后有的提供方也报告「文件不存在」，只相信这个地址自己仍有授权时的回答 */
+    private fun isGranted(reference: String): Boolean =
+        if (storage.isMediaStoreReference(reference)) storage.canReadAudio() else storage.canReadTree(documentGrantOf(reference))
 }

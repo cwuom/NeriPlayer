@@ -26,7 +26,21 @@ internal fun localLibraryContentReference(song: SongItem): String? =
         reference?.trim()?.takeIf { it.startsWith(CONTENT_SCHEME_PREFIX, ignoreCase = true) }
     }
 
-internal fun isLibraryPathKey(key: String): Boolean = key.startsWith("/")
+/** 读取标签时直接打开的路径；由文档地址换算出的路径不会被打开，不算在内 */
+internal fun localLibraryStoredPath(song: SongItem): String? =
+    sequenceOf(song.localFilePath, song.mediaUri)
+        .filterNot { it?.trim()?.startsWith(CONTENT_SCHEME_PREFIX, ignoreCase = true) == true }
+        .firstNotNullOfOrNull(::referenceFilePath)
+
+internal fun libraryKeysOf(song: SongItem): List<String> =
+    listOfNotNull(localLibraryFilePath(song), localLibraryContentReference(song))
+
+/** 文档地址背后的授权：属于某个文件夹时是文件夹地址，单独选取的文件就是它自己 */
+internal fun documentGrantOf(reference: String): String {
+    val uri = reference.toUri()
+    if (!DocumentsContract.isTreeUri(uri)) return reference
+    return DocumentsContract.buildTreeDocumentUri(uri.authority, DocumentsContract.getTreeDocumentId(uri)).toString()
+}
 
 private fun referenceFilePath(reference: String?): String? {
     val raw = reference?.trim().orEmpty()
