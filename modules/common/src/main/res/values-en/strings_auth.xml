@@ -160,4 +160,13 @@
     <string name="favorite_netease_sync_in_progress">Syncing favorites</string>
     <string name="favorite_netease_sync_complete">Favorites synced</string>
     <string name="favorite_netease_sync_failed">Could not sync NetEase favorites. Check your sign-in and network, then try again.</string>
+    <plurals name="favorite_netease_sync_skipped">
+        <item quantity="one">%1$d song could not be synced and was skipped.</item>
+        <item quantity="other">%1$d songs could not be synced and were skipped.</item>
+    </plurals>
+    <plurals name="favorite_netease_sync_pending">
+        <item quantity="one">%1$d song is not synced yet. Try again later.</item>
+        <item quantity="other">%1$d songs are not synced yet. Try again later.</item>
+    </plurals>
+    <string name="favorite_netease_sync_reason">NetEase returned: %1$s</string>
 </resources>

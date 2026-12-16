@@ -1,0 +1,398 @@
+package moe.ouom.neriplayer.data.local.playlist.favorites
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistAddOutcome
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistBatchAddResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito.mock
+import java.io.IOException
+
+class NeteaseFavoriteSyncTest {
+    private val songs = MutableStateFlow(emptyList<LocalPlaylist>())
+    private val remote = linkedSetOf<Long>()
+    private var shared = emptySet<Long>()
+    private val details = mutableMapOf<Long, String>()
+    private val addRequests = mutableListOf<List<Long>>()
+    private val unlikeRequests = mutableListOf<Long>()
+    private var add: (List<Long>) -> NeteasePlaylistBatchAddResult? = { ids ->
+        remote += ids
+        NeteasePlaylistBatchAddResult(ids.toSet(), emptySet())
+    }
+    private var unlike: (Long) -> Unit = { remote -= it }
+    private var readRemote: () -> Set<Long> = { remote.toSet() }
+
+    @Test
+    fun `one rejected song no longer fails the whole sync`() = runBlocking {
+        setLocal(1L, 2L, 3L)
+        rejectSongs(1L)
+
+        val result = sync().refresh(retrySkipped = true)
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1, reason = "歌曲已下架"), result)
+        assertEquals(setOf(2L, 3L), remote)
+        assertEquals(setOf(2L, 3L), shared)
+        assertEquals(setOf(1L, 2L, 3L), localIds())
+    }
+
+    @Test
+    fun `automatic refresh does not repeat rejected writes until a manual sync`() = runBlocking {
+        setLocal(1L)
+        rejectSongs(1L)
+        val sync = sync()
+
+        sync.refresh()
+        sync.refresh()
+        assertEquals(listOf(listOf(1L)), addRequests)
+
+        sync.refresh(retrySkipped = true)
+        assertEquals(listOf(listOf(1L), listOf(1L)), addRequests)
+    }
+
+    @Test
+    fun `a song accepted but missing from the account never removes the local favorite`() = runBlocking {
+        setLocal(1L)
+        add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), sync.refresh())
+        assertEquals(emptySet<Long>(), shared)
+
+        sync.refresh()
+        assertEquals(setOf(1L), localIds())
+    }
+
+    @Test
+    fun `rate limited songs stay pending and are sent again by the next refresh`() = runBlocking {
+        setLocal(1L, 2L)
+        add = { ids ->
+            remote += ids.first()
+            NeteasePlaylistBatchAddResult(setOf(ids.first()), ids.drop(1).toSet())
+        }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 1), sync.refresh())
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(listOf(listOf(1L, 2L), listOf(2L)), addRequests)
+    }
+
+    @Test
+    fun `an expired login while adding fails the sync`() = runBlocking {
+        setLocal(1L)
+        add = { ids ->
+            NeteasePlaylistBatchAddResult(
+                emptySet(), ids.toSet(), ids.associateWith { NeteasePlaylistAddOutcome.Rejected(301, null) }
+            )
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync().refresh())
+        assertEquals(emptySet<Long>(), shared)
+    }
+
+    @Test
+    fun `a missing liked playlist fails the sync`() = runBlocking {
+        setLocal(1L)
+        add = { null }
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync().refresh())
+    }
+
+    @Test
+    fun `favorites deleted from NetEase are skipped while the others are restored locally`() = runBlocking {
+        setLocal()
+        remote += listOf(5L, 6L)
+        details[5L] = """{"id":5,"name":"song-5","ar":[{"name":"artist"}],"dt":1000}"""
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), sync().refresh())
+        assertEquals(setOf(5L), localIds())
+        assertEquals(setOf(5L), shared)
+    }
+
+    @Test
+    fun `a rejected removal keeps the remaining removals going`() = runBlocking {
+        setLocal()
+        remote += listOf(7L, 8L)
+        shared = setOf(7L, 8L)
+        unlike = { id -> if (id == 7L) throw NeteaseApiException(524, "环境异常") else remote -= id }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1, reason = "环境异常"), sync().refresh())
+        assertEquals(setOf(7L), remote)
+        assertEquals(setOf(7L), shared)
+    }
+
+    @Test
+    fun `a throttled removal stops early and keeps the rest pending`() = runBlocking {
+        setLocal()
+        remote += listOf(7L, 8L)
+        shared = setOf(7L, 8L)
+        unlike = { throw NeteaseThrottledException(405, "操作频繁") }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 2), sync().refresh())
+        assertEquals(listOf(7L), unlikeRequests)
+        assertEquals(setOf(7L, 8L), shared)
+    }
+
+    @Test
+    fun `network failures and expired logins during removals fail the sync`() = runBlocking {
+        for (error in listOf(IOException("offline"), NeteaseApiException(301, null))) {
+            setLocal()
+            remote += 7L
+            shared = setOf(7L)
+            unlike = { throw error }
+
+            assertEquals(NeteaseFavoriteSyncResult.Failed, sync().refresh())
+            assertEquals(setOf(7L), shared)
+        }
+    }
+
+    @Test
+    fun `busy responses during removals pause instead of skipping songs`() = runBlocking {
+        setLocal()
+        remote += listOf(7L, 8L)
+        shared = setOf(7L, 8L)
+        unlike = { throw NeteaseApiException(429, null) }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 2), sync().refresh())
+        assertEquals(listOf(7L), unlikeRequests)
+    }
+
+    @Test
+    fun `losing the network while adding fails the sync but keeps confirmed songs`() = runBlocking {
+        setLocal(1L, 2L)
+        add = {
+            remote += 1L
+            NeteasePlaylistBatchAddResult(
+                setOf(1L), setOf(2L), stoppedBy = NeteasePlaylistAddOutcome.Transient(-1, "offline")
+            )
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync().refresh())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `a lost response does not fail the sync when NetEase saved every song`() = runBlocking {
+        setLocal(1L)
+        add = { ids ->
+            remote += ids
+            NeteasePlaylistBatchAddResult(
+                emptySet(), ids.toSet(), stoppedBy = NeteasePlaylistAddOutcome.Transient(-1, "timeout")
+            )
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync().refresh())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `a removal made after an unconfirmed upload still reaches NetEase`() = runBlocking {
+        setLocal(1L)
+        var reads = 0
+        readRemote = { if (++reads == 2) throw IOException("offline") else remote.toSet() }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+        assertEquals(emptySet<Long>(), shared)
+        setLocal()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `an upload that shows up late can still be removed from NetEase`() = runBlocking {
+        setLocal(1L)
+        var visible = false
+        readRemote = { if (visible) remote.toSet() else emptySet() }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(skipped = 1), sync.refresh())
+        sync.refresh()
+        assertEquals(listOf(listOf(1L)), addRequests)
+        setLocal()
+        // 本地取消后先同步一次，此时云端仍然读不到这首歌
+        sync.refresh()
+        visible = true
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+        assertEquals(listOf(1L), unlikeRequests)
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `throttling while adding postpones removals instead of sending them`() = runBlocking {
+        val throttled = NeteasePlaylistAddOutcome.Transient(405, "操作频繁")
+        for (interrupted in listOf(
+            NeteasePlaylistBatchAddResult(emptySet(), setOf(1L), stoppedBy = throttled),
+            NeteasePlaylistBatchAddResult(
+                emptySet(), setOf(1L), mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, "环境异常", throttled))
+            )
+        )) {
+            setLocal(1L)
+            remote += 7L
+            shared = setOf(7L)
+            addRequests.clear()
+            add = { interrupted }
+            val sync = sync()
+
+            assertEquals(NeteaseFavoriteSyncResult.Synced(pending = 2), sync.refresh())
+            assertEquals(emptyList<Long>(), unlikeRequests)
+            assertEquals(setOf(7L), shared)
+
+            sync.refresh()
+            assertEquals(listOf(listOf(1L), listOf(1L)), addRequests)
+        }
+    }
+
+    @Test
+    fun `a song whose fallback lost the network fails the sync and is sent again`() = runBlocking {
+        setLocal(1L, 2L)
+        add = {
+            remote += 2L
+            val offline = NeteasePlaylistAddOutcome.Transient(-1, "offline")
+            NeteasePlaylistBatchAddResult(
+                setOf(2L), setOf(1L), mapOf(1L to NeteasePlaylistAddOutcome.Rejected(524, "环境异常", offline))
+            )
+        }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+        assertEquals(setOf(2L), shared)
+
+        sync.refresh()
+        assertEquals(listOf(listOf(1L, 2L), listOf(1L)), addRequests)
+    }
+
+    @Test
+    fun `confirming an upload keeps songs imported in the same sync shared`() = runBlocking {
+        setLocal(1L)
+        remote += 5L
+        details[5L] = """{"id":5,"name":"song-5","ar":[{"name":"artist"}],"dt":1000}"""
+        add = { ids ->
+            remote -= 5L
+            remote += ids
+            NeteasePlaylistBatchAddResult(ids.toSet(), emptySet())
+        }
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync().refresh())
+        assertEquals(setOf(1L, 5L), shared)
+    }
+
+    @Test
+    fun `local only target never contacts NetEase`() = runBlocking {
+        setLocal(1L)
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync(FavoriteTarget.LOCAL).refresh())
+        assertTrue(addRequests.isEmpty())
+    }
+
+    private fun rejectSongs(vararg rejected: Long) {
+        add = { ids ->
+            val failed = ids.filter { it in rejected }.toSet()
+            val added = ids.toSet() - failed
+            remote += added
+            NeteasePlaylistBatchAddResult(
+                added, failed, failed.associateWith { NeteasePlaylistAddOutcome.Rejected(512, "歌曲已下架") }
+            )
+        }
+    }
+
+    private fun sync(target: FavoriteTarget = FavoriteTarget.BOTH): NeteaseFavoriteSync {
+        val client = client()
+        val settings = settings(target)
+        val repository = repository()
+        return NeteaseFavoriteSync(
+            settings = settings,
+            client = { client },
+            addLikedSongs = { _, _, ids ->
+                addRequests += ids
+                add(ids)
+            },
+            local = { repository }
+        )
+    }
+
+    // 真实的 openFavoriteSession 每次都返回新对象
+    private fun session(): NeteaseClient.FavoriteSession =
+        mock(NeteaseClient.FavoriteSession::class.java) { call ->
+            when (call.method.name) {
+                "isCurrent" -> true
+                "accountId" -> 9L
+                "likedIds" -> readRemote()
+                "setLiked" -> {
+                    val id = call.getArgument<Long>(0)
+                    unlikeRequests += id
+                    unlike(id)
+                    null
+                }
+                else -> error("Unexpected call: ${call.method.name}")
+            }
+        }
+
+    private fun client(): NeteaseClient =
+        mock(NeteaseClient::class.java) { call ->
+            when (call.method.name) {
+                "openFavoriteSession" -> session()
+                "getSongDetailCancellable" ->
+                    """{"code":200,"songs":[${call.getArgument<List<Long>>(0).mapNotNull(details::get).joinToString(",")}]}"""
+                else -> error("Unexpected call: ${call.method.name}")
+            }
+        }
+
+    private fun settings(target: FavoriteTarget): SettingsRepository =
+        mock(SettingsRepository::class.java) { call ->
+            when (call.method.name) {
+                "getFavoriteTargetFlow" -> flowOf(target)
+                "sharedNeteaseFavoriteIds" -> shared
+                "setSharedNeteaseFavoriteIds" -> {
+                    shared = call.getArgument(1)
+                    Unit
+                }
+                else -> error("Unexpected call: ${call.method.name}")
+            }
+        }
+
+    private fun repository(): LocalPlaylistRepository =
+        mock(LocalPlaylistRepository::class.java) { call ->
+            when (call.method.name) {
+                "getPlaylists" -> songs
+                "awaitInitialized" -> true
+                "addSongsToPlaylist" -> {
+                    songs.value = favorites(currentSongs() + call.getArgument<List<SongItem>>(1))
+                    Unit
+                }
+                else -> error("Unexpected call: ${call.method.name}")
+            }
+        }
+
+    private fun setLocal(vararg ids: Long) {
+        songs.value = favorites(ids.map(::song))
+    }
+
+    private fun currentSongs(): List<SongItem> = songs.value.single().songs
+
+    private fun localIds(): Set<Long> = localNeteaseFavoriteSongs(currentSongs()).keys
+
+    private fun favorites(items: List<SongItem>) = listOf(
+        LocalPlaylist(id = FavoritesPlaylist.SYSTEM_ID, name = "我喜欢的音乐", songs = items.toMutableList())
+    )
+
+    private fun song(id: Long) = SongItem(
+        id = id, name = "song-$id", artist = "artist", album = "album", albumId = 0L,
+        durationMs = 1_000L, coverUrl = null, channelId = "netease", audioId = id.toString()
+    )
+}

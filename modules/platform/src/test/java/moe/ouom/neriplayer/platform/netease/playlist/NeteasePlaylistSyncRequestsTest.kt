@@ -141,7 +141,7 @@ class NeteasePlaylistSyncRequestsTest {
         `when`(client.createSongLiker()).thenReturn { """{"code":200}""" }
         `when`(client.addSongsToPlaylist(91L, listOf(1L))).thenReturn("""{"code":524}""")
         `when`(client.getLikedPlaylistId(0L)).thenReturn("invalid", """{"code":200,"playlistId":91}""")
-        val session = NeteasePlaylistAddSession(client, 91L) { error("unexpected backoff") }
+        val session = NeteasePlaylistAddSession(client, 91L, pause = { error("unexpected backoff") })
 
         assertEquals(NeteasePlaylistAddOutcome.Rejected(524, null), session.add(listOf(1L)))
         assertEquals(NeteasePlaylistAddOutcome.Ok, session.add(listOf(1L)))
@@ -155,7 +155,7 @@ class NeteasePlaylistSyncRequestsTest {
         `when`(client.addSongsToPlaylist(91L, listOf(1L))).thenReturn("""{"code":524}""")
         `when`(client.getLikedPlaylistId(0L)).thenThrow(IllegalStateException("temporary identity outage"))
             .thenReturn("""{"code":200,"playlistId":91}""")
-        val session = NeteasePlaylistAddSession(client, 91L) { error("unexpected backoff") }
+        val session = NeteasePlaylistAddSession(client, 91L, pause = { error("unexpected backoff") })
 
         assertEquals(NeteasePlaylistAddOutcome.Rejected(524, null), session.add(listOf(1L)))
         assertEquals(NeteasePlaylistAddOutcome.Ok, session.add(listOf(1L)))
@@ -244,7 +244,10 @@ class NeteasePlaylistSyncRequestsTest {
         for ((raw, expected) in listOf(
             "{\"code\":524,\"message\":\"no copyright\"}" to NeteasePlaylistAddOutcome.Rejected(524, "no copyright"),
             "{\"code\":405,\"msg\":\"too fast\"}" to NeteasePlaylistAddOutcome.Transient(405, "too fast"),
-            "{\"code\":-462,\"message\":\" \"}" to NeteasePlaylistAddOutcome.Transient(-462, null)
+            "{\"code\":-462,\"message\":\" \"}" to NeteasePlaylistAddOutcome.Transient(-462, null),
+            "{\"code\":-461}" to NeteasePlaylistAddOutcome.Transient(-461, null),
+            "{\"code\":-447}" to NeteasePlaylistAddOutcome.Transient(-447, null),
+            "{\"code\":408}" to NeteasePlaylistAddOutcome.Transient(408, null)
         )) {
             val client = mock(NeteaseClient::class.java)
             `when`(client.addSongsToPlaylist(91L, ids)).thenReturn(raw)
