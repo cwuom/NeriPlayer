@@ -42,7 +42,7 @@ import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanProgress
 
 object LocalAudioImportManager {
-    private val scanner = LocalAudioImportScanner(LocalAudioImportScanIds())
+    internal val scanner = LocalAudioImportScanner(LocalAudioImportScanIds())
 
     suspend fun importExternalSongs(context: Context, uris: List<Uri>): LocalAudioImportResult =
         importExternalAudio(context, uris)
@@ -57,17 +57,6 @@ object LocalAudioImportManager {
         context: Context,
         onProgress: (LocalAudioScanProgress) -> Unit = {}
     ): LocalAudioImportResult = scanner.scanDeviceSongs(context, onProgress)
-
-    /** 列出来源内的全部歌曲交给 [selection] 过目，只为留下的歌曲读取标签；[folderUri] 为空时扫描全盘 */
-    internal suspend fun scanSelectedSongs(
-        context: Context,
-        folderUri: Uri?,
-        selection: ScannedSongSelection
-    ): LocalAudioImportResult = if (folderUri == null) {
-        scanner.scanDeviceSongs(context, selection = selection)
-    } else {
-        scanner.scanFolderSongs(context, folderUri, selection = selection)
-    }
 
     fun isMediaStoreRowInFolderScope(
         rowRelativePath: String?,

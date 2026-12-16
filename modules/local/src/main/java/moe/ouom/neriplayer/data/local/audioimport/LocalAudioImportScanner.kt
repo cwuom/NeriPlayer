@@ -38,6 +38,17 @@ internal fun interface ScannedSongSelection {
 }
 
 internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScanIds) {
+    /** 列出来源内的全部歌曲交给 [selection] 过目，只为留下的歌曲读取标签；[folderUri] 为空时扫描全盘 */
+    suspend fun scanSelectedSongs(
+        context: Context,
+        folderUri: Uri?,
+        selection: ScannedSongSelection
+    ): LocalAudioImportResult = if (folderUri == null) {
+        scanDeviceSongs(context, selection = selection)
+    } else {
+        scanFolderSongs(context, folderUri, selection = selection)
+    }
+
     suspend fun scanFolderSongs(
         context: Context,
         folderUri: Uri,

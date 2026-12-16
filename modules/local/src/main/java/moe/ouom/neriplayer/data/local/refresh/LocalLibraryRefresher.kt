@@ -48,7 +48,7 @@ class LocalLibraryRefresher internal constructor(
         store = LocalLibraryRefreshStore(File(context.applicationContext.filesDir, STORE_FILE_NAME)),
         storage = AndroidLocalLibraryStorage(context.applicationContext),
         sourceScan = LocalLibrarySourceScan { treeUri, selection ->
-            LocalAudioImportManager.scanSelectedSongs(context.applicationContext, treeUri?.toUri(), selection)
+            LocalAudioImportManager.scanner.scanSelectedSongs(context.applicationContext, treeUri?.toUri(), selection)
         },
         isManagedDownload = { song ->
             LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context.applicationContext, song)
