@@ -61,7 +61,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.graphics.Canvas
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
@@ -70,16 +69,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.TypedValue
 import android.view.ViewConfiguration
-import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.drawable.DrawableCompat
-import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -1973,30 +1966,5 @@ class AudioPlayerService : Service() {
         return PlayerDependencies.listenTogether.roomState.value
             ?.let(::resolveListenTogetherMediaSessionPosition)
             ?: 0L
-    }
-
-    private fun NotificationPaddedIcon(
-        @DrawableRes resId: Int,
-        boxDp: Int = 24,
-        glyphDp: Int = 18
-    ): IconCompat {
-        val d = (AppCompatResources.getDrawable(this, resId) ?: return IconCompat.createWithResource(this, resId)).mutate()
-        DrawableCompat.setTintList(d, null)
-
-        fun dp2px(dp: Int) = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics
-        ).toInt()
-
-        val boxPx = dp2px(boxDp)
-        val glyphPx = dp2px(glyphDp)
-        val left = (boxPx - glyphPx) / 2
-        val top  = (boxPx - glyphPx) / 2
-
-        val bmp = createBitmap(boxPx, boxPx)
-        val canvas = Canvas(bmp)
-        d.setBounds(left, top, left + glyphPx, top + glyphPx)
-        d.draw(canvas)
-
-        return IconCompat.createWithBitmap(bmp)
     }
 }
