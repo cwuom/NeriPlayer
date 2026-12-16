@@ -105,6 +105,7 @@ class PlaylistImportSessionTest {
         assertEquals(2, result.addedCount)
         assertEquals(1, result.neteaseCount)
         assertEquals(1, result.bilibiliCount)
+        assertEquals(1, result.lyricCount)
         val saved = ports.created.single().second
         val bili = saved.single { !it.isNeteaseSource() }
         assertEquals("夜曲", bili.customName)
@@ -269,6 +270,150 @@ class PlaylistImportSessionTest {
         assertEquals(listOf(PlaylistImportNotice.SAVE_FAILED), notices)
     }
 
+    @Test
+    fun `starting matches the text on screen even while it is still being parsed`() = runTest {
+        val ports = FakePorts(scores = mapOf("夜曲" to candidate(2, "夜曲", 96)))
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        // 刚改完、防抖还没到就点了开始：要匹配的是现在这段，不是上一次解析出来的
+        session.setText("夜曲 - 周杰伦")
+        session.startMatching()
+        advanceUntilIdle()
+
+        assertEquals(listOf("夜曲"), session.state.value.rows.map { it.entry.title })
+        assertEquals(PlaylistImportStage.REVIEW, session.state.value.stage)
+    }
+
+    @Test
+    fun `editing the text right after pressing start calls the start off`() = runTest {
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)))
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        session.setText("")
+        advanceUntilIdle()
+
+        assertEquals(PlaylistImportStage.INPUT, session.state.value.stage)
+        assertEquals(0, ports.matchCalls)
+        assertTrue(session.state.value.draft.isEmpty)
+    }
+
+    @Test
+    fun `the write cannot be cancelled once it has started`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val ports = FakePorts(scores = mapOf("晴天" to candidate(1, "晴天", 96)), saveGate = gate)
+        val session = session(ports)
+
+        session.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.confirmImport()
+        advanceUntilIdle()
+        assertTrue(session.state.value.committing)
+
+        session.cancelImport()
+        session.backToInput()
+        assertEquals(PlaylistImportStage.IMPORTING, session.state.value.stage)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(PlaylistImportStage.DONE, session.state.value.stage)
+        assertFalse(session.state.value.committing)
+        assertEquals(1, ports.created.size)
+    }
+
+    @Test
+    fun `lyrics count only for songs that were really added and the saved name is reported`() = runTest {
+        val scores = mapOf(
+            "晴天" to candidate(1, "晴天", 96),
+            "夜曲" to candidate(2, "夜曲 现场", 80, ImportMatchSource.BILIBILI)
+        )
+        val lyrics = ImportTrackLyrics("[00:01.00]夜曲", null, EditableLyricMatchSource.KUGOU, "hash")
+        val appending = FakePorts(scores, lyrics = lyrics, existing = mapOf("旧歌单" to 42L), alreadyThere = setOf(2L))
+        val session = session(appending)
+
+        session.setText("晴天 - 周杰伦\n夜曲 - 周杰伦")
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+        session.setPlaylistName("旧歌单")
+        session.confirmImport()
+        advanceUntilIdle()
+
+        val appended = requireNotNull(session.state.value.result)
+        assertEquals(1, appended.addedCount)
+        assertEquals(1, appended.skippedCount)
+        // 带歌词的那首歌单里本来就有，没被改动
+        assertEquals(0, appended.lyricCount)
+
+        session.reset()
+        val renaming = FakePorts(scores, savedName = "精选 (2)")
+        val second = PlaylistImportSession(
+            requireNotNull(sessionScope),
+            renaming,
+            workDispatcher = StandardTestDispatcher(testScheduler),
+            parseDebounceMs = 10L
+        )
+        second.setText("晴天 - 周杰伦")
+        advanceUntilIdle()
+        second.startMatching()
+        advanceUntilIdle()
+        second.setPlaylistName("精选")
+        second.confirmImport()
+        advanceUntilIdle()
+        assertEquals("精选 (2)", second.state.value.result?.playlistName)
+    }
+
+    @Test
+    fun `the same overflowing song behind two links is counted once`() = runTest {
+        fun link(id: Long) = PlaylistImportLink.NeteasePlaylist(id)
+        fun song(id: Long) = PlaylistImportEntry("歌曲$id", "歌手", neteaseSongId = id)
+        val ports = FakePorts(
+            remote = mapOf(
+                link(1) to RemoteImportPlaylist("满的", (1L..MAX_PLAYLIST_IMPORT_ENTRIES).map(::song)),
+                link(2) to RemoteImportPlaylist("多一首", listOf(song(MAX_PLAYLIST_IMPORT_ENTRIES + 1L))),
+                link(3) to RemoteImportPlaylist("还是那首", listOf(song(MAX_PLAYLIST_IMPORT_ENTRIES + 1L)))
+            )
+        )
+        val session = session(ports)
+
+        session.setText((1..3).joinToString("\n") { "https://music.163.com/playlist?id=$it" })
+        advanceUntilIdle()
+        session.startMatching()
+        advanceUntilIdle()
+
+        assertEquals(MAX_PLAYLIST_IMPORT_ENTRIES, session.state.value.rows.size)
+        assertEquals(1, session.state.value.truncatedLinkCount)
+    }
+
+    @Test
+    fun `a first line taken as the playlist name can be turned back into a song`() = runTest {
+        val session = session(FakePorts())
+
+        session.setText("Imagine\nYellow - Coldplay\nFix You - Coldplay")
+        advanceUntilIdle()
+        assertEquals("Imagine", session.state.value.draft.leadingTitle)
+        assertEquals("Imagine", session.state.value.playlistName)
+        assertEquals(2, session.state.value.draft.entries.size)
+
+        session.setFirstLineIsSong(true)
+        advanceUntilIdle()
+        assertNull(session.state.value.draft.leadingTitle)
+        assertEquals("", session.state.value.playlistName)
+        assertEquals(listOf("Imagine", "Yellow", "Fix You"), session.state.value.draft.entries.map { it.title })
+
+        // 换了一段文本，上一段的改判不带过来
+        session.setText("我的收藏\n晴天 - 周杰伦\n稻香 - 周杰伦")
+        advanceUntilIdle()
+        assertFalse(session.state.value.firstLineIsSong)
+        assertEquals("我的收藏", session.state.value.draft.name)
+    }
+
     /** backgroundScope 里的协程不会被 advanceUntilIdle 推进，所以会话用一个单独的作用域 */
     private fun TestScope.session(ports: FakePorts): PlaylistImportSession {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -316,10 +461,17 @@ private class FakePorts(
     private val existing: Map<String, Long> = emptyMap(),
     private val reserved: Set<String> = emptySet(),
     private val pauseAfterFirst: CompletableDeferred<Unit>? = null,
-    private val failSave: Boolean = false
+    private val failSave: Boolean = false,
+    /** 写入卡在这里，用来观察「正在写入」的中间状态 */
+    private val saveGate: CompletableDeferred<Unit>? = null,
+    /** 追加时歌单里已经有的歌 */
+    private val alreadyThere: Set<Long> = emptySet(),
+    /** 仓库因为撞名实际用的名字 */
+    private val savedName: String? = null
 ) : PlaylistImportPorts {
     val created = mutableListOf<Pair<String, List<SongItem>>>()
     val appended = mutableListOf<Pair<Long, List<SongItem>>>()
+    var matchCalls = 0
 
     override val maxPlaylistNameLength: Int = 40
 
@@ -330,6 +482,7 @@ private class FakePorts(
         entries: List<PlaylistImportEntry>,
         onResult: suspend (index: Int, result: ImportMatchResult) -> Unit
     ) {
+        matchCalls++
         entries.forEachIndexed { index, entry ->
             if (index == 1) pauseAfterFirst?.await()
             val best = scores[entry.title]
@@ -352,14 +505,15 @@ private class FakePorts(
 
     override fun findPlaylistIdByName(name: String): Long? = existing[name]
 
-    override suspend fun createPlaylist(name: String, songs: List<SongItem>): Pair<Long, Int> {
+    override suspend fun savePlaylist(name: String, songs: List<SongItem>): PlaylistImportSaveOutcome {
+        saveGate?.await()
         if (failSave) throw IOException("disk full")
+        val existingId = existing[name]
+        if (existingId != null) {
+            appended += existingId to songs
+            return PlaylistImportSaveOutcome(existingId, name, appended = true, songs.filterNot { it.id in alreadyThere })
+        }
         created += name to songs
-        return 7L to songs.size
-    }
-
-    override suspend fun appendToPlaylist(playlistId: Long, songs: List<SongItem>): Int {
-        appended += playlistId to songs
-        return songs.size
+        return PlaylistImportSaveOutcome(7L, savedName ?: name, appended = false, songs)
     }
 }

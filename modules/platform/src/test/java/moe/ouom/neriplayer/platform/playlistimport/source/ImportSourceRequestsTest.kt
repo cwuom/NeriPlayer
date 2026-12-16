@@ -47,7 +47,7 @@ class ImportSourceRequestsTest {
         responder = { 503 to "busy" }
 
         assertThrows(IOException::class.java) {
-            kotlinx.coroutines.runBlocking { http.get("https://example.invalid/x") }
+            kotlinx.coroutines.runBlocking { http.get("https://c.y.qq.com/x") }
         }
     }
 

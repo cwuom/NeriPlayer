@@ -62,7 +62,8 @@ private val whitespaceRegex = Regex("""\s+""")
 private val quotePairs = listOf('"' to '"', '“' to '”', '「' to '」', '『' to '』', '\'' to '\'')
 
 /**
- * 把三个以上连在一起的空白压成一个制表符或两个空格，都还是「宽间隔」分隔符，读法不变。
+ * 把三个以上连在一起的空白压短，读法不变：原本算「宽间隔」分隔符的（带制表符，或有两个连着的半角空格）
+ * 压成一个制表符或两个空格；原本不算的（比如一串全角空格）压成一个空格，不能凭空多出一个分隔符。
  * 后面那些正则遇到成百上千个连续空格会成平方地回溯，在这里先把它们变短。
  */
 private fun squeezeWhitespaceRuns(line: String): String {
@@ -75,14 +76,17 @@ private fun squeezeWhitespaceRuns(line: String): String {
         }
         val start = index
         var hasTab = false
+        var hasDoubleSpace = false
         while (index < line.length && line[index].isWhitespace()) {
             hasTab = hasTab || line[index] == '\t'
+            hasDoubleSpace = hasDoubleSpace || (line[index] == ' ' && index > start && line[index - 1] == ' ')
             index++
         }
         when {
             index - start <= MAX_PLAIN_WHITESPACE_RUN -> squeezed.append(line, start, index)
             hasTab -> squeezed.append('\t')
-            else -> squeezed.append("  ")
+            hasDoubleSpace -> squeezed.append("  ")
+            else -> squeezed.append(' ')
         }
     }
     return squeezed.toString()

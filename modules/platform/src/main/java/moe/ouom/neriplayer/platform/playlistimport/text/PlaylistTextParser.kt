@@ -15,7 +15,9 @@ internal data class ParsedPlaylistText(
     val name: String? = null,
     val entries: List<PlaylistImportEntry> = emptyList(),
     val links: List<PlaylistImportLink> = emptyList(),
-    val resolvedOrder: PlaylistImportOrder = PlaylistImportOrder.TITLE_FIRST
+    val resolvedOrder: PlaylistImportOrder = PlaylistImportOrder.TITLE_FIRST,
+    /** 被当成歌单名、从歌曲里拿走的第一行 */
+    val leadingTitle: String? = null
 )
 
 /**
@@ -23,17 +25,20 @@ internal data class ParsedPlaylistText(
  *
  * 依次尝试 JSON（含落雪导出）、M3U、带表头的表格，最后按行解析纯文本；
  * 文本里的歌单分享链接单独收集，由调用方联网展开。
+ *
+ * [firstLineIsSong] 为 true 时不再把孤零零的第一行猜成歌单名，它就是一首歌。
  */
 fun parsePlaylistImportText(
     rawText: String,
-    order: PlaylistImportOrder = PlaylistImportOrder.AUTO
+    order: PlaylistImportOrder = PlaylistImportOrder.AUTO,
+    firstLineIsSong: Boolean = false
 ): PlaylistImportDraft {
     val text = rawText.removePrefix("﻿").take(MAX_PLAYLIST_IMPORT_TEXT_CHARS).trim()
     if (text.isEmpty()) return PlaylistImportDraft.Empty
     val parsed = parseJsonPlaylistText(text)
         ?: parseM3uPlaylistText(text)
         ?: parseTablePlaylistText(text)
-        ?: parsePlainPlaylistText(text, order)
+        ?: parsePlainPlaylistText(text, order, firstLineIsSong)
     return parsed.toDraft()
 }
 
@@ -50,25 +55,36 @@ private fun ParsedPlaylistText.toDraft(): PlaylistImportDraft {
         links = distinctLinks,
         duplicateCount = entries.size - unique.size,
         truncatedCount = unique.size - kept.size,
-        resolvedOrder = resolvedOrder
+        resolvedOrder = resolvedOrder,
+        leadingTitle = leadingTitle
     )
 }
 
-/** [truncatedCount] 是去重之后因为超过上限被丢掉的歌曲数 */
-data class PlaylistImportMerge(
-    val entries: List<PlaylistImportEntry>,
-    val truncatedCount: Int = 0
-)
+/**
+ * 把一条条链接展开出来的歌曲并进已有列表：去重，并且总数不超过上限。
+ *
+ * 被上限挡在外面的歌也记着，后面的链接再带出同一首时不会重复计进 [truncatedCount]。
+ */
+class PlaylistImportMerger(base: List<PlaylistImportEntry> = emptyList()) {
+    private val seen = HashSet<String>()
+    private val kept = ArrayList<PlaylistImportEntry>()
 
-/** 把链接展开出来的歌曲并进已有列表：去重，并且总数不超过上限 */
-fun mergePlaylistImportEntries(
-    base: List<PlaylistImportEntry>,
-    extra: List<PlaylistImportEntry>
-): PlaylistImportMerge {
-    val seen = HashSet<String>()
-    val unique = (base + extra).filter { seen.add(it.duplicateKey()) }
-    val kept = unique.take(MAX_PLAYLIST_IMPORT_ENTRIES)
-    return PlaylistImportMerge(kept, unique.size - kept.size)
+    /** 去重之后因为超过上限没能留下的歌曲数 */
+    var truncatedCount: Int = 0
+        private set
+
+    val entries: List<PlaylistImportEntry> get() = kept.toList()
+
+    init {
+        add(base)
+    }
+
+    fun add(extra: List<PlaylistImportEntry>) {
+        extra.forEach { entry ->
+            if (!seen.add(entry.duplicateKey())) return@forEach
+            if (kept.size < MAX_PLAYLIST_IMPORT_ENTRIES) kept += entry else truncatedCount++
+        }
+    }
 }
 
 private fun PlaylistImportEntry.duplicateKey(): String {

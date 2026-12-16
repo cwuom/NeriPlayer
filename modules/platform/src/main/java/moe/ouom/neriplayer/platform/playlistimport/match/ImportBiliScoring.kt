@@ -44,12 +44,15 @@ private class BiliReadingScore(val score: Int, val titleHit: Boolean)
 private fun scoreBiliReading(reading: PlaylistImportReading, videoTitle: String, author: String): BiliReadingScore {
     val compactTitle = videoTitle.compact()
     val songTitle = importTitleCore(reading.title).compact()
-    val titleHit = songTitle.length >= 2 && compactTitle.contains(songTitle)
-    var score = if (titleHit) BILI_TITLE_HIT else tokenOverlapScore(reading.title, videoTitle)
     val artists = splitImportArtists(reading.artist).map { it.compact() }.filter { it.length >= 2 }
+    val artistHit = artists.any { compactTitle.contains(it) || author.compact().contains(it) }
+    // 「光」这样的单字歌名随便哪个标题里都可能出现：要它在标题里自成一词，并且歌手也对得上才算
+    val singleCharacterHit = songTitle.length == 1 && artistHit && videoTitle.split(' ').contains(songTitle)
+    val titleHit = singleCharacterHit || (songTitle.length >= 2 && compactTitle.contains(songTitle))
+    var score = if (titleHit) BILI_TITLE_HIT else tokenOverlapScore(reading.title, videoTitle)
     score += when {
         reading.artist.isBlank() -> BILI_UNKNOWN_ARTIST
-        artists.any { compactTitle.contains(it) || author.compact().contains(it) } -> BILI_ARTIST_HIT
+        artistHit -> BILI_ARTIST_HIT
         else -> 0
     }
     score -= biliPenalty(reading, videoTitle)
@@ -69,7 +72,8 @@ private fun tokenOverlapScore(songTitle: String, videoTitle: String): Int {
 
 private fun biliPenalty(reading: PlaylistImportReading, videoTitle: String): Int {
     val wanted = normalizeImportText("${reading.title} ${reading.artist}")
-    val extraVersions = (importVersionMarkers(videoTitle) - importVersionMarkers(wanted)).size
+    val wantedVersions = importWantedVersionMarkers(reading.title, reading.artist)
+    val extraVersions = (importVersionMarkers(videoTitle.withoutArtistNames(reading)) - wantedVersions).size
     val noise = biliNoiseMarkers.count { videoTitle.contains(it) && !wanted.contains(it) }
     return (extraVersions * BILI_VERSION_PENALTY + noise * BILI_NOISE_PENALTY).coerceAtMost(BILI_MAX_PENALTY)
 }
@@ -79,9 +83,16 @@ private fun biliPenalty(reading: PlaylistImportReading, videoTitle: String): Int
  * 「【4K修复版】」这种括号里的版本说明在 B 站太常见，不能当成另一个版本。
  */
 private fun hasBiliVersionMismatch(reading: PlaylistImportReading, rawTitle: String, normalizedTitle: String): Boolean {
-    val wanted = importVersionMarkers("${reading.title} ${reading.artist}")
+    val wanted = importWantedVersionMarkers(reading.title, reading.artist)
     val lacksWanted = !importVersionMarkers(rawTitle).containsAll(wanted)
-    return lacksWanted || !wanted.containsAll(importVersionMarkers(normalizedTitle))
+    return lacksWanted || !wanted.containsAll(importVersionMarkers(normalizedTitle.withoutArtistNames(reading)))
+}
+
+/** 标题里写着的歌手名先拿掉再找版本标记：「DJ Snake - Lean On」里的 DJ 是人名，不是 DJ 版 */
+private fun String.withoutArtistNames(reading: PlaylistImportReading): String {
+    return splitImportArtists(reading.artist).filter { it.length >= 2 }.fold(this) { title, artist ->
+        title.replace(artist, " ")
+    }
 }
 
 private fun durationScore(expectedMs: Long, durationSec: Int): Int {

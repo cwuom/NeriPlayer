@@ -74,6 +74,7 @@ internal fun PlaylistImportInputContent(
     onTextChange: (String) -> Unit,
     onPaste: () -> Unit,
     onOrderChange: (PlaylistImportOrder) -> Unit,
+    onFirstLineIsSongChange: (Boolean) -> Unit,
     onStart: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -93,7 +94,11 @@ internal fun PlaylistImportInputContent(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                PlaylistImportDetectedCard(state = state, onOrderChange = onOrderChange)
+                PlaylistImportDetectedCard(
+                    state = state,
+                    onOrderChange = onOrderChange,
+                    onFirstLineIsSongChange = onFirstLineIsSongChange
+                )
             }
             ImportFormatsSection()
             Spacer(Modifier.height(132.dp + LocalMiniPlayerHeight.current))

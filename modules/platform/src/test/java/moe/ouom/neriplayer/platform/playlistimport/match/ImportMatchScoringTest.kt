@@ -211,4 +211,34 @@ class ImportMatchScoringTest {
         assertEquals(false, live.versionMismatch)
         assertTrue("live=${live.score}", live.score >= IMPORT_SCORE_HIGH)
     }
+
+    @Test
+    fun `dj in an artist's name is not a request for a dj version`() {
+        val entry = PlaylistImportEntry("Lean On", "DJ Snake", durationMs = 180_000L)
+
+        listOf("Lean On Official MV", "DJ Snake - Lean On (Official Video)").forEach { title ->
+            val official = scoreImportBiliVideo(entry, video(title, "DJ Snake", durationSec = 180, play = 100_000L))
+            assertEquals(title, false, official.versionMismatch)
+            assertTrue("$title scored ${official.score}", official.score >= IMPORT_SCORE_HIGH)
+        }
+        // 真的是 DJ 版时照样拦下
+        val remix = scoreImportBiliVideo(entry, video("DJ Snake - Lean On DJ版 Remix", "搬运", durationSec = 180))
+        assertTrue(remix.versionMismatch)
+        // 歌手后面括号里的说明仍然算数
+        val live = PlaylistImportEntry("晴天", "周杰伦 (Live)", durationMs = 270_000L)
+        assertTrue(scoreImportBiliVideo(live, video("周杰伦 晴天 官方MV", "杰威尔音乐", durationSec = 270)).versionMismatch)
+    }
+
+    @Test
+    fun `a one character title matches when it stands alone and the artist agrees`() {
+        val entry = PlaylistImportEntry("光", "陈粒")
+
+        val official = scoreImportBiliVideo(entry, video("陈粒《光》官方MV", "陈粒"))
+        assertTrue("official=${official.score}", official.score >= IMPORT_BILI_ACCEPT_SCORE)
+
+        val inAnotherWord = scoreImportBiliVideo(entry, video("陈粒 时光机 现场", "陈粒"))
+        assertTrue("inAnotherWord=${inAnotherWord.score}", inAnotherWord.score < IMPORT_BILI_ACCEPT_SCORE)
+        val otherArtist = scoreImportBiliVideo(entry, video("《光》官方MV", "某乐队"))
+        assertTrue("otherArtist=${otherArtist.score}", otherArtist.score < IMPORT_BILI_ACCEPT_SCORE)
+    }
 }

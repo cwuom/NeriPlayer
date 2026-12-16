@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.viewmodel.playlist.importer
 
 import android.app.Application
+import java.io.IOException
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -18,6 +19,15 @@ import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchResult
 import moe.ouom.neriplayer.platform.playlistimport.match.PlaylistImportMatcher
 import moe.ouom.neriplayer.platform.playlistimport.source.PlaylistImportLinkResolver
 import moe.ouom.neriplayer.platform.playlistimport.source.RemoteImportPlaylist
+
+/** 一次写入的实际结果：写到了哪张歌单、它现在叫什么、真正新增了哪些歌 */
+internal class PlaylistImportSaveOutcome(
+    val playlistId: Long,
+    val playlistName: String,
+    /** true 表示追加到了已有的歌单 */
+    val appended: Boolean,
+    val addedSongs: List<SongItem>
+)
 
 /** 导入流程对外部的全部依赖，测试里换成假的 */
 internal interface PlaylistImportPorts {
@@ -43,13 +53,11 @@ internal interface PlaylistImportPorts {
     /** 「我喜欢的音乐」「本地文件」这类系统歌单的名字不能占用 */
     fun isReservedPlaylistName(name: String): Boolean
 
+    /** 只用来在界面上提示「会追加到已有歌单」，真正写到哪里由 [savePlaylist] 在写入时决定 */
     fun findPlaylistIdByName(name: String): Long?
 
-    /** 返回新歌单的 id 和实际写入的歌曲数 */
-    suspend fun createPlaylist(name: String, songs: List<SongItem>): Pair<Long, Int>
-
-    /** 返回实际新增的歌曲数，歌单里已有的不重复添加 */
-    suspend fun appendToPlaylist(playlistId: Long, songs: List<SongItem>): Int
+    /** 有同名歌单就追加（已有的歌不重复添加），没有就新建 */
+    suspend fun savePlaylist(name: String, songs: List<SongItem>): PlaylistImportSaveOutcome
 }
 
 internal class AppPlaylistImportPorts(private val application: Application) : PlaylistImportPorts {
@@ -103,12 +111,18 @@ internal class AppPlaylistImportPorts(private val application: Application) : Pl
         return playlists.playlists.value.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
     }
 
-    override suspend fun createPlaylist(name: String, songs: List<SongItem>): Pair<Long, Int> {
+    override suspend fun savePlaylist(name: String, songs: List<SongItem>): PlaylistImportSaveOutcome {
+        // 歌单还没从磁盘读完时列表是空的，这时按名字找一定找不到，会多建出一张同名歌单
+        if (!playlists.awaitInitialized()) throw IOException("local playlists unavailable")
+        val existingId = findPlaylistIdByName(name)
+        if (existingId != null) {
+            val added = playlists.addSongsToPlaylistWithResult(existingId, songs).addedSongs
+            // 写完再看一眼：歌单在这期间被改了名就报它现在的名字，被删掉了就落到下面新建一张
+            val target = playlists.playlists.value.firstOrNull { it.id == existingId }
+            if (target != null) return PlaylistImportSaveOutcome(target.id, target.name, appended = true, added)
+        }
+        // 撞名时仓库会给新歌单加后缀，所以名字以它返回的为准
         val playlist = playlists.createPlaylistWithSongs(name, songs)
-        return playlist.id to playlist.songs.size
-    }
-
-    override suspend fun appendToPlaylist(playlistId: Long, songs: List<SongItem>): Int {
-        return playlists.addSongsToPlaylistAndCount(playlistId, songs)
+        return PlaylistImportSaveOutcome(playlist.id, playlist.name, appended = false, playlist.songs)
     }
 }

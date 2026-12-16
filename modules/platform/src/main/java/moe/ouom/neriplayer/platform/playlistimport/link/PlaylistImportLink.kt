@@ -48,15 +48,6 @@ private val qqPlaylistPathRegex = Regex("""/(?:playlist|playsquare)/(\d+)""")
 private val qqSongPathRegex = Regex("""/songDetail/([0-9A-Za-z]+)""")
 private val kuwoPlaylistPathRegex = Regex("""/playlist(?:_detail)?/(\d+)""")
 
-private val shortLinkHosts = setOf(
-    "163cn.tv",
-    "163cn.com",
-    "b23.tv",
-    "bili2233.cn",
-    "t.kugou.com",
-    "t1.kugou.com"
-)
-
 /** 取出文本里的全部链接，去掉句末标点 */
 fun extractPlaylistImportUrls(text: String): List<String> {
     return importUrlRegex.findAll(text)
@@ -77,14 +68,16 @@ fun extractKugouCodes(text: String): List<PlaylistImportLink.KugouCode> {
 fun recognizePlaylistImportLink(rawUrl: String): PlaylistImportLink? {
     val url = rawUrl.trim().replace("&amp;", "&")
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
-    val host = uri.host?.lowercase(Locale.US) ?: return null
+    val scheme = uri.scheme?.lowercase(Locale.US)
+    if (scheme != "http" && scheme != "https") return null
+    val host = uri.host?.lowercase(Locale.US)?.trimEnd('.') ?: return null
     return when {
-        host in shortLinkHosts -> PlaylistImportLink.Short(url)
-        host.endsWith("music.163.com") -> recognizeNetease(uri)
-        host.endsWith("y.qq.com") -> recognizeQQ(uri, url)
-        host.endsWith("kugou.com") -> recognizeKugou(uri, url)
-        host.endsWith("kuwo.cn") -> recognizeKuwo(uri)
-        host.endsWith("bilibili.com") -> recognizeBili(url)
+        host in importShortLinkHosts -> PlaylistImportLink.Short(url)
+        host.isImportHostOf(IMPORT_HOST_NETEASE) -> recognizeNetease(uri)
+        host.isImportHostOf(IMPORT_HOST_QQ) -> recognizeQQ(uri, url)
+        host.isImportHostOf(IMPORT_HOST_KUGOU) -> recognizeKugou(uri, url)
+        host.isImportHostOf(IMPORT_HOST_KUWO) -> recognizeKuwo(uri)
+        host.isImportHostOf(IMPORT_HOST_BILI) -> recognizeBili(url)
         else -> null
     }
 }

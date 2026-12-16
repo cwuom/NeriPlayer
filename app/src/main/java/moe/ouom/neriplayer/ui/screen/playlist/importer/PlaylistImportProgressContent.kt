@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +45,7 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportProgress
 internal fun PlaylistImportProgressContent(
     title: String,
     progress: PlaylistImportProgress,
-    onCancel: () -> Unit,
+    onCancel: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -51,8 +53,10 @@ internal fun PlaylistImportProgressContent(
     Column(
         modifier = modifier
             .fillMaxSize()
+            // 横屏手机的高度放不下进度环加按钮，放不下时能滚，取消按钮不会被挤没
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp)
-            .padding(bottom = LocalMiniPlayerHeight.current + 56.dp),
+            .padding(top = 16.dp, bottom = LocalMiniPlayerHeight.current + 56.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -77,16 +81,21 @@ internal fun PlaylistImportProgressContent(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = stringResource(AppR.string.playlist_import_progress, progress.done, progress.total),
+            text = stringResource(AppR.string.playlist_import_count_progress, progress.done, progress.total),
             style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
             color = colors.onSurfaceVariant
         )
         Spacer(Modifier.height(28.dp))
-        ImportSoftButton(
-            text = stringResource(AppR.string.playlist_import_cancel),
-            onClick = onCancel,
-            tint = colors.onSurface
-        )
+        // 已经开始写入歌单时没有取消可言，按钮收起来，位置留着不让上面的内容跳动
+        Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+            if (onCancel != null) {
+                ImportSoftButton(
+                    text = stringResource(AppR.string.playlist_import_cancel),
+                    onClick = onCancel,
+                    tint = colors.onSurface
+                )
+            }
+        }
     }
 }
 

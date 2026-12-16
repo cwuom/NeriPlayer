@@ -66,6 +66,7 @@ internal fun emphasizeDigits(text: String, digits: SpanStyle): AnnotatedString =
 internal fun PlaylistImportDetectedCard(
     state: PlaylistImportUiState,
     onOrderChange: (PlaylistImportOrder) -> Unit,
+    onFirstLineIsSongChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -108,6 +109,7 @@ internal fun PlaylistImportDetectedCard(
                 DetectedDraft(current)
             }
         }
+        LeadingLineSwitch(state = state, onFirstLineIsSongChange = onFirstLineIsSongChange)
         if (draft.format == PlaylistImportFormat.PLAIN_TEXT && draft.entries.any { it.artist.isNotBlank() }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -126,6 +128,42 @@ internal fun PlaylistImportDetectedCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * 第一行被猜成歌单名时把这件事说出来，并给一个改判的入口：猜错了就会少导一首歌，不能悄悄地猜。
+ * 改判之后这一行还在，随时能改回去。
+ */
+@Composable
+private fun LeadingLineSwitch(state: PlaylistImportUiState, onFirstLineIsSongChange: (Boolean) -> Unit) {
+    val leadingTitle = state.draft.leadingTitle
+    if (leadingTitle == null && !state.firstLineIsSong) return
+    val colors = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = if (leadingTitle != null) {
+                stringResource(AppR.string.playlist_import_leading_title_used, leadingTitle)
+            } else {
+                stringResource(AppR.string.playlist_import_leading_song_used)
+            },
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        ImportSoftButton(
+            text = stringResource(
+                if (leadingTitle != null) {
+                    AppR.string.playlist_import_leading_title_as_song
+                } else {
+                    AppR.string.playlist_import_leading_song_as_title
+                }
+            ),
+            onClick = { onFirstLineIsSongChange(leadingTitle != null) },
+            height = 36.dp
+        )
     }
 }
 

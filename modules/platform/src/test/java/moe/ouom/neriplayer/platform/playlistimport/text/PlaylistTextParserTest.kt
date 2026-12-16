@@ -266,7 +266,8 @@ class PlaylistTextParserTest {
         val base = parsePlaylistImportText("晴天 - 周杰伦\n稻香 - 周杰伦").entries
         val extra = parsePlaylistImportText("稻香 - 周杰伦\n夜曲 - 周杰伦").entries
 
-        assertEquals(listOf("晴天", "稻香", "夜曲"), mergePlaylistImportEntries(base, extra).entries.map { it.title })
+        val merger = PlaylistImportMerger(base).apply { add(extra) }
+        assertEquals(listOf("晴天", "稻香", "夜曲"), merger.entries.map { it.title })
     }
 
     @Test
@@ -299,12 +300,15 @@ class PlaylistTextParserTest {
         val base = (1..MAX_PLAYLIST_IMPORT_ENTRIES - 2).map { PlaylistImportEntry("歌曲$it", "歌手") }
         val extra = (1..7).map { PlaylistImportEntry("新歌$it", "歌手") } + base.first()
 
-        val merged = mergePlaylistImportEntries(base, extra)
+        val merged = PlaylistImportMerger(base).apply { add(extra) }
 
         assertEquals(MAX_PLAYLIST_IMPORT_ENTRIES, merged.entries.size)
         // 重复的那首不算被截断
         assertEquals(5, merged.truncatedCount)
-        assertEquals(0, mergePlaylistImportEntries(base, extra.take(2)).truncatedCount)
+        assertEquals(0, PlaylistImportMerger(base).apply { add(extra.take(2)) }.truncatedCount)
+        // 已经被挤掉的歌再来一次，不重复计数
+        merged.add(extra)
+        assertEquals(5, merged.truncatedCount)
     }
 
     @Test
@@ -356,5 +360,64 @@ class PlaylistTextParserTest {
         val gap = " ".repeat(20_000)
         assertEquals(listOf("Song", "Artist"), parsePlainPlaylistLine("Song${gap}Artist")?.parts)
         assertEquals("Song", parsePlainPlaylistLine("Song$gap@ 网易云音乐")?.parts?.single())
+    }
+
+    @Test
+    fun `a quoted csv cell may span lines and a stray quote does not swallow the rest`() {
+        val quoted = parsePlaylistImportText("title,artist\n\"Hello\nWorld\",Singer\nYellow,Coldplay")
+        assertEquals(listOf("Hello World", "Yellow"), quoted.entries.map { it.title })
+        assertEquals(listOf("Singer", "Coldplay"), quoted.entries.map { it.artist })
+
+        val stray = parsePlaylistImportText("title,artist\n\"Heroes,David Bowie\nYellow,Coldplay\nFix You,Coldplay")
+        assertEquals(3, stray.entries.size)
+        assertEquals(listOf("Yellow", "Fix You"), stray.entries.drop(1).map { it.title })
+    }
+
+    @Test
+    fun `track lists grouped under artists are still found`() {
+        val draft = parsePlaylistImportText(
+            """{"name":"Favorites","artists":[{"name":"Coldplay","tracks":[{"title":"Yellow"},{"title":"Fix You"}]}]}"""
+        )
+
+        assertEquals(listOf("Yellow", "Fix You"), draft.entries.map { it.title })
+    }
+
+    @Test
+    fun `cover addresses in pasted json are kept only for the platforms' own image hosts`() {
+        val draft = parsePlaylistImportText(
+            """[{"name":"晴天","artist":"周杰伦","picUrl":"https://evil.example/a.jpg"},""" +
+                """{"name":"稻香","artist":"周杰伦","picUrl":"http://p1.music.126.net/a.jpg"},""" +
+                """{"name":"夜曲","artist":"周杰伦","picUrl":"https://music.126.net.evil.example/a.jpg"}]"""
+        )
+
+        assertEquals(listOf(null, "http://p1.music.126.net/a.jpg", null), draft.entries.map { it.coverUrl })
+    }
+
+    @Test
+    fun `a run of full width spaces does not become a column gap`() {
+        assertEquals(listOf("Hello World"), parsePlainPlaylistLine("Hello\u3000\u3000\u3000World")?.parts)
+        assertEquals(listOf("Hello", "World"), parsePlainPlaylistLine("Hello    World")?.parts)
+    }
+
+    @Test
+    fun `every song link on a line becomes a song`() {
+        val draft = parsePlaylistImportText("https://music.163.com/song?id=1 https://music.163.com/song?id=2")
+
+        assertEquals(listOf(1L, 2L), draft.entries.map { it.neteaseSongId })
+    }
+
+    @Test
+    fun `the guessed playlist name is reported and can be switched off`() {
+        val text = "Imagine\nYellow - Coldplay\nFix You - Coldplay"
+
+        val guessed = parsePlaylistImportText(text)
+        assertEquals("Imagine", guessed.name)
+        assertEquals("Imagine", guessed.leadingTitle)
+        assertEquals(2, guessed.entries.size)
+
+        val asSong = parsePlaylistImportText(text, firstLineIsSong = true)
+        assertEquals(null, asSong.name)
+        assertEquals(null, asSong.leadingTitle)
+        assertEquals(listOf("Imagine", "Yellow", "Fix You"), asSong.entries.map { it.title })
     }
 }

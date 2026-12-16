@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.playlistimport.link
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,5 +118,35 @@ class PlaylistImportLinkTest {
             listOf(PlaylistImportLink.KugouCode("40725013"), PlaylistImportLink.KugouCode("123456")),
             extractKugouCodes("酷狗码：40725013 另一个酷狗码 123456")
         )
+    }
+
+    @Test
+    fun `look-alike domains are not the platforms`() {
+        listOf(
+            "https://notkugou.com/special/single/123.html",
+            "https://evilbilibili.com/video/BV1xx411c7mD",
+            "https://fakekuwo.cn/playlist_detail/1",
+            "https://y.qq.com.evil.example/n/ryqq/playlist/1",
+            "https://evilmusic.163.com.example/playlist?id=1",
+            "ftp://music.163.com/playlist?id=1"
+        ).forEach { assertNull(it, recognizePlaylistImportLink(it)) }
+
+        assertEquals(PlaylistImportLink.KugouSpecial(123L), recognizePlaylistImportLink("https://m.kugou.com/special/single/123.html"))
+        assertEquals(PlaylistImportLink.NeteasePlaylist(1L), recognizePlaylistImportLink("https://y.music.163.com/m/playlist?id=1"))
+    }
+
+    @Test
+    fun `only platform hosts may be requested and only their image hosts may serve covers`() {
+        assertTrue(isPlaylistImportLinkHost("b23.tv"))
+        assertTrue(isPlaylistImportLinkHost("www.bilibili.com"))
+        assertTrue(isPlaylistImportLinkHost("C6.Y.QQ.COM"))
+        assertFalse(isPlaylistImportLinkHost("bilibili.com.evil.example"))
+        assertFalse(isPlaylistImportLinkHost("127.0.0.1"))
+
+        assertTrue(isTrustedImportCoverUrl("https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg"))
+        assertTrue(isTrustedImportCoverUrl("http://i0.hdslb.com/bfs/archive/a.jpg"))
+        assertFalse(isTrustedImportCoverUrl("https://my-navidrome.example/rest/getCoverArt?id=al-1"))
+        assertFalse(isTrustedImportCoverUrl("https://user@music.126.net/a.jpg"))
+        assertFalse(isTrustedImportCoverUrl("content://media/external/images/1"))
     }
 }

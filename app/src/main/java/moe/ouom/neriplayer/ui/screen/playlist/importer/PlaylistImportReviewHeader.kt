@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
@@ -154,7 +156,7 @@ internal fun ImportMatchOverview(
             )
             Text(
                 text = if (matching) {
-                    stringResource(AppR.string.playlist_import_progress, state.progress.done, state.progress.total)
+                    stringResource(AppR.string.playlist_import_count_progress, state.progress.done, state.progress.total)
                 } else {
                     pluralStringResource(AppR.plurals.playlist_import_song_count, summary.total, summary.total)
                 },
@@ -249,6 +251,8 @@ internal fun ImportLyricsToggle(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(colors.onSurface.copy(alpha = 0.045f))
+            // 整行是一个开关：读屏读到的是「补齐歌词，开关，已开启」，而不是一个没名字的开关
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -271,7 +275,7 @@ internal fun ImportLyricsToggle(
                 color = colors.onSurfaceVariant
             )
         }
-        NeriSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        NeriSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

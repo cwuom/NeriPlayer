@@ -100,6 +100,7 @@ internal data class PlaylistImportResult(
     val addedCount: Int,
     val neteaseCount: Int,
     val bilibiliCount: Int,
+    /** 实际写进歌单的歌里带上了歌词的数量；歌单里原本就有的歌不会被改动，不计入 */
     val lyricCount: Int
 ) {
     val skippedCount: Int get() = (requestedCount - addedCount).coerceAtLeast(0)
@@ -111,6 +112,8 @@ internal data class PlaylistImportUiState(
     val order: PlaylistImportOrder = PlaylistImportOrder.AUTO,
     val draft: PlaylistImportDraft = PlaylistImportDraft.Empty,
     val parsing: Boolean = false,
+    /** 用户说了第一行是歌而不是歌单名；只对当前这段文本有效 */
+    val firstLineIsSong: Boolean = false,
     val playlistName: String = "",
     /** 已经有同名歌单时不新建，直接追加 */
     val appendsToExisting: Boolean = false,
@@ -125,6 +128,8 @@ internal data class PlaylistImportUiState(
     /** 网易云搜索失败、只能靠 B 站匹配的歌曲数 */
     val neteaseUnavailableCount: Int = 0,
     val fetchLyrics: Boolean = true,
+    /** 已经开始往歌单里写，这一步不能取消 */
+    val committing: Boolean = false,
     val result: PlaylistImportResult? = null
 ) {
     val canStart: Boolean get() = stage == PlaylistImportStage.INPUT && !draft.isEmpty

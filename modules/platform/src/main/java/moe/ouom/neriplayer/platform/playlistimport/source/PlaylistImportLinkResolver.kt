@@ -9,7 +9,12 @@ import moe.ouom.neriplayer.platform.playlistimport.link.findKugouCollectionLink
 import moe.ouom.neriplayer.platform.playlistimport.link.recognizePlaylistImportLink
 import okhttp3.OkHttpClient
 
-/** 把分享链接展开成歌曲条目；各平台只取公开歌单，不需要登录 */
+/**
+ * 把分享链接展开成歌曲条目。
+ *
+ * QQ 音乐、酷狗、酷我走不带登录态的公开接口。网易云歌单和 B 站收藏夹用的是应用里已登录的账号，
+ * 所以除了公开歌单，账号自己看得到的私密歌单、收藏夹也读得出来；没登录时只能读公开的。
+ */
 class PlaylistImportLinkResolver(
     httpClient: OkHttpClient,
     neteaseClient: NeteaseClient,

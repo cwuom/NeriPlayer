@@ -204,6 +204,7 @@ private fun ImportPages(
                     }
                 },
                 onOrderChange = session::setOrder,
+                onFirstLineIsSongChange = session::setFirstLineIsSong,
                 onStart = {
                     keyboard?.hide()
                     session.startMatching()
@@ -224,7 +225,7 @@ private fun ImportPages(
                     if (state.fetchLyrics) AppR.string.playlist_import_importing else AppR.string.playlist_import_importing_plain
                 ),
                 progress = state.progress,
-                onCancel = session::cancelImport
+                onCancel = session::cancelImport.takeUnless { state.committing }
             )
             ImportPage.DONE -> state.result?.let { result ->
                 PlaylistImportDoneContent(

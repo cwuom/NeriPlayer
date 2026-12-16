@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,7 +31,7 @@ import moe.ouom.neriplayer.platform.playlistimport.enrich.applyImportEnrichment
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchResult
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
-import moe.ouom.neriplayer.platform.playlistimport.text.mergePlaylistImportEntries
+import moe.ouom.neriplayer.platform.playlistimport.text.PlaylistImportMerger
 import moe.ouom.neriplayer.platform.playlistimport.text.parsePlaylistImportText
 
 private const val TAG = "PlaylistImportSession"
@@ -39,7 +40,7 @@ private const val IMPORT_PARALLELISM = 3
 
 private class MetadataTask(val candidateKey: String, val deferred: Deferred<ImportTrackMetadata?>)
 
-private class ImportedSong(val song: SongItem, val source: ImportMatchSource, val hasLyrics: Boolean)
+private class ImportedSong(val song: SongItem, val source: ImportMatchSource)
 
 /**
  * 一次剪贴板导入的全部状态：解析文本、展开链接、匹配音源、补齐封面歌词、写入歌单。
@@ -67,15 +68,34 @@ internal class PlaylistImportSession(
     private val metadataGate = Semaphore(METADATA_PARALLELISM)
 
     fun setText(text: String) {
-        if (_state.value.stage != PlaylistImportStage.INPUT) return
-        _state.update { it.copy(text = text, parsing = text.isNotBlank()) }
+        if (!editInput()) return
+        _state.update {
+            it.copy(text = text, parsing = text.isNotBlank(), firstLineIsSong = it.firstLineIsSong && it.text == text)
+        }
         scheduleParse(debounce = true)
     }
 
     fun setOrder(order: PlaylistImportOrder) {
-        if (_state.value.stage != PlaylistImportStage.INPUT) return
+        if (!editInput()) return
         _state.update { it.copy(order = order, parsing = it.text.isNotBlank()) }
         scheduleParse(debounce = false)
+    }
+
+    /** 第一行被猜成歌单名时，用户可以改判成一首歌（或者改回去） */
+    fun setFirstLineIsSong(isSong: Boolean) {
+        if (!editInput()) return
+        _state.update { it.copy(firstLineIsSong = isSong, parsing = it.text.isNotBlank()) }
+        scheduleParse(debounce = false)
+    }
+
+    /**
+     * 只有还在粘贴页才能改输入。刚点了「开始匹配」、文本还在解析的那一瞬间又改了输入，
+     * 就把那次开始作废：联网只能用用户点下按钮时看到的那份内容。
+     */
+    private fun editInput(): Boolean {
+        if (_state.value.stage != PlaylistImportStage.INPUT) return false
+        workJob?.cancel()
+        return true
     }
 
     fun setPlaylistName(name: String) {
@@ -116,11 +136,17 @@ internal class PlaylistImportSession(
     }
 
     fun startMatching() {
-        if (!_state.value.canStart || workJob?.isActive == true) return
+        val snapshot = _state.value
+        if (!snapshot.canStart || workJob?.isActive == true) return
+        parseJob?.cancel()
         workJob = scope.launch {
-            parseJob?.join()
-            val draft = _state.value.draft
-            if (draft.isEmpty) return@launch
+            // 不等后台那次解析，直接解析按下按钮时的这份文本；期间输入再变会取消这次开始（见 editInput）
+            val draft = withContext(workDispatcher) { snapshot.parseText() }
+            _state.update { it.withDraft(draft) }
+            if (draft.isEmpty) {
+                _notices.tryEmit(PlaylistImportNotice.NOTHING_FOUND)
+                return@launch
+            }
             val entries = resolveLinks(draft)
             if (entries.isEmpty()) {
                 _state.update { it.copy(stage = PlaylistImportStage.INPUT) }
@@ -147,6 +173,7 @@ internal class PlaylistImportSession(
 
     /** 回到粘贴页，文本保留 */
     fun backToInput() {
+        if (_state.value.committing) return
         workJob?.cancel()
         cancelMetadataTasks()
         _state.update {
@@ -164,14 +191,17 @@ internal class PlaylistImportSession(
         }
     }
 
+    /** 补封面歌词的阶段可以取消；一旦开始往歌单里写就只能等它写完 */
     fun cancelImport() {
-        if (_state.value.stage != PlaylistImportStage.IMPORTING) return
+        val current = _state.value
+        if (current.stage != PlaylistImportStage.IMPORTING || current.committing) return
         workJob?.cancel()
         _state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
     }
 
     /** 导入完成后清空，准备导下一张歌单 */
     fun reset() {
+        if (_state.value.committing) return
         parseJob?.cancel()
         workJob?.cancel()
         cancelMetadataTasks()
@@ -203,13 +233,15 @@ internal class PlaylistImportSession(
             }
             try {
                 val songs = withContext(workDispatcher) { buildSongs(rows, snapshot.fetchLyrics) }
-                val result = save(name, songs)
-                _state.update { it.copy(stage = PlaylistImportStage.DONE, result = result) }
+                // 写入不可取消：歌单已经改了却退回核对页，用户分不清到底写没写进去
+                _state.update { it.copy(committing = true) }
+                val result = withContext(NonCancellable) { save(name, songs) }
+                _state.update { it.copy(stage = PlaylistImportStage.DONE, result = result, committing = false) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 NPLogger.e(TAG, "import failed: ${error.message}", error)
-                _state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
+                _state.update { it.copy(stage = PlaylistImportStage.REVIEW, committing = false) }
                 _notices.tryEmit(PlaylistImportNotice.SAVE_FAILED)
             }
         }
@@ -220,13 +252,22 @@ internal class PlaylistImportSession(
         parseJob = scope.launch {
             if (debounce) delay(parseDebounceMs)
             val snapshot = _state.value
-            val draft = withContext(workDispatcher) { parsePlaylistImportText(snapshot.text, snapshot.order) }
-            _state.update { current ->
-                if (current.text != snapshot.text || current.order != snapshot.order) return@update current
-                val named = if (nameEdited) current else current.withPlaylistName(draft.name.orEmpty())
-                named.copy(draft = draft, parsing = false)
-            }
+            val draft = withContext(workDispatcher) { snapshot.parseText() }
+            _state.update { current -> if (current.hasSameInputAs(snapshot)) current.withDraft(draft) else current }
         }
+    }
+
+    private fun PlaylistImportUiState.parseText(): PlaylistImportDraft {
+        return parsePlaylistImportText(text, order, firstLineIsSong)
+    }
+
+    private fun PlaylistImportUiState.hasSameInputAs(other: PlaylistImportUiState): Boolean {
+        return text == other.text && order == other.order && firstLineIsSong == other.firstLineIsSong
+    }
+
+    private fun PlaylistImportUiState.withDraft(draft: PlaylistImportDraft): PlaylistImportUiState {
+        val named = if (nameEdited) this else withPlaylistName(draft.name.orEmpty())
+        return named.copy(draft = draft, parsing = false)
     }
 
     private suspend fun resolveLinks(draft: PlaylistImportDraft): List<PlaylistImportEntry> {
@@ -234,17 +275,14 @@ internal class PlaylistImportSession(
         _state.update {
             it.copy(stage = PlaylistImportStage.RESOLVING, progress = PlaylistImportProgress(0, draft.links.size))
         }
-        var entries = draft.entries
+        val merger = PlaylistImportMerger(draft.entries)
         var failed = 0
         var missing = 0
-        var truncated = 0
         var remoteName = ""
         draft.links.forEachIndexed { index, link ->
             try {
                 val playlist = withContext(workDispatcher) { ports.resolveLink(link) }
-                val merged = mergePlaylistImportEntries(entries, playlist.entries)
-                entries = merged.entries
-                truncated += merged.truncatedCount
+                merger.add(playlist.entries)
                 missing += playlist.missingCount
                 if (remoteName.isBlank()) remoteName = playlist.name
             } catch (cancellation: CancellationException) {
@@ -257,9 +295,13 @@ internal class PlaylistImportSession(
         }
         _state.update { current ->
             val named = if (nameEdited || current.playlistName.isNotBlank()) current else current.withPlaylistName(remoteName)
-            named.copy(failedLinkCount = failed, missingRemoteCount = missing, truncatedLinkCount = truncated)
+            named.copy(
+                failedLinkCount = failed,
+                missingRemoteCount = missing,
+                truncatedLinkCount = merger.truncatedCount
+            )
         }
-        return entries
+        return merger.entries
     }
 
     private suspend fun runMatching(entries: List<PlaylistImportEntry>) {
@@ -344,8 +386,7 @@ internal class PlaylistImportSession(
         _state.update { it.copy(progress = it.progress.copy(done = it.progress.done + 1)) }
         return ImportedSong(
             song = applyImportEnrichment(candidate.song, metadata, lyrics),
-            source = candidate.source,
-            hasLyrics = lyrics != null
+            source = candidate.source
         )
     }
 
@@ -364,22 +405,17 @@ internal class PlaylistImportSession(
     }
 
     private suspend fun save(name: String, songs: List<ImportedSong>): PlaylistImportResult {
-        val items = songs.map { it.song }
-        val existingId = ports.findPlaylistIdByName(name)
-        val (playlistId, added) = if (existingId != null) {
-            existingId to ports.appendToPlaylist(existingId, items)
-        } else {
-            ports.createPlaylist(name, items)
-        }
+        val outcome = ports.savePlaylist(name, songs.map { it.song })
         return PlaylistImportResult(
-            playlistId = playlistId,
-            playlistName = name,
-            appended = existingId != null,
+            playlistId = outcome.playlistId,
+            playlistName = outcome.playlistName,
+            appended = outcome.appended,
             requestedCount = songs.size,
-            addedCount = added,
+            addedCount = outcome.addedSongs.size,
             neteaseCount = songs.count { it.source == ImportMatchSource.NETEASE },
             bilibiliCount = songs.count { it.source == ImportMatchSource.BILIBILI },
-            lyricCount = songs.count { it.hasLyrics }
+            // 歌单里原本就有的歌不会被覆盖，找到的歌词也就没写进去，只数真正新增的
+            lyricCount = outcome.addedSongs.count { !it.matchedLyric.isNullOrBlank() }
         )
     }
 

@@ -58,6 +58,15 @@ internal fun importVersionMarkers(value: String): Set<Int> {
     return markers
 }
 
+/**
+ * 用户想要的版本：歌名里的标记都算；歌手那一栏只看括号里的说明（「周杰伦 (Live)」），
+ * 名字本身不算，否则「DJ Snake」会被当成点名要 DJ 版。
+ */
+internal fun importWantedVersionMarkers(title: String, artist: String): Set<Int> {
+    val artistNotes = bracketRegex.findAll(artist).joinToString(" ") { it.value }
+    return importVersionMarkers(title) + importVersionMarkers(artistNotes)
+}
+
 /** 括号里或「 - 」后面以「版」结尾、又不是完整版 / 专辑版这类同一录音的说明 */
 private fun hasVariantEdition(value: String): Boolean {
     val notes = bracketRegex.findAll(value).map { it.value } + listOfNotNull(dashSuffixRegex.find(value)?.value)

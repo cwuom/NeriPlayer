@@ -75,6 +75,10 @@
     <string name="playlist_import_format_link">分享链接</string>
     <string name="playlist_import_link_hint">链接里的歌曲会在开始匹配时读取</string>
 
+    <string name="playlist_import_leading_title_used">第一行「%1$s」当作了歌单名</string>
+    <string name="playlist_import_leading_title_as_song">它是一首歌</string>
+    <string name="playlist_import_leading_song_used">第一行已算作歌曲</string>
+    <string name="playlist_import_leading_song_as_title">当作歌单名</string>
     <string name="playlist_import_order_title">每行的顺序</string>
     <string name="playlist_import_order_auto">自动判断</string>
     <string name="playlist_import_order_title_first">歌名在前</string>
@@ -83,7 +87,7 @@
     <string name="playlist_import_start">开始匹配</string>
     <string name="playlist_import_resolving">正在读取歌单链接</string>
     <string name="playlist_import_matching">正在匹配音源</string>
-    <string name="playlist_import_progress">%1$d / %2$d</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
     <string name="playlist_import_cancel">取消</string>
 
     <string name="playlist_import_name_label">歌单名称</string>

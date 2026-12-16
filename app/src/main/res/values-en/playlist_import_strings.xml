@@ -82,6 +82,10 @@
     <string name="playlist_import_format_link">Share link</string>
     <string name="playlist_import_link_hint">Songs behind the links are loaded when matching starts</string>
 
+    <string name="playlist_import_leading_title_used">First line “%1$s” is used as the playlist name</string>
+    <string name="playlist_import_leading_title_as_song">It\'s a song</string>
+    <string name="playlist_import_leading_song_used">The first line counts as a song</string>
+    <string name="playlist_import_leading_song_as_title">Use as name</string>
     <string name="playlist_import_order_title">Order on each line</string>
     <string name="playlist_import_order_auto">Auto</string>
     <string name="playlist_import_order_title_first">Title first</string>
@@ -90,7 +94,7 @@
     <string name="playlist_import_start">Start matching</string>
     <string name="playlist_import_resolving">Loading playlist links</string>
     <string name="playlist_import_matching">Matching songs</string>
-    <string name="playlist_import_progress">%1$d / %2$d</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
     <string name="playlist_import_cancel">Cancel</string>
 
     <string name="playlist_import_name_label">Playlist name</string>

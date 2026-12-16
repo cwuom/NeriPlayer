@@ -108,7 +108,8 @@ internal fun PlaylistImportCandidateSheet(
                 )
             }
             LazyColumn(
-                modifier = Modifier.heightIn(max = 460.dp),
+                // 不占满：窗口矮的时候先把下面「不导入这首」的位置留出来，列表自己在剩下的高度里滚
+                modifier = Modifier.weight(1f, fill = false).heightIn(max = 460.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(row.candidates, key = { it.key }) { candidate ->

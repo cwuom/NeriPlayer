@@ -35,17 +35,19 @@ internal data class PlaylistOrderDecision(
 
 internal fun parsePlainPlaylistText(
     text: String,
-    order: PlaylistImportOrder
+    order: PlaylistImportOrder,
+    firstLineIsSong: Boolean = false
 ): ParsedPlaylistText {
     val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     val stripBareNumbers = hasSequentialBareNumbering(lines)
     val scan = PlainPlaylistScan()
     lines.forEach { line -> scan.accept(line, stripBareNumbers) }
-    scan.promoteLeadingTitle(lines.firstOrNull())
+    val leadingTitle = if (firstLineIsSong) null else scan.promoteLeadingTitle(lines.firstOrNull())
     val decision = resolvePlaylistOrder(order, scan.lines.map { it.line })
     return ParsedPlaylistText(
         format = PlaylistImportFormat.PLAIN_TEXT,
         name = scan.name,
+        leadingTitle = leadingTitle,
         entries = scan.lines.map { it.toEntry(decision) },
         links = scan.links,
         resolvedOrder = decision.order
@@ -74,9 +76,11 @@ private class PlainPlaylistScan {
         val recognized = urls.mapNotNull(::recognizePlaylistImportLink)
         val collectionLinks = recognized.filterNot { it.isSong } + extractKugouCodes(line)
         val remainder = urls.fold(line) { text, url -> text.replace(url, " ") }.trim()
+        val songLinks = recognized.filter { it.isSong }
         if (collectionLinks.isNotEmpty()) {
             links += collectionLinks
             name = name ?: shareBlurbName(remainder)
+            songLinks.forEach { lines += ScannedPlaylistLine(linkOnlyLine(line), it) }
             return
         }
         val label = playlistNameLabelRegex.find(remainder) ?: headingRegex.find(remainder)
@@ -85,28 +89,33 @@ private class PlainPlaylistScan {
             return
         }
         if (remainder.startsWith("//") || remainder.startsWith("#")) return
-        val songLink = recognized.firstOrNull()
+        // 一行里贴了好几条单曲链接时每条都是一首歌；行里的文字只说得清第一首
         val parsed = parsePlainPlaylistLine(remainder, stripBareNumbers)
-            ?: songLink?.let { PlainPlaylistLine(listOf(""), PlainPlaylistLine.Kind.TITLE_ONLY, raw = line) }
-            ?: return
-        lines += ScannedPlaylistLine(songLinkLine(parsed, songLink), songLink)
+        val described = songLinks.firstOrNull().takeIf { parsed != null }
+        if (parsed != null) lines += ScannedPlaylistLine(songLinkLine(parsed, described), described)
+        songLinks.drop(if (parsed != null) 1 else 0).forEach { lines += ScannedPlaylistLine(linkOnlyLine(line), it) }
     }
+
+    private fun linkOnlyLine(raw: String) = PlainPlaylistLine(listOf(""), PlainPlaylistLine.Kind.TITLE_ONLY, raw = raw)
 
     /**
      * 第一行孤零零一个标题、后面跟着一整份「歌名 - 歌手」时，它是歌单名而不是歌。
      * 带序号的第一行会被剥掉序号，和原文对不上，不会被误认。
+     *
+     * 这终究是猜的，所以把拿走的那一行返回出去：界面上会告诉用户，并且能一键改回「这是一首歌」。
      */
-    fun promoteLeadingTitle(firstLine: String?) {
-        if (name != null || firstLine == null || lines.size < MIN_LINES_WITH_LEADING_TITLE) return
+    fun promoteLeadingTitle(firstLine: String?): String? {
+        if (name != null || firstLine == null || lines.size < MIN_LINES_WITH_LEADING_TITLE) return null
         val head = lines.first()
-        val title = head.line.parts.singleOrNull() ?: return
-        if (head.songLink != null || head.line.kind != PlainPlaylistLine.Kind.TITLE_ONLY) return
-        if (title != firstLine || title.length > MAX_LEADING_TITLE_LENGTH) return
+        val title = head.line.parts.singleOrNull() ?: return null
+        if (head.songLink != null || head.line.kind != PlainPlaylistLine.Kind.TITLE_ONLY) return null
+        if (title != firstLine || title.length > MAX_LEADING_TITLE_LENGTH) return null
         val rest = lines.drop(1)
         val paired = rest.count { it.line.kind != PlainPlaylistLine.Kind.TITLE_ONLY }
-        if (paired * 5 < rest.size * 4) return
+        if (paired * 5 < rest.size * 4) return null
         name = title
         lines.removeAt(0)
+        return title
     }
 
     /** 单曲分享语里书名号外的文字是寒暄，不当歌手 */

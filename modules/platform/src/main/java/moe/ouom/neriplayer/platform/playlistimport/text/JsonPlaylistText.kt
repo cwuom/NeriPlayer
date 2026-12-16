@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.playlistimport.text
 
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportFormat
+import moe.ouom.neriplayer.platform.playlistimport.link.isTrustedImportCoverUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -44,22 +45,32 @@ private fun isLxMusicExport(root: Any): Boolean {
     return type.startsWith("playList") || type.startsWith("allData") || type.startsWith("defautlList")
 }
 
-private fun findLargestSongArray(node: Any?, parentName: String?, depth: Int): JsonSongArray? {
+/**
+ * [metadataField] 为 true 表示这个节点是某首歌的歌手、专辑字段：里面也是「带 name 的对象数组」，
+ * 这一层不能当成歌曲列表；但「歌手 → 歌曲」这种按歌手分组的 JSON，歌曲列表就挂在它下面，所以还要往里找。
+ */
+private fun findLargestSongArray(
+    node: Any?,
+    parentName: String?,
+    depth: Int,
+    metadataField: Boolean = false
+): JsonSongArray? {
     if (depth > MAX_JSON_DEPTH) return null
     return when (node) {
         is JSONObject -> {
             val name = playlistNameKeys.firstNotNullOfOrNull { node.stringOrNull(it) } ?: parentName
-            // 歌曲自己的歌手、专辑字段里也是「带 name 的对象数组」，不能当成歌曲列表
             val looksLikeSong = titleKeys.any { node.stringOrNull(it) != null }
             node.keys().asSequence()
-                .filterNot { key -> looksLikeSong && key in songMetadataKeys }
-                .mapNotNull { key -> findLargestSongArray(node.opt(key), name, depth + 1) }
+                .mapNotNull { key ->
+                    findLargestSongArray(node.opt(key), name, depth + 1, looksLikeSong && key in songMetadataKeys)
+                }
                 .maxByOrNull { it.entries.size }
         }
         is JSONArray -> {
             val objects = (0 until node.length()).mapNotNull { node.optJSONObject(it) }
-            val own = objects.mapNotNull { it.toImportEntry() }
-                .takeIf { it.isNotEmpty() }
+            val own = objects.takeUnless { metadataField }
+                ?.mapNotNull { it.toImportEntry() }
+                ?.takeIf { it.isNotEmpty() }
                 ?.let { JsonSongArray(it, parentName) }
             val nested = objects.mapNotNull { findLargestSongArray(it, parentName, depth + 1) }
             (listOfNotNull(own) + nested).maxByOrNull { it.entries.size }
@@ -78,8 +89,8 @@ private fun JSONObject.toImportEntry(): PlaylistImportEntry? {
             ?: meta?.stringOrNull("albumName").orEmpty(),
         durationMs = jsonDurationMs(),
         neteaseSongId = neteaseSongId(meta),
-        coverUrl = coverKeys.firstNotNullOfOrNull { key -> meta?.httpUrlOrNull(key) ?: httpUrlOrNull(key) }
-            ?: optJSONObject("al")?.httpUrlOrNull("picUrl"),
+        coverUrl = coverKeys.firstNotNullOfOrNull { key -> meta?.coverUrlOrNull(key) ?: coverUrlOrNull(key) }
+            ?: optJSONObject("al")?.coverUrlOrNull("picUrl"),
         raw = title
     )
 }
@@ -123,8 +134,9 @@ private fun JSONObject.stringOrNull(key: String): String? {
     return (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
 }
 
-private fun JSONObject.httpUrlOrNull(key: String): String? {
-    return stringOrNull(key)?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+/** 封面地址是别人写在文本里的，只收各音乐平台自己图床上的，免得一粘贴就去请求任意站点 */
+private fun JSONObject.coverUrlOrNull(key: String): String? {
+    return stringOrNull(key)?.takeIf(::isTrustedImportCoverUrl)
 }
 
 /** 歌手、专辑字段可能是字符串、带 name 的对象，或这两者的数组 */

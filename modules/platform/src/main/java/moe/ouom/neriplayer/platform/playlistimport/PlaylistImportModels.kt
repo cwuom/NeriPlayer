@@ -67,7 +67,9 @@ data class PlaylistImportDraft(
     /** 超过上限而被截掉的条目数 */
     val truncatedCount: Int = 0,
     /** AUTO 下实际采用的顺序，界面据此显示当前判定 */
-    val resolvedOrder: PlaylistImportOrder = PlaylistImportOrder.TITLE_FIRST
+    val resolvedOrder: PlaylistImportOrder = PlaylistImportOrder.TITLE_FIRST,
+    /** 第一行被猜成了歌单名、没算作歌曲时，这里是那一行的原文；界面据此让用户改判 */
+    val leadingTitle: String? = null
 ) {
     val isEmpty: Boolean get() = entries.isEmpty() && links.isEmpty()
 
