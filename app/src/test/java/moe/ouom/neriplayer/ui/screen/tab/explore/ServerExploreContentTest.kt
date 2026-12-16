@@ -26,6 +26,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.time.Duration
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resume
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -68,6 +71,7 @@ class ServerExploreContentTest {
     private val first = SubsonicProfile("00000000-0000-0000-0000-000000000001", "First server", "https://first.test/", "user")
     private val second = first.copy(id = "00000000-0000-0000-0000-000000000002", label = "Second server")
     private val requests = mutableListOf<ServerBrowseKey>()
+    private val hungRequests = mutableListOf<() -> Unit>()
     private lateinit var vm: ServerExploreViewModel
 
     @Before fun setUp() {
@@ -154,6 +158,7 @@ class ServerExploreContentTest {
 
     private fun mockRepository(
         profilesList: List<SubsonicProfile>,
+        hangs: (ServerBrowseKey) -> Boolean = { false },
         loader: (ServerBrowseKey) -> ServerBrowsePage
     ): SubsonicRepository {
         val accounts = Mockito.mock(SubsonicAccounts::class.java)
@@ -161,7 +166,19 @@ class ServerExploreContentTest {
         return Mockito.mock(SubsonicRepository::class.java) { call ->
             when (call.method.name) {
                 "getAccounts" -> accounts
-                "browse" -> loader(call.arguments[0] as ServerBrowseKey).also { requests += call.arguments[0] as ServerBrowseKey }
+                "browse" -> {
+                    val key = call.arguments[0] as ServerBrowseKey
+                    if (hangs(key)) {
+                        // 留在途中的请求：先挂起，测试再决定何时放行。Mockito 的 arguments 不含 Continuation
+                        requests += key
+                        @Suppress("UNCHECKED_CAST")
+                        val continuation = call.rawArguments.last() as Continuation<Any?>
+                        hungRequests += { continuation.resume(loader(key)) }
+                        COROUTINE_SUSPENDED
+                    } else {
+                        loader(key).also { requests += key }
+                    }
+                }
                 else -> null
             }
         }
@@ -179,7 +196,7 @@ class ServerExploreContentTest {
         resolveSongSections: suspend (Map<String, List<SongItem>>) -> Map<String, List<SongItem>> = { it },
         loader: (ServerBrowseKey) -> ServerBrowsePage
     ) {
-        val repository = mockRepository(listOf(first, second), loader)
+        val repository = mockRepository(listOf(first, second), loader = loader)
         compose.runOnIdle { vm = ServerExploreViewModel(repository) }
         compose.setContent {
             MaterialTheme {
@@ -435,5 +452,59 @@ class ServerExploreContentTest {
             assertEquals(6, vm.state.value.sections.first { it.profile.id == second.id }.page.albums.size)
         }
         compose.onNodeWithText(label(CoreCommonR.string.server_more)).assertDoesNotExist()
+    }
+
+    @Test fun `paging cut short by leaving the tab resumes once the tab is active again`() {
+        var hang = true
+        val repository = mockRepository(listOf(first), hangs = { hang && it.offset > 0 }) { key ->
+            ServerBrowsePage(
+                albums = (0 until 2).map { ServerAlbum(first.id, "album-${key.offset + it}", "Album ${key.offset + it}", "Artist", null, 2) },
+                hasMore = key.offset < 2
+            )
+        }
+        compose.runOnIdle { vm = ServerExploreViewModel(repository) }
+        var active by mutableStateOf(true)
+        val listState = LazyListState()
+        compose.setContent {
+            MaterialTheme {
+                ServerExploreContent(
+                    query = "",
+                    active = active,
+                    isFavoriteSong = { false },
+                    favoriteActionEnabled = false,
+                    songActions = { _, _, _ -> noOpSongActions() },
+                    listState = listState,
+                    vm = vm
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { requests.map { it.offset } == listOf(0, 2) }
+        // 下一页加载期间，列表末尾的加载行要一直在
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("${first.id}:more", listState.layoutInfo.visibleItemsInfo.last().key) }
+        // 下一页还在途中就切到别的来源：请求被取消，翻页行仍留在组合里
+        hang = false
+        active = false
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertFalse(vm.state.value.active)
+            assertTrue(vm.state.value.sections.none { it.loading })
+            hungRequests.forEach { it() }
+            hungRequests.clear()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(listOf(0, 2), requests.map { it.offset })
+            assertEquals(2, vm.state.value.sections.single().page.albums.size)
+        }
+        active = true
+        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            vm.state.value.sections.single().let { !it.page.hasMore && !it.loading }
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(0, 2, 2), requests.map { it.offset })
+            assertEquals(4, vm.state.value.sections.single().page.albums.size)
+        }
     }
 }

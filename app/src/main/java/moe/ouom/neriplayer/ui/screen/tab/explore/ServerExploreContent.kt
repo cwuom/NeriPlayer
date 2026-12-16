@@ -321,8 +321,8 @@ private fun LazyListScope.serverExploreSection(
 ) {
     val id = section.profile.id
     val state = scene.state
-    // 翻页失败的提示留在列表末尾，用户此时正停在那里
-    val errorAtEnd = section.failedMore && section.hasContent
+    // 翻页失败的提示留在列表末尾，用户此时正停在那里。failedMore 在翻页请求进行中也为 true，必须确认真的有错误
+    val errorAtEnd = section.error != null && section.failedMore && section.hasContent
     if (scene.showHeaders) {
         item(key = "$id:header", contentType = "server:header") { ServerExploreSectionHeader(section.profile.label) }
     }
@@ -403,6 +403,7 @@ private fun LazyListScope.serverExploreSection(
         item(key = "$id:more", contentType = "server:more") {
             ServerExploreMoreRow(
                 auto = scene.autoLoadMore,
+                active = state.active,
                 loading = section.loading,
                 loadingMore = section.loadingMore,
                 offset = section.nextOffset,
@@ -557,6 +558,7 @@ private fun ServerExploreSectionHeader(label: String) {
 @Composable
 private fun ServerExploreMoreRow(
     auto: Boolean,
+    active: Boolean,
     loading: Boolean,
     loadingMore: Boolean,
     offset: Int,
@@ -564,7 +566,8 @@ private fun ServerExploreMoreRow(
 ) {
     if (auto) {
         // 滚到末尾即加载；刷新结束后页码可能不变，所以 loading 也要参与重启
-        LaunchedEffect(offset, loading) { if (!loading) onLoadMore() }
+        // 切到别的来源会取消在途的翻页，这一行可能一直留在组合里，切回来时靠 active 重新发起
+        LaunchedEffect(offset, loading, active) { if (active && !loading) onLoadMore() }
         SearchLoadingMoreRow()
     } else if (loadingMore) {
         SearchLoadingMoreRow()
