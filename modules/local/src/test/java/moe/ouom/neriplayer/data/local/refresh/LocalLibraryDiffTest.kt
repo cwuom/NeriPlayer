@@ -44,6 +44,30 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `a left out file is still recognised after it moved`() {
+        val leftOut = fileSong("$MUSIC/left-out.mp3", mediaUri = mediaStoreUri(4))
+        val moved = fileSong("$MUSIC/sorted/renamed.mp3", mediaUri = mediaStoreUri(4))
+
+        assertEquals(
+            LocalLibraryDiff(emptyList(), emptyList(), emptyMap()),
+            diff(listOf(kept, leftOut), listOf(kept, moved), listOf(kept))
+        )
+    }
+
+    @Test
+    fun `a reused media store id does not hide a new file`() {
+        val leftOut = fileSong("$MUSIC/left-out.mp3", mediaUri = mediaStoreUri(4))
+        val fresh = fileSong("$MUSIC/fresh.mp3", mediaUri = mediaStoreUri(4), modifiedAtMs = 8_000_000L)
+        val undated = fresh.copy(sourceModifiedAtMs = null)
+
+        assertEquals(listOf(fresh), diff(listOf(leftOut), listOf(fresh), emptyList()).additions)
+        assertEquals(
+            listOf(undated),
+            diff(listOf(leftOut.copy(sourceModifiedAtMs = null)), listOf(undated), emptyList()).additions
+        )
+    }
+
+    @Test
     fun `an entry imported another way is not added again`() {
         val shared = fileSong("$MUSIC/shared.mp3", mediaUri = mediaStoreUri(3))
 

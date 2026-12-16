@@ -68,4 +68,13 @@ class LocalLibraryFileKeyTest {
         val treeOnly = "content://com.android.externalstorage.documents/root"
         assertEquals(treeOnly, localLibraryFileKey(fileSong(path = null, mediaUri = treeOnly)))
     }
+
+    @Test
+    fun `records keep the media store id but not document addresses`() {
+        val document = "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2Fa.mp3"
+        val indexed = fileSong("$MUSIC/a.mp3", mediaUri = mediaStoreUri(4))
+
+        assertEquals(mapOf("$MUSIC/a.mp3" to 1_000L, mediaStoreUri(4) to 1_000L), libraryFilesOf(listOf(indexed)))
+        assertEquals(setOf("$MUSIC/a.mp3"), libraryFilesOf(listOf(indexed.copy(mediaUri = document))).keys)
+    }
 }

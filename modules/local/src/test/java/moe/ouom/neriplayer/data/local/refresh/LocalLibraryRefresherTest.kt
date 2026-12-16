@@ -418,6 +418,23 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `songs the user left out or removed stay out after being renamed`() = runTest {
+        fun indexed(name: String, id: Int) = fileSong("$MUSIC/$name.mp3", mediaUri = mediaStoreUri(id))
+        val kept = indexed("kept", 1)
+        val removed = indexed("removed", 2)
+        listOf(1, 2, 3).forEach { storage.contents[mediaStoreUri(it)] = LocalLibraryFileState.PRESENT }
+        onDisk[null] = mutableListOf(kept, removed, indexed("left out", 3))
+        scanAndImport(kept, removed)
+        repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, listOf(removed))
+
+        onDisk[null] = mutableListOf(kept, indexed("removed 2", 2), indexed("left out 2", 3))
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("kept"), localFiles())
+    }
+
+    @Test
     fun `a file that moves back and forth is followed`() = runTest {
         val here = fileSong("$MUSIC/here.mp3", mediaUri = mediaStoreUri(1))
         val there = fileSong("$MUSIC/there.mp3", mediaUri = mediaStoreUri(1))

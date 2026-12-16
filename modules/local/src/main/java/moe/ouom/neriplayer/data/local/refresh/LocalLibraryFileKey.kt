@@ -35,6 +35,13 @@ internal fun localLibraryStoredPath(song: SongItem): String? =
 internal fun libraryKeysOf(song: SongItem): List<String> =
     listOfNotNull(localLibraryFilePath(song), localLibraryContentReference(song))
 
+/** 记录一个文件用的键：路径之外还记媒体库编号，改名后仍认得出；文档地址随路径变化，有路径时不必再记 */
+internal fun libraryRecordKeysOf(song: SongItem): List<String> {
+    val path = localLibraryFilePath(song)
+    val reference = localLibraryContentReference(song)?.takeIf { path == null || referenceFilePath(it) == null }
+    return listOfNotNull(path, reference)
+}
+
 /** 文档地址背后的授权：属于某个文件夹时是文件夹地址，单独选取的文件就是它自己 */
 internal fun documentGrantOf(reference: String): String {
     val uri = reference.toUri()

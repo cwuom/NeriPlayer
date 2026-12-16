@@ -14,7 +14,7 @@ internal fun libraryFilesOf(songs: List<SongItem>): LocalLibraryFiles {
     songs.forEach { song ->
         // MediaStore 的修改时间只到秒，文件夹遍历给的是毫秒，统一到秒才能互相比较
         val modified = (song.sourceModifiedAtMs ?: 0L) / MILLIS_PER_SECOND
-        localLibraryFileKey(song)?.let { key -> files.merge(key, modified, ::maxOf) }
+        libraryRecordKeysOf(song).forEach { key -> files.merge(key, modified, ::maxOf) }
     }
     return files
 }
@@ -28,7 +28,8 @@ internal class LocalLibraryScanObserver(private val baseline: LocalLibraryFiles)
     override fun select(songs: List<SongItem>): List<SongItem> {
         libraryFilesOf(songs).forEach { (key, modified) -> observed.merge(key, modified, ::maxOf) }
         return songs.filter { song ->
-            val known = libraryKeysOf(song).firstNotNullOfOrNull(baseline::get) ?: return@filter true
+            // 只认得编号、不认得路径的是移动过的文件，要放行才能更新条目
+            val known = baseline[localLibraryFileKey(song)] ?: return@filter true
             isModified(known, observed[localLibraryFileKey(song)])
         }
     }
@@ -76,8 +77,9 @@ internal fun diffLocalLibrary(
                     (entryAtPath ?: entryByContent)?.let { modified[key] = it }
                 }
             }
-            known != null -> Unit
+            key in baseline -> Unit
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
+            baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
         }
     }
@@ -93,6 +95,16 @@ internal fun LocalLibraryMove.scannedWithUserEdits(): SongItem {
         userLyricOffsetMs = entry.userLyricOffsetMs
     )
     return edited.withMatchedLyricsOf(entry)
+}
+
+/**
+ * 没有勾选或已经移除的文件改名后，凭媒体库编号认出来。
+ *
+ * 媒体库重建后编号会重新分配，改名不会改变修改时间，两者都一致才算同一个文件，否则新歌会被漏掉。
+ */
+private fun LocalLibraryFiles.hasUnchangedContentOf(song: SongItem, observedAt: Long?): Boolean {
+    val recordedAt = localLibraryContentReference(song)?.let(::get) ?: return false
+    return recordedAt > 0L && recordedAt == observedAt
 }
 
 /** 任一方没有路径时只能靠内容地址认定是同一个文件 */
