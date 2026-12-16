@@ -77,7 +77,7 @@ internal fun decodeLocalPlaylistSortOrders(raw: String?): Map<Long, LocalPlaylis
             if (order == LocalPlaylistSortOrder.Default) null else playlistId to order
         }.toMap()
     }.getOrElse { error ->
-        NPLogger.w(TAG, "decode sort orders failed: ${error.message}")
+        NPLogger.w(TAG, "decode sort orders failed, playlists use the default order", error)
         emptyMap()
     }
 }

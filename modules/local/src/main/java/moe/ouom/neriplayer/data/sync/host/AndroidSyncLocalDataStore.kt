@@ -126,6 +126,7 @@ internal class AndroidSyncLocalDataStore(
             }
             val data = SyncSongLyricMergePolicy.converge(sanitizer.sanitize(core))
             logDuration("core snapshot", coreStarted)
+            NPLogger.i("SyncLocalDataStore", "Sync local data: ${syncDataSummary(data)}")
             return SyncDataset(data, captured.playback, captured.state.revision)
         } catch (failure: Throwable) {
             try { captured.playback.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
@@ -146,7 +147,9 @@ internal class AndroidSyncLocalDataStore(
     override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean {
         val started = System.nanoTime()
         try {
-            return applyLocalDataset(dataset, remoteChanged, expectedMutationVersion)
+            return applyLocalDataset(dataset, remoteChanged, expectedMutationVersion).also { applied ->
+                NPLogger.i("SyncLocalDataStore", "Sync apply: applied=$applied, remoteChanged=$remoteChanged, ${syncDataSummary(dataset.data)}")
+            }
         } finally {
             logDuration("apply", started)
         }

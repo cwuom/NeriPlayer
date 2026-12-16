@@ -393,6 +393,7 @@ class LocalPlaylistPlaybackStatsRepository private constructor(
 
     private fun syncCounterDeviceId(): String {
         return runCatching { syncStorage.getOrCreateDeviceId() }
+            .onFailure { NPLogger.fallback("LocalPlaylistPlaybackRepo", "Sync device id unavailable, counting playback under the fallback id", it) }
             .getOrDefault(fallbackCounterDeviceId)
     }
 }

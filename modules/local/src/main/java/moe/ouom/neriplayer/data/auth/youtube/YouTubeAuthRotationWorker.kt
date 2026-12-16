@@ -118,7 +118,10 @@ class YouTubeAuthRotationWorker(
                 if (ForegroundWebLoginGuard.isActive) return retryIfAvailable()
                 val snapshot = authStore.captureAuthSnapshot()
                 val auth = snapshot.auth
-                if (!hasYouTubeRotationPrerequisites(auth.cookies)) return Result.success()
+                if (!hasYouTubeRotationPrerequisites(auth.cookies)) {
+                    NPLogger.d(TAG, "skip rotation: saved login has no rotatable session cookies, cookieCount=${auth.cookies.size}")
+                    return Result.success()
+                }
                 val result = YouTubeCookieRotator(
                     httpClientProvider = { DataHttpClients.shared },
                     stateStore = SharedPreferencesYouTubeCookieRotationStateStore(
@@ -143,11 +146,12 @@ class YouTubeAuthRotationWorker(
                 }
                 result
             }
+            NPLogger.i(TAG, "rotation finished: outcome=${outcome.javaClass.simpleName}, attempt=$runAttemptCount")
             if (shouldRetryPeriodicRotation(outcome, runAttemptCount)) Result.retry() else Result.success()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            NPLogger.w(TAG, "rotation worker failed: ${error.message}")
+            NPLogger.w(TAG, "rotation worker failed: attempt=$runAttemptCount", error)
             retryIfAvailable()
         }
     }
@@ -169,7 +173,7 @@ class YouTubeAuthRotationWorker(
                 skipExisting = false
             )
         }.onFailure { error ->
-            NPLogger.d(TAG, "webview cookie sync unavailable in worker: ${error.message}")
+            NPLogger.fallback(TAG, "webview cookie sync unavailable in worker", error)
         }
     }
 }

@@ -130,11 +130,14 @@ class ConfigFileManager(
             val fileName = DocumentFile.fromSingleUri(context, uri)?.name
                 ?.takeIf { it.isNotBlank() }
                 ?: AppConfigBackupCodec.generateFileName(payload.exportedAt)
+            NPLogger.i(TAG, "Config exported: settings=${payload.settings.entryCount()}, includeLogin=${options.includeLoginState}, " +
+                "encrypted=${password != null}, length=${encoded.length}")
             return Result.success(fileName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            NPLogger.e(TAG, "Failed to export config file: ${e.javaClass.simpleName}")
+            // 异常消息可能带出配置里的凭据，只记类型和抛出位置
+            NPLogger.e(TAG, "Failed to export config file: ${e.javaClass.simpleName} at ${e.stackTrace.firstOrNull()}")
             return Result.failure(e)
         }
     }
@@ -163,6 +166,8 @@ class ConfigFileManager(
                 return@withContext Result.failure(ConfigImportCancelledException())
             }
             currentCoroutineContext().ensureActive()
+            NPLogger.i(TAG, "Importing config: $sections, settings=${payload.settings.entryCount()}, exportedAt=${payload.exportedAt}, " +
+                "compatibilityStorage=$needsConfirmation")
             SyncCoordinator.withExclusive {
                 if (authImportRequiresConfirmation(payload, sections) && !needsConfirmation) {
                     throw TransferStateException(TransferFailureKind.AUTH_STORAGE_CONFIRMATION_REQUIRED,
@@ -174,7 +179,9 @@ class ConfigFileManager(
             throw e
         } catch (e: Exception) {
             if (e !is ConfigImportCancelledException && e !is ConfigBackupPasswordException) {
-                NPLogger.e(TAG, "Failed to import config file: ${e.javaClass.simpleName}")
+                NPLogger.e(TAG, "Failed to import config file: ${e.javaClass.simpleName} at ${e.stackTrace.firstOrNull()}")
+            } else {
+                NPLogger.i(TAG, "Config import stopped: ${e.javaClass.simpleName}")
             }
             Result.failure(e)
         }
@@ -245,6 +252,8 @@ class ConfigFileManager(
         val restoredAuthCount = restoreAuth(payload, sections, warnings, allowCompatibilityStorage)
         restoreSyncSections(payload, sections)
 
+        NPLogger.i(TAG, "Config imported: settings=${sanitizedSettings.entryCount()}, auth=$restoredAuthCount, " +
+            "sync=${payload.syncSectionCount(sections)}, languageChanged=$languageChanged, warnings=${warnings.codes.values}")
         return Result.success(
             AppConfigImportResult(
                 restoredSettingsCount = sanitizedSettings.entryCount(),

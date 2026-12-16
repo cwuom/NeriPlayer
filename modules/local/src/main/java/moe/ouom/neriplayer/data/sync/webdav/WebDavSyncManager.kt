@@ -43,6 +43,8 @@ import java.io.File
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.host.verifyTargetSyncCompletion
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.sync.host.logSyncResult
 
 class WebDavSyncManager private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -51,6 +53,7 @@ class WebDavSyncManager private constructor(context: Context) {
     private val protocolUpgrade = SyncProtocolUpgradeRepository(appContext)
 
     companion object {
+        private const val TAG = "WebDavSyncManager"
         private val instance = SyncServiceInstance<WebDavSyncManager>()
 
         @VisibleForTesting
@@ -70,7 +73,18 @@ class WebDavSyncManager private constructor(context: Context) {
             protocolUpgrade.versionFlow(target).first()
         }
 
-    private suspend fun executeSync(expectedTargetId: String?, triggerByAppStartup: Boolean = false): Result<SyncResult> = protocolUpgrade.executeIfApproved {
+    private suspend fun executeSync(expectedTargetId: String?, triggerByAppStartup: Boolean = false): Result<SyncResult> {
+        val started = System.nanoTime()
+        NPLogger.i(TAG, "WebDAV sync started: startup=$triggerByAppStartup")
+        try {
+            return executeSession(expectedTargetId, triggerByAppStartup).also { logSyncResult(TAG, it) }
+        } finally {
+            // 被取消时没有结果日志，只有这一行能说明同步停在了哪个时间点
+            NPLogger.i(TAG, "WebDAV sync total: ${(System.nanoTime() - started) / 1_000_000L} ms, startup=$triggerByAppStartup")
+        }
+    }
+
+    private suspend fun executeSession(expectedTargetId: String?, triggerByAppStartup: Boolean): Result<SyncResult> = protocolUpgrade.executeIfApproved {
         withContext(Dispatchers.IO) {
             val localizedContext = LanguageManager.applyLanguage(appContext)
             SyncSession(

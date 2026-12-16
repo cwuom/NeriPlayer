@@ -206,6 +206,9 @@ class BackupManager internal constructor(
             } ?: throw TransferIOException(TransferFailureKind.OUTPUT_UNAVAILABLE, "Cannot open output stream")
 
             val fileName = "${BACKUP_FILE_PREFIX}_${dateFormat.format(Date())}$BACKUP_FILE_EXTENSION"
+            NPLogger.i(TAG, "Backup exported: playlists=${syncPlaylists.size}, songs=${playlists.sumOf { it.songs.size }}, " +
+                "recentPlays=${recentPlays.size}, lyricOverrides=${lyricOverrides.size}, legacyLyrics=${legacyLyricCandidates.size}, " +
+                "dislikes=${dislikeSnapshot.entries.size}")
             NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_export_success_file, fileName))
             Result.success(fileName)
 
@@ -220,6 +223,8 @@ class BackupManager internal constructor(
      * 从指定URI导入歌单
      */
     suspend fun importPlaylists(uri: Uri): Result<ImportResult> = withContext(Dispatchers.IO) {
+        // 恢复按部分依次落盘，失败时靠它知道前面哪些已经写进去了
+        var stage = "read file"
         try {
             readBackup(uri).use { content ->
                 val backupData = content.data
@@ -227,6 +232,9 @@ class BackupManager internal constructor(
                 val backupDislikeEntries = backupData.dislikeEntries.orEmpty()
                 val hasDislikeData = backupDislikeEntries.isNotEmpty() ||
                     backupData.dislikeDeletions.orEmpty().isNotEmpty()
+                NPLogger.i(TAG, "Backup read: version=${backupData.version}, exportDate=${backupData.exportDate}, " +
+                    "playlists=${backupPlaylists.size}, recentPlays=${backupData.recentPlays.orEmpty().size}, " +
+                    "lyricOverrides=${backupData.lyricOverrides.orEmpty().size}, dislikes=${backupDislikeEntries.size}")
 
                 // 只有名单、没有歌单的备份也允许导入：导出侧一直两者都写，
                 // 但用户可能只想要名单回来，拒掉会让这份数据无处可去
@@ -235,6 +243,7 @@ class BackupManager internal constructor(
                         TransferFailureKind.NO_PLAYLIST_DATA, "No playlist data in backup file"))
                 }
 
+                stage = "prepare local data"
                 SyncCoordinator.withExclusive {
                     val playlistRepo = playlistRepository(context)
                     requirePlaylistInitialized(playlistRepo)
@@ -246,6 +255,7 @@ class BackupManager internal constructor(
                     if (!playbackStatsRepo.awaitInitialized()) {
                         throw TransferIOException(TransferFailureKind.PLAYBACK_STATS_NOT_READY, "Playback stats initialization failed")
                     }
+                    stage = "lyrics"
                     val syncStorage = storageFactory(context)
                     syncStorage.retainLegacyLyrics(SyncData(
                         playlists = backupPlaylists,
@@ -255,12 +265,15 @@ class BackupManager internal constructor(
                     check(syncStorage.setLyricOverridesIfMutationVersion(syncStorage.getSyncMutationVersion(), backupData.lyricOverrides.orEmpty())) {
                         "Local state changed while restoring lyric overrides"
                     }
+                    stage = "playlists"
                     val result = withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
                         playlistRepo.restorePlaylists { current ->
                             mergeRestoredPlaylists(backupData, current, syncStorage)
                         }
                     }
+                    stage = "recent plays"
                     importRecentPlays(historyRepo, backupData.recentPlays.orEmpty())
+                    stage = "playback statistics"
                     importPlaybackStats(
                         playbackStatsRepo = playbackStatsRepo,
                         statistics = content.statistics,
@@ -268,16 +281,18 @@ class BackupManager internal constructor(
                     )
                     // 名单放在歌单恢复之后：mergeRestoredPlaylists 内部可能抛错，
                     // 名单写早了会在歌单失败时留下一份「半导入」的数据
+                    stage = "dislikes"
                     importDislikeEntries(backupData)
 
-                    NPLogger.d(TAG, context.getString(CoreCommonR.string.backup_import_success_detail, result))
+                    NPLogger.i(TAG, "Backup restored: total=${result.totalCount}, created=${result.importedCount}, " +
+                        "merged=${result.mergedCount}, unchanged=${result.skippedCount}, dislikes=${result.dislikeCount}")
                     Result.success(result)
                 }
             }
 
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            NPLogger.e(TAG, context.getString(CoreCommonR.string.backup_import_failed), e)
+            NPLogger.e(TAG, "${context.getString(CoreCommonR.string.backup_import_failed)} (stage=$stage)", e)
             Result.failure(e)
         }
     }

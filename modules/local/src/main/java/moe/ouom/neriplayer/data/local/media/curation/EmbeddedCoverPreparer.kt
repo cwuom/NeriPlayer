@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.curation
 
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.local.media.tags.readEditableCoverBytesImpl
 import android.content.Context
 import android.graphics.Bitmap
@@ -134,7 +136,8 @@ object EmbeddedCoverPreparer {
         withContext(Dispatchers.IO) {
             val staged = prepared.reference.toUri().path?.let(::File)?.takeIf(File::isFile)
                 ?: return@withContext null
-            val bytes = runCatching { staged.readBytes() }.getOrNull() ?: return@withContext null
+            val bytes = runCatching { staged.readBytes() }
+                .logFailure("EmbeddedCover") { "Prepared cover file is unreadable" }.getOrNull() ?: return@withContext null
             CustomSongCoverStorage.findPreparedCover(context, bytes)
                 ?.let { return@withContext CommittedEmbeddedCover(it, newlyCreated = false) }
             CustomSongCoverStorage.persistPreparedCover(context, bytes)
@@ -161,7 +164,8 @@ object EmbeddedCoverPreparer {
         return try {
             temporary.writeBytes(bytes)
             if (temporary.renameTo(target) || target.isFile) target else null
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            NPLogger.w("EmbeddedCover", "Failed to stage the prepared cover: bytes=${bytes.size}", error)
             null
         } finally {
             if (temporary.exists()) temporary.delete()

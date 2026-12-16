@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
@@ -168,13 +170,15 @@ class LocalPlaylistHistoryRecorder internal constructor(
     }
 
     private fun loadIndex() {
-        val indexed = runCatching { store.readIndex() }.getOrNull()
+        val indexed = runCatching { store.readIndex() }.logFallback(TAG) { "Failed to read playlist history index" }.getOrNull()
         val rebuilt = indexed == null
         if (rebuilt) NPLogger.w(TAG, "playlist history index unreadable, rebuilding from entries")
-        val loaded = indexed ?: runCatching { store.rebuildIndexFromEntries() }.getOrDefault(emptyList())
+        val loaded = indexed ?: runCatching { store.rebuildIndexFromEntries() }
+            .logFailure(TAG) { "Failed to rebuild playlist history, older records are lost" }.getOrDefault(emptyList())
         val kept = pruneLocalPlaylistHistory(loaded, limits, clock())
         runCatching { store.deleteOrphans(kept.mapTo(HashSet()) { it.id }) }
-        if (rebuilt || kept.size != loaded.size) runCatching { store.writeIndex(kept) }
+        if (rebuilt || kept.size != loaded.size) runCatching { store.writeIndex(kept) }.logFailure(TAG) { "Failed to rewrite playlist history index" }
+        NPLogger.d(TAG, "playlist history loaded: entries=${kept.size}, pruned=${loaded.size - kept.size}, rebuilt=$rebuilt")
         _summaries.value = kept
         nextId.set(maxOf(kept.maxOfOrNull { it.id } ?: 0L, clock()))
     }

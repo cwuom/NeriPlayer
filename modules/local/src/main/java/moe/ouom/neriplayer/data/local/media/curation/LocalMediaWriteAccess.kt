@@ -86,6 +86,7 @@ object LocalMediaWriteAccess {
                     folders += FolderArtworkLocator.storagePathOf(context, song)
                 }
             }
+            NPLogger.i(TAG, "write access plan: songs=${songs.size}, needFolderGrant=${folders.size}, needSystemConsent=${pending.size}")
             when {
                 folders.isNotEmpty() -> folderGrantPlan(folders)
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->

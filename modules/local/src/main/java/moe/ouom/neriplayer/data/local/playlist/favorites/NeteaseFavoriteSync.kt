@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -27,6 +28,10 @@ class NeteaseFavoriteSync(
     private val local: () -> LocalPlaylistRepository
 ) {
     data class FavoriteState(val account: Long, val ids: Set<Long>)
+
+    private companion object {
+        const val TAG = "NeteaseFavoriteSync"
+    }
 
     private data class Snapshot(
         val session: NeteaseClient.FavoriteSession,
@@ -65,6 +70,7 @@ class NeteaseFavoriteSync(
         val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: error("Missing NetEase song ID")
         val target = settings.favoriteTargetFlow.first()
         check(target != FavoriteTarget.LOCAL)
+        NPLogger.i(TAG, "Set NetEase favorite: song=$id, like=$like, target=$target")
         val current = resolveSnapshotForWrite(target, expectedAccount)
         val repository = if (target == FavoriteTarget.BOTH) requireLocalFavorites() else null
         val shared = repository?.let { settings.sharedNeteaseFavoriteIds(current.account) }
@@ -91,7 +97,8 @@ class NeteaseFavoriteSync(
                 true
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "NetEase favorite sync failed", error)
                 invalidateAccount()
                 false
             }
@@ -134,6 +141,9 @@ class NeteaseFavoriteSync(
         val local = localSongs(repository)
         val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
         val changes = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
+        NPLogger.i(TAG, "NetEase favorites: local=${local.size}, remote=${current.ids.size}, shared=${shared.size}, " +
+            "addLocal=${changes.addLocal.size}, removeLocal=${changes.removeLocal.size}, " +
+            "addRemote=${changes.addRemote.size}, removeRemote=${changes.removeRemote.size}")
         val remote = current.ids.toMutableSet()
         val favorites = FavoritesPlaylist.firstOrNull(repository.playlists.value)
         var allDetailsLoaded = true

@@ -31,6 +31,7 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.core.content.edit
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.Locale
 
 /**
@@ -76,6 +77,7 @@ object LanguageManager {
             putString(KEY_LANGUAGE, language.code)
         }
         val locale = resolveLocale(context, language)
+        NPLogger.i("LanguageManager", "Language set: $language, locale=$locale, previousDefault=${Locale.getDefault()}")
         syncPlatformApplicationLocale(context, language, locale, refresh = true)
         if (Locale.getDefault() != locale) {
             Locale.setDefault(locale)
@@ -178,6 +180,7 @@ object LanguageManager {
         val localeManager = context.getSystemService(android.app.LocaleManager::class.java)
             ?: return
         if (localeManager.applicationLocales != locales) {
+            NPLogger.i("LanguageManager", "System per-app language replaced: ${localeManager.applicationLocales} -> $locales")
             localeManager.applicationLocales = locales
         }
         confirmedPlatformLocales = locales

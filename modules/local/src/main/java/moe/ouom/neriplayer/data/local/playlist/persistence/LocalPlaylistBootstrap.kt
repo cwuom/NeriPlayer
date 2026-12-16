@@ -54,7 +54,9 @@ internal class LocalPlaylistBootstrap(
         try {
             runBlocking {
                 playlistCommitMutex.withLock {
+                    val started = System.nanoTime()
                     loadFromDisk()
+                    logLoadedPlaylists(started)
                     writePolicy.clearInitialLoadFailure()
                     state.setInitializationReady(true)
                     initialLoad.complete(Unit)
@@ -152,6 +154,15 @@ internal class LocalPlaylistBootstrap(
         state.publishPlaylists(loadResult.playlists)
     }
 
+    private fun logLoadedPlaylists(startedNanos: Long) {
+        val playlists = state.playlists.value
+        NPLogger.i(
+            "LocalPlaylistRepo",
+            "Playlists loaded: ${(System.nanoTime() - startedNanos) / 1_000_000L} ms, roomEnabled=${writePolicy.roomStorageEnabled}, " +
+                "playlists=${playlists.size}, songs=${playlists.sumOf { it.songs.size }}"
+        )
+    }
+
     private fun readRoomPrimary(): List<LocalPlaylist>? {
         if (!writePolicy.roomStorageEnabled || roomStore == null) {
             return null
@@ -185,7 +196,8 @@ internal class LocalPlaylistBootstrap(
             if (error is CancellationException) throw error
             NPLogger.w(
                 "LocalPlaylistRepo",
-                "Fast Room playlist preview unavailable: ${error.message}"
+                "Fast Room playlist preview unavailable: playlist=$playlistId",
+                error
             )
             return@withContext null
         }
@@ -197,7 +209,8 @@ internal class LocalPlaylistBootstrap(
             .onFailure { error ->
                 NPLogger.w(
                     "LocalPlaylistRepo",
-                    "Fast legacy playlist preview unavailable: ${error.message}"
+                    "Fast legacy playlist preview unavailable: playlist=$playlistId",
+                    error
                 )
             }
             .getOrNull()

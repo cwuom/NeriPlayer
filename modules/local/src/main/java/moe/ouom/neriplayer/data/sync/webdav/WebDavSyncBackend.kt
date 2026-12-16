@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveLease
 import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveLeaseLostException
 import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveListing
 import moe.ouom.neriplayer.data.sync.archive.SyncPreparedArchive
+import moe.ouom.neriplayer.data.sync.host.logRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcJournal
 import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcState
 
@@ -54,10 +55,13 @@ internal class WebDavSyncBackend(
     override val lastSyncTime: Long get() = webDavStorage.getLastSyncTime()
     override val mutationConflictMessage = "Local state changed during WebDAV sync"
 
-    override suspend fun fetch(): Result<SyncDatasetRemoteSnapshot<Version>> = withArchiveLease({ it.dataset?.close() }) { lease ->
+    override suspend fun fetch(): Result<SyncDatasetRemoteSnapshot<Version>> = withArchiveLease<SyncDatasetRemoteSnapshot<Version>>({ it.dataset?.close() }) { lease ->
         fetchRemoteSnapshot(lease).mapCatching { snapshot -> protectObservedSnapshot(snapshot, lease) }
+    }.onSuccess { logRemoteSnapshot(TAG, it) }
+    override suspend fun refetch(version: Version): Result<SyncDatasetRemoteSnapshot<Version>> {
+        NPLogger.w(TAG, "WebDAV archive changed during upload, fetching remote again before retrying")
+        return fetch()
     }
-    override suspend fun refetch(version: Version): Result<SyncDatasetRemoteSnapshot<Version>> = fetch()
     override suspend fun upload(data: SyncDataset, version: Version): Result<Version> = uploadLocalData(data, version)
 
     override fun remoteChanged(version: Version): Boolean {
@@ -121,6 +125,7 @@ internal class WebDavSyncBackend(
     }
 
     private suspend fun fetchLegacySnapshot(lease: WebDavArchiveLease?): Result<SyncDatasetRemoteSnapshot<Version>> {
+        NPLogger.i(TAG, "WebDAV archive manifest not found, looking for a legacy backup file")
         val snapshot = readFile(remoteUrl, lease).getOrElse { return legacyReadFailure(it) }
         if (SyncArchiveRepository.isManifest(snapshot.content)) {
             return decodeArchive(snapshot.content, Version(null, true, snapshot.fingerprint), lease, requiresMigrationUpload = true)
@@ -208,12 +213,14 @@ internal class WebDavSyncBackend(
         val context = currentCoroutineContext()
         context.ensureActive()
         if (!canReconcileReleaseFailure(releaseFailure)) return Result.failure(releaseFailure)
+        NPLogger.w(TAG, "WebDAV upload finished but releasing the lock failed, verifying the published archive", releaseFailure)
         return try {
             // 上传已完成但释放结果不确定时，只核对原发布，不再次上传或清理
             val lease = apiClient.acquireArchiveLease(manifestUrl, knownSupported = true) { context.ensureActive() }
                 .getOrThrow() ?: throw IOException("WebDAV publication recovery requires a finite archive lease")
             lease.use { verifyPublication(published, it) }
             context.ensureActive()
+            NPLogger.i(TAG, "WebDAV published archive verified after the lock release failure")
             Result.success(published)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -244,15 +251,20 @@ internal class WebDavSyncBackend(
     }
 
     private suspend fun uploadPrepared(prepared: SyncPreparedArchive, version: Version, lease: WebDavArchiveLease?): Result<Version> {
+        val started = System.nanoTime()
+        var uploadedObjects = 0
         for (obj in prepared.objects(version.knownPaths)) {
             currentCoroutineContext().ensureActive()
             val uploaded = uploadImmutableObject(obj.path, obj.content, lease)
             if (uploaded.isFailure) return Result.failure(uploaded.exceptionOrNull() ?: IOException("Failed to upload sync object"))
+            uploadedObjects++
         }
         currentCoroutineContext().ensureActive()
         val publishedContent = SyncArchiveRepository.webDavPublicationContent(prepared.content)
         return publishManifest(publishedContent, version, lease).mapCatching { written ->
             currentProtocolObserved(4)
+            NPLogger.i(TAG, "WebDAV archive published: ${(System.nanoTime() - started) / 1_000_000L} ms, " +
+                "uploadedObjects=$uploadedObjects, totalObjects=${prepared.paths.size}")
             val published = Version(written.version, false, written.fingerprint, prepared.paths)
             if (lease != null && permitsGc(version, published)) {
                 try { collectUnreferenced(publishedContent, prepared.paths, version.knownPaths, lease) }
@@ -347,13 +359,16 @@ internal class WebDavSyncBackend(
 
     private suspend fun deleteEligible(initial: WebDavArchiveGcState, lease: WebDavArchiveLease) {
         var state = initial
+        var deleted = 0
         for (entry in WebDavArchiveGcJournal.eligible(state)) {
             currentCoroutineContext().ensureActive()
             apiClient.deleteArchiveObject(entry, lease).getOrThrow()
             state = WebDavArchiveGcJournal.protect(state, setOf(entry.path))
             currentCoroutineContext().ensureActive()
             webDavStorage.saveArchiveGcState(maintenanceScope, state)
+            deleted++
         }
+        NPLogger.d(TAG, "WebDAV archive cleanup deleted $deleted unreferenced objects")
     }
 
     private fun protectObservedSnapshot(snapshot: SyncDatasetRemoteSnapshot<Version>, lease: WebDavArchiveLease?): SyncDatasetRemoteSnapshot<Version> {
@@ -373,6 +388,7 @@ internal class WebDavSyncBackend(
         return try {
             val context = currentCoroutineContext()
             val lease = apiClient.acquireArchiveLease(manifestUrl, webDavStorage.archiveLockSupported(maintenanceScope)) { context.ensureActive() }.getOrThrow()
+            logLease(lease)
             val result = lease.use {
                 if (it != null) webDavStorage.rememberArchiveLock(maintenanceScope)
                 operation(it).getOrThrow().also { value -> produced = value }
@@ -385,6 +401,11 @@ internal class WebDavSyncBackend(
             produced?.let { value -> try { dispose(value) } catch (cleanup: Exception) { error.addSuppressed(cleanup) } }
             Result.failure(error)
         }
+    }
+
+    private fun logLease(lease: WebDavArchiveLease?) {
+        val mode = if (lease == null) "server has no finite LOCK, relying on conditional writes" else "directory lock acquired"
+        NPLogger.d(TAG, "WebDAV publish protection: $mode")
     }
 
     private suspend fun readFile(url: String, lease: WebDavArchiveLease?) = apiClient.getArchiveFileContent(url, lease)

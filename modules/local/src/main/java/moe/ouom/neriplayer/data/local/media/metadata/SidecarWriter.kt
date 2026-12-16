@@ -158,7 +158,10 @@ internal class LocalSidecarWriter(
     ): Boolean = withContext(Dispatchers.IO) {
         val startedAtMs = SystemClock.elapsedRealtime()
         val (candidates, recoveryReferences) = editableTargets.editableLocalMediaTargets(context, song, sidecarsOnly = true)
-        if (candidates.isEmpty()) return@withContext false
+        if (candidates.isEmpty()) {
+            NPLogger.w(LOCAL_MEDIA_TAG, "lyric sidecar not written, the song has no writable location: song=${song.songStableKey()}")
+            return@withContext false
+        }
         val written = LocalMediaMetadataRecoveryStore.withRecoveredTargets(
             context = context.applicationContext,
             targetReferences = recoveryReferences,
@@ -265,7 +268,10 @@ internal class LocalSidecarWriter(
         writeSongInfo: Boolean = true
     ): Boolean = withContext(Dispatchers.IO) {
         val (candidates, recoveryReferences) = editableTargets.editableLocalMediaTargets(context, song, sidecarsOnly = true)
-        if (candidates.isEmpty()) return@withContext false
+        if (candidates.isEmpty()) {
+            NPLogger.w(LOCAL_MEDIA_TAG, "metadata sidecar not written, the song has no writable location: song=${song.songStableKey()}")
+            return@withContext false
+        }
         val writesCover = coverReference != null || clearCoverReference
         LocalMediaMetadataRecoveryStore.withRecoveredTargets(
             context = context.applicationContext,
@@ -348,6 +354,9 @@ internal class LocalSidecarWriter(
                 if (!rollbackSucceeded) return@withRecoveredTargets false
                 committed
             }
+        }.also { written ->
+            NPLogger.d(LOCAL_MEDIA_TAG, "metadata sidecar write finished: song=${song.songStableKey()}, written=$written, " +
+                "lyrics=$writeLyrics, cover=$writesCover, candidates=${candidates.size}")
         }
     }
 

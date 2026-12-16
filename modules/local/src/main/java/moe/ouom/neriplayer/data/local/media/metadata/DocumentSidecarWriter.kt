@@ -684,7 +684,7 @@ internal fun writeTextFileAtomically(target: File, content: String): Boolean {
     if (!parent.exists() && !parent.mkdirs()) return false
     val temporary = runCatching {
         File.createTempFile(".${target.name}.", ".tmp", parent)
-    }.getOrNull() ?: return false
+    }.onFailure { NPLogger.w(LOCAL_MEDIA_TAG, "sidecar folder is not writable: ${parent.absolutePath}", it) }.getOrNull() ?: return false
     return runCatching {
         java.io.FileOutputStream(temporary).use { it.write(content.toByteArray(Charsets.UTF_8)); it.fd.sync() }
         java.nio.file.Files.move(temporary.toPath(), target.toPath(),
@@ -692,7 +692,7 @@ internal fun writeTextFileAtomically(target: File, content: String): Boolean {
         target.isFile && readTextFileImpl(target) == content
     }.onFailure {
         temporary.delete()
-        NPLogger.w(LOCAL_MEDIA_TAG, "write lyric sidecar failed for ${target.absolutePath}: ${it.message}")
+        NPLogger.w(LOCAL_MEDIA_TAG, "write lyric sidecar failed for ${target.absolutePath}", it)
     }.getOrDefault(false)
 }
 
@@ -701,7 +701,7 @@ internal fun writeBytesFileAtomically(target: File, bytes: ByteArray): Boolean {
     if (!parent.exists() && !parent.mkdirs()) return false
     val temporary = runCatching {
         File.createTempFile(".${target.name}.", ".tmp", parent)
-    }.getOrNull() ?: return false
+    }.onFailure { NPLogger.w(LOCAL_MEDIA_TAG, "sidecar folder is not writable: ${parent.absolutePath}", it) }.getOrNull() ?: return false
     return runCatching {
         java.io.FileOutputStream(temporary).use { output -> output.write(bytes); output.fd.sync() }
         java.nio.file.Files.move(temporary.toPath(), target.toPath(),
@@ -711,7 +711,7 @@ internal fun writeBytesFileAtomically(target: File, bytes: ByteArray): Boolean {
         }
     }.onFailure {
         temporary.delete()
-        NPLogger.w(LOCAL_MEDIA_TAG, "write cover sidecar failed for ${target.absolutePath}: ${it.message}")
+        NPLogger.w(LOCAL_MEDIA_TAG, "write cover sidecar failed for ${target.absolutePath}", it)
     }.getOrDefault(false)
 }
 
@@ -753,7 +753,7 @@ internal fun writeTextContent(context: Context, reference: String, content: Stri
         }
     }
     if (lastError == null) return true
-    NPLogger.w(LOCAL_MEDIA_TAG, "write lyric sidecar failed for $reference: ${lastError.message}")
+    NPLogger.w(LOCAL_MEDIA_TAG, "write lyric sidecar failed for $reference", lastError)
     return false
 }
 
@@ -791,7 +791,7 @@ internal fun writeBytesContent(context: Context, reference: String, bytes: ByteA
             SystemClock.sleep(SAF_WRITE_READBACK_DELAYS_MS[modeIndex])
         }
     }
-    NPLogger.w(LOCAL_MEDIA_TAG, "write cover sidecar failed for $reference: ${lastError?.message}")
+    NPLogger.w(LOCAL_MEDIA_TAG, "write cover sidecar failed for $reference", lastError)
     return false
 }
 
@@ -858,7 +858,7 @@ internal fun deleteDocumentReference(context: Context, child: DocumentChild): Bo
     } catch (error: SecurityException) {
         throw error
     } catch (error: Exception) {
-        NPLogger.w(LOCAL_MEDIA_TAG, "delete sidecar failed for ${child.uri}: ${error.message}")
+        NPLogger.w(LOCAL_MEDIA_TAG, "delete sidecar failed for ${child.uri}", error)
         false
     }
 }
