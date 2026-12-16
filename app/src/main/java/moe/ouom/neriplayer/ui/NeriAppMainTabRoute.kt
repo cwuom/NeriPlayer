@@ -119,9 +119,10 @@ internal fun AppMainTabRoute(
             }
         )
     }
-    val openPlaylistImport: () -> Unit = { navController.navigate(Destinations.PlaylistImport.route) }
     val libraryContent: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalOpenPlaylistImport provides openPlaylistImport) {
+        CompositionLocalProvider(
+            LocalOpenPlaylistImport provides { navController.navigate(Destinations.PlaylistImport.route) }
+        ) {
             LibraryHostScreen(
                 onSongClick = playback::playSongsAndOpenNowPlaying,
                 onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
