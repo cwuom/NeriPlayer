@@ -1020,7 +1020,9 @@ class BiliClient(
             page += 1
         }
 
-        return out.distinctBy { "${it.itemType}:${it.mediaId}" }.also { NPLogger.d(TAG, "Collected folders fetched: pages=${page - 1}, expected=$expectedCount, received=${out.size}, unique=${it.size}") }
+        val unique = out.distinctBy { "${it.itemType}:${it.mediaId}" }
+        NPLogger.d(TAG, "Collected folders fetched: pages=${page - 1}, expected=$expectedCount, received=${out.size}, unique=${unique.size}")
+        return unique
     }
 
     private fun parseFavFolderListResult(data: JSONObject): FavFolderListResult {
@@ -1089,7 +1091,8 @@ class BiliClient(
                 break
             }
         }
-        BiliPagedItems(items, missingPages).also { NPLogger.d(TAG, "Bili paged fetch finished: pages=${pages.first}..${pages.last}, items=${items.size}, missingPages=$missingPages") }
+        NPLogger.d(TAG, "Bili paged fetch finished: pages=${pages.first}..${pages.last}, items=${items.size}, missingPages=$missingPages")
+        BiliPagedItems(items, missingPages)
     }
 
     private suspend fun <T> fetchPage(page: Int, fetch: suspend (Int) -> List<T>): Result<List<T>> =
