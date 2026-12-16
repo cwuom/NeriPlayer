@@ -798,12 +798,9 @@ class AudioPlayerService : Service() {
 
     private fun handleMediaSessionCustomAction(action: String, extras: Bundle?) {
         when (action) {
-            UCAR_ACTION_COLLECT -> presentationOwner.resolveUcarCollectTarget(playerHost.currentSongFlow.value, extras)
-                ?.let(playerHost::setCurrentFavorite)
-            ACTION_TOGGLE_FAV -> {
-                if (canToggleFavoriteFromExternalSurface(playerHost.currentSongFlow.value)) {
-                    playerHost.toggleCurrentFavorite()
-                }
+            UCAR_ACTION_COLLECT -> presentationOwner.handleUcarCollect(extras, playerHost::setFavorite)
+            ACTION_TOGGLE_FAV -> if (canToggleFavoriteFromExternalSurface(playerHost.currentSongFlow.value)) {
+                playerHost.toggleCurrentFavorite()
             }
             ACTION_TOGGLE_FLOATING_LYRICS -> applyFloatingLyricsExternalAction(legacyHideAction = false)
             LEGACY_ACTION_HIDE_FLOATING_LYRICS -> applyFloatingLyricsExternalAction(legacyHideAction = true)

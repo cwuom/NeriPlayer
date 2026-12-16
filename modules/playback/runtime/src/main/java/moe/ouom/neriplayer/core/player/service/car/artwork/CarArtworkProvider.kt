@@ -20,8 +20,7 @@ class CarArtworkProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException("Artwork is read only")
         val application = context ?: throw FileNotFoundException("Artwork unavailable")
-        authorize(application)
-        val key = validatedKey(application, uri) ?: throw FileNotFoundException("Invalid artwork URI")
+        val key = authorizedKey(application, uri) ?: throw FileNotFoundException("Invalid artwork URI")
         // 已校验调用方, 用应用自己的权限读取原始封面与 SAF 授权
         val identity = Binder.clearCallingIdentity()
         try {
@@ -35,8 +34,7 @@ class CarArtworkProvider : ContentProvider() {
 
     override fun getType(uri: Uri): String? {
         val application = context ?: return null
-        authorize(application)
-        return validatedKey(application, uri)?.let { "image/jpeg" }
+        return authorizedKey(application, uri)?.let { "image/jpeg" }
     }
 
     override fun query(
@@ -54,13 +52,39 @@ class CarArtworkProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException("Artwork is read only")
 
-    private fun authorize(application: Context) {
-        if (!CarControllerTrust.isArtworkTrusted(application, Binder.getCallingUid())) {
-            throw SecurityException("Artwork access denied")
+    /**
+     * 完全受信的调用方可以读任意封面；只因媒体控制受信的调用方只能读会话发布的封面。
+     * 调用方不受信时不解析 URI，直接拒绝。
+     */
+    private fun authorizedKey(application: Context, uri: Uri): String? {
+        val callerUid = Binder.getCallingUid()
+        if (CarControllerTrust.isArtworkTrusted(application, callerUid)) return validatedKey(application, uri)
+        val sessionKeys = sessionArtworkKeys
+        if (sessionKeys.isNotEmpty() && CarControllerTrust.isSessionArtworkTrusted(application, callerUid)) {
+            validatedKey(application, uri)?.takeIf { it in sessionKeys }?.let { return it }
         }
+        throw SecurityException("Artwork access denied")
     }
 
     companion object {
+        @Volatile
+        private var sessionArtworkKeys: List<String> = emptyList()
+
+        /** 记录会话元数据刚发布的封面 URI；null 表示会话没有封面或已释放 */
+        fun setSessionArtwork(context: Context, uri: Uri?) {
+            sessionArtworkKeys = nextSessionArtworkKeys(sessionArtworkKeys, uri?.let { validatedKey(context, it) })
+        }
+
+        /**
+         * 会话封面只保留当前这张和上一张。宿主是异步加载的，切歌或封面源刚解析完成时
+         * 它可能还在打开上一条元数据里的地址，这时拒绝会让卡片停在没有封面的状态。
+         */
+        internal fun nextSessionArtworkKeys(published: List<String>, key: String?): List<String> = when {
+            key == null -> emptyList()
+            published.firstOrNull() == key -> published
+            else -> listOfNotNull(key, published.firstOrNull())
+        }
+
         fun uriFor(context: Context, song: SongItem): Uri =
             uri(context, CarArtworkStore.register(song))
 
