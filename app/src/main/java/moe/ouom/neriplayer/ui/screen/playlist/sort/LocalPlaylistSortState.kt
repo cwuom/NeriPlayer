@@ -12,7 +12,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.library.LocalTrackTagRecord
-import moe.ouom.neriplayer.data.local.library.localAlbumTrackSortPosition
 import moe.ouom.neriplayer.data.local.library.localTrackTagKey
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
@@ -27,7 +26,7 @@ internal class LocalPlaylistSortBinding(
     val statsByKey: Map<String, LocalPlaylistSongPlayStats>?,
     val albumOf: (SongItem) -> String,
     val canOrganize: Boolean,
-    /** 排序要用的统计已经对应当前歌曲列表；刷新中沿用的旧统计只能用来显示，不能永久写入 */
+    /** 屏幕上的顺序已经是按当前排序和歌曲列表算出来的；刷新中沿用的旧结果只能用来显示，不能永久写入 */
     val statsReady: Boolean,
     val onOrderChange: (LocalPlaylistSortOrder) -> Unit,
     val onSaveAsCustomOrder: () -> Unit,
@@ -92,6 +91,21 @@ internal class LocalPlaylistSortStats(
 )
 
 /**
+ * 屏幕上正在显示的顺序，以及排出它用的那一份标签
+ *
+ * 标签会在后台一批批到达，永久写入时必须用这一份，写进去的才是用户看到的顺序
+ */
+internal class DisplayedLocalPlaylistSongs(
+    val songs: List<SongItem>,
+    private val order: LocalPlaylistSortOrder,
+    val trackTags: Map<String, LocalTrackTagRecord>
+) {
+    /** 大歌单在后台排序，切到专辑曲序后的头一会儿显示的还是切换前的顺序，这时没有可以保存的结果 */
+    fun canSaveAs(order: LocalPlaylistSortOrder): Boolean =
+        order.field != LocalPlaylistSortField.TRACK_NUMBER || this.order == order
+}
+
+/**
  * 小歌单直接在组合中排序，结果与列表同一帧出现；
  * 大歌单放到后台线程，排序期间保留上一次结果，避免主线程卡顿
  */
@@ -101,19 +115,22 @@ internal fun rememberSortedLocalPlaylistSongs(
     order: LocalPlaylistSortOrder,
     statsByKey: Map<String, LocalPlaylistSongPlayStats>?,
     albumOf: (SongItem) -> String
-): List<SongItem> {
+): DisplayedLocalPlaylistSongs {
     // 统计还没读到时结果必然等于自定义顺序，跳过这次无意义的排序
     val waitingForStats = order.waitingForStats(statsByKey)
     val trackTags = rememberTrackTagsForSort(order.field)
     if (order.field == LocalPlaylistSortField.CUSTOM || waitingForStats || songs.size <= LOCAL_PLAYLIST_SYNC_SORT_LIMIT) {
         return remember(songs, order, statsByKey, waitingForStats, trackTags) {
-            if (waitingForStats) songs else sortSongs(songs, order, statsByKey, albumOf, trackTags)
+            val sorted = if (waitingForStats) songs else sortSongs(songs, order, statsByKey, albumOf, trackTags)
+            DisplayedLocalPlaylistSongs(sorted, order, trackTags)
         }
     }
-    val sorted: State<List<SongItem>> = produceState(songs, songs, order, statsByKey, trackTags) {
-        value = withContext(Dispatchers.Default) { sortSongs(songs, order, statsByKey, albumOf, trackTags) }
+    val unsorted = DisplayedLocalPlaylistSongs(songs, LocalPlaylistSortOrder.Default, emptyMap())
+    val displayed: State<DisplayedLocalPlaylistSongs> = produceState(unsorted, songs, order, statsByKey, trackTags) {
+        val sorted = withContext(Dispatchers.Default) { sortSongs(songs, order, statsByKey, albumOf, trackTags) }
+        value = DisplayedLocalPlaylistSongs(sorted, order, trackTags)
     }
-    return sorted.value
+    return displayed.value
 }
 
 /**
@@ -122,8 +139,8 @@ internal fun rememberSortedLocalPlaylistSongs(
  * 订阅曲库快照是为了让后台把还没读过的文件补上，标签读到一批列表就跟着重排一次
  */
 @Composable
-private fun rememberTrackTagsForSort(field: LocalPlaylistSortField): Map<String, LocalTrackTagRecord>? {
-    if (field != LocalPlaylistSortField.TRACK_NUMBER) return null
+private fun rememberTrackTagsForSort(field: LocalPlaylistSortField): Map<String, LocalTrackTagRecord> {
+    if (field != LocalPlaylistSortField.TRACK_NUMBER) return emptyMap()
     val repository = AppContainer.localLibraryRepo
     repository.snapshot.collectAsStateWithLifecycle()
     val records by repository.tagRecords.collectAsStateWithLifecycle()
@@ -134,23 +151,17 @@ private fun rememberTrackTagsForSort(field: LocalPlaylistSortField): Map<String,
 internal fun LocalPlaylistSortOrder.waitingForStats(statsByKey: Map<String, LocalPlaylistSongPlayStats>?): Boolean =
     field.usesPlaybackStats && statsByKey == null
 
+/** [trackTags] 没有默认值：保存时漏传就会按另一份标签重排，写进去的和屏幕上的不一样 */
 internal fun sortSongs(
     songs: List<SongItem>,
     order: LocalPlaylistSortOrder,
     statsByKey: Map<String, LocalPlaylistSongPlayStats>?,
     albumOf: (SongItem) -> String,
-    trackTags: Map<String, LocalTrackTagRecord>? = null
-): List<SongItem> {
-    // 只有按曲目号排序才需要标签；调用方没带的时候读当前缓存，保存为自定义顺序时和屏幕上看到的一致
-    val tags = when {
-        order.field != LocalPlaylistSortField.TRACK_NUMBER -> emptyMap()
-        else -> trackTags ?: AppContainer.localLibraryRepo.tagRecords.value
-    }
-    return sortLocalPlaylistSongs(
-        songs = songs,
-        order = order,
-        statsFor = { song -> statsByKey?.get(song.stableKey()) },
-        albumOf = albumOf,
-        trackPositionOf = { song -> localAlbumTrackSortPosition(song, localTrackTagKey(song)?.let { tags[it]?.tags }) }
-    )
-}
+    trackTags: Map<String, LocalTrackTagRecord>
+): List<SongItem> = sortLocalPlaylistSongs(
+    songs = songs,
+    order = order,
+    statsFor = { song -> statsByKey?.get(song.stableKey()) },
+    albumOf = albumOf,
+    tagsOf = { song -> localTrackTagKey(song)?.let { trackTags[it]?.tags } }
+)

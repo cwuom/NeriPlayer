@@ -21,6 +21,8 @@ const val LOCAL_UNKNOWN_ALBUM_KEY = "unknown"
  * 1. 有专辑艺术家标签的，同名同专辑艺术家算一张
  * 2. 没有的，同名且在同一个目录下算一张（多碟专辑的 CD1/CD2 子目录算同一个目录）
  * 3. 同目录下如果出现了曲目号相同而歌手不同的歌，说明其实是两张专辑，按歌手拆开
+ *
+ * 歌单的“专辑曲序”也用这里的结果，见 [localAlbumSortPositions]
  */
 fun buildLocalAlbums(
     songs: List<SongItem>,
@@ -30,7 +32,10 @@ fun buildLocalAlbums(
 ): List<LocalAlbumSummary> {
     if (songs.isEmpty()) return emptyList()
     val entries = songs.map { song -> albumEntry(song, tagsOf(song), directoryOf(song), unknownArtist) }
-    val (untitled, titled) = entries.partition { it.title.isEmpty() }
+    val numberedFolders = entries.groupBy { it.titleKey to it.directory }.filterValues { it.mostlyNumbered() }.keys
+    val (untitled, titled) = entries.partition { entry ->
+        entry.title.isEmpty() || entry.isOnlyFolderName(entry.titleKey to entry.directory in numberedFolders)
+    }
     val usedKeys = HashSet<String>()
     val albums = ArrayList<LocalAlbumSummary>()
     titled.groupByTo(LinkedHashMap()) { it.titleKey }.forEach { (titleKey, bucket) ->
@@ -59,6 +64,8 @@ private class AlbumEntry(
     val song: SongItem,
     val title: String,
     val titleKey: String,
+    /** 专辑名其实是系统媒体库拿文件夹名顶替的，见 [isFolderNameStandIn] */
+    val folderStandIn: Boolean,
     val albumArtist: String?,
     val primaryArtist: String?,
     val directory: String?,
@@ -69,7 +76,18 @@ private class AlbumEntry(
 ) {
     val albumArtistKey: String? = albumArtist?.let(::normalizedKey)
     val primaryArtistKey: String? = primaryArtist?.let(::normalizedKey)
+
+    /**
+     * `Download`、`Recordings` 这样的“专辑”只会把专辑页弄乱，归到未知专辑里；
+     * 文件名带着曲目编号的例外：那多半是一张没打标签的专辑放在以专辑命名的文件夹里
+     *
+     * `10 Encore.mp3` 这种单看分不清的编号，要等 [folderNumbered] 确认同一文件夹大多带编号才算数
+     */
+    fun isOnlyFolderName(folderNumbered: Boolean): Boolean =
+        folderStandIn && trackNumber == null && !(folderNumbered && looseTrackNumber != null)
 }
+
+private fun List<AlbumEntry>.mostlyNumbered(): Boolean = count { it.trackNumber != null } * 2 >= size
 
 private class AlbumGroup(val discriminator: String, val entries: List<AlbumEntry>) {
     fun toSummary(key: String): LocalAlbumSummary {
@@ -90,7 +108,7 @@ private class AlbumGroup(val discriminator: String, val entries: List<AlbumEntry
      * `10 Encore.mp3` 单看分不清是第 10 首还是歌名，整张专辑大多数文件都带编号时才当编号用
      */
     private fun orderedTracks(): List<LocalAlbumTrack> {
-        val trustLooseNumbers = entries.count { it.trackNumber != null } * 2 >= entries.size
+        val trustLooseNumbers = entries.mostlyNumbered()
         return entries
             .map { entry ->
                 val track = entry.trackNumber ?: entry.looseTrackNumber.takeIf { trustLooseNumbers }
@@ -108,7 +126,7 @@ private fun albumEntry(
 ): AlbumEntry {
     val fileName = localSongFileName(song)
     val fileNumbering = parseFileNameNumbering(fileName)
-    val taggedTitle = if (LocalSongSupport.isPlaceholderAlbum(song.album)) {
+    val title = if (LocalSongSupport.isPlaceholderAlbum(song.album)) {
         ""
     } else {
         normalizeLocalAlbumIdentity(
@@ -117,13 +135,13 @@ private fun albumEntry(
             stripManagedSourcePrefix = isNeteaseManagedSourceStableKey(song.sourceStableKey)
         ).takeUnless(LocalSongSupport::isPlaceholderAlbum).orEmpty()
     }
-    val title = if (isFolderNameStandIn(taggedTitle, tags, directory, fileNumbering)) "" else taggedTitle
     val primaryArtist = localSongPrimaryArtist(song, unknownArtist)
     val discDirectory = directory?.let(::discFolderNumber)
     return AlbumEntry(
         song = song,
         title = title,
         titleKey = normalizedKey(title),
+        folderStandIn = isFolderNameStandIn(title, tags, directory),
         albumArtist = tags?.albumArtist?.trim()?.takeIf { it.isNotEmpty() },
         primaryArtist = primaryArtist,
         // 多碟专辑常见的 CD1、Disc 2 子目录不算独立位置，否则一张专辑会被拆成几张
@@ -136,22 +154,10 @@ private fun albumEntry(
     )
 }
 
-/**
- * 文件没有专辑标签时，系统媒体库会把所在文件夹的名字当成专辑名
- *
- * `Download`、`Recordings` 这样的“专辑”只会把专辑页弄乱，归到未知专辑里；
- * 文件名带着曲目编号的例外：那多半是一张没打标签的专辑放在以专辑命名的文件夹里
- */
-private fun isFolderNameStandIn(
-    title: String,
-    tags: LocalTrackTags?,
-    directory: String?,
-    fileNumbering: FileNameNumbering?
-): Boolean {
-    if (title.isEmpty() || tags?.albumMissing != true || directory == null) return false
-    if (fileNumbering != null || (tags.trackNumber ?: 0) > 0) return false
-    return title.equals(directory.substringAfterLast('/'), ignoreCase = true)
-}
+/** 文件没有专辑标签时，系统媒体库会把所在文件夹的名字当成专辑名 */
+private fun isFolderNameStandIn(title: String, tags: LocalTrackTags?, directory: String?): Boolean =
+    title.isNotEmpty() && tags?.albumMissing == true && directory != null &&
+        title.equals(directory.substringAfterLast('/'), ignoreCase = true)
 
 /** 歌曲的第一位歌手，和“歌手”分类用同一套拆分规则；没有歌手信息时返回 null */
 fun localSongPrimaryArtist(song: SongItem, unknownArtist: String): String? =
@@ -164,15 +170,18 @@ fun localSongPrimaryArtist(song: SongItem, unknownArtist: String): String? =
  *
  * 标签没读到时退回文件名里的编号，和专辑页的曲目顺序用同一套规则
  */
-fun localAlbumTrackSortPosition(song: SongItem, tags: LocalTrackTags?): Long {
+internal fun localAlbumTrackSortPosition(song: SongItem, tags: LocalTrackTags?): Long {
     val fileNumbering = parseFileNameNumbering(localSongFileName(song))
     val disc = tags?.discNumber?.takeIf { it > 0 }
         ?: localSongDirectory(song, tags)?.let(::discFolderNumber)
         ?: fileNumbering?.disc
         ?: 1
-    val track = tags?.trackNumber?.takeIf { it > 0 } ?: fileNumbering?.track ?: Int.MAX_VALUE
-    return disc.toLong() shl 32 or track.toLong()
+    val track = tags?.trackNumber?.takeIf { it > 0 } ?: fileNumbering?.track
+    return albumTrackPosition(disc, track)
 }
+
+internal fun albumTrackPosition(disc: Int, track: Int?): Long =
+    disc.toLong() shl 32 or (track ?: Int.MAX_VALUE).toLong()
 
 private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
     val (tagged, untagged) = bucket.partition { it.albumArtistKey != null }
@@ -187,8 +196,13 @@ private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
     }
     untagged.groupByTo(LinkedHashMap()) { it.directory }.forEach { (directory, entries) ->
         val owner = directory?.let { taggedArtistsByDirectory[it] }?.singleOrNull()
+            ?.let { groups.getValue("artist:$it") }
         when {
-            owner != null -> groups.getValue("artist:$owner") += entries
+            // 归回去之前同样要看曲目号：和已有的歌撞号又不是同一个歌手，说明是另一张同名专辑
+            owner != null -> entries.groupByTo(LinkedHashMap()) { it.primaryArtistKey.orEmpty() }.forEach { (artistKey, split) ->
+                val clashes = hasConflictingTracks(owner.filter { it.directory == directory } + split)
+                (if (clashes) groups.getOrPut("track-artist:$artistKey") { ArrayList() } else owner) += split
+            }
             directory == null || hasConflictingTracks(entries) ->
                 entries.groupByTo(LinkedHashMap()) { it.primaryArtistKey.orEmpty() }.forEach { (artistKey, split) ->
                     groups.getOrPut("track-artist:$artistKey") { ArrayList() } += split
@@ -205,7 +219,7 @@ private fun hasConflictingTracks(entries: List<AlbumEntry>): Boolean {
     entries.forEach { entry ->
         val track = entry.trackNumber ?: return@forEach
         val artist = entry.primaryArtistKey.orEmpty()
-        val position = entry.discNumber.toLong() shl 32 or track.toLong()
+        val position = albumTrackPosition(entry.discNumber, track)
         val previous = artistByPosition.put(position, artist)
         if (previous != null && previous != artist) return true
     }

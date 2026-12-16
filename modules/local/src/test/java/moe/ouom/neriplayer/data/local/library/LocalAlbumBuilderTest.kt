@@ -131,6 +131,16 @@ class LocalAlbumBuilderTest {
     }
 
     @Test
+    fun `untagged track clashing with the tagged album in its folder is another album`() {
+        val tagged = localSong("/storage/emulated/0/Download/01 a.mp3", album = "Best", artist = "A")
+        val sameArtist = localSong("/storage/emulated/0/Download/02 a2.mp3", album = "Best", artist = "A")
+        val other = localSong("/storage/emulated/0/Download/01 b.mp3", album = "Best", artist = "B")
+        val albums = build(listOf(tagged, sameArtist, other), mapOf(tagged to LocalTrackTags(albumArtist = "A")))
+
+        assertEquals(mapOf("A" to listOf(tagged, sameArtist), "B" to listOf(other)), albums.associate { it.artist to it.songs })
+    }
+
+    @Test
     fun `songs without album go to one unknown album listed last`() {
         val albums = build(
             listOf(
@@ -165,6 +175,21 @@ class LocalAlbumBuilderTest {
         assertEquals(listOf("Download", "Fantasy", ""), albums.map { it.title })
         assertEquals(listOf(memo), albums.last().songs)
         assertEquals(listOf(tagged), albums.first().songs)
+    }
+
+    @Test
+    fun `untagged numbered folder keeps its double digit tracks`() {
+        val numbered = listOf("01 First.mp3", "02 Second.mp3", "10 Encore.mp3")
+            .map { localSong("/storage/emulated/0/Music/Live/$it", album = "Live") }
+        val memo = localSong("/storage/emulated/0/Music/Live/memo.mp3", album = "Live")
+        // 整个文件夹都没有编号时，数字开头的仍然只是歌名
+        val title = localSong("/storage/emulated/0/Download/7 Years.mp3", album = "Download")
+        val songs = numbered + memo + title
+        val albums = build(songs, songs.associateWith { LocalTrackTags(albumMissing = true) })
+
+        assertEquals(listOf("Live", ""), albums.map { it.title })
+        assertEquals(numbered, albums.first().songs)
+        assertEquals(listOf(title, memo), albums.last().songs)
     }
 
     @Test

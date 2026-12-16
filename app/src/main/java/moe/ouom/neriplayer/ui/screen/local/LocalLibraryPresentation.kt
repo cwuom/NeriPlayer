@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.library.LOCAL_FOLDER_TREE_TOP_PATH
+import moe.ouom.neriplayer.data.local.library.LOCAL_UNKNOWN_ALBUM_KEY
 import moe.ouom.neriplayer.data.local.library.LocalStorageVolume
 import moe.ouom.neriplayer.data.local.library.localDirectoryPathInVolume
 import moe.ouom.neriplayer.data.local.library.localDirectoryVolumeRoot
@@ -45,11 +46,16 @@ internal fun LocalAlbumSummary.displayArtist(context: Context): String = when {
     else -> context.getString(CoreCommonR.string.music_unknown_artist)
 }
 
-/** 详情页打开后专辑的归类可能因为标签读完而变化，标识对不上时靠当初点开的那首歌找回来 */
+/**
+ * 详情页打开后专辑的归类可能因为标签读完而变化，所以先认当初点开的那首歌现在在哪张专辑里
+ *
+ * 不能先认标识：一张专辑拆开后，原来的标识可能还在，指的却是剩下的那几首。
+ * “未知专辑”只有一个，标识不会变，始终留在原处
+ */
 internal fun LocalLibrarySnapshot.resolveAlbum(key: String, anchorSongKey: String?): LocalAlbumSummary? {
-    findAlbum(key)?.let { return it }
-    if (anchorSongKey.isNullOrEmpty()) return null
-    return albums.firstOrNull { album -> album.songs.any { it.stableKey() == anchorSongKey } }
+    val anchored = anchorSongKey?.takeIf { it.isNotEmpty() && key != LOCAL_UNKNOWN_ALBUM_KEY }
+        ?.let { anchor -> albums.firstOrNull { album -> album.songs.any { it.stableKey() == anchor } } }
+    return anchored ?: findAlbum(key)
 }
 
 internal fun localFolderDisplayName(context: Context, path: String, name: String): String = when {

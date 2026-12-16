@@ -4,10 +4,12 @@ import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
 import moe.ouom.neriplayer.common.search.pinyinSortText
-import moe.ouom.neriplayer.data.local.library.localAlbumTrackSortPosition
+import moe.ouom.neriplayer.data.local.library.LocalAlbumSortPosition
+import moe.ouom.neriplayer.data.local.library.localAlbumSortPositions
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.library.LocalTrackTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.model.stats.TrackStat
@@ -54,8 +56,8 @@ private sealed interface SortKey {
 
     data class Number(val value: Long, override val missing: Boolean = false) : SortKey
 
-    /** 先比专辑名，同一张专辑里再比碟号和曲目号 */
-    class AlbumTrack(val album: Text, val position: Long) : SortKey {
+    /** 先比专辑名，同名的再分开是哪一张，最后比碟号和曲目号；没有专辑的歌之间仍然比后两项 */
+    class AlbumTrack(val album: Text, val position: LocalAlbumSortPosition) : SortKey {
         override val missing: Boolean get() = album.missing
     }
 }
@@ -72,30 +74,30 @@ internal fun sortLocalPlaylistSongs(
     statsFor: (SongItem) -> LocalPlaylistSongPlayStats?,
     albumOf: (SongItem) -> String = { it.album },
     collator: Collator = localPlaylistTitleCollator(),
-    trackPositionOf: (SongItem) -> Long = { localAlbumTrackSortPosition(it, null) }
+    tagsOf: (SongItem) -> LocalTrackTags? = { null }
 ): List<SongItem> {
     if (order.field == LocalPlaylistSortField.CUSTOM) {
         return if (order.descending) songs.asReversed().toList() else songs
     }
     if (songs.size < 2) return songs
-    val keyed = songs.map { song ->
-        val key = if (order.field == LocalPlaylistSortField.TRACK_NUMBER) {
-            SortKey.AlbumTrack(textKey(albumOf(song), collator), trackPositionOf(song))
-        } else {
-            sortKeyOf(song, order.field, statsFor, albumOf, collator)
+    val keyed = if (order.field == LocalPlaylistSortField.TRACK_NUMBER) {
+        songs.zip(localAlbumSortPositions(songs, tagsOf)) { song, position ->
+            song to SortKey.AlbumTrack(textKey(albumOf(song), collator), position)
         }
-        song to key
+    } else {
+        songs.map { song -> song to sortKeyOf(song, order.field, statsFor, albumOf, collator) }
     }
     val comparator = Comparator<Pair<SongItem, SortKey>> { (_, left), (_, right) ->
         when {
             left.missing != right.missing -> if (left.missing) 1 else -1
-            left.missing -> 0
+            left.missing && left !is SortKey.AlbumTrack -> 0
             else -> {
                 val compared = when {
                     left is SortKey.Text && right is SortKey.Text -> compareText(left, right)
-                    left is SortKey.AlbumTrack && right is SortKey.AlbumTrack ->
-                        compareText(left.album, right.album).takeIf { it != 0 }
-                            ?: left.position.compareTo(right.position)
+                    left is SortKey.AlbumTrack && right is SortKey.AlbumTrack -> {
+                        val byAlbum = if (left.missing) 0 else compareText(left.album, right.album)
+                        if (byAlbum != 0) byAlbum else left.position.compareTo(right.position)
+                    }
                     left is SortKey.Number && right is SortKey.Number -> left.value.compareTo(right.value)
                     else -> 0
                 }

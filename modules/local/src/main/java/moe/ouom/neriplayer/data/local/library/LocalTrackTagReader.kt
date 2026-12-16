@@ -56,8 +56,9 @@ private fun readLocalTrackTags(context: Context, uri: Uri): LocalTrackTags? {
     } else {
         null
     }
-    val readable = file != null || tagLib != null || retriever?.durationMs != null
-    if (!readable) return null
+    val parsed = tagLib != null || container != null || retriever?.durationMs != null
+    // 都没解析出来时，只有文件确实能打开才算“没有标签”；没权限的文件照样能查到修改时间，记下来就再也不会重读
+    if (!parsed && file?.let(::canOpenForReading) != true) return null
     val filePath = file?.absolutePath ?: resolved.resolvedPath ?: resolved.queried.filePath
     return LocalTrackTags(
         trackNumber = (tagLib?.trackNumber ?: container?.trackNumber ?: retriever?.trackNumber)?.takeIf { it > 0 },
@@ -69,10 +70,12 @@ private fun readLocalTrackTags(context: Context, uri: Uri): LocalTrackTags? {
         directory = filePath?.let(::parentDirectory)?.let { normalizeDirectoryPath(it) }
             ?: relativeDirectory(resolved.queried.relativePath),
         // 文件确实被解析过（哪怕只由系统解码器读出了时长）才敢说“没有专辑”，打不开的不算
-        albumMissing = (tagLib != null || container != null || retriever?.durationMs != null) &&
-            (tagLib?.album ?: container?.album ?: retriever?.album).isNullOrBlank()
+        albumMissing = parsed && (tagLib?.album ?: container?.album ?: retriever?.album).isNullOrBlank()
     )
 }
+
+internal fun canOpenForReading(file: File): Boolean =
+    runCatching { file.inputStream().use { it.read() } }.isSuccess
 
 /** MediaStore 的 RELATIVE_PATH 相对主存储根，形如 `Music/Album/` */
 private fun relativeDirectory(relativePath: String?): String? {

@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.playlist.sort
 
 import java.util.Locale
+import moe.ouom.neriplayer.data.local.library.LocalTrackTagRecord
+import moe.ouom.neriplayer.data.local.library.localTrackTagKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.library.LocalTrackTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import org.junit.Assert.assertEquals
@@ -78,29 +81,98 @@ class LocalPlaylistSortPolicyTest {
         assertEquals(listOf(3L, 5L, 4L, 2L, 1L, 6L), chinese)
     }
 
-    @Test
-    fun `track number sort groups by album then follows disc and track`() {
-        val songs = listOf(
-            song(1, album = "Blue"),
-            song(2, album = "Amber"),
-            song(3, album = "Blue"),
-            song(4, album = ""),
-            song(5, album = "Blue"),
-            song(6, album = "Amber")
-        )
-        // 碟号在高位、曲目号在低位
-        val positions = mapOf(1L to (2L shl 32 or 1L), 3L to (1L shl 32 or 2L), 5L to (1L shl 32 or 1L), 2L to 7L, 6L to 7L)
-        fun sorted(descending: Boolean) = sortLocalPlaylistSongs(
+    private fun localSong(path: String, album: String, artist: String = "Artist") = SongItem(
+        id = path.hashCode().toLong(), name = path.substringAfterLast('/'), artist = artist, album = album, albumId = 0L,
+        durationMs = 180_000L, coverUrl = null, mediaUri = path, localFilePath = path, localFileName = path.substringAfterLast('/')
+    )
+
+    private fun sortByTrack(songs: List<SongItem>, tags: Map<SongItem, LocalTrackTags> = emptyMap(), descending: Boolean = false) =
+        sortLocalPlaylistSongs(
             songs = songs,
             order = LocalPlaylistSortOrder(LocalPlaylistSortField.TRACK_NUMBER, descending),
             statsFor = { null },
             collator = collator,
-            trackPositionOf = { positions[it.id] ?: Long.MAX_VALUE }
-        ).map { it.id }
+            tagsOf = tags::get
+        )
 
-        // 曲目号相同的保持歌单原顺序，没有专辑的始终在最后
-        assertEquals(listOf(2L, 6L, 5L, 3L, 1L, 4L), sorted(descending = false))
-        assertEquals(listOf(1L, 3L, 5L, 2L, 6L, 4L), sorted(descending = true))
+    @Test
+    fun `track number sort groups by album then follows disc and track`() {
+        val blueDisc2 = localSong("/m/Blue/x.mp3", "Blue")
+        val amberFirst = localSong("/m/Amber/b.mp3", "Amber")
+        val blueSecond = localSong("/m/Blue/y.mp3", "Blue")
+        val noAlbum = localSong("/m/z.mp3", "")
+        val blueFirst = localSong("/m/Blue/z.mp3", "Blue")
+        val amberLast = localSong("/m/Amber/a.mp3", "Amber")
+        val songs = listOf(blueDisc2, amberFirst, blueSecond, noAlbum, blueFirst, amberLast)
+        val tags = mapOf(
+            blueDisc2 to LocalTrackTags(trackNumber = 1, discNumber = 2),
+            blueSecond to LocalTrackTags(trackNumber = 2),
+            blueFirst to LocalTrackTags(trackNumber = 1)
+        )
+
+        // 没有曲目号的保持歌单原顺序，没有专辑的始终在最后
+        assertEquals(listOf(amberFirst, amberLast, blueFirst, blueSecond, blueDisc2, noAlbum), sortByTrack(songs, tags))
+        assertEquals(
+            listOf(blueDisc2, blueSecond, blueFirst, amberFirst, amberLast, noAlbum),
+            sortByTrack(songs, tags, descending = true)
+        )
+    }
+
+    @Test
+    fun `track number sort keeps albums sharing a title apart`() {
+        val a1 = localSong("/m/A/01.mp3", "Greatest Hits", "A")
+        val a2 = localSong("/m/A/02.mp3", "Greatest Hits", "A")
+        val b1 = localSong("/m/B/01.mp3", "Greatest Hits", "B")
+        val b2 = localSong("/m/B/02.mp3", "Greatest Hits", "B")
+        val tagged = listOf(a1, a2).associateWith { LocalTrackTags(albumArtist = "A") } +
+            listOf(b1, b2).associateWith { LocalTrackTags(albumArtist = "B") }
+
+        listOf(emptyMap(), tagged).forEach { tags ->
+            assertEquals(listOf(a1, a2, b1, b2), sortByTrack(listOf(b2, a2, b1, a1), tags))
+            // 把倒序结果存成自定义顺序后再排一次，两张专辑的先后不能变
+            val descending = sortByTrack(listOf(b2, a2, b1, a1), tags, descending = true)
+            assertEquals(listOf(b2, b1, a2, a1), descending)
+            assertEquals(descending, sortByTrack(descending, tags, descending = true))
+        }
+    }
+
+    @Test
+    fun `track number sort still orders songs without an album`() {
+        val second = localSong("/m/A/02.flac", "")
+        val first = localSong("/m/A/01.flac", "")
+        val other = localSong("/m/B/01.flac", "")
+        val tagged = localSong("/m/B/x.flac", "")
+        val album = localSong("/m/C/01.flac", "Blue")
+        val songs = listOf(tagged, second, other, first, album)
+        val tags = mapOf(tagged to LocalTrackTags(trackNumber = 2))
+
+        assertEquals(listOf(album, first, second, other, tagged), sortByTrack(songs, tags))
+        assertEquals(listOf(album, tagged, other, second, first), sortByTrack(songs, tags, descending = true))
+    }
+
+    @Test
+    fun `track number sort agrees with the album page on double digit file names`() {
+        val songs = listOf("11 k.mp3", "02 b.mp3", "10 j.mp3", "01 a.mp3").map { localSong("/m/Live/$it", "Live") }
+
+        assertEquals(listOf("01 a.mp3", "02 b.mp3", "10 j.mp3", "11 k.mp3"), sortByTrack(songs).map { it.localFileName })
+    }
+
+    @Test
+    fun `saved order follows the tags behind the displayed list`() {
+        val order = LocalPlaylistSortOrder(LocalPlaylistSortField.TRACK_NUMBER, descending = false)
+        val songs = listOf(localSong("/m/Thief/a.mp3", "Thief"), localSong("/m/Thief/b.mp3", "Thief"))
+        val arrivedLater = songs.mapIndexed { index, song ->
+            localTrackTagKey(song)!! to LocalTrackTagRecord(LocalTrackTags(trackNumber = 2 - index))
+        }.toMap()
+        fun sorted(tags: Map<String, LocalTrackTagRecord>) = sortSongs(songs, order, null, { it.album }, tags)
+        val displayed = DisplayedLocalPlaylistSongs(sorted(emptyMap()), order, emptyMap())
+
+        assertEquals(songs.reversed(), sorted(arrivedLater))
+        assertEquals(displayed.songs, sorted(displayed.trackTags))
+        // 后台还没按这个排序排完时，屏幕上是别的顺序，不能保存
+        assertTrue(displayed.canSaveAs(order))
+        assertFalse(displayed.canSaveAs(order.copy(descending = true)))
+        assertFalse(DisplayedLocalPlaylistSongs(songs, LocalPlaylistSortOrder.Default, emptyMap()).canSaveAs(order))
     }
 
     @Test

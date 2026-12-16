@@ -32,7 +32,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -152,7 +151,7 @@ internal fun LocalSongCollectionScreen(
             }
         ) {
             val saved = FavoritesPlaylist.firstOrNull(repository.playlists.value, context)
-                ?.songs?.any { it.sameIdentityAs(song) } == true
+                ?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true
             if (saved) repository.removeFromFavorites(song) else repository.addToFavorites(song)
             !saved
         }

@@ -4,6 +4,7 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
@@ -35,9 +36,13 @@ class LocalTrackTagIndexer(
     private val scope: CoroutineScope,
     private val readRecord: (SongItem) -> LocalTrackTagRecord?,
     private val modifiedAtOf: (SongItem) -> Long? = ::localSongModifiedAt,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic
 ) {
-    private val requests = MutableStateFlow<List<SongItem>?>(null)
+    /** 故意不实现相等比较：曲库没变也要能再请求一次，否则重新打开页面时发现不了被改过的标签 */
+    private class Request(val songs: List<SongItem>)
+
+    private val requests = MutableStateFlow<Request?>(null)
     private val progressState = MutableStateFlow(LocalTagIndexProgress())
     private val started = AtomicBoolean(false)
 
@@ -45,28 +50,31 @@ class LocalTrackTagIndexer(
     private val unreadableKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     @Volatile
-    private var lastStaleCheck: TimeSource.Monotonic.ValueTimeMark? = null
+    private var lastStaleCheck: ComparableTimeMark? = null
 
     val progress: StateFlow<LocalTagIndexProgress> = progressState.asStateFlow()
 
     fun request(songs: List<SongItem>) {
-        requests.value = songs
+        requests.value = Request(songs)
         if (started.compareAndSet(false, true)) {
-            scope.launch { requests.filterNotNull().collectLatest { index(it) } }
+            scope.launch { requests.filterNotNull().collectLatest { index(it.songs) } }
         }
     }
 
     private suspend fun index(songs: List<SongItem>) {
         store.ensureLoaded()
-        val pending = withContext(ioDispatcher) { pendingSongs(songs) }
+        val startedAt = timeSource.markNow()
+        val checkStale = lastStaleCheck?.let { it.elapsedNow() >= STALE_CHECK_INTERVAL } ?: true
+        val pending = withContext(ioDispatcher) { pendingSongs(songs, checkStale) }
         if (pending.isEmpty()) {
+            if (checkStale) lastStaleCheck = startedAt
             progressState.value = LocalTagIndexProgress()
             return
         }
         progressState.value = LocalTagIndexProgress(indexed = 0, total = pending.size)
         val batch = HashMap<String, LocalTrackTagRecord>()
         var indexed = 0
-        var lastFlush = TimeSource.Monotonic.markNow()
+        var lastFlush = timeSource.markNow()
         try {
             pending.chunked(PARALLEL_READS).forEach { chunk ->
                 coroutineScope {
@@ -81,11 +89,13 @@ class LocalTrackTagIndexer(
                 if (batch.size >= FLUSH_SIZE && lastFlush.elapsedNow() >= FLUSH_INTERVAL) {
                     store.putAll(HashMap(batch))
                     batch.clear()
-                    lastFlush = TimeSource.Monotonic.markNow()
+                    lastFlush = timeSource.markNow()
                 }
                 progressState.value = LocalTagIndexProgress(indexed = indexed, total = pending.size)
                 coroutineContext.ensureActive()
             }
+            // 整轮读完才算检查过：中途被新请求打断时，剩下的过期文件要留给下一轮
+            if (checkStale) lastStaleCheck = startedAt
         } finally {
             withContext(NonCancellable) {
                 store.putAll(batch)
@@ -95,10 +105,8 @@ class LocalTrackTagIndexer(
         }
     }
 
-    private fun pendingSongs(songs: List<SongItem>): List<Pair<String, SongItem>> {
+    private fun pendingSongs(songs: List<SongItem>, checkStale: Boolean): List<Pair<String, SongItem>> {
         val records = store.records.value
-        val checkStale = lastStaleCheck?.let { it.elapsedNow() >= STALE_CHECK_INTERVAL } ?: true
-        if (checkStale) lastStaleCheck = TimeSource.Monotonic.markNow()
         val seen = HashSet<String>(songs.size)
         val pending = ArrayList<Pair<String, SongItem>>()
         songs.forEach { song ->
