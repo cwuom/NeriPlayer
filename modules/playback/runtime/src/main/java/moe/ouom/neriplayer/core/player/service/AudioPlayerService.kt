@@ -80,7 +80,6 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.IconCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -735,16 +734,8 @@ class AudioPlayerService : Service() {
             updateAll()
         }
         override fun pause(source: String, stopService: Boolean) = handleExternalPauseCommand(source, stopService)
-        override fun next() {
-            if (!promoteMediaSessionPlayback()) return
-            playerHost.next()
-            updateAll()
-        }
-        override fun previous() {
-            if (!promoteMediaSessionPlayback()) return
-            playerHost.previous()
-            updateAll()
-        }
+        override fun next() = skipFromMediaSession(playerHost::next)
+        override fun previous() = skipFromMediaSession(playerHost::previous)
         override fun seek(positionMs: Long) {
             playerHost.seekTo(positionMs)
             updatePlaybackState(force = true)
@@ -763,6 +754,12 @@ class AudioPlayerService : Service() {
             return { job.cancel() }
         }
     })
+
+    private fun skipFromMediaSession(skip: () -> Unit) {
+        if (!promoteMediaSessionPlayback()) return
+        skip()
+        updateAll()
+    }
 
     private fun resumeFromMediaSession() {
         if (!playerHost.hasItems() && !playerHost.audioRouteMuteSuppressedFlow.value) return
@@ -1739,7 +1736,6 @@ class AudioPlayerService : Service() {
             flushPlaybackStatsSafely("service_low_memory", "low memory")
         }
     }
-
 
     private fun ensureForegroundStarted(): Boolean {
         if (isForegroundStarted) {
