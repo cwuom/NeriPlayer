@@ -257,7 +257,6 @@ internal fun LocalPlaylistSortSheet(
     onDismissRequest: () -> Unit
 ) {
     val order = sort.order
-    val statsLoading = !sort.statsReady
     val onOrderChange = sort.onOrderChange
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -340,10 +339,10 @@ internal fun LocalPlaylistSortSheet(
                 icon = Icons.Outlined.Save,
                 title = stringResource(AppR.string.playlist_sort_save_custom),
                 summary = stringResource(
-                    if (statsLoading) AppR.string.playlist_sort_save_waiting_stats
+                    if (!sort.saveReady && order.field.usesPlaybackStats) AppR.string.playlist_sort_save_waiting_stats
                     else AppR.string.playlist_sort_save_custom_summary
                 ),
-                enabled = canOrganize && !order.isCustomOrder && !statsLoading,
+                enabled = canOrganize && !order.isCustomOrder && sort.saveReady,
                 onClick = { dismissThen(sort.onSaveAsCustomOrder) }
             )
 

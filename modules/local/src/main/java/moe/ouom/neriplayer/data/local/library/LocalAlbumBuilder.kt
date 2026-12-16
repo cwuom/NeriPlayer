@@ -76,6 +76,7 @@ private class AlbumEntry(
 ) {
     val albumArtistKey: String? = albumArtist?.let(::normalizedKey)
     val primaryArtistKey: String? = primaryArtist?.let(::normalizedKey)
+    val position: Long? = trackNumber?.let { albumTrackPosition(discNumber, it) }
 
     /**
      * `Download`、`Recordings` 这样的“专辑”只会把专辑页弄乱，归到未知专辑里；
@@ -197,14 +198,16 @@ private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
     untagged.groupByTo(LinkedHashMap()) { it.directory }.forEach { (directory, entries) ->
         val owner = directory?.let { taggedArtistsByDirectory[it] }?.singleOrNull()
             ?.let { groups.getValue("artist:$it") }
+        val byArtist = entries.groupBy { it.primaryArtistKey.orEmpty() }
         when {
-            // 归回去之前同样要看曲目号：和已有的歌撞号又不是同一个歌手，说明是另一张同名专辑
-            owner != null -> entries.groupByTo(LinkedHashMap()) { it.primaryArtistKey.orEmpty() }.forEach { (artistKey, split) ->
-                val clashes = hasConflictingTracks(owner.filter { it.directory == directory } + split)
-                (if (clashes) groups.getOrPut("track-artist:$artistKey") { ArrayList() } else owner) += split
+            owner != null -> {
+                val outside = artistsOutsideOwner(owner.filter { it.directory == directory }, byArtist)
+                byArtist.forEach { (artistKey, split) ->
+                    (if (artistKey in outside) groups.getOrPut("track-artist:$artistKey") { ArrayList() } else owner) += split
+                }
             }
-            directory == null || hasConflictingTracks(entries) ->
-                entries.groupByTo(LinkedHashMap()) { it.primaryArtistKey.orEmpty() }.forEach { (artistKey, split) ->
+            directory == null || clashingArtists(emptyList(), byArtist).isNotEmpty() ->
+                byArtist.forEach { (artistKey, split) ->
                     groups.getOrPut("track-artist:$artistKey") { ArrayList() } += split
                 }
             else -> groups["dir:$directory"] = entries.toMutableList()
@@ -213,17 +216,26 @@ private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
     return groups.map { (discriminator, entries) -> AlbumGroup(discriminator, entries) }
 }
 
-/** 同一碟里同一个曲目号对应了不同歌手，说明目录里混放着不止一张同名专辑 */
-private fun hasConflictingTracks(entries: List<AlbumEntry>): Boolean {
-    val artistByPosition = HashMap<Long, String>()
-    entries.forEach { entry ->
-        val track = entry.trackNumber ?: return@forEach
-        val artist = entry.primaryArtistKey.orEmpty()
-        val position = albumTrackPosition(entry.discNumber, track)
-        val previous = artistByPosition.put(position, artist)
-        if (previous != null && previous != artist) return true
+/**
+ * [owner] 是目录里写了专辑艺术家的歌，[untagged] 是同目录里没写的、按歌手分好；返回不属于这张专辑的歌手
+ *
+ * 必须在合并之前一次算完：边合并边判断的话，谁能并进去取决于歌单顺序。
+ * 专辑艺术家自己的歌先归回去，其余歌手和专辑里的歌撞号、或者互相撞号，就都当成另外的同名专辑
+ */
+private fun artistsOutsideOwner(owner: List<AlbumEntry>, untagged: Map<String, List<AlbumEntry>>): Set<String> {
+    val own = untagged.filterKeys { it == owner.first().albumArtistKey }
+    val ownOutside = clashingArtists(owner, own)
+    val settled = owner + (own - ownOutside).values.flatten()
+    return ownOutside + clashingArtists(settled, untagged - own.keys)
+}
+
+/** [byArtist] 里有哪些歌手的某个曲目号，在 [others] 或者别的歌手那里也出现了：目录里混放着不止一张同名专辑 */
+private fun clashingArtists(others: List<AlbumEntry>, byArtist: Map<String, List<AlbumEntry>>): Set<String> {
+    val artistsAt = HashMap<Long, MutableSet<String>>()
+    (others + byArtist.values.flatten()).forEach { entry ->
+        entry.position?.let { artistsAt.getOrPut(it) { HashSet() } += entry.primaryArtistKey.orEmpty() }
     }
-    return false
+    return byArtist.filterValues { split -> split.any { (artistsAt[it.position]?.size ?: 0) > 1 } }.keys
 }
 
 internal class FileNameNumbering(val disc: Int?, val track: Int)

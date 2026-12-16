@@ -23,10 +23,14 @@ fun localAlbumSortPositions(
     tagsOf: (SongItem) -> LocalTrackTags?,
     directoryOf: (SongItem) -> String? = { localSongDirectory(it, tagsOf(it)) }
 ): List<LocalAlbumSortPosition> {
+    // 归类和名次都不能取决于歌单当前的顺序，否则把倒序结果存成自定义顺序后再排一次会得到另一个结果
+    val localSongs = songs.filter { LocalSongSupport.isLocalSong(it) }
+        .map { it to localTrackTagKey(it).orEmpty() }
+        .sortedBy { (_, key) -> key }
+        .map { (song, _) -> song }
     // 这里只关心歌手是否相同，不显示名字，所以不需要本地化的“未知艺术家”
-    val albums = buildLocalAlbums(songs.filter { LocalSongSupport.isLocalSong(it) }, tagsOf, directoryOf, unknownArtist = "")
+    val albums = buildLocalAlbums(localSongs, tagsOf, directoryOf, unknownArtist = "")
         .filterNot { it.isUnknown }
-        // 名次不能取决于歌单当前的顺序，否则把倒序结果存成自定义顺序后再排一次会得到另一个结果
         .sortedWith(compareBy(NaturalNameOrder) { album: LocalAlbumSummary -> album.artist }.thenBy { it.key })
     val positions = IdentityHashMap<SongItem, LocalAlbumSortPosition>(songs.size)
     albums.forEachIndexed { rank, album ->

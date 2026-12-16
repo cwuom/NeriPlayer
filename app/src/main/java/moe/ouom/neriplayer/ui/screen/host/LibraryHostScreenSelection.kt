@@ -23,7 +23,12 @@ package moe.ouom.neriplayer.ui.screen.host
  */
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
@@ -87,6 +92,43 @@ internal fun libraryParentsAfterNavigatingUp(
 ): List<LibrarySelectedItem> {
     val index = parents.indexOfLast { it == target }
     return if (index >= 0) parents.take(index) else parents
+}
+
+/**
+ * 本地专辑、文件夹详情页保存滚动位置和搜索词用的键，其他页面返回 null
+ *
+ * 从文件夹进专辑、再从专辑进文件夹，同一个文件夹会在返回栈里出现两次，所以键里要带上层级
+ */
+internal fun LibraryNavigationScene.localLibraryStateKey(): String? = when (item) {
+    is LibrarySelectedItem.LocalAlbum -> "local_album:$navigationDepth:${item.albumKey}:${item.anchorSongKey.orEmpty()}"
+    is LibrarySelectedItem.LocalFolder -> "local_folder:$navigationDepth:${item.path}"
+    else -> null
+}
+
+/** 返回栈里所有本地专辑、文件夹的键，包括被盖在下面的 */
+internal fun openLocalLibraryStateKeys(
+    selected: LibrarySelectedItem?,
+    creatorParents: List<LibrarySelectedItem>
+): Set<String> = (creatorParents + listOfNotNull(selected))
+    .mapIndexedNotNullTo(HashSet()) { depth, item ->
+        libraryNavigationScene(item, creatorParents.take(depth)).localLibraryStateKey()
+    }
+
+/** 详情页的界面状态；本地专辑、文件夹只在返回栈里保留，关掉后再打开从头开始，不会冒出上次的搜索词 */
+@Composable
+internal fun rememberLibraryStateHolder(
+    selected: LibrarySelectedItem?,
+    creatorParents: List<LibrarySelectedItem>
+): SaveableStateHolder {
+    val stateHolder = rememberSaveableStateHolder()
+    val openKeys = remember(selected, creatorParents) { openLocalLibraryStateKeys(selected, creatorParents) }
+    val knownKeys = remember { HashSet<String>() }
+    LaunchedEffect(openKeys) {
+        (knownKeys - openKeys).forEach(stateHolder::removeState)
+        knownKeys.clear()
+        knownKeys += openKeys
+    }
+    return stateHolder
 }
 
 /** 本地页的专辑、文件夹入口统一换算成导航项，再交给宿主自己的打开流程 */

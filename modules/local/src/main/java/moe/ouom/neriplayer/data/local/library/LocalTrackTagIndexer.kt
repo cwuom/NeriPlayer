@@ -121,7 +121,8 @@ class LocalTrackTagIndexer(
             }
             if (needsRead) pending += key to song
         }
-        // 记录比曲库多出一大截时才清理：曲库刚启动、下载列表还没加载完时不能把缓存清空
+        // 记录比这次要的多出一大截时才清理：“已下载”里的歌不一定在曲库里，只在按曲序排序时才来请求，
+        // 清得太勤的话它们每次都要重新读一遍文件
         if (seen.isNotEmpty() && records.size > seen.size * 2 + PRUNE_SLACK) store.retainOnly(seen)
         return pending
     }
@@ -129,7 +130,7 @@ class LocalTrackTagIndexer(
     private companion object {
         const val PARALLEL_READS = 3
         const val FLUSH_SIZE = 24
-        const val PRUNE_SLACK = 256
+        const val PRUNE_SLACK = 4_096
         val FLUSH_INTERVAL = 600.milliseconds
         val STALE_CHECK_INTERVAL = 2.minutes
     }

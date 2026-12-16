@@ -132,6 +132,14 @@ class LocalTrackTagIndexerTest {
     }
 
     @Test
+    fun `extra songs to index come first and skip online songs`() {
+        val online = first.copy(localFilePath = null, localFileName = null, mediaUri = "https://example.com/a.mp3", albumId = 1L)
+
+        assertEquals(listOf(second, first), tagIndexTargets(listOf(listOf(online, second)), listOf(first)))
+        assertEquals(listOf(first), tagIndexTargets(emptyList(), listOf(first)))
+    }
+
+    @Test
     fun `library songs are local files only and each file is listed once`() {
         val online = SongItem(
             id = 9L,

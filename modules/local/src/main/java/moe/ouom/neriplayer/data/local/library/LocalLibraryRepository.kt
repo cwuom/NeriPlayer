@@ -4,7 +4,9 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -12,8 +14,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
@@ -34,13 +36,14 @@ class LocalLibraryRepository(
     playlists: StateFlow<List<LocalPlaylist>>,
     playlistsReady: StateFlow<Boolean>,
     scope: CoroutineScope,
-    private val tagStore: LocalTrackTagStore = LocalTrackTagStore(File(context.filesDir, TAG_STORE_FILE_NAME))
+    private val tagStore: LocalTrackTagStore = LocalTrackTagStore(File(context.filesDir, TAG_STORE_FILE_NAME)),
+    readRecord: (SongItem) -> LocalTrackTagRecord? = { readLocalTrackTagRecord(context.applicationContext, it) }
 ) {
     private val appContext = context.applicationContext
     private val indexer = LocalTrackTagIndexer(
         store = tagStore,
         scope = scope,
-        readRecord = { song -> readLocalTrackTagRecord(appContext, song) }
+        readRecord = readRecord
     )
 
     val indexProgress: StateFlow<LocalTagIndexProgress> = indexer.progress
@@ -53,8 +56,18 @@ class LocalLibraryRepository(
         if (ready) collectLocalLibrarySongs(currentPlaylists) else null
     }.distinctUntilChanged()
 
+    private class TagRequest(val songs: List<SongItem>)
+
+    private val extraTagRequests = MutableStateFlow<List<TagRequest>>(emptyList())
+
+    private val indexedLibrarySongs: Flow<List<SongItem>?> = combine(librarySongs, extraTagRequests) { songs, extra ->
+        // 用户正等着看的排在前面
+        if (songs != null) indexer.request(tagIndexTargets(extra.map { it.songs }, songs))
+        songs
+    }.distinctUntilChanged()
+
     val snapshot: StateFlow<LocalLibrarySnapshot?> = combine(
-        librarySongs.onEach { songs -> if (songs != null) indexer.request(songs) },
+        indexedLibrarySongs,
         tagStore.records
     ) { songs, records -> songs to records }
         .conflate()
@@ -66,6 +79,22 @@ class LocalLibraryRepository(
 
     /** 让调用方提前把标签缓存读进内存，之后 [tagsFor] 才有结果 */
     suspend fun ensureTagsLoaded() = tagStore.ensureLoaded()
+
+    /**
+     * 把 [songs] 里的本地文件也纳入标签索引，直到调用方取消
+     *
+     * 曲库只含歌单里的歌，“已下载”列表里的歌不一定在任何歌单里，按曲目号排序时得单独要它们的标签；
+     * 索引跟着 [snapshot] 的订阅走，调用方要同时订阅它
+     */
+    suspend fun keepTagsIndexed(songs: List<SongItem>): Nothing {
+        val request = TagRequest(songs)
+        extraTagRequests.update { it + request }
+        try {
+            awaitCancellation()
+        } finally {
+            extraTagRequests.update { it - request }
+        }
+    }
 
     private fun buildSnapshot(
         songs: List<SongItem>,
@@ -94,6 +123,10 @@ class LocalLibraryRepository(
         const val SNAPSHOT_KEEP_ALIVE_MS = 5_000L
     }
 }
+
+/** 在线歌曲没有文件可读；同一个文件重复出现由索引器按标识去重 */
+internal fun tagIndexTargets(extra: List<List<SongItem>>, librarySongs: List<SongItem>): List<SongItem> =
+    extra.flatMap { songs -> songs.filter { LocalSongSupport.isLocalSong(it) } } + librarySongs
 
 /**
  * 曲库里的歌曲：本地歌单里所有指向本地文件的歌，同一个文件只留一份

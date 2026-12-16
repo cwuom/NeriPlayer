@@ -97,6 +97,8 @@ internal fun LocalSongCollectionScreen(
     val focusRequester = remember(location) { FocusRequester() }
     var headerFocused by remember(location) { mutableStateOf(false) }
     var dockedFocused by remember(location) { mutableStateOf(false) }
+    // 从下一级返回时搜索可能还开着，用户再次点进搜索框之前不弹键盘
+    var searchRestored by remember(location) { mutableStateOf(showSearch) }
     val matchedSongs = rememberPlaylistSearchResults(query, allSongs, { it.playlistSearchValues(context) })
     val searching = query.isNotBlank()
     val listState = rememberLazyListState()
@@ -205,9 +207,10 @@ internal fun LocalSongCollectionScreen(
             hasCustomBackground = background != null, metaItems = collection.metaItems
         ),
         search = PlaylistModernDetailSearch(
-            showSearch, { showSearch = it }, query,
+            showSearch, { showSearch = it; searchRestored = false }, query,
             { inputState.value = TextFieldValue(it, TextRange(it.length)) }, inputState, focusRequester,
-            autoKeyboard, headerFocused, { headerFocused = it }, dockedFocused, { dockedFocused = it }
+            autoKeyboard, headerFocused, { headerFocused = it; if (it) searchRestored = false },
+            dockedFocused, { dockedFocused = it; if (it) searchRestored = false }, holdFocus = searchRestored
         ),
         listState = listState, snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,

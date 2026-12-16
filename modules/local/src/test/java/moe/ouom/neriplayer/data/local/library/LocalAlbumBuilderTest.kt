@@ -141,6 +141,30 @@ class LocalAlbumBuilderTest {
     }
 
     @Test
+    fun `splitting untagged songs from a tagged album ignores the playlist order`() {
+        fun best(file: String, artist: String) = localSong("/storage/emulated/0/Download/$file", album = "Best", artist = artist)
+        val tagged = best("02 a.mp3", "A")
+        val ownFirst = best("01 a.mp3", "A")
+        val otherB = best("01 b.mp3", "B")
+        val otherC = best("01 c.mp3", "C")
+        val guest = best("03 g.mp3", "Guest")
+        val tags = mapOf(tagged to LocalTrackTags(albumArtist = "A"))
+        fun grouped(songs: List<SongItem>) = build(songs, tags).map { album -> album.songs.toSet() }.toSet()
+
+        // B 和 C 互相撞号，谁都不能因为排在前面就并进 A 的专辑；没撞号的客串歌手仍然归回去
+        val mixed = listOf(otherB, tagged, guest, otherC)
+        val expected = setOf(setOf(tagged, guest), setOf(otherB), setOf(otherC))
+        assertEquals(expected, grouped(mixed))
+        assertEquals(expected, grouped(mixed.reversed()))
+
+        // 撞号的一方就是专辑艺术家本人时，留在专辑里的是他自己的那一首
+        val withOwn = listOf(otherB, ownFirst, tagged)
+        val expectedWithOwn = setOf(setOf(ownFirst, tagged), setOf(otherB))
+        assertEquals(expectedWithOwn, grouped(withOwn))
+        assertEquals(expectedWithOwn, grouped(withOwn.reversed()))
+    }
+
+    @Test
     fun `songs without album go to one unknown album listed last`() {
         val albums = build(
             listOf(

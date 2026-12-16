@@ -49,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -292,7 +291,7 @@ internal fun LibraryHostScreen(
     var pendingTopAppBarContentOffset by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     // 保存当前选中的标签页类型，避免国际化切换后索引错位；null 时由媒体库打开排序后的第一个
     var selectedTab by rememberSaveable { mutableStateOf<LibraryTab?>(null) }
-    val libraryStateHolder = rememberSaveableStateHolder()
+    val libraryStateHolder = rememberLibraryStateHolder(selected, creatorParents)
     val context = LocalContext.current
 
     fun openLibrarySelectedItem(item: LibrarySelectedItem) {
@@ -697,14 +696,14 @@ internal fun LibraryHostScreen(
                             )
                         }
 
-                        is LibrarySelectedItem.LocalAlbum, is LibrarySelectedItem.LocalFolder -> LocalLibraryDetailScene(
-                            item = current, onBack = { closeSelectedDetail() }, onSongClick = onSongClick, offlineMode = offlineMode,
-                            onOpen = { next -> creatorParents = creatorParents + current; openLibrarySelectedItem(next) },
-                            onNavigateUpTo = { target ->
-                                creatorParents = libraryParentsAfterNavigatingUp(creatorParents, target)
-                                openLibrarySelectedItem(target)
+                        is LibrarySelectedItem.LocalAlbum, is LibrarySelectedItem.LocalFolder ->
+                            libraryStateHolder.SaveableStateProvider(scene.localLibraryStateKey().orEmpty()) {
+                                LocalLibraryDetailScene(
+                                    item = current, onBack = { closeSelectedDetail() }, onSongClick = onSongClick, offlineMode = offlineMode,
+                                    onOpen = { next -> creatorParents = creatorParents + current; openLibrarySelectedItem(next) },
+                                    onNavigateUpTo = { creatorParents = libraryParentsAfterNavigatingUp(creatorParents, it); openLibrarySelectedItem(it) }
+                                )
                             }
-                        )
 
                         is LibrarySelectedItem.ServerAlbum -> {
                             ServerAlbumDetailScreen(

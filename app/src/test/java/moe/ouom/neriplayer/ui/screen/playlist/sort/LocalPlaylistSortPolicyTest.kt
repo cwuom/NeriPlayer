@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -164,15 +165,45 @@ class LocalPlaylistSortPolicyTest {
         val arrivedLater = songs.mapIndexed { index, song ->
             localTrackTagKey(song)!! to LocalTrackTagRecord(LocalTrackTags(trackNumber = 2 - index))
         }.toMap()
-        fun sorted(tags: Map<String, LocalTrackTagRecord>) = sortSongs(songs, order, null, { it.album }, tags)
-        val displayed = DisplayedLocalPlaylistSongs(sorted(emptyMap()), order, emptyMap())
+        fun displayed(tags: Map<String, LocalTrackTagRecord>): DisplayedLocalPlaylistSongs {
+            val sort = { unsorted: List<SongItem> -> sortSongs(unsorted, order, null, { it.album }, tags) }
+            return DisplayedLocalPlaylistSongs(sort(songs), songs, order, sort)
+        }
+        val onScreen = displayed(emptyMap())
 
-        assertEquals(songs.reversed(), sorted(arrivedLater))
-        assertEquals(displayed.songs, sorted(displayed.trackTags))
+        assertEquals(songs.reversed(), displayed(arrivedLater).songs)
+        assertEquals(onScreen.songs, onScreen.orderFor(songs, visible = songs))
+        assertTrue(onScreen.canSaveAs(order, songs))
         // 后台还没按这个排序排完时，屏幕上是别的顺序，不能保存
-        assertTrue(displayed.canSaveAs(order))
-        assertFalse(displayed.canSaveAs(order.copy(descending = true)))
-        assertFalse(DisplayedLocalPlaylistSongs(songs, LocalPlaylistSortOrder.Default, emptyMap()).canSaveAs(order))
+        assertFalse(onScreen.canSaveAs(order.copy(descending = true), songs))
+    }
+
+    @Test
+    fun `saving is refused when the playlist changed after the preview`() {
+        val order = LocalPlaylistSortOrder(LocalPlaylistSortField.TRACK_NUMBER, descending = false)
+        val previewed = listOf("02 b.mp3", "01 a.mp3").map { localSong("/m/Thief/$it", "Thief") }
+        val hidden = localSong("/m/Thief/03 c.mp3", "Thief")
+        val added = localSong("/m/Thief/04 d.mp3", "Thief")
+        val sort = { songs: List<SongItem> -> sortSongs(songs, order, null, { it.album }, emptyMap()) }
+        val onScreen = DisplayedLocalPlaylistSongs(sort(previewed), previewed, order, sort)
+
+        assertFalse(onScreen.canSaveAs(order, previewed + added))
+        assertNull(onScreen.orderFor(previewed + added, visible = previewed + added))
+        assertNull(onScreen.orderFor(previewed.take(1), visible = previewed.take(1)))
+        // 被内容设置藏起来的歌不影响预览，保存时跟着一起排，不会丢
+        assertEquals(previewed.reversed() + hidden, onScreen.orderFor(listOf(hidden) + previewed, visible = previewed))
+    }
+
+    @Test
+    fun `track number order survives saving the reversed order`() {
+        fun best(file: String, artist: String) = localSong("/m/Download/$file", "Best", artist)
+        val songs = listOf(best("01 b.mp3", "B"), best("02 a.mp3", "A"), best("01 c.mp3", "C"))
+        val tags = mapOf(songs[1] to LocalTrackTags(albumArtist = "A"))
+        val ascending = sortByTrack(songs, tags)
+        val savedDescending = sortByTrack(songs, tags, descending = true)
+
+        assertEquals(ascending.reversed(), savedDescending)
+        assertEquals(ascending, sortByTrack(savedDescending, tags))
     }
 
     @Test
