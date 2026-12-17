@@ -676,7 +676,7 @@ object PlayerLyricsProvider {
         }
     }
 
-    private fun readPersistedNeteaseLyricsEntry(songId: Long): NeteaseLyricsCacheEntry? {
+    internal fun readPersistedNeteaseLyricsEntry(songId: Long): NeteaseLyricsCacheEntry? {
         if (!PlayerDependencies.isInitialized()) {
             return null
         }
@@ -724,7 +724,7 @@ object PlayerLyricsProvider {
         }
     }
 
-    private fun parseLocalLyricOverride(
+    internal fun parseLocalLyricOverride(
         rawLyric: String?,
         durationMs: Long,
         logPrefix: String

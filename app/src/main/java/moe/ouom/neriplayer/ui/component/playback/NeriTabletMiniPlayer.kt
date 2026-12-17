@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.insight.TrackInsight
+import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackInk
+import moe.ouom.neriplayer.ui.component.playback.progress.rememberChorusAccent
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.util.format.formatDuration
 
@@ -72,7 +76,9 @@ data class MiniPlayerTabletControls(
     val onRepeat: () -> Unit,
     val onVolume: () -> Unit,
     val onListenTogether: () -> Unit,
-    val onQueue: () -> Unit
+    val onQueue: () -> Unit,
+    /** 在进度线上给高潮段着色；没有结论时为 null */
+    val insight: TrackInsight? = null
 )
 
 internal enum class TabletMiniPlayerLayout {
@@ -321,6 +327,10 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
     val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
     val track = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
     val description = stringResource(CoreCommonR.string.mini_player_progress)
+    val chorus = rememberChorusAccent(
+        controls.trackKey, controls.durationMs, color, MaterialTheme.colorScheme.onSecondaryContainer, enabled,
+        controls.insight
+    )
     Canvas(
         Modifier.fillMaxWidth().height(NeriMiniPlayerDefaults.TabletProgressHeight)
             .clipToBounds().testTag("miniPlayerProgress")
@@ -366,7 +376,9 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
         val strokeWidth = thickness.toPx().coerceAtMost(size.height)
         val y = strokeWidth / 2f
         val x = progress() * size.width
-        drawLine(track, Offset(0f, y), Offset(size.width, y), strokeWidth, StrokeCap.Butt)
-        drawLine(color, Offset(0f, y), Offset(x, y), strokeWidth, StrokeCap.Butt)
+        // 这条线贴着边缘没有隆起的余地, 高潮段只着色
+        val ink = chorus?.ink(size, this, SeekTrackInk(color, track, color))
+        drawLine(ink?.inactiveBrush ?: SolidColor(track), Offset(0f, y), Offset(size.width, y), strokeWidth, StrokeCap.Butt)
+        drawLine(ink?.activeBrush ?: SolidColor(color), Offset(0f, y), Offset(x, y), strokeWidth, StrokeCap.Butt)
     }
 }

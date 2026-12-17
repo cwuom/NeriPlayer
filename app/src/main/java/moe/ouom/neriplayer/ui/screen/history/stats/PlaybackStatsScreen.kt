@@ -4,7 +4,9 @@ import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.toStatsTimeRange
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +58,10 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.stats.TrackStat
+import moe.ouom.neriplayer.ui.screen.history.stats.mood.LocalTrackMoods
+import moe.ouom.neriplayer.ui.screen.history.stats.mood.PlaybackStatsMoodInsights
+import moe.ouom.neriplayer.ui.screen.history.stats.mood.rememberTrackMoods
 
 internal enum class StatsSortMode(@param:StringRes val labelRes: Int) {
     PLAY_COUNT(AppR.string.stats_sort_play_count),
@@ -145,32 +152,39 @@ fun PlaybackStatsScreen(
                 )
             }
         ) { innerPadding ->
-            key(selection, showRankings, sort) {
-                PlaybackStatsContent(
-                    state = pageState,
-                    request = pageRequest,
-                    selectedPeriod = selection.period,
-                    sortMode = sortMode,
-                    onPeriodSelected = { selection = StatsDateFilter(period = it) },
-                    onPageRequest = { pageRequest = it },
-                    onSongClick = onSongClick,
-                    offlineMode = offlineMode,
-                    miniPlayerHeight = mini,
-                    tablet = tablet,
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    rankingListState = rankingListState,
-                    filters = {
-                        StatsDateControls(selection, today, firstWeekday) { selection = it }
-                        StatsViewSelector(showRankings) { showRankings = it }
-                    },
-                    overviewContent = if (insightState == null) null else ({
-                        insightState.insights?.let { insights ->
-                            PlaybackStatsInsightsContent(insights, insightState.hours, offlineMode, singleDay = dates.isSingleDay, onTrackClick = {
-                                onSongClick(listOf(it.toPlaybackStatsSongItem()), 0)
-                            })
-                        }
-                    })
-                )
+            val trackKeys = remember(pageState.page) { pageState.page.tracks.map { it.identityKey } }
+            CompositionLocalProvider(LocalTrackMoods provides rememberTrackMoods(trackKeys).value) {
+                key(selection, showRankings, sort) {
+                    PlaybackStatsContent(
+                        state = pageState,
+                        request = pageRequest,
+                        selectedPeriod = selection.period,
+                        sortMode = sortMode,
+                        onPeriodSelected = { selection = StatsDateFilter(period = it) },
+                        onPageRequest = { pageRequest = it },
+                        onSongClick = onSongClick,
+                        offlineMode = offlineMode,
+                        miniPlayerHeight = mini,
+                        tablet = tablet,
+                        modifier = Modifier.fillMaxSize().padding(innerPadding),
+                        rankingListState = rankingListState,
+                        filters = {
+                            StatsDateControls(selection, today, firstWeekday) { selection = it }
+                            StatsViewSelector(showRankings) { showRankings = it }
+                        },
+                        overviewContent = if (insightState == null) null else ({
+                            insightState.insights?.let { insights ->
+                                val playTrack = { track: TrackStat -> onSongClick(listOf(track.toPlaybackStatsSongItem()), 0) }
+                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    PlaybackStatsInsightsContent(
+                                        insights, insightState.hours, offlineMode, playTrack, singleDay = dates.isSingleDay
+                                    )
+                                    PlaybackStatsMoodInsights(query, offlineMode, playTrack)
+                                }
+                            }
+                        })
+                    )
+                }
             }
         }
     }

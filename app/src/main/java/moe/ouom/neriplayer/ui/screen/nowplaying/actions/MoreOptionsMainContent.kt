@@ -142,6 +142,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
 @Composable
@@ -674,6 +675,7 @@ private fun PlaybackStatsAction(song: SongItem) {
                         resolvedTrackStat.playCount
                     )
                 )
+                SongMoodSummary(song)
             }
         },
         confirmButton = {

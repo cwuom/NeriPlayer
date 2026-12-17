@@ -1588,8 +1588,46 @@
     "descriptor_only": [],
     "excluded_packages": [
       "moe.ouom.neriplayer.platform.netease.api.",
-      "moe.ouom.neriplayer.platform.netease.auth."
-    ]
+      "moe.ouom.neriplayer.platform.netease.auth.",
+      "moe.ouom.neriplayer.platform.netease.insight."
+    ],
+    "reasons": {
+      "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单"
+    }
+  },
+  {
+    "name": "platform-netease-insight",
+    "package": "moe.ouom.neriplayer.platform.netease.insight.",
+    "allowed_classes": [
+      "java.io.IOException",
+      "java.lang.*",
+      "java.util.*",
+      "kotlin.*",
+      "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.encyclopedia.*",
+      "moe.ouom.neriplayer.data.model.insight.*",
+      "moe.ouom.neriplayer.data.model.music.MusicPlatform",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient",
+      "moe.ouom.neriplayer.platform.netease.encyclopedia.*",
+      "org.json.JSONArray",
+      "org.json.JSONObject"
+    ],
+    "bridges": {},
+    "descriptor_only": [],
+    "reasons": {
+      "java.io.IOException": "平台返回业务错误时抛出，调用方据此区分“未收录”和“没问到”",
+      "java.lang.*": "语言基础类型",
+      "java.util.*": "标签映射与副歌排序用到的集合和比较器",
+      "kotlin.*": "标准库与协程挂起入口",
+      "moe.ouom.neriplayer.data.model.SongItem": "按歌曲自带或匹配的编号找到平台曲目",
+      "moe.ouom.neriplayer.data.model.encyclopedia.*": "情绪、曲风与速度取自歌曲百科的解析结果",
+      "moe.ouom.neriplayer.data.model.insight.*": "本领域的输出：高潮、情绪与来源",
+      "moe.ouom.neriplayer.data.model.music.MusicPlatform": "只认匹配到网易云的曲目编号",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient": "请求副歌、百科与歌曲详情三个端点",
+      "moe.ouom.neriplayer.platform.netease.encyclopedia.*": "复用现有的百科与歌曲详情解析",
+      "org.json.JSONArray": "解析副歌接口返回的列表",
+      "org.json.JSONObject": "解析副歌接口的响应"
+    }
   },
   {
     "name": "platform-netease-auth",

@@ -297,4 +297,14 @@
     <string name="settings_floating_lyrics_editor_center">Center</string>
     <string name="settings_floating_lyrics_editor_resize_handle">Resize width</string>
     <string name="settings_floating_lyrics_group_fine_tune">Fine tuning</string>
+    <string name="settings_track_chorus">Chorus marker</string>
+    <string name="settings_track_chorus_desc">Marks the main climax and the other high points on the progress bar; tap one to play from there</string>
+    <string name="settings_track_mood">Music mood</string>
+    <string name="settings_track_mood_desc">Recognises the moods and tags of each song and records them in playback stats; downloaded songs are analysed while charging</string>
+    <string name="settings_track_insight_source">Chorus and mood source</string>
+    <string name="settings_track_insight_source_desc">Each song is analysed once; paused in battery saver</string>
+    <string name="settings_track_insight_source_netease">NetEase Cloud Music</string>
+    <string name="settings_track_insight_source_netease_desc">Starts from platform labels, then adds to and corrects them with on-device analysis; songs without labels rely on on-device analysis</string>
+    <string name="settings_track_insight_source_local">On-device analysis</string>
+    <string name="settings_track_insight_source_local_desc">Only analyses audio already stored or fully cached on this device, with no online lookup</string>
 </resources>
