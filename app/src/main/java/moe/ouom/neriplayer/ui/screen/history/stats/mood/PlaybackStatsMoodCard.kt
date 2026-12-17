@@ -49,8 +49,7 @@ import moe.ouom.neriplayer.ui.screen.history.stats.statsNumber
 import moe.ouom.neriplayer.ui.screen.history.stats.statsPercent
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
-private const val MAX_MOODS = 6
-private const val MAX_TAGS = 8
+private const val MAX_TAGS = 16
 private const val MAX_TRACKS = 5
 
 @Composable
@@ -73,7 +72,7 @@ internal fun PlaybackStatsMoodCard(
 ) {
     if (insights.moods.isEmpty() && insights.tags.isEmpty()) return
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = insights.moods.take(MAX_MOODS)
+    val shown = insights.moods.take(listedMoodCount(insights.moods))
     val selected = shown.firstOrNull { it.mood.name == selectedName }
     val toggle = { mood: MusicMood -> selectedName = mood.name.takeIf { it != selectedName } }
     StatsInsightCard(modifier.testTag("statsMoodInsights")) {
@@ -94,7 +93,7 @@ internal fun PlaybackStatsMoodCard(
                 )
             }.joinToString()
             MoodSpectrum(
-                insights.moods, MAX_MOODS, selected?.mood,
+                insights.moods, shown.size, selected?.mood,
                 stringResource(CoreCommonR.string.track_insight_mood_spectrum, summary), toggle,
                 Modifier.padding(vertical = 4.dp)
             )

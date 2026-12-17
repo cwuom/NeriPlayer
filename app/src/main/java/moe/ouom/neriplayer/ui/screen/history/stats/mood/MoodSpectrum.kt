@@ -33,6 +33,12 @@ internal data class SpectrumBand(val mood: MusicMood?, val start: Float, val end
     val center: Float get() = (start + end) / 2f
 }
 
+/** 按占比降序的情绪里单独列出前多少种：太小的归并，只剩一种时不必归并。 */
+internal fun listedMoodCount(moods: List<MoodListening>): Int {
+    val listed = moods.count { it.share >= MIN_LISTED_SHARE }
+    return if (moods.size - listed <= 1) moods.size else listed
+}
+
 /** 按占比铺满 0..1；只列出前 [limit] 种，其余并成一段，长度之和始终完整。 */
 internal fun spectrumBands(moods: List<MoodListening>, limit: Int): List<SpectrumBand> {
     val total = moods.sumOf { it.share.toDouble() }.toFloat()
@@ -144,8 +150,10 @@ private fun spectrumBrush(bands: List<SpectrumBand>, width: Float, colorOf: (Mus
     return Brush.linearGradient(*stops.toTypedArray(), start = Offset.Zero, end = Offset(width, 0f))
 }
 
+/** 占比不到这么多的情绪在光谱上窄得看不清，归并成一段 */
+private const val MIN_LISTED_SHARE = 0.01f
 private const val SPECTRUM_REST = 0.30f
-private const val SPECTRUM_FULL_WIDTH = 0.16f
+private const val SPECTRUM_FULL_WIDTH = 0.12f
 private const val SPECTRUM_BLEND = 0.16f
 private val SpectrumHeight = 56.dp
 private val SpectrumStep = 1.dp
