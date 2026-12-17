@@ -207,7 +207,7 @@ internal class KaraokeEngine(
             // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
             // 存过结果时先看第一个窗口能不能直接用，能用就不必载入
             if (!resting && !store.hasResults) separatorFor(model, layout, state.tuning.threads)
-            listener.onProgress(current.progress(), current.format.sampleRate)
+            listener.onProgress(current.progress(wakeAfterMs = STATUS_POLL_MS), current.format.sampleRate)
             return false
         }
         val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
