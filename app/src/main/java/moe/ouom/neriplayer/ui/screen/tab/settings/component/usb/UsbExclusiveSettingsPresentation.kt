@@ -20,7 +20,18 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapshot
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 import java.util.Locale
+
+@androidx.annotation.StringRes
+internal fun usbVolumeIssue(path: String, status: UsbHardwareVolumeStatus): Int? {
+    if (path != UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB) return null
+    return when (status) {
+        UsbHardwareVolumeStatus.RECONNECT -> CoreCommonR.string.settings_usb_exclusive_volume_reconnect
+        UsbHardwareVolumeStatus.RETRY -> CoreCommonR.string.settings_usb_exclusive_volume_failed
+        UsbHardwareVolumeStatus.ACTIVE, UsbHardwareVolumeStatus.FIXED -> null
+    }
+}
 
 @Composable
 internal fun resolveUsbStatus(
@@ -29,6 +40,7 @@ internal fun resolveUsbStatus(
     nativeState: UsbExclusiveNativeState
 ): UsbStatusPresentation {
     val colorScheme = MaterialTheme.colorScheme
+    val volumeIssue = usbVolumeIssue(snapshot.effectivePath, snapshot.hardwareVolumeStatus)
     val waitingReason = snapshot.fallbackReason
         ?: snapshot.nativeExclusiveError
         ?: snapshot.nativeExclusiveRuntime
@@ -43,6 +55,12 @@ internal fun resolveUsbStatus(
             description = stringResource(CoreCommonR.string.settings_usb_exclusive_status_disabled_desc),
             icon = Icons.Outlined.Info,
             color = colorScheme.onSurfaceVariant
+        )
+        volumeIssue != null -> UsbStatusPresentation(
+            title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_error),
+            description = stringResource(volumeIssue),
+            icon = Icons.Outlined.ErrorOutline,
+            color = colorScheme.error
         )
         !snapshot.usbHostScanComplete -> UsbStatusPresentation(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_waiting),
@@ -87,13 +105,6 @@ internal fun resolveUsbStatus(
             icon = Icons.Outlined.HourglassTop,
             color = colorScheme.tertiary
         )
-        snapshot.hardwareVolumeFailed && snapshot.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB ->
-            UsbStatusPresentation(
-                title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_error),
-                description = stringResource(CoreCommonR.string.settings_usb_exclusive_volume_failed),
-                icon = Icons.Outlined.ErrorOutline,
-                color = colorScheme.error
-            )
         snapshot.nativeExclusiveStreaming && snapshot.nativeExclusiveSource == "player_pcm" ->
             UsbStatusPresentation(
                 title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_streaming),

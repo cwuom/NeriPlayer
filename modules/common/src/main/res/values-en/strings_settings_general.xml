@@ -210,7 +210,8 @@
     <string name="settings_usb_exclusive_bit_depth_auto_desc">Match the track and device</string>
     <string name="settings_usb_exclusive_bit_depth_fixed">%1$d-bit</string>
     <string name="settings_usb_exclusive_bit_depth_fixed_desc">Use %1$d-bit PCM</string>
-    <string name="settings_usb_exclusive_volume_failed">USB output muted because the DAC did not accept the volume setting. Adjust the volume to retry, reconnect the DAC, or turn off USB exclusive mode.</string>
+    <string name="settings_usb_exclusive_volume_failed">DAC volume change failed. New audio will be muted. Adjust the volume to try again.</string>
+    <string name="settings_usb_exclusive_volume_reconnect">DAC volume controls could not be initialized. New audio will be muted. Reconnect the DAC or turn off USB exclusive mode.</string>
     <string name="settings_usb_exclusive_bit_perfect">Bit-perfect output</string>
     <string name="settings_usb_exclusive_bit_perfect_desc">Request the decoded PCM format and bypass software volume and effects. The DAC may require conversion. Volume keys control compatible DACs. Other DACs have a fixed output level. System mute still applies.</string>
     <string name="settings_usb_exclusive_buffer_profile">Buffer Profile</string>

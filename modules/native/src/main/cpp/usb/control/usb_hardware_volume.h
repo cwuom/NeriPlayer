@@ -10,12 +10,39 @@
 
 namespace neri::usb::control {
 
+enum class HardwareVolumeMode : int { Reconnect = -1, Fixed = 0, Adjustable = 1 };
+
 class HardwareVolume {
 public:
     void reset() {
-        confirmed_ = 1.0f;
+        mode_ = HardwareVolumeMode::Fixed;
+        confirmed_.reset();
         silent_.store(false);
     }
+
+    std::vector<FeatureUnitVolume> initialize(
+        size_t controls,
+        size_t unmuted,
+        const std::vector<FeatureUnitVolume>& volumes,
+        int channels
+    ) {
+        reset();
+        auto selected = selectHardwareVolumeControls(volumes, channels);
+        // 打开时漏掉任一静音或音量控件，同一会话无法再对全部声道作出确认
+        if (unmuted + volumes.size() != controls ||
+            (selected.empty() && !isFixedVolumeDevice(volumes, controls - unmuted))) {
+            mode_ = HardwareVolumeMode::Reconnect;
+            invalidate();
+            return {};
+        }
+        if (!selected.empty()) {
+            mode_ = HardwareVolumeMode::Adjustable;
+            confirmed_ = 1.0f;
+        }
+        return selected;
+    }
+
+    HardwareVolumeMode mode() const { return mode_; }
 
     bool invalidate() {
         confirmed_.reset();
@@ -32,7 +59,9 @@ public:
         WriteVolume writeVolume,
         WriteMute writeMute
     ) {
-        if (volumes.empty() || !std::isfinite(fraction)) return invalidate();
+        if (mode_ != HardwareVolumeMode::Adjustable || volumes.empty() || !std::isfinite(fraction)) {
+            return invalidate();
+        }
         const float target = std::clamp(fraction, 0.0f, 1.0f);
         if (confirmed_ == target) return true;
         const bool muted = target == 0.0f;
@@ -59,7 +88,8 @@ public:
     }
 
 private:
-    std::optional<float> confirmed_ = 1.0f;
+    HardwareVolumeMode mode_ = HardwareVolumeMode::Fixed;
+    std::optional<float> confirmed_;
     std::atomic<bool> silent_{false};
 };
 

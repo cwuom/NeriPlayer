@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
 import android.media.AudioManager
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -147,12 +148,41 @@ class UsbExclusiveSinkVolumeOwnerTest {
             repeat(10) { assertEquals(0f, owner.nativeWriteVolume()) }
             assertEquals(1, port.hardwareVolumes.size)
             assertTrue(port.failures.last())
+            assertEquals(UsbHardwareVolumeStatus.RETRY, port.lastStatus)
             assertEquals(0f, owner.applyEffectiveNativeVolume())
             port.writeSucceeds = true
             owner.updateSystemVolumeFraction(1f)
             assertEquals(2, port.hardwareVolumes.size)
             assertEquals(1f, owner.nativeWriteVolume())
             assertFalse(port.failures.last())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `unconfirmed initial controls stay protected until a new DAC session`() {
+        val port = RecordingVolumePort(bitPerfect = true, hardwareVolume = true)
+        port.mode = UsbHardwareVolumeStatus.RECONNECT
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.setNativeHandle(7L)
+            assertEquals(UsbHardwareVolumeStatus.RECONNECT, port.lastStatus)
+            owner.updateSystemVolumeFraction(0.5f)
+            port.bitPerfect = false
+            assertEquals(0f, owner.nativeWriteVolume())
+            assertTrue(port.hardwareVolumes.isEmpty())
+            assertEquals(UsbHardwareVolumeStatus.RECONNECT, port.lastStatus)
+            owner.setNativeHandle(0L)
+            assertEquals(UsbHardwareVolumeStatus.FIXED, port.lastStatus)
+            port.mode = UsbHardwareVolumeStatus.ACTIVE
+            owner.setNativeHandle(8L)
+            assertEquals(8L to 1f, port.hardwareVolumes.single())
+            assertEquals(UsbHardwareVolumeStatus.ACTIVE, port.lastStatus)
+            assertEquals(0.25f, owner.nativeWriteVolume())
+            port.bitPerfect = true
+            assertEquals(1f, owner.nativeWriteVolume())
+            assertEquals(8L to 0.5f, port.hardwareVolumes.last())
         } finally {
             owner.release()
         }
@@ -461,7 +491,7 @@ class UsbExclusiveSinkVolumeOwnerTest {
 
     private class RecordingVolumePort(
         var bitPerfect: Boolean = false,
-        private val hardwareVolume: Boolean = false,
+        hardwareVolume: Boolean = false,
         var channelBalance: Float = 0f,
     ) : UsbExclusiveSinkVolumePort {
         val nativeBitPerfect = mutableListOf<Pair<Long, Boolean>>()
@@ -475,7 +505,9 @@ class UsbExclusiveSinkVolumeOwnerTest {
         val events = mutableListOf<String>()
         var writeSucceeds = true
 
-        override fun hasHardwareVolume(handle: Long): Boolean = hardwareVolume
+        var mode = if (hardwareVolume) UsbHardwareVolumeStatus.ACTIVE else UsbHardwareVolumeStatus.FIXED
+        var lastStatus = UsbHardwareVolumeStatus.FIXED
+        override fun hardwareVolumeMode(handle: Long): UsbHardwareVolumeStatus = mode
 
         override fun setHardwareVolume(handle: Long, fraction: Float): Boolean {
             events += "dac $fraction"
@@ -483,9 +515,10 @@ class UsbExclusiveSinkVolumeOwnerTest {
             return writeSucceeds
         }
 
-        override fun publishHardwareVolume(available: Boolean, failed: Boolean) {
-            publishedHardwareVolume += available
-            failures += failed
+        override fun publishHardwareVolume(status: UsbHardwareVolumeStatus) {
+            lastStatus = status
+            publishedHardwareVolume += status == UsbHardwareVolumeStatus.ACTIVE
+            failures += status.failed
         }
 
         override fun bitPerfect(): Boolean = bitPerfect

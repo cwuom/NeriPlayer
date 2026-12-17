@@ -189,7 +189,6 @@ void resetFeatureUnitStateLocked(UsbFeatureUnitState* state) {
     state->restore.clear();
     state->hardwareVolume.clear();
     state->hardwareMute.clear();
-    state->incompleteVolume = false;
     state->volume.reset();
 }
 
@@ -226,32 +225,26 @@ void applyBitPerfectFeatureUnits(UsbExclusiveHandle* handle) {
         handle->device.uacVersion
     );
     ApplyResult result;
-    size_t volumeControls = 0;
     for (const auto& control : controls) {
         if (control.selector == neri::usb::control::kFeatureUnitMuteSelector) {
             applyMute(handle, control, &result);
         } else {
-            ++volumeControls;
             applyVolume(handle, control, &result);
         }
         if (result.deviceGone) break;
     }
-    state.hardwareVolume = neri::usb::control::selectHardwareVolumeControls(
-        result.volumes, handle->device.channelCount
+    state.hardwareVolume = state.volume.initialize(
+        controls.size(), result.mutes.size(), result.volumes, handle->device.channelCount
     );
     if (!state.hardwareVolume.empty()) {
         state.hardwareMute = mutesOfUnit(result.mutes, state.hardwareVolume.front().control.unitId);
-    } else if (!neri::usb::control::isFixedVolumeDevice(result.volumes, volumeControls)) {
-        // 声道控制不全时不能把它当成固定音量设备
-        state.incompleteVolume = true;
-        state.volume.invalidate();
     }
     state.active = !result.deviceGone;
     state.status = "controls=" + std::to_string(controls.size()) +
         ":unmuted=" + std::to_string(result.mutes.size()) +
         ":unity=" + std::to_string(result.volumes.size()) +
         ":hardware_volume=" + std::to_string(state.hardwareVolume.size()) +
-        ":incomplete_volume=" + std::to_string(state.incompleteVolume) +
+        ":volume_mode=" + std::to_string(static_cast<int>(state.volume.mode())) +
         ":failures=" + std::to_string(result.failures);
     LOGI("feature unit defaults: ac=%d uac=%d %s", state.interfaceNumber, handle->device.uacVersion, state.status.c_str());
 }
@@ -272,10 +265,10 @@ bool setHardwareVolumeFraction(UsbExclusiveHandle* handle, float fraction) {
     );
 }
 
-bool hasHardwareVolume(UsbExclusiveHandle* handle) {
+neri::usb::control::HardwareVolumeMode hardwareVolumeMode(UsbExclusiveHandle* handle) {
     UsbFeatureUnitState& state = handle->featureUnits;
     std::lock_guard<std::mutex> guard(state.lock);
-    return state.incompleteVolume || (state.active && !state.hardwareVolume.empty());
+    return state.volume.mode();
 }
 
 void releaseFeatureUnits(UsbExclusiveHandle* handle, bool restoreDevice) {
@@ -324,14 +317,16 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
 }
 
 extern "C"
-JNIEXPORT jboolean JNICALL
-Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeHasHardwareVolume(
+JNIEXPORT jint JNICALL
+Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeHardwareVolumeMode(
     JNIEnv* env,
     jclass /*clazz*/,
     jlong handleValue
 ) {
     static_cast<void>(env);
     const auto holder = acquireHandle(handleValue);
-    if (holder == nullptr || holder->recovery.closing.load()) return JNI_FALSE;
-    return neri::usb::exclusive::hasHardwareVolume(holder.get()) ? JNI_TRUE : JNI_FALSE;
+    if (holder == nullptr || holder->recovery.closing.load()) {
+        return static_cast<jint>(neri::usb::control::HardwareVolumeMode::Reconnect);
+    }
+    return static_cast<jint>(neri::usb::exclusive::hardwareVolumeMode(holder.get()));
 }
