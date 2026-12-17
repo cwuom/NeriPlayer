@@ -37,15 +37,15 @@ internal fun serviceMetadataText(
     normalAlbum: String? = null,
     colorOsLyricsEnabled: Boolean = false,
     bluetoothTranslationEnabled: Boolean = false,
+    bluetoothOutputConnected: Boolean = false,
 ): ExternalBluetoothMetadataText {
     val bluetoothRoute = audioDeviceType?.let(::isBluetoothOutputType) == true
     val normalTitle = serviceNotificationTitle(song)
     val normalArtist = serviceMetadataArtist(song)
     val album = normalAlbum ?: serviceMetadataAlbum(song)
     val effectiveMode = if (bluetoothRoute) mode else BluetoothMetadataMode.Lyrics
-    // AVRCP 面向车机的 TITLE/ARTIST 要按开关过滤翻译, 但灵动岛读的 DISPLAY_* 字段
-    // 不能跟着一起丢, 否则关掉车机翻译会连带关掉灵动岛的翻译。
-    val avrcpPayload = avrcpMetadataPayload(payload, bluetoothRoute, bluetoothTranslationEnabled)
+    // 音乐改走有线或扬声器时，已连接的车机仍可能读取强制发送的歌词
+    val avrcpPayload = avrcpMetadataPayload(payload, bluetoothRoute || bluetoothOutputConnected, bluetoothTranslationEnabled)
     val avrcpText = resolveExternalBluetoothMetadataText(
         normalTitle = normalTitle,
         normalArtist = normalArtist,
@@ -70,16 +70,12 @@ internal fun serviceMetadataText(
     ) else text
 }
 
-/**
- * 面向车机的 AVRCP payload: 蓝牙输出且翻译开关关闭时不带译文。
- * 非蓝牙输出(手机扬声器、灵动岛等)不受这个开关影响。
- */
 private fun avrcpMetadataPayload(
     payload: ExternalBluetoothLyricPayload,
-    bluetoothRoute: Boolean,
+    bluetoothReceiver: Boolean,
     bluetoothTranslationEnabled: Boolean,
 ): ExternalBluetoothLyricPayload {
-    if (!bluetoothRoute || bluetoothTranslationEnabled) return payload
+    if (!bluetoothReceiver || bluetoothTranslationEnabled) return payload
     return payload.copy(translation = null)
 }
 

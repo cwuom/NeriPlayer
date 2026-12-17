@@ -293,6 +293,23 @@ class PlaybackServicePresentationOwnerTest {
     }
 
     @Test
+    fun `only bluetooth connection changes republish forced lyrics without a route or lyric change`() = runTest {
+        val current = song()
+        val source = FakeSource(playback(current))
+        source.lyric = ExternalBluetoothLyricPayload("line", "translated")
+        val owner = owner(source, backgroundScope, artwork = lyricArtwork(current))
+        assertTrue(owner.updateMetadata(null))
+        assertFalse(owner.updateMetadata(null))
+        source.connected = true
+        assertTrue(owner.updateMetadata(null))
+        assertFalse(owner.updateMetadata(null))
+        assertTrue(owner.updateMetadata(true))
+        assertTrue(owner.updateMetadata(false))
+        source.connected = false
+        assertTrue(owner.updateMetadata(null))
+    }
+
+    @Test
     fun `lyric metadata changes repost the notification once while the screen is on`() = runTest {
         val current = song()
         val source = FakeSource(playback(current))
@@ -417,7 +434,10 @@ class PlaybackServicePresentationOwnerTest {
         var lyric = ExternalBluetoothLyricPayload()
 
         override fun playback() = currentPlayback
-        override fun metadata() = PlaybackServiceMetadataInputs(lyric, null, lyric.lyric != null)
+        var connected = false
+        override fun metadata() = PlaybackServiceMetadataInputs(
+            lyric, null, lyric.lyric != null, bluetoothOutputConnected = connected,
+        )
         override fun timer() = PlaybackServiceTimerInputs(SleepTimerState(), "")
         override fun favoriteSongKeys() = favorites
         override fun localPlaylistsReady() = playlistsReady
