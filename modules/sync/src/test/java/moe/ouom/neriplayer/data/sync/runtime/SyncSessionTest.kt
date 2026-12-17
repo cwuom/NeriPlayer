@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.sync.runtime
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.CURRENT_SYNC_METADATA_VERSION
 import moe.ouom.neriplayer.data.model.sync.ConflictResolution
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
@@ -591,6 +592,26 @@ class SyncSessionTest {
         backend.onFetch = { backend.playlistCheckpointData = null }
         session.execute { backend }.getOrThrow()
         assertNames("remote", "remote")
+    }
+
+    @Test
+    fun `a newer local song title and a remote addition survive publication and replay`() = runTest {
+        val track = song(1).copy(syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION)
+        val original = playlist(20, track)
+        setPlaylists(original, original)
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        local.data = SyncData(playlists = listOf(playlist(950, track.copy(customName = "edited"))))
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(playlist(930, track, song(2))))
+        session.execute { backend }.getOrThrow()
+        val published = backend.version
+        acknowledgeSession()
+        session.execute { backend }.getOrThrow()
+        assertMemberIds(1, 2)
+        assertEquals("edited", local.data.playlists.single().songs.first().customName)
+        assertEquals("edited", backend.data!!.playlists.single().songs.first().customName)
+        assertEquals(published, backend.version)
     }
 
     @Test
