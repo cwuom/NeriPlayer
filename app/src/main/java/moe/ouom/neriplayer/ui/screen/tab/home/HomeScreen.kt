@@ -198,10 +198,8 @@ fun HomeScreen(
     }
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
-    val downloadedSongs by GlobalDownloadManager.downloadedSongs.collectAsStateWithLifecycle()
-    val downloadedPlaybackCoverCandidates = remember(downloadedSongs) {
-        homeLocalFilesCoverCandidates(downloadedSongs)
-    }
+    val downloadedSongs by AppContainer.downloadedLibrarySongs.collectAsStateWithLifecycle()
+    val downloadedPlaybackCoverCandidates = remember(downloadedSongs) { homeLocalFilesCoverCandidates(downloadedSongs) }
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val favoriteKeys = remember(favorites) {
         favorites.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
@@ -254,7 +252,7 @@ fun HomeScreen(
         hasLocalArtistUsage,
         localPlaylistsReady,
         localPlaylistSnapshotVersion,
-        downloadedPlaybackCoverCandidates
+        downloadedSongs
     ) {
         if ((hasLocalPlaylistUsage || hasLocalArtistUsage) && localPlaylistsReady) {
             withContext(Dispatchers.Default) {
@@ -262,6 +260,7 @@ fun HomeScreen(
                     AppContainer.playlistUsageRepo.syncLocalEntries(
                         playlists = localPlaylists,
                         localFilesCoverCandidates = downloadedPlaybackCoverCandidates,
+                        localFilesTrackCount = downloadedSongs.size.takeIf { GlobalDownloadManager.isDownloadedSongCatalogReady() },
                         resolveLocalMetadataFallback = false
                     )
                 }

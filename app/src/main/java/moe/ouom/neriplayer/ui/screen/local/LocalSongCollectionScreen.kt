@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -178,7 +179,7 @@ internal fun LocalSongCollectionScreen(
         val key = song.stableKey()
         PlaylistModernSongRow(
             song, number - 1, coverUrl, offlineMode, selectionMode, key in selectedKeys,
-            current.contains(song), playing, downloaded = false, presenceVersion,
+            current.contains(song), playing, rememberSongDownloaded(song, presenceVersion), presenceVersion,
             onClick = {
                 if (selectionMode) toggleSelection(song)
                 else collection.queueIndexOf(key)?.let { navigation.onSongClick(allSongs, it) }
@@ -232,6 +233,7 @@ internal fun LocalSongCollectionScreen(
                 },
                 canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }
             )
+            LocalLibraryRemovalAction(collection, selectedSongs, repository, scope, onConfirmed = ::exitSelection)
         },
         playbackActions = {
             PlaylistModernPlaybackActions(

@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.compose.runtime.mutableStateListOf
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -143,29 +144,14 @@ class LocalPlaylistDetailSelectionPolicyTest {
     }
 
     @Test
-    fun `local files tabs keep manually added and downloaded sources independent`() {
-        val manuallyAddedOnly = song(id = 1, name = "manual")
-        val manuallyAddedDownloaded = song(id = 2, name = "manual-downloaded")
-        val downloadedOnly = song(id = 3, name = "downloaded")
-        val manuallyAddedSongs = listOf(manuallyAddedOnly, manuallyAddedDownloaded)
-        val downloadedSongs = listOf(manuallyAddedDownloaded, downloadedOnly)
+    fun `showing other songs leaves the stored playlist untouched`() {
+        val stored = LocalPlaylist(id = -1002L, name = "local", songs = mutableListOf(song(id = 1, name = "imported")))
 
-        assertEquals(
-            manuallyAddedSongs,
-            localFilesSongsForTab(
-                manuallyAddedSongs = manuallyAddedSongs,
-                downloadedSongs = downloadedSongs,
-                tab = LocalFilesSongTab.MANUALLY_ADDED
-            )
-        )
-        assertEquals(
-            downloadedSongs,
-            localFilesSongsForTab(
-                manuallyAddedSongs = manuallyAddedSongs,
-                downloadedSongs = downloadedSongs,
-                tab = LocalFilesSongTab.DOWNLOADED
-            )
-        )
+        val shown = stored.showingSongs(listOf(song(id = 2, name = "downloaded")))
+
+        assertEquals(listOf("downloaded"), shown.songs.map { it.name })
+        assertEquals(listOf("imported"), stored.songs.map { it.name })
+        assertEquals(stored.id, shown.id)
     }
 
     private fun song(id: Long, name: String): SongItem {

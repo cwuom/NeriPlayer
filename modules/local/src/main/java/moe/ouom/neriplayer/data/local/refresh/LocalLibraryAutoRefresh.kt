@@ -35,14 +35,19 @@ internal typealias ScanImport = suspend (
     import: suspend () -> LocalPlaylistSongAddResult
 ) -> LocalPlaylistSongAddResult
 
-/** 决定什么时候刷新：开启时、打开「本地文件」时、系统媒体库变化时 */
+internal fun interface FolderRemoval {
+    suspend fun forget(directory: String): suspend () -> Unit
+}
+
+/** 决定什么时候刷新：开启时、打开「文件夹」或「已下载的歌曲」时、系统媒体库变化时 */
 class LocalLibraryAutoRefresh internal constructor(
     private val scope: CoroutineScope,
     private val enabled: Flow<Boolean>,
     private val mediaChanges: Flow<Unit>,
     private val refresh: suspend () -> Unit,
     private val recordScan: suspend (folderUri: Uri?, songs: List<SongItem>) -> Unit,
-    private val scanImport: ScanImport
+    private val scanImport: ScanImport,
+    private val folderRemoval: FolderRemoval = FolderRemoval { {} }
 ) {
     constructor(context: Context, scope: CoroutineScope, enabled: Flow<Boolean>) :
         this(context, scope, enabled, LocalLibraryRefresher(context))
@@ -58,7 +63,11 @@ class LocalLibraryAutoRefresh internal constructor(
         mediaChanges = audioMediaChanges(context.applicationContext),
         refresh = { refresher.refresh() },
         recordScan = refresher::recordScan,
-        scanImport = refresher::importScan
+        scanImport = refresher::importScan,
+        folderRemoval = FolderRemoval { directory ->
+            val forgotten = refresher.forgetFolder(directory)
+            suspend { refresher.resumeSources(forgotten) }
+        }
     )
 
     private val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -92,6 +101,9 @@ class LocalLibraryAutoRefresh internal constructor(
         selected: List<SongItem>,
         import: suspend () -> LocalPlaylistSongAddResult
     ): LocalPlaylistSongAddResult = scanImport(folderUri, scanned, selected, import)
+
+    /** 用户移除了 [directory]，以后不再自动扫描它；返回值用来撤销 */
+    suspend fun forgetFolder(directory: String): suspend () -> Unit = folderRemoval.forget(directory)
 
     private suspend fun refreshOnTriggers() = coroutineScope {
         // merge 会忽略 conflate 的丢弃策略，用单独的通道才能把间隔内的通知合并成一次

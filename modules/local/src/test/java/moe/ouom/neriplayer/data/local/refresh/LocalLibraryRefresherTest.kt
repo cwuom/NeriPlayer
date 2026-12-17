@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.library.localTreeDirectory
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
@@ -479,5 +480,90 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
         refresher.recordScan(Uri.parse("content://tree/browsed-only"), listOf(song))
         assertEquals(listOf(null), LocalLibraryRefreshStore(storeFile).read().sources.map { it.treeUri })
+    }
+
+    /** 测试环境的主存储不在 /storage/emulated/0 */
+    private val musicDirectory =
+        requireNotNull(localTreeDirectory("content://com.android.externalstorage.documents/tree/primary%3AMusic"))
+
+    @Test
+    fun `a removed folder is no longer scanned until the removal is undone`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        storage.readableTrees += tree
+        val song = put("a", treeUri = tree)
+        scanAndImport(song, treeUri = tree)
+
+        val removal = LocalLibraryRemover(repository).remove(listOf(song)) {
+            val forgotten = refresher.forgetFolder(musicDirectory)
+            suspend { refresher.resumeSources(forgotten) }
+        }
+        assertEquals(1, removal.removedCount)
+        put("b", treeUri = tree)
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertTrue(scans.isEmpty())
+        assertTrue(localFiles().isEmpty())
+
+        assertTrue(removal.undo())
+        assertEquals(1, refresher.refresh().added)
+        assertEquals(setOf("a", "b"), localFiles().toSet())
+    }
+
+    @Test
+    fun `removing a folder keeps the device scan and other folders`() = runTest {
+        val music = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        val nested = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FAlbum"
+        val sibling = "content://com.android.externalstorage.documents/tree/primary%3AMusic2"
+        storage.readableTrees += listOf(music, nested, sibling)
+        val song = put("a", treeUri = music)
+        put("a")
+        scanAndImport(treeUri = null)
+        scanAndImport(song, treeUri = music)
+        scanAndImport(treeUri = nested)
+        scanAndImport(treeUri = sibling)
+
+        LocalLibraryRemover(repository).remove(listOf(song)) {
+            refresher.forgetFolder(musicDirectory)
+            suspend {}
+        }
+
+        assertEquals(listOf(null, sibling), LocalLibraryRefreshStore(storeFile).read().sources.map { it.treeUri })
+        // 全盘扫描还看得到这首歌，不能又把它加回来
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertTrue(localFiles().isEmpty())
+    }
+
+    @Test
+    fun `songs that are also in a playlist stay there after leaving the library`() = runTest {
+        val both = put("both")
+        val playlistOnly = put("playlist only")
+        scanAndImport(both)
+        val playlist = repository.createPlaylistWithScannedSongs("Mix", listOf(both, playlistOnly))
+
+        val removal = LocalLibraryRemover(repository).remove(listOf(both, playlistOnly))
+
+        assertEquals(1, removal.removedCount)
+        assertEquals(2, removal.stillListedCount)
+        assertTrue(localFiles().isEmpty())
+        assertEquals(2, songsOf(playlist.id).size)
+
+        var stopped = false
+        val nothing = LocalLibraryRemover(repository).remove(listOf(playlistOnly)) { stopped = true; suspend {} }
+        assertEquals(0, nothing.removedCount)
+        assertFalse(stopped)
+    }
+
+    @Test
+    fun `deleting a downloaded file drops the library entry that points at it`() = runTest {
+        val deleted = put("deleted")
+        scanAndImport(deleted, put("kept"))
+
+        // 两边记录同一个文件的写法可能不一样
+        LocalLibraryRemover(repository).removeDeletedFiles(
+            listOf(
+                fileSong(path = null, mediaUri = "file://${deleted.localFilePath}")
+            )
+        )
+
+        assertEquals(listOf("kept"), localFiles())
     }
 }

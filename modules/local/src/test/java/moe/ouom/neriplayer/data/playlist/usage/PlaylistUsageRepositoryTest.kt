@@ -547,7 +547,8 @@ class PlaylistUsageRepositoryTest {
             assertEquals(stored.lastOpened, retained.lastOpened)
             assertEquals(stored.counterShards, retained.counterShards)
             assertEquals(stored.observedDeletionTokens, retained.observedDeletionTokens)
-            assertEquals(1, retained.trackCount)
+            // 「已下载的歌曲」的数量不从存储的歌单里取
+            assertEquals(if (canonicalId == LocalFilesPlaylist.SYSTEM_ID) 3 else 1, retained.trackCount)
             assertTrue(repository.awaitInitialized())
             assertEquals(listOf(retained), durable)
             assertEquals(durable, createRepository(context, room).frequentPlaylistsFlow.value)
@@ -722,22 +723,22 @@ class PlaylistUsageRepositoryTest {
         val context = mockLocalizedContext()
         val repo = createRepository(context)
         val currentCoverUrl = "file:///covers/current-local.jpg"
-        val localFiles = LocalPlaylist(
-            id = LocalFilesPlaylist.SYSTEM_ID,
-            name = "本地文件",
+        val playlist = LocalPlaylist(
+            id = 12L,
+            name = "Mix",
             songs = mutableListOf(localSong(coverUrl = currentCoverUrl))
         )
 
         repo.recordOpen(
-            id = LocalFilesPlaylist.SYSTEM_ID,
-            name = "本地文件",
+            id = 12L,
+            name = "Mix",
             picUrl = "file:///covers/stale-local.jpg",
             trackCount = 1,
             source = PlaylistUsageRepository.SOURCE_LOCAL,
             now = 100L
         )
         repo.syncLocalEntries(
-            playlists = listOf(localFiles),
+            playlists = listOf(playlist),
             resolveLocalMetadataFallback = false
         )
 
@@ -745,7 +746,44 @@ class PlaylistUsageRepositoryTest {
     }
 
     @Test
-    fun `sync local entries clears stale cover when local files becomes empty`() {
+    fun `downloaded songs card follows the downloads instead of the imported files`() {
+        val context = mockLocalizedContext()
+        val repo = createRepository(context)
+        val imported = LocalPlaylist(
+            id = LocalFilesPlaylist.SYSTEM_ID,
+            name = "本地文件",
+            songs = mutableListOf(localSong(coverUrl = "file:///covers/imported.jpg"))
+        )
+        repo.recordOpen(
+            id = LocalFilesPlaylist.SYSTEM_ID,
+            name = "本地文件",
+            picUrl = "file:///covers/known.jpg",
+            trackCount = 7,
+            source = PlaylistUsageRepository.SOURCE_LOCAL,
+            now = 100L
+        )
+
+        // 播放统计也会触发同步，它不知道下载了多少首，不能拿导入的文件顶替
+        repo.syncLocalEntries(playlists = listOf(imported), resolveLocalMetadataFallback = false)
+        repo.frequentPlaylistsFlow.value.single().let { card ->
+            assertEquals("file:///covers/known.jpg", card.picUrl)
+            assertEquals(7, card.trackCount)
+        }
+
+        repo.syncLocalEntries(
+            playlists = listOf(imported),
+            localFilesCoverCandidates = listOf(localSong(coverUrl = "file:///covers/download.jpg")),
+            resolveLocalMetadataFallback = false,
+            localFilesTrackCount = 2
+        )
+        repo.frequentPlaylistsFlow.value.single().let { card ->
+            assertEquals("file:///covers/download.jpg", card.picUrl)
+            assertEquals(2, card.trackCount)
+        }
+    }
+
+    @Test
+    fun `downloaded songs card disappears once nothing is downloaded`() {
         val context = mockLocalizedContext()
         val repo = createRepository(context)
         val knownCoverUrl = "file:///covers/stale-local.jpg"
@@ -763,7 +801,7 @@ class PlaylistUsageRepositoryTest {
             source = PlaylistUsageRepository.SOURCE_LOCAL,
             now = 100L
         )
-        repo.syncLocalEntries(playlists = listOf(emptyLocalFiles))
+        repo.syncLocalEntries(playlists = listOf(emptyLocalFiles), localFilesTrackCount = 0)
 
         assertTrue(repo.frequentPlaylistsFlow.value.isEmpty())
     }

@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh.Companion.
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -24,6 +25,7 @@ class LocalLibraryAutoRefreshTest {
     private val enabled = MutableStateFlow(true)
     private val mediaChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
     private val recorded = mutableListOf<List<SongItem>>()
+    private val forgotten = mutableListOf<String>()
     private var refreshes = 0
 
     private fun TestScope.autoRefresh(recordScan: () -> Unit = {}) = LocalLibraryAutoRefresh(
@@ -35,7 +37,11 @@ class LocalLibraryAutoRefreshTest {
             recordScan()
             recorded += songs
         },
-        scanImport = { _, _, _, import -> import() }
+        scanImport = { _, _, _, import -> import() },
+        folderRemoval = { directory ->
+            forgotten += directory
+            suspend { forgotten -= directory }
+        }
     )
 
     private fun TestScope.settle(auto: LocalLibraryAutoRefresh) {
@@ -157,5 +163,15 @@ class LocalLibraryAutoRefreshTest {
         val added = LocalPlaylistSongAddResult(listOf(fileSong("$MUSIC/a.mp3")))
 
         assertEquals(added, autoRefresh().importScan(null, added.addedSongs, added.addedSongs) { added })
+    }
+
+    @Test
+    fun `forgetting a folder can be undone`() = runTest {
+        val undo = autoRefresh().forgetFolder("/storage/emulated/0/Music")
+        assertEquals(listOf("/storage/emulated/0/Music"), forgotten)
+
+        undo()
+
+        assertTrue(forgotten.isEmpty())
     }
 }

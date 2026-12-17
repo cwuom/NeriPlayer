@@ -22,7 +22,9 @@ internal class LocalSongCollection(
     val searchPlaceholder: String,
     val emptyText: String,
     /** 文件夹页顶部的位置导航，专辑页没有 */
-    val breadcrumb: List<LocalFolderCrumb> = emptyList()
+    val breadcrumb: List<LocalFolderCrumb> = emptyList(),
+    /** 对应存储上真实的目录，专辑和“其他位置”没有 */
+    val folderPath: String? = null
 ) {
     private val queueIndices: Map<String, Int> = buildMap(songs.size) {
         songs.forEachIndexed { index, song -> putIfAbsent(song.stableKey(), index) }

@@ -154,7 +154,7 @@ class LocalPlaylistReorderCoverStabilityTest {
             )
         }
         assertCover(files[1], AndroidColor.GREEN)
-        updateFixture { it.copy(displaySongs = listOf(songs[2]), tabKey = "downloads") }
+        updateFixture { it.copy(displaySongs = listOf(songs[2])) }
         assertCover(files[2], AndroidColor.BLUE)
         updateFixture { it.copy(playlist = it.playlist.copy(customCoverUrl = files[0].absolutePath)) }
         assertCover(files[0], AndroidColor.RED)
@@ -179,7 +179,7 @@ class LocalPlaylistReorderCoverStabilityTest {
             )
         }
         assertCover(files[2], AndroidColor.BLUE)
-        updateFixture { it.copy(displaySongs = listOf(songs[1]), tabKey = "downloads") }
+        updateFixture { it.copy(displaySongs = listOf(songs[1])) }
         assertCover(files[1], AndroidColor.GREEN)
     }
 
@@ -194,7 +194,6 @@ class LocalPlaylistReorderCoverStabilityTest {
                 val coverPlaylist = rememberLocalPlaylistReorderCoverPlaylist(
                     playlist = current.playlist,
                     displayedSongs = current.displaySongs,
-                    tabKey = current.tabKey,
                     freezeOrder = current.phase == Phase.Holding || current.phase == Phase.AwaitingSave
                 )
                 val url = rememberPlaylistDisplayCoverUrl(coverPlaylist)
@@ -245,8 +244,7 @@ class LocalPlaylistReorderCoverStabilityTest {
     private data class CoverFixture(
         val playlist: LocalPlaylist,
         val displaySongs: List<SongItem>,
-        val phase: Phase = Phase.Idle,
-        val tabKey: String = "manual"
+        val phase: Phase = Phase.Idle
     )
 
     private data class CoverSample(val phase: Phase, val url: String?)

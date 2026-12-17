@@ -81,7 +81,6 @@
     <string name="download_lyrics_matched">Saved with matched lyrics: %s</string>
     <string name="download_manager_title">Download Manager</string>
     <string name="download_manager_subtitle">Manage downloads</string>
-    <string name="download_scan_local">Scan Local Music</string>
     <string name="download_scanning">Scanning local audio…</string>
     <string name="download_scan_empty">No local audio files found</string>
     <string name="download_scan_add_selected">Add selected (%1$d)</string>

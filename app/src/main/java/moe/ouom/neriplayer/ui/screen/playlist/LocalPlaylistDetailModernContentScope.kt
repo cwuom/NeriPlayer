@@ -23,7 +23,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.SongIdentityLookup
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalMetadataProcessingState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
-import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalScanPreviewState
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistReorderState
 import kotlin.reflect.KProperty
 
@@ -56,7 +55,6 @@ internal class LocalPlaylistDetailModernContentScope(
     val repeatMode: Int,
     val autoShowKeyboard: Boolean,
     val hasDownloadManagerEntry: Boolean,
-    val scanPreviewState: LocalScanPreviewState,
     val searchInputState: MutableState<TextFieldValue>,
     val searchFocusRequester: FocusRequester,
     val focusManager: FocusManager,
@@ -127,22 +125,13 @@ internal class LocalPlaylistDetailModernContentScope(
     private val headerSearchFocusedState: LocalPlaylistDetailMutableValue<Boolean>,
     private val dockedSearchFocusedState: LocalPlaylistDetailMutableValue<Boolean>,
     private val showDownloadManagerState: LocalPlaylistDetailMutableValue<Boolean>,
-    private val showLocalScanModeDialogState: LocalPlaylistDetailMutableValue<Boolean>,
     private val selectionModeState: LocalPlaylistDetailMutableValue<Boolean>,
     private val showRenameState: LocalPlaylistDetailMutableValue<Boolean>,
     private val renameTextState: LocalPlaylistDetailMutableValue<TextFieldValue>,
     private val renameErrorState: LocalPlaylistDetailMutableValue<PlaylistNameError?>,
-    private val selectedLocalFilesTabIndexState: LocalPlaylistDetailMutableValue<Int>,
     private val pendingOrderIdentitiesState: LocalPlaylistDetailMutableValue<List<SongIdentity>?>,
     private val blockSyncState: LocalPlaylistDetailMutableValue<Boolean>
 ) {
-    val selectedLocalFilesTab: LocalFilesSongTab
-        get() = if (selectedLocalFilesTabIndex == LocalFilesSongTab.DOWNLOADED.ordinal) {
-            LocalFilesSongTab.DOWNLOADED
-        } else {
-            LocalFilesSongTab.MANUALLY_ADDED
-        }
-
     var syncInProgress by syncInProgressState
     var showNeteaseSyncConfirm by showNeteaseSyncConfirmState
     var showNeteaseRemotePlaylistPicker by showNeteaseRemotePlaylistPickerState
@@ -162,12 +151,10 @@ internal class LocalPlaylistDetailModernContentScope(
     var headerSearchFocused by headerSearchFocusedState
     var dockedSearchFocused by dockedSearchFocusedState
     var showDownloadManager by showDownloadManagerState
-    var showLocalScanModeDialog by showLocalScanModeDialogState
     var selectionMode by selectionModeState
     var showRename by showRenameState
     var renameText by renameTextState
     var renameError by renameErrorState
-    var selectedLocalFilesTabIndex by selectedLocalFilesTabIndexState
     var pendingOrderIdentities by pendingOrderIdentitiesState
     var blockSync by blockSyncState
 

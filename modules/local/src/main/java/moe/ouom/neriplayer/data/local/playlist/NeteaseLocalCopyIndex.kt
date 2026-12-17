@@ -26,7 +26,7 @@ class NeteaseLocalCopyIndex(
         val songId = song.remoteNeteaseSongIdOrNull() ?: return null
         val current = playlists() ?: return null
         val cached = snapshot?.takeIf { it.playlists === current }
-            ?: Snapshot(current, buildCopies(current)).also { snapshot = it }
+            ?: Snapshot(current, buildNeteaseLocalCopies(current)).also { snapshot = it }
         return cached.copies[songId]
     }
 
@@ -37,7 +37,7 @@ class NeteaseLocalCopyIndex(
     }
 }
 
-private fun buildCopies(playlists: List<LocalPlaylist>): Map<Long, SongItem> {
+internal fun buildNeteaseLocalCopies(playlists: List<LocalPlaylist>): Map<Long, SongItem> {
     val copies = HashMap<Long, SongItem>()
     // 「本地文件」是扫描结果的归宿，同一首歌有多份时以它为准
     val ordered = listOfNotNull(LocalFilesPlaylist.firstOrNull(playlists)) + playlists

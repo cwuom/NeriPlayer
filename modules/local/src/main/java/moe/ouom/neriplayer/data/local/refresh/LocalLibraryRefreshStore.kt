@@ -33,6 +33,17 @@ internal data class LocalLibraryRefreshState(
         return known.apply { putAll(filesOf(treeUri)) }
     }
 
+    /**
+     * 不再扫描 [removed] 这些来源。
+     *
+     * 它们见过的文件要转记到剩下的来源里，否则范围更大的来源（比如全盘扫描）会把这些歌曲当成新增再加回来。
+     */
+    fun withoutSources(removed: Set<LocalLibrarySource>): LocalLibraryRefreshState {
+        if (removed.isEmpty()) return this
+        val known = HashMap<String, Long>().apply { removed.forEach { putAll(it.files) } }
+        return copy(sources = (sources - removed).map { it.copy(files = known + it.files) })
+    }
+
     fun withoutFiles(keys: Set<String>): LocalLibraryRefreshState =
         copy(sources = sources.map { it.copy(files = it.files - keys) })
 }

@@ -13,7 +13,7 @@ internal enum class PlaylistNameError {
     fun message(): UiText = when (this) {
         EMPTY -> UiText.Resource(CoreCommonR.string.playlist_name_empty)
         FAVORITES_RESERVED -> reservedName(CoreCommonR.string.favorite_my_music)
-        LOCAL_FILES_RESERVED -> reservedName(CoreCommonR.string.local_files)
+        LOCAL_FILES_RESERVED -> reservedName(CoreCommonR.string.local_downloaded_songs)
         DUPLICATE -> UiText.Resource(CoreCommonR.string.library_name_exists)
     }
 

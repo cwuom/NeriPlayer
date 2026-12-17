@@ -30,7 +30,8 @@ internal const val LOCAL_FOLDER_OTHER_LOCATIONS = "?other"
  */
 internal class LocalLibraryBrowser(
     val openAlbum: (LocalAlbumSummary) -> Unit,
-    val openFolder: (path: String) -> Unit
+    val openFolder: (path: String) -> Unit,
+    val openImport: () -> Unit
 )
 
 internal val LocalLocalLibraryBrowser = staticCompositionLocalOf<LocalLibraryBrowser?> { null }

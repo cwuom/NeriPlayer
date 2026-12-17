@@ -51,6 +51,7 @@ import moe.ouom.neriplayer.core.startup.app.WebViewDataDirectorySuffix
 import moe.ouom.neriplayer.core.startup.app.YouTubeMusicUiGatewayInitializer
 import moe.ouom.neriplayer.core.player.shizuku.AndroidRuntimeCompatibility
 import moe.ouom.neriplayer.data.local.media.metadata.LocalMediaMetadataRecoveryStore
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
@@ -204,6 +205,10 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             }
             AppContainer.launchBackgroundIo {
                 AppStartupWorkGate.awaitInteractiveContentOrTimeout()
+                // 自动刷新会往歌单里加新文件，先记下升级前就有的歌曲
+                AppContainer.movedLocalSongsNotice.recordOnFirstRun(
+                    LocalPlaylistRepository.getInstance(this@NeriPlayerApplication)
+                )
                 AppContainer.localLibraryAutoRefresh.start()
             }
             AppContainer.launchBackgroundIo {

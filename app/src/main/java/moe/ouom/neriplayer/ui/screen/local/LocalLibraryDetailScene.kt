@@ -38,7 +38,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.toEntry
 import moe.ouom.neriplayer.util.format.formatTotalDuration
 
 /**
- * 本地专辑、本地文件夹两种详情页在媒体库导航里的落点
+ * 本地专辑、本地文件夹和扫描结果页在媒体库导航里的落点
  *
  * 页面内容每次都从曲库快照现算：歌曲被移除、标签读完导致归类变化，打开着的页面会跟着更新
  */
@@ -51,6 +51,10 @@ internal fun LocalLibraryDetailScene(
     onSongClick: (List<SongItem>, Int) -> Unit,
     offlineMode: Boolean
 ) {
+    if (item == LibrarySelectedItem.LocalImport) {
+        LocalAudioImportScene(onClose = onBack)
+        return
+    }
     val context = LocalContext.current
     val snapshot by AppContainer.localLibraryRepo.snapshot.collectAsStateWithLifecycle()
     val library = snapshot
@@ -254,6 +258,7 @@ private fun localFolderCollection(context: Context, path: String, tree: LocalFol
         searchPlaceholder = context.getString(AppR.string.local_folder_search_hint),
         emptyText = context.getString(AppR.string.local_folder_empty),
         // 只有一段时面包屑没有可以点的地方，不占这一行
-        breadcrumb = if (crumbs.size > 1) crumbs else emptyList()
+        breadcrumb = if (crumbs.size > 1) crumbs else emptyList(),
+        folderPath = path.takeIf { node != null }
     )
 }

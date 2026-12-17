@@ -10,6 +10,7 @@ internal const val DEFAULT_PRIMARY_STORAGE_ROOT = "/storage/emulated/0"
 private const val EXTERNAL_STORAGE_DOCUMENTS = "com.android.externalstorage.documents"
 private const val DOWNLOADS_DOCUMENTS = "com.android.providers.downloads.documents"
 private const val DOCUMENT_SEGMENT = "/document/"
+private const val TREE_SEGMENT = "/tree/"
 
 /** 主存储的真实根路径；多用户设备上不是 0，取不到时（单元测试）退回默认值 */
 internal val primaryStorageRoot: String by lazy {
@@ -85,18 +86,30 @@ private fun documentUriFilePath(raw: String, primaryRoot: String): String? {
     }
 }
 
+/** 授权文件夹对应的目录，写法和 [localSongDirectory] 一致；云盘这类不在外部存储上的文件夹返回 null */
+fun localTreeDirectory(treeUri: String, primaryRoot: String = primaryStorageRoot): String? {
+    val withoutScheme = treeUri.substringAfter("content://", missingDelimiterValue = "")
+    val treeStart = withoutScheme.indexOf(TREE_SEGMENT)
+    if (treeStart < 0 || withoutScheme.substring(0, treeStart) != EXTERNAL_STORAGE_DOCUMENTS) return null
+    val documentId = percentDecode(withoutScheme.substring(treeStart + TREE_SEGMENT.length).substringBefore('/'))
+    val separator = documentId.indexOf(':')
+    if (separator <= 0) return null
+    val root = externalStorageVolumeRoot(documentId.substring(0, separator), primaryRoot)
+    return normalizeDirectoryPath("$root/${documentId.substring(separator + 1)}", primaryRoot)
+}
+
 private fun externalStorageDocumentPath(documentId: String, primaryRoot: String): String? {
     val separator = documentId.indexOf(':')
     if (separator <= 0) return null
-    val volume = documentId.substring(0, separator)
     val relative = documentId.substring(separator + 1).trim('/')
     if (relative.isEmpty()) return null
-    val root = when (volume.lowercase()) {
-        "primary" -> primaryRoot
-        "home" -> "$primaryRoot/Documents"
-        else -> "/storage/$volume"
-    }
-    return "$root/$relative"
+    return "${externalStorageVolumeRoot(documentId.substring(0, separator), primaryRoot)}/$relative"
+}
+
+private fun externalStorageVolumeRoot(volume: String, primaryRoot: String): String = when (volume.lowercase()) {
+    "primary" -> primaryRoot
+    "home" -> "$primaryRoot/Documents"
+    else -> "/storage/$volume"
 }
 
 enum class LocalStorageVolume { PRIMARY, REMOVABLE }

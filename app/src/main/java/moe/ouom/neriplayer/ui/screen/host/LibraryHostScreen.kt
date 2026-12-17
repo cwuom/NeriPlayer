@@ -124,6 +124,11 @@ sealed class LibrarySelectedItem : Parcelable {
     data class LocalFolder(val path: String) : LibrarySelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "localFolder", "path" to path)
     }
+    /** 扫描结果页；扫描状态在 ViewModel 里，恢复时没有结果就自己退回 */
+    @Parcelize
+    data object LocalImport : LibrarySelectedItem() {
+        override fun saveState() = hashMapOf<String, Any?>(SAVED_TYPE_KEY to "localImport")
+    }
     @Parcelize
     data class ServerAlbum(
         val profileId: String,
@@ -696,7 +701,7 @@ internal fun LibraryHostScreen(
                             )
                         }
 
-                        is LibrarySelectedItem.LocalAlbum, is LibrarySelectedItem.LocalFolder ->
+                        is LibrarySelectedItem.LocalAlbum, is LibrarySelectedItem.LocalFolder, LibrarySelectedItem.LocalImport ->
                             libraryStateHolder.SaveableStateProvider(scene.localLibraryStateKey().orEmpty()) {
                                 LocalLibraryDetailScene(
                                     item = current, onBack = { closeSelectedDetail() }, onSongClick = onSongClick, offlineMode = offlineMode,

@@ -79,7 +79,6 @@
     <string name="download_lyrics_matched">使用匹配的歌词保存: %s</string>
     <string name="download_manager_title">下载管理</string>
     <string name="download_manager_subtitle">管理音乐下载和本地文件</string>
-    <string name="download_scan_local">扫描本地音乐</string>
     <string name="download_scanning">正在扫描本地音频…</string>
     <string name="download_scan_empty">未找到本地音频文件</string>
     <string name="download_scan_add_selected">添加已选（%1$d）</string>

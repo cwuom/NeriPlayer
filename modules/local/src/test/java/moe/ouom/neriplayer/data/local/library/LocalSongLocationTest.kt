@@ -76,4 +76,19 @@ class LocalSongLocationTest {
             names.sortedWith(NaturalNameOrder)
         )
     }
+
+    @Test
+    fun `granted folders resolve to the directory their songs are listed under`() {
+        fun directoryOf(tree: String) =
+            localTreeDirectory("content://com.android.externalstorage.documents/tree/$tree", TEST_PRIMARY_ROOT)
+
+        assertEquals("/storage/emulated/0/Music/专辑", directoryOf("primary%3AMusic%2F%E4%B8%93%E8%BE%91"))
+        assertEquals("/storage/emulated/0", directoryOf("primary%3A"))
+        assertEquals("/storage/emulated/0/Documents/Songs", directoryOf("home%3ASongs"))
+        assertEquals("/storage/1A2B-3C4D/Music", directoryOf("1A2B-3C4D%3AMusic"))
+        assertEquals("/storage/emulated/0/Music", directoryOf("primary%3AMusic/document/primary%3AMusic%2Fa.mp3"))
+        assertNull(directoryOf("broken"))
+        assertNull(localTreeDirectory("content://com.example.cloud/tree/primary%3AMusic", TEST_PRIMARY_ROOT))
+        assertNull(localTreeDirectory("/storage/emulated/0/Music", TEST_PRIMARY_ROOT))
+    }
 }

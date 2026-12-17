@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanIds
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanner
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
+import moe.ouom.neriplayer.data.local.library.localTreeDirectory
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -103,6 +104,22 @@ class LocalLibraryRefresher internal constructor(
         }
     }
 
+    /** 不再自动扫描 [directory] 和它下面授权过的文件夹，返回停掉的来源，撤销时交给 [resumeSources] */
+    internal suspend fun forgetFolder(directory: String): List<LocalLibrarySource> = withContext(Dispatchers.IO) {
+        commit { state ->
+            val removed = state.sources.filterTo(LinkedHashSet()) { it.isInside(directory) }
+            if (removed.isNotEmpty()) store.write(state.withoutSources(removed))
+            removed.toList()
+        }
+    }
+
+    internal suspend fun resumeSources(sources: List<LocalLibrarySource>) {
+        if (sources.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            commit { state -> store.write(sources.fold(state, LocalLibraryRefreshState::withSource)) }
+        }
+    }
+
     private fun LocalLibraryRefreshState.withScannedSongs(folderUri: Uri?, songs: List<SongItem>): LocalLibraryRefreshState {
         val treeUri = folderUri?.toString()
         // 见过的文件沿用原来的修改时间，改动过的标签由下一次刷新重新读取
@@ -125,6 +142,12 @@ class LocalLibraryRefresher internal constructor(
                 if (refreshed != LocalLibraryRefreshResult()) NPLogger.i(TAG, "本地音乐自动刷新: $refreshed")
             }
         }
+    }
+
+    /** 全盘扫描不属于任何文件夹，移除一个文件夹时不能把它停掉 */
+    private fun LocalLibrarySource.isInside(directory: String): Boolean {
+        val scanned = treeUri?.let { localTreeDirectory(it) } ?: return false
+        return scanned == directory || scanned.startsWith("$directory/")
     }
 
     private fun isReadable(source: LocalLibrarySource): Boolean =

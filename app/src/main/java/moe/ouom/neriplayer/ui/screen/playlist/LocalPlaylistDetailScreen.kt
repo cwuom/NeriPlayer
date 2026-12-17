@@ -23,7 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlinx.coroutines.CancellationException
@@ -39,15 +38,7 @@ import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.sync.identity.stableKey
 import android.annotation.SuppressLint
-import android.Manifest
 import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -63,7 +54,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -107,7 +97,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -119,29 +108,19 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.policy.toPlaybackSongItem
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
-import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
-import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedSongs
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedPlaylist
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportFailure
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
-import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
-import moe.ouom.neriplayer.ui.feedback.dismissCurrentNeriSnackbar
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
@@ -152,10 +131,8 @@ import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.format.formatTotalDuration
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
-import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -178,22 +155,6 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
-
-internal enum class LocalFilesSongTab {
-    MANUALLY_ADDED,
-    DOWNLOADED
-}
-
-internal fun localFilesSongsForTab(
-    manuallyAddedSongs: List<SongItem>,
-    downloadedSongs: List<SongItem>,
-    tab: LocalFilesSongTab
-): List<SongItem> {
-    return when (tab) {
-        LocalFilesSongTab.MANUALLY_ADDED -> manuallyAddedSongs
-        LocalFilesSongTab.DOWNLOADED -> downloadedSongs
-    }
-}
 
 internal const val BLANK_COVER_MODEL = "about:blank"
 
@@ -269,16 +230,6 @@ internal fun selectedStoredLocalSongsForExport(
     return storedSongs.filter { it.stableKey() in selectedKeys }
 }
 
-internal fun SongItem.optimisticPlaylistInsertKeys(): Set<String> {
-    return buildSet {
-        add("identity:${stableKey()}")
-        LocalSongSupport.localDuplicateKeys(
-            song = this@optimisticPlaylistInsertKeys,
-            includeMetadataFallback = true
-        ).forEach { key -> add("local:$key") }
-    }
-}
-
 internal fun normalizeLocalPlaylistHeaderCoverModel(headerCover: String?): String {
     return headerCover?.trim()?.takeIf { it.isNotEmpty() } ?: BLANK_COVER_MODEL
 }
@@ -344,15 +295,8 @@ fun LocalPlaylistDetailScreen(
                 ?: 0L
         }
     }
-    val scanPreviewState by vm.scanPreviewState.collectAsState()
     val metadataProcessingState by vm.metadataProcessingState.collectAsState()
     val downloadedSongs by GlobalDownloadManager.downloadedSongs.collectAsState()
-    val downloadedPlaybackCoverCandidates = remember(downloadedSongs) {
-        downloadedSongs.map { it.toPlaybackSongItem() }
-    }
-    val latestDownloadedPlaybackCoverCandidates by rememberUpdatedState(
-        downloadedPlaybackCoverCandidates
-    )
     val visibleMetadataProcessingState = metadataProcessingState
         .takeIf { it.playlistId == playlistId }
         ?: LocalMetadataProcessingState()
@@ -361,8 +305,9 @@ fun LocalPlaylistDetailScreen(
     // 保存最新的歌单数据, 用于在Screen销毁时更新使用记录
     var latestPlaylist by remember { mutableStateOf<moe.ouom.neriplayer.data.model.playlist.LocalPlaylist?>(null) }
     var playlistDeleted by remember(playlistId) { mutableStateOf(false) }
-    LaunchedEffect(uiState.playlist) {
-        uiState.playlist?.let { latestPlaylist = it }
+    val playlist = rememberDisplayedLocalPlaylist(uiState.playlist)
+    LaunchedEffect(playlist) {
+        playlist?.let { latestPlaylist = it }
     }
 
     // 在Screen销毁时更新使用记录, 确保返回主页时卡片显示最新信息
@@ -374,18 +319,7 @@ fun LocalPlaylistDetailScreen(
                     AppContainer.playlistUsageRepo.updateInfo(
                         id = playlist.id,
                         name = playlist.name,
-                        picUrl = playlist.displayCoverUrl(
-                            context = context,
-                            additionalCoverCandidates = if (LocalFilesPlaylist.isSystemPlaylist(
-                                    playlist,
-                                    context
-                                )
-                            ) {
-                                latestDownloadedPlaybackCoverCandidates
-                            } else {
-                                emptyList()
-                            }
-                        ),
+                        picUrl = playlist.displayCoverUrl(context),
                         trackCount = playlist.songs.size,
                         source = "local"
                     )
@@ -394,7 +328,6 @@ fun LocalPlaylistDetailScreen(
         }
     }
 
-    val playlist = uiState.playlist
     val isResolved = uiState.isResolved
     val initializationFailed = uiState.initializationFailed
     var deleteNavigationHandled by remember(playlistId) { mutableStateOf(false) }
@@ -481,6 +414,7 @@ fun LocalPlaylistDetailScreen(
             val isFavorites = FavoritesPlaylist.isSystemPlaylist(playlist, context)
             val isLocalFilesPlaylist = LocalFilesPlaylist.isSystemPlaylist(playlist, context)
             val isSystemPlaylist = isFavorites || isLocalFilesPlaylist
+            if (isLocalFilesPlaylist) MovedLocalSongsDialog(AppContainer.movedLocalSongsNotice)
             val isPlaying by PlayerManager.isPlayingFlow.collectAsState()
             val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
             val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsState()
@@ -534,8 +468,6 @@ fun LocalPlaylistDetailScreen(
                 onQueryChange = { searchQuery = it }
             )
             var showDownloadManager by remember { mutableStateOf(false) }
-            var showLocalScanModeDialog by remember { mutableStateOf(false) }
-            var showScanPlaylistExportSheet by remember { mutableStateOf(false) }
             val searchFocusRequester = remember { FocusRequester() }
             val focusManager = LocalFocusManager.current
             val keyboardController = LocalSoftwareKeyboardController.current
@@ -567,232 +499,6 @@ fun LocalPlaylistDetailScreen(
                     }
                 }
             }
-            val requiredAudioPermission = remember {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    Manifest.permission.READ_MEDIA_AUDIO
-                } else {
-                    Manifest.permission.READ_EXTERNAL_STORAGE
-                }
-            }
-
-            fun showAudioImportResult(result: moe.ouom.neriplayer.ui.viewmodel.playlist.LocalAudioImportUiResult) {
-                if (result.addedSongs.isNotEmpty()) {
-                    scope.showPlaylistBatchExportAddedSongs(
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        targetPlaylistId = LocalFilesPlaylist.SYSTEM_ID,
-                        targetPlaylistName = composeResources.getString(CoreCommonR.string.local_files),
-                        addedSongs = result.addedSongs
-                    )
-                    return
-                }
-                scope.launch {
-                    val resources = context.resources
-                    val message = when {
-                        result.importedCount > 0 && result.failedCount > 0 -> {
-                            val failedSummary = resources.getQuantityString(
-                                AppR.plurals.local_playlist_import_audio_failed_summary,
-                                result.failedCount,
-                                result.failedCount
-                            )
-                            resources.getQuantityString(
-                                AppR.plurals.local_playlist_import_audio_partial,
-                                result.importedCount,
-                                result.importedCount,
-                                failedSummary
-                            )
-                        }
-                        result.importedCount > 0 -> {
-                            resources.getQuantityString(
-                                AppR.plurals.local_playlist_import_audio_success,
-                                result.importedCount,
-                                result.importedCount
-                            )
-                        }
-                        result.failedCount == 0 -> {
-                            composeResources.getString(CoreCommonR.string.local_playlist_import_audio_no_new)
-                        }
-                        else -> {
-                            resources.getQuantityString(
-                                AppR.plurals.local_playlist_import_audio_failed,
-                                result.failedCount,
-                                result.failedCount
-                            )
-                        }
-                    }
-                    snackbarHostState.showNeriSnackbar(message)
-                }
-            }
-
-            fun showScannedPlaylistAddResult(
-                result: moe.ouom.neriplayer.ui.viewmodel.playlist.LocalAudioImportUiResult,
-                targetPlaylistId: Long? = null,
-                targetPlaylistName: String? = null
-            ) {
-                if (result.failedCount > 0) {
-                    scope.showPlaylistBatchExportFailure(context, snackbarHostState)
-                    return
-                }
-                result.createdPlaylist?.let { createdPlaylist ->
-                    scope.showPlaylistBatchExportCreatedPlaylist(
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        playlist = createdPlaylist
-                    )
-                    return
-                }
-                if (targetPlaylistId != null && targetPlaylistName != null) {
-                    scope.showPlaylistBatchExportAddedSongs(
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        targetPlaylistId = targetPlaylistId,
-                        targetPlaylistName = targetPlaylistName,
-                        addedSongs = result.addedSongs
-                    )
-                    return
-                }
-                scope.launch {
-                    val message = if (result.importedCount > 0) {
-                        context.resources.getQuantityString(
-                            AppR.plurals.local_playlist_add_scanned_success,
-                            result.importedCount,
-                            result.importedCount
-                        )
-                    } else {
-                        composeResources.getString(CoreCommonR.string.local_playlist_add_scanned_no_new)
-                    }
-                    snackbarHostState.showNeriSnackbar(message)
-                }
-            }
-
-            fun handleLocalAudioScanResult(result: LocalAudioImportResult) {
-                scope.launch {
-                    if (!result.completed) {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.local_playlist_scan_preserve_existing)
-                        )
-                        return@launch
-                    }
-
-                    if (result.failedCount > 0) {
-                        snackbarHostState.showNeriSnackbar(
-                            context.resources.getQuantityString(
-                                AppR.plurals.download_scan_failed,
-                                result.failedCount,
-                                result.failedCount
-                            )
-                        )
-                    }
-                }
-            }
-
-            fun startDeviceAudioScan() {
-                snackbarHostState.dismissCurrentNeriSnackbar()
-                detailSong = null
-                vm.scanDeviceSongs(::handleLocalAudioScanResult)
-            }
-
-            fun startFolderAudioScan(folderUri: Uri) {
-                snackbarHostState.dismissCurrentNeriSnackbar()
-                detailSong = null
-                vm.scanFolderSongs(folderUri, ::handleLocalAudioScanResult)
-            }
-
-            fun dismissScanPreviewPage(cancelScan: Boolean = true) {
-                showScanPlaylistExportSheet = false
-                vm.clearScanPreview(cancelScan = cancelScan)
-            }
-
-            val folderScanContract = remember {
-                object : ActivityResultContracts.OpenDocumentTree() {
-                    override fun createIntent(context: Context, input: Uri?): Intent {
-                        return super.createIntent(context, input).addFlags(
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-                        )
-                    }
-                }
-            }
-            val folderScanLauncher = rememberLauncherForActivityResult(
-                contract = folderScanContract
-            ) { uri ->
-                uri ?: return@rememberLauncherForActivityResult
-                val persistGranted = runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    )
-                }.logFailure("LocalPlaylistScan") { "Persist scan folder permission failed" }.isSuccess
-                if (!persistGranted) {
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(AppR.string.media_folder_persist_permission_failed)
-                        )
-                    }
-                }
-                startFolderAudioScan(uri)
-            }
-
-            val audioPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                if (granted) {
-                    startDeviceAudioScan()
-                } else {
-                    NPLogger.w("LocalPlaylistScan", "Device scan blocked: audio permission denied")
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(composeResources.getString(CoreCommonR.string.download_scan_permission_required))
-                    }
-                }
-            }
-
-            fun launchFolderScanPicker() {
-                if (!folderScanLauncher.tryLaunch(null)) {
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.local_playlist_scan_folder_unavailable)
-                        )
-                    }
-                }
-            }
-
-            if (showLocalScanModeDialog) {
-                AlertDialog(
-                    onDismissRequest = { showLocalScanModeDialog = false },
-                    confirmButton = {
-                        HapticTextButton(
-                            onClick = {
-                                showLocalScanModeDialog = false
-                                launchFolderScanPicker()
-                            }
-                        ) { Text(stringResource(CoreCommonR.string.local_playlist_scan_folder)) }
-                    },
-                    dismissButton = {
-                        HapticTextButton(
-                            onClick = {
-                                showLocalScanModeDialog = false
-                                val hasPermission = ContextCompat.checkSelfPermission(
-                                    context,
-                                    requiredAudioPermission
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasPermission) {
-                                    startDeviceAudioScan()
-                                } else {
-                                    audioPermissionLauncher.launch(requiredAudioPermission)
-                                }
-                            }
-                        ) { Text(stringResource(CoreCommonR.string.local_playlist_scan_global)) }
-                    },
-                    title = { Text(stringResource(CoreCommonR.string.local_playlist_scan_mode_title)) },
-                    text = { Text(stringResource(CoreCommonR.string.local_playlist_scan_mode_message)) }
-                )
-            }
-
             // 可变列表保持展示顺序, 数据层会负责兼容旧版本存储
             val localSongs = remember(playlistId) {
                 mutableStateListOf<SongItem>().also { it.addAll(playlist.songs) }
@@ -864,30 +570,6 @@ fun LocalPlaylistDetailScreen(
                     pendingSyncConfirmAction = action
                 } else {
                     action()
-                }
-            }
-
-            fun appendSongsOptimistically(targetPlaylistId: Long, songs: List<SongItem>) {
-                val isCurrentTarget = targetPlaylistId == playlistId ||
-                    (targetPlaylistId == LocalFilesPlaylist.SYSTEM_ID && isLocalFilesPlaylist)
-                if (!isCurrentTarget || songs.isEmpty()) return
-                val existingKeys = HashSet<String>(localSongs.size * 2)
-                localSongs.forEach { song ->
-                    existingKeys += song.optimisticPlaylistInsertKeys()
-                }
-                val now = System.currentTimeMillis()
-                val additions = songs.mapNotNull { song ->
-                    val candidateKeys = song.optimisticPlaylistInsertKeys()
-                    if (candidateKeys.any(existingKeys::contains)) {
-                        return@mapNotNull null
-                    }
-                    existingKeys += candidateKeys
-                    song
-                }.mapIndexed { index, song ->
-                    song.copy(addedAt = (now - index).coerceAtLeast(1L))
-                }
-                if (additions.isNotEmpty()) {
-                    localSongs.addAll(0, additions)
                 }
             }
 
@@ -1010,7 +692,7 @@ fun LocalPlaylistDetailScreen(
                 if (isSameRenameName(input)) return null
                 if (name.isEmpty()) return PlaylistNameError.EMPTY
                 if (FavoritesPlaylist.matches(name, context)) return PlaylistNameError.FAVORITES_RESERVED
-                if (LocalFilesPlaylist.matches(name, context)) return PlaylistNameError.LOCAL_FILES_RESERVED
+                if (LocalFilesPlaylist.isReservedName(name, context)) return PlaylistNameError.LOCAL_FILES_RESERVED
                 if (allPlaylists.any {
                         it.id != playlist.id && it.name.equals(
                             name,
@@ -1073,16 +755,6 @@ fun LocalPlaylistDetailScreen(
 
             val headerKey = LOCAL_PLAYLIST_HEADER_KEY
             val metadataProcessingVisible = visibleMetadataProcessingState.isProcessing
-            var selectedLocalFilesTabIndex by rememberSaveable(playlistId) {
-                mutableIntStateOf(0)
-            }
-            val selectedLocalFilesTab = if (
-                selectedLocalFilesTabIndex == LocalFilesSongTab.DOWNLOADED.ordinal
-            ) {
-                LocalFilesSongTab.DOWNLOADED
-            } else {
-                LocalFilesSongTab.MANUALLY_ADDED
-            }
             val unfilteredQueue by remember(localSongs) {
                 derivedStateOf { snapshotDisplayOrderList(localSongs) }
             }
@@ -1093,10 +765,8 @@ fun LocalPlaylistDetailScreen(
             val sortRepo = AppContainer.localPlaylistSortRepo
             val sortOrderFlow = remember(sortRepo, playlistId) { sortRepo.sortOrderFlow(playlistId) }
             val sortOrder by sortOrderFlow.collectAsState(initial = sortRepo.cachedSortOrder(playlistId))
-            val isCurrentTabReorderable = !isLocalFilesPlaylist ||
-                selectedLocalFilesTab == LocalFilesSongTab.MANUALLY_ADDED
-            // 按其他字段排序时列表位置不对应歌单存储位置，拖动和插入都要关闭
-            val canReorderCurrentSongs = isCurrentTabReorderable && sortOrder.isCustomOrder
+            // 按其他字段排序时列表位置不对应歌单存储位置，拖动和插入都要关闭；已下载的歌曲没有自己的存储顺序
+            val canReorderCurrentSongs = !isLocalFilesPlaylist && sortOrder.isCustomOrder
             val canReorderCurrentSongsState = rememberUpdatedState(canReorderCurrentSongs)
 
             val reorderState = rememberLocalPlaylistReorderState(
@@ -1148,30 +818,11 @@ fun LocalPlaylistDetailScreen(
                 derivedStateOf { listState.isScrollInProgress }
             }
             val isListArtworkIdle = rememberLocalPlaylistArtworkIdle(
-                sessionKey = playlistId to selectedLocalFilesTab,
+                sessionKey = playlistId,
                 isScrollInProgress = isListScrolling
             )
-            val downloadedPlaybackSongs = remember(downloadedSongs) {
-                downloadedSongs.map { it.toPlaybackSongItem() }
-            }
-            val downloadedSongsBySongKey = remember(downloadedSongs, downloadedPlaybackSongs) {
-                buildMap {
-                    downloadedSongs.forEachIndexed { index, downloadedSong ->
-                        put(downloadedPlaybackSongs[index].stableKey(), downloadedSong)
-                    }
-                }
-            }
-            val visibleDownloads = remember(downloadedPlaybackSongs, contentPreferences.hideExplicit, contentPreferences.hideMusicVideos) {
-                contentPreferences.visiblePlaylistSongs(downloadedPlaybackSongs)
-            }
-            val unsortedTabSongs = if (isLocalFilesPlaylist) {
-                localFilesSongsForTab(
-                    manuallyAddedSongs = baseQueue,
-                    downloadedSongs = visibleDownloads,
-                    tab = selectedLocalFilesTab
-                )
-            } else {
-                baseQueue
+            val downloadedSongsBySongKey = remember(downloadedSongs) {
+                downloadedSongs.associateBy { it.toPlaybackSongItem().stableKey() }
             }
             val localFilesAlbumLabel = stringResource(CoreCommonR.string.local_files)
             val sortAlbumOf = remember(context, localFilesAlbumLabel) {
@@ -1180,25 +831,21 @@ fun LocalPlaylistDetailScreen(
                     song.displayAlbum(context).takeUnless { it == localFilesAlbumLabel }.orEmpty()
                 }
             }
-            val sortStatsSongs = remember(isLocalFilesPlaylist, unfilteredQueue, downloadedPlaybackSongs) {
-                if (isLocalFilesPlaylist) unfilteredQueue + downloadedPlaybackSongs else unfilteredQueue
-            }
             val sortStatsSnapshot = rememberLocalPlaylistSortStats(
                 field = sortOrder.field,
-                songs = sortStatsSongs,
+                songs = unfilteredQueue,
                 readStats = { keys -> AppContainer.playbackStatsRepo.getStatsForTracks(keys) }
             )
             val sortStats = sortStatsSnapshot.byKey
             val displayedTab = rememberSortedLocalPlaylistSongs(
-                songs = unsortedTabSongs, order = sortOrder,
+                songs = baseQueue, order = sortOrder,
                 statsByKey = sortStats, albumOf = sortAlbumOf
             )
             val tabSongs = displayedTab.songs
             // 头图取歌单原顺序的封面，切换排序时不跟着换图
             val displayOrderPlaylistForCover = rememberLocalPlaylistReorderCoverPlaylist(
                 playlist = playlist,
-                displayedSongs = unsortedTabSongs,
-                tabKey = selectedLocalFilesTab,
+                displayedSongs = baseQueue,
                 freezeOrder = reorderState.draggingItemKey != null || pendingOrderIdentities != null
             )
             val resolveHeaderCoverFallback = shouldResolveLocalPlaylistHeaderCoverFallback(
@@ -1283,7 +930,7 @@ fun LocalPlaylistDetailScreen(
             }
             val headerDisplayName = when {
                 isFavorites -> stringResource(CoreCommonR.string.favorite_my_music)
-                isLocalFilesPlaylist -> stringResource(CoreCommonR.string.local_files)
+                isLocalFilesPlaylist -> stringResource(CoreCommonR.string.local_downloaded_songs)
                 else -> playlist.name
             }
 
@@ -1425,112 +1072,6 @@ fun LocalPlaylistDetailScreen(
                 }
             }
 
-            LaunchedEffect(scanPreviewState.visible) {
-                if (scanPreviewState.visible) {
-                    snackbarHostState.dismissCurrentNeriSnackbar()
-                }
-            }
-
-            if (scanPreviewState.visible) {
-                LocalScanPreviewScreen(
-                    isScanning = scanPreviewState.isScanning,
-                    scanProgress = scanPreviewState.scanProgress,
-                    songs = scanPreviewState.songs,
-                    query = scanPreviewState.query,
-                    onQueryChange = vm::updateScanPreviewQuery,
-                    metadataOnly = scanPreviewState.metadataOnly,
-                    onMetadataOnlyChange = vm::updateScanPreviewMetadataOnly,
-                    hideExistingLocalPlaylistSongs = scanPreviewState.hideExistingLocalPlaylistSongs,
-                    onHideExistingLocalPlaylistSongsChange =
-                        vm::updateScanPreviewHideExistingLocalPlaylistSongs,
-                    existingLocalPlaylistKeys = scanPreviewState.existingLocalPlaylistKeys,
-                    hideDuplicateMetadataSongs = scanPreviewState.hideDuplicateMetadataSongs,
-                    onHideDuplicateMetadataSongsChange =
-                        vm::updateScanPreviewHideDuplicateMetadataSongs,
-                    duplicateMetadataKeys = scanPreviewState.duplicateMetadataKeys,
-                    metadataPendingKeys = scanPreviewState.metadataPendingKeys,
-                    selectedKeys = scanPreviewState.selectedKeys,
-                    onSelectedKeysChange = vm::updateScanPreviewSelection,
-                    snackbarHostState = snackbarHostState,
-                    onBack = ::dismissScanPreviewPage,
-                    onImport = {
-                        val selectedSongs = scanPreviewState.songs.filter {
-                            it.stableKey() in scanPreviewState.selectedKeys
-                        }
-                        appendSongsOptimistically(LocalFilesPlaylist.SYSTEM_ID, selectedSongs)
-                        vm.applyScannedSongs(selectedSongs, ::showAudioImportResult)
-                        dismissScanPreviewPage(cancelScan = true)
-                    },
-                    onSecondaryAction = {
-                        showScanPlaylistExportSheet = true
-                    },
-                    secondaryActionLabel = stringResource(CoreCommonR.string.download_scan_add_to_playlist)
-                )
-                if (showScanPlaylistExportSheet) {
-                    PlaylistExportSheet(
-                        title = stringResource(CoreCommonR.string.download_scan_add_to_playlist),
-                        playlists = allPlaylists.filterNot {
-                            LocalFilesPlaylist.isSystemPlaylist(it, context)
-                        },
-                        selectedCount = scanPreviewState.selectedKeys.size,
-                        onDismissRequest = { showScanPlaylistExportSheet = false },
-                        onCreateAndExport = { name ->
-                            val selectedSongs = scanPreviewState.songs.filter {
-                                it.stableKey() in scanPreviewState.selectedKeys
-                            }
-                            launchWithLocalSyncWarning(
-                                songs = selectedSongs,
-                                actionLabel = CoreCommonR.string.playlist_add_to
-                            ) {
-                                vm.createPlaylistWithScannedSongs(
-                                    name = name,
-                                    songs = selectedSongs,
-                                    onResult = ::showScannedPlaylistAddResult
-                                )
-                            }
-                        },
-                        onExportToPlaylist = { target ->
-                            val selectedSongs = scanPreviewState.songs.filter {
-                                it.stableKey() in scanPreviewState.selectedKeys
-                            }
-                            launchWithLocalSyncWarning(
-                                songs = selectedSongs,
-                                actionLabel = CoreCommonR.string.playlist_add_to,
-                                warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(target, context) ||
-                                    shouldConfirmFavoriteSync(selectedSongs, context)
-                            ) {
-                                appendSongsOptimistically(target.id, selectedSongs)
-                                vm.addScannedSongsToPlaylist(
-                                    targetPlaylistId = target.id,
-                                    songs = selectedSongs,
-                                    onResult = { result ->
-                                        showScannedPlaylistAddResult(
-                                            result = result,
-                                            targetPlaylistId = target.id,
-                                            targetPlaylistName = target.name
-                                        )
-                                    }
-                                )
-                            }
-                        },
-                        createActionLabel = stringResource(CoreCommonR.string.playlist_create_and_add)
-                    )
-                }
-                pendingSyncConfirmAction?.let { action ->
-                    LocalSongSyncConfirmDialog(
-                        actionLabel = stringResource(pendingSyncConfirmLabel),
-                        onConfirm = {
-                            pendingSyncConfirmAction = null
-                            action()
-                        },
-                        onDismiss = {
-                            pendingSyncConfirmAction = null
-                        }
-                    )
-                }
-                return@Surface
-            }
-
             if (showNeteaseSyncPreview) {
                 LocalScanPreviewScreen(
                     isScanning = false,
@@ -1571,7 +1112,7 @@ fun LocalPlaylistDetailScreen(
             // 把排序结果写回歌单，写入前后都按身份校验，避免覆盖并发修改；buildOrder 返回 null 表示这份顺序已不适用于当前歌单
             fun persistSongOrder(buildOrder: suspend (List<SongItem>) -> List<SongItem>?) {
                 val successMessageRes = AppR.string.playlist_sort_saved
-                if (blockSync || !isCurrentTabReorderable) return
+                if (blockSync || isLocalFilesPlaylist) return
                 val previousSongs = localSongs.toList()
                 val previousOrder = sortOrder
                 scope.launch {
@@ -1653,12 +1194,12 @@ fun LocalPlaylistDetailScreen(
                 order = sortOrder,
                 statsByKey = sortStats,
                 albumOf = sortAlbumOf,
-                canOrganize = isCurrentTabReorderable,
-                saveReady = sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, unsortedTabSongs),
+                canOrganize = !isLocalFilesPlaylist,
+                saveReady = sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, baseQueue),
                 onOrderChange = ::updateSortOrder,
                 onSaveAsCustomOrder = {
                     // 统计还没读到（或刷新中只有旧统计）时排出来的顺序不可信，写进去等于报告了错误的成功
-                    if (sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, unsortedTabSongs)) {
+                    if (sortStatsSnapshot.current && displayedTab.canSaveAs(sortOrder, baseQueue)) {
                         persistSongOrder { songs -> displayedTab.orderFor(songs, contentPreferences.visiblePlaylistSongs(songs)) }
                     }
                 },
@@ -1695,7 +1236,6 @@ fun LocalPlaylistDetailScreen(
                 repeatMode = repeatMode,
                 autoShowKeyboard = autoShowKeyboard,
                 hasDownloadManagerEntry = hasDownloadManagerEntry,
-                scanPreviewState = scanPreviewState,
                 searchInputState = searchInputState,
                 searchFocusRequester = searchFocusRequester,
                 focusManager = focusManager,
@@ -1804,9 +1344,6 @@ fun LocalPlaylistDetailScreen(
                 showDownloadManagerState = LocalPlaylistDetailMutableValue(
                     { showDownloadManager }, { showDownloadManager = it }
                 ),
-                showLocalScanModeDialogState = LocalPlaylistDetailMutableValue(
-                    { showLocalScanModeDialog }, { showLocalScanModeDialog = it }
-                ),
                 selectionModeState = LocalPlaylistDetailMutableValue(
                     { selectionMode }, { selectionMode = it }
                 ),
@@ -1818,9 +1355,6 @@ fun LocalPlaylistDetailScreen(
                 ),
                 renameErrorState = LocalPlaylistDetailMutableValue(
                     { renameError }, { renameError = it }
-                ),
-                selectedLocalFilesTabIndexState = LocalPlaylistDetailMutableValue(
-                    { selectedLocalFilesTabIndex }, { selectedLocalFilesTabIndex = it }
                 ),
                 pendingOrderIdentitiesState = LocalPlaylistDetailMutableValue(
                     { pendingOrderIdentities }, { pendingOrderIdentities = it }

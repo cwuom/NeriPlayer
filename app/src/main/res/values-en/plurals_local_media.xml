@@ -13,21 +13,9 @@
         <item quantity="one">Imported %d local track</item>
         <item quantity="other">Imported %d local tracks</item>
     </plurals>
-    <plurals name="local_playlist_add_scanned_success">
-        <item quantity="one">Added %d track to the target playlist</item>
-        <item quantity="other">Added %d tracks to the target playlist</item>
-    </plurals>
-    <plurals name="local_playlist_import_audio_partial">
-        <item quantity="one">Imported %1$d local track, %2$s</item>
-        <item quantity="other">Imported %1$d local tracks, %2$s</item>
-    </plurals>
     <plurals name="local_playlist_import_audio_failed">
         <item quantity="one">Import failed, %d track failed</item>
         <item quantity="other">Import failed, %d tracks failed</item>
-    </plurals>
-    <plurals name="local_playlist_import_audio_failed_summary">
-        <item quantity="one">%d track failed</item>
-        <item quantity="other">%d tracks failed</item>
     </plurals>
     <plurals name="local_playlist_delete_songs_confirm">
         <item quantity="one">Are you sure you want to remove %d selected song from the playlist? You can undo this from the snackbar.</item>

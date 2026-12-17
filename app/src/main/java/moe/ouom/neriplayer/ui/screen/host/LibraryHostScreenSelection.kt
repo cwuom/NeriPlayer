@@ -102,6 +102,7 @@ internal fun libraryParentsAfterNavigatingUp(
 internal fun LibraryNavigationScene.localLibraryStateKey(): String? = when (item) {
     is LibrarySelectedItem.LocalAlbum -> "local_album:$navigationDepth:${item.albumKey}:${item.anchorSongKey.orEmpty()}"
     is LibrarySelectedItem.LocalFolder -> "local_folder:$navigationDepth:${item.path}"
+    LibrarySelectedItem.LocalImport -> "local_import:$navigationDepth"
     else -> null
 }
 
@@ -136,7 +137,8 @@ internal fun localLibraryBrowser(open: (LibrarySelectedItem) -> Unit) = LocalLib
     openAlbum = { album ->
         open(LibrarySelectedItem.LocalAlbum(album.key, album.songs.firstOrNull()?.stableKey()))
     },
-    openFolder = { path -> open(LibrarySelectedItem.LocalFolder(path)) }
+    openFolder = { path -> open(LibrarySelectedItem.LocalFolder(path)) },
+    openImport = { open(LibrarySelectedItem.LocalImport) }
 )
 
 internal fun recordLocalPlaylistOpen(context: Context, playlist: LocalPlaylist) {
@@ -180,6 +182,7 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     },
     // 多个存储卷并列时的顶层目录路径就是空串，不能当成缺失
     "localFolder" to { saved -> saved.savedString("path")?.let(LibrarySelectedItem::LocalFolder) },
+    "localImport" to { LibrarySelectedItem.LocalImport },
     "serverAlbum" to ::restoreServerAlbumItem,
     "serverArtist" to ::restoreServerArtistItem,
     "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },

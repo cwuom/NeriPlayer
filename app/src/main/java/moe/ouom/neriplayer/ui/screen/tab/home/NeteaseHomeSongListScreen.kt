@@ -74,6 +74,7 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -293,7 +294,7 @@ fun NeteaseHomeSongListScreen(
             HapticIconButton(
                 enabled = selectedIds.isNotEmpty(),
                 onClick = {
-                    GlobalDownloadManager.startBatchDownload(context, songs.filter { it.id in selectedIds })
+                    startMissingSongDownloads(context, songs.filter { it.id in selectedIds })
                     exitSelection()
                 }
             ) {

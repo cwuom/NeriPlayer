@@ -47,6 +47,7 @@ class HostSelectedItemSaversTest {
             null,
             LibrarySelectedItem.Local(playlistId = 11L),
             LibrarySelectedItem.LocalArtist(artistName = "Local Artist"),
+            LibrarySelectedItem.LocalImport,
             LibrarySelectedItem.ServerAlbum("server-a", "album / 中文", "Album", "Artist", "opaque-cover", 12),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", "opaque-cover", 3),
             LibrarySelectedItem.ServerArtist("server-a", "artist / 中文", "Artist", null, 3, "last-song-cover"),

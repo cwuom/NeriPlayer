@@ -161,7 +161,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 | Page | Categories |
 | :--- | :--- |
-| Local Library | Playlists / Artists |
+| Local Library | Playlists / Artists / Albums / Folders |
 | Favorites | Playlists / Artists / Hot |
 | NetEase | Playlists / Albums (cloud entry when signed in) |
 
@@ -450,11 +450,15 @@ Recovery and cancellation:
 ### Local import and sharing
 
 - `LocalAudioImportManager` imports external audio and scans device music.
-- `LocalLibraryAutoRefresh` remembers scanned sources and the files last seen there. On startup, when Local Files is opened, or when MediaStore changes, it adds only files that appeared since then and removes entries confirmed to be gone. Entries stay while a storage volume is unmounted or a permission is missing.
+- `LocalLibraryAutoRefresh` remembers scanned sources and the files last seen there. On startup, when Folders or Downloaded Songs is opened, or when MediaStore changes, it adds only files that appeared since then and removes entries confirmed to be gone. Entries stay while a storage volume is unmounted or a permission is missing.
 - It also copies nearby `lrc/txt` lyrics and `cover/folder/front` images.
 - Sharing a local song exposes a controlled directory URI directly when possible.
 - A SAF/content URI that cannot be exposed is copied to `cache/shared_local_media` first, which is cleanable cache.
 - Local scan previews can filter to tracks that already have metadata.
+- Imports start from Library → Local → Folders: pick a folder or scan the whole device, then import from the preview. Multi-select in a folder or album removes songs from the library and keeps the audio files; removing a whole folder also stops its automatic scans.
+- Imported songs are stored in the `LocalFilesPlaylist` system playlist (id `-1002`). The UI calls it Downloaded Songs and shows only songs from the download directory plus imported files with a NetEase identity. Sync and backups keep the name Local Files.
+- `MovedLocalSongsNotice` records how many manually added songs exist on the first start after the upgrade. When there are any, opening Downloaded Songs for the first time explains once that they moved to Folders.
+- `NeteaseLibraryCopies` marks songs as downloaded in lists when an imported file is the same NetEase song, and leaves them out of batch downloads, using the same rules as `NeteaseLocalCopyIndex` at playback. Sidecar lookups such as lyrics and covers still use the download directory only.
 - After a local playlist is created or enriched, the app fills in titles, artists, albums and covers in the background, keeping edited local metadata.
 - Download "metadata post-processing" has its own toggle. When off, management metadata is still saved, but tags, lyrics and covers are no longer written into the audio file.
 

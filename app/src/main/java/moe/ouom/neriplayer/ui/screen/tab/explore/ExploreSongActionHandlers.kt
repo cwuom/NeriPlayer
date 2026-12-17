@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -20,6 +21,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.neteaseLibraryCopies
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 
@@ -35,6 +37,10 @@ internal class ExploreSongActionHandlers(
     private val localPlaylistsReady: Boolean
 ) {
     fun download(song: SongItem) {
+        if (song in neteaseLibraryCopies().value) {
+            scope.launch { snackbarHostState.showNeriSnackbar(resources.getString(AppR.string.local_songs_already_downloaded)) }
+            return
+        }
         GlobalDownloadManager.startDownload(context, song)
         scope.launch {
             snackbarHostState.showNeriSnackbar(
