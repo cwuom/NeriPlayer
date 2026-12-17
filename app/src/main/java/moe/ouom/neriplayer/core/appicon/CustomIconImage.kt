@@ -47,21 +47,33 @@ internal object CustomIconImage {
         if (!written) throw IOException("Cannot encode custom app icon")
     }
 
-    /** 裁剪区域落在中间的可见部分，四周的出血接着取原图，超出原图时延伸边缘像素 */
+    /** 裁剪区域落在中间的可见部分，四周的出血用它自己镜像补齐，不把框外的画面带出去 */
     fun render(source: Bitmap, crop: IconCrop): Bitmap {
+        val visible = renderVisible(source, crop)
         val inset = VISIBLE_PX * AppIconArtwork.LAYER_BLEED
         val side = (VISIBLE_PX + inset * 2).roundToInt()
+        val mirrored = BitmapShader(visible, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
+            setLocalMatrix(Matrix().apply { setTranslate(inset, inset) })
+        }
+        val output = createBitmap(side, side)
+        Canvas(output).drawPaint(Paint().apply { shader = mirrored })
+        visible.recycle()
+        return output
+    }
+
+    private fun renderVisible(source: Bitmap, crop: IconCrop): Bitmap {
         val scale = VISIBLE_PX / crop.size
         source.setHasMipMap(true)
-        val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(
-                Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(inset - crop.left * scale, inset - crop.top * scale)
-                }
-            )
-        }
-        return createBitmap(side, side).also { output ->
+        return createBitmap(VISIBLE_PX, VISIBLE_PX).also { output ->
+            // 裁剪框的边缘可能差不到一个像素，延伸边缘避免露出底色
+            val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(
+                    Matrix().apply {
+                        setScale(scale, scale)
+                        postTranslate(-crop.left * scale, -crop.top * scale)
+                    }
+                )
+            }
             // JPEG 没有透明度，透明底的图片垫白
             Canvas(output).apply {
                 drawColor(Color.WHITE)

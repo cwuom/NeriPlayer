@@ -158,6 +158,7 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
         val clockAnchor: LiveUpdateClockAnchor?,
         val artwork: Bitmap?,
         val accentColor: Int?,
+        val iconRes: Int,
     )
 
     private val appContext = context.applicationContext
@@ -260,6 +261,8 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
         if (current?.songKey == songKey && current.bitmap === bitmap && current.coverSource == coverSource) {
             // 取色可能因收起被取消，同一封面再次到达时补上
             ensureAccentColor()
+            // 换应用图标后服务会重交同一封面，暂停时没有新的帧，要在这里补发
+            if (lastPosted?.let { it.iconRes != AppIconStore.notificationIconRes(appContext) } == true) onArtworkChanged(songKey)
             return
         }
         val retainedAccent = current?.accentColor?.takeIf { coverSource != null && current.coverSource == coverSource }
@@ -404,6 +407,7 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
             clockAnchor = clockAnchor,
             artwork = currentArtwork?.bitmap,
             accentColor = currentArtwork?.accentColor,
+            iconRes = AppIconStore.notificationIconRes(appContext),
         )
         updatePausedDismiss(frame.playing)
         // 重发时系统保存的是更早的内容，与上次发布相同也必须再发

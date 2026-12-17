@@ -4,13 +4,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
-import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
+import java.io.IOException
 
 /**
  * 当前的应用图标
@@ -50,6 +50,9 @@ object AppIconStore {
 
     private val selectionState = MutableStateFlow(AppIconSelection())
 
+    /** 草稿转正、记录选择和清理旧图片要作为一个整体，单独加锁，免得写文件时挡住主线程读选择 */
+    private val imageLock = Any()
+
     @Volatile
     private var loaded = false
 
@@ -72,19 +75,33 @@ object AppIconStore {
         update(context) { it.copy(useCustomImage = it.customImage != null) }
     }
 
-    /** [write] 把图片写进给定文件，成功后才替换当前图片，失败时保留原来的选择 */
-    fun importCustomImage(context: Context, write: (File) -> Unit) {
-        val directory = imageDirectory(context).apply { mkdirs() }
-        // 换名而不是覆盖，让按文件缓存的图片和状态比较都能看出变化
-        val target = File(directory, "custom_${System.currentTimeMillis()}.jpg")
+    /** [write] 把图片写成草稿，当前选择不变。草稿放在缓存目录，没有用上又没来得及删的由系统回收 */
+    fun stageCustomImage(context: Context, write: (File) -> Unit): File {
+        val directory = File(context.applicationContext.cacheDir, IMAGE_DIRECTORY).apply { mkdirs() }
+        // 每次换名，让按文件缓存的图片和状态比较都能看出变化
+        val staged = File.createTempFile("custom_", ".jpg", directory)
         try {
-            write(target)
+            write(staged)
         } catch (error: Exception) {
-            target.delete()
+            staged.delete()
             throw error
         }
-        update(context) { it.copy(customImage = target, useCustomImage = true) }
-        directory.listFiles()?.filter { it != target }?.forEach(File::delete)
+        return staged
+    }
+
+    /** 启用草稿。选择写进磁盘以后才删旧图片，中途退出也不会让记录指向已经删掉的文件 */
+    @Throws(IOException::class)
+    fun useStagedImage(context: Context, staged: File) {
+        synchronized(imageLock) {
+            val directory = imageDirectory(context).apply { mkdirs() }
+            val target = File(directory, staged.name)
+            if (!staged.renameTo(target)) {
+                staged.copyTo(target)
+                staged.delete()
+            }
+            val saved = update(context, waitForDisk = true) { it.copy(customImage = target, useCustomImage = true) }
+            if (saved) directory.listFiles()?.filter { it != target }?.forEach(File::delete)
+        }
     }
 
     /** 测试之间丢掉内存里的状态，下一次读取重新走偏好设置 */
@@ -102,17 +119,23 @@ object AppIconStore {
         loaded = true
     }
 
+    /** [waitForDisk] 为真时等选择写进磁盘再返回，返回值表示有没有写成 */
     @Synchronized
-    private fun update(context: Context, transform: (AppIconSelection) -> AppIconSelection) {
+    private fun update(
+        context: Context,
+        waitForDisk: Boolean = false,
+        transform: (AppIconSelection) -> AppIconSelection
+    ): Boolean {
         load(context)
         val next = transform(selectionState.value)
-        preferences(context).edit {
-            putString(KEY_PRESET, next.preset.id)
-            putString(KEY_CUSTOM_IMAGE, next.customImage?.name)
-            putBoolean(KEY_USE_CUSTOM_IMAGE, next.useCustomImage)
-        }
+        val editor = preferences(context).edit()
+            .putString(KEY_PRESET, next.preset.id)
+            .putString(KEY_CUSTOM_IMAGE, next.customImage?.name)
+            .putBoolean(KEY_USE_CUSTOM_IMAGE, next.useCustomImage)
+        val saved = if (waitForDisk) editor.commit() else true.also { editor.apply() }
         selectionState.value = next
-        NPLogger.i("AppIconStore", "App icon selected: preset=${next.preset.id}, custom=${next.useCustomImage}")
+        NPLogger.i("AppIconStore", "App icon selected: preset=${next.preset.id}, custom=${next.useCustomImage}, saved=$saved")
+        return saved
     }
 
     private fun read(context: Context): AppIconSelection {

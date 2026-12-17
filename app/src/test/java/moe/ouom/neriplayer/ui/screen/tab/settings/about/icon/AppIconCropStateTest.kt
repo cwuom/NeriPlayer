@@ -50,11 +50,16 @@ class AppIconCropStateTest {
     fun `draft follows the last tapped tile without touching the saved image`() {
         val current = AppIconSelection(AppIconPreset.INK, customImage = File("icon.jpg"), useCustomImage = true)
 
-        assertEquals(current, appIconDraft(current, draftId = null))
+        assertEquals(current, appIconDraft(current, draftId = null, staged = null))
         assertEquals(
             AppIconSelection(AppIconPreset.GOLD, File("icon.jpg"), useCustomImage = false),
-            appIconDraft(current, appIconDraftId(AppIconPreset.GOLD))
+            appIconDraft(current, appIconDraftId(AppIconPreset.GOLD), staged = null)
         )
-        assertEquals(AppIconSelection(), appIconDraft(AppIconSelection(), appIconDraftId(null)))
+        assertEquals(AppIconSelection(), appIconDraft(AppIconSelection(), appIconDraftId(null), staged = null))
+
+        val staged = File("staged.jpg")
+        val stagedDraft = appIconDraft(current, appIconDraftId(null), staged)
+        assertEquals(staged, stagedDraft.activeCustomImage)
+        assertEquals(current.preset, stagedDraft.preset)
     }
 }

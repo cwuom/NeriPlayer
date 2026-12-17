@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.about.icon
 
 import androidx.annotation.StringRes
+import java.io.File
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.appicon.AppIconPreset
 import moe.ouom.neriplayer.common.appicon.AppIconSelection
@@ -43,11 +44,19 @@ internal val AppIconSelection.descriptionRes: Int
 
 private const val CUSTOM_DRAFT = "custom"
 
-/** 面板里点过但还没有应用的选择，用字符串保存，选图返回时界面重建也不会丢 */
-internal fun appIconDraft(current: AppIconSelection, draftId: String?): AppIconSelection = when {
+/**
+ * 面板里点过但还没有应用的选择，用字符串保存，选图返回时界面重建也不会丢
+ *
+ * @param staged 刚裁好还没有启用的图片，优先于已经在用的那张
+ */
+internal fun appIconDraft(current: AppIconSelection, draftId: String?, staged: File?): AppIconSelection = when {
     draftId == null -> current
-    draftId == CUSTOM_DRAFT -> current.copy(useCustomImage = current.customImage != null)
+    draftId == CUSTOM_DRAFT -> customIconDraft(current, staged) ?: current
     else -> current.copy(preset = AppIconPreset.fromId(draftId), useCustomImage = false)
 }
+
+/** 自选图片那一格代表的选择，还没有选过图片时为空 */
+internal fun customIconDraft(current: AppIconSelection, staged: File?): AppIconSelection? =
+    (staged ?: current.customImage)?.let { current.copy(customImage = it, useCustomImage = true) }
 
 internal fun appIconDraftId(preset: AppIconPreset?): String = preset?.id ?: CUSTOM_DRAFT

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,12 +86,26 @@ private const val TAG = "AppIconSheet"
 internal fun AppIconSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val current = rememberAppIconSelection()
+    val scope = rememberCoroutineScope()
     var draftId by rememberSaveable { mutableStateOf<String?>(null) }
-    val draft = appIconDraft(current, draftId)
-    val pickImage = rememberCustomIconPicker(onImported = { draftId = null })
+    var stagedPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var applying by remember { mutableStateOf(false) }
+    val staged = stagedPath?.let(::File)
+    val draft = appIconDraft(current, draftId, staged)
+    val pickImage = rememberCustomIconPicker(
+        onStaged = { image ->
+            stagedPath?.let { File(it).delete() }
+            stagedPath = image.path
+            draftId = appIconDraftId(null)
+        }
+    )
+    val close = {
+        if (!applying) staged?.delete()
+        onDismiss()
+    }
     val scrollState = rememberScrollState()
     DensityScaledModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -107,31 +122,47 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
             AppIconPreview(draft)
             AppIconGrid(
                 current = current,
+                custom = customIconDraft(current, staged),
                 draft = draft,
                 onSelectPreset = { draftId = appIconDraftId(it) },
-                onSelectCustom = { if (current.customImage == null) pickImage() else draftId = appIconDraftId(null) }
+                onSelectCustom = { draftId = appIconDraftId(null) },
+                onPickImage = pickImage
             )
             AppIconNote(custom = draft.activeCustomImage != null)
             AppIconActions(
                 draft = draft,
                 changed = draft != current,
+                enabled = !applying,
                 onReplaceImage = pickImage,
                 onApply = {
-                    applyAppIcon(context, draft)
-                    onDismiss()
+                    if (draft.activeCustomImage == null) {
+                        AppIconStore.selectPreset(context, draft.preset)
+                        AppFeedback.show(context, context.getString(R.string.app_icon_applied))
+                        close()
+                    } else {
+                        // 面板留着，图片启用以后才能添加到桌面
+                        applying = true
+                        scope.launch {
+                            if (applyCustomIcon(context, staged)) {
+                                stagedPath = null
+                                draftId = null
+                            }
+                            applying = false
+                        }
+                    }
                 }
             )
         }
     }
 }
 
-private fun applyAppIcon(context: Context, draft: AppIconSelection) {
-    if (draft.activeCustomImage != null) {
-        AppIconStore.selectCustomImage(context)
-    } else {
-        AppIconStore.selectPreset(context, draft.preset)
-    }
+/** [staged] 为空时重新启用之前的图片 */
+private suspend fun applyCustomIcon(context: Context, staged: File?): Boolean {
+    reportImageFailure(context) {
+        if (staged != null) AppIconStore.useStagedImage(context, staged) else AppIconStore.selectCustomImage(context)
+    } ?: return false
     AppFeedback.show(context, context.getString(R.string.app_icon_applied))
+    return true
 }
 
 @Composable
@@ -157,9 +188,11 @@ private fun AppIconPreview(draft: AppIconSelection) {
 @Composable
 private fun AppIconGrid(
     current: AppIconSelection,
+    custom: AppIconSelection?,
     draft: AppIconSelection,
     onSelectPreset: (AppIconPreset) -> Unit,
-    onSelectCustom: () -> Unit
+    onSelectCustom: () -> Unit,
+    onPickImage: () -> Unit
 ) {
     // 末尾的空位留给自选图片
     val tiles = AppIconPreset.entries + null
@@ -167,16 +200,18 @@ private fun AppIconGrid(
         tiles.chunked(COLUMNS).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { preset ->
-                    val target = when {
-                        preset != null -> current.copy(preset = preset, useCustomImage = false)
-                        current.customImage != null -> current.copy(useCustomImage = true)
-                        else -> null
-                    }
+                    val target = if (preset != null) current.copy(preset = preset, useCustomImage = false) else custom
                     AppIconTile(
                         selection = target,
                         selected = if (preset == null) draft.activeCustomImage != null
                         else draft.activeCustomImage == null && draft.preset == preset,
-                        onClick = { if (preset == null) onSelectCustom() else onSelectPreset(preset) },
+                        onClick = {
+                            when {
+                                preset != null -> onSelectPreset(preset)
+                                custom != null -> onSelectCustom()
+                                else -> onPickImage()
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -253,6 +288,7 @@ private fun AppIconNote(custom: Boolean) {
 private fun AppIconActions(
     draft: AppIconSelection,
     changed: Boolean,
+    enabled: Boolean,
     onReplaceImage: () -> Unit,
     onApply: () -> Unit
 ) {
@@ -261,26 +297,28 @@ private fun AppIconActions(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (draft.activeCustomImage != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HapticOutlinedButton(onClick = onReplaceImage, modifier = Modifier.weight(1f)) {
+                HapticOutlinedButton(onClick = onReplaceImage, enabled = enabled, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.app_icon_replace_image))
                 }
                 if (canPin) {
                     HapticOutlinedButton(
                         onClick = { CustomIconShortcut.requestPin(context, draft) },
+                        // 快捷方式跟着正在使用的图片更新，没有启用的图片放上去会对不上
+                        enabled = !changed,
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.app_icon_add_to_home)) }
                 }
             }
         }
-        HapticButton(onClick = onApply, enabled = changed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        HapticButton(onClick = onApply, enabled = changed && enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(if (changed) R.string.app_icon_apply else R.string.app_icon_in_use))
         }
     }
 }
 
-/** 选图、取景、保存一整套流程，返回的函数用来打开系统选图页 */
+/** 选图、取景、存成草稿一整套流程，返回的函数用来打开系统选图页 */
 @Composable
-private fun rememberCustomIconPicker(onImported: () -> Unit): () -> Unit {
+private fun rememberCustomIconPicker(onStaged: (File) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf<Bitmap?>(null) }
@@ -293,7 +331,7 @@ private fun rememberCustomIconPicker(onImported: () -> Unit): () -> Unit {
             onDismiss = { source = null },
             onConfirm = { crop ->
                 source = null
-                scope.launch { if (importCustomIcon(context, image, crop)) onImported() }
+                scope.launch { stageCustomIcon(context, image, crop)?.let(onStaged) }
             }
         )
     }
@@ -304,10 +342,10 @@ private suspend fun decodeCustomIcon(context: Context, uri: Uri): Bitmap? = repo
     CustomIconImage.decode(context, uri)
 }
 
-private suspend fun importCustomIcon(context: Context, image: Bitmap, crop: IconCrop): Boolean =
+private suspend fun stageCustomIcon(context: Context, image: Bitmap, crop: IconCrop): File? =
     reportImageFailure(context) {
-        AppIconStore.importCustomImage(context) { CustomIconImage.write(image, crop, it) }
-    } != null
+        AppIconStore.stageCustomImage(context) { CustomIconImage.write(image, crop, it) }
+    }
 
 private suspend fun <T> reportImageFailure(context: Context, action: () -> T): T? = try {
     withContext(Dispatchers.IO) { action() }

@@ -15,6 +15,8 @@ import android.text.Spanned
 import android.text.style.TtsSpan
 import androidx.core.app.NotificationCompat
 import java.time.Duration
+import moe.ouom.neriplayer.common.appicon.AppIconPreset
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
@@ -282,6 +284,28 @@ class LiveUpdateNotificationTest {
         bridge.setArtwork("netease:2", Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888), coverSource = null)
         idleFor(1_000L)
         assertNotNull(checkNotNull(postedNotification()).getLargeIcon())
+    }
+
+    @Test
+    fun `changing the app icon while paused replaces the status bar icon`() {
+        val paused = frame.copy(playing = false, advancing = false)
+        val bridge = enabledBridge()
+        bridge.publish(frame)
+        bridge.setArtwork(frame.songKey, null, coverSource = null)
+        idleFor(1_000L)
+        bridge.publish(paused)
+        idleFor(1_000L)
+        assertEquals(AppIconStore.notificationIconRes(context), checkNotNull(postedNotification()).smallIcon.resId)
+
+        try {
+            AppIconStore.selectPreset(context, AppIconPreset.INK)
+            bridge.setArtwork(frame.songKey, null, coverSource = null)
+            idleFor(1_000L)
+
+            assertEquals(AppIconPreset.INK.notificationIconRes, checkNotNull(postedNotification()).smallIcon.resId)
+        } finally {
+            AppIconStore.selectPreset(context, AppIconPreset.CLASSIC)
+        }
     }
 
     @Test

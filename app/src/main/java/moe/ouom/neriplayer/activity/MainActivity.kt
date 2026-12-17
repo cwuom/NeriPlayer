@@ -353,12 +353,16 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val startup = readStartupSnapshots()
         applyStartupNightMode(startup.theme)
         val startupContentReady = installStartupSplash(startupLoadingStartedAtMs)
-        val handedOverState = takeHandedOverState()
+        val handedOverState = if (savedInstanceState == null) AppIconHandover.take(intent) else null
         val restoredState = savedInstanceState ?: handedOverState
         super.onCreate(restoredState)
         restoreNowPlayingOrientation(restoredState)
         configureMainWindow(startup)
-        followAppIcon(justReopened = handedOverState != null) { Bundle().also(::onSaveInstanceState) }
+        followAppIcon(
+            justReopened = handedOverState != null,
+            finishPendingWork = ::finishExternalAudioImport,
+            saveState = { Bundle().also(::onSaveInstanceState) }
+        )
         if (safeModeActive) {
             setSafeModeContent(startup.theme)
             return
@@ -1617,6 +1621,15 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 // 只保留最新一次外部唤起请求
             }
         }
+    }
+
+    /** 换图标可能要重开主界面，原始 Intent 已经清掉，导入和前台服务要在当前实例里做完 */
+    private suspend fun finishExternalAudioImport() {
+        while (true) {
+            val running = listOfNotNull(externalAudioImportJob, externalAudioMetadataHydrationJob).firstOrNull(Job::isActive) ?: break
+            running.join()
+        }
+        startPendingExternalAudioServiceIfNeeded()
     }
 
     override fun onDestroy() {

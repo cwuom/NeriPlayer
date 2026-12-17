@@ -3,13 +3,17 @@ package moe.ouom.neriplayer.core.appicon
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
+import moe.ouom.neriplayer.common.appicon.AppIconArtwork
 import moe.ouom.neriplayer.common.appicon.AppIconPreset
 import moe.ouom.neriplayer.common.appicon.AppIconSelection
 import moe.ouom.neriplayer.common.appicon.AppIconStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -26,6 +30,7 @@ class AppIconStoreTest {
     fun clear() {
         context.getSharedPreferences("app_icon", Context.MODE_PRIVATE).edit().clear().commit()
         context.filesDir.resolve("app_icon").deleteRecursively()
+        context.cacheDir.resolve("app_icon").deleteRecursively()
         AppIconStore.resetForTesting()
     }
 
@@ -47,7 +52,7 @@ class AppIconStoreTest {
     @Test
     fun `custom image keeps the launcher preset and can be reselected`() {
         AppIconStore.selectPreset(context, AppIconPreset.INK)
-        AppIconStore.importCustomImage(context) { it.writeText("first") }
+        useImage("first")
         AppIconStore.resetForTesting()
 
         val custom = AppIconStore.current(context)
@@ -62,23 +67,73 @@ class AppIconStoreTest {
 
     @Test
     fun `failed import keeps the previous image and leaves no file behind`() {
-        AppIconStore.importCustomImage(context) { it.writeText("kept") }
+        useImage("kept")
         val before = AppIconStore.current(context)
 
         assertThrows(IOException::class.java) {
-            AppIconStore.importCustomImage(context) {
+            AppIconStore.stageCustomImage(context) {
                 it.writeText("partial")
                 throw IOException("broken")
             }
         }
 
         assertEquals(before, AppIconStore.current(context))
-        assertEquals(listOf("kept"), context.filesDir.resolve("app_icon").listFiles()?.map { it.readText() })
+        assertEquals(listOf("kept"), storedImages())
+        assertEquals(emptyList<File>(), context.cacheDir.resolve("app_icon").listFiles()?.toList())
+    }
+
+    @Test
+    fun `cropped picture stays a draft until it is used`() {
+        useImage("old")
+        val before = AppIconStore.current(context)
+
+        val staged = AppIconStore.stageCustomImage(context) { it.writeText("new") }
+        assertEquals(before, AppIconStore.current(context))
+        assertEquals("old", before.activeCustomImage?.readText())
+
+        AppIconStore.useStagedImage(context, staged)
+        assertEquals("new", AppIconStore.current(context).activeCustomImage?.readText())
+        assertEquals(listOf("new"), storedImages())
+        assertFalse(staged.exists())
+    }
+
+    @Test
+    fun `overlapping imports never remove the picture in use`() {
+        val workers = Executors.newFixedThreadPool(4)
+        try {
+            (1..40).map { index -> workers.submit { useImage("picture $index") } }.forEach { it.get() }
+        } finally {
+            workers.shutdown()
+        }
+
+        val used = AppIconStore.current(context).activeCustomImage?.readText()
+        assertNotNull(used)
+        assertEquals(listOf(used), storedImages())
+        AppIconStore.resetForTesting()
+        assertEquals(used, AppIconStore.current(context).activeCustomImage?.readText())
+    }
+
+    @Test
+    fun `a draft that is gone keeps the previous picture`() {
+        useImage("kept")
+        val staged = AppIconStore.stageCustomImage(context) { it.writeText("lost") }
+        staged.delete()
+
+        assertThrows(IOException::class.java) { AppIconStore.useStagedImage(context, staged) }
+        assertEquals("kept", AppIconStore.current(context).activeCustomImage?.readText())
+    }
+
+    @Test
+    fun `notifications show the preset instead of the custom picture`() {
+        AppIconStore.selectPreset(context, AppIconPreset.INK)
+        useImage("photo")
+
+        assertEquals(AppIconPreset.INK.launcherIconRes, AppIconArtwork.notificationAppIcon(context).resId)
     }
 
     @Test
     fun `missing image file and unknown preset fall back to the package icon`() {
-        AppIconStore.importCustomImage(context) { it.writeText("gone") }
+        useImage("gone")
         context.filesDir.resolve("app_icon").deleteRecursively()
         context.getSharedPreferences("app_icon", Context.MODE_PRIVATE).edit().putString("preset", "removed").commit()
         AppIconStore.resetForTesting()
@@ -92,4 +147,10 @@ class AppIconStoreTest {
 
         assertFalse(AppIconStore.current(context).useCustomImage)
     }
+
+    private fun useImage(content: String) =
+        AppIconStore.useStagedImage(context, AppIconStore.stageCustomImage(context) { it.writeText(content) })
+
+    private fun storedImages(): List<String>? =
+        context.filesDir.resolve("app_icon").listFiles()?.map { it.readText() }
 }

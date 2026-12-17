@@ -16,18 +16,19 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CustomIconImageTest {
     @Test
-    fun `crop fills the visible square and the bleed continues the picture`() {
+    fun `crop fills the visible square and the bleed stays inside it`() {
         val rendered = CustomIconImage.render(leftRedRightBlue(), IconCrop(left = 100f, top = 50f, size = 100f))
 
         assertEquals(768, rendered.width)
         assertEquals(768, rendered.height)
-        // 裁剪区域从原图中线开始，可见部分全是右半边，左侧出血取到左半边
+        // 裁剪区域从原图中线开始，框外紧挨着的左半边不能出现在出血里
         assertEquals(Color.BLUE, rendered[140, 384])
-        assertEquals(Color.RED, rendered[60, 384])
+        assertEquals(Color.BLUE, rendered[60, 384])
+        assertEquals(Color.BLUE, rendered[2, 2])
     }
 
     @Test
-    fun `bleed outside the picture extends its edge`() {
+    fun `bleed mirrors the nearest edge`() {
         val rendered = CustomIconImage.render(leftRedRightBlue(), IconCrop(left = 0f, top = 0f, size = 200f))
 
         assertEquals(Color.RED, rendered[2, 2])

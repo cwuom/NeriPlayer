@@ -18,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class LauncherIconEntriesTest {
@@ -37,13 +38,16 @@ class LauncherIconEntriesTest {
         }
     }
 
+    // 33 起一次提交全部改动，更早的系统逐个启停
     @Test
+    @Config(sdk = [28, 35])
     fun `switching leaves exactly one launcher entry`() {
         assertEnabled(AppIconPreset.CLASSIC)
         (AppIconPreset.entries + AppIconPreset.CLASSIC).zipWithNext().forEach { (_, next) ->
+            assertTrue(LauncherIconEntries.needsSwitch(context, next))
             assertTrue(LauncherIconEntries.apply(context, next))
             assertEnabled(next)
-            assertFalse("unchanged entries are not written again", LauncherIconEntries.apply(context, next))
+            assertFalse(LauncherIconEntries.needsSwitch(context, next))
         }
     }
 

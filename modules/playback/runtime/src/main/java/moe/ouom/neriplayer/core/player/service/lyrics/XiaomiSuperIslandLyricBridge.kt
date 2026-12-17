@@ -552,7 +552,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
                 createPicture("miui.land.pic_island", it)
             }
             val shareKey = artwork?.share?.let { createPicture("miui.focus.pic_share", it) }
-            val appKey = createPicture("miui.focus.pic_app", AppIconArtwork.systemIcon(appContext))
+            val appKey = createPicture("miui.focus.pic_app", AppIconArtwork.notificationAppIcon(appContext))
 
             ticker = displayLyric.ifBlank { fullLyric }
             tickerPic = appKey

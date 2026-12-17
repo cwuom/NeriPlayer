@@ -30,6 +30,7 @@
     <string name="app_icon_apply">Use this icon</string>
     <string name="app_icon_in_use">In use</string>
     <string name="app_icon_applied">App icon changed</string>
+    <string name="app_icon_launcher_failed">The system didn\'t allow changing the home screen icon. It has changed everywhere else.</string>
     <string name="app_icon_image_failed">This picture can\'t be used. Try another one.</string>
     <string name="app_icon_crop_title">Adjust icon area</string>
     <string name="app_icon_crop_hint">Drag to move, pinch to zoom</string>

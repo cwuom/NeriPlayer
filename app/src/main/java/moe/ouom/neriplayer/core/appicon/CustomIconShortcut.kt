@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.appicon
 
 import android.content.Context
 import android.content.Intent
+import android.os.PersistableBundle
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -17,6 +18,9 @@ internal object CustomIconShortcut {
     private const val SHORTCUT_ID = "custom_app_icon"
     private const val ICON_PX = 432
 
+    /** 系统不会交还快捷方式的图标，靠它记住用的是哪张图片 */
+    private const val EXTRA_IMAGE = "image"
+
     fun isSupported(context: Context): Boolean = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
 
     /** 向桌面请求添加，是否放置由用户在系统弹窗里决定 */
@@ -30,10 +34,14 @@ internal object CustomIconShortcut {
         }
     }
 
-    /** 已经固定过的换成新图片，没有固定过时系统会忽略 */
+    /** 已经固定过的换成新图片，没有固定过或者已经是这张图片时不做事 */
     fun update(context: Context, selection: AppIconSelection) {
-        val shortcut = build(context, selection) ?: return
+        val image = selection.activeCustomImage ?: return
         try {
+            val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
+                .firstOrNull { it.id == SHORTCUT_ID }
+            if (pinned == null || pinned.extras?.getString(EXTRA_IMAGE) == image.name) return
+            val shortcut = build(context, selection) ?: return
             ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut))
         } catch (error: RuntimeException) {
             NPLogger.w(TAG, "Pinned shortcut icon update failed", error)
@@ -41,11 +49,12 @@ internal object CustomIconShortcut {
     }
 
     private fun build(context: Context, selection: AppIconSelection): ShortcutInfoCompat? {
-        if (selection.activeCustomImage == null) return null
+        val image = selection.activeCustomImage ?: return null
         val bitmap = AppIconArtwork.squareBitmap(context, ICON_PX, bleed = true, selection = selection) ?: return null
         return ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel(context.getString(CoreCommonR.string.app_name))
             .setIcon(IconCompat.createWithAdaptiveBitmap(bitmap))
+            .setExtras(PersistableBundle().apply { putString(EXTRA_IMAGE, image.name) })
             .setIntent(
                 Intent(context, AppHostActivity::class.java)
                     .setAction(Intent.ACTION_MAIN)

@@ -29,14 +29,21 @@ internal object LauncherIconEntries {
 
     fun needsSwitch(context: Context, selected: AppIconPreset): Boolean = pendingChanges(context, selected).isNotEmpty()
 
-    /** 返回是否改动了桌面入口 */
+    /**
+     * 返回桌面入口现在是不是 [selected]
+     *
+     * 几个主界面可能同时来切换，核对和改动要连在一起，否则会按过期的计划停用别人刚启用的入口
+     */
+    @Synchronized
     fun apply(context: Context, selected: AppIconPreset): Boolean {
         return try {
             val changes = pendingChanges(context, selected)
-            if (changes.isEmpty()) return false
+            if (changes.isEmpty()) return true
             context.packageManager.applyStates(changes)
-            NPLogger.i(TAG, "Launcher entry switched: preset=${selected.id}, changes=${changes.size}")
-            true
+            // 有的系统不报错也不照做，以改完后的实际状态为准
+            val switched = pendingChanges(context, selected).isEmpty()
+            NPLogger.i(TAG, "Launcher entry switched: preset=${selected.id}, changes=${changes.size}, done=$switched")
+            switched
         } catch (error: RuntimeException) {
             // 个别系统会限制应用启停自己的组件，失败时保留原来的入口
             NPLogger.e(TAG, "Failed to switch launcher entry: preset=${selected.id}", error)

@@ -44,10 +44,11 @@ class PlaybackWidgetAppIconTest {
 
     @Test
     fun `cover placeholder and backdrop show the custom picture`() {
-        AppIconStore.importCustomImage(context) { file ->
+        val staged = AppIconStore.stageCustomImage(context) { file ->
             val green = createBitmap(96, 96).apply { eraseColor(Color.GREEN) }
             file.outputStream().use { green.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        AppIconStore.useStagedImage(context, staged)
 
         val view = appliedView()
         val drawn = createBitmap(view.drawable.intrinsicWidth, view.drawable.intrinsicHeight)

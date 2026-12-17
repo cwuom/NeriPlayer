@@ -20,11 +20,6 @@ object AppIconArtwork {
     /** 自适应图标两层都是 108dp，只有中间 72dp 可见，四周各多出可见边长的四分之一 */
     const val LAYER_BLEED = 0.25f
 
-    private const val SYSTEM_ICON_PX = 192
-
-    @Volatile
-    private var systemIcon: Pair<AppIconSelection, Icon>? = null
-
     fun drawable(
         context: Context,
         selection: AppIconSelection = AppIconStore.current(context)
@@ -73,15 +68,10 @@ object AppIconArtwork {
         }
     }
 
-    /** 给系统界面展示的图标，通知每次刷新都会取，所以按选择缓存 */
-    fun systemIcon(context: Context): Icon {
-        val selection = AppIconStore.current(context)
-        systemIcon?.takeIf { it.first == selection }?.let { return it.second }
-        val bitmap = if (selection.isClassic) null else maskedBitmap(context, SYSTEM_ICON_PX, selection)
-        val icon = bitmap?.let(Icon::createWithBitmap)
-            ?: Icon.createWithResource(context, context.applicationInfo.icon)
-        systemIcon = selection to icon
-        return icon
+    /** 放进通知里的应用图标。通知在锁屏上也看得到，所以只用内置图标，不把自选图片交出去 */
+    fun notificationAppIcon(context: Context): Icon {
+        val resId = AppIconStore.current(context).preset.launcherIconRes.takeIf { it != 0 } ?: context.applicationInfo.icon
+        return Icon.createWithResource(context, resId)
     }
 
     fun drawLayers(
