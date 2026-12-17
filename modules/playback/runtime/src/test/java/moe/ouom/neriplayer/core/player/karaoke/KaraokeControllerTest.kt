@@ -210,6 +210,29 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `reopening while still cooling cannot restore the heavier model or full budget`() = heavyModelTest { controller ->
+        power.value = KaraokePowerCondition(thermalStatus = 2)
+        runCurrent()
+        power.value = KaraokePowerCondition(thermalStatus = 1)
+        runCurrent()
+        controller.setEnabled(false)
+        runCurrent()
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 1) }
+        controller.setEnabled(true)
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertTrue(port.last.powerLimited)
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        controller.setEnabled(false)
+        runCurrent()
+        whenEnabled = { power.value = KaraokePowerCondition() }
+        controller.setEnabled(true)
+        runCurrent()
+        assertEquals("p", port.last.model?.id)
+        assertFalse(port.last.powerLimited)
+    }
+
+    @Test
     fun `a device that is already warm starts with the lighter model`() = heavyModelTest { controller ->
         controller.setEnabled(false)
         whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 2) }
