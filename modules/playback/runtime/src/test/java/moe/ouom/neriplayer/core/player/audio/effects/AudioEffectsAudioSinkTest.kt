@@ -91,6 +91,11 @@ class AudioEffectsAudioSinkTest {
 
         assertSame(delegate.received[0], delegate.received[1])
         assertEquals(1, engine.processCalls)
+        val next = pcm(5, 6, 7, 8)
+        delegate.acceptOnCall = 0
+        assertTrue(sink.handleBuffer(next, 1L, 1))
+        assertSame(next, delegate.received.last())
+        assertEquals(1, engine.processCalls)
     }
 
     @Test
@@ -144,6 +149,90 @@ class AudioEffectsAudioSinkTest {
         assertSame(second, delegate.received.last())
         assertEquals(AudioEffectsInactiveReason.NATIVE_UNAVAILABLE, runtime.reasons.last())
         assertFalse(runtime.nativeAvailable)
+        assertTrue(unavailable.handleBuffer(pcm(1, 2, 3, 4), 1L, 1))
+        assertEquals(AudioEffectsInactiveReason.NATIVE_UNAVAILABLE, runtime.reasons.last())
+    }
+
+    @Test
+    fun `a rejected disable cannot keep applying the old effects`() {
+        runtime.activate()
+        val sink = sink()
+        assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 0L, 1))
+        runtime.deactivate()
+        engine.acceptParams = false
+        val next = pcm(10, 20, 30, 40)
+        assertTrue(sink.handleBuffer(next, 1L, 1))
+        assertSame(next, delegate.received.last())
+        assertEquals(1, engine.processCalls)
+        assertTrue(engine.released)
+    }
+
+    @Test
+    fun `failed staging or output allocation preserves the input and can recover on reconfigure`() {
+        runtime.activate()
+        for (direct in listOf(false, true)) {
+            val failed = FakeEngine()
+            val replacement = FakeEngine()
+            var allocations = 0
+            val sink = AudioEffectsAudioSink(
+                delegate, runtime = runtime, engineFactory = { if (failed.released) replacement else failed },
+                allocateDirect = { size ->
+                    if (++allocations == 1) throw OutOfMemoryError("simulated direct allocation failure")
+                    ByteBuffer.allocateDirect(size)
+                }
+            )
+            sink.configure(format(), 0, null)
+            val buffer = if (direct) pcm(1, 2, 3, 4) else ByteBuffer.wrap(byteArrayOf(1, 2, 3, 4))
+            assertTrue(sink.handleBuffer(buffer, 0L, 1))
+            assertSame(buffer, delegate.received.last())
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), delegate.contents.last())
+            assertTrue(failed.released)
+            assertEquals(0, failed.processCalls)
+            assertTrue(sink.handleBuffer(pcm(5, 6, 7, 8), 1L, 1))
+            assertEquals(1, allocations)
+            sink.configure(format(), 0, null)
+            assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 2L, 1))
+            assertEquals(1, replacement.processCalls)
+        }
+    }
+
+    @Test
+    fun `a native processing error drains original data and retries only after settings change`() {
+        runtime.activate()
+        val replacement = FakeEngine()
+        val sink = AudioEffectsAudioSink(delegate,
+            engineFactory = { if (engine.released) replacement else engine }, runtime = runtime)
+        sink.configure(format(), 0, null)
+        engine.processFailed = true
+        delegate.acceptOnCall = 2
+        val input = pcm(0, 0, 1, 2, 3, 4).apply { position(2) }
+        assertFalse(sink.handleBuffer(input, 0L, 1))
+        assertEquals(2, input.position())
+        assertTrue(sink.handleBuffer(input, 0L, 1))
+        assertSame(input, delegate.received.last())
+        assertEquals(AudioEffectsInactiveReason.NATIVE_UNAVAILABLE, runtime.reasons.last())
+        assertTrue(engine.released)
+        delegate.acceptOnCall = 0
+        assertTrue(sink.handleBuffer(pcm(5, 6, 7, 8), 1L, 1))
+        assertEquals(0, replacement.processCalls)
+        runtime.activate()
+        assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 2L, 1))
+        assertEquals(1, replacement.processCalls)
+        assertTrue(runtime.nativeAvailable)
+    }
+
+    @Test
+    fun `an engine that failed configuration is never reset or reused`() {
+        runtime.activate()
+        engine.configured = false
+        val sink = sink()
+        val input = pcm(1, 2, 3, 4)
+        assertTrue(sink.handleBuffer(input, 0L, 1))
+        assertSame(input, delegate.received.single())
+        sink.flush()
+        assertEquals(0, engine.resets)
+        assertTrue(engine.released)
+        assertEquals(0, engine.processCalls)
     }
 
     @Test
@@ -248,10 +337,14 @@ class AudioEffectsAudioSinkTest {
         var lastParams: FloatArray? = null
         var lastInputWasDirect = false
         var idleAfterDisable = Int.MAX_VALUE
+        var acceptParams = true
+        var processFailed = false
+        var configured = true
 
-        override fun configure(sampleRate: Int, channelCount: Int, encoding: Int): Boolean = true
+        override fun configure(sampleRate: Int, channelCount: Int, encoding: Int): Boolean = configured
 
         override fun setParams(params: FloatArray): Boolean {
+            if (!acceptParams) return false
             lastParams = params
             return true
         }
@@ -262,6 +355,7 @@ class AudioEffectsAudioSinkTest {
 
         override fun process(input: ByteBuffer, inputOffset: Int, output: ByteBuffer, outputOffset: Int, size: Int): Int {
             processCalls += 1
+            if (processFailed) return -1
             lastInputWasDirect = input.isDirect
             for (index in 0 until size) {
                 output.put(outputOffset + index, (input.get(inputOffset + index) + 1).toByte())

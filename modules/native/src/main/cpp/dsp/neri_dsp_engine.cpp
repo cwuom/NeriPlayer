@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <limits>
+#include <new>
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <xmmintrin.h>
@@ -103,10 +105,7 @@ bool Engine::configure(int sampleRate, int channelCount, int encoding) {
     channels_ = channelCount;
     encoding_ = encoding;
     bytesPerSample_ = sampleBytes;
-    for (auto* buffer : {&left_, &right_, &dryLeft_, &dryRight_, &mid_}) {
-        buffer->assign(kMaxBlockFrames, 0.0f);
-    }
-    rebuildStages();
+    if (!prepareStages()) return false;
     if (hasParams_) {
         applyParams();
         snapStages();
@@ -114,6 +113,21 @@ bool Engine::configure(int sampleRate, int channelCount, int encoding) {
     }
     stats_.sampleRate = sampleRate;
     return true;
+}
+
+bool Engine::prepareStages() {
+    try {
+        for (auto* buffer : {&left_, &right_, &dryLeft_, &dryRight_, &mid_}) {
+            buffer->resize(kMaxBlockFrames);
+        }
+        rebuildStages();
+        return true;
+    } catch (const std::bad_alloc&) {
+        // 延迟线可能只更新了一部分，重新配置成功前禁止处理或复位
+        sampleRate_ = 0;
+        bytesPerSample_ = 0;
+        return false;
+    }
 }
 
 void Engine::rebuildStages() {
@@ -166,7 +180,7 @@ bool Engine::setParams(const float* params, int count) {
     }
     if (quality_ != previousQuality) {
         const float mix = mix_.value();
-        rebuildStages();
+        if (!prepareStages()) return false;
         mix_.snap(mix);
     }
     applyParams();
@@ -482,6 +496,9 @@ int Engine::process(const uint8_t* input, uint8_t* output, size_t bytes) {
         return -1;
     }
     const size_t stride = static_cast<size_t>(frameBytes());
+    if (bytes % stride != 0 || bytes / stride > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        return -1;
+    }
     const int totalFrames = static_cast<int>(bytes / stride);
     if (idle()) {
         if (output != input) {

@@ -67,6 +67,7 @@ public:
     }
 
 private:
+    bool prepareStages();
     void rebuildStages();
     void applyParams();
     void resetStages();
