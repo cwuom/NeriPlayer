@@ -33,43 +33,50 @@ internal class UsbPermissionRequests(
     }
 
     private data class Target(val device: UsbDevice, val identity: String, val granted: Boolean)
-    private data class Request(val id: Long, val identity: String, val startedAtMs: Long)
+    private data class Request(val id: Long, val identity: String)
+    private data class Denial(val identity: String, val atMs: Long)
 
     @Volatile
     var lastEvent: UsbPermissionDebugEvent? = null
         private set
 
     private var nextId = SystemClock.elapsedRealtimeNanos()
-    private var lastAttempt: Request? = null
+    private var lastDenial: Denial? = null
     private var pending: Request? = null
     private var registered: Context? = null
 
-    private fun currentTarget(context: Context, manager: UsbManager): Target? = readUsbDeviceInfo {
+    private fun candidates(context: Context, manager: UsbManager): List<Target>? = readUsbDeviceInfo {
         val key = selectedKey(context)
-        val devices = manager.deviceList.values
+        manager.deviceList.values
             .filter { it.hasAudioStreamingInterface() && it.matchesUsbExclusiveDeviceKey(key) }
             .map { Target(it, it.identity(), manager.hasPermission(it)) }
-        selectUsbPermissionTarget(devices) { it.granted }
     }
 
     @Synchronized
     fun ensure(context: Context, reason: String): Boolean {
         val app = context.applicationContext ?: context
         val manager = app.usbServiceOrNull() ?: return false
-        val target = currentTarget(app, manager) ?: return false
+        val devices = candidates(app, manager) ?: return false
+        // 只有完整扫描才能确认目标已离开，服务暂不可用时仍保留原弹窗的回调
+        pending?.let { request ->
+            if (devices.none { it.identity == request.identity }) release()
+        }
+        val target = selectUsbPermissionTarget(devices) { it.granted } ?: return false
         if (target.granted) {
             // 授权可能先于广播可见，同一请求仍由结果接收器通知播放端一次
             if (pending?.identity != target.identity) release()
-            lastAttempt = null
+            lastDenial = null
             lastEvent = readUsbDeviceInfo { target.device.event(true, "$reason:already_granted") }
             return true
         }
 
-        val now = SystemClock.elapsedRealtime()
-        val previous = lastAttempt
-        if (previous?.identity == target.identity && now - previous.startedAtMs < COOLDOWN_MS) return false
-        val request = Request(++nextId, target.identity, now)
-        lastAttempt = request
+        // 重连轮询不能替换还在等待用户确认的系统弹窗，冷却只针对已收到的拒绝
+        if (pending?.identity == target.identity) return false
+        val denied = lastDenial
+        if (denied?.identity == target.identity && SystemClock.elapsedRealtime() - denied.atMs < COOLDOWN_MS) {
+            return false
+        }
+        val request = Request(++nextId, target.identity)
         pending = request
         val requested = readUsbDeviceInfo {
             register(app)
@@ -78,16 +85,14 @@ internal class UsbPermissionRequests(
             manager.requestPermission(target.device, PendingIntent.getBroadcast(app, 0, intent, flags))
             true
         }
-        if (requested != true) {
-            release()
-            lastAttempt = null
-        }
+        if (requested != true) release()
         return false
     }
 
     private fun register(context: Context) {
         if (registered != null) return
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(ACTION).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         registered = context
     }
 
@@ -100,9 +105,17 @@ internal class UsbPermissionRequests(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION) return
-            if (readUsbDeviceInfo { complete(context, intent) } == true) onGranted()
+            when (intent.action) {
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> readUsbDeviceInfo { retireDetached(intent) }
+                ACTION -> if (readUsbDeviceInfo { complete(context, intent) } == true) onGranted()
+            }
         }
+    }
+
+    @Synchronized
+    private fun retireDetached(intent: Intent) {
+        val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java) ?: return
+        if (pending?.identity == device.identity()) release()
     }
 
     @Synchronized
@@ -115,10 +128,11 @@ internal class UsbPermissionRequests(
         if (device.identity() != request.identity) return false
         // 请求弹窗期间用户可能切换 DAC 或拔出再接入，按当前设备和权限决定是否恢复
         val manager = context.usbServiceOrNull() ?: return false
-        val target = currentTarget(context, manager) ?: return false
+        val devices = candidates(context, manager) ?: return false
+        val target = selectUsbPermissionTarget(devices) { it.granted } ?: return false
         if (target.identity != request.identity) return false
         val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && target.granted
-        if (granted) lastAttempt = null
+        lastDenial = if (granted) null else Denial(target.identity, SystemClock.elapsedRealtime())
         lastEvent = device.event(granted, "permission_result")
         return granted
     }
