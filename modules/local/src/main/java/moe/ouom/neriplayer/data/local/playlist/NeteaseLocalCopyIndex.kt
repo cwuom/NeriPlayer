@@ -37,16 +37,24 @@ class NeteaseLocalCopyIndex(
     }
 }
 
-internal fun buildNeteaseLocalCopies(playlists: List<LocalPlaylist>): Map<Long, SongItem> {
+/** [isAvailable] 只问其他歌单里的文件：「本地文件」里的由自动刷新负责清理，其他歌单会留着已经删掉的文件 */
+internal fun buildNeteaseLocalCopies(
+    playlists: List<LocalPlaylist>,
+    isAvailable: (SongItem) -> Boolean = { true }
+): Map<Long, SongItem> {
     val copies = HashMap<Long, SongItem>()
     // 「本地文件」是扫描结果的归宿，同一首歌有多份时以它为准
-    val ordered = listOfNotNull(LocalFilesPlaylist.firstOrNull(playlists)) + playlists
-    for (playlist in ordered) {
+    val localFiles = LocalFilesPlaylist.firstOrNull(playlists)
+    localFiles?.songs?.forEach { song -> song.libraryNeteaseIdOrNull()?.let { copies.putIfAbsent(it, song) } }
+    for (playlist in playlists) {
+        if (playlist === localFiles) continue
         for (song in playlist.songs) {
-            if (song.sourceStableKey.isNullOrBlank()) continue
-            val songId = song.neteaseSongIdOfLocalCopyOrNull() ?: continue
-            copies.putIfAbsent(songId, song)
+            val songId = song.libraryNeteaseIdOrNull() ?: continue
+            if (songId !in copies && isAvailable(song)) copies[songId] = song
         }
     }
     return copies
 }
+
+private fun SongItem.libraryNeteaseIdOrNull(): Long? =
+    if (sourceStableKey.isNullOrBlank()) null else neteaseSongIdOfLocalCopyOrNull()

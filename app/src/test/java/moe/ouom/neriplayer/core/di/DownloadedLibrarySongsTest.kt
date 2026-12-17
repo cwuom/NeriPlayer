@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +38,18 @@ class DownloadedLibrarySongsTest {
         downloads.value = emptyList()
         runCurrent()
         assertEquals(listOf("imported"), songs.value.map { it.name })
+    }
+
+    @Test
+    fun `the count is unknown until the download directory is read and listed`() {
+        val downloads = listOf(download("first"), download("second"))
+        val listed = downloads.map { importedFile(it.name, neteaseId = 1) }
+
+        assertNull(downloadedLibraryTrackCount(emptyList(), catalogReady = false, downloads = emptyList()))
+        // 目录刚读完，合并后的列表还没更新
+        assertNull(downloadedLibraryTrackCount(emptyList(), catalogReady = true, downloads = downloads))
+        assertEquals(2, downloadedLibraryTrackCount(listed, catalogReady = true, downloads = downloads))
+        assertEquals(0, downloadedLibraryTrackCount(emptyList(), catalogReady = true, downloads = emptyList()))
     }
 
     private fun download(name: String) = DownloadedSong(

@@ -49,6 +49,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     private var scanFailure: Exception? = null
     private var scanCompletes = true
     private var recheckDelay = Duration.ZERO
+    private var duringScan: suspend () -> Unit = {}
     private val emptyLocalFiles = LocalPlaylist(
         id = LocalFilesPlaylist.SYSTEM_ID,
         name = "Local Files",
@@ -71,6 +72,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
             sourceScan = LocalLibrarySourceScan { treeUri, selection ->
                 scans += treeUri
                 scanFailure?.let { throw it }
+                duringScan()
                 LocalAudioImportResult(
                     songs = selection.select(onDisk[treeUri].orEmpty()),
                     failedCount = 0,
@@ -585,6 +587,41 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
         assertEquals(setOf("outside", "a", "b"), localFiles().toSet())
         assertEquals(setOf(musicDirectory), LocalLibraryRefreshStore(storeFile).read().removedFolders)
+    }
+
+    @Test
+    fun `files the device scan sees first still join a subfolder that was added back`() = runTest {
+        val subfolder = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FKept"
+        storage.readableTrees += subfolder
+        diskDirectory = musicDirectory
+        scanAndImport(put("outside"))
+        refresher.forgetFolder(musicDirectory)
+        scanAndImport(put("Kept/a", treeUri = subfolder), treeUri = subfolder)
+
+        put("outside too")
+        put("Kept/b")
+        put("Kept/b", treeUri = subfolder)
+        refresher.refresh()
+
+        assertEquals(setOf("outside", "a", "b"), localFiles().toSet())
+    }
+
+    @Test
+    fun `a scan that was running when its folder was removed does not bring the folder back`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        storage.readableTrees += tree
+        diskDirectory = musicDirectory
+        scanAndImport(put("a", treeUri = tree), treeUri = tree)
+        put("b", treeUri = tree)
+        duringScan = { refresher.forgetFolder(musicDirectory) }
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+
+        assertTrue(LocalLibraryRefreshStore(storeFile).read().sources.isEmpty())
+        duringScan = {}
+        put("c", treeUri = tree)
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertEquals(listOf("a"), localFiles())
     }
 
     @Test

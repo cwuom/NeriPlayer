@@ -58,13 +58,21 @@ internal data class LocalLibraryRefreshState(
     fun withRemovedFolder(directory: String): LocalLibraryRefreshState =
         copy(removedFolders = removedFolders.filterNotTo(LinkedHashSet()) { isDirectoryInside(it, directory) } + directory)
 
-    /** 移除之后又单独添加过里面的文件夹时，以后来添加的为准，所以要看是从哪个来源扫到的 */
-    fun isInRemovedFolder(song: SongItem, treeUri: String?): Boolean {
-        if (removedFolders.isEmpty()) return false
-        val directory = localSongDirectory(song) ?: return false
-        val scanned = directoryOf(treeUri)
-        return removedFolders.any { removed ->
-            isDirectoryInside(directory, removed) && (scanned == null || !isDirectoryInside(scanned, removed))
+    /**
+     * 去掉移除过的文件夹里的 [songs]
+     *
+     * 移除之后又单独添加过里面的文件夹时，以后来添加的为准。不管是哪个来源先扫到的都一样：
+     * 见过的文件不再算新增，全盘扫描先看到却不要的话，那个文件夹自己再扫就不会加了
+     */
+    fun withoutRemovedFolders(songs: List<SongItem>): List<SongItem> {
+        if (removedFolders.isEmpty()) return songs
+        val granted = sources.mapNotNull { it.directory }
+        return songs.filterNot { song ->
+            val directory = localSongDirectory(song) ?: return@filterNot false
+            removedFolders.any { removed ->
+                isDirectoryInside(directory, removed) &&
+                    granted.none { isDirectoryInside(it, removed) && isDirectoryInside(directory, it) }
+            }
         }
     }
 

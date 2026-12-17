@@ -36,6 +36,13 @@ internal fun observeDownloadedLibrarySongs(
 private fun mergeDownloadedLibrary(downloads: List<DownloadedSong>, copies: NeteaseLibraryCopies): List<SongItem> =
     mergeDownloadedSongs(downloads.map { it.toPlaybackSongItem() }, copies.imported)
 
+/**
+ * [songs] 是 [observeDownloadedLibrarySongs] 给出的列表；下载目录还没读完，
+ * 或者列表还没跟上刚读到的 [downloads] 时返回 null，这时的数量不能当真
+ */
+internal fun downloadedLibraryTrackCount(songs: List<SongItem>, catalogReady: Boolean, downloads: List<DownloadedSong>): Int? =
+    songs.size.takeIf { catalogReady && it >= downloads.size }
+
 private const val IDLE_STOP_MS = 5_000L
 
 private val noDownloadedSongs = MutableStateFlow(emptyList<SongItem>())

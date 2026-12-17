@@ -217,9 +217,11 @@ class LocalLibraryRefresher internal constructor(
         scannedSongs: List<SongItem>,
         unread: Set<String>
     ): LocalLibraryRefreshResult = commit { state ->
+        // 扫描期间这个来源所在的文件夹被移除了，结果作废，写回去会让它继续被扫描
+        if (state.sources.none { it.treeUri == treeUri }) return@commit LocalLibraryRefreshResult()
         val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, libraryEntries())
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
-        val incoming = diff.additions.filterNot { isManagedDownload(it) || state.isInRemovedFolder(it, treeUri) }
+        val incoming = state.withoutRemovedFolders(diff.additions.filterNot(isManagedDownload))
         val added = if (incoming.isEmpty()) 0 else {
             playlists().addScannedSongsToLocalFilesPlaylistWithResult(incoming).addedCount
         }

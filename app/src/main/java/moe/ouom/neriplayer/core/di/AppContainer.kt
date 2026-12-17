@@ -367,7 +367,7 @@ object AppContainer {
     }
     /** 本地库里认得出网易云来源的文件，界面把对应的歌曲当作已下载 */
     val neteaseLibraryCopies by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        NeteaseLibraryCopies.of(LocalPlaylistRepository.getInstance(application).playlists, scope)
+        NeteaseLibraryCopies.observe(application, LocalPlaylistRepository.getInstance(application).playlists, scope)
     }
     /** 「已下载的歌曲」里的全部内容 */
     val downloadedLibrarySongs by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

@@ -752,9 +752,8 @@ object GlobalDownloadManager {
         return downloadedSongCatalog.index.find(song)
     }
 
-    fun isDownloadedSongCatalogReady(): Boolean {
-        return downloadedSongCatalog.ready
-    }
+    val downloadedSongCatalogReady: StateFlow<Boolean> get() = downloadedSongCatalog.readiness
+    fun isDownloadedSongCatalogReady(): Boolean = downloadedSongCatalog.ready
 
     fun findAccessibleDownloadedSongPlaybackUri(context: Context, song: SongItem): String? =
         catalogPlayback.findAccessibleDownloadedSongPlaybackUriImpl(context, song)

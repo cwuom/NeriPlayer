@@ -242,37 +242,8 @@ fun HomeScreen(
         }
     }
 
-    val hasLocalPlaylistUsage = usageEntries.any { entry ->
-        entry.source == PlaylistUsageRepository.SOURCE_LOCAL
-    }
-    val hasLocalArtistUsage = usageEntries.any { entry ->
-        entry.source == PlaylistUsageRepository.SOURCE_LOCAL_ARTIST
-    }
-    LaunchedEffect(
-        hasLocalPlaylistUsage,
-        hasLocalArtistUsage,
-        localPlaylistsReady,
-        localPlaylistSnapshotVersion,
-        downloadedSongs
-    ) {
-        if ((hasLocalPlaylistUsage || hasLocalArtistUsage) && localPlaylistsReady) {
-            withContext(Dispatchers.Default) {
-                if (hasLocalPlaylistUsage) {
-                    AppContainer.playlistUsageRepo.syncLocalEntries(
-                        playlists = localPlaylists,
-                        localFilesCoverCandidates = downloadedPlaybackCoverCandidates,
-                        localFilesTrackCount = downloadedSongs.size.takeIf { GlobalDownloadManager.isDownloadedSongCatalogReady() },
-                        resolveLocalMetadataFallback = false
-                    )
-                }
-                if (hasLocalArtistUsage) {
-                    AppContainer.playlistUsageRepo.syncLocalArtistEntries(
-                        playlists = localPlaylists,
-                        resolveLocalMetadataFallback = false
-                    )
-                }
-            }
-        }
+    if (localPlaylistsReady) {
+        SyncLocalUsageCards(usageEntries, localPlaylists, localPlaylistSnapshotVersion, downloadedSongs, downloadedPlaybackCoverCandidates)
     }
 
     val titleOptions = listOf(

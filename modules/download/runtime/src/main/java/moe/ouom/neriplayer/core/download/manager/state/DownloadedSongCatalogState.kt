@@ -32,9 +32,9 @@ internal class DownloadedSongCatalogState {
     var index = DownloadedSongCatalogIndex.EMPTY
         private set
 
-    @Volatile
-    var ready = false
-        private set
+    private val readyState = MutableStateFlow(false)
+    val readiness: StateFlow<Boolean> = readyState.asStateFlow()
+    val ready: Boolean get() = readyState.value
 
     // 区分"切换目录后扫描到的真空"与"同目录 SAF 瞬时空列举"：只有 root 相同时才启用可疑空保护
     @Volatile
@@ -61,7 +61,7 @@ internal class DownloadedSongCatalogState {
     }
 
     fun markReady() {
-        ready = true
+        readyState.value = true
     }
 
     fun updateRootKey(rootKey: String?) {
@@ -83,7 +83,7 @@ internal class DownloadedSongCatalogState {
         val previousRootKey = rootKey
         return {
             index = previousIndex
-            ready = previousReady
+            readyState.value = previousReady
             rootKey = previousRootKey
         }
     }

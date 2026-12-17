@@ -1,7 +1,17 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -9,11 +19,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.mock
 
 @RunWith(AndroidJUnit4::class)
 class NeteaseLibraryCopiesTest {
+    @get:Rule val tempFolder = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
     @Test
     fun `an imported netease file marks both itself and the online song`() {
         val file = localFile("/music/a.flac", neteaseId = 5)
@@ -35,6 +53,42 @@ class NeteaseLibraryCopiesTest {
 
         assertTrue(netease(5) in copies)
         assertTrue(copies.imported.isEmpty())
+    }
+
+    @Test
+    fun `a playlist entry whose file is gone does not count as downloaded`() {
+        val gone = localFile("/downloads/a.flac", neteaseId = 5)
+        val other = localFile("/music/a.mp3", neteaseId = 5)
+        val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(gone))
+
+        assertFalse(netease(5) in NeteaseLibraryCopies.of(listOf(mix, localFiles())) { it !== gone })
+        // 同一首歌在别处还有文件时仍然算数
+        mix.songs += other
+        assertTrue(netease(5) in NeteaseLibraryCopies.of(listOf(mix, localFiles())) { it !== gone })
+    }
+
+    @Test
+    fun `playlist entries are checked against the download directory and the disk`() = runTest {
+        val onDisk = File(tempFolder.root, "kept.mp3").apply { writeText("x") }
+        val deleted = localFile("${context.filesDir}/deleted.mp3", neteaseId = 1)
+        val kept = localFile(onDisk.absolutePath, neteaseId = 2)
+        val download = localFile(File(tempFolder.root, "download.mp3").apply { writeText("x") }.absolutePath, neteaseId = 3)
+        val downloads = mock(LocalMediaDownloadAccess::class.java)
+        doReturn(true).`when`(downloads).isLikelyManagedDownloadSong(context, download)
+        val previous = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
+        )
+        try {
+            val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(deleted, kept, download))
+            val copies = NeteaseLibraryCopies.observe(context, flowOf(listOf(mix, localFiles())), backgroundScope)
+                .first { it !== NeteaseLibraryCopies.EMPTY }
+
+            assertFalse(netease(1) in copies)
+            assertTrue(netease(2) in copies)
+            assertFalse(netease(3) in copies)
+        } finally {
+            LocalMediaHostAccess.replaceForTest(previous)
+        }
     }
 
     @Test

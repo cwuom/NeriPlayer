@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
-import kotlinx.coroutines.CoroutineDispatcher
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +11,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
 import moe.ouom.neriplayer.data.identity.remoteNeteaseSongIdOrNull
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.local.refresh.AndroidLocalLibraryStorage
+import moe.ouom.neriplayer.data.local.refresh.LocalLibraryFileProbe
+import moe.ouom.neriplayer.data.local.refresh.LocalLibraryFileState
 import moe.ouom.neriplayer.data.local.refresh.songsSharingFiles
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -35,22 +39,31 @@ class NeteaseLibraryCopies private constructor(
     companion object {
         val EMPTY = NeteaseLibraryCopies(emptyMap(), emptyList())
 
-        fun of(playlists: List<LocalPlaylist>): NeteaseLibraryCopies {
-            val copies = buildNeteaseLocalCopies(playlists)
+        fun of(playlists: List<LocalPlaylist>, isAvailable: (SongItem) -> Boolean = { true }): NeteaseLibraryCopies {
+            val copies = buildNeteaseLocalCopies(playlists, isAvailable)
             if (copies.isEmpty()) return EMPTY
             val imported = LocalFilesPlaylist.firstOrNull(playlists)?.songs.orEmpty()
                 .filter { song -> song.neteaseSongIdOfLocalCopyOrNull()?.let { copies[it] === song } == true }
             return NeteaseLibraryCopies(copies, imported)
         }
 
-        fun of(
+        fun observe(
+            context: Context,
             playlists: Flow<List<LocalPlaylist>>,
-            scope: CoroutineScope,
-            dispatcher: CoroutineDispatcher = Dispatchers.Default
-        ): StateFlow<NeteaseLibraryCopies> = playlists
-            .map { of(it) }
-            .flowOn(dispatcher)
-            .stateIn(scope, SharingStarted.Eagerly, EMPTY)
+            scope: CoroutineScope
+        ): StateFlow<NeteaseLibraryCopies> {
+            val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
+            return playlists
+                .map { current ->
+                    of(current) { song ->
+                        // 下载目录里有没有这首歌由下载管理回答，歌单里的旧条目不能替它作主
+                        !LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song) &&
+                            probe.stateOf(song) != LocalLibraryFileState.MISSING
+                    }
+                }
+                .flowOn(Dispatchers.IO)
+                .stateIn(scope, SharingStarted.Eagerly, EMPTY)
+        }
     }
 }
 
