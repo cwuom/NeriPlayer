@@ -3,10 +3,10 @@ package moe.ouom.neriplayer.ui.screen.local
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,15 +32,12 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
@@ -51,6 +47,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
+import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
+import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistReorderable
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
 import moe.ouom.neriplayer.util.search.playlistSearchValues
@@ -69,17 +67,16 @@ internal class LocalSongCollectionNavigation(
  * 专辑详情和文件夹详情共用的页面
  *
  * 外观和交互沿用歌单详情那一套（封面取色的头部、搜索、多选、播放栏），
- * 两种页面的差别只在 [collection] 里：标题区写什么、列表里穿插什么
+ * 两种页面的差别只在 [source] 里：标题区写什么、列表里穿插什么、默认怎么排
  */
 @Composable
 internal fun LocalSongCollectionScreen(
-    collection: LocalSongCollection,
+    source: LocalSongCollection,
     destinationsOf: (SongItem) -> LocalSongDestinations,
     navigation: LocalSongCollectionNavigation,
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
@@ -90,7 +87,11 @@ internal fun LocalSongCollectionScreen(
     val autoKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(false)
     val background by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsStateWithLifecycle(null)
     val presenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    val location = collection.key
+    val location = source.key
+    val snackbar = remember { SnackbarHostState() }
+    val ordering = rememberLocalCollectionOrdering(source, playlists, snackbar)
+    val collection = ordering.collection
+    val songActions = rememberLocalCollectionSongActions(repository, snackbar)
     val allSongs = collection.songs
     var showSearch by rememberSaveable(location) { mutableStateOf(false) }
     val inputState = rememberSaveable(location, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -102,14 +103,13 @@ internal fun LocalSongCollectionScreen(
     var searchRestored by remember(location) { mutableStateOf(showSearch) }
     val matchedSongs = rememberPlaylistSearchResults(query, allSongs, { it.playlistSearchValues(context) })
     val searching = query.isNotBlank()
-    val listState = rememberLazyListState()
-    val snackbar = remember { SnackbarHostState() }
+    val listState = ordering.listState
+    val canReorder = ordering.canReorder && !searching
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var detailSong by remember(location) { mutableStateOf<SongItem?>(null) }
     var removingFolder by remember(location) { mutableStateOf(false) }
-    var busyFavorites by remember { mutableStateOf(emptySet<String>()) }
     val favorites = remember(playlists, context) {
         FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
     }
@@ -122,10 +122,10 @@ internal fun LocalSongCollectionScreen(
         when {
             searching -> playingSearchIndex
             playingKey == null -> -1
-            else -> collection.entries.indexOfFirst { it.key == playingKey }
-                .let { if (it >= 0 && collection.breadcrumb.isNotEmpty()) it + 1 else it }
+            else -> collection.rowOf(playingKey)
         }
     }
+    LocalCollectionReorderNotice(selectionMode, ordering)
     LaunchedEffect(collection) { selectedKeys = selectedKeys.intersect(collection.songKeys) }
     fun exitSelection() { selectionMode = false; selectedKeys = emptySet() }
     fun toggleSelection(song: SongItem) {
@@ -138,34 +138,6 @@ internal fun LocalSongCollectionScreen(
         )
         if (index >= 0) { PlayerManager.setShuffle(shuffled); navigation.onSongClick(allSongs, index) }
     }
-    fun favorite(song: SongItem) {
-        val key = song.stableKey()
-        if (key in busyFavorites) return
-        busyFavorites = busyFavorites + key
-        scope.launchLocalPlaylistMutation(
-            operation = "toggleLocalLibraryFavorite",
-            onResult = { result ->
-                busyFavorites = busyFavorites - key
-                scope.launch {
-                    snackbar.showNeriSnackbar(resources.getString(result.fold(
-                        onSuccess = { if (it) CoreCommonR.string.favorite_added else CoreCommonR.string.favorite_removed },
-                        onFailure = { CoreCommonR.string.server_action_failed }
-                    )))
-                }
-            }
-        ) {
-            val saved = FavoritesPlaylist.firstOrNull(repository.playlists.value, context)
-                ?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true
-            if (saved) repository.removeFromFavorites(song) else repository.addToFavorites(song)
-            !saved
-        }
-    }
-    fun share(song: SongItem) {
-        scope.launch {
-            val shared = runCatching { LocalMediaSupport.shareSongFile(context, song) }.getOrElse { false }
-            if (!shared) snackbar.showNeriSnackbar(resources.getString(CoreCommonR.string.local_song_share_failed))
-        }
-    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun back() {
@@ -176,30 +148,36 @@ internal fun LocalSongCollectionScreen(
     }
     BackHandler(selectionMode || showSearch, onBack = ::back)
 
-    val songRow: @Composable (SongItem, Int) -> Unit = { song, number ->
+    val songRow: @Composable LazyItemScope.(SongItem, Int) -> Unit = { song, number ->
         val key = song.stableKey()
-        PlaylistModernSongRow(
-            song, number - 1, coverUrl, offlineMode, selectionMode, key in selectedKeys,
-            current.contains(song), playing, rememberSongDownloaded(song, presenceVersion), presenceVersion,
-            onClick = {
-                if (selectionMode) toggleSelection(song)
-                else collection.queueIndexOf(key)?.let { navigation.onSongClick(allSongs, it) }
-            },
-            onLongClick = { selectionMode = true; toggleSelection(song) },
-            onToggleSelection = { toggleSelection(song) }
-        ) {
-            if (selectionMode) Spacer(Modifier.size(40.dp))
-            else LocalLibrarySongMenu(
-                song = song,
-                favorite = favorites.contains(song),
-                favoriteBusy = key in busyFavorites,
-                destinations = { destinationsOf(song) },
-                onOpenArtist = navigation.onOpenArtist,
-                onFavorite = { favorite(song) },
-                onAddToPlaylist = { exportSongs = listOf(song) },
-                onOpenDetails = { detailSong = song },
-                onShare = { share(song) }
-            )
+        LocalCollectionReorderableRow(ordering, key, animatePlacement = selectionMode && canReorder) { isDragging, modifier ->
+            PlaylistModernSongRow(
+                song, number - 1, coverUrl, offlineMode, selectionMode, key in selectedKeys,
+                current.contains(song), playing, rememberSongDownloaded(song, presenceVersion), presenceVersion,
+                onClick = {
+                    if (selectionMode) toggleSelection(song)
+                    else collection.queueIndexOf(key)?.let { navigation.onSongClick(allSongs, it) }
+                },
+                onLongClick = { selectionMode = true; toggleSelection(song) },
+                onToggleSelection = { toggleSelection(song) },
+                modifier = modifier,
+                isDragging = isDragging,
+                sortHint = ordering.sort?.hintFor(song)
+            ) {
+                if (selectionMode) {
+                    if (canReorder) LocalPlaylistDragHandle(ordering.reorderState, key) else Spacer(Modifier.size(40.dp))
+                } else LocalLibrarySongMenu(
+                    song = song,
+                    favorite = favorites.contains(song),
+                    favoriteBusy = key in songActions.busyFavorites,
+                    destinations = { destinationsOf(song) },
+                    onOpenArtist = navigation.onOpenArtist,
+                    onFavorite = { songActions.toggleFavorite(song) },
+                    onAddToPlaylist = { exportSongs = listOf(song) },
+                    onOpenDetails = { detailSong = song },
+                    onShare = { songActions.share(song) }
+                )
+            }
         }
     }
     PlaylistModernDetailFrame(
@@ -214,12 +192,12 @@ internal fun LocalSongCollectionScreen(
             autoKeyboard, headerFocused, { headerFocused = it; if (it) searchRestored = false },
             dockedFocused, { dockedFocused = it; if (it) searchRestored = false }, holdFocus = searchRestored
         ),
-        listState = listState, snackbarHostState = snackbar, onBack = ::back,
+        listState = listState, listModifier = Modifier.localPlaylistReorderable(ordering.reorderState),
+        snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
         onExitSelection = ::exitSelection,
         onLocatePlaying = if (playingRow >= 0) {
-            // 列表前面固定有头部和播放栏两项
-            { scope.launch { listState.animateScrollToItem(playingRow + 2) } }
+            { scope.launch { listState.animateScrollToItem(playingRow + COLLECTION_LEADING_ITEMS) } }
         } else null,
         searchPlaceholder = collection.searchPlaceholder,
         selectionActions = {
@@ -232,20 +210,25 @@ internal fun LocalSongCollectionScreen(
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }
+                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs },
+                canInsert = collection.canMove(selectedSongs),
+                onInsert = if (canReorder) { { ordering.showInsertDialog = true } } else null
             )
             LocalLibraryRemovalAction(collection, selectedSongs, repository, scope, onConfirmed = ::exitSelection)
         },
         playbackActions = {
-            PlaylistModernPlaybackActions(
-                songCount = allSongs.size, shuffleEnabled = shuffle, repeatMode = repeat,
-                onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
-                onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
-                onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
-                onExportToLocalPlaylist = { exportSongs = allSongs },
-                onEnterSelection = { selectionMode = true },
-                onRemoveFromLibrary = collection.folderPath?.let { { removingFolder = true } }
-            )
+            LocalCollectionPlaybackBar(ordering) { sortAction ->
+                PlaylistModernPlaybackActions(
+                    songCount = allSongs.size, shuffleEnabled = shuffle, repeatMode = repeat,
+                    onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
+                    onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
+                    onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
+                    onExportToLocalPlaylist = { exportSongs = allSongs },
+                    onEnterSelection = { selectionMode = true },
+                    sortAction = sortAction,
+                    onRemoveFromLibrary = collection.folderPath?.let { { removingFolder = true } }
+                )
+            }
         },
         content = {
             localCollectionItems(
@@ -269,9 +252,13 @@ internal fun LocalSongCollectionScreen(
                     onDismiss = { removingFolder = false }, onConfirmed = navigation.onBack
                 )
             }
+            LocalCollectionOrderDialogs(ordering, selectedKeys, selectionMode && canReorder, offlineMode)
         }
     )
 }
+
+/** 歌曲列表前面固定有头部和播放栏两项 */
+internal const val COLLECTION_LEADING_ITEMS = 2
 
 /** [matchedSongs] 不为 null 表示正在搜索：只平铺匹配的歌曲，分组标题和子文件夹都不出现 */
 private fun LazyListScope.localCollectionItems(
@@ -281,7 +268,7 @@ private fun LazyListScope.localCollectionItems(
     offlineMode: Boolean,
     selectionMode: Boolean,
     navigation: LocalSongCollectionNavigation,
-    songRow: @Composable (SongItem, Int) -> Unit
+    songRow: @Composable LazyItemScope.(SongItem, Int) -> Unit
 ) {
     if (matchedSongs != null) {
         itemsIndexed(matchedSongs, key = { _, song -> song.stableKey() }, contentType = { _, _ -> "local_playlist_song" }) { index, song ->

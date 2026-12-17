@@ -96,6 +96,7 @@ import moe.ouom.neriplayer.platform.youtube.auth.mergeYouTubeAuthCookieUpdates
 import moe.ouom.neriplayer.data.auth.youtube.YouTubeAuthRotationWorker
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
 import moe.ouom.neriplayer.data.playlist.sort.LocalPlaylistSortRepository
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.platform.bilibili.cache.BiliCacheRepositories
@@ -350,6 +351,9 @@ object AppContainer {
     }
     val localPlaylistSortRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         LocalPlaylistSortRepository(application)
+    }
+    val localLibrarySortRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LocalLibrarySortRepository(application)
     }
     /** 心动模式「不喜欢」名单（本地 DataStore，无官方接口可同步）。 */
     val localLibraryRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

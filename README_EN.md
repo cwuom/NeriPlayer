@@ -315,6 +315,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](./CONTRIBUTING_E
 
 - Share / open import, device and folder scanning, and playback.
 - Add a folder or scan the whole device under Library → Local → Folders, then browse by folder, album, or artist. Songs recognized as NetEase tracks show as downloaded.
+- Folder and album pages sort like playlists: by file name, title, duration, play count and more. In multi-select you can drag songs or move them to a position, and you can save or import a custom order. Each page remembers its own.
 - After the first import the library updates itself when the app starts, when you open Folders, or when the system media library changes: new audio files are added, edited tags are re-read, and entries whose files are gone are removed. Songs you left out and songs or folders you removed do not come back, and other playlists and the files themselves are untouched. Turn it off under Settings → General → Auto-update local music.
 - Artist grouping, sharing, and playlist management.
 

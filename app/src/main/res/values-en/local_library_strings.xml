@@ -76,4 +76,8 @@
         <item quantity="one">The song you added manually is now under Library → Local → Folders, listed by directory. The audio file was not changed.\n\nThis list now shows downloaded songs only. Songs you added that are recognized as NetEase tracks count as downloaded and appear here too.</item>
         <item quantity="other">The %1$d songs you added manually are now under Library → Local → Folders, listed by directory. The audio files were not changed.\n\nThis list now shows downloaded songs only. Songs you added that are recognized as NetEase tracks count as downloaded and appear here too.</item>
     </plurals>
+
+    <string name="local_library_sort_reset">Back to the default order</string>
+    <string name="local_library_sort_switched">Switched to custom order</string>
+    <string name="local_library_sort_save_failed">Could not save the order. Try again</string>
 </resources>

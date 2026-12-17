@@ -5,7 +5,9 @@ import java.text.Collator
 import java.util.Locale
 import moe.ouom.neriplayer.common.search.pinyinSortText
 import moe.ouom.neriplayer.data.local.library.LocalAlbumSortPosition
+import moe.ouom.neriplayer.data.local.library.NaturalNameOrder
 import moe.ouom.neriplayer.data.local.library.localAlbumSortPositions
+import moe.ouom.neriplayer.data.local.library.localSongFileName
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
@@ -54,6 +56,11 @@ private sealed interface SortKey {
         override val missing: Boolean get() = key == null
     }
 
+    /** 和文件夹页的默认顺序用同一种比较，数字段按数值排 */
+    class FileName(val name: String) : SortKey {
+        override val missing: Boolean get() = false
+    }
+
     data class Number(val value: Long, override val missing: Boolean = false) : SortKey
 
     /** 先比专辑名，同名的再分开是哪一张，最后比碟号和曲目号；没有专辑的歌之间仍然比后两项 */
@@ -98,6 +105,7 @@ internal fun sortLocalPlaylistSongs(
                         val byAlbum = if (left.missing) 0 else compareText(left.album, right.album)
                         if (byAlbum != 0) byAlbum else left.position.compareTo(right.position)
                     }
+                    left is SortKey.FileName && right is SortKey.FileName -> NaturalNameOrder.compare(left.name, right.name)
                     left is SortKey.Number && right is SortKey.Number -> left.value.compareTo(right.value)
                     else -> 0
                 }
@@ -123,6 +131,7 @@ private fun sortKeyOf(
     LocalPlaylistSortField.TITLE -> textKey(song.displayName(), collator)
     LocalPlaylistSortField.ARTIST -> textKey(song.displayArtist(), collator)
     LocalPlaylistSortField.ALBUM, LocalPlaylistSortField.TRACK_NUMBER -> textKey(albumOf(song), collator)
+    LocalPlaylistSortField.FILE_NAME -> SortKey.FileName(localSongFileName(song))
     LocalPlaylistSortField.DURATION -> SortKey.Number(song.durationMs, missing = song.durationMs <= 0L)
     LocalPlaylistSortField.DATE_ADDED -> song.playlistAddedAtMs().let { SortKey.Number(it, missing = it <= 0L) }
     // 没播放过的歌按 0 参与排序：升序时排在最前，正好用来优先听冷门歌

@@ -144,10 +144,10 @@ import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReord
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
+import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortAlbumOf
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
-import moe.ouom.neriplayer.data.local.media.displayAlbum
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import kotlin.random.Random
@@ -824,13 +824,7 @@ fun LocalPlaylistDetailScreen(
             val downloadedSongsBySongKey = remember(downloadedSongs) {
                 downloadedSongs.associateBy { it.toPlaybackSongItem().stableKey() }
             }
-            val localFilesAlbumLabel = stringResource(CoreCommonR.string.local_files)
-            val sortAlbumOf = remember(context, localFilesAlbumLabel) {
-                { song: SongItem ->
-                    // 本地文件的占位专辑名不是真实专辑，按缺失处理排到末尾
-                    song.displayAlbum(context).takeUnless { it == localFilesAlbumLabel }.orEmpty()
-                }
-            }
+            val sortAlbumOf = rememberSortAlbumOf()
             val sortStatsSnapshot = rememberLocalPlaylistSortStats(
                 field = sortOrder.field,
                 songs = unfilteredQueue,

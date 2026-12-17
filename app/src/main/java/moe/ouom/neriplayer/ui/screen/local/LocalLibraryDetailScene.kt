@@ -82,7 +82,7 @@ internal fun LocalLibraryDetailScene(
         )
     }
     LocalSongCollectionScreen(
-        collection = collection,
+        source = collection,
         destinationsOf = { song ->
             // 已经在专辑里就不再提供“查看专辑”，文件夹同理
             LocalSongDestinations(
@@ -129,7 +129,7 @@ private class LocalLibrarySongIndex(library: LocalLibrarySnapshot) {
     fun folderOf(song: SongItem): String? = folders[song.stableKey()]
 }
 
-private fun localAlbumCollection(
+internal fun localAlbumCollection(
     context: Context,
     item: LibrarySelectedItem.LocalAlbum,
     album: LocalAlbumSummary?
@@ -162,7 +162,8 @@ private fun localAlbumCollection(
             if (multiDisc) {
                 entries += LocalCollectionEntry.Section(
                     key = "disc:${track.discNumber}",
-                    title = context.getString(AppR.string.local_album_disc, track.discNumber)
+                    title = context.getString(AppR.string.local_album_disc, track.discNumber),
+                    groupsSongs = true
                 )
             }
         }
@@ -194,11 +195,12 @@ private fun localAlbumCollection(
         songs = tracks.map { it.song },
         entries = entries,
         searchPlaceholder = context.getString(AppR.string.local_album_search_hint),
-        emptyText = context.getString(AppR.string.local_album_empty)
+        emptyText = context.getString(AppR.string.local_album_empty),
+        sort = LocalCollectionSortProfile.album(album.key)
     )
 }
 
-private fun localFolderCollection(context: Context, path: String, tree: LocalFolderTree): LocalSongCollection {
+internal fun localFolderCollection(context: Context, path: String, tree: LocalFolderTree): LocalSongCollection {
     val resources = context.resources
     val node = tree.find(path)
     val otherLocations = path == LOCAL_FOLDER_OTHER_LOCATIONS
@@ -259,6 +261,7 @@ private fun localFolderCollection(context: Context, path: String, tree: LocalFol
         emptyText = context.getString(AppR.string.local_folder_empty),
         // 只有一段时面包屑没有可以点的地方，不占这一行
         breadcrumb = if (crumbs.size > 1) crumbs else emptyList(),
-        folderPath = path.takeIf { node != null && isRealLocalFolder(it) }
+        folderPath = path.takeIf { node != null && isRealLocalFolder(it) },
+        sort = if (directSongs.isEmpty()) null else LocalCollectionSortProfile.folder(path)
     )
 }

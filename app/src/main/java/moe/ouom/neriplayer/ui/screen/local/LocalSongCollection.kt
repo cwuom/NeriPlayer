@@ -2,7 +2,10 @@ package moe.ouom.neriplayer.ui.screen.local
 
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
+import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSongInfoFields
 import moe.ouom.neriplayer.ui.screen.tab.library.LocalFolderEntry
 
 /** 专辑详情和文件夹详情共用的页面内容：一个标题区加一串歌曲，中间可以穿插分组标题和子文件夹 */
@@ -24,8 +27,17 @@ internal class LocalSongCollection(
     /** 文件夹页顶部的位置导航，专辑页没有 */
     val breadcrumb: List<LocalFolderCrumb> = emptyList(),
     /** 对应存储上真实的目录，可以整个移出本地库；专辑、“全部位置”和“其他位置”没有 */
-    val folderPath: String? = null
+    val folderPath: String? = null,
+    /** 这一页的歌怎么排序；没有直接列出歌曲的页面为 null */
+    val sort: LocalCollectionSortProfile? = null
 ) {
+    /** 这一页直接列出来的歌；[songs] 里还可能有子文件夹的歌，它们不参与排序 */
+    val listedSongs: List<SongItem> =
+        entries.mapNotNull { (it as? LocalCollectionEntry.Song)?.song }
+
+    /** 歌曲中间插着碟片标题，这时没法直接拖动 */
+    val grouped: Boolean = entries.any { it is LocalCollectionEntry.Section && it.groupsSongs }
+
     private val queueIndices: Map<String, Int> = buildMap(songs.size) {
         songs.forEachIndexed { index, song -> putIfAbsent(song.stableKey(), index) }
     }
@@ -38,6 +50,31 @@ internal class LocalSongCollection(
 
     fun queueIndexOf(songKey: String): Int? = queueIndices[songKey]
 
+    /** 歌曲在列表里的行号，前面的位置条、子文件夹和分组标题都算在内；不在这一页时返回 -1 */
+    fun rowOf(songKey: String?): Int {
+        val index = entries.indexOfFirst { it.key == songKey }
+        return if (index >= 0 && breadcrumb.isNotEmpty()) index + 1 else index
+    }
+
+    /** [listed] 是 [listedSongs] 换了先后的结果：碟片标题不再成立，去掉后从 1 重新编号，子文件夹的歌仍然接在后面 */
+    fun sortedAs(listed: List<SongItem>): LocalSongCollection {
+        val leading = entries.takeWhile { it !is LocalCollectionEntry.Song }
+            .filterNot { it is LocalCollectionEntry.Section && it.groupsSongs }
+        val listedKeys = listed.mapTo(HashSet(listed.size)) { it.stableKey() }
+        return LocalSongCollection(
+            key = key, coverKey = coverKey, coverSongs = coverSongs, title = title, subtitle = subtitle,
+            metaItems = metaItems,
+            songs = listed + songs.filterNot { it.stableKey() in listedKeys },
+            entries = leading + listed.mapIndexed { index, song -> LocalCollectionEntry.Song(song, index + 1) },
+            searchPlaceholder = searchPlaceholder, emptyText = emptyText, breadcrumb = breadcrumb,
+            folderPath = folderPath, sort = sort
+        )
+    }
+
+    /** 子文件夹里的歌不在这一页的先后里，选中了它们就没有“第几位”可移 */
+    fun canMove(selected: List<SongItem>): Boolean =
+        selected.isNotEmpty() && selected.size < listedSongs.size && selected.all { it.stableKey() in numbersByKey }
+
     fun numberOf(songKey: String): Int? = numbersByKey[songKey]
 
     fun selectedSongs(keys: Set<String>): List<SongItem> =
@@ -47,7 +84,12 @@ internal class LocalSongCollection(
 internal sealed interface LocalCollectionEntry {
     val key: String
 
-    class Section(override val key: String, val title: String) : LocalCollectionEntry
+    /** [groupsSongs] 为 true 时标题把歌曲隔成几段，换了排序就不再适用 */
+    class Section(
+        override val key: String,
+        val title: String,
+        val groupsSongs: Boolean = false
+    ) : LocalCollectionEntry
 
     class Folder(val entry: LocalFolderEntry) : LocalCollectionEntry {
         override val key: String = "folder:${entry.path}"
@@ -56,6 +98,37 @@ internal sealed interface LocalCollectionEntry {
     /** [number] 是行首显示的编号：专辑里是曲目号，文件夹里是顺序 */
     class Song(val song: SongItem, val number: Int) : LocalCollectionEntry {
         override val key: String = song.stableKey()
+    }
+}
+
+/**
+ * 一个页面的排序选项
+ *
+ * [key] 用来记住用户的选择；[default] 的正序就是页面原来的先后
+ */
+internal class LocalCollectionSortProfile(
+    val key: String,
+    val default: LocalPlaylistSortOrder,
+    val fields: List<LocalPlaylistSortField>,
+    /** 整页都是同一张专辑时，不用再把专辑名当作排序依据标在歌曲旁 */
+    val singleAlbum: Boolean
+) {
+    companion object {
+        fun folder(path: String) = LocalCollectionSortProfile(
+            key = "folder:$path",
+            default = LocalPlaylistSortOrder.defaultFor(LocalPlaylistSortField.FILE_NAME),
+            fields = listOf(LocalPlaylistSortField.FILE_NAME) + PlaylistSongInfoFields,
+            singleAlbum = false
+        )
+
+        fun album(albumKey: String) = LocalCollectionSortProfile(
+            key = "album:$albumKey",
+            default = LocalPlaylistSortOrder.defaultFor(LocalPlaylistSortField.TRACK_NUMBER),
+            fields = PlaylistSongInfoFields.map {
+                if (it == LocalPlaylistSortField.ALBUM) LocalPlaylistSortField.FILE_NAME else it
+            },
+            singleAlbum = true
+        )
     }
 }
 

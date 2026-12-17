@@ -29,8 +29,7 @@ import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortSheet
-import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortStatusChip
-import moe.ouom.neriplayer.ui.screen.playlist.sort.directionLabelRes
+import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
@@ -38,18 +37,11 @@ import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -59,7 +51,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
@@ -91,7 +82,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
@@ -127,8 +117,8 @@ import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.screen.playlist.insert.PlaylistInsertDialog
 import moe.ouom.neriplayer.ui.screen.playlist.insert.PlaylistInsertPreview
 import moe.ouom.neriplayer.ui.screen.playlist.insert.isPlaylistInsertPreviewCurrent
+import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistReorderableItem
-import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistDetectReorder
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistReorderable
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
@@ -180,7 +170,6 @@ internal fun LocalPlaylistDetailModernContent(
         var showSortSheet by remember(playlistId) { mutableStateOf(false) }
         var showHistorySheet by remember(playlistId) { mutableStateOf(false) }
         val sortFieldLabel = stringResource(sort.order.field.labelRes())
-        val sortDirectionLabel = stringResource(sort.order.field.directionLabelRes(sort.order.descending))
         // 排序视图下多选没有拖动手柄，进入多选时说明原因
         LaunchedEffect(selectionMode) {
             if (selectionMode && sort.canOrganize && !sort.order.isCustomOrder) {
@@ -474,7 +463,12 @@ internal fun LocalPlaylistDetailModernContent(
                 }
             },
             playbackActions = {
-                Column {
+                PlaylistSortablePlaybackBar(
+                    order = sort.order,
+                    defaultOrder = LocalPlaylistSortOrder.Default,
+                    onOpenSheet = { showSortSheet = true },
+                    onReset = { sort.onOrderChange(LocalPlaylistSortOrder.Default) }
+                ) { sortAction ->
                     LocalPlaylistPlaybackActions(
                         songCount = tabSongs.size,
                         shuffleEnabled = shuffleEnabled,
@@ -494,27 +488,9 @@ internal fun LocalPlaylistDetailModernContent(
                             selectedKeysState.value = emptySet()
                             selectionMode = true
                         },
-                        sortAction = PlaylistSortAction(
-                            contentDescription = stringResource(
-                                AppR.string.playlist_sort_content_description,
-                                stringResource(AppR.string.playlist_sort_chip_label, sortFieldLabel, sortDirectionLabel)
-                            ),
-                            active = sort.order != LocalPlaylistSortOrder.Default,
-                            onClick = { showSortSheet = true }
-                        ),
+                        sortAction = sortAction,
                         onOpenHistory = { showHistorySheet = true }
                     )
-                    AnimatedVisibility(
-                        visible = sort.order != LocalPlaylistSortOrder.Default,
-                        enter = fadeIn(tween(160)) + expandVertically(tween(200)),
-                        exit = fadeOut(tween(120)) + shrinkVertically(tween(180))
-                    ) {
-                        LocalPlaylistSortStatusChip(
-                            order = sort.order,
-                            onClick = { showSortSheet = true },
-                            onReset = { sort.onOrderChange(LocalPlaylistSortOrder.Default) }
-                        )
-                    }
                 }
             },
             content = {
@@ -776,24 +752,7 @@ internal fun LocalPlaylistDetailModernContent(
                                     }
                                 }
                             } else if (canReorderCurrentSongs) {
-                                Box(
-                                    modifier = Modifier
-                                        .then(if (insertInProgress) {
-                                            Modifier
-                                        } else {
-                                            Modifier.localPlaylistDetectReorder(reorderState, songKey)
-                                        })
-                                        .padding(8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.DragHandle,
-                                        contentDescription = stringResource(
-                                            CoreCommonR.string.common_drag_handle
-                                        ),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                LocalPlaylistDragHandle(reorderState, songKey, enabled = !insertInProgress)
                             } else {
                                 Spacer(Modifier.size(40.dp))
                             }

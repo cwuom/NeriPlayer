@@ -8,7 +8,7 @@
 
     <string name="playlist_sort_section_song">Song info</string>
     <string name="playlist_sort_section_stats">Listening stats</string>
-    <string name="playlist_sort_section_organize">Organize playlist</string>
+    <string name="playlist_sort_section_organize">Organize</string>
 
     <string name="playlist_sort_field_custom">Custom order</string>
     <string name="playlist_sort_field_custom_summary">The saved order; drag to rearrange in selection mode</string>
@@ -16,6 +16,7 @@
     <string name="playlist_sort_field_artist">Artist</string>
     <string name="playlist_sort_field_album">Album</string>
     <string name="playlist_sort_field_track_number">Track number</string>
+    <string name="playlist_sort_field_file_name">File name</string>
     <string name="playlist_sort_field_duration">Duration</string>
     <string name="playlist_sort_field_date_added">Date added</string>
     <string name="playlist_sort_field_play_count">Play count</string>
@@ -42,7 +43,7 @@
 
     <string name="playlist_sort_saved">Sort applied permanently</string>
     <string name="playlist_sort_undone">Original order restored</string>
-    <string name="playlist_sort_save_failed">The playlist just changed. Try again</string>
+    <string name="playlist_sort_save_failed">The list just changed. Try again</string>
     <string name="playlist_sort_reorder_disabled">Sorted by %1$s. Switch back to custom order to drag songs</string>
 
     <plurals name="playlist_sort_hint_play_count">

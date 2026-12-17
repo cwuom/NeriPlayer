@@ -3,10 +3,16 @@ package moe.ouom.neriplayer.ui.screen.playlist.reorder
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -16,7 +22,10 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalAppDragOverlay
 
 internal fun Modifier.localPlaylistReorderable(state: LocalPlaylistReorderState): Modifier =
@@ -56,6 +65,21 @@ internal fun Modifier.localPlaylistDetectReorder(
             if (state.draggingItemKey == key) change.consume()
         }
     )
+}
+
+/** 多选时行尾的拖动手柄 */
+@Composable
+internal fun LocalPlaylistDragHandle(state: LocalPlaylistReorderState, key: Any, enabled: Boolean = true) {
+    Box(
+        modifier = Modifier.localPlaylistDetectReorder(state, key, enabled).padding(8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Filled.DragHandle,
+            contentDescription = stringResource(CoreCommonR.string.common_drag_handle),
+            modifier = Modifier.size(24.dp)
+        )
+    }
 }
 
 @Composable
