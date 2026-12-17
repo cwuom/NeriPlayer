@@ -9,7 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -23,7 +23,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 @Composable
 internal fun rememberDisplayedLocalPlaylist(playlist: LocalPlaylist?): LocalPlaylist? {
     if (playlist == null || !LocalFilesPlaylist.isSystemPlaylist(playlist, LocalContext.current)) return playlist
-    val downloadedSongs by AppContainer.downloadedLibrarySongs.collectAsStateWithLifecycle()
+    val downloadedSongs by downloadedLibrarySongsOrEmpty().collectAsStateWithLifecycle()
     return remember(playlist, downloadedSongs) { playlist.showingSongs(downloadedSongs) }
 }
 

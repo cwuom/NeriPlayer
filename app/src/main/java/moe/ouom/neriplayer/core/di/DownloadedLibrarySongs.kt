@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.di
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -36,3 +37,9 @@ private fun mergeDownloadedLibrary(downloads: List<DownloadedSong>, copies: Nete
     mergeDownloadedSongs(downloads.map { it.toPlaybackSongItem() }, copies.imported)
 
 private const val IDLE_STOP_MS = 5_000L
+
+private val noDownloadedSongs = MutableStateFlow(emptyList<SongItem>())
+
+/** 预览和界面测试里没有初始化 [AppContainer]，当作一首都没有 */
+internal fun downloadedLibrarySongsOrEmpty(): StateFlow<List<SongItem>> =
+    if (AppContainer.isInitialized()) AppContainer.downloadedLibrarySongs else noDownloadedSongs

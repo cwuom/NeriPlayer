@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -198,7 +199,7 @@ fun HomeScreen(
     }
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
-    val downloadedSongs by AppContainer.downloadedLibrarySongs.collectAsStateWithLifecycle()
+    val downloadedSongs by downloadedLibrarySongsOrEmpty().collectAsStateWithLifecycle()
     val downloadedPlaybackCoverCandidates = remember(downloadedSongs) { homeLocalFilesCoverCandidates(downloadedSongs) }
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val favoriteKeys = remember(favorites) {
