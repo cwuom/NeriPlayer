@@ -1,11 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -19,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
@@ -48,6 +49,9 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 
 private const val PULSE_MILLIS = 720
 private const val PULSE_MIN_ALPHA = 0.35f
+// 切歌或跳转后的等待可能只有半秒左右，这么短不值得让图标动一下；接近一秒还没好才提示
+private const val PULSE_DELAY_MILLIS = 800L
+private const val PULSE_SETTLE_MILLIS = 300
 private const val ACTIVE_HALO_ALPHA = 0.18f
 private val ButtonTouchSize = 40.dp
 private val AlertDotSize = 6.dp
@@ -104,8 +108,9 @@ internal fun KaraokeToolbarButton(
     }
 }
 
+/** 按钮的外观，不依赖总控，测试里可以直接给状态 */
 @Composable
-private fun KaraokeButtonFace(
+internal fun KaraokeButtonFace(
     state: KaraokeUiState,
     iconSize: Dp,
     activeColor: Color,
@@ -126,7 +131,7 @@ private fun KaraokeButtonFace(
         targetValue = if (tone == KaraokeButtonTone.OFF) 0f else ACTIVE_HALO_ALPHA,
         label = "karaoke_button_halo"
     )
-    val pulse = if (tone == KaraokeButtonTone.BUSY) rememberKaraokePulse() else null
+    val pulse = rememberKaraokePulse(busy = tone == KaraokeButtonTone.BUSY)
     val status = karaokeStatusLine(state)
     Box(
         modifier = modifier
@@ -159,7 +164,7 @@ private fun KaraokeButtonFace(
             tint = tint,
             modifier = Modifier
                 .size(iconSize)
-                .graphicsLayer { alpha = pulse?.value ?: 1f }
+                .graphicsLayer { alpha = pulse.value }
         )
         if (tone == KaraokeButtonTone.BLOCKED) {
             Box(
@@ -176,14 +181,21 @@ private fun KaraokeButtonFace(
     }
 }
 
+/**
+ * 忙碌时图标的呼吸透明度，始终从当前值接着变化，开始和结束都不会跳变
+ * 系统关闭动画时，无限动画会直接停在最暗处，忙碌期间保持静止的暗色
+ */
 @Composable
-private fun rememberKaraokePulse(): State<Float> =
-    rememberInfiniteTransition(label = "karaoke_button_pulse").animateFloat(
-        initialValue = 1f,
-        targetValue = PULSE_MIN_ALPHA,
-        animationSpec = infiniteRepeatable(tween(PULSE_MILLIS), RepeatMode.Reverse),
-        label = "karaoke_button_pulse_alpha"
-    )
+private fun rememberKaraokePulse(busy: Boolean): State<Float> {
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(busy) {
+        if (alpha.value < 1f) alpha.animateTo(1f, tween(PULSE_SETTLE_MILLIS))
+        if (!busy) return@LaunchedEffect
+        delay(PULSE_DELAY_MILLIS)
+        alpha.animateTo(PULSE_MIN_ALPHA, infiniteRepeatable(tween(PULSE_MILLIS), RepeatMode.Reverse))
+    }
+    return alpha.asState()
+}
 
 @Composable
 internal fun karaokeStatusLine(state: KaraokeUiState): String {
