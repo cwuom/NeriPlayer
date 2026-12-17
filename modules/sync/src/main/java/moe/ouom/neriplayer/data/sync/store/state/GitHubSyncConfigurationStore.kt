@@ -53,8 +53,7 @@ internal class GitHubSyncConfigurationStore(private val encryptedPrefs: SharedPr
     }
 
     fun saveLastSyncTime(timestamp: Long) {
-        encryptedPrefs.edit { putLong(KEY_LAST_SYNC_TIME, timestamp) }
-        completionTime.notifyChanged()
+        completionTime.saveMergeTime(KEY_LAST_SYNC_TIME, timestamp)
     }
 
     fun getLastSyncTime(): Long {
