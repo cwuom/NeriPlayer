@@ -192,7 +192,7 @@ internal class KaraokeEngine(
         }
         val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
         if (store.load(key, windowOut, work.step.validFrames)) {
-            current.publish(work, windowOut)
+            current.publish(work, windowOut, chosen = snapshot().model == model)
             listener.onReused(model)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return true
@@ -224,7 +224,8 @@ internal class KaraokeEngine(
         lastWorkNanos = nanoTime()
         // 拼接时会原地改动数据，所以要先保存
         saveResult()
-        current.publish(work, windowOut)
+        // 算的期间又换了模型时，这一段不能顶掉已经准备好的人声
+        current.publish(work, windowOut, chosen = snapshot().model == model)
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
         listener.onWindow(model, tuning.threads, advanced, elapsed / NANOS_PER_SECOND)
         listener.onProgress(current.progress(), current.format.sampleRate)

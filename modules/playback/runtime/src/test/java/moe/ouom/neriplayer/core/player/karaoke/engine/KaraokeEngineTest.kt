@@ -246,6 +246,24 @@ class KaraokeEngineTest {
         assertEquals(2, factory.created.size)
     }
 
+    @Test
+    fun `a model replaced while its first window runs leaves the old vocals in place`() {
+        startWithLongWindows()
+        assertTrue(engine.step())
+        assertTrue(engine.step())
+        val ready = stream.progress().bufferedVocalFrames
+        val shorter = longLayout.copy(frames = 16_385)
+        factory.spectrumFrames = shorter.frames
+        factory.onSeparate = { snapshot = wanted(spec = model.copy(id = "other", layout = shorter)) }
+        snapshot = wanted(spec = model.copy(id = "light", layout = shorter))
+
+        assertTrue(engine.step())
+        assertEquals(ready, stream.progress().bufferedVocalFrames)
+
+        assertTrue(engine.step())
+        assertEquals(shorter.windowFrames / 2L, stream.progress().bufferedVocalFrames)
+    }
+
     @Test(timeout = 10_000)
     fun `choosing another model ends the rest taken to save power`() {
         startWithLongWindows(KaraokeTuning(overlapPercent = 50, cpuBudgetPercent = 50))
@@ -403,13 +421,17 @@ class KaraokeEngineTest {
         var spectrumFrames = layout.frames
         var constant: Float? = null
         var hasRoom = true
+        var onSeparate: () -> Unit = {}
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom
 
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             attempts++
             if (failing) return null
-            return FakeSeparator(spectrumFrames, threads).also(created::add).also { it.constant = constant }
+            return FakeSeparator(spectrumFrames, threads).also(created::add).also {
+                it.constant = constant
+                it.onSeparate = onSeparate
+            }
         }
     }
 }

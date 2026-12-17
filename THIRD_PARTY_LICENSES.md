@@ -26,7 +26,7 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
   - 引用：简洁风格增强底栏透镜使用的圆角矩形折射与色散着色器，位于 [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - 许可：Apache-2.0
 - [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
-  - 引用：卡拉 OK 人声分离的推理运行时。安装包内只有 Java 接口，原生库由应用按需从 [`vocal-separation-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) 下载，取自 Maven Central 且未经修改
+  - 引用：卡拉 OK 人声分离的推理运行时。安装包内只有 Java 接口，原生库由应用按需从 [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) 下载，取自 Maven Central 且未经修改
   - 许可：BSD-3-Clause
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
   - 引用：ExecuTorch Android 接口的依赖，fbjni 的原生库随上述运行库一起下载
@@ -66,7 +66,7 @@ This document records selected source imports and adaptations. It is not an exha
   - Contribution: the rounded-rect refraction and dispersion shader used by the enhanced clean-style tab bar lens, in [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - License: Apache-2.0
 - [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
-  - Contribution: the inference runtime for karaoke vocal separation. The APK contains only its Java interface. The app downloads the native library on demand from [`vocal-separation-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), unmodified from Maven Central
+  - Contribution: the inference runtime for karaoke vocal separation. The APK contains only its Java interface. The app downloads the native library on demand from [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), unmodified from Maven Central
   - License: BSD-3-Clause
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
   - Contribution: dependencies of the ExecuTorch Android interface. The native fbjni library is downloaded with the runtime above
