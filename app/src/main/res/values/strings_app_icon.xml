@@ -31,6 +31,7 @@
     <string name="app_icon_in_use">正在使用</string>
     <string name="app_icon_applied">应用图标已更换</string>
     <string name="app_icon_launcher_failed">系统没有允许更换桌面图标，其他位置已经更换</string>
+    <string name="app_icon_save_failed">没有保存成功，请再试一次</string>
     <string name="app_icon_image_failed">这张图片无法使用，请换一张</string>
     <string name="app_icon_crop_title">调整图标范围</string>
     <string name="app_icon_crop_hint">拖动移动，双指缩放</string>

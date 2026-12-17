@@ -29,22 +29,18 @@ private const val RECENTS_ICON_PX = 192
 internal object AppIconHandover {
     private const val EXTRA_TOKEN = "moe.ouom.neriplayer.extra.APP_ICON_HANDOVER"
 
-    private var pending: Pair<String, Bundle>? = null
+    /** 分屏时可能有两个主界面先后重开，各自的状态按令牌分开放 */
+    private val pending = mutableMapOf<String, Bundle>()
 
     /** 把领取用的令牌写进打开新实例的 [intent] */
     fun offer(intent: Intent, state: Bundle) {
         val token = UUID.randomUUID().toString()
         intent.putExtra(EXTRA_TOKEN, token)
-        pending = token to state
+        pending[token] = state
     }
 
     /** 凭令牌领取，同时从别处打开的主界面领不走 */
-    fun take(intent: Intent?): Bundle? {
-        val (token, state) = pending ?: return null
-        if (intent?.getStringExtra(EXTRA_TOKEN) != token) return null
-        pending = null
-        return state
-    }
+    fun take(intent: Intent?): Bundle? = intent?.getStringExtra(EXTRA_TOKEN)?.let(pending::remove)
 }
 
 /**

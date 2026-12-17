@@ -21,4 +21,15 @@ class AppIconHandoverTest {
         assertSame(state, AppIconHandover.take(reopened))
         assertNull(AppIconHandover.take(reopened))
     }
+
+    @Test
+    fun `two windows reopening together keep their own state`() {
+        val first = Bundle()
+        val second = Bundle()
+        val firstIntent = Intent().also { AppIconHandover.offer(it, first) }
+        val secondIntent = Intent().also { AppIconHandover.offer(it, second) }
+
+        assertSame(first, AppIconHandover.take(firstIntent))
+        assertSame(second, AppIconHandover.take(secondIntent))
+    }
 }

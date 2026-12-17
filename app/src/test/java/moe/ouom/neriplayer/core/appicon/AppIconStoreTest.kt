@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.appicon
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -114,6 +116,32 @@ class AppIconStoreTest {
     }
 
     @Test
+    fun `a selection that cannot be saved is not announced and can be retried`() {
+        useImage("old")
+        val before = AppIconStore.current(context)
+        val staged = AppIconStore.stageCustomImage(context) { it.writeText("new") }
+
+        assertThrows(IOException::class.java) { AppIconStore.useStagedImage(FullDiskContext(context), staged) }
+        assertEquals(before, AppIconStore.current(context))
+        assertEquals(listOf("old"), storedImages())
+        assertEquals("new", staged.readText())
+
+        AppIconStore.useStagedImage(context, staged)
+        AppIconStore.resetForTesting()
+        assertEquals("new", AppIconStore.current(context).activeCustomImage?.readText())
+        assertEquals(listOf("new"), storedImages())
+    }
+
+    @Test
+    fun `using the same draft twice keeps the picture`() {
+        val staged = AppIconStore.stageCustomImage(context) { it.writeText("new") }
+        AppIconStore.useStagedImage(context, staged)
+        AppIconStore.useStagedImage(context, staged)
+
+        assertEquals("new", AppIconStore.current(context).activeCustomImage?.readText())
+    }
+
+    @Test
     fun `a draft that is gone keeps the previous picture`() {
         useImage("kept")
         val staged = AppIconStore.stageCustomImage(context) { it.writeText("lost") }
@@ -153,4 +181,19 @@ class AppIconStoreTest {
 
     private fun storedImages(): List<String>? =
         context.filesDir.resolve("app_icon").listFiles()?.map { it.readText() }
+}
+
+/** 偏好设置写不进磁盘的环境，其余行为不变 */
+private class FullDiskContext(base: Context) : ContextWrapper(base) {
+    override fun getApplicationContext(): Context = this
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+        val preferences = super.getSharedPreferences(name, mode)
+        return object : SharedPreferences by preferences {
+            override fun edit(): SharedPreferences.Editor =
+                object : SharedPreferences.Editor by preferences.edit() {
+                    override fun commit(): Boolean = false
+                }
+        }
+    }
 }

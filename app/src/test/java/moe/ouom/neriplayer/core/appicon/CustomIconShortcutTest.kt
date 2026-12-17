@@ -33,13 +33,23 @@ class CustomIconShortcutTest {
     fun `pinned shortcut catches up with the picture in use`() {
         val first = useImage(Color.GREEN)
         assertTrue(CustomIconShortcut.requestPin(context, first))
-        assertEquals(first.activeCustomImage?.name, pinnedImage())
+        assertEquals(first.activeCustomImage?.name, pinnedIcon())
 
         // 上个进程启用新图片后没来得及更新快捷方式，启动时补上
         val second = useImage(Color.BLUE)
-        assertEquals(first.activeCustomImage?.name, pinnedImage())
+        assertEquals(first.activeCustomImage?.name, pinnedIcon())
         CustomIconShortcut.update(context, second)
-        assertEquals(second.activeCustomImage?.name, pinnedImage())
+        assertEquals(second.activeCustomImage?.name, pinnedIcon())
+    }
+
+    @Test
+    fun `going back to a preset takes the picture off the home screen`() {
+        assertTrue(CustomIconShortcut.requestPin(context, useImage(Color.GREEN)))
+
+        AppIconStore.selectPreset(context, AppIconPreset.INK)
+        CustomIconShortcut.update(context, AppIconStore.current(context))
+
+        assertEquals(AppIconPreset.INK.id, pinnedIcon())
     }
 
     @Test
@@ -51,7 +61,7 @@ class CustomIconShortcutTest {
         assertTrue(shortcuts.dynamicShortcuts.isEmpty())
     }
 
-    private fun pinnedImage(): String? = shortcuts.pinnedShortcuts.single().extras?.getString("image")
+    private fun pinnedIcon(): String? = shortcuts.pinnedShortcuts.single().extras?.getString("icon")
 
     private fun useImage(color: Int): AppIconSelection {
         val staged = AppIconStore.stageCustomImage(context) { file ->

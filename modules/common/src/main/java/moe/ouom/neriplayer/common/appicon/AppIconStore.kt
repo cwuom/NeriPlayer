@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,13 +67,17 @@ object AppIconStore {
     @DrawableRes
     fun notificationIconRes(context: Context): Int = current(context).notificationIconRes
 
+    @Synchronized
     fun selectPreset(context: Context, preset: AppIconPreset) {
-        update(context) { it.copy(preset = preset, useCustomImage = false) }
+        val next = current(context).copy(preset = preset, useCustomImage = false)
+        preferences(context).edit { put(next) }
+        publish(next)
     }
 
     /** 重新使用之前导入的图片，没有导入过时不生效 */
+    @Throws(IOException::class)
     fun selectCustomImage(context: Context) {
-        update(context) { it.copy(useCustomImage = it.customImage != null) }
+        commit(context) { it.copy(useCustomImage = it.customImage != null) }
     }
 
     /** [write] 把图片写成草稿，当前选择不变。草稿放在缓存目录，没有用上又没来得及删的由系统回收 */
@@ -89,18 +94,27 @@ object AppIconStore {
         return staged
     }
 
-    /** 启用草稿。选择写进磁盘以后才删旧图片，中途退出也不会让记录指向已经删掉的文件 */
+    /**
+     * 启用草稿，没有写成时草稿和原来的选择都保留，可以再试一次
+     *
+     * 选择写进磁盘以后才删旧图片，中途退出也不会让记录指向已经删掉的文件
+     */
     @Throws(IOException::class)
     fun useStagedImage(context: Context, staged: File) {
         synchronized(imageLock) {
             val directory = imageDirectory(context).apply { mkdirs() }
             val target = File(directory, staged.name)
-            if (!staged.renameTo(target)) {
-                staged.copyTo(target)
-                staged.delete()
+            // 面板重建前发起的那次可能已经做完，再复制一遍会弄坏正在用的图片
+            if (current(context).customImage == target) return selectCustomImage(context)
+            try {
+                staged.copyTo(target, overwrite = true)
+                commit(context) { it.copy(customImage = target, useCustomImage = true) }
+            } catch (error: IOException) {
+                target.delete()
+                throw error
             }
-            val saved = update(context, waitForDisk = true) { it.copy(customImage = target, useCustomImage = true) }
-            if (saved) directory.listFiles()?.filter { it != target }?.forEach(File::delete)
+            staged.delete()
+            directory.listFiles()?.filter { it != target }?.forEach(File::delete)
         }
     }
 
@@ -119,23 +133,25 @@ object AppIconStore {
         loaded = true
     }
 
-    /** [waitForDisk] 为真时等选择写进磁盘再返回，返回值表示有没有写成 */
+    /** 写进磁盘以后才公开新的选择，否则界面显示已更换，重启又变回去 */
     @Synchronized
-    private fun update(
-        context: Context,
-        waitForDisk: Boolean = false,
-        transform: (AppIconSelection) -> AppIconSelection
-    ): Boolean {
-        load(context)
-        val next = transform(selectionState.value)
+    private fun commit(context: Context, transform: (AppIconSelection) -> AppIconSelection) {
+        val next = transform(current(context))
         val editor = preferences(context).edit()
-            .putString(KEY_PRESET, next.preset.id)
-            .putString(KEY_CUSTOM_IMAGE, next.customImage?.name)
-            .putBoolean(KEY_USE_CUSTOM_IMAGE, next.useCustomImage)
-        val saved = if (waitForDisk) editor.commit() else true.also { editor.apply() }
-        selectionState.value = next
-        NPLogger.i("AppIconStore", "App icon selected: preset=${next.preset.id}, custom=${next.useCustomImage}, saved=$saved")
-        return saved
+        editor.put(next)
+        if (!editor.commit()) throw IOException("App icon selection was not saved")
+        publish(next)
+    }
+
+    private fun SharedPreferences.Editor.put(selection: AppIconSelection) {
+        putString(KEY_PRESET, selection.preset.id)
+        putString(KEY_CUSTOM_IMAGE, selection.customImage?.name)
+        putBoolean(KEY_USE_CUSTOM_IMAGE, selection.useCustomImage)
+    }
+
+    private fun publish(selection: AppIconSelection) {
+        selectionState.value = selection
+        NPLogger.i("AppIconStore", "App icon selected: preset=${selection.preset.id}, custom=${selection.useCustomImage}")
     }
 
     private fun read(context: Context): AppIconSelection {

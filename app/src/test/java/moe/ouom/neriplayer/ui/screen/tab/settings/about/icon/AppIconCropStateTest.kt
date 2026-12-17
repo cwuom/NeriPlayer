@@ -6,10 +6,16 @@ import moe.ouom.neriplayer.common.appicon.AppIconPreset
 import moe.ouom.neriplayer.common.appicon.AppIconSelection
 import moe.ouom.neriplayer.core.appicon.IconCrop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class AppIconCropStateTest {
     private val center = Offset(0.5f, 0.5f)
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     @Test
     fun `starts with the largest centered square`() {
@@ -61,5 +67,20 @@ class AppIconCropStateTest {
         val stagedDraft = appIconDraft(current, appIconDraftId(null), staged)
         assertEquals(staged, stagedDraft.activeCustomImage)
         assertEquals(current.preset, stagedDraft.preset)
+    }
+
+    @Test
+    fun `restored draft is ignored once it is in use or gone`() {
+        val staged = folder.newFile("custom_new.jpg")
+        val before = AppIconSelection(customImage = File("custom_old.jpg"), useCustomImage = true)
+        assertEquals(staged, usableStagedIcon(before, staged.path))
+
+        // 启用后文件换了目录，名字不变
+        val applied = before.copy(customImage = File("files/custom_new.jpg"))
+        assertNull(usableStagedIcon(applied, staged.path))
+
+        staged.delete()
+        assertNull(usableStagedIcon(before, staged.path))
+        assertNull(usableStagedIcon(before, path = null))
     }
 }

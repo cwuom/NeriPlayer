@@ -60,3 +60,7 @@ internal fun customIconDraft(current: AppIconSelection, staged: File?): AppIconS
     (staged ?: current.customImage)?.let { current.copy(customImage = it, useCustomImage = true) }
 
 internal fun appIconDraftId(preset: AppIconPreset?): String = preset?.id ?: CUSTOM_DRAFT
+
+/** 恢复面板时，之前的草稿可能已经启用，也可能被系统连同缓存清掉，这两种都当作没有草稿 */
+internal fun usableStagedIcon(current: AppIconSelection, path: String?): File? =
+    path?.let(::File)?.takeIf { it.name != current.customImage?.name && it.isFile }

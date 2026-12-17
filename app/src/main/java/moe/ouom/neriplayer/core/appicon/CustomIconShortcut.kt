@@ -18,8 +18,8 @@ internal object CustomIconShortcut {
     private const val SHORTCUT_ID = "custom_app_icon"
     private const val ICON_PX = 432
 
-    /** 系统不会交还快捷方式的图标，靠它记住用的是哪张图片 */
-    private const val EXTRA_IMAGE = "image"
+    /** 系统不会交还快捷方式的图标，靠它记住用的是哪张图片或者哪个内置图标 */
+    private const val EXTRA_ICON = "icon"
 
     fun isSupported(context: Context): Boolean = ShortcutManagerCompat.isRequestPinShortcutSupported(context)
 
@@ -34,13 +34,12 @@ internal object CustomIconShortcut {
         }
     }
 
-    /** 已经固定过的换成新图片，没有固定过或者已经是这张图片时不做事 */
+    /** 让已经固定的快捷方式跟上当前选择。换回内置图标时也要更新，不然桌面上会一直留着那张照片 */
     fun update(context: Context, selection: AppIconSelection) {
-        val image = selection.activeCustomImage ?: return
         try {
             val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED)
                 .firstOrNull { it.id == SHORTCUT_ID }
-            if (pinned == null || pinned.extras?.getString(EXTRA_IMAGE) == image.name) return
+            if (pinned == null || pinned.extras?.getString(EXTRA_ICON) == selection.shortcutIconId) return
             val shortcut = build(context, selection) ?: return
             ShortcutManagerCompat.updateShortcuts(context, listOf(shortcut))
         } catch (error: RuntimeException) {
@@ -48,13 +47,14 @@ internal object CustomIconShortcut {
         }
     }
 
+    private val AppIconSelection.shortcutIconId: String get() = activeCustomImage?.name ?: preset.id
+
     private fun build(context: Context, selection: AppIconSelection): ShortcutInfoCompat? {
-        val image = selection.activeCustomImage ?: return null
         val bitmap = AppIconArtwork.squareBitmap(context, ICON_PX, bleed = true, selection = selection) ?: return null
         return ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel(context.getString(CoreCommonR.string.app_name))
             .setIcon(IconCompat.createWithAdaptiveBitmap(bitmap))
-            .setExtras(PersistableBundle().apply { putString(EXTRA_IMAGE, image.name) })
+            .setExtras(PersistableBundle().apply { putString(EXTRA_ICON, selection.shortcutIconId) })
             .setIntent(
                 Intent(context, AppHostActivity::class.java)
                     .setAction(Intent.ACTION_MAIN)

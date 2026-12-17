@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -85,12 +86,13 @@ private const val TAG = "AppIconSheet"
 @Composable
 internal fun AppIconSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val appliedMessage = stringResource(R.string.app_icon_applied)
     val current = rememberAppIconSelection()
     val scope = rememberCoroutineScope()
     var draftId by rememberSaveable { mutableStateOf<String?>(null) }
     var stagedPath by rememberSaveable { mutableStateOf<String?>(null) }
     var applying by remember { mutableStateOf(false) }
-    val staged = stagedPath?.let(::File)
+    val staged = remember(current, stagedPath) { usableStagedIcon(current, stagedPath) }
     val draft = appIconDraft(current, draftId, staged)
     val pickImage = rememberCustomIconPicker(
         onStaged = { image ->
@@ -137,7 +139,7 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
                 onApply = {
                     if (draft.activeCustomImage == null) {
                         AppIconStore.selectPreset(context, draft.preset)
-                        AppFeedback.show(context, context.getString(R.string.app_icon_applied))
+                        AppFeedback.show(context, appliedMessage)
                         close()
                     } else {
                         // 面板留着，图片启用以后才能添加到桌面
@@ -146,6 +148,7 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
                             if (applyCustomIcon(context, staged)) {
                                 stagedPath = null
                                 draftId = null
+                                AppFeedback.show(context, appliedMessage)
                             }
                             applying = false
                         }
@@ -157,13 +160,10 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
 }
 
 /** [staged] 为空时重新启用之前的图片 */
-private suspend fun applyCustomIcon(context: Context, staged: File?): Boolean {
-    reportImageFailure(context) {
+private suspend fun applyCustomIcon(context: Context, staged: File?): Boolean =
+    reportImageFailure(context, R.string.app_icon_save_failed) {
         if (staged != null) AppIconStore.useStagedImage(context, staged) else AppIconStore.selectCustomImage(context)
-    } ?: return false
-    AppFeedback.show(context, context.getString(R.string.app_icon_applied))
-    return true
-}
+    } != null
 
 @Composable
 private fun AppIconPreview(draft: AppIconSelection) {
@@ -347,14 +347,18 @@ private suspend fun stageCustomIcon(context: Context, image: Bitmap, crop: IconC
         AppIconStore.stageCustomImage(context) { CustomIconImage.write(image, crop, it) }
     }
 
-private suspend fun <T> reportImageFailure(context: Context, action: () -> T): T? = try {
+private suspend fun <T> reportImageFailure(
+    context: Context,
+    @StringRes message: Int = R.string.app_icon_image_failed,
+    action: () -> T
+): T? = try {
     withContext(Dispatchers.IO) { action() }
 } catch (error: IOException) {
     NPLogger.w(TAG, "Custom app icon image failed", error)
-    AppFeedback.show(context, context.getString(R.string.app_icon_image_failed))
+    AppFeedback.show(context, context.getString(message))
     null
 } catch (error: SecurityException) {
     NPLogger.w(TAG, "Custom app icon image is not accessible", error)
-    AppFeedback.show(context, context.getString(R.string.app_icon_image_failed))
+    AppFeedback.show(context, context.getString(message))
     null
 }
