@@ -68,6 +68,12 @@ internal data class KaraokePcmFormat(
 internal data class MixGains(val vocal: Float, val accompaniment: Float) {
     val isUnity: Boolean get() = vocal == 1f && accompaniment == 1f
 
+    /** 两路响度相同时只是整体调音量，用不到分离出的人声 */
+    val needsVocals: Boolean get() = vocal != accompaniment
+
+    /** 没有人声可用时的响度：两路只能一起调，取较响的一路，不会比用户设的更响 */
+    fun withoutVocals(): MixGains = maxOf(vocal, accompaniment).let { MixGains(it, it) }
+
     /** 朝目标移动，每一路最多变化 maxDelta */
     fun approach(goal: MixGains, maxDelta: Float): MixGains = MixGains(
         vocal = vocal + (goal.vocal - vocal).coerceIn(-maxDelta, maxDelta),
