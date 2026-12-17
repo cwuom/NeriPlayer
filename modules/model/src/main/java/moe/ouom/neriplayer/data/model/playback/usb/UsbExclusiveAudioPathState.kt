@@ -11,7 +11,8 @@ data class UsbExclusiveAudioPathState(
     val nativePaused: Boolean = false,
     val requestedVolume: Float = 1f,
     val hardwareVolume: Boolean = false,
-    val generation: Long = 0L
+    val generation: Long = 0L,
+    val hardwareVolumeFailed: Boolean = false
 ) {
     companion object {
         const val REQUESTED_SYSTEM = "SYSTEM_AUDIO"

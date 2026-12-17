@@ -683,7 +683,6 @@ bool PcmPipeline::applyBitPerfectGain(uint8_t* output, size_t bytes) {
     }
     const float applied = muted ? 0.0f : 1.0f;
     appliedGain_.store(applied);
-    // 退出比特完美后从当前实际增益开始斜坡，避免增益跳变
     gainRampTarget_ = applied;
     gainRampFramesRemaining_ = 0;
     appliedBalance_ = ChannelBalanceGains {};
@@ -873,7 +872,7 @@ void PcmPipeline::addDroppedFrames(int64_t frames) {
 }
 
 void PcmPipeline::setTargetGain(float gain) {
-    targetGain_.store(std::clamp(gain, 0.0f, 1.0f));
+    targetGain_.store(std::isfinite(gain) ? std::clamp(gain, 0.0f, 1.0f) : 0.0f);
 }
 
 void PcmPipeline::setChannelBalance(float balance) {
@@ -881,6 +880,13 @@ void PcmPipeline::setChannelBalance(float balance) {
 }
 
 void PcmPipeline::setBitPerfect(bool enabled) {
+    std::lock_guard<std::mutex> guard(lock_);
+    // DAC 即将恢复 0 dB，首包不能从之前的满幅增益向下渐变
+    if (!enabled && bitPerfect_.load()) {
+        gainRampTarget_ = std::min(appliedGain_.load(), targetGain_.load());
+        appliedGain_.store(gainRampTarget_);
+        gainRampFramesRemaining_ = 0;
+    }
     bitPerfect_.store(enabled);
 }
 

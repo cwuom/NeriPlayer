@@ -6,19 +6,22 @@ import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_BIT_PER
 
 internal const val USB_EXCLUSIVE_SYSTEM_VOLUME_EXPONENT = 2.0
 
-/** 比特完美不做任何缩放，只保留播放器显式静音（路由静音、淡出结束） */
+/** 比特完美跳过增益缩放，但仍响应系统和播放器的静音 */
 internal fun usbExclusiveEffectiveNativeVolume(
     playerVolume: Float,
     systemVolumeFraction: Float,
     bitPerfect: Boolean = DEFAULT_USB_EXCLUSIVE_BIT_PERFECT
 ): Float {
-    val playerGain = playerVolume.coerceIn(0f, 1f)
-    if (bitPerfect) return if (playerGain <= 0f) 0f else 1f
+    val playerGain = usbExclusiveVolumeFraction(playerVolume)
+    if (playerGain == 0f || usbExclusiveVolumeFraction(systemVolumeFraction) == 0f) return 0f
+    if (bitPerfect) return 1f
     return playerGain * usbExclusiveSystemVolumeGain(systemVolumeFraction)
 }
 
+internal fun usbExclusiveVolumeFraction(value: Float): Float = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+
 internal fun usbExclusiveSystemVolumeGain(volumeFraction: Float): Float {
-    val normalized = volumeFraction.coerceIn(0f, 1f)
+    val normalized = usbExclusiveVolumeFraction(volumeFraction)
     return normalized.toDouble()
         .pow(USB_EXCLUSIVE_SYSTEM_VOLUME_EXPONENT)
         .toFloat()

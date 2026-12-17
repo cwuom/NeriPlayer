@@ -3,13 +3,16 @@ package moe.ouom.neriplayer.core.player.usb.sink
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.media.AudioManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -135,6 +138,76 @@ class UsbExclusiveSinkVolumeOwnerTest {
     }
 
     @Test
+    fun `failure at open mutes PCM until the complete DAC write can be retried`() {
+        val port = RecordingVolumePort(bitPerfect = true, hardwareVolume = true)
+        port.writeSucceeds = false
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.setNativeHandle(7L)
+            repeat(10) { assertEquals(0f, owner.nativeWriteVolume()) }
+            assertEquals(1, port.hardwareVolumes.size)
+            assertTrue(port.failures.last())
+            assertEquals(0f, owner.applyEffectiveNativeVolume())
+            port.writeSucceeds = true
+            owner.updateSystemVolumeFraction(1f)
+            assertEquals(2, port.hardwareVolumes.size)
+            assertEquals(1f, owner.nativeWriteVolume())
+            assertFalse(port.failures.last())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `failed volume writes remain muted across mode changes and do not outlive the handle`() {
+        val port = RecordingVolumePort(bitPerfect = true, hardwareVolume = true)
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.setNativeHandle(7L)
+            port.writeSucceeds = false
+            owner.updateSystemVolumeFraction(0.5f)
+            assertEquals(7L to 0f, port.nativeVolumes.last())
+            port.bitPerfect = false
+            assertEquals(0f, owner.nativeWriteVolume())
+            assertEquals(7L to 1f, port.hardwareVolumes.last())
+            port.writeSucceeds = true
+            owner.updateSystemVolumeFraction(0.5f)
+            assertEquals(0.25f, owner.nativeWriteVolume())
+            port.writeSucceeds = false
+            port.bitPerfect = true
+            assertEquals(0f, owner.nativeWriteVolume())
+            owner.setNativeHandle(0L)
+            assertFalse(port.failures.last())
+            port.writeSucceeds = true
+            owner.setNativeHandle(9L)
+            assertEquals(1f, owner.nativeWriteVolume())
+            assertFalse(port.failures.last())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `fixed volume DACs honor explicit silence and reject invalid gain`() {
+        val port = RecordingVolumePort(bitPerfect = true)
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.setNativeHandle(7L)
+            owner.updateSystemVolumeFraction(0f)
+            assertEquals(0f, owner.nativeWriteVolume())
+            owner.updateSystemVolumeFraction(0.5f)
+            assertEquals(1f, owner.nativeWriteVolume())
+            owner.updateSystemVolumeFraction(Float.NaN)
+            assertEquals(0f, owner.nativeWriteVolume())
+            owner.updateSystemVolumeFraction(0.5f)
+            owner.setPlayerVolume(Float.POSITIVE_INFINITY)
+            assertEquals(0f, owner.nativeWriteVolume())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
     fun `opening native output reads the current system volume instead of a stale cache`() {
         val context = mock(Context::class.java)
         val manager = musicVolumeManager(min = 0, max = 10, current = 5)
@@ -147,6 +220,76 @@ class UsbExclusiveSinkVolumeOwnerTest {
             owner.setNativeHandle(7L)
 
             assertEquals(7L to 0.8f, port.hardwareVolumes.single())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `system mute overrides a retained stream index when opening a DAC`() {
+        val context = mock(Context::class.java)
+        val manager = musicVolumeManager(min = 0, max = 10, current = 7)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(manager)
+        `when`(manager.isStreamMute(AudioManager.STREAM_MUSIC)).thenReturn(true)
+        val port = RecordingVolumePort(bitPerfect = true, hardwareVolume = true)
+        val owner = UsbExclusiveSinkVolumeOwner(context, false, port)
+        try {
+            owner.setNativeHandle(7L)
+            assertEquals(7L to 0f, port.hardwareVolumes.single())
+            assertEquals(0f, owner.nativeWriteVolume())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `a volume callback cannot apply a stale read after the native handle changes`() {
+        val context = contextWithoutAudioManager()
+        val manager = musicVolumeManager(min = 0, max = 10, current = 5)
+        val resolver = mock(ContentResolver::class.java)
+        `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(manager)
+        `when`(context.contentResolver).thenReturn(resolver)
+        val port = RecordingVolumePort(bitPerfect = true, hardwareVolume = true)
+        val owner = UsbExclusiveSinkVolumeOwner(context, true, port)
+        try {
+            owner.setNativeHandle(7L)
+            val listener = ArgumentCaptor.forClass(ContentObserver::class.java)
+            verify(resolver).registerContentObserver(any(), anyBoolean(), listener.capture())
+            var reopened = false
+            `when`(manager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenAnswer {
+                if (reopened) 2 else {
+                    reopened = true
+                    owner.setNativeHandle(8L)
+                    10
+                }
+            }
+            listener.value.onChange(false, null)
+            assertEquals(listOf(7L to 0.5f, 8L to 0.2f), port.hardwareVolumes)
+            `when`(manager.getStreamVolume(AudioManager.STREAM_MUSIC)).thenReturn(3)
+            listener.value.onChange(false, null)
+            assertEquals(8L to 0.3f, port.hardwareVolumes.last())
+            owner.setNativeHandle(0L)
+            listener.value.onChange(false, null)
+            assertEquals(3, port.hardwareVolumes.size)
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `a failed content observer registration releases its broadcast receiver`() {
+        val context = contextWithoutAudioManager()
+        val resolver = mock(ContentResolver::class.java)
+        `when`(context.contentResolver).thenReturn(resolver)
+        doThrow(SecurityException("unavailable")).`when`(resolver).registerContentObserver(any(), anyBoolean(), any())
+        val owner = UsbExclusiveSinkVolumeOwner(context, true, RecordingVolumePort())
+        try {
+            owner.setNativeHandle(7L)
+            verify(context, never()).unregisterReceiver(any())
+            owner.setNativeHandle(0L)
+            verify(context, times(1)).unregisterReceiver(any())
+            verify(resolver, never()).unregisterContentObserver(any())
         } finally {
             owner.release()
         }
@@ -220,6 +363,26 @@ class UsbExclusiveSinkVolumeOwnerTest {
             owner.setNativeHandle(9L)
             assertEquals(7L to true, port.nativeBitPerfect[0])
             assertEquals(9L to false, port.nativeBitPerfect.last())
+        } finally {
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `digital and hardware volume handoff lowers the new gain before releasing the old one`() {
+        val port = RecordingVolumePort(hardwareVolume = true)
+        val owner = UsbExclusiveSinkVolumeOwner(contextWithoutAudioManager(), false, port)
+        try {
+            owner.setNativeHandle(7L)
+            owner.updateSystemVolumeFraction(0.5f)
+            port.events.clear()
+            port.bitPerfect = true
+            assertEquals(1f, owner.nativeWriteVolume())
+            assertEquals(listOf("dac 0.5", "mode true"), port.events)
+            port.events.clear()
+            port.bitPerfect = false
+            assertEquals(0.25f, owner.nativeWriteVolume())
+            assertEquals(listOf("pcm 0.25", "mode false", "dac 1.0"), port.events)
         } finally {
             owner.release()
         }
@@ -308,20 +471,27 @@ class UsbExclusiveSinkVolumeOwnerTest {
         val publishedVolumes = mutableListOf<Float>()
         val hardwareVolumes = mutableListOf<Pair<Long, Float>>()
         val publishedHardwareVolume = mutableListOf<Boolean>()
+        val failures = mutableListOf<Boolean>()
+        val events = mutableListOf<String>()
+        var writeSucceeds = true
 
         override fun hasHardwareVolume(handle: Long): Boolean = hardwareVolume
 
-        override fun setHardwareVolume(handle: Long, fraction: Float) {
+        override fun setHardwareVolume(handle: Long, fraction: Float): Boolean {
+            events += "dac $fraction"
             hardwareVolumes += handle to fraction
+            return writeSucceeds
         }
 
-        override fun publishHardwareVolume(available: Boolean) {
+        override fun publishHardwareVolume(available: Boolean, failed: Boolean) {
             publishedHardwareVolume += available
+            failures += failed
         }
 
         override fun bitPerfect(): Boolean = bitPerfect
 
         override fun setNativeBitPerfect(handle: Long, enabled: Boolean) {
+            events += "mode $enabled"
             nativeBitPerfect += handle to enabled
         }
 
@@ -332,6 +502,7 @@ class UsbExclusiveSinkVolumeOwnerTest {
         }
 
         override fun setNativeVolume(handle: Long, volume: Float) {
+            events += "pcm $volume"
             nativeVolumes += handle to volume
         }
 

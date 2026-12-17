@@ -207,6 +207,7 @@
     <string name="settings_usb_exclusive_bit_depth_auto_desc">自动匹配歌曲和设备</string>
     <string name="settings_usb_exclusive_bit_depth_fixed">%1$d-bit</string>
     <string name="settings_usb_exclusive_bit_depth_fixed_desc">固定为 %1$d-bit PCM</string>
+    <string name="settings_usb_exclusive_volume_failed">DAC 音量未能完整设置，USB 输出已静音。请调节音量重试、重新连接 DAC 或关闭 USB 独占。</string>
     <string name="settings_usb_exclusive_bit_perfect">比特完美输出</string>
     <string name="settings_usb_exclusive_bit_perfect_desc">按音源采样率和位深输出，PCM 原样送达 DAC：软件增益固定 0 dB，不做音效、淡入淡出和重采样；DAC 有硬件音量时音量键调节硬件音量，否则音量固定</string>
     <string name="settings_usb_exclusive_buffer_profile">缓冲策略</string>

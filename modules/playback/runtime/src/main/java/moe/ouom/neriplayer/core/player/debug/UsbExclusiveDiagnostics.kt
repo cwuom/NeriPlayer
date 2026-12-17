@@ -158,6 +158,7 @@ object UsbExclusiveDiagnostics {
             requestedOutputFormat = nativeState.requestedOutputFormat,
             requestedPlaybackParameters = pathState.requestedPlaybackParameters,
             requestedVolume = pathState.requestedVolume,
+            hardwareVolumeFailed = pathState.hardwareVolumeFailed,
             systemUsbAudioRoutingAbsent = systemUsbAudioRoutingAbsent,
             nativeOpenGateReason = liveOpenGateReason,
             nativeOpenFailureCause = listOf(pathState.fallbackReason, nativeState.lastError, liveOpenGateReason)

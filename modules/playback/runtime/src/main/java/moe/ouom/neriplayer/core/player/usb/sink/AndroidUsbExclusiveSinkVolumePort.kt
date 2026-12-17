@@ -39,11 +39,10 @@ internal class AndroidUsbExclusiveSinkVolumePort(
 
     override fun hasHardwareVolume(handle: Long): Boolean = UsbExclusiveNativeBridge.hasHardwareVolume(handle)
 
-    override fun setHardwareVolume(handle: Long, fraction: Float) {
+    override fun setHardwareVolume(handle: Long, fraction: Float): Boolean =
         UsbExclusiveNativeBridge.setHardwareVolume(handle, fraction)
-    }
 
-    override fun publishHardwareVolume(available: Boolean) {
-        UsbExclusiveAudioPathTracker.updateHardwareVolume(available)
+    override fun publishHardwareVolume(available: Boolean, failed: Boolean) {
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(available, failed)
     }
 }

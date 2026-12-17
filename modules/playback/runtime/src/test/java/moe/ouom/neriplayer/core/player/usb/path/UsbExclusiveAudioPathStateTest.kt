@@ -44,6 +44,20 @@ class UsbExclusiveAudioPathStateTest {
     }
 
     @Test
+    fun `a failed volume control stays visible until recovery or system fallback`() {
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(available = false, failed = true)
+        UsbExclusiveAudioPathTracker.updateConfigured(true, null, "48000 Hz 2ch 16-bit")
+        assertTrue(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolume)
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(available = true, failed = false)
+        assertTrue(UsbExclusiveAudioPathTracker.state.value.hardwareVolume)
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(available = false, failed = true)
+        UsbExclusiveAudioPathTracker.updateConfigured(false, "closed", "none")
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+    }
+
+    @Test
     fun `tracker reflects native configure pause and resume transitions`() {
         UsbExclusiveAudioPathTracker.updateRequested(enabled = true)
         val generationAfterRequest = UsbExclusiveAudioPathTracker.state.value.generation
