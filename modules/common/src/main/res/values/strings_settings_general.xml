@@ -191,6 +191,7 @@
     <string name="settings_usb_exclusive_choose_device">选择 USB 音频设备</string>
     <string name="settings_usb_exclusive_select_device_desc">请选择已连接的音频设备。若设备相同，请只连接一台。</string>
     <string name="settings_usb_exclusive_duplicate_device">无法区分相同设备，请只连接一台。</string>
+    <string name="settings_usb_exclusive_scan_incomplete">部分 USB 设备无法读取，请稍后重试。</string>
     <string name="settings_usb_exclusive_device_id">设备 VID/PID</string>
     <string name="settings_usb_exclusive_system_output">系统识别输出</string>
     <string name="settings_usb_exclusive_no_device">未连接 USB 音频设备</string>

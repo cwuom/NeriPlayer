@@ -177,7 +177,7 @@ internal class KaraokeEngine(
     @VisibleForTesting
     internal fun idleWaitMs(): Long = when {
         separator == null && scratch.isEmpty() -> 0L
-        stream != null && snapshot().wanted -> STATUS_POLL_MS
+        stream != null && snapshot().separates -> STATUS_POLL_MS
         else -> IDLE_POLL_MS
     }
 
@@ -187,7 +187,7 @@ internal class KaraokeEngine(
         val current = stream
         val state = snapshot()
         val model = state.model
-        if (current == null || model == null || !state.wanted) {
+        if (current == null || model == null || !state.separates) {
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
@@ -207,7 +207,7 @@ internal class KaraokeEngine(
             // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
             // 存过结果时先看第一个窗口能不能直接用，能用就不必载入
             if (!resting && !store.hasResults) separatorFor(model, layout, state.tuning.threads)
-            listener.onProgress(current.progress(), current.format.sampleRate)
+            listener.onProgress(current.progress(wakeAfterMs = STATUS_POLL_MS), current.format.sampleRate)
             return false
         }
         val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
@@ -305,7 +305,7 @@ internal class KaraokeEngine(
     // 只调混音响度无需重算窗口，也不能打断温控等待
     private fun KaraokeRuntimeSnapshot.stillApplies(): Boolean {
         val latest = snapshot()
-        return latest.wanted && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
+        return latest.separates && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
     }
 
     private fun throttle(current: KaraokeStream, work: KaraokeWork, state: KaraokeRuntimeSnapshot, started: Long) {

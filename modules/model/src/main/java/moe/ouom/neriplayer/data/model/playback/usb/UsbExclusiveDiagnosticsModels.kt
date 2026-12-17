@@ -19,6 +19,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
     val currentPlayerDeviceType: Int?,
     val audioOutputs: List<UsbAudioOutputDebugInfo>,
     val usbHostDevices: List<UsbHostDeviceDebugInfo>,
+    val usbHostScanComplete: Boolean,
     val selectedUsbOutput: UsbAudioOutputDebugInfo?,
     val selectedUsbHostDevice: UsbHostDeviceDebugInfo?,
     val lastPermissionEvent: UsbPermissionDebugEvent?,
@@ -129,6 +130,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
             audioOutputs.forEach { appendLine("  ${it.compactLine()}") }
         }
         appendLine()
+        appendLine("usbHostScanComplete=$usbHostScanComplete")
         appendLine("USB host devices:")
         if (usbHostDevices.isEmpty()) {
             appendLine("  none")

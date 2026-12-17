@@ -448,10 +448,11 @@ private fun UsbExclusiveDeviceContent(
     val deviceName = device?.productName
         ?.takeIf(String::isNotBlank)
         ?: output?.productName?.takeIf(String::isNotBlank)
-        ?: if (snapshot.usbHostDevices.any { it.hasAudioStreamingInterface }) {
-            stringResource(CoreCommonR.string.settings_usb_exclusive_choose_device)
-        } else {
-            stringResource(CoreCommonR.string.settings_usb_exclusive_no_device)
+        ?: when {
+            !snapshot.usbHostScanComplete -> stringResource(CoreCommonR.string.settings_usb_exclusive_status_waiting)
+            snapshot.usbHostDevices.any { it.hasAudioStreamingInterface } ->
+                stringResource(CoreCommonR.string.settings_usb_exclusive_choose_device)
+            else -> stringResource(CoreCommonR.string.settings_usb_exclusive_no_device)
         }
     val selectedDeviceLabel = if (preferences.selectedDeviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) {
         stringResource(CoreCommonR.string.settings_usb_exclusive_device_selection_auto, deviceName)
@@ -524,13 +525,16 @@ private fun UsbDeviceSelectionDialog(
         currentAutoDeviceName
     )
     val duplicateHint = stringResource(CoreCommonR.string.settings_usb_exclusive_duplicate_device)
+    val incompleteHint = if (snapshot.usbHostScanComplete) null else {
+        stringResource(CoreCommonR.string.settings_usb_exclusive_scan_incomplete)
+    }
     val options = listOf(
         UsbDeviceSelectionOption(
             key = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY,
             title = autoTitle,
             subtitle = autoSubtitle
         )
-    ) + usbDeviceOptions(snapshot.usbHostDevices, duplicateHint)
+    ) + usbDeviceOptions(snapshot.usbHostDevices, duplicateHint, incompleteHint)
 
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
@@ -570,7 +574,8 @@ internal data class UsbDeviceSelectionOption(
 
 internal fun usbDeviceOptions(
     devices: List<UsbHostDeviceDebugInfo>,
-    duplicateHint: String
+    duplicateHint: String,
+    incompleteHint: String? = null
 ): List<UsbDeviceSelectionOption> = devices.filter { it.hasAudioStreamingInterface }
     .groupBy { it.deviceKey }
     .map { (key, matches) ->
@@ -578,8 +583,8 @@ internal fun usbDeviceOptions(
         UsbDeviceSelectionOption(
             key = key,
             title = device.productName.takeIf(String::isNotBlank) ?: device.deviceName,
-            subtitle = if (matches.size == 1) device.vendorProductId else duplicateHint,
-            enabled = matches.size == 1
+            subtitle = incompleteHint ?: if (matches.size == 1) device.vendorProductId else duplicateHint,
+            enabled = incompleteHint == null && matches.size == 1
         )
     }
 

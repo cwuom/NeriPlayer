@@ -58,7 +58,8 @@ internal class UsbPermissionRequests(
         val manager = app.usbServiceOrNull() ?: return false
         val target = currentTarget(app, manager) ?: return false
         if (target.granted) {
-            release()
+            // 授权可能先于广播可见，同一请求仍由结果接收器通知播放端一次
+            if (pending?.identity != target.identity) release()
             lastAttempt = null
             lastEvent = readUsbDeviceInfo { target.device.event(true, "$reason:already_granted") }
             return true
