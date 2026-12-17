@@ -478,6 +478,28 @@ class SyncSessionTest {
     }
 
     @Test
+    fun `renaming an explicitly cleared playlist still preserves a delayed addition`() = runTest {
+        setPlaylists(playlist(110).copy(name = "renamed"), playlist(40, song(1), song(2)))
+        local.data = local.data.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 1, "netease", deletedAt = 100)
+        ))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(2)
+    }
+
+    @Test
+    fun `a remote rename after a clear cannot remove an unseen local song`() = runTest {
+        setPlaylists(playlist(40, song(2)), playlist(110).copy(name = "new"))
+        backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 1, "netease", deletedAt = 100)
+        ))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(2)
+    }
+
+    @Test
     fun `a remote clear removes only matching legacy members before an offline local addition`() = runTest {
         setPlaylists(playlist(40, song(1), song(2)), playlist(110))
         backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
