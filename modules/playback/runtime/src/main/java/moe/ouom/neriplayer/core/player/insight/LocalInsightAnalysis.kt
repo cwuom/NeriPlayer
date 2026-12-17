@@ -45,10 +45,11 @@ internal class LocalInsightAnalysis(
         audio: suspend () -> TrackAudio?
     ) {
         if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return
-        val stored = port.find(key, InsightSource.Local)?.takeIf { it.revision >= REVISION }
+        val stored = port.find(key, InsightSource.Local)
+        if (stored != null && stored.revision > REVISION) return
         val sameRecording = stored == null || stored.covers(port.playingDurationMs() ?: song.durationMs)
         if (background && !sameRecording) return
-        val known = stored.takeIf { sameRecording }
+        val known = stored?.takeIf { sameRecording }?.reusableAt(REVISION)
         val needed = InsightParts(wanted.chorus && known?.chorus == null, wanted.mood && known?.mood == null)
         if (!needed.any) return
         while (true) {
@@ -143,7 +144,7 @@ internal class LocalInsightAnalysis(
 
     internal companion object {
         private const val TAG = "TrackInsight"
-        const val REVISION = 3
+        const val REVISION = 4
     }
 }
 

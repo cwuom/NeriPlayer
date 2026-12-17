@@ -118,6 +118,41 @@ class TrackInsightOwnerTest {
     private fun FakePort.answerAll() { chorusAnswer = { chorus }; moodAnswer = { mood } }
 
     @Test
+    fun legacyMoodIsRecomputedOnceWhileChorusOnlyRequestsAvoidDecoding() = runTest {
+        val port = port().apply { steadyTone = true }
+        val key = song.stableKey() to InsightSource.Local
+        val previous = TrackInsightRecord(
+            source = InsightSource.Local,
+            chorus = InsightAnswer(chorus.copy(source = InsightSource.Local)),
+            mood = InsightAnswer(mood.copy(source = InsightSource.Local)),
+            audioMs = 60_000,
+            revision = 3,
+            updatedAt = 0
+        )
+        port.saved[key] = previous
+        val owner = owner(port)
+        owner.ensure(song, onlyChorus)
+        assertEquals(0, port.decodeCalls)
+        repeat(2) { owner.ensure(song, onlyMood) }
+        val latest = port.saved.getValue(key)
+        assertEquals(1, port.decodeCalls)
+        assertEquals(4, latest.revision)
+        assertEquals(previous.chorus, latest.chorus)
+        assertNull(requireNotNull(latest.mood).value)
+    }
+
+    @Test
+    fun aNewerLocalAnalysisIsNeverDowngradedToFillOnePart() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Local
+        val future = TrackInsightRecord(InsightSource.Local, null, null, audioMs = 60_000, revision = 5, updatedAt = 0)
+        port.saved[key] = future
+        owner(port).ensure(song, both)
+        assertEquals(0, port.decodeCalls)
+        assertEquals(future, port.saved[key])
+    }
+
+    @Test
     fun aSteadyToneIsRememberedAsInconclusiveWithoutRepeatedDecoding() = runTest {
         val port = port().apply { steadyTone = true }
         val owner = owner(port)
