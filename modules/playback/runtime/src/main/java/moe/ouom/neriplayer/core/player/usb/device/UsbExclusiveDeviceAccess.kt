@@ -113,7 +113,7 @@ internal fun openPermittedUsbAudioDevice(
     return targetDevice to connection
 }
 
-private fun selectPermittedUsbAudioDevice(
+internal fun selectPermittedUsbAudioDevice(
     usbManager: UsbManager,
     selectedDeviceKey: String,
     devices: Collection<UsbDevice>? = null
@@ -158,7 +158,8 @@ private fun UsbDevice.hasAudioStreamingOutputEndpoint(): Boolean {
  */
 internal fun permittedUsbAudioOutputChannelCounts(
     context: Context,
-    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY,
+    expectedDevice: UsbDevice? = null
 ): List<Int> {
     val appContext = context.applicationContext ?: context
     val usbManager = appContext.usbServiceOrNull() ?: return emptyList()
@@ -166,6 +167,9 @@ internal fun permittedUsbAudioOutputChannelCounts(
     if (selection.outcome != UsbExclusiveDeviceSelectionOutcome.SELECTED) return emptyList()
     val device = selection.device ?: return emptyList()
     return runCatching {
+        if (expectedDevice != null &&
+            (device.deviceId != expectedDevice.deviceId || device.deviceName != expectedDevice.deviceName)
+        ) return emptyList()
         val connection = usbManager.openDevice(device) ?: return emptyList()
         try {
             usbAudioOutputChannelCounts(connection.rawDescriptors)

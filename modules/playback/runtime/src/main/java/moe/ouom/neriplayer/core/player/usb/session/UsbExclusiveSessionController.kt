@@ -559,19 +559,12 @@ object UsbExclusiveSessionController {
             inputEncoding = inputEncoding,
             resolvedDeviceKey = resources.selectedDeviceKey
         )
-        val preferred = resolution.format
-            ?: return failPlayerPcmResolution(inputFormat, resolution.error)
-        val request = PlayerPcmOpenRequest(
-            context,
-            inputSampleRate,
-            inputChannelCount,
-            inputEncoding,
-            inputFormat,
-            preferred
-        )
+        val request = PlayerPcmOpenRequest.create(
+            context, inputSampleRate, inputChannelCount, inputEncoding, inputFormat, resolution
+        ) ?: return failPlayerPcmResolution(inputFormat, resolution.error)
         NPLogger.d(
             TAG,
-            "openPlayerPcm(): resolved output=${preferred.description} " +
+            "openPlayerPcm(): resolved output=${request.preferredOutput.description} " +
                 "candidates=${request.candidateDescriptions.joinToString()}"
         )
         return sessionLock.withLock {
@@ -600,8 +593,9 @@ object UsbExclusiveSessionController {
 
     private fun openResolvedPlayerPcmLocked(request: PlayerPcmOpenRequest): Long {
         val current = _state.value
-        val freshOpenReason = openGate.freshOpenReason(
-            UsbExclusiveSessionReusePolicy.hasPlayerHandle(current)
+        val freshOpenReason = request.freshOpenReason(
+            resources.sessionDevice,
+            openGate.freshOpenReason(UsbExclusiveSessionReusePolicy.hasPlayerHandle(current))
         )
         val reused = tryReusePlayerPcmLocked(request, current, freshOpenReason)
         if (reused != 0L) return reused
@@ -821,7 +815,8 @@ object UsbExclusiveSessionController {
     private fun openNewPlayerPcmLocked(request: PlayerPcmOpenRequest): Long {
         val openedDevice = resources.openDevice(
             context = request.context,
-            selectedDeviceKey = resources.preferredDeviceKey(request.context)
+            selectedDeviceKey = resources.preferredDeviceKey(request.context),
+            expectedDevice = request.device
         ) ?: return failMissingPlayerPcmDevice()
         return openPlayerPcmOnDeviceLocked(request, openedDevice)
     }

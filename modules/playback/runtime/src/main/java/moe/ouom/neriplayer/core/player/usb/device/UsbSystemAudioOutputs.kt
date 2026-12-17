@@ -28,10 +28,17 @@ internal fun AudioManager.systemUsbOutputs(): List<UsbSystemAudioOutput<AudioDev
 internal class UsbOutputHost(selectedKey: String, private val connectedKeys: List<String>) {
     private val selectedKey = canonicalUsbExclusiveDeviceKey(selectedKey)
 
-    fun matches(name: String): Boolean {
+    fun matches(name: String, ports: List<UsbSystemAudioOutput<*>>): Boolean {
         if (name.isBlank()) return connectedKeys.singleOrNull() == selectedKey
-        return connectedKeys.singleOrNull { usbExclusiveDeviceKeyMatchesLabel(it, name) } == selectedKey
+        if (uniqueOwner(name) != selectedKey) return false
+        if (connectedKeys.size == 1) return true
+        // 多台设备时，另一端口与所有主机名称都不符，也可能是选中设备被系统改了名
+        val owners = ports.map { uniqueOwner(it.name) ?: return false }
+        return owners.distinct().size == owners.size
     }
+
+    private fun uniqueOwner(name: String): String? =
+        connectedKeys.singleOrNull { usbExclusiveDeviceKeyMatchesLabel(it, name) }
 }
 
 internal fun Collection<UsbDevice>.outputHost(selectedKey: String): UsbOutputHost {
@@ -58,7 +65,7 @@ internal fun <T> selectSystemUsbOutput(
         allowSingleFallback = host != null && candidates.singleOrNull()?.name?.isBlank() == true
     ) { usbExclusiveDeviceKeyMatchesLabel(deviceKey, it.name) }
     val selected = selection.device
-    if (selected != null && host != null && !host.matches(selected.name)) {
+    if (selected != null && host != null && !host.matches(selected.name, candidates)) {
         return UsbExclusiveDeviceSelectionResult(UsbExclusiveDeviceSelectionOutcome.NONE, null)
     }
     return UsbExclusiveDeviceSelectionResult(selection.outcome, selected?.value)

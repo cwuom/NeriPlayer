@@ -11,6 +11,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.usb.device.uac2PlaybackDescriptors
+import moe.ouom.neriplayer.core.player.usb.session.PlayerPcmOpenRequest
+import moe.ouom.neriplayer.core.player.usb.session.UsbSessionDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +78,46 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     fun `a different named system DAC cannot supply capabilities for an opened host`() {
         val system = contextWith(output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Other DAC"))
         assertEquals("no_selected_system_usb_audio_output", resolve(system, "usb:1:2:dac").error)
+    }
+
+    @Test
+    fun systemCapabilitiesStayWithThePermittedUsbHostUntilOpen() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audio = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One")
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(audio))
+        val resolution = resolve(context)
+        val expected = UsbSessionDevice(0, "/dev/bus/usb/001/002", "usb:4660:22136:dac_one")
+        assertEquals(expected, resolution.device)
+        fun request(value: UsbOutputFormatResolution) = PlayerPcmOpenRequest.create(
+            context, 44_100, 2, C.ENCODING_PCM_16BIT, "PCM", value
+        )
+        assertNull(request(resolution.copy(format = null)))
+        assertNull(request(resolution.copy(device = null)))
+        val bound = checkNotNull(request(resolution))
+        assertEquals(expected, bound.device)
+        assertEquals("active_gate", bound.freshOpenReason(null, "active_gate"))
+        assertNull(bound.freshOpenReason(expected, null))
+        assertEquals("usb_device_changed", bound.freshOpenReason(expected.copy(id = 2), null))
+    }
+
+    @Test
+    fun resolverRejectsAUniqueLabelContradictedByTheOtherHost() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val first = usb.deviceList.values.single()
+        val other = mock(UsbDevice::class.java)
+        `when`(other.deviceName).thenReturn("other")
+        `when`(other.productName).thenReturn("DAC Two")
+        `when`(other.interfaceCount).thenReturn(1)
+        val streaming = first.getInterface(0)
+        `when`(other.getInterface(0)).thenReturn(streaming)
+        `when`(usb.deviceList).thenReturn(hashMapOf("a" to first, "b" to other))
+        val unrelated = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Unknown")
+        val borrowed = output(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One", sampleRates = intArrayOf(96_000))
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unrelated, borrowed))
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:4660:22136:dac_one").error)
     }
 
     @Test

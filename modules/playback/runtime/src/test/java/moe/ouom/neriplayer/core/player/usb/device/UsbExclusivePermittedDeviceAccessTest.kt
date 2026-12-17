@@ -214,6 +214,25 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun oneMatchingLabelDoesNotProveOwnershipWhenTheOtherDacIsMislabelled() {
+        val active = usbDevice("one", "耳机甲", streamingInterface())
+        val other = usbDevice("two", "耳机乙", streamingInterface())
+        attach(active, other)
+        grant(active)
+        val key = "usb:4660:22136:耳机甲"
+        val misleading = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "System DAC"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲")
+        )
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, misleading), key))
+        val consistent = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机乙")
+        )
+        assertTrue(hasPermittedUsbAudioOutput(context(usbManager, consistent), key))
+    }
+
+    @Test
     fun `sinks of two different dacs need an explicit key`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)
@@ -314,6 +333,8 @@ class UsbExclusivePermittedDeviceAccessTest {
 
         `when`(usbManager.openDevice(dac)).thenReturn(connection)
         `when`(connection.rawDescriptors).thenReturn(uac2PlaybackDescriptors(4))
+        val other = usbDevice("/dev/bus/usb/001/003", "DAC One", streamingInterface(playbackEndpoint()))
+        assertEquals(emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context, expectedDevice = other))
         assertEquals(listOf(4), permittedUsbAudioOutputChannelCounts(context))
         verify(connection).close()
 
