@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
@@ -125,7 +126,11 @@ internal class AudioOutputRouteMonitor(
     private val onRouteChanged: (AudioEffectsOutput) -> Unit
 ) {
     private val appContext = context.applicationContext
-    private val audioManager = appContext.getSystemService(AudioManager::class.java)
+    private val audioManager = try {
+        appContext.getSystemService(AudioManager::class.java)
+    } catch (_: RuntimeException) {
+        null
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var stopped = false
     private var track: AudioTrack? = null
@@ -237,7 +242,7 @@ internal class AudioOutputRouteMonitor(
         if (routed.isNotEmpty() || musicStreamDeviceTypes.isEmpty()) return routed
         return runCatching {
             audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
-                .filter { it.type in musicStreamDeviceTypes }
+                .filter { it.mediaDeviceType in musicStreamDeviceTypes }
         }.getOrDefault(emptyList())
     }
 
@@ -245,11 +250,12 @@ internal class AudioOutputRouteMonitor(
         val actual = runCatching {
             if (Build.VERSION.SDK_INT >= 36) track?.routedDevices.orEmpty()
             else listOfNotNull(track?.routedDevice)
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).filter { it.mediaDeviceType != AudioDeviceInfo.TYPE_UNKNOWN }
         if (actual.isNotEmpty()) return actual
         val manager = audioManager ?: return emptyList()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
-        return runCatching { manager.getAudioDevicesForAttributes(mediaAttributes).orEmpty() }.getOrDefault(emptyList())
+        return runCatching { manager.getAudioDevicesForAttributes(mediaAttributes).orEmpty() }
+            .getOrDefault(emptyList()).filter { it.mediaDeviceType != AudioDeviceInfo.TYPE_UNKNOWN }
     }
 
     private fun systemOutput(): AudioEffectsOutput {
@@ -258,9 +264,9 @@ internal class AudioOutputRouteMonitor(
         val manager = audioManager ?: return AudioEffectsOutput(AudioOutputRoute.SPEAKER)
         val connected = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList() }
             .getOrDefault(emptyList())
-        val types = connected.map { it.type }
+        val types = connected.map { it.mediaDeviceType }
         val routedTypes = musicStreamDeviceTypes.filter { it in types }
-        val candidates = connected.filter { it.type in routedTypes }
+        val candidates = connected.filter { it.mediaDeviceType in routedTypes }
         if (candidates.size == 1) return describeRoutedOutputs(candidates)
         return AudioEffectsOutput(inferRoute(routedTypes, types))
     }
@@ -301,7 +307,7 @@ internal class AudioOutputRouteMonitor(
     }
 
     private fun describeRoutedOutputs(devices: List<AudioDeviceInfo>): AudioEffectsOutput {
-        val route = resolveAudioOutputRoute(devices.map { it.type }, emptyList())
+        val route = resolveAudioOutputRoute(devices.map { it.mediaDeviceType }, emptyList())
         val device = devices.singleOrNull() ?: return AudioEffectsOutput(route)
         val name = device.mediaProductName()
         if (route == AudioOutputRoute.HDMI && name != null && (name == Build.MODEL || GenericHdmiName.matches(name))) {

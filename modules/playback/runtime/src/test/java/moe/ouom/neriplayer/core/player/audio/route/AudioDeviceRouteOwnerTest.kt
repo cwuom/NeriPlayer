@@ -678,6 +678,23 @@ class AudioDeviceRouteOwnerTest {
         assertFalse(port.events.any { it.startsWith("pause:") || it.startsWith("stopUsb:") })
     }
 
+    @Test
+    fun `a stale device cannot hide a later removal from the same callback`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        val invalidType = audioInfo(usb.type, true)
+        val invalidRole = audioInfo(wired.type, false)
+        `when`(invalidType.type).thenThrow(IllegalStateException("removed"))
+        `when`(invalidRole.isSink).thenThrow(SecurityException("unavailable"))
+        callback.onAudioDevicesAdded(arrayOf(invalidRole, invalidType))
+        port.device = bluetooth
+        callback.onAudioDevicesRemoved(arrayOf(invalidType, invalidRole, audioInfo(wired.type, true)))
+        assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
+    }
+
     private fun audioInfo(type: Int, sink: Boolean): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
         `when`(it.type).thenReturn(type)
         `when`(it.isSink).thenReturn(sink)

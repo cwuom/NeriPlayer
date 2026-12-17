@@ -58,6 +58,38 @@ class AudioOutputRouteMonitorTest {
     }
 
     @Test
+    fun `audio service access denied at startup can still use the speaker fallback`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenThrow(SecurityException("denied"))
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.start()
+        monitor.refresh()
+        assertEquals(listOf(AudioOutputRoute.SPEAKER), routes)
+        monitor.stop()
+    }
+
+    @Test
+    fun `a stale connected device cannot prevent routing to a live wired output`() {
+        val stale = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val wired = device(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val manager = mock(AudioManager::class.java)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(stale, wired))
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.start()
+        assertEquals(AudioOutputRoute.WIRED, routes.last())
+        registeredReceiver(context).onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x8))
+        assertEquals(listOf(wired), monitor.routedMediaDevices())
+        monitor.stop()
+    }
+
+    @Test
     fun `speaker stays detected when the device lists an fm output`() {
         val outputs = arrayOf(device(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), device(AudioDeviceInfo.TYPE_FM))
         val manager = mock(AudioManager::class.java)
@@ -103,6 +135,28 @@ class AudioOutputRouteMonitorTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class AudioOutputRouteMonitorPlaybackTest {
+    @Test
+    fun `a temporary stale track descriptor does not terminate monitoring`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val track = mock(AudioTrack::class.java)
+        val stale = mock(AudioDeviceInfo::class.java)
+        `when`(stale.type).thenThrow(IllegalStateException("removed"))
+        val headset = mock(AudioDeviceInfo::class.java)
+        `when`(headset.type).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(track.routedDevice).thenReturn(stale)
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.onTrackPlayback(track, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(AudioOutputRoute.SPEAKER, routes.last())
+        assertEquals(emptyList<AudioDeviceInfo>(), monitor.routedMediaDevices())
+        `when`(track.routedDevice).thenReturn(headset)
+        monitor.refresh()
+        assertEquals(AudioOutputRoute.BLUETOOTH, routes.last())
+        monitor.stop()
+    }
+
     @Test
     @Config(sdk = [34])
     fun `offload status belongs to the live system track and follows release and native takeover`() {

@@ -10,7 +10,9 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isHeadsetLikeOutput
+import moe.ouom.neriplayer.core.player.audio.isMediaSink
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.audio.requiresDisconnectConfirmation
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
@@ -74,7 +76,7 @@ internal class AudioDeviceRouteOwner(
         listenerLoss.clear()
         val initial = port.readCurrentDevice(refreshConnections = true)
         publish(initial)
-        NPLogger.d("NERI-PlayerManager", "setupAudioDeviceCallback(): initialDevice=${initial.type}:${initial.name}")
+        NPLogger.d("NERI-PlayerManager", "setupAudioDeviceCallback(): initialDevice=${initial.type}")
         port.logSnapshot("setup_initial")
         val registered = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
@@ -100,18 +102,20 @@ internal class AudioDeviceRouteOwner(
 
     private fun logCallbackDevices(reason: String, devices: Array<out AudioDeviceInfo>?) {
         val received = devices?.asList().orEmpty()
-        val description = received.joinToString { it.type.toString() }
+        val description = received.joinToString { it.mediaDeviceType.toString() }
         NPLogger.d("NERI-PlayerManager", "$reason(): count=${received.size}, devices=$description")
     }
 
     private fun Array<out AudioDeviceInfo>?.containsUsbOutput(): Boolean =
         this?.any(::isUsbSink) == true
 
-    private fun isUsbSink(device: AudioDeviceInfo): Boolean = device.isSink && isUsbOutputType(device.type)
+    private fun isUsbSink(device: AudioDeviceInfo?): Boolean = device.isMediaSink() && isUsbOutputType(device.mediaDeviceType)
 
-    private fun AudioDeviceInfo.matchesOutput(previous: AudioDevice): Boolean {
-        if (!isSink || type != previous.type) return false
-        if (!isBluetoothOutputType(type) && !isUsbOutputType(type)) return true
+    private fun AudioDeviceInfo?.matchesOutput(previous: AudioDevice): Boolean {
+        if (this == null || !isMediaSink()) return false
+        val outputType = mediaDeviceType
+        if (outputType != previous.type) return false
+        if (!isBluetoothOutputType(outputType) && !isUsbOutputType(outputType)) return true
         return mediaProductName()?.let { it == previous.name } ?: true
     }
 
@@ -165,7 +169,7 @@ internal class AudioDeviceRouteOwner(
 
     private fun stopUsbOnNoisyRoute(state: AudioDeviceRouteSnapshot, device: AudioDevice?): Boolean {
         if (!shouldStopUsbNoisyRoute(state, device, state.playbackActiveForNoisyRoute())) return false
-        NPLogger.w("NERI-UsbExclusive", "stop USB exclusive playback after noisy route event: device=${device?.type}:${device?.name}")
+        NPLogger.w("NERI-UsbExclusive", "stop USB exclusive playback after noisy route event: device=${device?.type}")
         port.stopUsbPlayback("usb_audio_route_noisy")
         return true
     }
@@ -269,7 +273,7 @@ internal class AudioDeviceRouteOwner(
             NPLogger.d(
                 "NERI-UsbExclusive",
                 "ignore Android route churn while native USB owns the device: " +
-                    "previous=${previous?.type}:${previous?.name} next=${next.type}:${next.name} topology=$usbTopologyChanged"
+                    "previous=${previous?.type} next=${next.type} topology=$usbTopologyChanged"
             )
             return true
         }
@@ -315,7 +319,7 @@ internal class AudioDeviceRouteOwner(
         port.logSnapshot("device_change")
         NPLogger.d(
             "NERI-PlayerManager",
-            "handleDeviceChange(): ${previous?.type}:${previous?.name} -> ${next.type}:${next.name}, isPlaying=${state.isPlaying}"
+            "handleDeviceChange(): ${previous?.type} -> ${next.type}, isPlaying=${state.isPlaying}"
         )
     }
 
@@ -374,7 +378,7 @@ internal class AudioDeviceRouteOwner(
         bluetoothDisconnectPauseJob = scope.launch {
             val restoreReason = sampleBluetoothDisconnect(previous, reason)
             bluetoothDisconnectPauseJob = null
-            NPLogger.d("NERI-PlayerManager", "bluetooth disconnect check finished: from=${previous.type}:${previous.name}, reason=$reason, restoreReason=$restoreReason")
+            NPLogger.d("NERI-PlayerManager", "bluetooth disconnect check finished: from=${previous.type}, reason=$reason, restoreReason=$restoreReason")
             if (restoreReason != null) {
                 port.restorePlayback(restoreReason)
                 return@launch

@@ -2,6 +2,20 @@ package moe.ouom.neriplayer.core.player.audio
 
 import android.media.AudioDeviceInfo
 
+// 拔出后同一批回调里仍可能包含失效的设备
+internal val AudioDeviceInfo?.mediaDeviceType: Int
+    get() = try {
+        this?.type ?: AudioDeviceInfo.TYPE_UNKNOWN
+    } catch (_: RuntimeException) {
+        AudioDeviceInfo.TYPE_UNKNOWN
+    }
+
+internal fun AudioDeviceInfo?.isMediaSink(): Boolean = try {
+    this?.isSink == true
+} catch (_: RuntimeException) {
+    false
+}
+
 // 设备在回调送达前就可能被拔掉，产品名还可能受蓝牙权限限制
 internal fun AudioDeviceInfo.mediaProductName(): String? = try {
     productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }

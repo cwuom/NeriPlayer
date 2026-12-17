@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.audio.effects.fromDeviceType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.core.player.audio.requiresDisconnectConfirmation
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
@@ -26,20 +27,23 @@ internal fun preferredOutputDevice(
     usbEnabled: Boolean,
     routed: List<AudioDeviceInfo> = emptyList()
 ): AudioDeviceInfo? {
-    if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.type) }?.let { return it }
+    if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.mediaDeviceType) }?.let { return it }
     if (routed.isNotEmpty()) return routedMediaOutput(routed)
     // 通话用的 SCO 可能先于 A2DP 出现，不能据此认定音乐已经回到耳机
-    return devices.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
-        ?: devices.firstOrNull { isWiredOutputType(it.type) }
+    return devices.firstOrNull { isBluetoothMediaOutput(it.mediaDeviceType) }
+        ?: devices.firstOrNull { isWiredOutputType(it.mediaDeviceType) }
 }
 
 private fun routedMediaOutput(routed: List<AudioDeviceInfo>): AudioDeviceInfo? {
     // 多路同时出声时，内置扬声器仍有可能外放
-    if (routed.any { AudioOutputRoute.fromDeviceType(it.type) == AudioOutputRoute.SPEAKER }) return null
-    return routed.firstOrNull { isWiredOutputType(it.type) }
-        ?: routed.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
-        ?: routed.firstOrNull { isExternalMediaOutput(it.type) }
+    if (routed.any { AudioOutputRoute.fromDeviceType(it.mediaDeviceType) == AudioOutputRoute.SPEAKER }) return null
+    return routed.firstOrNull { isWiredOutputType(it.mediaDeviceType) }
+        ?: routed.firstOrNull { isBluetoothMediaOutput(it.mediaDeviceType) }
+        ?: routed.firstOrNull { isExternalMediaOutput(it.mediaDeviceType) }
 }
+
+private fun isBluetoothMediaOutput(type: Int): Boolean =
+    type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(type)
 
 private fun isExternalMediaOutput(type: Int): Boolean = when (AudioOutputRoute.fromDeviceType(type)) {
     AudioOutputRoute.WIRED, AudioOutputRoute.HDMI -> true

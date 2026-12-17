@@ -181,6 +181,18 @@ class AudioDeviceRoutePolicyTest {
         assertFalse(shouldReconfigureUsbPolicy(playing, true))
     }
 
+    @Test
+    fun `unreadable devices do not displace remaining outputs or conceal a mirrored speaker`() {
+        val stale = mock(AudioDeviceInfo::class.java)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        val devices = arrayOf(stale, wired)
+        assertEquals(wired, preferredOutputDevice(devices, true))
+        assertEquals(wired, preferredOutputDevice(devices, false, listOf(stale, wired)))
+        assertNull(preferredOutputDevice(devices, false, listOf(stale, wired, speaker)))
+    }
+
     private fun output(type: Int): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
         `when`(it.type).thenReturn(type)
     }
