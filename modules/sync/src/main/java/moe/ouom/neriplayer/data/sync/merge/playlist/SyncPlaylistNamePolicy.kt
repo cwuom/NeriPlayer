@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.merge.playlist
 
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.model.sync.ConflictResolution
 import moe.ouom.neriplayer.data.model.sync.ConflictType
@@ -12,29 +13,37 @@ internal data class SyncPlaylistName(
     val isUpdated: Boolean = false
 )
 
-internal class SyncPlaylistNamePolicy(private val host: SyncMergeHost) {
+internal class SyncPlaylistNamePolicy(private val host: SyncMergeHost, private val baseline: SyncPlaylistBaseline) {
     fun resolve(local: SyncPlaylist, remote: SyncPlaylist, systemName: String?, lastSyncTime: Long): SyncPlaylistName {
         if (systemName != null) return SyncPlaylistName(systemName)
         if (local.name == remote.name) return SyncPlaylistName(local.name)
-        val localChanged = local.modifiedAt > lastSyncTime
-        val remoteChanged = remote.modifiedAt > lastSyncTime
-        return when {
-            remoteChanged && !localChanged -> renamed(remote, ConflictResolution.REMOTE_WINS)
-            localChanged && !remoteChanged -> renamed(local, ConflictResolution.LOCAL_WINS)
-            else -> renamed(local, ConflictResolution.MANUAL_REQUIRED)
+        // 旧版本没有名称检查点，首次升级时沿用旧的单端改名判定
+        val (localChanged, remoteChanged) = baseline.nameChanges(local, remote)
+            ?: ((local.modifiedAt > lastSyncTime) to (remote.modifiedAt > lastSyncTime))
+        val resolution = when {
+            remoteChanged && !localChanged -> ConflictResolution.REMOTE_WINS
+            localChanged && !remoteChanged -> ConflictResolution.LOCAL_WINS
+            else -> ConflictResolution.MANUAL_REQUIRED
         }
+        return renamed(local, remote, resolution)
     }
 
-    private fun renamed(playlist: SyncPlaylist, resolution: ConflictResolution): SyncPlaylistName {
+    private fun renamed(local: SyncPlaylist, remote: SyncPlaylist, resolution: ConflictResolution): SyncPlaylistName {
         val remoteWins = resolution == ConflictResolution.REMOTE_WINS
+        val playlist = if (remoteWins) remote else local
         return SyncPlaylistName(
             name = playlist.name,
             conflict = SyncConflict(
                 type = ConflictType.PLAYLIST_RENAMED_BOTH_SIDES,
                 playlistId = playlist.id,
                 playlistName = playlist.name,
-                description = if (remoteWins) host.remoteRenameMessage(playlist.name) else host.localRenameMessage(playlist.name),
-                resolution = resolution
+                description = when (resolution) {
+                    ConflictResolution.REMOTE_WINS -> host.remoteRenameMessage(remote.name)
+                    ConflictResolution.LOCAL_WINS -> host.localRenameMessage(local.name)
+                    else -> "${local.name} / ${remote.name}"
+                },
+                resolution = resolution,
+                remotePlaylistName = remote.name
             ),
             isUpdated = remoteWins
         )

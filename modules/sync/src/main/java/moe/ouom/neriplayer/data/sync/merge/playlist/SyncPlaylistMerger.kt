@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.merge.playlist
 
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.identity.identity
 
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
@@ -19,7 +20,9 @@ internal data class PlaylistMergeResult(
     val isUpdated: Boolean
 )
 
-internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val remoteVersionKnown: Boolean) {
+internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val baseline: SyncPlaylistBaseline) {
+    private val names = SyncPlaylistNamePolicy(host, baseline)
+
     fun mergePlaylist(
         local: SyncPlaylist,
         remote: SyncPlaylist,
@@ -30,7 +33,7 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val r
         val systemDescriptor = host.systemPlaylist(local.id, local.name)
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
-        val name = SyncPlaylistNamePolicy(host).resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
+        val name = names.resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
         val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, clearRecorded)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,
@@ -73,7 +76,7 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val r
             remoteChangedAfterSync = remote.modifiedAt > lastSyncTime,
             lastSyncTime = lastSyncTime,
             isFavorites = playlistId == host.favoritesPlaylistId,
-            retainUnmatchedLegacy = !remoteVersionKnown && !implicitClear
+            retainUnmatchedLegacy = !baseline.remoteVersionKnown && !implicitClear
         )
     }
 

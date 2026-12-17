@@ -40,6 +40,7 @@ class SyncTargetCheckpointTest {
         github.restore(github.snapshot().copy(token = "restored-token"))
 
         assertEquals(40L, github.getLastSyncTime())
+        assertEquals("names-a", github.playlistNameCheckpoint())
         assertEquals("sha-a", github.getLastRemoteSha())
         assertEquals(100L, github.getLastCompletedSyncTime())
     }
@@ -67,6 +68,7 @@ class SyncTargetCheckpointTest {
 
             assertEquals(0L, webdav.getLastSyncTime())
             assertNull(webdav.getLastRemoteFingerprint())
+            assertNull(webdav.playlistNameCheckpoint())
             assertEquals(0L, webdav.getLastCompletedSyncTime())
         }
     }
@@ -79,6 +81,7 @@ class SyncTargetCheckpointTest {
         webdav.restore(webdav.snapshot().copy(password = "restored"))
 
         assertEquals(70L, webdav.getLastSyncTime())
+        assertEquals("names-b", webdav.playlistNameCheckpoint())
         assertEquals("fingerprint-a", webdav.getLastRemoteFingerprint())
         assertEquals(200L, webdav.getLastCompletedSyncTime())
     }
@@ -147,6 +150,9 @@ class SyncTargetCheckpointTest {
 
         assertFalse(githubGuard { github.saveLastRemoteSha("sha-a") })
         assertFalse(webdavGuard { webdav.saveLastRemoteFingerprint("fingerprint-a") })
+        assertFalse(githubGuard { github.savePlaylistNameCheckpoint("late") })
+        assertFalse(webdavGuard { webdav.savePlaylistNameCheckpoint("late") })
+        assertNull(webdav.playlistNameCheckpoint())
         assertGitHubCheckpointCleared(github)
         assertNull(webdav.getLastRemoteFingerprint())
     }
@@ -154,6 +160,7 @@ class SyncTargetCheckpointTest {
     private fun syncedGitHub(): SecureTokenStorage = SecureTokenStorage(MemorySyncPreferences().preferences).apply {
         restore(GitHubSyncConfigSnapshot(token = "token", repoOwner = "owner", repoName = "music"))
         saveLastSyncTime(40L)
+        savePlaylistNameCheckpoint("names-a")
         saveLastRemoteSha("sha-a")
         saveLastCompletedSyncTime(100L)
     }
@@ -161,11 +168,13 @@ class SyncTargetCheckpointTest {
     private fun syncedWebDav(): WebDavStorage = WebDavStorage(MemorySyncPreferences().preferences).apply {
         saveConfiguration("https://dav.example.com/dav", "alice", "secret", "music")
         saveLastSyncTime(70L)
+        savePlaylistNameCheckpoint("names-b")
         saveLastRemoteFingerprint("fingerprint-a")
         saveLastCompletedSyncTime(200L)
     }
 
     private fun assertGitHubCheckpointCleared(github: SecureTokenStorage) {
+        assertNull(github.playlistNameCheckpoint())
         assertEquals(0L, github.getLastSyncTime())
         assertNull(github.getLastRemoteSha())
         assertEquals(0L, github.getLastCompletedSyncTime())

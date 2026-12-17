@@ -68,6 +68,8 @@ internal class GitHubSyncBackend(
     override fun isConflict(error: Throwable?): Boolean = error is GitHubContentConflictException
     override fun saveRemoteVersion(version: Version) { metadataGuard { version.sha?.let(storage::saveLastRemoteSha) } }
     override fun saveSyncTime(timestamp: Long) { metadataGuard { storage.saveLastSyncTime(timestamp) } }
+    override fun playlistNameCheckpoint(): String? = storage.playlistNameCheckpoint()
+    override fun savePlaylistNameCheckpoint(checkpoint: String) { metadataGuard { storage.savePlaylistNameCheckpoint(checkpoint) } }
     override fun saveCompletedSyncTime(timestamp: Long): Boolean = metadataGuard { storage.saveLastCompletedSyncTime(timestamp) }
     override fun scheduleFollowUp() {
         followUp()

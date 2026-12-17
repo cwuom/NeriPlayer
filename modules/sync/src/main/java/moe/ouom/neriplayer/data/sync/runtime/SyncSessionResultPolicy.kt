@@ -13,6 +13,7 @@ internal object SyncSessionResultPolicy {
         noChangeMessage: String,
         initialUploadMessage: String
     ): SyncResult = when {
+        resolution.merged.syncResult.pendingRenames.isNotEmpty() -> resolution.merged.syncResult
         !resolution.uploadPerformed && !resolution.remoteChangedDuringSync && !firstSync ->
             SyncResult(success = true, message = noChangeMessage, messageKind = SyncResultMessage.NO_CHANGE)
         initialRemoteMissing && resolution.uploadPerformed && !resolution.remoteChangedDuringSync ->

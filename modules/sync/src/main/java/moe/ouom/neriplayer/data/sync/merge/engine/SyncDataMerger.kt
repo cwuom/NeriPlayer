@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncMergeResult
 import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayMerger
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.merge.playlist.SyncPlaylistCollectionMerger
 import moe.ouom.neriplayer.data.sync.merge.playlist.SyncPlaylistDeletionPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
@@ -24,7 +25,7 @@ class SyncDataMerger(
         local: SyncData,
         remote: SyncData,
         lastSyncTime: Long,
-        remoteVersionKnown: Boolean = false
+        baseline: SyncPlaylistBaseline = SyncPlaylistBaseline()
     ): SyncMergeResult {
         // 先保留输入中的歌词版本，容器删除和历史窗口不能丢掉编辑或恢复记录
         val mergedLyricOverrides = SyncSongLyricMergePolicy.mergeOverrides(
@@ -33,7 +34,7 @@ class SyncDataMerger(
         val mergedPlaylistSongDeletions = SyncPlaylistDeletionPolicy.mergeDeletions(
             local.playlistSongDeletions, remote.playlistSongDeletions
         )
-        val collection = SyncPlaylistCollectionMerger(host, remoteVersionKnown).merge(
+        val collection = SyncPlaylistCollectionMerger(host, baseline).merge(
             local, remote, lastSyncTime, mergedPlaylistSongDeletions
         )
 

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.sync.runtime
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.ConflictResolution
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
@@ -495,6 +496,127 @@ class SyncSessionTest {
         assertMemberIds()
     }
 
+    @Test
+    fun `a pending rename leaves a simultaneous legacy clear intact`() = runTest {
+        setPlaylists(playlist(75, song(1)).copy(name = "A"), playlist(110).copy(name = "B"))
+        backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 9, "netease", deletedAt = 35)
+        ))
+        val result = session.execute { backend }.getOrThrow()
+        assertEquals("B", result.pendingRenames.single().remotePlaylistName)
+        assertNames("A", "B")
+        assertMemberIds()
+        assertEquals(1, backend.version)
+    }
+
+    @Test
+    fun `two pending names are preserved without a write even on later no change sessions`() = runTest {
+        setPlaylists(playlist(110).copy(name = "A"), playlist(105).copy(name = "B"))
+
+        repeat(2) {
+            val result = session.execute { backend }.getOrThrow()
+            assertEquals(ConflictResolution.MANUAL_REQUIRED, result.conflicts.single().resolution)
+            assertNames("A", "B")
+            assertEquals(1, backend.version)
+            acknowledgeSession()
+        }
+    }
+
+    @Test
+    fun `a song edit syncs while the two names stay pending until an explicit rename`() = runTest {
+        setPlaylists(playlist(110, song(1)).copy(name = "A"), playlist(105, song(2)).copy(name = "B"))
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "B")
+        assertMemberIds(1, 2)
+        acknowledgeSession()
+
+        local.data = SyncData(playlists = listOf(playlist(950, song(1), song(2), song(3)).copy(name = "A")))
+        val result = session.execute { backend }.getOrThrow()
+        assertEquals(ConflictResolution.MANUAL_REQUIRED, result.conflicts.single().resolution)
+        assertNames("A", "B")
+        assertMemberIds(1, 2, 3)
+        acknowledgeSession()
+
+        local.data = local.data.copy(playlists = listOf(local.data.playlists.single().copy(name = "C")))
+        session.execute { backend }.getOrThrow()
+        assertNames("C", "C")
+        acknowledgeSession()
+        assertEquals(SyncResultMessage.NO_CHANGE, session.execute { backend }.getOrThrow().messageKind)
+    }
+
+    @Test
+    fun `a delayed remote rename is independent of a local song change`() = runTest {
+        setPlaylists(playlist(10), playlist(10))
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        backend.changed = true
+        local.data = SyncData(playlists = listOf(playlist(950, song(1))))
+        backend.data = SyncData(playlists = listOf(playlist(40).copy(name = "new")))
+
+        session.execute { backend }.getOrThrow()
+        assertNames("new", "new")
+        assertMemberIds(1)
+    }
+
+    @Test
+    fun `the session uses the name checkpoint for the target it started fetching`() = runTest {
+        setPlaylists(playlist(10), playlist(10))
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        local.data = SyncData(playlists = listOf(playlist(950, song(1))))
+        backend.data = SyncData(playlists = listOf(playlist(40).copy(name = "remote")))
+        backend.changed = true
+        backend.onFetch = { backend.nameCheckpoint = null }
+        session.execute { backend }.getOrThrow()
+        assertNames("remote", "remote")
+    }
+
+    @Test
+    fun `a malformed checkpoint cannot choose a title and is repaired after apply`() = runTest {
+        setPlaylists(playlist(110).copy(name = "private A"), playlist(20).copy(name = "private B"))
+        backend.nameCheckpoint = "{bad"
+        local.acceptApply = false
+        session.execute { backend }.getOrThrow()
+        assertNames("private A", "private B")
+        assertEquals("{bad", backend.nameCheckpoint)
+
+        local.acceptApply = true
+        session.execute { backend }.getOrThrow()
+        val checkpoint = checkNotNull(backend.nameCheckpoint)
+        assertFalse(checkpoint.contains("private"))
+        assertFalse(checkpoint == "{bad")
+        acknowledgeSession()
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(playlist(20).copy(name = "D")))
+        session.execute { backend }.getOrThrow()
+        assertNames("D", "D")
+    }
+
+    @Test
+    fun `a conflict refetch uses the latest remote title for publication`() = runTest {
+        setPlaylists(playlist(110, song(1)).copy(name = "A"), playlist(40))
+        backend.onUpload = {
+            backend.onUpload = {}
+            backend.data = SyncData(playlists = listOf(playlist(105, song(2)).copy(name = "B")))
+            backend.version++
+            throw Conflict()
+        }
+
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "B")
+        assertMemberIds(1, 2)
+    }
+
+    private fun acknowledgeSession() {
+        backend.changed = false
+        backend.lastSyncTime = checkNotNull(backend.savedTime)
+    }
+
+    private fun assertNames(left: String, right: String) {
+        assertEquals(left, local.data.playlists.single().name)
+        assertEquals(right, backend.data!!.playlists.single().name)
+    }
+
     private fun setPlaylists(left: SyncPlaylist, right: SyncPlaylist) {
         local.data = SyncData(playlists = listOf(left))
         backend.firstSync = false
@@ -555,6 +677,7 @@ class SyncSessionTest {
         var migration = false
         var savedVersion: Int? = null
         var savedTime: Long? = null
+        var nameCheckpoint: String? = null
         var completedTime: Long? = null
         var acceptCompletedTime = true
         var followUps = 0
@@ -586,6 +709,8 @@ class SyncSessionTest {
         override fun isConflict(error: Throwable?) = error is Conflict
         override fun saveRemoteVersion(version: Int) { savedVersion = version }
         override fun saveSyncTime(timestamp: Long) { savedTime = timestamp }
+        override fun playlistNameCheckpoint() = nameCheckpoint
+        override fun savePlaylistNameCheckpoint(checkpoint: String) { nameCheckpoint = checkpoint }
         override fun saveCompletedSyncTime(timestamp: Long): Boolean {
             if (acceptCompletedTime) completedTime = timestamp
             return acceptCompletedTime
