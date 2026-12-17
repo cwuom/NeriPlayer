@@ -315,7 +315,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](./CONTRIBUTING_E
 
 - Share / open import, device and folder scanning, and playback.
 - Add a folder or scan the whole device under Library → Local → Folders, then browse by folder, album, or artist. Songs recognized as NetEase tracks show as downloaded.
-- After the first import the library updates itself when the app starts, when you open Folders, or when the system media library changes: new audio files are added, edited tags are re-read, and entries whose files are gone are removed. Songs you left out or removed do not come back, and other playlists and the files themselves are untouched. Turn it off under Settings → General → Auto-update local music.
+- After the first import the library updates itself when the app starts, when you open Folders, or when the system media library changes: new audio files are added, edited tags are re-read, and entries whose files are gone are removed. Songs you left out and songs or folders you removed do not come back, and other playlists and the files themselves are untouched. Turn it off under Settings → General → Auto-update local music.
 - Artist grouping, sharing, and playlist management.
 
 When online, tap a desktop-synced Bilibili multipart video in My Favorites or a local playlist to choose which part to play.

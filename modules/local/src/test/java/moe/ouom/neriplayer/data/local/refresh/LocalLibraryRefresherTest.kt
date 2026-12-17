@@ -94,10 +94,12 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
     }
 
+    private var diskDirectory = MUSIC
+
     private fun put(name: String, treeUri: String? = null, modifiedAtMs: Long = 1_000_000L): SongItem {
-        val song = fileSong("$MUSIC/$name.mp3", modifiedAtMs = modifiedAtMs)
+        val song = fileSong("$diskDirectory/$name.mp3", modifiedAtMs = modifiedAtMs)
         onDisk.getOrPut(treeUri) { mutableListOf() } += song
-        storage.existingPaths += "$MUSIC/$name.mp3"
+        storage.existingPaths += "$diskDirectory/$name.mp3"
         return song
     }
 
@@ -494,8 +496,7 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         scanAndImport(song, treeUri = tree)
 
         val removal = LocalLibraryRemover(repository).remove(listOf(song)) {
-            val forgotten = refresher.forgetFolder(musicDirectory)
-            suspend { refresher.resumeSources(forgotten) }
+            refresher.forgetFolder(musicDirectory)
         }
         assertEquals(1, removal.removedCount)
         put("b", treeUri = tree)
@@ -523,13 +524,67 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
         LocalLibraryRemover(repository).remove(listOf(song)) {
             refresher.forgetFolder(musicDirectory)
-            suspend {}
         }
 
         assertEquals(listOf(null, sibling), LocalLibraryRefreshStore(storeFile).read().sources.map { it.treeUri })
         // 全盘扫描还看得到这首歌，不能又把它加回来
         assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
         assertTrue(localFiles().isEmpty())
+    }
+
+    @Test
+    fun `new files in a removed folder stay out until the folder is added again`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        diskDirectory = musicDirectory
+        val song = put("a")
+        scanAndImport(song)
+        val undo = refresher.forgetFolder(musicDirectory)
+        repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, listOf(song))
+
+        // 全盘扫描还在继续，但移除过的文件夹不能因为多了一个文件又冒出来
+        put("new recording")
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        assertTrue(localFiles().isEmpty())
+
+        storage.readableTrees += tree
+        scanAndImport(put("a", treeUri = tree), treeUri = tree)
+        put("b")
+        put("b", treeUri = tree)
+        assertEquals(1, refresher.refresh().added)
+        assertEquals(setOf("a", "b"), localFiles().toSet())
+        assertTrue(LocalLibraryRefreshStore(storeFile).read().removedFolders.isEmpty())
+
+        undo()
+        put("c")
+        assertEquals(1, refresher.refresh().added)
+    }
+
+    @Test
+    fun `undoing a folder removal lets the device scan add its new files`() = runTest {
+        diskDirectory = musicDirectory
+        scanAndImport(put("a"))
+
+        refresher.forgetFolder(musicDirectory)()
+
+        put("b")
+        assertEquals(1, refresher.refresh().added)
+    }
+
+    @Test
+    fun `a subfolder added after its parent was removed is scanned on its own`() = runTest {
+        val subfolder = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FKept"
+        storage.readableTrees += subfolder
+        diskDirectory = musicDirectory
+        scanAndImport(put("outside"))
+        refresher.forgetFolder(musicDirectory)
+        scanAndImport(put("Kept/a", treeUri = subfolder), treeUri = subfolder)
+
+        put("outside too")
+        put("Kept/b", treeUri = subfolder)
+        refresher.refresh()
+
+        assertEquals(setOf("outside", "a", "b"), localFiles().toSet())
+        assertEquals(setOf(musicDirectory), LocalLibraryRefreshStore(storeFile).read().removedFolders)
     }
 
     @Test

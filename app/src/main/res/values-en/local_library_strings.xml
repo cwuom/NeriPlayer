@@ -56,6 +56,10 @@
         <item quantity="one">Remove the selected song? The audio file stays where it is.</item>
         <item quantity="other">Remove the %1$d selected songs? The audio files stay where they are.</item>
     </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">%1$d song in “%2$s” will leave the library, and the folder will no longer be scanned automatically. The folder and its audio file stay on your device.</item>
+        <item quantity="other">%1$d songs in “%2$s” will leave the library, and the folder will no longer be scanned automatically. The folder and its audio files stay on your device.</item>
+    </plurals>
     <plurals name="local_library_removed">
         <item quantity="one">Removed %1$d song from the library</item>
         <item quantity="other">Removed %1$d songs from the library</item>

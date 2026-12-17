@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -182,13 +183,20 @@ internal fun LocalCollectionFolderRow(
 ) {
     val context = LocalContext.current
     val name = remember(entry, context) { localFolderDisplayName(context, entry.path, entry.name) }
+    var removing by remember(entry.path) { mutableStateOf(false) }
+    if (removing) LocalFolderRemovalDialog(entry.path, name, entry.songCount, onDismiss = { removing = false })
     PlaylistModernListItemSurface(coverUrl, offlineMode) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.45f)
-                .clickable(enabled = enabled, role = Role.Button) {
+                .combinedClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(AppR.string.local_library_remove),
+                    onLongClick = { removing = true }
+                ) {
                     context.performHapticFeedback()
                     onClick()
                 }

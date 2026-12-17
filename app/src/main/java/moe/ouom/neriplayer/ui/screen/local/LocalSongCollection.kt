@@ -23,7 +23,7 @@ internal class LocalSongCollection(
     val emptyText: String,
     /** 文件夹页顶部的位置导航，专辑页没有 */
     val breadcrumb: List<LocalFolderCrumb> = emptyList(),
-    /** 对应存储上真实的目录，专辑和“其他位置”没有 */
+    /** 对应存储上真实的目录，可以整个移出本地库；专辑、“全部位置”和“其他位置”没有 */
     val folderPath: String? = null
 ) {
     private val queueIndices: Map<String, Int> = buildMap(songs.size) {

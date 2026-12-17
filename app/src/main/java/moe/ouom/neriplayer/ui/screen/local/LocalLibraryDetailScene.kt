@@ -259,6 +259,6 @@ private fun localFolderCollection(context: Context, path: String, tree: LocalFol
         emptyText = context.getString(AppR.string.local_folder_empty),
         // 只有一段时面包屑没有可以点的地方，不占这一行
         breadcrumb = if (crumbs.size > 1) crumbs else emptyList(),
-        folderPath = path.takeIf { node != null }
+        folderPath = path.takeIf { node != null && isRealLocalFolder(it) }
     )
 }

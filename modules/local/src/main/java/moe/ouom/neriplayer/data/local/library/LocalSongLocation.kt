@@ -127,6 +127,10 @@ fun localDirectoryPathInVolume(path: String): String =
 
 fun localDirectoryVolumeRoot(path: String): String = storageVolumeRoot(path)
 
+/** [directory] 就是 [parent]，或者在它下面 */
+internal fun isDirectoryInside(directory: String, parent: String): Boolean =
+    directory == parent || directory.startsWith("${parent.trimEnd('/')}/")
+
 internal fun parentDirectory(filePath: String): String? {
     val separator = filePath.trimEnd('/').lastIndexOf('/')
     return if (separator <= 0) null else filePath.substring(0, separator)

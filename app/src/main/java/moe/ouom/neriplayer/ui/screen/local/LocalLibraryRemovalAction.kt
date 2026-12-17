@@ -70,6 +70,52 @@ internal fun LocalLibraryRemovalAction(
     )
 }
 
+/**
+ * 移除整个文件夹前的确认，列表里长按和文件夹页的菜单共用
+ *
+ * 确认后列表里的这一行、打开着的文件夹页都会消失，移除不能跟着它们的协程作用域一起取消
+ */
+@Composable
+internal fun LocalFolderRemovalDialog(
+    path: String,
+    name: String,
+    songCount: Int,
+    onDismiss: () -> Unit,
+    onConfirmed: () -> Unit = {},
+    removeFolder: (Context, String) -> Unit = ::removeLocalFolder
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(AppR.string.local_library_remove)) },
+        text = { Text(pluralStringResource(AppR.plurals.local_folder_remove_confirm, songCount, songCount, name)) },
+        confirmButton = {
+            HapticTextButton(
+                onClick = {
+                    removeFolder(context, path)
+                    onDismiss()
+                    onConfirmed()
+                }
+            ) { Text(stringResource(AppR.string.local_library_remove_action)) }
+        },
+        dismissButton = {
+            HapticTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+        }
+    )
+}
+
+private fun removeLocalFolder(context: Context, path: String) {
+    val songs = AppContainer.localLibraryRepo.snapshot.value?.folders?.find(path)?.allSongs().orEmpty()
+    AppContainer.launchBackgroundIo {
+        val result = runLocalPlaylistMutationSafely("removeFolderFromLocalLibrary") {
+            LocalLibraryRemover(LocalPlaylistRepository.getInstance(context)).remove(songs) {
+                AppContainer.localLibraryAutoRefresh.forgetFolder(path)
+            }
+        }
+        showLocalLibraryRemoval(context, result)
+    }
+}
+
 /** 只选了一部分歌曲时文件夹还留着，继续自动扫描 */
 private fun stopScanningOf(
     collection: LocalSongCollection,

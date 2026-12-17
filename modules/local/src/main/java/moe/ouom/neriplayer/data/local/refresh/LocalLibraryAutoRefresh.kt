@@ -64,10 +64,7 @@ class LocalLibraryAutoRefresh internal constructor(
         refresh = { refresher.refresh() },
         recordScan = refresher::recordScan,
         scanImport = refresher::importScan,
-        folderRemoval = FolderRemoval { directory ->
-            val forgotten = refresher.forgetFolder(directory)
-            suspend { refresher.resumeSources(forgotten) }
-        }
+        folderRemoval = FolderRemoval(refresher::forgetFolder)
     )
 
     private val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,9 +67,11 @@ import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.local.LocalFolderImportActions
+import moe.ouom.neriplayer.ui.screen.local.LocalFolderRemovalDialog
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.displayArtist
 import moe.ouom.neriplayer.ui.screen.local.displayTitle
+import moe.ouom.neriplayer.ui.screen.local.isRealLocalFolder
 import moe.ouom.neriplayer.ui.screen.local.localAlbumCoverKey
 import moe.ouom.neriplayer.ui.screen.local.localFolderCoverKey
 import moe.ouom.neriplayer.ui.screen.local.localFolderDisplayName
@@ -369,6 +372,8 @@ private fun LocalFolderEntryRow(entry: LocalFolderEntry, offlineMode: Boolean) {
     val location = remember(entry, context) {
         if (entry.showLocation || entry.isLocation) localFolderParentDisplayPath(context, entry.path) else null
     }
+    var removing by remember(entry.path) { mutableStateOf(false) }
+    if (removing) LocalFolderRemovalDialog(entry.path, name, entry.songCount, onDismiss = { removing = false })
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -379,7 +384,11 @@ private fun LocalFolderEntryRow(entry: LocalFolderEntry, offlineMode: Boolean) {
             .background(
                 if (entry.isLocation) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f) else Color.Transparent
             )
-            .clickable(role = Role.Button) {
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = stringResource(AppR.string.local_library_remove),
+                onLongClick = if (isRealLocalFolder(entry.path)) ({ removing = true }) else null
+            ) {
                 context.performHapticFeedback()
                 browser?.openFolder?.invoke(entry.path)
             }

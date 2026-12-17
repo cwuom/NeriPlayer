@@ -18,7 +18,7 @@ import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanIds
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanner
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
-import moe.ouom.neriplayer.data.local.library.localTreeDirectory
+import moe.ouom.neriplayer.data.local.library.isDirectoryInside
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -95,7 +95,9 @@ class LocalLibraryRefresher internal constructor(
             store.write(state.withScannedSongs(folderUri, leftOut))
             val result = import()
             try {
-                store.write(store.read().withScannedSongs(folderUri, scanned))
+                store.write(
+                    store.read().withScannedSongs(folderUri, scanned).withFoldersAddedBack(selected, folderUri?.toString())
+                )
             } catch (error: Exception) {
                 // 歌曲已经在歌单里，下次刷新会补上记录
                 NPLogger.w(TAG, "记录本地音乐扫描失败: ${error.message}")
@@ -104,19 +106,28 @@ class LocalLibraryRefresher internal constructor(
         }
     }
 
-    /** 不再自动扫描 [directory] 和它下面授权过的文件夹，返回停掉的来源，撤销时交给 [resumeSources] */
-    internal suspend fun forgetFolder(directory: String): List<LocalLibrarySource> = withContext(Dispatchers.IO) {
+    /**
+     * 不再自动扫描 [directory]：停掉它和它下面授权过的文件夹，其他来源在里面扫到新文件也不加进来
+     *
+     * 返回的函数用来撤销
+     */
+    internal suspend fun forgetFolder(directory: String): suspend () -> Unit = withContext(Dispatchers.IO) {
         commit { state ->
-            val removed = state.sources.filterTo(LinkedHashSet()) { it.isInside(directory) }
-            if (removed.isNotEmpty()) store.write(state.withoutSources(removed))
-            removed.toList()
+            val stopped = state.sources.filterTo(LinkedHashSet()) { source ->
+                source.directory?.let { isDirectoryInside(it, directory) } == true
+            }
+            store.write(state.withoutSources(stopped).withRemovedFolder(directory))
+            suspend { resumeFolder(directory, stopped, state.removedFolders) }
         }
     }
 
-    internal suspend fun resumeSources(sources: List<LocalLibrarySource>) {
-        if (sources.isEmpty()) return
+    private suspend fun resumeFolder(directory: String, stopped: Set<LocalLibrarySource>, removedBefore: Set<String>) {
         withContext(Dispatchers.IO) {
-            commit { state -> store.write(sources.fold(state, LocalLibraryRefreshState::withSource)) }
+            commit { state ->
+                val nested = removedBefore.filter { isDirectoryInside(it, directory) }
+                val resumed = state.copy(removedFolders = state.removedFolders - directory + nested)
+                store.write(stopped.fold(resumed, LocalLibraryRefreshState::withSource))
+            }
         }
     }
 
@@ -142,12 +153,6 @@ class LocalLibraryRefresher internal constructor(
                 if (refreshed != LocalLibraryRefreshResult()) NPLogger.i(TAG, "本地音乐自动刷新: $refreshed")
             }
         }
-    }
-
-    /** 全盘扫描不属于任何文件夹，移除一个文件夹时不能把它停掉 */
-    private fun LocalLibrarySource.isInside(directory: String): Boolean {
-        val scanned = treeUri?.let { localTreeDirectory(it) } ?: return false
-        return scanned == directory || scanned.startsWith("$directory/")
     }
 
     private fun isReadable(source: LocalLibrarySource): Boolean =
@@ -214,7 +219,7 @@ class LocalLibraryRefresher internal constructor(
     ): LocalLibraryRefreshResult = commit { state ->
         val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, libraryEntries())
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
-        val incoming = diff.additions.filterNot(isManagedDownload)
+        val incoming = diff.additions.filterNot { isManagedDownload(it) || state.isInRemovedFolder(it, treeUri) }
         val added = if (incoming.isEmpty()) 0 else {
             playlists().addScannedSongsToLocalFilesPlaylistWithResult(incoming).addedCount
         }

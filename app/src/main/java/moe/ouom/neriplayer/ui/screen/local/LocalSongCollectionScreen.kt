@@ -108,6 +108,7 @@ internal fun LocalSongCollectionScreen(
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var detailSong by remember(location) { mutableStateOf<SongItem?>(null) }
+    var removingFolder by remember(location) { mutableStateOf(false) }
     var busyFavorites by remember { mutableStateOf(emptySet<String>()) }
     val favorites = remember(playlists, context) {
         FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
@@ -242,7 +243,8 @@ internal fun LocalSongCollectionScreen(
                 onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                 onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
                 onExportToLocalPlaylist = { exportSongs = allSongs },
-                onEnterSelection = { selectionMode = true }
+                onEnterSelection = { selectionMode = true },
+                onRemoveFromLibrary = collection.folderPath?.let { { removingFolder = true } }
             )
         },
         content = {
@@ -261,6 +263,12 @@ internal fun LocalSongCollectionScreen(
                 ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, onDismiss = { exportSongs = null })
             }
             detailSong?.let { song -> LocalSongDetailsDialog(song = song, onDismiss = { detailSong = null }) }
+            collection.folderPath?.takeIf { removingFolder }?.let { path ->
+                LocalFolderRemovalDialog(
+                    path, collection.title, allSongs.size,
+                    onDismiss = { removingFolder = false }, onConfirmed = navigation.onBack
+                )
+            }
         }
     )
 }
