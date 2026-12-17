@@ -139,6 +139,27 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
+    fun missingOrInvalidAcousticMeasurementsCannotBeScoredFromLyricsAlone() {
+        val features = pop(verse(), chorus()).features()
+        val lyrics = listOf(TimedLyric(0L, "happy"))
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun mood() = requireNotNull(TrackInsightAnalyzer.analyze(features, lyrics, "", wanted)).mood
+
+        assertNotNull(mood())
+        val index = features.cellCount / 2
+        for (values in listOf(features.centroid, features.loudness)) {
+            val saved = values[index]
+            values[index] = Float.NaN
+            assertNull(mood())
+            values[index] = Float.NEGATIVE_INFINITY
+            assertNull(mood())
+            values[index] = saved
+        }
+        features.centroid.fill(0f)
+        assertNull(mood())
+    }
+
+    @Test
     fun quietInstrumentalWithChangingNotesStillHasAMood() {
         val quiet = SongSection(16, verseChords, verseTune, 0.001f, drums = false)
         assertNotNull(analyze(pop(quiet)).mood)

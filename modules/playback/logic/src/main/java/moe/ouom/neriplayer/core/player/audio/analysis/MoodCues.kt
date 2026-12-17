@@ -50,20 +50,28 @@ internal object MoodCueReader {
         if (audible.isEmpty()) return false
         val levels = features.loudness.sliceArray(audible)
         val upper = levels.quantile(0.90f)
-        val floor = maxOf(TrackFeatures.SILENCE_DB, upper - ACTIVE_RANGE_DB)
-        val centroids = FloatArray(levels.size)
-        var count = 0
-        for (cell in audible) {
-            val hz = features.centroid[cell]
-            if (!hz.isFinite() || !features.loudness[cell].isFinite()) return false
-            if (features.loudness[cell] > floor && hz > 0f) centroids[count++] = hz
-        }
-        if (count == 0 || count * features.cellSeconds < MIN_ACTIVE_SECONDS) return false
-        centroids.sort(0, count)
-        if (centroids[(count * 9) / 10] <= centroids[count / 10] * MIN_CENTROID_RATIO) return false
+        val cells = activeCells(features, audible, upper) ?: return false
+        val centroids = FloatArray(cells.size) { features.centroid[cells[it]] }
+        centroids.sort()
+        if (centroids[(cells.size * 9) / 10] <= centroids[cells.size / 10] * MIN_CENTROID_RATIO) return false
         // 浮点相位误差会抬高高频噪声和频谱质心，至少还要有可测的动态或起音
         return upper - levels.quantile(0.10f) >= MIN_LEVEL_SPAN_DB || features.onset.average() >= MIN_MEAN_FLUX
     }
+
+    private fun activeCells(features: TrackFeatures, audible: IntRange, upper: Float): IntArray? {
+        val floor = maxOf(TrackFeatures.SILENCE_DB, upper - ACTIVE_RANGE_DB)
+        val cells = IntArray(audible.last - audible.first + 1)
+        var count = 0
+        for (cell in audible) {
+            if (!features.hasValidMeasurements(cell)) return null
+            if (features.loudness[cell] > floor && features.centroid[cell] > 0f) cells[count++] = cell
+        }
+        if (count == 0 || count * features.cellSeconds < MIN_ACTIVE_SECONDS) return null
+        return cells.copyOf(count)
+    }
+
+    private fun TrackFeatures.hasValidMeasurements(cell: Int): Boolean =
+        loudness[cell].isFinite() && centroid[cell].isFinite()
 
     private fun bassShare(features: TrackFeatures, audible: IntRange): Float {
         val count = TrackFeatures.BAND_COUNT
