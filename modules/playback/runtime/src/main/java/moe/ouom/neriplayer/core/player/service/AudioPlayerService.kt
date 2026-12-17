@@ -337,6 +337,14 @@ class AudioPlayerService : Service() {
             return true
         }
 
+        /** 通知快照里没有图标，换图标后需要强制重发才会更新 */
+        fun refreshAppIconFromActiveService(): Boolean {
+            val service = activeServiceInstance ?: return false
+            service.updateNotification(force = true)
+            service.updatePlaybackWidget(force = true)
+            return true
+        }
+
         internal fun refreshPlaybackWidgetAfterSeekFromActiveService(reason: String): Boolean {
             val service = activeServiceInstance ?: return false
             NPLogger.d(

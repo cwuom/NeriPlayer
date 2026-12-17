@@ -30,6 +30,7 @@ import coil.Coil
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.appicon.AppIconArtwork
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -42,6 +43,7 @@ import android.graphics.Color as AndroidColor
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 
 private const val LyricShareCardSizePx = 1080
+private const val LyricShareCardAppIconSizePx = 128
 private const val LyricShareCardCacheDir = "lyric_share_cards"
 private const val LyricShareCardBrand = "NeriPlayer"
 private const val LyricShareCardCacheMaxFiles = 8
@@ -63,7 +65,7 @@ internal suspend fun createAndShareLyricCard(
         var appIconBitmap: Bitmap? = null
         try {
             coverBitmap = loadCoverBitmap(appContext, coverUrl)
-            appIconBitmap = loadAppIconBitmap(appContext)
+            appIconBitmap = AppIconArtwork.maskedBitmap(appContext, LyricShareCardAppIconSizePx)
             val bitmap = drawLyricShareCard(
                 song = song,
                 lyricsText = lyrics.joinToString(separator = "\n") { it.text },
@@ -137,17 +139,6 @@ internal fun copyDrawableToOwnedBitmap(
     } finally {
         drawable.bounds = originalBounds
     }
-}
-
-private fun loadAppIconBitmap(context: Context): Bitmap? {
-    return runCatching {
-        copyDrawableToOwnedBitmap(
-            drawable = context.packageManager.getApplicationIcon(context.applicationInfo),
-            width = 128,
-            height = 128,
-            config = Bitmap.Config.ARGB_8888
-        )
-    }.getOrNull()
 }
 
 private fun drawLyricShareCard(

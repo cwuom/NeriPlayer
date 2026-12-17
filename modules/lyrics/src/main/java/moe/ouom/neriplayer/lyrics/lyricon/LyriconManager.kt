@@ -7,7 +7,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 object LyriconManager {
     private val controller = LyriconController()
 
-    fun initialize(context: Context) = controller.initialize(context)
+    fun initialize(context: Context, logoRes: Int) = controller.initialize(context, logoRes)
 
     fun setEnabled(isEnabled: Boolean) = controller.setEnabled(isEnabled)
 

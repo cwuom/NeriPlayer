@@ -130,7 +130,7 @@ For extension rules, see the [contribution guide](../CONTRIBUTING_EN.md#project-
 
 ### App entry points
 
-- `MainActivity` is the main UI entry point.
+- `MainActivity` is the main UI entry point; the manifest registers its subclass `AppHostActivity`. Launcher icons come from a set of activity-aliases, one per icon, with only one enabled at a time.
 - It handles startup, notification permission, external audio imports, USB attach events and `neriplayer://listen-together/join` links.
 - Web sign-in uses separate Activities.
 - The Bluetooth validation entry covers car capability validation, and `CarMediaBrowserService` covers library browsing.

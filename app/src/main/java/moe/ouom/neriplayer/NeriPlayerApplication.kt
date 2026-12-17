@@ -25,12 +25,14 @@ package moe.ouom.neriplayer
 
 import android.app.Application
 import android.content.res.Configuration
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import okhttp3.OkHttp
 import moe.ouom.neriplayer.common.locale.DeviceLocale
 import android.os.Build
 import android.webkit.WebView
 import androidx.work.Configuration as WorkConfiguration
 import moe.ouom.neriplayer.activity.UsbDeviceAttachHandling
+import moe.ouom.neriplayer.core.appicon.AppIconSync
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.di.player.installPlayerDependencies
 import moe.ouom.neriplayer.core.di.player.installPlaybackStatsCaptureBarrier
@@ -214,6 +216,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                     )
                 }
             }
+            AppContainer.launchBackgroundIo { AppIconSync.follow(this@NeriPlayerApplication) }
 
             // 提前注册前后台回调, 避免等播放器初始化后才开始统计 Activity 状态
             FloatingLyricsOverlayManager.initialize(this)
@@ -226,7 +229,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
             // 初始化 LyriconManager, 如果用户启用了 Lyricon 功能
             if (readPlaybackPreferenceSnapshotSync(this).lyriconEnabled) {
-                LyriconManager.initialize(this)
+                LyriconManager.initialize(this, AppIconStore.notificationIconRes(this))
             }
 
             AppImageLoaderInitializer.initialize(this)

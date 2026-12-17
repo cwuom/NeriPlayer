@@ -297,7 +297,8 @@ private fun MainActivity.setNeriContent(
     }
 }
 
-class MainActivity : ComponentActivity(), TemporaryOrientationHost {
+/** 主界面，清单里注册的是 [AppHostActivity]，同名组件只是默认图标的桌面入口 */
+abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
     private val startupCrashReportManager by lazy { StartupCrashReportManager(applicationContext) }
     private var externalAudioImportJob: Job? = null
@@ -352,9 +353,12 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val startup = readStartupSnapshots()
         applyStartupNightMode(startup.theme)
         val startupContentReady = installStartupSplash(startupLoadingStartedAtMs)
-        super.onCreate(savedInstanceState)
-        restoreNowPlayingOrientation(savedInstanceState)
+        val handedOverState = takeHandedOverState()
+        val restoredState = savedInstanceState ?: handedOverState
+        super.onCreate(restoredState)
+        restoreNowPlayingOrientation(restoredState)
         configureMainWindow(startup)
+        followAppIcon(justReopened = handedOverState != null) { Bundle().also(::onSaveInstanceState) }
         if (safeModeActive) {
             setSafeModeContent(startup.theme)
             return
@@ -1357,7 +1361,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     SafeModeManager.restoreNormalStartup(this)
                 }
             ).restore()
-            val restartIntent = Intent(this, MainActivity::class.java).apply {
+            val restartIntent = Intent(this, AppHostActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
             startActivity(restartIntent)
@@ -1434,7 +1438,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val action = launcherShortcutActionFromIntentAction(intent?.action) ?: return false
         NPLogger.i("MainActivity", "Launcher shortcut requested: $action")
         pendingLauncherShortcutRequest.value = LauncherShortcutRequest(token = ++launcherShortcutRequestToken, action = action)
-        setIntent(Intent(this, MainActivity::class.java))
+        setIntent(Intent(this, AppHostActivity::class.java))
         return true
     }
 
@@ -1447,7 +1451,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private fun handleListenTogetherInviteIntent(intent: Intent?): Boolean {
         val invite = parseListenTogetherInvite(intent?.data) ?: return false
         presentListenTogetherInvite(invite)
-        setIntent(Intent(this, MainActivity::class.java))
+        setIntent(Intent(this, AppHostActivity::class.java))
         return true
     }
 
@@ -1572,7 +1576,7 @@ class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         externalAudioMetadataHydrationJob?.cancel()
         val requestToken = ++externalAudioRequestToken
         pendingExternalAudioServiceStart = null
-        setIntent(Intent(this, MainActivity::class.java))
+        setIntent(Intent(this, AppHostActivity::class.java))
 
         externalAudioImportJob = lifecycleScope.launch {
             try {

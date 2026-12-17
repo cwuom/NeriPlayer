@@ -9,7 +9,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 
@@ -36,7 +36,7 @@ internal class SyncFailureNotification(
         channel.description = context.getString(channelDescription)
         manager.createNotificationChannel(channel)
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+            .setSmallIcon(AppIconStore.notificationIconRes(context))
             .setContentTitle(context.getString(title)).setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT).setAutoCancel(true).build()
         manager.notify(notificationId, notification)

@@ -33,6 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R
+import moe.ouom.neriplayer.common.appicon.AppIconArtwork
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
@@ -80,7 +81,6 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
     private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
     // 复用应用的图片加载器，避免再维护一套独立的内存与磁盘缓存
     private val imageLoader by lazy { Coil.imageLoader(appContext) }
-    private val appIcon by lazy { Icon.createWithResource(appContext, appContext.applicationInfo.icon) }
     private val networkMutex = Mutex()
     private val artworkCache = object : LruCache<String, XiaomiSuperIslandArtwork>(ARTWORK_CACHE_BYTES) {
         override fun sizeOf(key: String, value: XiaomiSuperIslandArtwork): Int = value.byteCount
@@ -552,7 +552,7 @@ internal class XiaomiSuperIslandLyricBridge(context: Context) {
                 createPicture("miui.land.pic_island", it)
             }
             val shareKey = artwork?.share?.let { createPicture("miui.focus.pic_share", it) }
-            val appKey = createPicture("miui.focus.pic_app", appIcon)
+            val appKey = createPicture("miui.focus.pic_app", AppIconArtwork.systemIcon(appContext))
 
             ticker = displayLyric.ifBlank { fullLyric }
             tickerPic = appKey

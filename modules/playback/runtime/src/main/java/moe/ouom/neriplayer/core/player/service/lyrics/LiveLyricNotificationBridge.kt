@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
@@ -670,7 +671,7 @@ internal fun buildLiveUpdateNotification(
     val localized = LanguageManager.applyLanguage(context)
     val progressColor = resolveLiveUpdateAccentColor(accentColor) ?: liveUpdateSystemAccentColor(context)
     val builder = NotificationCompat.Builder(context, LiveLyricNotificationBridge.CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification_small)
+        .setSmallIcon(AppIconStore.notificationIconRes(context))
         .setContentTitle(content.title)
         .setContentText(content.text)
         .setSubText(content.subText)

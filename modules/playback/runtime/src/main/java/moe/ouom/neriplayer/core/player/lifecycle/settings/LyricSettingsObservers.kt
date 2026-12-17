@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
@@ -36,7 +37,7 @@ internal class LyricSettingsObservers(
                 LyriconManager.setEnabled(enabled)
                 if (enabled) {
                     if (!LyriconManager.isInitialized()) {
-                        LyriconManager.initialize(engine.application)
+                        LyriconManager.initialize(engine.application, AppIconStore.notificationIconRes(engine.application))
                     }
                     externalLyricOutput.syncLyriconSong(nowPlaying.currentSong.value)
                     LyriconManager.setPlaybackState(status.isPlaying.value)

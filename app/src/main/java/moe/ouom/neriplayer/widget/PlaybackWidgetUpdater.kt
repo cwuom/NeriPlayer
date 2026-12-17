@@ -18,13 +18,11 @@ import android.os.SystemClock
 import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.annotation.LayoutRes
 import androidx.core.content.edit
-import androidx.core.graphics.drawable.toBitmap
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R
-import moe.ouom.neriplayer.activity.MainActivity
+import moe.ouom.neriplayer.activity.AppHostActivity
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import java.io.File
@@ -357,9 +355,7 @@ internal object PlaybackWidgetUpdater {
             if (includeBitmapPayload && compact) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
         val compactBackdrop = if (compact && includeBitmapPayload && !transparent) {
-            val cover = visuals.compactArtwork ?: requireNotNull(
-                AppCompatResources.getDrawable(context, R.drawable.ic_neriplayer_round),
-            ).toBitmap(512, 512)
+            val cover = visuals.compactArtwork ?: playbackWidgetAppIconBackdrop(context)
             playbackWidgetCompactBackdrop(cover, size, cornerRadiusDp,
                 renderScale = context.resources.displayMetrics.density,
                 scrimContentStart = playbackWidgetCompactScrimContentStart(size, context.resources.configuration.fontScale))
@@ -384,7 +380,7 @@ internal object PlaybackWidgetUpdater {
             views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
             views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
         } else {
-            views.setImageViewResource(R.id.widget_album_art, R.drawable.ic_neriplayer_round)
+            views.setAppIconArtwork(context, R.id.widget_album_art)
             if (!compact) {
                 views.setInt(R.id.widget_album_shell, "setBackgroundResource", R.drawable.widget_album_background)
             }
@@ -729,7 +725,7 @@ internal object PlaybackWidgetUpdater {
         return PendingIntent.getActivity(
             context,
             REQUEST_OPEN_APP,
-            Intent(context, MainActivity::class.java).apply {
+            Intent(context, AppHostActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

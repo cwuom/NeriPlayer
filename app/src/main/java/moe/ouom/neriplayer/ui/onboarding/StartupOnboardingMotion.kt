@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.ui.onboarding
 
-import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
@@ -67,14 +65,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -85,13 +79,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
-import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.appicon.drawAppIcon
+import moe.ouom.neriplayer.ui.component.appicon.rememberAppIcon
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -342,7 +335,7 @@ private fun MaterialStartupEmblem(
     val corePath = remember { Path() }
     val container = colors.primaryContainer
     val edge = colors.primary.copy(alpha = 0.18f)
-    val appIcon = rememberStartupAppIcon()
+    val appIcon = rememberAppIcon()
     val appIconAlpha by animateFloatAsState(if (icon == null) 1f else 0f, tween(220), label = "startup_app_icon")
     Box(
         modifier = modifier
@@ -351,7 +344,7 @@ private fun MaterialStartupEmblem(
                 // 只转外形不转图标, 纯色色块保持干净, 边缘一圈细描边提升清晰度
                 buildStartupScallopPath(this.size, fromLobes, toLobes, morph.value, 0.12f, spin, corePath)
                 drawPath(corePath, container)
-                clipPath(corePath) { drawStartupAppIcon(appIcon, appIconAlpha) }
+                clipPath(corePath) { drawAppIcon(appIcon, appIconAlpha) }
                 drawPath(corePath, edge, style = Stroke(width = 1.dp.toPx()))
             },
         contentAlignment = Alignment.Center
@@ -370,7 +363,7 @@ private fun CleanStartupEmblem(
     val shape = remember(size) { ContinuousRoundedCornerShape(size * 0.3f) }
     val top = lerp(colors.primary, Color.White, 0.14f)
     val bottom = lerp(colors.primary, Color.Black, 0.08f)
-    val appIcon = rememberStartupAppIcon()
+    val appIcon = rememberAppIcon()
     val appIconAlpha by animateFloatAsState(if (icon == null) 1f else 0f, tween(220), label = "startup_app_icon")
     val outlinePath = remember { Path() }
     Box(
@@ -387,7 +380,7 @@ private fun CleanStartupEmblem(
                 drawOutline(outline, Brush.verticalGradient(listOf(top, bottom)))
                 outlinePath.rewind()
                 outlinePath.addOutline(outline)
-                clipPath(outlinePath) { drawStartupAppIcon(appIcon, appIconAlpha) }
+                clipPath(outlinePath) { drawAppIcon(appIcon, appIconAlpha) }
                 // 只留一道细的上缘高光, 不铺白雾
                 drawOutline(
                     outline,
@@ -426,39 +419,6 @@ private fun StartupEmblemGlyph(icon: ImageVector?, tint: Color, size: Dp) {
                 modifier = Modifier.size(size * 0.42f)
             )
         }
-    }
-}
-
-/** 直接取系统同款的自适应启动图标, 前景是 1024px 位图, 开 mipmap 让缩小后边缘不发糊 */
-@Composable
-private fun rememberStartupAppIcon(): AdaptiveIconDrawable? {
-    val context = LocalContext.current
-    return remember(context) {
-        (ContextCompat.getDrawable(context, AppR.mipmap.ic_launcher)?.mutate() as? AdaptiveIconDrawable)?.also { icon ->
-            (icon.foreground as? BitmapDrawable)?.apply {
-                setMipMap(true)
-                setFilterBitmap(true)
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawStartupAppIcon(icon: AdaptiveIconDrawable?, alpha: Float) {
-    if (icon == null || alpha <= 0f) return
-    // 自适应图标两层都是 108dp, 只有中间 72dp 可见, 所以向外扩出四分之一
-    val inset = size.minDimension * 0.25f
-    val left = -inset.roundToInt()
-    val top = -inset.roundToInt()
-    val right = (size.width + inset).roundToInt()
-    val bottom = (size.height + inset).roundToInt()
-    drawIntoCanvas { canvas ->
-        val native = canvas.nativeCanvas
-        val saved = native.saveLayerAlpha(0f, 0f, size.width, size.height, (alpha * 255).roundToInt())
-        listOfNotNull(icon.background, icon.foreground).forEach { layer ->
-            layer.setBounds(left, top, right, bottom)
-            layer.draw(native)
-        }
-        native.restoreToCount(saved)
     }
 }
 

@@ -9,7 +9,7 @@
         <intent
             android:action="moe.ouom.neriplayer.action.CONTINUE_PLAYBACK"
             android:targetPackage="moe.ouom.neriplayer.benchmark"
-            android:targetClass="moe.ouom.neriplayer.activity.MainActivity" />
+            android:targetClass="moe.ouom.neriplayer.activity.AppHostActivity" />
     </shortcut>
 
     <shortcut
@@ -21,7 +21,7 @@
         <intent
             android:action="moe.ouom.neriplayer.action.OPEN_EXPLORE"
             android:targetPackage="moe.ouom.neriplayer.benchmark"
-            android:targetClass="moe.ouom.neriplayer.activity.MainActivity" />
+            android:targetClass="moe.ouom.neriplayer.activity.AppHostActivity" />
     </shortcut>
 
     <shortcut
@@ -33,7 +33,7 @@
         <intent
             android:action="moe.ouom.neriplayer.action.OPEN_LIBRARY"
             android:targetPackage="moe.ouom.neriplayer.benchmark"
-            android:targetClass="moe.ouom.neriplayer.activity.MainActivity" />
+            android:targetClass="moe.ouom.neriplayer.activity.AppHostActivity" />
     </shortcut>
 
     <shortcut
@@ -45,6 +45,6 @@
         <intent
             android:action="moe.ouom.neriplayer.action.SHUFFLE_FAVORITES"
             android:targetPackage="moe.ouom.neriplayer.benchmark"
-            android:targetClass="moe.ouom.neriplayer.activity.MainActivity" />
+            android:targetClass="moe.ouom.neriplayer.activity.AppHostActivity" />
     </shortcut>
 </shortcuts>

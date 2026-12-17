@@ -278,6 +278,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "listen_together_server" -> g(Icons.Rounded.Dns, Teal)
     "listen_together_nickname" -> g(Icons.Rounded.Badge, Orange)
     "about_debug" -> g(Icons.Rounded.BugReport, Graphite)
+    "about_app_icon" -> g(Icons.Rounded.Palette, Pink)
     "about_version" -> g(Icons.Rounded.Update, Graphite)
     "about_update" -> g(Icons.Rounded.SystemUpdate, Green)
     "about_build_uuid" -> g(Icons.Rounded.Fingerprint, Indigo)

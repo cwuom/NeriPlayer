@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyReceiptBatcher
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -1410,7 +1411,7 @@ class ManagedDownloadMigrationWorker(
             ?.times(100f)
             ?.toInt()
         val notification = NotificationCompat.Builder(localizedContext, NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+            .setSmallIcon(AppIconStore.notificationIconRes(applicationContext))
             .setContentTitle(localizedContext.getString(CoreCommonR.string.settings_download_directory_migrating))
             .setContentText(
                 progress?.currentFileName?.takeIf(String::isNotBlank)

@@ -278,7 +278,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 - `MainActivity.kt` 是主界面与音频分享 / 深链入口，负责安全模式、启动流程、免责声明、启动引导、外部音频导入、一起听深链和顶层 Compose 宿主。
 - `activity/car/BluetoothMediaValidationActivity.kt` 是系统蓝牙媒体能力确认入口。
-- USB 插入通过 Activity alias 转到 `MainActivity`。
+- 清单里注册的主界面是 `AppHostActivity`，它直接继承 `MainActivity`。`MainActivity` 这个组件名现在是默认图标的桌面入口（activity-alias），用户换图标后会被停用，应用内跳转、快捷方式和通知都要指向 `AppHostActivity`。
+- 可更换的应用图标登记在 `AppIconPreset`，桌面入口的切换在 `core/appicon/LauncherIconEntries.kt`。需要显示应用图标的地方从 `AppIconArtwork` 或 `AppIconStore` 取，不要直接引用 `R.mipmap.ic_launcher`。
+- USB 插入通过 Activity alias 转到 `AppHostActivity`。
 - 车载浏览服务和封面 Provider 由播放运行库的 Manifest 声明，各入口按自身权限与调用方边界维护。
 - 平台登录 Activity 位于 `activity/auth/`，在独立次进程中运行。
 - `activity/sync/` 保存 Activity 侧的同步告警状态。
