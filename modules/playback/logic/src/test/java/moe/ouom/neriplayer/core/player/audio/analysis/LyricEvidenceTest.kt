@@ -19,7 +19,7 @@ class LyricEvidenceTest {
     @Test
     fun negationSuppressesTheMatchWithoutInventingAnOppositeMood() {
         val negated = listOf(
-            "不开心", "不開心", "並不太快樂", "并不太开心", "不是很快乐", "一点也不开心", "我不再孤独", "没有希望也没有眼泪",
+            "不微笑", "不得微笑", "不开心", "不開心", "並不太快樂", "并不太开心", "不是很快乐", "一点也不开心", "我不再孤独", "没有希望也没有眼泪",
             "not happy", "not at all happy", "I’m NOT so happy", "isn't very happy", "never sad",
             "I can't smile", "no more tears", "without hope", "大丈夫じゃない"
         )
@@ -32,12 +32,21 @@ class LyricEvidenceTest {
     fun negationStaysLocalAndKeepsLaterAssertions() {
         val happy = LyricMoodLexicon.evidence(lines("happy"))
         for (line in listOf(
-            "不开心，但今天很开心", "不是不开心", "特别开心", "not unhappy, happy", "not not happy",
+            "不开心，但今天很开心", "不是不开心", "不得不微笑", "不能不微笑", "特别开心", "not unhappy, happy", "not not happy",
             "快樂", "not\nhappy", "不\n开心", "not only happy", "not sad but happy", "never sad. happy", "not happy, happy", "no! happy"
         )) {
             assertEquals(line, happy, LyricMoodLexicon.evidence(lines(line)))
         }
         assertEquals(happy, LyricMoodLexicon.evidence(lines("not", "happy")))
+    }
+
+    @Test
+    fun modifiersKeepNegationLocalToTheNextFewWords() {
+        val happy = LyricMoodLexicon.evidence(lines("happy"))
+        assertTrue(LyricMoodLexicon.evidence(lines("not\tat all very happy")).isEmpty())
+        assertEquals(happy, LyricMoodLexicon.evidence(lines("not at all very very happy")))
+        assertEquals(happy, LyricMoodLexicon.evidence(lines("not at all\rhappy")))
+        assertEquals(happy, LyricMoodLexicon.evidence(lines("isn't ever not happy")))
     }
 
     @Test
