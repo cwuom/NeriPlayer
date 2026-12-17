@@ -76,7 +76,7 @@ internal class PlaybackProgressUpdates(
     private val interactiveNowPlayingVisible get() = engine.interactiveNowPlayingVisible
 
     private fun shouldStartProgressUpdatesNow(): Boolean {
-        if (isProgressJobRunning()) return false
+        if (!initialized || !engine.isPlayerInitialized() || isProgressJobRunning()) return false
         return shouldRunPlaybackProgressUpdates(
             initialized = initialized,
             pendingMediaLoad = playbackAttempt.isPendingMediaLoadActive(),
@@ -99,32 +99,34 @@ internal class PlaybackProgressUpdates(
         )
         playbackProgressOwner.resetStatsClock()
         playbackProgressTicker.start(mainScope) {
-            while (isActive) {
-                val intervalMs = progressUpdateIntervalMs()
-                runProgressUpdateTick()
-                delay(intervalMs.milliseconds)
+            while (isActive && initialized && engine.isPlayerInitialized()) {
+                val positionMs = runProgressUpdateTick()
+                delay(progressUpdateIntervalMs(positionMs).milliseconds)
             }
         }
     }
 
-    private fun progressUpdateIntervalMs(): Long = resolveProgressIntervalWithLyricBoundary(
+    private fun progressUpdateIntervalMs(positionMs: Long?): Long = resolveProgressIntervalWithLyricBoundary(
         baseIntervalMs = resolvePlaybackProgressUpdateIntervalMs(
             playbackProgressAdvanceReported = playbackAttempt.progressAdvanceReported,
             interactiveNowPlayingVisible = interactiveNowPlayingVisible,
             realtimeExternalLyricsActive = externalLyricOutput.isRealtimeCadenceActive()
         ),
         interactiveNowPlayingVisible = interactiveNowPlayingVisible,
-        lyricBoundaryIntervalMs = { externalLyricOutput.lyricBoundaryProgressIntervalMs(readProgressPosition()) }
+        lyricBoundaryIntervalMs = { externalLyricOutput.lyricBoundaryProgressIntervalMs(positionMs) }
     )
 
-    private fun runProgressUpdateTick() {
-        val positionMs = readProgressPosition() ?: return
-        publishProgressPosition(positionMs)
+    private fun runProgressUpdateTick(): Long? {
+        val actualMs = readProgressPosition() ?: return null
+        // 拖动时可以先显示目标位置，卡顿判断只能使用播放器实际走过的位置
+        val positionMs = playbackProgressOwner.resolveDisplayedPosition(actualMs)
+        publishProgressPosition(positionMs, actualMs)
+        return positionMs
     }
 
     private fun readProgressPosition(): Long? =
         try {
-            playbackProgressOwner.resolveDisplayedPosition(player.currentPosition.coerceAtLeast(0L))
+            player.currentPosition.coerceAtLeast(0L)
         } catch (error: Throwable) {
             logProgressReadFailure(error)
             null
@@ -134,10 +136,10 @@ internal class PlaybackProgressUpdates(
         NPLogger.w("NERI-PlayerManager", "progress update read failed for ${currentSongNameForProgressLog()}", error)
     }
 
-    private fun publishProgressPosition(positionMs: Long) {
+    private fun publishProgressPosition(positionMs: Long, actualMs: Long) {
         playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, positionMs)
-        reportFirstProgressAdvanceIfNeeded()
-        reportRuntimeProgressIfAdvanced()
+        reportFirstProgressAdvanceIfNeeded(actualMs)
+        reportRuntimeProgressIfAdvanced(actualMs)
         val durationMs = readProgressDuration()
         if (applyProgressAutoSkipIfNeeded(positionMs, durationMs)) return
         updateLyriconProgressIfEnabled(positionMs, durationMs)
@@ -147,16 +149,16 @@ internal class PlaybackProgressUpdates(
         maybeReportProgressStats(positionMs)
     }
 
-    private fun reportFirstProgressAdvanceIfNeeded() {
+    private fun reportFirstProgressAdvanceIfNeeded(actualMs: Long) {
         if (playbackAttempt.progressAdvanceReported) return
-        reportFirstProgressAdvanceIfDetected()
+        reportFirstProgressAdvanceIfDetected(actualMs)
     }
 
-    private fun reportFirstProgressAdvanceIfDetected() {
-        if (!playbackStartupWatchdog.isPlaybackActuallyAdvancing()) return
+    private fun reportFirstProgressAdvanceIfDetected(actualMs: Long) {
+        if (!playbackStartupWatchdog.isPlaybackActuallyAdvancing(actualMs)) return
         NPLogger.i(
             "NERI-PlayerManager",
-            "playback position started advancing: token=$playbackRequestToken, song=${currentSongNameForProgressLog()}, positionMs=${player.currentPosition}"
+            "playback position started advancing: token=$playbackRequestToken, song=${currentSongNameForProgressLog()}, positionMs=$actualMs"
         )
         playbackAttempt.markProgressAdvanceReported()
         playbackStartupWatchdog.resetRecoveryAttempts()
@@ -165,14 +167,12 @@ internal class PlaybackProgressUpdates(
         urlRefresh.resetBiliHttpErrorRefresh()
         playbackStartupWatchdog.cancel(reason = "position_advanced")
         PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
-        playbackRuntimeWatchdog.recordProgress(player.currentPosition)
-        playbackRuntimeWatchdog.schedule(reason = "position_advanced")
         playbackStatsOwner.onPlayingChanged(true, "progress_position_advanced", writesEnabled = initialized)
     }
 
-    private fun reportRuntimeProgressIfAdvanced() {
+    private fun reportRuntimeProgressIfAdvanced(actualMs: Long) {
         if (!playbackAttempt.progressAdvanceReported) return
-        playbackRuntimeWatchdog.recordProgress(player.currentPosition)
+        playbackRuntimeWatchdog.recordProgress(actualMs)
         playbackRuntimeWatchdog.schedule(reason = "progress_tick")
     }
 

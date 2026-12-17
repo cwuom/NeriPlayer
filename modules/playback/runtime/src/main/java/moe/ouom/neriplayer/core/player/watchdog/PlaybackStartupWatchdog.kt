@@ -458,11 +458,11 @@ internal class PlaybackStartupWatchdog(
         return player.currentPosition.coerceAtLeast(0L) <= STARTUP_STALL_POSITION_TOLERANCE_MS
     }
 
-    fun isPlaybackActuallyAdvancing(): Boolean {
+    fun isPlaybackActuallyAdvancing(currentPositionMs: Long): Boolean {
         if (!port.isPlayerInitialized()) return false
         if (!player.isPlaying) return false
         return hasPlaybackProgressAdvancedSinceBaseline(
-            currentPositionMs = player.currentPosition,
+            currentPositionMs = currentPositionMs,
             baselinePositionMs = attempt.progressBaselinePositionMs,
             toleranceMs = STARTUP_STALL_POSITION_TOLERANCE_MS
         )

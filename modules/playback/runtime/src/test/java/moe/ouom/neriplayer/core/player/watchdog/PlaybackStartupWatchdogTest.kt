@@ -370,12 +370,12 @@ class PlaybackStartupWatchdogTest {
 
         h.attempt.resetProgressBaseline(1_000L)
         h.port.fake.positionMs = 1_000L + STARTUP_STALL_POSITION_TOLERANCE_MS
-        assertFalse(h.watchdog.isPlaybackActuallyAdvancing())
+        assertFalse(h.watchdog.isPlaybackActuallyAdvancing(h.port.fake.positionMs))
         h.port.fake.positionMs += 1L
-        assertTrue(h.watchdog.isPlaybackActuallyAdvancing())
+        assertTrue(h.watchdog.isPlaybackActuallyAdvancing(h.port.fake.positionMs))
 
         h.port.playerInitialized = false
-        assertFalse(h.watchdog.isPlaybackActuallyAdvancing())
+        assertFalse(h.watchdog.isPlaybackActuallyAdvancing(h.port.fake.positionMs))
         assertFalse(h.watchdog.isReadyAtStartUnhealthy())
     }
 
