@@ -41,6 +41,29 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `an attenuated mix keeps the quieter stem protected until separate audio is ready`() {
+        stream.flush(holdForVocals = true)
+        val attenuated = accompanimentOnly.copy(gains = MixGains(0.5f, 0.5f))
+        stream.offer(pcm(6 * window), 0L)
+        checkNotNull(stream.nextOutput(attenuated, 0L))
+        stream.commitOutput()
+        val vocalsOnly = accompanimentOnly.copy(gains = MixGains(1f, 0.5f))
+        repeat(8) {
+            val chunk = checkNotNull(stream.nextOutput(vocalsOnly, 20L * it))
+            assertTrue(peak(chunk.toBytes()) <= 5_000)
+            stream.commitOutput()
+        }
+        stream.setSeparating(true)
+        separateEverything()
+        repeat(6) {
+            val chunk = checkNotNull(stream.nextOutput(vocalsOnly, 200L + 20L * it))
+            if (it == 5) assertTrue(peak(chunk.toBytes()) > 9_500)
+            stream.commitOutput()
+        }
+        assertFalse(stream.progress().starved)
+    }
+
+    @Test
     fun `uniform attenuation preserves the low bits of 32 bit PCM`() {
         val high = checkNotNull(KaraokePcmFormat.of(192_000, 1, C.ENCODING_PCM_32BIT))
         val source = KaraokeStream(high, window, lookaheadFrames = 0)
