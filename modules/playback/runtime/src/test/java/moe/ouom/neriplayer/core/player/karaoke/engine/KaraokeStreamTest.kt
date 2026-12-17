@@ -10,6 +10,7 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class KaraokeStreamTest {
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
@@ -185,6 +186,54 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `equal levels scale the song at once without any vocals`() {
+        for (level in listOf(0f, 0.5f, 1.5f)) {
+            stream.flush(holdForVocals = true)
+            val input = pcm(frames = 2_000)
+            val expected = scaled(input, level)
+            stream.offer(input, 0L)
+
+            val output = drain(KaraokeMixTarget(wet = true, gains = MixGains(level, level), holdTimeoutMs = 1_000L))
+
+            assertArrayEquals("level $level", expected, output.samples())
+            assertFalse(stream.progress().starved)
+        }
+    }
+
+    @Test
+    fun `without vocals the song never gets louder than the louder of the two levels`() {
+        stream.flush(holdForVocals = true)
+        val input = pcm(frames = 2_000)
+        val expected = scaled(input, 0.75f)
+        stream.offer(input, 0L)
+
+        val output = drain(KaraokeMixTarget(wet = true, gains = MixGains(0.5f, 0.75f), holdTimeoutMs = 0L))
+
+        assertArrayEquals(expected, output.samples())
+        assertTrue(stream.progress().starved)
+    }
+
+    @Test
+    fun `running out of vocals never jumps above the louder of the two levels`() {
+        val quiet = KaraokeMixTarget(wet = true, gains = MixGains(0.25f, 0.5f), holdTimeoutMs = 0L)
+        stream.flush(holdForVocals = true)
+        stream.setSeparating(true)
+        stream.offer(pcm(frames = window + 4 * 44_100), 0L)
+        separateEverything()
+        stream.setSeparating(false)
+        val covered = stream.progress().bufferedVocalFrames.toInt()
+        val original = pcm(frames = window + 4 * 44_100).toShorts()
+
+        val output = drain(quiet).samples()
+
+        // 人声用完之后也不能比较响的那一路更响
+        assertTrue(covered in 1 until output.size / MODEL_CHANNELS)
+        for (index in output.indices) {
+            assertTrue("sample $index", abs(output[index].toInt()) <= abs(original[index].toInt()) / 2 + 1)
+        }
+    }
+
+    @Test
     fun `levels morph from the original once enough vocals are ready`() {
         stream.setSeparating(true)
         val frames = 6 * window
@@ -343,7 +392,20 @@ class KaraokeStreamTest {
         assertNull(stream.takeWork(scratch, hop))
     }
 
-    private class Drained(val bytes: ByteArray, val chunkFrames: List<Int>, val times: List<Long>)
+    private class Drained(val bytes: ByteArray, val chunkFrames: List<Int>, val times: List<Long>) {
+        fun samples(): ShortArray {
+            val view = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            return ShortArray(view.remaining(), view::get)
+        }
+    }
+
+    private fun ByteBuffer.toShorts(): ShortArray {
+        val view = duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return ShortArray(view.remaining(), view::get)
+    }
+
+    private fun scaled(input: ByteBuffer, level: Float): ShortArray =
+        input.toShorts().let { samples -> ShortArray(samples.size) { (samples[it] * level).roundToInt().toShort() } }
 
     private fun drain(target: KaraokeMixTarget, nowMs: Long = 0L): Drained {
         val bytes = ArrayList<Byte>()

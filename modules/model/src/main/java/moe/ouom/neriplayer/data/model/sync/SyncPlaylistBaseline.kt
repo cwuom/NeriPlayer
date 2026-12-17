@@ -26,6 +26,20 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
             (digest.fingerprint(remote.name) != (previous.remote ?: previous.local))
     }
 
+    // 上传期间本地可能再次改名，只确认两边已经一致的名称，成员仍要等本地应用成功
+    fun afterPublication(local: List<SyncPlaylist>, published: List<SyncPlaylist>): String? {
+        val originals = local.associateBy { it.id }
+        val next = snapshots.orEmpty().toMutableMap()
+        val digest = MessageDigest.getInstance("SHA-256")
+        for (playlist in published) {
+            val original = originals[playlist.id] ?: continue
+            if (playlist.isDeleted || original.isDeleted || playlist.name != original.name) continue
+            val name = digest.fingerprint(playlist.name)
+            next[playlist.id] = Snapshot(name, members = next[playlist.id]?.members)
+        }
+        return if (next == snapshots.orEmpty()) null else Json.encodeToString(next)
+    }
+
     fun membershipChanges(local: SyncPlaylist, remote: SyncPlaylist): Pair<Boolean, Boolean>? {
         val previous = snapshots?.get(local.id)?.members ?: return null
         val digest = MessageDigest.getInstance("SHA-256")
