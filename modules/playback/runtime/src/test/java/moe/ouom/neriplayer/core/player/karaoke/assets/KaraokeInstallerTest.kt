@@ -298,15 +298,43 @@ class KaraokeInstallerTest {
         assertFalse(store.isInstalled(shared))
     }
 
+    @Test
+    fun `old npu weights keep running until the ones a release replaces them with are installed`() = runBlocking {
+        importNpuWeights()
+        KaraokeNpuCatalog.librariesFor("v81").orEmpty().forEach {
+            File(store.npuDirectory("v81"), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
+        }
+        val old = checkNotNull(checkNotNull(installer().cachedManifest()).models.single().npu).file
+        val newer = ByteArray(9_500) { (it * 5).toByte() }
+        files["npu2.gguf"] = newer
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu2.gguf", newer).toByteArray()
+
+        val manifest = installer().refreshManifest()
+        val model = manifest.models.single()
+        assertTrue(installer().isNpuInstalled(model))
+        assertEquals(store.modelFile(old), installer().specOf(model, onNpu = true)?.npu?.file)
+        assertEquals(newer.size.toLong(), installer().pendingNpuBytes(manifest, model))
+
+        installer().installNpu(manifest, model) { _, _, _ -> }
+
+        assertEquals(store.modelFile(checkNotNull(model.npu).file), installer().specOf(model, onNpu = true)?.npu?.file)
+        assertFalse(store.isInstalled(old))
+        assertEquals(0L, installer().pendingNpuBytes(manifest, model))
+    }
+
     /** 导入带 NPU 版的清单和 NPU 权重，运行库的校验值和应用内置的对不上，装不上 */
     private suspend fun importNpuWeights() {
         val gguf = ByteArray(9_000) { (it * 7).toByte() }
         files["npu.zip"] = zipOf("libnvsnpu.so", "libggml-htp-v81.so")
         files["npu.gguf"] = gguf
-        val weightsEntry = fileEntry("npu.gguf", gguf) + ""","memoryMb":470}"""
-        val json = manifestJson().dropLast(3) + ""","npu":{$weightsEntry}],"npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",""" +
-            """"packages":{"v81":{${fileEntry("npu.zip", files.getValue("npu.zip"))}}}}}"""
+        val json = npuManifest("npu.gguf", gguf)
         installer().importFiles(listOf(KaraokeImportSource { json.byteInputStream() }, KaraokeImportSource { gguf.inputStream() }))
+    }
+
+    private fun npuManifest(name: String, gguf: ByteArray): String {
+        val weightsEntry = fileEntry(name, gguf) + ""","memoryMb":470}"""
+        return manifestJson().dropLast(3) + ""","npu":{$weightsEntry}],"npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",""" +
+            """"packages":{"v81":{${fileEntry("npu.zip", files.getValue("npu.zip"))}}}}}"""
     }
 
     private fun fileEntry(name: String, bytes: ByteArray) = """"file":"$name","size":${bytes.size},"sha256":"${hash(bytes)}""""

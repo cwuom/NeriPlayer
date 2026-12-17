@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import java.util.Locale
@@ -115,12 +116,15 @@ internal fun karaokeComputeNote(state: KaraokeUiState): Int {
         compute == KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
         npu.issue == KaraokeNpuIssue.FAILED -> CoreCommonR.string.karaoke_compute_npu_failed
         npu.issue == KaraokeNpuIssue.LOW_MEMORY -> CoreCommonR.string.karaoke_compute_npu_memory
-        npu.offered && npu.install != KaraokeInstallState.Installed -> CoreCommonR.string.karaoke_compute_npu_missing
+        npu.waitsForDownload() -> CoreCommonR.string.karaoke_compute_npu_missing
         compute == KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
         npu.offered -> CoreCommonR.string.karaoke_compute_npu_desc
         else -> CoreCommonR.string.karaoke_compute_npu_not_offered
     }
 }
+
+// 发布页换了 NPU 权重时旧的仍在用，只是可以下载新的，不算没下载
+private fun KaraokeNpuState.waitsForDownload(): Boolean = offered && install != KaraokeInstallState.Installed && !active
 
 internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
     state.settings.compute != KaraokeCompute.CPU && state.npu.issue != null

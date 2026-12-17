@@ -16,10 +16,11 @@ internal data class KaraokeNpuStatus(
     fun runs(modelId: String?, compute: KaraokeCompute): Boolean =
         compute != KaraokeCompute.CPU && issue == null && modelId in installedIds
 
+    /** 发布页换了 NPU 权重时，旧的照样能用，但新的还没下载，所以显示为可以下载 */
     fun refreshed(installedIds: Set<String>, targetId: String?, pendingBytes: Long, keepRunning: Boolean): KaraokeNpuStatus = copy(
         installedIds = installedIds,
         pendingBytes = pendingBytes,
-        install = install.refreshed(targetId != null && targetId in installedIds, keepRunning)
+        install = install.refreshed(targetId != null && targetId in installedIds && pendingBytes == 0L, keepRunning)
     )
 }
 

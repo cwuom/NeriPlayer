@@ -144,6 +144,25 @@ class KaraokeManifestTest {
         assertEquals(released, released.keepingNpu(old) { false })
     }
 
+    @Test
+    fun `installed npu weights stay in use until the ones a release replaces them with are installed`() {
+        fun withNpu(file: String) = usable(manifest(model("l", "ultra").dropLast(1) + ""","npu":{"file":"$file","size":7,"sha256":"$hash"}}"""))
+        val installed = mutableSetOf("old.gguf")
+        val released = withNpu("new.gguf")
+
+        val merged = released.keepingNpu(withNpu("old.gguf")) { it.name in installed }
+        val model = checkNotNull(merged.model("l"))
+        assertEquals("new.gguf", model.npu?.file?.name)
+        assertEquals("old.gguf", model.installedNpu { it.name in installed }?.file?.name)
+        assertEquals(merged, usable(merged.toJson()))
+
+        installed += "new.gguf"
+        assertEquals("new.gguf", model.installedNpu { it.name in installed }?.file?.name)
+        assertNull(released.keepingNpu(merged) { it.name in installed }.model("l")?.previousNpu)
+        // 清单自己写的旧权重不算数，只认之前装过的
+        assertNull(merged.keepingNpu(null) { true }.model("l")?.previousNpu)
+    }
+
     private fun usable(text: String) = (parse(text) as KaraokeManifestResult.Usable).manifest
 
     private fun model(id: String, tier: String) =

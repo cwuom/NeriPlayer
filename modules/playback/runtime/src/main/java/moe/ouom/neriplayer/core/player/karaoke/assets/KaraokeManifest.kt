@@ -31,8 +31,14 @@ internal data class KaraokeManifestModel(
     /** 运行时额外占用的内存，0 表示清单里没有写 */
     val memoryMb: Int = 0,
     /** 没有 NPU 版时为空 */
-    val npu: KaraokeNpuWeights? = null
-)
+    val npu: KaraokeNpuWeights? = null,
+    /** 发布页换了 NPU 权重时，已经装好的旧权重；新的装好之前接着用它 */
+    val previousNpu: KaraokeNpuWeights? = null
+) {
+    /** 能直接用的 NPU 权重，新的优先 */
+    fun installedNpu(isInstalled: (KaraokeRemoteFile) -> Boolean): KaraokeNpuWeights? =
+        listOfNotNull(npu, previousNpu).firstOrNull { isInstalled(it.file) }
+}
 
 /**
  * 发布页上的清单：说明有哪些模型、各自的大小和校验值，以及运行库压缩包
@@ -70,10 +76,22 @@ internal data class KaraokeManifest(
         return if (kept.isEmpty()) this else copy(models = models + kept)
     }
 
-    /** 新清单没有提到的 NPU 版，已经装好的照样能用 */
-    fun keepingNpu(previous: KaraokeManifest?, isInstalled: (KaraokeManifestModel) -> Boolean): KaraokeManifest {
-        val known = previous?.models.orEmpty().filter { it.npu != null && isInstalled(it) }.associateBy { it.file }
-        return copy(models = models.map { if (it.npu == null) it.copy(npu = known[it.file]?.npu) else it })
+    /**
+     * 已经装好的 NPU 版换上新清单后照样能用：新清单没提到 NPU 版时继续记着它，
+     * 提到的是另一份权重时把它记为旧权重，新的装好之前接着用
+     */
+    fun keepingNpu(previous: KaraokeManifest?, isInstalled: (KaraokeRemoteFile) -> Boolean): KaraokeManifest {
+        val known = previous?.models.orEmpty().mapNotNull { old -> old.installedNpu(isInstalled)?.let { old.file to it } }.toMap()
+        return copy(models = models.map { it.withInstalledNpu(known[it.file], isInstalled) })
+    }
+
+    private fun KaraokeManifestModel.withInstalledNpu(
+        installed: KaraokeNpuWeights?,
+        isInstalled: (KaraokeRemoteFile) -> Boolean
+    ): KaraokeManifestModel = when {
+        npu == null -> copy(npu = installed, previousNpu = null)
+        installed == null || installed.file == npu.file || isInstalled(npu.file) -> copy(previousNpu = null)
+        else -> copy(previousNpu = installed)
     }
 }
 
@@ -125,7 +143,8 @@ internal fun KaraokeManifest.toJson(): String {
                 .put("sampleRate", model.layout.sampleRate).put("fftSize", model.layout.fftSize)
                 .put("hop", model.layout.hop).put("bins", model.layout.bins).put("frames", model.layout.frames)
                 .put("gmacsPerSecond", model.gigaMacsPerSecond.toDouble()).put("memoryMb", model.memoryMb)
-                .putOpt("npu", model.npu?.let { JSONObject().putFile(it.file).put("memoryMb", it.memoryMb) })
+                .putOpt("npu", model.npu?.toJson())
+                .putOpt("previousNpu", model.previousNpu?.toJson())
         )
     }
     return JSONObject().put("schema", KARAOKE_MANIFEST_SCHEMA)
@@ -134,6 +153,8 @@ internal fun KaraokeManifest.toJson(): String {
         .put("models", entries)
         .toString()
 }
+
+private fun KaraokeNpuWeights.toJson(): JSONObject = JSONObject().putFile(file).put("memoryMb", memoryMb)
 
 private fun Map<String, KaraokeRemoteFile>.toJson(): JSONObject {
     val packages = JSONObject()
@@ -159,7 +180,10 @@ private fun parseModel(entry: JSONObject): KaraokeManifestModel? {
     )
     if (!layout.isUsable) return null
     val gigaMacs = entry.optDouble("gmacsPerSecond", 0.0).toFloat().takeIf { it.isFinite() && it >= 0f } ?: 0f
-    return KaraokeManifestModel(id, tier, file, layout, gigaMacs, parseMemory(entry), parseNpu(entry.optJSONObject("npu")))
+    return KaraokeManifestModel(
+        id, tier, file, layout, gigaMacs, parseMemory(entry),
+        parseNpu(entry.optJSONObject("npu")), parseNpu(entry.optJSONObject("previousNpu"))
+    )
 }
 
 private fun parseMemory(entry: JSONObject): Int = entry.optInt("memoryMb", 0).coerceIn(0, MAX_MODEL_MEMORY_MB)

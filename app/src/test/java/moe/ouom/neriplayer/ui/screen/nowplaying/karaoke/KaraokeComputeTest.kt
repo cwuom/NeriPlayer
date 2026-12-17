@@ -30,6 +30,14 @@ class KaraokeComputeTest {
     }
 
     @Test
+    fun `newer npu weights are offered while the installed ones keep running`() {
+        val updating = installed.copy(install = KaraokeInstallState.NotInstalled, pendingBytes = 9L)
+
+        assertEquals(CoreCommonR.string.karaoke_compute_npu_desc, note(KaraokeCompute.NPU, updating))
+        assertTrue(karaokeOffersNpuDownload(stateOf(KaraokeCompute.NPU, updating)))
+    }
+
+    @Test
     fun `choosing the cpu hides everything about the npu`() {
         val broken = installed.copy(install = KaraokeInstallState.NotInstalled, issue = KaraokeNpuIssue.FAILED)
         val onCpu = stateOf(KaraokeCompute.CPU, broken)

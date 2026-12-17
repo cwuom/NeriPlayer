@@ -61,7 +61,7 @@ internal class KaraokeInstaller(
     private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
         cachedManifest().let { previous ->
             // NPU 权重可能先于运行库导入，只要权重还在就记着它
-            fetched.keepingNpu(previous) { it.npu?.file?.let(store::isInstalled) == true }
+            fetched.keepingNpu(previous, store::isInstalled)
                 .keepingInstalled(previous) { store.isInstalled(it.file) }
         }
 
@@ -73,8 +73,9 @@ internal class KaraokeInstaller(
     /** 这台设备能用这个模型的 NPU 版，不论是否已经下载 */
     fun offersNpu(model: KaraokeManifestModel): Boolean = supportsNpu && model.npu != null
 
+    /** 能用 NPU 计算；发布页换了权重而新的还没下载时，用旧的那份 */
     fun isNpuInstalled(model: KaraokeManifestModel): Boolean {
-        val weights = model.npu ?: return false
+        val weights = model.installedNpu(store::isInstalled) ?: return false
         return npuArchitecture != null && store.isNpuRuntimeInstalled(npuArchitecture) && store.isInstalled(weights.file)
     }
 
@@ -92,7 +93,7 @@ internal class KaraokeInstaller(
     }
 
     private fun npuSpecOf(model: KaraokeManifestModel): KaraokeNpuSpec? {
-        val weights = model.npu ?: return null
+        val weights = model.installedNpu(store::isInstalled) ?: return null
         val architecture = npuArchitecture ?: return null
         return KaraokeNpuSpec(store.modelFile(weights.file), store.npuDirectory(architecture), architecture, weights.memoryMb)
     }
@@ -103,14 +104,17 @@ internal class KaraokeInstaller(
      * 删掉这些模型的文件；清单里别的模型也用到的文件，只要那个模型还装着就留下
      * 模型装没装看它自己的 CPU 文件，NPU 权重离开它用不了
      */
-    private fun deleteFiles(manifest: KaraokeManifest, removed: List<KaraokeManifestModel>) {
-        val ids = removed.map { it.id }.toSet()
-        val inUse = manifest.models.filter { it.id !in ids && store.isInstalled(it.file) }
+    private fun deleteFiles(manifest: KaraokeManifest, removed: List<KaraokeManifestModel>) =
+        deleteUnused(manifest, removed.map { it.id }.toSet(), removed.flatMap(::filesOf))
+
+    private fun deleteUnused(manifest: KaraokeManifest, ownerIds: Set<String>, files: List<KaraokeRemoteFile>) {
+        val inUse = manifest.models.filter { it.id !in ownerIds && store.isInstalled(it.file) }
             .flatMap(::filesOf).map(store::modelFile).toSet()
-        removed.flatMap(::filesOf).filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
+        files.filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
     }
 
-    private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> = listOfNotNull(model.file, model.npu?.file)
+    private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> =
+        listOfNotNull(model.file, model.npu?.file, model.previousNpu?.file)
 
     /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
@@ -147,6 +151,8 @@ internal class KaraokeInstaller(
             installArchive(manifest.npuPackages[architecture], onProgress) { store.installNpuRuntime(it, architecture) }
         }
         if (!store.isInstalled(weights.file)) installWeights(weights.file, onProgress)
+        // 新权重装好了，被它换掉的旧权重没有别的模型在用就删掉
+        model.previousNpu?.let { deleteUnused(manifest, setOf(model.id), listOf(it.file)) }
     }
 
     private suspend fun guardStorage(block: suspend () -> Unit) = withContext(Dispatchers.IO) {
