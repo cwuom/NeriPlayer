@@ -9,11 +9,14 @@ import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbExclusiveDeviceSelectionOutcome
 import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
+import moe.ouom.neriplayer.core.player.usb.device.outputHost
 import moe.ouom.neriplayer.core.player.usb.device.permittedUsbAudioOutputChannelCounts
 import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
 import moe.ouom.neriplayer.core.player.usb.device.selectSystemUsbOutput
 import moe.ouom.neriplayer.core.player.usb.device.systemUsbOutputs
+import moe.ouom.neriplayer.core.player.usb.device.usbServiceOrNull
+import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveSampleRateMode
@@ -86,7 +89,14 @@ internal object UsbExclusiveOutputFormatResolver {
         val outputs = audioManager.systemUsbOutputs() ?: return failure("audio_manager_unavailable")
         val effectiveDeviceKey = resolvedDeviceKey?.takeIf { it.isNotBlank() }
             ?: preferences.selectedDeviceKey
-        val selection = selectSystemUsbOutput(outputs, effectiveDeviceKey)
+        val usb = if (outputs.isNotEmpty() && effectiveDeviceKey != DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) {
+            context.usbServiceOrNull()
+        } else null
+        val openedHost = usb?.let {
+            readUsbDeviceInfo { it.deviceList.values.outputHost(effectiveDeviceKey) }
+                ?: return failure("usb_manager_unavailable")
+        }
+        val selection = selectSystemUsbOutput(outputs, effectiveDeviceKey, openedHost)
         val output = when (selection.outcome) {
             UsbExclusiveDeviceSelectionOutcome.SELECTED ->
                 readUsbDeviceInfo { selection.device?.let(::ReportedUsbOutput) }

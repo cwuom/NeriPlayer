@@ -22,6 +22,13 @@ class UsbDeviceOptionsTest {
             usbDeviceOptions(listOf(dac), "duplicate"))
     }
 
+    @Test
+    fun `a partial scan cannot establish that the remaining DAC is unique`() {
+        val dac = device("DAC", "dac")
+        val option = usbDeviceOptions(listOf(dac), "duplicate", incompleteHint = "scanning").single()
+        assertEquals(UsbDeviceSelectionOption(dac.deviceKey, "DAC", "scanning", enabled = false), option)
+    }
+
     private fun device(name: String, label: String) = UsbHostDeviceDebugInfo(
         deviceKey = "usb:7:8:$label",
         deviceName = "port1",

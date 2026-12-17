@@ -46,16 +46,14 @@ internal fun hasPermittedUsbAudioOutput(
     val appContext = context.applicationContext ?: context
     val usbManager = appContext.usbServiceOrNull()
         ?: return false
-    if (selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey).outcome !=
-        UsbExclusiveDeviceSelectionOutcome.SELECTED
-    ) {
-        return false
-    }
+    val devices = readUsbDeviceInfo { usbManager.deviceList.values.toList() } ?: return false
+    val target = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey, devices).device ?: return false
     val audioManager = appContext.audioServiceOrNull()
         ?: return false
     val outputs = audioManager.systemUsbOutputs() ?: return false
     if (outputs.isEmpty()) return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
-    return selectSystemUsbOutput(outputs, selectedDeviceKey).outcome == UsbExclusiveDeviceSelectionOutcome.SELECTED
+    val host = readUsbDeviceInfo { devices.outputHost(target.usbExclusiveDeviceKey()) } ?: return false
+    return selectSystemUsbOutput(outputs, selectedDeviceKey, host).device != null
 }
 
 /**
@@ -117,11 +115,12 @@ internal fun openPermittedUsbAudioDevice(
 
 private fun selectPermittedUsbAudioDevice(
     usbManager: UsbManager,
-    selectedDeviceKey: String
+    selectedDeviceKey: String,
+    devices: Collection<UsbDevice>? = null
 ): UsbExclusiveDeviceSelectionResult<UsbDevice> {
     // 匹配中途失去设备身份时，不能把剩下的同型号设备当成唯一匹配
     return readUsbDeviceInfo {
-        val candidates = usbManager.deviceList.values
+        val candidates = (devices ?: usbManager.deviceList.values)
             .sortedBy { it.deviceName }
             .filter { device ->
                 runCatching { usbManager.hasPermission(device) }.getOrDefault(false) &&

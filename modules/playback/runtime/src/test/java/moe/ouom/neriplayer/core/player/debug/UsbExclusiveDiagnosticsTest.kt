@@ -105,6 +105,7 @@ class UsbExclusiveDiagnosticsTest {
         assertNull(snapshot.selectedUsbOutput)
         assertFalse(snapshot.canRequestPermission)
         assertEquals(listOf("Second"), snapshot.usbHostDevices.map { it.productName })
+        assertFalse(snapshot.usbHostScanComplete)
         assertFalse(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
         verify(usb, never()).requestPermission(any<UsbDevice>(), any())
     }
@@ -143,11 +144,48 @@ class UsbExclusiveDiagnosticsTest {
         outputs(output(2, "Active"))
         `when`(usb.hasPermission(active)).thenReturn(true)
         val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertTrue(snapshot.usbHostScanComplete)
         assertEquals("Active", snapshot.selectedUsbHostDevice?.productName)
         assertTrue(snapshot.hasUsbPermission)
         assertFalse(snapshot.canRequestPermission)
         assertTrue(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
         assertNull(context.listener)
+    }
+
+    @Test
+    fun `another permission query during grant delivery cannot consume the playback retry`() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        var retries = 0
+        val permissions = UsbPermissionRequests({ "auto" }) { retries++ }
+        assertFalse(permissions.ensure(context, "playback"))
+        val receiver = checkNotNull(context.listener)
+        val grant = result(requests().single(), dac)
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        assertTrue(permissions.ensure(context, "settings"))
+        receiver.onReceive(context, grant)
+        receiver.onReceive(context, grant)
+        assertTrue(permissions.ensure(context, "settings"))
+        assertEquals(1, retries)
+        assertNull(context.listener)
+    }
+
+    @Test
+    fun `a different or indistinguishable host cannot lend an output to a permitted DAC`() {
+        val active = device(2, "Active")
+        `when`(usb.hasPermission(active)).thenReturn(true)
+        for (name in listOf("Other", "Active", "")) {
+            connect(device(1, name), active)
+            outputs(output(1, name))
+            val state = UsbExclusiveDiagnostics.snapshot(context)
+            assertTrue(state.hasUsbPermission)
+            assertEquals(active.deviceName, state.selectedUsbHostDevice?.deviceName)
+            assertNull(state.selectedUsbOutput)
+            assertFalse(state.systemUsbAudioRoutingAbsent)
+        }
+        connect(device(1, "Other"), active)
+        outputs(output(2, "Active"))
+        assertEquals(2, UsbExclusiveDiagnostics.snapshot(context).selectedUsbOutput?.id)
     }
 
     @Test
@@ -171,6 +209,26 @@ class UsbExclusiveDiagnosticsTest {
         assertEquals(1, retries)
         assertTrue(permissions.lastEvent?.granted == true)
         assertNull(context.listener)
+    }
+
+    @Test
+    fun `switching to an already permitted DAC retires the old request without replaying it`() {
+        val first = device(1, "First")
+        val second = device(2, "Second")
+        connect(first, second)
+        var key = "usb:7:8:first"
+        var retries = 0
+        val permissions = UsbPermissionRequests({ key }) { retries++ }
+        assertFalse(permissions.ensure(context, "first"))
+        val receiver = checkNotNull(context.listener)
+        val old = result(requests().single(), first)
+        key = "usb:7:8:second"
+        `when`(usb.hasPermission(second)).thenReturn(true)
+        assertTrue(permissions.ensure(context, "second"))
+        assertNull(context.listener)
+        `when`(usb.hasPermission(first)).thenReturn(true)
+        receiver.onReceive(context, old)
+        assertEquals(0, retries)
     }
 
     @Test

@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
+import moe.ouom.neriplayer.core.player.usb.device.UsbOutputHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbSystemAudioOutput
 import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
@@ -69,7 +70,10 @@ object UsbExclusiveDiagnostics {
         }
         val selectedDeviceKey = usbPreferences.selectedDeviceKey
         val selectedUsbHostDevice = selectHost(hostScan, selectedDeviceKey)
-        val selectedUsbOutput = selectedUsbHostDevice?.let { selectOutput(audioScan, selectedDeviceKey) }
+        val selectedUsbOutput = selectedUsbHostDevice?.let { device ->
+            val keys = hostScan.devices.filter { it.hasAudioStreamingInterface }.map { it.deviceKey }
+            selectOutput(audioScan, selectedDeviceKey, UsbOutputHost(device.deviceKey, keys))
+        }
         val systemUsbAudioRoutingAbsent = selectedUsbHostDevice?.hasPermission == true && audioScan.complete &&
             audioScan.devices.none { it.isUsbOutput } &&
             isSystemUsbAudioRoutingAbsent(appContext, selectedDeviceKey)
@@ -105,6 +109,7 @@ object UsbExclusiveDiagnostics {
             currentPlayerDeviceType = currentDevice?.type,
             audioOutputs = audioScan.devices,
             usbHostDevices = hostScan.devices,
+            usbHostScanComplete = hostScan.complete,
             selectedUsbOutput = selectedUsbOutput,
             selectedUsbHostDevice = selectedUsbHostDevice,
             lastPermissionEvent = permissions.lastEvent,
@@ -191,12 +196,16 @@ object UsbExclusiveDiagnostics {
         return selectUsbPermissionTarget(candidates) { it.hasPermission }
     }
 
-    private fun selectOutput(scan: DeviceScan<UsbAudioOutputDebugInfo>, key: String): UsbAudioOutputDebugInfo? {
+    private fun selectOutput(
+        scan: DeviceScan<UsbAudioOutputDebugInfo>,
+        key: String,
+        host: UsbOutputHost
+    ): UsbAudioOutputDebugInfo? {
         if (!scan.complete) return null
         val candidates = scan.devices.filter { it.isUsbOutput && it.isSink }.map {
             UsbSystemAudioOutput(it.id, it.type, it.productName, it.address, it)
         }
-        return selectSystemUsbOutput(candidates, key).device
+        return selectSystemUsbOutput(candidates, key, host).device
     }
 
     private fun AudioDeviceInfo.toDebugInfo(): UsbAudioOutputDebugInfo {
