@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.karaoke
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -65,6 +66,9 @@ class KaraokeControllerTest {
 
     /** 不为空时表示这台设备能用 NPU */
     private var npuArchitecture: String? = null
+
+    /** 读写文件的任务排到后面执行，用来检查先后顺序 */
+    private var ioRunsLater = false
 
     @Before
     fun setUp() {
@@ -403,6 +407,26 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `earlier npu crashes are forgotten before the npu is tried again`() {
+        val attempts = File(root, "npu-attempts")
+        val guard = KaraokeNpuGuard(attempts)
+        repeat(2) { guard.begin() }
+        ioRunsLater = true
+
+        npuTest { controller ->
+            // 推理线程一看到要用 NPU，就会记下新的一次尝试
+            port.onPublish = { if (it.model?.npu != null) guard.begin() }
+
+            controller.retryNpu()
+            controller.retryNpu()
+            runCurrent()
+
+            assertTrue(controller.state.value.npu.active)
+            assertEquals("1", attempts.readText())
+        }
+    }
+
+    @Test
     fun `without the npu files or on another chip the cpu is used`() = controllerTest(installed = true) { controller ->
         controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
         controller.setEnabled(true)
@@ -451,7 +475,7 @@ class KaraokeControllerTest {
             val controller = KaraokeController(
                 KaraokeEnvironment(
                     scope = backgroundScope,
-                    ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                    ioDispatcher = if (ioRunsLater) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
                     installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
@@ -499,10 +523,12 @@ class KaraokeControllerTest {
         var last = KaraokeRuntimeSnapshot()
         var retries = 0
         var cleared = 0
+        var onPublish: (KaraokeRuntimeSnapshot) -> Unit = {}
         lateinit var listener: KaraokeRuntimeEvents
 
         override fun publish(snapshot: KaraokeRuntimeSnapshot) {
             last = snapshot
+            onPublish(snapshot)
         }
 
         override fun retryLoading() {

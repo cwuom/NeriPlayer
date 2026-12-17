@@ -91,6 +91,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private var catalogJob: Job? = null
     private var installJob: Job? = null
     private var saveJob: Job? = null
+    private var npuRetryJob: Job? = null
     private var lastSaved: String? = null
     private var enableWhenInstalled = false
 
@@ -153,8 +154,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun retryChoice(transform: (ControllerState) -> ControllerState) {
         tuner.reset()
         environment.runtime.retryLoading()
-        if (local.value.npu.issue != null) scope.launch(environment.ioDispatcher) { environment.npuGuard.passed() }
-        change("choice") { transform(it).copy(npu = it.npu.copy(issue = null)).withoutLimits() }
+        change("choice") { transform(it).withoutLimits() }
+        clearNpuIssue()
+    }
+
+    // 先擦掉以前的记录再改用 NPU；反过来的话，擦掉的可能是推理线程刚为这次尝试记下的那一笔
+    private fun clearNpuIssue() {
+        if (local.value.npu.issue == null || npuRetryJob?.isActive == true) return
+        npuRetryJob = scope.launch {
+            withContext(environment.ioDispatcher) { environment.npuGuard.passed() }
+            change("npu_retry") { it.copy(npu = it.npu.copy(issue = null)) }
+        }
     }
 
     /** 打开面板时向发布页查询有哪些模型；用户还没有点下载，失败时不提示 */
