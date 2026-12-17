@@ -1,17 +1,43 @@
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2'
+def mavenCentralUrls = ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']
+def pluginPortalUrl = 'https://plugins.gradle.org/m2'
+
+def urlOf = { repository -> repository.url?.toString()?.replaceAll('/+$', '') }
+
 def mirrorMavenCentral = { repositories ->
-    repositories.withType(MavenArtifactRepository).configureEach { repository ->
-        def url = repository.url?.toString()?.replaceAll('/+$', '')
-        if (url in ['https://repo.maven.apache.org/maven2', 'https://repo1.maven.org/maven2']) {
-            repository.url = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+    def mavenRepositories = repositories.withType(MavenArtifactRepository)
+    mavenRepositories.configureEach { repository ->
+        if (urlOf(repository) in mavenCentralUrls) {
+            repository.url = URI.create("$mirrorUrl/")
         }
+    }
+    // 插件门户会把 Maven Central 上的工件重定向到 repo.maven.apache.org，绕过镜像并触发 429，
+    // 所以在门户之前先查镜像；只发布在门户上的插件仍由门户提供
+    mavenRepositories.all { repository ->
+        if (urlOf(repository) != pluginPortalUrl) return
+        def earlier = repositories.takeWhile { !it.is(repository) }
+        if (earlier.any { it instanceof MavenArtifactRepository && urlOf(it) == mirrorUrl }) return
+        def mirror = repositories.maven {
+            name = 'MavenCentralMirror'
+            url = URI.create("$mirrorUrl/")
+        }
+        repositories.remove(mirror)
+        repositories.add(repositories.indexOf(repository), mirror)
     }
 }
 
 gradle.beforeSettings { settings ->
     mirrorMavenCentral(settings.pluginManagement.repositories)
     mirrorMavenCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.settingsEvaluated { settings ->
+    // 没有声明插件仓库的构建（build-logic、buildSrc）隐式只用插件门户，显式加上才能排在镜像之后
+    if (settings.pluginManagement.repositories.empty) {
+        settings.pluginManagement.repositories.gradlePluginPortal()
+    }
 }
 
 gradle.beforeProject { project ->

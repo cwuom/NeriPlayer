@@ -28,9 +28,6 @@
   "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/NowPlayingCoverPreviewDialog.kt": {
     "NowPlayingCoverPreviewDialog(String,String,Boolean,()->Unit,()->Unit)": 317
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/WaveformSlider.kt": {
-    "WaveformSlider(Float,(Float)->Unit,()->Unit,Boolean,Modifier,(Float)->Unit,()->Unit,Boolean,Boolean,Boolean,Boolean,Color,Long,Float,String?)": 255
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/effect/glass/AdvancedGlassHost.kt": {
     "AdvancedGlassHost(AdvancedGlassController,AdvancedGlassBackdrop,AdvancedGlassBackdrop,Set<Any>?,Set<Any>,Boolean,()->Unit)": 267
   },
@@ -155,7 +152,7 @@
     "SettingsAudioQualitySection(Boolean,Float,(Boolean)->Unit,Boolean,String,String,(String)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,Boolean,(Boolean)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,String?,Int,(()->Unit)?)": 306
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/playback/SettingsPlaybackSection.kt": {
-    "SettingsPlaybackSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,CoroutineScope,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Int?,String?,Int,(()->Unit)?)": 439
+    "SettingsPlaybackSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,CoroutineScope,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Int?,String?,Int,(()->Unit)?)": 412
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/storage/SettingsStorageCacheSection.kt": {
     "SettingsStorageCacheSection(Boolean,Float,(Boolean)->Unit,Boolean,String,Boolean,Boolean,Boolean,()->Unit,()->Unit,String?,(String?)->Unit,Long,(Long)->Unit,()->Unit,StorageUsageSummary,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,(StorageCacheClearOptions)->Unit,Boolean,Boolean,Boolean,Boolean,()->Unit,suspend(Int)->PlayerCacheClearEstimate,Int?,String?,Int,(()->Unit)?)": 526

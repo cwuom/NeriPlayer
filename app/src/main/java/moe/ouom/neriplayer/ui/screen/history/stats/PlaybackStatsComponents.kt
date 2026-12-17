@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.R as AppR
 import java.text.NumberFormat
+import moe.ouom.neriplayer.ui.screen.history.stats.mood.StatTrackMoodLine
 
 private const val CompactMetricGlassTintStrength = 0.7f
 
@@ -459,13 +460,16 @@ internal fun StatTrackRow(
                 )
             },
             supportingContent = {
-                Text(
-                    stat.displayArtist(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column {
+                    Text(
+                        stat.displayArtist(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    StatTrackMoodLine(stat.identityKey)
+                }
             },
             trailingContent = {
                 Column(horizontalAlignment = Alignment.End) {

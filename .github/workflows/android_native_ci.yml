@@ -156,7 +156,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
+
+      # 复用 android_ci.yml 在 master 上写入的依赖缓存；本任务只读，避免挤占仓库的缓存配额
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
 
       - name: Grant execute permission
         run: chmod +x gradlew

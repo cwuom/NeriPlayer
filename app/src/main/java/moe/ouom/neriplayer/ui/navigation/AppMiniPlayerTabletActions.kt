@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
@@ -133,7 +134,8 @@ internal fun rememberMiniPlayerTabletActions(
         onRepeat = { PlayerManager.cycleRepeatMode() },
         onVolume = { sheet = MiniPlayerSheet.Volume },
         onListenTogether = { sheet = MiniPlayerSheet.ListenTogether },
-        onQueue = { sheet = MiniPlayerSheet.Queue }
+        onQueue = { sheet = MiniPlayerSheet.Queue },
+        insight = if (visible) rememberTrackInsight(currentSong, duration) else null
     )
 }
 
