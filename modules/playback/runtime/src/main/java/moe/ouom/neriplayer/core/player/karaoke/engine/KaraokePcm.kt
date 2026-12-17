@@ -69,6 +69,9 @@ internal data class MixGains(val vocal: Float, val accompaniment: Float) {
     val isUnity: Boolean get() = vocal == 1f && accompaniment == 1f
     val isUniform: Boolean get() = vocal == accompaniment
 
+    /** 没有人声可用时的响度：两路只能一起调，取较响的一路，不会比用户设的更响 */
+    fun withoutVocals(): MixGains = if (isUniform) this else maxOf(vocal, accompaniment).let { MixGains(it, it) }
+
     /** 朝目标移动，每一路最多变化 maxDelta */
     fun approach(goal: MixGains, maxDelta: Float): MixGains = MixGains(
         vocal = vocal + (goal.vocal - vocal).coerceIn(-maxDelta, maxDelta),

@@ -29,10 +29,17 @@ class SyncSession(
     private val merger = SyncDatasetMerger(merger, datasetStore)
 
     // 拉取可能耗时，合并和冲突重试都沿用开始拉取时的目标检查点
-    private class Checkpoint(backend: SyncBackend<*>) {
+    private class Checkpoint(private val backend: SyncBackend<*>) {
         val firstSync = backend.isFirstSync
         val time = backend.lastSyncTime
         val playlists = backend.playlistCheckpoint()
+
+        fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
+            if (!resolution.uploadPerformed) return
+            val published = resolution.merged.publication.data.playlists
+            SyncPlaylistBaseline(checkpoint = playlists).afterPublication(local.data.playlists, published)
+                ?.let(backend::savePlaylistCheckpoint)
+        }
     }
 
     suspend fun <TVersion> execute(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
@@ -66,6 +73,7 @@ class SyncSession(
             if (resolved.isFailure) return uploadFailure(backend, resolved.exceptionOrNull())
             val resolution = resolved.getOrThrow()
             resolution.merged.dataset.use {
+                checkpoint.recordPublication(localData, resolution)
                 val committer = SyncSessionCommitter(local, nowMs)
                 if (!committer.commit(backend, resolution, firstSync, mutationVersion, observedAt)) {
                     return Result.success(SyncResult(success = false, message = deferredMessage,
