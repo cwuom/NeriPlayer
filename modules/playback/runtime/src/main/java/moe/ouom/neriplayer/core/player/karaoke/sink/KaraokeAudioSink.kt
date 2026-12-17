@@ -42,6 +42,7 @@ internal class KaraokeAudioSink(
 ) : ForwardingAudioSink(delegate) {
     private var format: KaraokePcmFormat? = null
     private var stream: KaraokeStream? = null
+    private var workerAttached = false
     private var passthroughInput: ByteBuffer? = null
     private var pendingOutput: ByteBuffer? = null
     private var pendingTimeUs = 0L
@@ -157,27 +158,33 @@ internal class KaraokeAudioSink(
     }
 
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
-        val pcm = format
-        val model = state.model
-        if (!state.wanted || pcm == null || model == null) return null
+        val pcm = format ?: return null
+        if (!state.mixEnabled) return null
+        val model = state.model.takeIf { state.wanted }
         val created = KaraokeStream(
             format = pcm,
-            windowFrames = model.layout.at(pcm.modelSampleRate).windowFrames,
-            lookaheadFrames = state.tuning.lookaheadSeconds * pcm.sampleRate,
+            windowFrames = model?.layout?.at(pcm.modelSampleRate)?.windowFrames ?: 0,
+            lookaheadFrames = if (state.wanted) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
             onWorkChanged = host::wake
         )
         // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
         if (!forwardedSinceFlush) created.flush(holdForVocals = true)
         stream = created
-        host.attach(created)
         return created
     }
 
     // 提前处理的时长可以原地调整；换模型由推理线程处理，声音都不受影响
     private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
-        if (!state.wanted) return false
-        current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
-        return true
+        if (state.wanted) {
+            current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
+            if (!workerAttached) {
+                host.attach(current)
+                workerAttached = true
+            }
+        } else {
+            detachWorker(current)
+        }
+        return state.mixEnabled || current.needsUniformFade
     }
 
     // 下游未完全接收的原始缓冲必须原样重交，所以开关只能在缓冲边界生效
@@ -200,7 +207,7 @@ internal class KaraokeAudioSink(
 
     private fun nextOutput(current: KaraokeStream): ByteBuffer? {
         val state = host.snapshot()
-        val target = KaraokeMixTarget(state.wanted, state.gains, host.holdTimeoutMs())
+        val target = KaraokeMixTarget(state.mixEnabled, state.gains, host.holdTimeoutMs())
         val output = current.nextOutput(target, host.elapsedRealtimeMs()) ?: return null
         pendingOutput = output
         pendingTimeUs = current.outputTimeUs
@@ -276,8 +283,15 @@ internal class KaraokeAudioSink(
         deferredError = null
     }
 
+    private fun detachWorker(current: KaraokeStream) {
+        if (!workerAttached) return
+        host.detach(current)
+        current.setSeparating(false)
+        workerAttached = false
+    }
+
     private fun releaseStream() {
-        stream?.let(host::detach)
+        stream?.let(::detachWorker)
         stream = null
         pendingOutput = null
     }

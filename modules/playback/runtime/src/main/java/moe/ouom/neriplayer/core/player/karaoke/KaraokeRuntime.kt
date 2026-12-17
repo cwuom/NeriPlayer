@@ -33,11 +33,11 @@ internal fun karaokeStatusOf(
     wetSeen: Boolean
 ): Pair<KaraokeEngineStatus, KaraokeBlocker?> = when {
     !snapshot.enabled -> KaraokeEngineStatus.OFF to null
+    snapshot.gains.isUniform && formatSupported -> KaraokeEngineStatus.ACTIVE to null
+    !formatSupported -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT
     snapshot.blocker != null -> KaraokeEngineStatus.BLOCKED to snapshot.blocker
     snapshot.model == null -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.NOT_INSTALLED
-    !formatSupported -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT
-    // 两路都是原始响度，或者还没有音频在播放：没有需要等待的事情
-    !snapshot.wanted || progress == null -> KaraokeEngineStatus.ACTIVE to null
+    progress == null -> KaraokeEngineStatus.ACTIVE to null
     progress.wet && !progress.starved -> KaraokeEngineStatus.ACTIVE to null
     wetSeen -> KaraokeEngineStatus.CATCHING_UP to null
     else -> KaraokeEngineStatus.PREPARING to null
