@@ -209,7 +209,7 @@
     <string name="settings_usb_exclusive_bit_depth_fixed_desc">Use %1$d-bit PCM</string>
     <string name="settings_usb_exclusive_volume_failed">USB output muted because the DAC did not accept the volume setting. Adjust the volume to retry, reconnect the DAC, or turn off USB exclusive mode.</string>
     <string name="settings_usb_exclusive_bit_perfect">Bit-perfect output</string>
-    <string name="settings_usb_exclusive_bit_perfect_desc">Output at the source sample rate and bit depth so PCM reaches the DAC unchanged: software gain stays at 0 dB, with no effects, fades, or resampling. Volume keys control the DAC hardware volume when available; otherwise volume is fixed</string>
+    <string name="settings_usb_exclusive_bit_perfect_desc">Request the decoded PCM format and bypass software volume and effects. The DAC may require conversion. Volume keys control compatible DACs. Other DACs have a fixed output level. System mute still applies.</string>
     <string name="settings_usb_exclusive_buffer_profile">Buffer Profile</string>
     <string name="settings_usb_exclusive_buffer_low_latency">Low latency</string>
     <string name="settings_usb_exclusive_buffer_low_latency_desc">Faster response, less stable</string>
@@ -249,10 +249,13 @@
     <string name="settings_usb_exclusive_buffer_state">Buffer</string>
     <string name="settings_usb_exclusive_bit_perfect_status">Bit-perfect</string>
     <string name="settings_usb_exclusive_bit_perfect_status_off">Off; system and app volume scale the PCM</string>
-    <string name="settings_usb_exclusive_bit_perfect_status_active">Active; PCM reaches the DAC unchanged</string>
-    <string name="settings_usb_exclusive_bit_perfect_status_resampled">Not met: the DAC does not accept %1$s, converting to %2$s</string>
-    <string name="settings_usb_exclusive_bit_perfect_status_truncated">Not met: the DAC only accepts %2$d-bit, so the %1$d-bit source is truncated</string>
-    <string name="settings_usb_exclusive_bit_perfect_status_channels">Not met: channels are converted from %1$d to %2$d</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_matched">Decoded PCM format matches and the DAC rate is confirmed. End-to-end sample identity is unverified.</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_unverified">The PCM format, DAC clock or native bypass could not be confirmed.</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_float">Floating-point PCM is converted to %1$d-bit integers. The original bit depth is unknown.</string>
+    <string name="settings_usb_exclusive_issue_clock">The DAC reported a different sample rate. Try another output rate.</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_resampled">The sample rate changes from %1$s to %2$s.</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_truncated">PCM depth is reduced from %1$d bits to %2$d bits.</string>
+    <string name="settings_usb_exclusive_bit_perfect_status_channels">The channel count changes from %1$d to %2$d.</string>
     <string name="settings_usb_exclusive_error_none">No error</string>
     <string name="settings_usb_exclusive_issue_sample_rate">Sample rate is not supported</string>
     <string name="settings_usb_exclusive_issue_bit_depth">Bit depth is not supported</string>

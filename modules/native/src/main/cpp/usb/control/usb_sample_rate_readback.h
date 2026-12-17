@@ -5,13 +5,13 @@ namespace neri::usb::control {
 enum class SampleRateReadback {
     Verified,
     Settle,
-    AcceptUnverified
+    AcceptUnverified,
+    RejectMismatch
 };
 
 /**
- * SET_CUR 之后回读采样率的判定，行为对齐 Linux snd-usb-audio：
- * 时钟锁定期间不少 DAC 会先报旧值，所以先短暂等待重读；
- * 读到 0 视为设备不支持回读，仍不一致也只记日志不判失败
+ * 时钟锁定前设备可能先报旧值，等待后仍不一致时不得按请求值分包
+ * 无法回读的设备保留兼容路径，诊断中标注未验证
  */
 SampleRateReadback classifySampleRateReadback(int requestedRate, int reportedRate, int attempt);
 

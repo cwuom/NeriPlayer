@@ -279,7 +279,8 @@ private fun UsbExclusiveRuntimeSummary(
     val bitPerfectStatus = resolveUsbBitPerfectStatus(
         bitPerfect = bitPerfect,
         inputFormat = snapshot.inputFormat,
-        outputFormat = nativeState.outputFormat
+        outputFormat = nativeState.outputFormat,
+        runtimeReport = if (nativeState.opened && !nativeState.transitioning) nativeState.runtimeReport else ""
     ).takeIf { snapshot.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB }
     val bufferSummary = summarizeNativeBuffer(snapshot.nativeExclusiveRuntime, nativeState)
     val rawError = if (snapshot.usbExclusivePlaybackEnabled) {
@@ -585,7 +586,7 @@ private fun summarizeNativeOutput(
 ): String? {
     val outputFormat = nativeState.outputFormat.takeUnless { it == "none" }
     val sampleRate = outputFormat?.valueAfter("rate")?.toIntOrNull()
-        ?: runtimeReport.valueAfter("negotiatedRate")?.toIntOrNull()
+        ?: runtimeReport.valueAfter("negotiatedRate")?.toIntOrNull()?.takeIf { it > 0 }
         ?: runtimeReport.valueAfter("sampleRate")?.toIntOrNull()
     val channels = outputFormat?.valueAfter("channels")?.toIntOrNull()
         ?: runtimeReport.valueAfter("channels")?.toIntOrNull()

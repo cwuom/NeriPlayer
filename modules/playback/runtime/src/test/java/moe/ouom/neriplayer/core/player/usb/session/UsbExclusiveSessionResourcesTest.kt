@@ -25,9 +25,18 @@ class UsbExclusiveSessionResourcesTest {
 
     @Test
     fun `native candidate retry keeps the selected physical connection`() {
+        verifyCandidateRetry("sample_rate_negotiation_failed")
+    }
+
+    @Test
+    fun `an incompatible clock retries the next output format on the same DAC`() {
+        verifyCandidateRetry("sample_rate_negotiation_failed:sample_rate_readback_mismatch_requested=96000/actual=48000")
+    }
+
+    private fun verifyCandidateRetry(error: String) {
         val native = RecordingNativePort().apply {
             openHandles.addAll(listOf(0L, 7L))
-            openError = "sample_rate_negotiation_failed"
+            openError = error
         }
         val gate = UsbExclusiveIoGate().apply { open() }
         val resources = resources(gate, native)
