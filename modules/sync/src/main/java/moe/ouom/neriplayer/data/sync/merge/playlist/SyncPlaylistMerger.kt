@@ -24,13 +24,14 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val r
         local: SyncPlaylist,
         remote: SyncPlaylist,
         lastSyncTime: Long,
-        playlistSongDeletions: List<SyncPlaylistSongDeletion>
+        playlistSongDeletions: List<SyncPlaylistSongDeletion>,
+        clearRecorded: Boolean = false
     ): PlaylistMergeResult {
         val systemDescriptor = host.systemPlaylist(local.id, local.name)
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
         val name = SyncPlaylistNamePolicy(host).resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
-        val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, playlistSongDeletions)
+        val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, clearRecorded)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,
             songs = songMergeResult.songs,
@@ -59,10 +60,10 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val r
         remote: SyncPlaylist,
         playlistId: Long,
         lastSyncTime: Long,
-        deletions: List<SyncPlaylistSongDeletion>
+        clearRecorded: Boolean
     ): SyncPlaylistSongMergePolicy.Result {
-        // 旧客户端可能只用空歌单表示清空。已有删除记录时只移除明确观察过的成员
-        val implicitClear = deletions.isEmpty() && (local.songs.isEmpty() || remote.songs.isEmpty())
+        // 旧客户端可能只用空歌单表示清空，历史删除记录不代表本次操作
+        val implicitClear = !clearRecorded && (local.songs.isEmpty() || remote.songs.isEmpty())
         return SyncPlaylistSongMergePolicy.mergeSongs(
             localSongs = local.songs,
             remoteSongs = remote.songs,

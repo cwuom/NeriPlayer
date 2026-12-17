@@ -420,6 +420,26 @@ class SyncSessionTest {
     }
 
     @Test
+    fun `an old removal from a different song cannot cancel a newer legacy clear`() = runTest {
+        setPlaylists(playlist(40, song(1)), playlist(110))
+        backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 9, "netease", deletedAt = 35)
+        ))
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds()
+    }
+
+    @Test
+    fun `a deletion from the opposite device cannot stand in for a local clear`() = runTest {
+        setPlaylists(playlist(110), playlist(40, song(1)))
+        backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 9, "netease", deletedAt = 110)
+        ))
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds()
+    }
+
+    @Test
     fun `a legacy removal against an acknowledged version still replaces the previous membership`() = runTest {
         setPlaylists(playlist(110, song(1), song(3)), playlist(40, song(1), song(2)))
         backend.changed = false

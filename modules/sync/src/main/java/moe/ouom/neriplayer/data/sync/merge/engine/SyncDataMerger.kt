@@ -34,7 +34,7 @@ class SyncDataMerger(
             local.playlistSongDeletions, remote.playlistSongDeletions
         )
         val collection = SyncPlaylistCollectionMerger(host, remoteVersionKnown).merge(
-            local.playlists, remote.playlists, lastSyncTime, mergedPlaylistSongDeletions
+            local, remote, lastSyncTime, mergedPlaylistSongDeletions
         )
 
         val mergedFavoritePlaylists = (local.favoritePlaylists + remote.favoritePlaylists)
