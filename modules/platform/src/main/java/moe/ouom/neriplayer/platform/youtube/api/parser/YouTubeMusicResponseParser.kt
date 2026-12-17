@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchResultType
 import moe.ouom.neriplayer.data.model.youtube.music.ParsedYouTubeMusicHomeShelf
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_HOME_PLAYLIST_ITEM_LIMIT
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_SEARCH_ITEM_LIMIT
+import moe.ouom.neriplayer.platform.youtube.api.protocol.resolveWebRemixClientVersion
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBootstrapConfig
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicPlaylistPage
 import org.json.JSONArray
@@ -86,12 +87,12 @@ object YouTubeMusicParser {
                 "INNERTUBE_API_KEY",
                 "innertubeApiKey"
             ),
-            webRemixClientVersion = bootstrapSource.requireString(
+            webRemixClientVersion = resolveWebRemixClientVersion(bootstrapSource.requireString(
                 "YouTube Music bootstrap parse failed",
                 "INNERTUBE_CLIENT_VERSION",
                 "INNERTUBE_CONTEXT_CLIENT_VERSION",
                 "innertubeContextClientVersion"
-            ),
+            )),
             visitorData = bootstrapSource.requireString(
                 "YouTube Music bootstrap parse failed",
                 "VISITOR_DATA",
@@ -627,6 +628,13 @@ object YouTubeMusicParser {
 
     internal fun hasSearchShelf(root: JSONObject): Boolean {
         return findSearchSongShelfRenderer(root) != null
+    }
+
+    /** 服务端明确答复没有结果, 区别于缺字段的残缺响应 */
+    internal fun reportsNoSearchResults(root: JSONObject): Boolean {
+        return findSearchSectionListRenderer(root)?.optJSONArray("contents").asObjectSequence()
+            .flatMap { it.objectPath("itemSectionRenderer")?.optJSONArray("contents").asObjectSequence() }
+            .any { it.has("messageRenderer") }
     }
 
     internal fun parseSongSearchResults(
