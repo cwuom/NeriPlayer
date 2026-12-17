@@ -92,6 +92,11 @@ class YouTubeMusicClientFallbackTest {
         assertEquals(YouTubeMusicSearchResultType.Video, song.type)
         assertEquals(listOf("v2"), second.items.map { it.videoId })
         assertNull(second.next)
+        // 已登录的账号同样可能搜不到歌曲: 音乐搜索带着登录态, 顶替用的视频搜索不带
+        val musicSearches = requests.filter { it.url.host == "music.youtube.com" && it.url.encodedPath.endsWith("/search") }
+        assertTrue(musicSearches.isNotEmpty())
+        assertTrue(musicSearches.all { it.header("Cookie").orEmpty().contains("SAPISID=") })
+        assertTrue(musicSearches.all { it.header("Authorization").orEmpty().startsWith("SAPISIDHASH") })
         val webRequests = requests.filter { it.url.host == "www.youtube.com" }
         assertEquals("晴天", webRequests.first().payload().getString("query"))
         assertEquals("page-2", webRequests.last().payload().getString("continuation"))

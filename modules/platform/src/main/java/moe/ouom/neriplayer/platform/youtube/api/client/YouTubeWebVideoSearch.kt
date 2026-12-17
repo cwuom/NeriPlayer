@@ -21,7 +21,7 @@ private const val WEB_SEARCH_MAX_PAGES = 20
 /**
  * 普通 YouTube 的视频搜索
  *
- * 韩国等地区的未登录会话在 YouTube Music 里搜不到任何歌曲, 而同一首歌的官方视频在
+ * 在韩国等地区, YouTube Music 对未登录和部分已登录的会话都不返回歌曲, 而同一首歌的官方视频在
  * www.youtube.com 上仍然搜得到, 也能用同一个 videoId 播放; 请求按游客发出, 不带账号 Cookie
  */
 internal class YouTubeWebVideoSearch(private val executeJson: (Request) -> JSONObject) {
