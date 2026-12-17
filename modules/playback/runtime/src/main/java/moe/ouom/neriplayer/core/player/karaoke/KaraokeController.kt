@@ -19,14 +19,17 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
+import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.device.modelFitsDevice
+import moe.ouom.neriplayer.core.player.karaoke.device.recommendedTier
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDeviceAdvice
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
@@ -44,7 +47,7 @@ internal class KaraokeEnvironment(
     val runtime: KaraokeRuntimePort,
     val runtimeStats: Flow<KaraokeRuntimeStats>,
     val installer: KaraokeInstaller,
-    val advice: KaraokeDeviceAdvice,
+    val profile: KaraokeDeviceProfile,
     val powerCondition: Flow<KaraokePowerCondition>,
     val storedSettings: Flow<String>,
     val saveSettings: suspend (String) -> Unit,
@@ -78,7 +81,7 @@ private data class ControllerState(
  */
 class KaraokeController internal constructor(private val environment: KaraokeEnvironment) {
     private val scope = environment.scope
-    private val advice = environment.advice
+    private val advice = adviseKaraoke(environment.profile)
     private val installer = environment.installer
     private val tuner = KaraokeAutoTuner()
     private val local = MutableStateFlow(ControllerState())
@@ -318,8 +321,14 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         }
     }
 
+    private fun recommendation(state: ControllerState): KaraokeModelTier {
+        val manifest = state.manifest ?: return advice.recommendedTier
+        val ultra = manifest.models.firstOrNull { it.tier == KaraokeModelTier.ULTRA } ?: return KaraokeModelTier.STANDARD
+        return environment.profile.recommendedTier(ultra.memoryMb)
+    }
+
     private fun selectedModel(state: ControllerState): KaraokeManifestModel? =
-        state.manifest?.choose(state.settings.preferredModelId, advice.recommendedTier)
+        state.manifest?.choose(state.settings.preferredModelId, recommendation(state))
 
     private fun choiceOf(state: ControllerState): KaraokeModelChoice = chooseKaraokeModel(
         selected = selectedModel(state),
@@ -375,7 +384,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         fallback = choiceOf(state).fallback,
         pendingDownloadBytes = state.pendingBytes,
         runtime = stats,
-        advice = advice,
+        advice = advice.copy(recommendedTier = recommendation(state)),
         appliedTuning = state.tuning
     )
 

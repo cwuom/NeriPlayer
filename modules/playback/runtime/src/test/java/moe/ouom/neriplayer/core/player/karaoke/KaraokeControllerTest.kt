@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
-import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
@@ -24,6 +23,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
@@ -265,6 +265,20 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `automatic recommendations use manifest memory while explicit selections stay available`() = controllerTest(
+        installed = true,
+        withHeavy = true,
+        profile = KaraokeDeviceProfile(List(8) { 3_400_000 }, 8, 12_288, "test", ABI, matrixUnit = true)
+    ) { controller ->
+        assertEquals(KaraokeModelTier.STANDARD, controller.state.value.advice?.recommendedTier)
+        assertEquals("m", controller.state.value.selectedModelId)
+        controller.updateSettings { it.copy(preferredModelId = "p") }
+        runCurrent()
+        assertEquals("p", controller.state.value.selectedModelId)
+        assertFalse(controller.state.value.models.single { it.id == "p" }.fitsMemory)
+    }
+
+    @Test
     fun `models show what they cost before they are downloaded`() = heavyModelTest { controller ->
         val heavy = controller.state.value.models.single { it.id == "p" }
 
@@ -391,6 +405,7 @@ class KaraokeControllerTest {
     private fun controllerTest(
         installed: Boolean = false,
         withHeavy: Boolean = false,
+        profile: KaraokeDeviceProfile = KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI),
         body: suspend TestScope.(KaraokeController) -> Unit
     ) =
         runTest(UnconfinedTestDispatcher()) {
@@ -402,7 +417,7 @@ class KaraokeControllerTest {
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
                     installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI),
-                    advice = adviseKaraoke(KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI)),
+                    profile = profile,
                     powerCondition = power,
                     storedSettings = stored,
                     saveSettings = { saved += it },
