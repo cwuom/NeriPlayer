@@ -135,6 +135,7 @@ internal fun resolveAudioEffectsStatus(stats: AudioEffectsRuntimeStats): AudioEf
         AudioEffectsInactiveReason.USB_EXCLUSIVE -> AppR.string.audio_effects_status_usb
         AudioEffectsInactiveReason.UNSUPPORTED_FORMAT -> AppR.string.audio_effects_status_unsupported
         AudioEffectsInactiveReason.NATIVE_UNAVAILABLE -> AppR.string.audio_effects_status_native_unavailable
+        AudioEffectsInactiveReason.PROCESSING_FAILED -> AppR.string.audio_effects_status_processing_failed
         AudioEffectsInactiveReason.DISABLED, null -> AppR.string.audio_effects_status_disabled
     }
     return AudioEffectsStatus.Bypassed(res)
