@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.download.transfer
 
 import android.media.MediaMetadataRetriever
 import android.os.ParcelFileDescriptor
+import com.kyant.taglib.AudioProperties
 import com.kyant.taglib.TagLib
 import java.io.File
 import java.io.IOException
@@ -11,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.core.download.manager.commit.readMp4AudioDuration
 import moe.ouom.neriplayer.core.download.policy.hasDownloadedAudioDurationMismatch
 import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
@@ -82,24 +84,8 @@ internal suspend fun verifyDownloadedAudioPayload(
             )
         }
     }
-    val retriever = MediaMetadataRetriever()
     try {
-        retriever.setDataSource(tempFile.absolutePath)
-        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)
-            ?.takeIf(String::isNotBlank)
-            ?.let { hasAudio ->
-                if (hasAudio == "no") {
-                    throw IOException("下载文件不包含音轨: $displayFileName")
-                }
-            }
-        val containerDurationMs = runCatching {
-            ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-                TagLib.getAudioProperties(descriptor.dup().detachFd())
-                    ?.length?.toLong()?.takeIf { it > 0L }
-            }
-        }.logFallback(AUDIO_DOWNLOAD_TAG) { "TagLib 读取下载音频时长失败，改用平台解析: $displayFileName" }.getOrNull()
-        val durationMs = containerDurationMs ?: retriever
-            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        val durationMs = probeDownloadedAudioDurationMs(tempFile, displayFileName)
         val expectedDurationMs = resolvedSource?.durationMs?.takeIf { it > 0L } ?: song.durationMs
         if ((expectedDurationMs > 0L || expectedMd5 != null) && (durationMs == null || durationMs <= 0L)) {
             throw DownloadIntegrityException("DOWNLOAD_INTEGRITY_DURATION_UNAVAILABLE", "无法确认下载音频时长")
@@ -127,7 +113,60 @@ internal suspend fun verifyDownloadedAudioPayload(
     } catch (error: Exception) {
         if (error is DownloadIntegrityException) throw error
         throw DownloadIntegrityException("DOWNLOAD_INTEGRITY_AUDIO_UNREADABLE", "下载文件校验失败: ${song.name}", error)
+    }
+}
+
+private suspend fun probeDownloadedAudioDurationMs(tempFile: File, displayFileName: String): Long? {
+    val retriever = MediaMetadataRetriever()
+    try {
+        val platformFailure = openWithPlatformParser(retriever, tempFile)
+        if (platformFailure == null &&
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "no"
+        ) {
+            throw IOException("下载文件不包含音轨: $displayFileName")
+        }
+        val properties = readContainerAudioProperties(tempFile, displayFileName)
+        val containerDurationMs = properties?.length?.toLong()?.takeIf { it > 0L }
+        if (platformFailure == null) {
+            return containerDurationMs
+                ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        }
+        // 平台无法解析时，容器时长不能证明存在音轨，还需要有效的采样率和声道数
+        val hasAudioProperties = properties != null && properties.sampleRate > 0 && properties.channels > 0
+        val fallbackDurationMs = containerDurationMs?.takeIf { hasAudioProperties }
+            ?: readMp4DurationAfterPlatformFailure(tempFile, platformFailure)
+            ?: throw platformFailure
+        NPLogger.w(
+            AUDIO_DOWNLOAD_TAG,
+            "平台无法解析下载音频，已由备用解析确认: file=$displayFileName, actualMs=$fallbackDurationMs",
+            platformFailure
+        )
+        return fallbackDurationMs
     } finally {
         runCatching { retriever.release() }
     }
+}
+
+private fun openWithPlatformParser(retriever: MediaMetadataRetriever, tempFile: File): Exception? = try {
+    retriever.setDataSource(tempFile.absolutePath)
+    null
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    error
+}
+
+private fun readContainerAudioProperties(tempFile: File, displayFileName: String): AudioProperties? = runCatching {
+    ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+        TagLib.getAudioProperties(descriptor.dup().detachFd())
+    }
+}.logFallback(AUDIO_DOWNLOAD_TAG) { "TagLib 读取下载音频时长失败，改用平台解析: $displayFileName" }.getOrNull()
+
+private suspend fun readMp4DurationAfterPlatformFailure(tempFile: File, platformFailure: Exception): Long? = try {
+    readMp4AudioDuration(tempFile)
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    platformFailure.addSuppressed(error)
+    null
 }
