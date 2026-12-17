@@ -33,7 +33,7 @@
     <string name="karaoke_downloading_runtime">正在下载运行库 %1$s / %2$s</string>
     <string name="karaoke_downloading_model">正在下载模型 %1$s / %2$s</string>
     <string name="karaoke_install_failed_network">连不上 GitHub。请检查网络或代理后重试，也可以从文件导入。</string>
-    <string name="karaoke_install_failed_not_published">发布页上还没有模型文件，请稍后再试。</string>
+    <string name="karaoke_install_failed_not_published">发布页上还没有这些文件。已经有文件的话，可以在“模型”里从文件导入。</string>
     <string name="karaoke_install_failed_corrupted">下载到的文件不完整或已损坏，请重新下载。</string>
     <string name="karaoke_install_failed_app_too_old">这个模型需要更新版本的应用。</string>
     <string name="karaoke_install_failed_storage">存储空间不足或文件写入失败，请清理空间后重试。</string>

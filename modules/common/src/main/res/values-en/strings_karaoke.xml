@@ -33,7 +33,7 @@
     <string name="karaoke_downloading_runtime">Downloading runtime %1$s / %2$s</string>
     <string name="karaoke_downloading_model">Downloading model %1$s / %2$s</string>
     <string name="karaoke_install_failed_network">Could not reach GitHub. Check your network or proxy and try again, or import from files.</string>
-    <string name="karaoke_install_failed_not_published">The model files have not been published yet. Please try again later.</string>
+    <string name="karaoke_install_failed_not_published">These files have not been published yet. If you already have them, use Import from files under Models.</string>
     <string name="karaoke_install_failed_corrupted">The downloaded file is incomplete or damaged. Please download it again.</string>
     <string name="karaoke_install_failed_app_too_old">This model needs a newer version of the app.</string>
     <string name="karaoke_install_failed_storage">Not enough storage, or the file could not be written. Free up space and try again.</string>

@@ -17,12 +17,12 @@ private const val MAX_UNFINISHED_ATTEMPTS = 2
  * 运行库要按 NPU 架构编译，只列出在真机上核对过结果的芯片
  */
 internal object KaraokeNpuCatalog {
-    const val RUNTIME_ID = "nvs-npu-1"
+    const val RUNTIME_ID = "nvs-npu-2"
 
     private val architectures = mapOf("SM8850" to "v81")
     private val libraries = mapOf(
         "v81" to listOf(
-            KaraokeRuntimeLibrary("libnvsnpu.so", "8ab776acb58d1635ef872143344a6a98c78c48162e098ef0f17d90477e6b6701"),
+            KaraokeRuntimeLibrary("libnvsnpu.so", "db60f1d167a8ad8c7d58e0f86be760acaf2f6268728b46a05515322354c0f714"),
             KaraokeRuntimeLibrary("libggml-htp-v81.so", "f84fae5338eea5c188263162541470ca89aa5b86240b96594b86e95daa82043d")
         )
     )
