@@ -53,6 +53,8 @@ data class KaraokeSettings(
     val customTuning: KaraokeTuning = KaraokeTuning(),
     /** 空字符串表示跟随机型推荐 */
     val preferredModelId: String = "",
+    /** 把算好的人声存在缓存目录，重播同一首歌时不再计算 */
+    val reuseResults: Boolean = true,
     /** 已经知道长按按钮可以打开面板，不再提示 */
     val panelHintSeen: Boolean = false
 ) {

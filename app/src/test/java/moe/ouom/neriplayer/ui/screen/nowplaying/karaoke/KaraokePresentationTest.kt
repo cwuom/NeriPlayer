@@ -3,8 +3,10 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MAX
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
@@ -79,6 +81,16 @@ class KaraokePresentationTest {
     @Test
     fun `every failure has its own explanation`() {
         val texts = KaraokeInstallFailure.entries.map(::karaokeInstallFailureText)
+
+        assertEquals(texts.size, texts.toSet().size)
+    }
+
+    @Test
+    fun `every model tier fallback and blocker has its own text`() {
+        val texts = KaraokeModelTier.entries.map(::karaokeTierLabel) +
+            KaraokeModelTier.entries.map(::karaokeTierDescription) +
+            KaraokeFallback.entries.map(::karaokeFallbackText) +
+            KaraokeBlocker.entries.map(::karaokeBlockerText)
 
         assertEquals(texts.size, texts.toSet().size)
     }

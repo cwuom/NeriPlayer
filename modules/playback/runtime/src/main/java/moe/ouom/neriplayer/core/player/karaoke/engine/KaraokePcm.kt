@@ -20,7 +20,7 @@ private const val PCM_24_MAX = 8388607
 private const val PCM_24_MIN = -8388608
 private const val SOFT_CLIP_KNEE = 0.9f
 
-// 模型按 44.1 kHz 训练；48 kHz 的音频不重采样直接送入，频率整体偏移不到 9%
+// 44.1 和 48 kHz 各用一套频谱布局送入同一个模型，不需要重采样
 // 更高的采样率先按整数倍降到这两档，表里是降的倍数
 private val SampleRateRatios = mapOf(
     44_100 to 1,

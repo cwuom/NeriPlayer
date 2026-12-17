@@ -12,7 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KaraokeDeviceProfileTest {
-    private val flagship = profile(List(6) { 3_600_000 } + List(2) { 4_600_000 }, memoryMb = 15_500)
+    private val flagship = profile(List(6) { 3_600_000 } + List(2) { 4_600_000 }, memoryMb = 15_500).copy(matrixUnit = true)
+    private val flagshipWithoutMatrixUnit = profile(List(4) { 2_200_000 } + List(3) { 3_000_000 } + 3_400_000, memoryMb = 15_500)
     private val midRange = profile(List(4) { 2_000_000 } + List(4) { 2_800_000 }, memoryMb = 7_600)
     private val entry = profile(List(6) { 1_900_000 } + List(2) { 2_300_000 }, memoryMb = 5_600)
 
@@ -22,7 +23,7 @@ class KaraokeDeviceProfileTest {
         val middle = adviseKaraoke(midRange)
         val low = adviseKaraoke(entry)
 
-        assertEquals(KaraokeModelTier.HIGH, high.recommendedTier)
+        assertEquals(KaraokeModelTier.ULTRA, high.recommendedTier)
         assertEquals(KaraokeModelTier.STANDARD, middle.recommendedTier)
         assertTrue(high.balanced.overlapPercent >= middle.balanced.overlapPercent)
         assertTrue(middle.balanced.overlapPercent >= low.balanced.overlapPercent)
@@ -30,8 +31,26 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `fast devices without a matrix unit get more threads and the standard model`() {
+        val advice = adviseKaraoke(flagshipWithoutMatrixUnit)
+
+        assertEquals(1, adviseKaraoke(flagship).balanced.threads)
+        assertEquals(2, advice.balanced.threads)
+        assertEquals(100, advice.balanced.cpuBudgetPercent)
+        assertEquals(KaraokeModelTier.STANDARD, advice.recommendedTier)
+    }
+
+    @Test
+    fun `the matrix unit is read from the feature list of the processor`() {
+        assertTrue(hasMatrixUnit("processor\t: 0\nFeatures\t: fp asimd i8mm sme smei8i32\nCPU part\t: 0x002"))
+        assertFalse(hasMatrixUnit("processor\t: 0\nFeatures\t: fp asimd i8mm sve2\nHardware\t: sme"))
+        assertFalse(hasMatrixUnit("Features\t: fp asimd smei8i32"))
+        assertFalse(hasMatrixUnit(""))
+    }
+
+    @Test
     fun `thread recommendations never exceed the performance cores`() {
-        for (device in listOf(flagship, midRange, entry)) {
+        for (device in listOf(flagship, flagshipWithoutMatrixUnit, midRange, entry)) {
             val advice = adviseKaraoke(device)
             for (tuning in listOf(advice.efficient, advice.balanced, advice.quality)) {
                 assertTrue(tuning.threads in 1..advice.maxThreads)
@@ -80,12 +99,32 @@ class KaraokeDeviceProfileTest {
 
         assertTrue(tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0))
         assertEquals(advice.balanced.threads + 1, resolve().threads)
-        repeat(8) { tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0) }
+        assertFalse(tuner.exhausted)
+        val reactions = (1..8).count { tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0) }
         assertEquals(KARAOKE_OVERLAP_PERCENT_MIN, resolve().overlapPercent)
         assertEquals(advice.maxThreads, resolve().threads)
+        // 再降一次重叠，再报告一次彻底跟不上，之后不再反复通知
+        assertEquals(2, reactions)
+        assertTrue(tuner.exhausted)
 
         tuner.reset()
         assertEquals(advice.balanced, resolve())
+        assertFalse(tuner.exhausted)
+    }
+
+    @Test
+    fun `a model is loaded only with memory to spare`() {
+        assertTrue(hasRoomForModel(modelMb = 0, freeMb = 0))
+        assertTrue(hasRoomForModel(modelMb = 330, freeMb = 600))
+        assertFalse(hasRoomForModel(modelMb = 330, freeMb = 500))
+        assertFalse(hasRoomForModel(modelMb = 100, freeMb = 0))
+    }
+
+    @Test
+    fun `a model that takes too much of the total memory is marked`() {
+        assertTrue(modelFitsDevice(modelMb = 330, totalMemoryMb = 11_200))
+        assertFalse(modelFitsDevice(modelMb = 330, totalMemoryMb = 5_600))
+        assertTrue(modelFitsDevice(modelMb = 0, totalMemoryMb = 0))
     }
 
     @Test

@@ -13,33 +13,33 @@ class KaraokeManifestTest {
 
     @Test
     fun `a complete manifest lists runtime packages and models`() {
-        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+        val manifest = usable(manifest(model("m", "standard"), model("l", "ultra")))
 
         assertEquals(listOf("m", "l"), manifest.models.map { it.id })
-        assertEquals(KaraokeModelTier.HIGH, manifest.model("l")?.tier)
+        assertEquals(KaraokeModelTier.ULTRA, manifest.model("l")?.tier)
         assertEquals(KaraokeStftLayout(), manifest.model("m")?.layout)
         assertEquals(KaraokeRemoteFile("rt.zip", 10L, hash), manifest.runtimePackages["arm64-v8a"])
     }
 
     @Test
     fun `the preferred model wins over the recommended tier`() {
-        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+        val manifest = usable(manifest(model("m", "standard"), model("l", "ultra")))
 
-        assertEquals("m", manifest.choose("m", KaraokeModelTier.HIGH)?.id)
-        assertEquals("l", manifest.choose("gone", KaraokeModelTier.HIGH)?.id)
-        assertEquals("m", usable(manifest(model("m", "standard"))).choose("", KaraokeModelTier.HIGH)?.id)
+        assertEquals("m", manifest.choose("m", KaraokeModelTier.ULTRA)?.id)
+        assertEquals("l", manifest.choose("gone", KaraokeModelTier.ULTRA)?.id)
+        assertEquals("m", usable(manifest(model("m", "standard"))).choose("", KaraokeModelTier.ULTRA)?.id)
     }
 
     @Test
     fun `an installed model stays usable when the release replaces it`() {
-        val old = usable(manifest(model("m-v1", "standard"), model("l-v1", "high")))
-        val released = usable(manifest(model("m-v2", "standard"), model("l-v1", "high")))
+        val old = usable(manifest(model("m-v1", "standard"), model("l-v1", "ultra")))
+        val released = usable(manifest(model("m-v2", "standard"), model("l-v1", "ultra")))
 
         val merged = released.keepingInstalled(old) { it.id == "m-v1" }
 
         assertEquals(listOf("m-v2", "l-v1", "m-v1"), merged.models.map { it.id })
         assertEquals(listOf("m-v2", "l-v1"), merged.latestModels.map { it.id })
-        assertEquals("m-v2", merged.choose("m-v1", KaraokeModelTier.HIGH)?.id)
+        assertEquals("m-v2", merged.choose("m-v1", KaraokeModelTier.ULTRA)?.id)
         assertEquals(released, released.keepingInstalled(old) { false })
     }
 
@@ -69,8 +69,11 @@ class KaraokeManifestTest {
 
     @Test
     fun `a stored manifest reads back unchanged`() {
-        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+        val heavy = model("p", "ultra").replace("\"tier\"", "\"memoryMb\":330,\"tier\"")
+        val manifest = usable(manifest(model("m", "standard"), model("l", "ultra"), heavy))
 
+        assertEquals(listOf(0, 0, 330), manifest.models.map { it.memoryMb })
+        assertEquals(KaraokeModelTier.ULTRA, manifest.model("p")?.tier)
         assertEquals(manifest, usable(manifest.toJson()))
     }
 
@@ -85,7 +88,7 @@ class KaraokeManifestTest {
         val manifest = usable(
             manifest(
                 model("ok", "standard"),
-                model("future", "ultra"),
+                model("future", "experimental"),
                 model("escape", "standard").replace("escape.pte", "../escape.pte"),
                 model("nohash", "standard").replace(hash, "xyz"),
                 model("layout", "standard").replace("\"tier\"", "\"frames\":1,\"tier\""),
@@ -95,7 +98,7 @@ class KaraokeManifestTest {
 
         assertEquals(listOf("ok"), manifest.models.map { it.id })
         assertNull(manifest.model("future"))
-        assertEquals(KaraokeManifestResult.Invalid, parse(manifest(model("future", "ultra"))))
+        assertEquals(KaraokeManifestResult.Invalid, parse(manifest(model("future", "experimental"))))
         assertEquals(KaraokeManifestResult.Invalid, parse("not json"))
         assertEquals(KaraokeManifestResult.Invalid, parse("{}"))
     }

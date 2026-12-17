@@ -20,9 +20,11 @@ import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
@@ -46,6 +48,9 @@ class KaraokeControllerTest {
 
     private val port = FakePort()
     private val power = MutableStateFlow(KaraokePowerCondition())
+
+    /** 开启时会同步读一次当前温度 */
+    private var whenEnabled: () -> Unit = {}
     private val stored = MutableStateFlow("")
     private val saved = ArrayList<String>()
     private val enabledChanges = ArrayList<Boolean>()
@@ -124,7 +129,7 @@ class KaraokeControllerTest {
     @Test
     fun `a load failure is shown and cleared when karaoke is turned on again`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
-        port.onLoadFailure("m")
+        port.listener.onLoadFailed("m")
         runCurrent()
         assertEquals(KaraokeBlocker.LOAD_FAILED, port.last.blocker)
 
@@ -139,11 +144,120 @@ class KaraokeControllerTest {
     fun `a late failure of another model does not block the current one`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
 
-        port.onLoadFailure("replaced")
+        port.listener.onLoadFailed("replaced")
         runCurrent()
 
         assertNull(port.last.blocker)
         assertEquals("m", port.last.model?.id)
+    }
+
+    @Test
+    fun `a warm device uses the lighter model until it has cooled down completely`() = heavyModelTest { controller ->
+        assertEquals("p", port.last.model?.id)
+
+        power.value = KaraokePowerCondition(thermalStatus = 2)
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertEquals(KaraokeFallback.WARM, controller.state.value.fallback)
+        power.value = KaraokePowerCondition(thermalStatus = 1)
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+
+        power.value = KaraokePowerCondition(thermalStatus = 0)
+        runCurrent()
+        assertEquals("p", port.last.model?.id)
+        assertNull(controller.state.value.fallback)
+    }
+
+    @Test
+    fun `a device that is already warm starts with the lighter model`() = heavyModelTest { controller ->
+        controller.setEnabled(false)
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 2) }
+        controller.setEnabled(true)
+
+        assertEquals("m", port.last.model?.id)
+        assertEquals(KaraokeFallback.WARM, controller.state.value.fallback)
+
+        controller.setEnabled(false)
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 3) }
+        controller.setEnabled(true)
+        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
+    }
+
+    @Test
+    fun `a model that stays too slow gives way until the user chooses again`() = heavyModelTest { controller ->
+        repeat(6) { port.listener.onWindowMeasured("p", 1.0, 2.0) }
+        runCurrent()
+
+        assertEquals("m", port.last.model?.id)
+        assertEquals(KaraokeFallback.TOO_SLOW, controller.state.value.fallback)
+        // 换模型之前的测量结果晚到，不影响新模型的参数
+        val tuning = port.last.tuning
+        repeat(6) { port.listener.onWindowMeasured("p", 1.0, 2.0) }
+        runCurrent()
+        assertEquals(tuning, port.last.tuning)
+        assertEquals("p", controller.state.value.selectedModelId)
+        // 较轻的模型也跟不上时留在它上面，换回更重的只会更慢
+        repeat(6) { port.listener.onWindowMeasured("m", 1.0, 2.0) }
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+
+        controller.updateSettings { it.copy(performanceMode = KaraokePerformanceMode.BALANCED) }
+        assertEquals("p", port.last.model?.id)
+    }
+
+    @Test
+    fun `short memory falls back and blocks only when nothing lighter is left`() = heavyModelTest { controller ->
+        port.listener.onMemoryShort("p")
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertEquals(KaraokeFallback.LOW_MEMORY, controller.state.value.fallback)
+        assertNull(port.last.blocker)
+
+        port.listener.onMemoryShort("m")
+        runCurrent()
+        assertEquals(KaraokeBlocker.LOW_MEMORY, port.last.blocker)
+
+        controller.setEnabled(false)
+        controller.setEnabled(true)
+        assertEquals("p", port.last.model?.id)
+        assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `models show what they cost before they are downloaded`() = heavyModelTest { controller ->
+        val heavy = controller.state.value.models.single { it.id == "p" }
+
+        assertEquals(900, heavy.memoryMb)
+        assertFalse(heavy.fitsMemory)
+        assertTrue(controller.state.value.models.single { it.id == "m" }.fitsMemory)
+    }
+
+    @Test
+    fun `turning off saved vocals deletes them`() = controllerTest(installed = true) { controller ->
+        assertTrue(port.last.reuseResults)
+
+        controller.updateSettings { it.copy(reuseResults = false) }
+        runCurrent()
+
+        assertFalse(port.last.reuseResults)
+        assertEquals(1, port.cleared)
+        controller.updateSettings { it.copy(reuseResults = true) }
+        runCurrent()
+        assertEquals(1, port.cleared)
+    }
+
+    @Test
+    fun `saved vocals are also deleted when the stored settings do not want them`() = controllerTest(installed = true) {
+        stored.value = KaraokeSettingsCodec.encode(KaraokeSettings(vocalLevel = 0.5f))
+        runCurrent()
+        assertEquals(0, port.cleared)
+
+        stored.value = KaraokeSettingsCodec.encode(KaraokeSettings(reuseResults = false))
+        runCurrent()
+
+        assertFalse(port.last.reuseResults)
+        assertEquals(1, port.cleared)
     }
 
     @Test
@@ -219,9 +333,22 @@ class KaraokeControllerTest {
     private fun status(snapshot: KaraokeRuntimeSnapshot, progress: KaraokeStreamProgress?, wetSeen: Boolean = false) =
         karaokeStatusOf(snapshot, formatSupported = true, progress = progress, wetSeen = wetSeen).first
 
-    private fun controllerTest(installed: Boolean = false, body: suspend TestScope.(KaraokeController) -> Unit) =
+    /** 装好轻重两个模型，选中较重的并开启 */
+    private fun heavyModelTest(body: suspend TestScope.(KaraokeController) -> Unit) =
+        controllerTest(installed = true, withHeavy = true) { controller ->
+            controller.updateSettings { it.copy(preferredModelId = "p") }
+            controller.setEnabled(true)
+            runCurrent()
+            body(controller)
+        }
+
+    private fun controllerTest(
+        installed: Boolean = false,
+        withHeavy: Boolean = false,
+        body: suspend TestScope.(KaraokeController) -> Unit
+    ) =
         runTest(UnconfinedTestDispatcher()) {
-            if (installed) installFakeModel()
+            if (installed) installFakeModel(withHeavy)
             val controller = KaraokeController(
                 KaraokeEnvironment(
                     scope = backgroundScope,
@@ -233,7 +360,10 @@ class KaraokeControllerTest {
                     powerCondition = power,
                     storedSettings = stored,
                     saveSettings = { saved += it },
-                    onEnabledChanged = { enabledChanges += it },
+                    onEnabledChanged = { enabled ->
+                        enabledChanges += enabled
+                        if (enabled) whenEnabled() else power.value = KaraokePowerCondition()
+                    },
                     onPcmDemandChanged = { pcmRefreshes++ }
                 )
             )
@@ -243,12 +373,17 @@ class KaraokeControllerTest {
         }
 
     // 总控只看文件是否齐全，内容的校验在安装和载入时进行
-    private fun installFakeModel() {
+    private fun installFakeModel(withHeavy: Boolean) {
         File(root, "models").mkdirs()
         writeFakeRuntime()
         val hash = "ab".repeat(32)
         File(root, "models/${hash.take(12)}-m.pte").writeBytes(ByteArray(5))
-        File(root, "manifest.json").writeText(manifestJson(hash, size = 5))
+        val heavyHash = "cd".repeat(32)
+        if (withHeavy) File(root, "models/${heavyHash.take(12)}-p.pte").writeBytes(ByteArray(5))
+        val heavy = """","gmacsPerSecond":4.6},{"id":"p","tier":"ultra","file":"p.pte","size":5,"sha256":"$heavyHash",""" +
+            """"gmacsPerSecond":50.7,"memoryMb":900}]"""
+        val manifest = manifestJson(hash, size = 5)
+        File(root, "manifest.json").writeText(if (withHeavy) manifest.replace("\"}]", heavy) else manifest)
     }
 
     private fun writeFakeRuntime() {
@@ -263,7 +398,8 @@ class KaraokeControllerTest {
     private class FakePort : KaraokeRuntimePort {
         var last = KaraokeRuntimeSnapshot()
         var retries = 0
-        var onLoadFailure: (String) -> Unit = {}
+        var cleared = 0
+        lateinit var listener: KaraokeRuntimeEvents
 
         override fun publish(snapshot: KaraokeRuntimeSnapshot) {
             last = snapshot
@@ -273,8 +409,12 @@ class KaraokeControllerTest {
             retries++
         }
 
-        override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit) {
-            this.onLoadFailure = onLoadFailure
+        override fun setEvents(events: KaraokeRuntimeEvents) {
+            listener = events
+        }
+
+        override fun clearResults() {
+            cleared++
         }
     }
 

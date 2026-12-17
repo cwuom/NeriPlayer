@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,9 +19,13 @@ private const val NANOS_PER_SECOND = 1_000_000_000.0
 
 /** 把一个窗口的立体声分离出人声；实现不要求线程安全，只在推理线程上使用 */
 internal interface VocalSeparator {
-    val windowFrames: Int
+    /** 换一套频谱布局，不重新载入模型；模型不支持时返回 false */
+    fun useLayout(layout: KaraokeStftLayout): Boolean
 
-    /** input 和 output 都是立体声交错存放的一个窗口，只有前 validFrames 帧是真实音频 */
+    /**
+     * 先由 [useLayout] 确定窗口长度
+     * input 和 output 都是立体声交错存放的一个窗口，只有前 validFrames 帧是真实音频
+     */
     fun separate(input: FloatArray, validFrames: Int, output: FloatArray)
 
     fun close()
@@ -29,13 +34,22 @@ internal interface VocalSeparator {
 internal fun interface VocalSeparatorFactory {
     /** 载入失败时抛异常或返回 null */
     fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator?
+
+    /** 现在的可用内存放不放得下这个模型；在上一个模型释放之后询问 */
+    fun hasRoomFor(model: KaraokeModelSpec): Boolean = true
 }
 
 internal interface KaraokeEngineListener {
     /** 完成一个窗口：前进了多少秒音频、推理用了多少秒 */
     fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double)
+
+    /** 这个窗口以前算过，直接用了保存的结果 */
+    fun onReused(model: KaraokeModelSpec)
     fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int)
     fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?)
+
+    /** 可用内存不够，没有尝试载入 */
+    fun onMemoryShort(model: KaraokeModelSpec)
     fun onUnloaded()
 }
 
@@ -54,6 +68,7 @@ internal class KaraokeEngine(
     private val snapshot: () -> KaraokeRuntimeSnapshot,
     private val separators: VocalSeparatorFactory,
     private val listener: KaraokeEngineListener,
+    private val results: () -> VocalResultStore = { NoVocalResults },
     private val nanoTime: () -> Long = System::nanoTime
 ) {
     private val monitor = Object()
@@ -156,40 +171,58 @@ internal class KaraokeEngine(
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
         }
-        if (model.layout.windowFrames != current.windowFrames || hasFailed(model)) {
+        if (hasFailed(model)) {
             current.setSeparating(false)
             return false
         }
+        val layout = model.layout.at(current.format.modelSampleRate)
+        current.setWindow(layout.windowFrames)
         current.setSeparating(true)
+        fitWindowBuffers(current.windowFrames)
         val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
+        val store = if (state.reuseResults) results() else NoVocalResults
         val work = current.takeWork(scratchFor(current), hop)
-        // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
-        val active = if (work == null && resting) null else separatorFor(model, state.tuning.threads)
         if (work == null) {
+            // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
+            // 存过结果时先看第一个窗口能不能直接用，能用就不必载入
+            if (!resting && !store.hasResults) separatorFor(model, layout, state.tuning.threads)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }
+        val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
+        if (store.load(key, windowOut, work.step.validFrames)) {
+            current.publish(work, windowOut)
+            listener.onReused(model)
+            listener.onProgress(current.progress(), current.format.sampleRate)
+            return true
+        }
+        val active = separatorFor(model, layout, state.tuning.threads)
         if (active == null) {
             current.setSeparating(false)
             return false
         }
-        separate(current, work, active, model, state.tuning, hop)
+        separate(current, work, active, model, state.tuning, hop) {
+            store.save(key, windowOut, work.step.validFrames) { snapshot().reuseResults }
+        }
         return true
     }
 
-    private fun separate(
+    private inline fun separate(
         current: KaraokeStream,
         work: KaraokeWork,
         active: VocalSeparator,
         model: KaraokeModelSpec,
         tuning: KaraokeTuning,
-        hop: Int
+        hop: Int,
+        saveResult: () -> Unit
     ) {
         current.decodeWindow(scratchView, work, windowIn)
         val started = nanoTime()
         active.separate(windowIn, work.step.validFrames, windowOut)
         val elapsed = nanoTime() - started
         lastWorkNanos = nanoTime()
+        // 拼接时会原地改动数据，所以要先保存
+        saveResult()
         current.publish(work, windowOut)
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
         listener.onWindow(model, tuning.threads, advanced, elapsed / NANOS_PER_SECOND)
@@ -200,12 +233,23 @@ internal class KaraokeEngine(
 
     private fun hasFailed(model: KaraokeModelSpec): Boolean = synchronized(monitor) { failedModel } == model
 
-    private fun separatorFor(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
-        separator?.let { if (loadedModel == model && loadedThreads == threads) return it }
+    private fun separatorFor(model: KaraokeModelSpec, layout: KaraokeStftLayout, threads: Int): VocalSeparator? {
+        val active = separator?.takeIf { loadedModel == model && loadedThreads == threads } ?: load(model, threads) ?: return null
+        if (active.useLayout(layout)) return active
         closeSeparator()
+        markFailed(model, null)
+        return null
+    }
+
+    private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
+        closeSeparator()
+        if (!separators.hasRoomFor(model)) {
+            synchronized(monitor) { failedModel = model }
+            listener.onMemoryShort(model)
+            return null
+        }
         val created = separators.create(model, threads)
-        if (created == null || created.windowFrames != model.layout.windowFrames) {
-            created?.close()
+        if (created == null) {
             markFailed(model, null)
             return null
         }
@@ -214,12 +258,14 @@ internal class KaraokeEngine(
         loadedModel = model
         loadedThreads = threads
         lastWorkNanos = nanoTime()
-        val samples = created.windowFrames * MODEL_CHANNELS
-        if (windowIn.size != samples) {
-            windowIn = FloatArray(samples)
-            windowOut = FloatArray(samples)
-        }
         return created
+    }
+
+    private fun fitWindowBuffers(windowFrames: Int) {
+        val samples = windowFrames * MODEL_CHANNELS
+        if (windowIn.size == samples) return
+        windowIn = FloatArray(samples)
+        windowOut = FloatArray(samples)
     }
 
     private fun scratchFor(current: KaraokeStream): ByteArray {

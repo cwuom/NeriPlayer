@@ -28,6 +28,8 @@
 - `karaoke/sink` 接入 Media3，`karaoke/engine` 负责切窗、推理、重采样和混音，`karaoke/assets` 负责下载、导入和校验，`karaoke/device` 负责机型判断、温度和省电状态
 - `Karaoke` 是供界面使用的入口，`KaraokeRuntime` 为 sink 提供当前状态
 - ExecuTorch 只随安装包提供 Java 接口，原生库下载后由 `KaraokeNativeRuntime` 校验并加载
+- `KaraokeModelChoice` 决定实际使用的模型：内存不足时换用较轻的；自动档在发热、省电或速度跟不上时也会换，接缝处淡化
+- `VocalResultCache` 把分离结果压缩后存在缓存目录，以窗口的 PCM、格式和模型文件的校验值作为标识，总量不超过 1 GB，存储空间紧张时更少
 - 频谱的前后处理由 `:native` 的 `vocalsep/` 实现
 - `KaraokeSeparationDeviceTest` 需要先放入发布文件和一段 PCM，没有这些文件时跳过
 
@@ -154,6 +156,8 @@
 - `karaoke/sink` plugs into Media3, `karaoke/engine` handles windowing, inference, resampling, and mixing, `karaoke/assets` handles downloads, imports, and checks, and `karaoke/device` handles device, temperature, and battery saver state
 - `Karaoke` is the entry point for the UI, and `KaraokeRuntime` gives the sink its current state
 - The APK carries only the Java interface of ExecuTorch. `KaraokeNativeRuntime` checks and loads the downloaded native libraries
+- `KaraokeModelChoice` decides which model runs. It picks a lighter one when memory is short and, in the automatic mode, also when the device is warm, in battery saver, or too slow. The change is crossfaded
+- `VocalResultCache` stores compressed results in the cache directory, keyed by the window's PCM, its format, and the checksum of the model file, and keeps them under 1 GB, or less when storage is tight
 - `vocalsep/` in `:native` implements the spectrogram steps before and after inference
 - `KaraokeSeparationDeviceTest` needs the release files and a PCM clip on the device, and is skipped without them
 

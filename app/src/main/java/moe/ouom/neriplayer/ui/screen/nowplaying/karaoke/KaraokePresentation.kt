@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MIN
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_UNITY
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
@@ -59,6 +60,7 @@ internal fun karaokeBlockerText(blocker: KaraokeBlocker?): Int = when (blocker) 
     KaraokeBlocker.UNSUPPORTED_DEVICE -> CoreCommonR.string.karaoke_blocked_device
     KaraokeBlocker.UNSUPPORTED_FORMAT -> CoreCommonR.string.karaoke_blocked_format
     KaraokeBlocker.LOAD_FAILED -> CoreCommonR.string.karaoke_blocked_load_failed
+    KaraokeBlocker.LOW_MEMORY -> CoreCommonR.string.karaoke_blocked_memory
     KaraokeBlocker.THERMAL -> CoreCommonR.string.karaoke_blocked_thermal
     KaraokeBlocker.NOT_INSTALLED, null -> CoreCommonR.string.karaoke_blocked_not_installed
 }
@@ -105,13 +107,21 @@ internal fun karaokePresetLabel(preset: KaraokeMixPreset): Int = when (preset) {
 @StringRes
 internal fun karaokeTierLabel(tier: KaraokeModelTier): Int = when (tier) {
     KaraokeModelTier.STANDARD -> CoreCommonR.string.karaoke_model_standard
-    KaraokeModelTier.HIGH -> CoreCommonR.string.karaoke_model_high
+    KaraokeModelTier.ULTRA -> CoreCommonR.string.karaoke_model_ultra
 }
 
 @StringRes
 internal fun karaokeTierDescription(tier: KaraokeModelTier): Int = when (tier) {
     KaraokeModelTier.STANDARD -> CoreCommonR.string.karaoke_model_standard_desc
-    KaraokeModelTier.HIGH -> CoreCommonR.string.karaoke_model_high_desc
+    KaraokeModelTier.ULTRA -> CoreCommonR.string.karaoke_model_ultra_desc
+}
+
+@StringRes
+internal fun karaokeFallbackText(fallback: KaraokeFallback): Int = when (fallback) {
+    KaraokeFallback.BATTERY_SAVER -> CoreCommonR.string.karaoke_fallback_battery
+    KaraokeFallback.WARM -> CoreCommonR.string.karaoke_fallback_warm
+    KaraokeFallback.TOO_SLOW -> CoreCommonR.string.karaoke_fallback_slow
+    KaraokeFallback.LOW_MEMORY -> CoreCommonR.string.karaoke_fallback_memory
 }
 
 /** 工具栏按钮的外观 */

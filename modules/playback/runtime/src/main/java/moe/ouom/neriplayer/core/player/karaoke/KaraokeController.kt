@@ -20,12 +20,14 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
+import moe.ouom.neriplayer.core.player.karaoke.device.modelFitsDevice
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDeviceAdvice
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
@@ -61,7 +63,11 @@ private data class ControllerState(
     val pendingBytes: Long = 0L,
     /** 载入失败的模型；失败通知可能晚到，换了模型之后不能再算到新模型头上 */
     val failedModelId: String? = null,
+    val tooSlowIds: Set<String> = emptySet(),
+    val shortOfMemoryIds: Set<String> = emptySet(),
     val overheated: Boolean = false,
+    /** 发过热，还没有完全降温 */
+    val coolingDown: Boolean = false,
     val condition: KaraokePowerCondition = KaraokePowerCondition(),
     val tuning: KaraokeTuning = KaraokeTuning()
 )
@@ -86,12 +92,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         .stateIn(scope, SharingStarted.Eagerly, toUiState(local.value, KaraokeRuntimeStats()))
 
     internal fun start() {
-        environment.runtime.setCallbacks(
-            onWindowMeasured = { audio, compute ->
-                scope.launch { if (tuner.onWindow(audio, compute)) change("speed") { it } }
-            },
-            onLoadFailure = { id -> scope.launch { change("load_failed=$id") { it.copy(failedModelId = id) } } }
-        )
+        environment.runtime.setEvents(RuntimeEvents())
         scope.launch { environment.storedSettings.collect(::applyStored) }
         scope.launch { environment.powerCondition.collect(::applyCondition) }
         scope.launch {
@@ -108,7 +109,15 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         tuner.reset()
         if (enabled) environment.runtime.retryLoading()
         environment.onEnabledChanged(enabled)
-        change("enabled=$enabled") { it.copy(enabled = enabled, failedModelId = null, overheated = false) }
+        // 开始监听时可能已经读到了当前温度，所以按它重新判断，不能直接清零
+        change("enabled=$enabled") {
+            it.copy(
+                enabled = enabled,
+                failedModelId = null,
+                overheated = it.condition.overheated,
+                coolingDown = it.condition.warm
+            ).withoutLimits()
+        }
         environment.onPcmDemandChanged()
         return true
     }
@@ -117,9 +126,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val before = local.value.settings
         val next = transform(before).normalized()
         if (next == before) return
-        if (next.performanceMode != before.performanceMode) tuner.reset()
-        change(reason = null) { it.copy(settings = next) }
-        if (next.preferredModelId != before.preferredModelId) scope.launch { refreshInstalled() }
+        val modelChanged = next.preferredModelId != before.preferredModelId
+        if (modelChanged || next.performanceMode != before.performanceMode) {
+            // 用户重新选过，之前测出的限制不再适用，按新的选择重新试
+            tuner.reset()
+            environment.runtime.retryLoading()
+            change("choice") { it.copy(settings = next).withoutLimits() }
+        } else {
+            change(reason = null) { it.copy(settings = next) }
+        }
+        if (modelChanged) scope.launch { refreshInstalled() }
+        if (before.reuseResults) deleteUnwantedResults(next)
         scheduleSave(next)
     }
 
@@ -248,7 +265,15 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun applyStored(raw: String) {
         if (raw == lastSaved || saveJob?.isActive == true) return
         lastSaved = raw
-        change(reason = null) { it.copy(settings = KaraokeSettingsCodec.decode(raw)) }
+        val settings = KaraokeSettingsCodec.decode(raw)
+        change(reason = null) { it.copy(settings = settings) }
+        // 设置可能来自备份；上次关闭时也可能没删完进程就结束了，这里补上
+        deleteUnwantedResults(settings)
+    }
+
+    private fun deleteUnwantedResults(settings: KaraokeSettings) {
+        if (settings.reuseResults) return
+        scope.launch(environment.ioDispatcher) { environment.runtime.clearResults() }
     }
 
     private fun scheduleSave(settings: KaraokeSettings) {
@@ -264,32 +289,64 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     // 过热停用后要等温度真正降下来再恢复，避免在临界点反复开关
     private fun applyCondition(condition: KaraokePowerCondition) {
         change("power=$condition") {
-            it.copy(condition = condition, overheated = condition.overheated || (it.overheated && condition.warm))
+            it.copy(
+                condition = condition,
+                overheated = condition.overheated || (it.overheated && condition.warm),
+                coolingDown = condition.warm || (it.coolingDown && !condition.cool)
+            )
+        }
+    }
+
+    private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
+
+    private inner class RuntimeEvents : KaraokeRuntimeEvents {
+        override fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double) {
+            scope.launch {
+                if (activeModel(local.value)?.id != modelId || !tuner.onWindow(audioSeconds, computeSeconds)) return@launch
+                change("speed") { if (tuner.exhausted) it.copy(tooSlowIds = it.tooSlowIds + modelId) else it }
+            }
+        }
+
+        override fun onLoadFailed(modelId: String) {
+            scope.launch { change("load_failed=$modelId") { it.copy(failedModelId = modelId) } }
+        }
+
+        override fun onMemoryShort(modelId: String) {
+            scope.launch { change("memory=$modelId") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + modelId) } }
         }
     }
 
     private fun selectedModel(state: ControllerState): KaraokeManifestModel? =
         state.manifest?.choose(state.settings.preferredModelId, advice.recommendedTier)
 
-    /** 选中的模型还没装好时，继续用已经装好的那个 */
-    private fun activeModel(state: ControllerState): KaraokeManifestModel? {
-        val selected = selectedModel(state)
-        val usable = state.manifest?.models.orEmpty().filter { it.id in state.installedIds }
-        return usable.firstOrNull { it.id == selected?.id }
-            ?: usable.firstOrNull { it.tier == selected?.tier }
-            ?: usable.firstOrNull()
-    }
+    private fun choiceOf(state: ControllerState): KaraokeModelChoice = chooseKaraokeModel(
+        selected = selectedModel(state),
+        installed = state.manifest?.models.orEmpty().filter { it.id in state.installedIds },
+        conditions = KaraokeModelConditions(
+            adaptive = state.settings.performanceMode == KaraokePerformanceMode.AUTO,
+            powerSave = state.condition.powerSave,
+            coolingDown = state.coolingDown,
+            tooSlowIds = state.tooSlowIds,
+            shortOfMemoryIds = state.shortOfMemoryIds
+        )
+    )
+
+    private fun activeModel(state: ControllerState): KaraokeManifestModel? = choiceOf(state).model
 
     private fun blockerOf(state: ControllerState): KaraokeBlocker? = when {
         !advice.supported -> KaraokeBlocker.UNSUPPORTED_DEVICE
         activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
         activeModel(state)?.id == state.failedModelId -> KaraokeBlocker.LOAD_FAILED
+        activeModel(state)?.id in state.shortOfMemoryIds -> KaraokeBlocker.LOW_MEMORY
         state.overheated -> KaraokeBlocker.THERMAL
         else -> null
     }
 
     private fun change(reason: String?, transform: (ControllerState) -> ControllerState) {
-        val changed = transform(local.value)
+        val previous = local.value
+        val changed = transform(previous)
+        // 之前测到的速度是另一个模型的
+        if (activeModel(changed)?.id != activeModel(previous)?.id) tuner.reset()
         val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition))
         local.value = next
         if (reason != null) NPLogger.d(TAG, "state change: $reason enabled=${next.enabled} tuning=${next.tuning}")
@@ -299,7 +356,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
                 gains = MixGains(next.settings.vocalLevel, next.settings.accompanimentLevel),
                 model = activeModel(next)?.let(installer::specOf),
                 tuning = next.tuning,
-                blocker = blockerOf(next)
+                blocker = blockerOf(next),
+                reuseResults = next.settings.reuseResults
             )
         )
     }
@@ -308,15 +366,24 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         enabled = state.enabled,
         settings = state.settings,
         install = state.install,
-        models = state.manifest?.latestModels.orEmpty().map {
-            KaraokeModelInfo(it.id, it.tier, it.file.sizeBytes, it.id in state.installedIds, it.gigaMacsPerSecond)
-        },
+        models = state.manifest?.latestModels.orEmpty().map { infoOf(it, it.id in state.installedIds) },
         selectedModelId = selectedModel(state)?.id.orEmpty(),
         activeModelId = activeModel(state)?.id.orEmpty(),
+        fallback = choiceOf(state).fallback,
         pendingDownloadBytes = state.pendingBytes,
         runtime = stats,
         advice = advice,
         appliedTuning = state.tuning
+    )
+
+    private fun infoOf(model: KaraokeManifestModel, installed: Boolean) = KaraokeModelInfo(
+        id = model.id,
+        tier = model.tier,
+        sizeBytes = model.file.sizeBytes,
+        installed = installed,
+        gigaMacsPerSecond = model.gigaMacsPerSecond,
+        memoryMb = model.memoryMb,
+        fitsMemory = modelFitsDevice(model.memoryMb, advice.totalMemoryMb)
     )
 
     private companion object {

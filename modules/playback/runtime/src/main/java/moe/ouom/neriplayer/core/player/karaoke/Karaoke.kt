@@ -15,11 +15,14 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerMonitor
 import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
+import moe.ouom.neriplayer.core.player.karaoke.device.readFreeMemoryMb
 import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
+import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import java.io.File
 
 private const val STORAGE_DIRECTORY = "karaoke"
+private const val RESULTS_DIRECTORY = "karaoke-vocals"
 
 /**
  * 界面使用卡拉 OK 功能的入口
@@ -48,7 +51,11 @@ object Karaoke {
         val setting = AutoSettingsSchema.playback.karaokeSettings
         val profile = readKaraokeDeviceProfile(context)
         val power = KaraokePowerMonitor(context)
-        KaraokeRuntime.abi = profile.abi
+        KaraokeRuntime.host = KaraokeRuntimeHost(
+            abi = profile.abi,
+            freeMemoryMb = { readFreeMemoryMb(context) },
+            results = VocalResultCache(File(context.cacheDir, RESULTS_DIRECTORY))
+        )
         val installer = KaraokeInstaller(
             store = KaraokeAssetStore(File(context.noBackupFilesDir, STORAGE_DIRECTORY)),
             downloader = KaraokeDownloader(repositories.sharedOkHttpClient),

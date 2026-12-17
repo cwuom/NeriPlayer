@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +84,14 @@ internal fun KaraokeModelsCard(state: KaraokeUiState, actions: KaraokeModelActio
                 }
             }
             KaraokeModelRows(state, actions, allowDelete = true)
+            state.fallback?.let { fallback ->
+                Text(
+                    text = stringResource(karaokeFallbackText(fallback)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("karaokeFallback")
+                )
+            }
             AnimatedVisibility(visible = state.install != KaraokeInstallState.Installed) {
                 KaraokeInstallControls(state, actions)
             }
@@ -142,15 +151,7 @@ private fun KaraokeModelRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = if (model.installed) {
-                    stringResource(CoreCommonR.string.karaoke_model_installed, formatFileSize(model.sizeBytes))
-                } else {
-                    formatFileSize(model.sizeBytes)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            KaraokeModelFootprint(model)
         }
         if (onDelete != null) {
             HapticIconButton(onClick = onDelete) {
@@ -161,6 +162,29 @@ private fun KaraokeModelRow(
                 )
             }
         }
+    }
+}
+
+/** 下载大小和运行时占用的内存，让用户在下载之前就知道代价 */
+@Composable
+private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
+    val size = formatFileSize(model.sizeBytes)
+    val download = if (model.installed) stringResource(CoreCommonR.string.karaoke_model_installed, size) else size
+    Text(
+        text = if (model.memoryMb > 0) {
+            download + " · " + stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb)
+        } else {
+            download
+        },
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    if (!model.fitsMemory) {
+        Text(
+            text = stringResource(CoreCommonR.string.karaoke_model_memory_tight),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
 

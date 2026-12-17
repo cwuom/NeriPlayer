@@ -18,6 +18,9 @@ internal data class KaraokePowerCondition(
     /** 开始发热，应当降低负载 */
     val warm: Boolean get() = thermalStatus >= THERMAL_MODERATE
 
+    /** 完全没有发热 */
+    val cool: Boolean get() = thermalStatus == 0
+
     /** 系统要求明显降低负载，停止人声分离 */
     val overheated: Boolean get() = thermalStatus >= THERMAL_SEVERE
 
