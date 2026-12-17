@@ -666,6 +666,7 @@
       "okhttp3.MediaType",
       "okhttp3.MediaType$Companion",
       "okhttp3.OkHttpClient",
+      "okhttp3.OkHttpClient$Builder",
       "okhttp3.Request",
       "okhttp3.Request$Builder",
       "okhttp3.RequestBody",
@@ -685,7 +686,8 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
-      "android.os.Handler": "The PO token WebView is never attached to a window, so View.post would never run its destroy block; a main-looper Handler has to run it instead."
+      "android.os.Handler": "The PO token WebView is never attached to a window, so View.post would never run its destroy block; a main-looper Handler has to run it instead.",
+      "okhttp3.OkHttpClient$Builder": "Page redirects are followed hop by hop so their cookies reach the next request, which needs a client with automatic redirects off."
     }
   },
   {

@@ -79,6 +79,17 @@ class FinalizedDownloadedAudioProbeTest {
     }
 
     @Test
+    fun `fragmented FLAC remains readable when no platform parser supports it`() = runTest {
+        extractorFailure = IllegalArgumentException()
+        containerProperties = AudioProperties(2_000, 0, 0, 0)
+
+        val probe = inspect("flac-fragmented.m4a")
+
+        assertTrue(probe.readable)
+        assertEquals(2_000L, probe.durationMs)
+    }
+
+    @Test
     fun `video only MP4 cannot use movie header duration as audio evidence`() = runTest {
         extractorFailure = IllegalArgumentException()
         containerProperties = AudioProperties(2_000, 0, 0, 0)

@@ -77,7 +77,7 @@ class KaraokeControllerTest {
 
         assertTrue(controller.setEnabled(true))
 
-        assertTrue(port.last.wanted)
+        assertTrue(port.last.separates)
         assertEquals(MixGains(vocal = 0f, accompaniment = 1f), port.last.gains)
         assertEquals("m", port.last.model?.id)
         assertNull(port.last.blocker)
@@ -163,7 +163,7 @@ class KaraokeControllerTest {
         power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 3)
         runCurrent()
         assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
-        assertFalse(port.last.wanted)
+        assertFalse(port.last.separates)
     }
 
     @Test
@@ -370,6 +370,9 @@ class KaraokeControllerTest {
         assertEquals(KaraokeEngineStatus.ACTIVE, status(snapshot, null))
         assertEquals(KaraokeEngineStatus.PREPARING, status(snapshot, dry))
         assertEquals(KaraokeEngineStatus.CATCHING_UP, status(snapshot, dry, wetSeen = true))
+        // 两路响度相同时没有需要等的分离结果
+        val level = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0.5f, 0.5f), model = snapshot.model)
+        assertEquals(KaraokeEngineStatus.ACTIVE, status(level, dry))
         assertEquals(
             KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT,
             karaokeStatusOf(snapshot, formatSupported = false, progress = null, wetSeen = false)
