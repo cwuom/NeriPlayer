@@ -6,20 +6,24 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.engine.SteadyFeedAudioRenderer
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Test
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -96,6 +100,27 @@ class UsbExclusiveAudioSinkTest {
         sink.setOffloadMode(AudioSink.OFFLOAD_MODE_DISABLED)
         sink.configure(rawPcmFormat(), 0, null)
         assertTrue(sink.handleBuffer(input, 10_000L, 1))
+    }
+
+    @Test
+    fun `configuration errors are attributed before playback receives the terminal callback`() {
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+        val fallback = mock(AudioSink::class.java)
+        var route = AudioOutputRoute.WIRED
+        val policy = SystemAudioOffload({ false }, { route }, sdk = 34, model = "test")
+        val sink = createSink(fallback, systemOffload = policy)
+        val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setSampleRate(44_100).setChannelCount(2).build()
+        val supported = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
+        `when`(fallback.getFormatOffloadSupport(format)).thenReturn(supported)
+        val failure = AudioSink.ConfigurationException("unavailable", format)
+        doThrow(failure).`when`(fallback).configure(format, 0, null)
+        assertEquals(failure, runCatching { sink.configure(format, 0, null) }.exceptionOrNull())
+        route = AudioOutputRoute.BLUETOOTH
+        val error = PlaybackException("output", failure, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)
+        assertTrue(policy.retryAsPcm(error, FakeExoPlayer().player))
+        assertTrue(sink.getFormatOffloadSupport(format).isFormatSupported)
+        route = AudioOutputRoute.WIRED
+        assertFalse(sink.getFormatOffloadSupport(format).isFormatSupported)
     }
 
     @Test

@@ -78,6 +78,7 @@ internal class KaraokeStream(
     private val anchors = ArrayDeque<TimeAnchor>()
 
     private var outFrame = 0L
+    private var progressWakeFrame = Long.MAX_VALUE
     private var inFrame = 0L
     private var ended = false
     private var separating = false
@@ -193,12 +194,17 @@ internal class KaraokeStream(
     }
 
     /** 下游已经收下 [nextOutput] 返回的全部数据 */
-    fun commitOutput() = synchronized(lock) {
-        input.drop(chunkFrames * frameBytes)
-        outFrame += chunkFrames
-        chunkFrames = 0
-        vocals.trimTo(outFrame)
-        while (anchors.size >= 2 && anchors[1].frame <= outFrame) anchors.removeFirst()
+    fun commitOutput() {
+        synchronized(lock) {
+            input.drop(chunkFrames * frameBytes)
+            outFrame += chunkFrames
+            chunkFrames = 0
+            vocals.trimTo(outFrame)
+            while (anchors.size >= 2 && anchors[1].frame <= outFrame) anchors.removeFirst()
+            if (outFrame < progressWakeFrame) return
+            progressWakeFrame = Long.MAX_VALUE
+        }
+        onWorkChanged()
     }
 
     fun markEnded() {
@@ -213,6 +219,7 @@ internal class KaraokeStream(
             vocals.reset(origin = 0L)
             anchors.clear()
             outFrame = 0L
+            progressWakeFrame = Long.MAX_VALUE
             inFrame = 0L
             ended = false
             generation++
@@ -235,6 +242,7 @@ internal class KaraokeStream(
             if (separating == enabled) return
             separating = enabled
             if (!enabled) {
+                progressWakeFrame = Long.MAX_VALUE
                 generation++
                 assembler = null
             }
@@ -242,9 +250,15 @@ internal class KaraokeStream(
         onWorkChanged()
     }
 
-    fun progress(): KaraokeStreamProgress = synchronized(lock) {
+    fun progress(wakeAfterMs: Long = 0L): KaraokeStreamProgress = synchronized(lock) {
+        val remaining = vocalFramesAhead()
+        // 休眠前把下次进度通知和当前读数绑定，最后不足一个周期的人声也要通知排空
+        if (wakeAfterMs > 0L && remaining > 0L) {
+            val interval = format.sampleRate * wakeAfterMs / 1_000L
+            progressWakeFrame = outFrame + minOf(remaining, interval)
+        }
         KaraokeStreamProgress(
-            bufferedVocalFrames = vocalFramesAhead(),
+            bufferedVocalFrames = remaining,
             wet = !gains.isUniform,
             holding = holding,
             starved = starved
