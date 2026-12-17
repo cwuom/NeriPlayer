@@ -157,6 +157,11 @@ class ReactiveRenderersFactory(
         }
     }
 
+    private fun reportTrackPlayback(track: AudioTrack, playing: Boolean) {
+        systemOffload?.onTrackPlayback(track, playing)
+        onTrackPlayback?.invoke(track, playing)
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -170,7 +175,7 @@ class ReactiveRenderersFactory(
             .setAudioTrackBufferSizeProvider(SystemAudioTrackBufferSizeProvider)
             .build()
         val fallbackSink = DefaultAudioSink.Builder(context)
-            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, onTrackPlayback))
+            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, ::reportTrackPlayback))
             .setAudioProcessors(arrayOf<AudioProcessor>(volumeNormalization, balance, tee))
             .setEnableFloatOutput(enableFloatOutput)
             // 优先使用 Media3 的音频处理链, 避免部分设备在极低倍速下
