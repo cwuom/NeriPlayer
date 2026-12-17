@@ -74,6 +74,21 @@ class KaraokeAudioSinkTest {
     }
 
     @Test
+    fun `raising only one stem after a mute never fades in the original during warmup`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        host.enable()
+        repeat(8) { assertTrue(sink.handleBuffer(pcm(1_024), (it + 1) * 24_000L, 1)) }
+        val stream = checkNotNull(host.attached)
+        assertTrue(stream.progress().starved)
+        assertArrayEquals(ByteArray((64 + 8_192) * 4), delegate.bytesAfter(0))
+        host.snapshot = KaraokeRuntimeSnapshot()
+        repeat(7) { assertTrue(sink.handleBuffer(pcm(1_024), (it + 9) * 24_000L, 1)) }
+        assertArrayEquals(pcm(1_024).toBytes(), delegate.accepted.last())
+    }
+
+    @Test
     fun `leaving a uniform mute ramps back before handing buffers through`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
         sink.configure(stereo16(), 0, null)
