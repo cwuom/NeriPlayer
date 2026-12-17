@@ -79,7 +79,8 @@ internal class KaraokePowerMonitor(private val context: Context) {
             deviceSignal("unregister power saver") { context.unregisterReceiver(receiver) }
         }
         registration.removeThermal?.let { remove -> deviceSignal("unregister thermal", remove) }
-        mutableCondition.value = KaraokePowerCondition()
+        // 注销监听并不代表设备已经降温，重开时读数失败还需要上一次的温度
+        mutableCondition.value = mutableCondition.value.copy(powerSave = false)
     }
 
     @Synchronized
