@@ -21,7 +21,8 @@
     <string name="audio_effects_status_neutral">当前设置与原声相同，已自动跳过处理来省电</string>
     <string name="audio_effects_status_usb">USB 独占输出中，音效已跳过</string>
     <string name="audio_effects_status_unsupported">当前音频格式（如多声道）暂不支持音效，已原声播放</string>
-    <string name="audio_effects_status_native_unavailable">音效引擎加载失败，已原声播放</string>
+    <string name="audio_effects_status_native_unavailable">音效引擎未能启动，已原声播放。</string>
+    <string name="audio_effects_status_processing_failed">音效处理失败，已原声播放。更改音效设置或音频格式后会重试。</string>
     <string name="audio_effects_status_limiter">防破音保护刚刚压低了 %1$s 的峰值</string>
     <string name="audio_effects_off">关闭</string>
     <string name="audio_effects_auto">自动</string>
