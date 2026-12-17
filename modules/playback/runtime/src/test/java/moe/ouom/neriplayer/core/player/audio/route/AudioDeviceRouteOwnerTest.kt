@@ -48,6 +48,69 @@ class AudioDeviceRouteOwnerTest {
     }
 
     @Test
+    fun `an unreadable removed device cannot interrupt disconnect handling`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val departed = audioInfo(wired.type, true)
+        `when`(departed.productName).thenThrow(IllegalStateException("detached"))
+        port.device = speaker
+        requireNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(departed))
+        assertTrue(port.events.contains("pause:immediate_output_disconnect"))
+    }
+
+    @Test
+    fun `a live track corrects an initial guess then follows reroutes with no connection change`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = true)
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(listOf("publish:wired"), port.events)
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals("pause:immediate_output_disconnect", port.events.last())
+        owner.release()
+        port.events.clear()
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        assertTrue(port.events.isEmpty())
+    }
+
+    @Test
+    fun `route notifications cannot restore sound before the disconnect is confirmed`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals("suppress:bluetooth_disconnect_pending", port.events.last())
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        assertFalse(port.events.any { it.startsWith("restore:") })
+        port.device = speaker
+        advanceTimeBy(901L)
+        assertEquals(1, port.events.count { it.startsWith("pause:bluetooth_disconnect_confirmed") })
+    }
+
+    @Test
+    fun `native USB ownership ignores system playback route changes`() = runTest {
+        val port = RecordingPort(usb)
+        port.state = port.state.copy(isPlaying = true, usbExclusiveEnabled = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertTrue(port.events.isEmpty())
+    }
+
+    @Test
     fun `SCO changes during A2DP playback leave USB and offload policy alone`() = runTest {
         val port = RecordingPort(bluetooth)
         port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
