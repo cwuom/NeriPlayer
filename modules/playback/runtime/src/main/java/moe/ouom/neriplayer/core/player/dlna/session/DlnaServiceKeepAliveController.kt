@@ -41,12 +41,17 @@ internal class DlnaServiceKeepAliveController(
     @Volatile
     private var lastBackgroundOrScreenOff = false
     private var loopJob: Job? = null
-    private var remoteSessionConfigured = false
-    private var remoteVolumeControlMode = -1
+    private var closed = false
+    private var remoteSession: MediaSession? = null
     private var remoteVolumeProvider: VolumeProvider? = null
     private val anchor = BackgroundAudioAnchor("NeriDlnaAudioAnchor")
 
+    fun onSessionInitialized() {
+        closed = false
+    }
+
     fun onScreenInteractiveChanged(interactive: Boolean) {
+        if (closed) return
         val turnedOff = screenInteractive && !interactive
         screenInteractive = interactive
         if (interactive) DlnaCastManager.nudgePolling()
@@ -58,6 +63,7 @@ internal class DlnaServiceKeepAliveController(
         session: MediaSession?,
         localAudioAttributes: AudioAttributes
     ) {
+        if (closed) return
         syncMediaSessionPlaybackType(state, session, localAudioAttributes)
         update("dlna_cast_state")
     }
@@ -65,6 +71,7 @@ internal class DlnaServiceKeepAliveController(
     fun update(reason: String) = refresh(reason, turnedOff = false)
 
     private fun refresh(reason: String, turnedOff: Boolean) {
+        if (closed) return
         if (!holdKeepAliveProvider()) {
             cancelLoop()
             return
@@ -97,10 +104,10 @@ internal class DlnaServiceKeepAliveController(
     }
 
     fun close() {
+        closed = true
         cancelLoop()
         remoteVolumeProvider = null
-        remoteSessionConfigured = false
-        remoteVolumeControlMode = -1
+        remoteSession = null
     }
 
     private fun isBackgroundOrScreenOff(): Boolean = !screenInteractive || !appInForegroundProvider()
@@ -148,6 +155,10 @@ internal class DlnaServiceKeepAliveController(
         localAudioAttributes: AudioAttributes
     ) {
         if (state.isCastingActive) {
+            if (remoteSession !== session) {
+                remoteVolumeProvider = null
+                remoteSession = null
+            }
             if (session == null) return
             val controlType = if (state.volumeSupported) {
                 VolumeProvider.VOLUME_CONTROL_ABSOLUTE
@@ -155,19 +166,18 @@ internal class DlnaServiceKeepAliveController(
                 VolumeProvider.VOLUME_CONTROL_FIXED
             }
             val currentVol = (state.remoteVolume ?: 50).coerceIn(0, 100)
-            if (!remoteSessionConfigured ||
-                remoteVolumeControlMode != controlType ||
-                remoteVolumeProvider == null
-            ) {
+            if (remoteVolumeProvider?.volumeControl != controlType) {
+                remoteVolumeProvider = null
                 val provider = object : VolumeProvider(controlType, 100, currentVol) {
                     override fun onSetVolumeTo(volume: Int) {
+                        if (remoteVolumeProvider !== this) return
                         val clamped = DlnaCastStateMachine.clampRemoteVolume(volume)
                         currentVolume = clamped
                         DlnaCastManager.setRemoteVolume(clamped)
                     }
 
                     override fun onAdjustVolume(direction: Int) {
-                        if (direction == 0) return
+                        if (remoteVolumeProvider !== this || direction == 0) return
                         val base = DlnaCastManager.castStateFlow.value.remoteVolume ?: currentVolume
                         val next = DlnaCastStateMachine.clampRemoteVolume(
                             base + direction * VOLUME_STEP_PERCENT
@@ -179,17 +189,15 @@ internal class DlnaServiceKeepAliveController(
                 runCatching {
                     session.setPlaybackToRemote(provider)
                     remoteVolumeProvider = provider
-                    remoteSessionConfigured = true
-                    remoteVolumeControlMode = controlType
+                    remoteSession = session
                 }.onFailure { err ->
                     NPLogger.w(TAG, "setPlaybackToRemote failed", err)
                 }
             } else if (remoteVolumeProvider?.currentVolume != currentVol) {
                 runCatching { remoteVolumeProvider?.currentVolume = currentVol }
             }
-        } else if (remoteSessionConfigured) {
-            remoteSessionConfigured = false
-            remoteVolumeControlMode = -1
+        } else if (remoteSession != null) {
+            remoteSession = null
             remoteVolumeProvider = null
             if (session != null) {
                 runCatching { session.setPlaybackToLocal(localAudioAttributes) }

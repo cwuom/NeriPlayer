@@ -883,6 +883,7 @@ class AudioPlayerService : Service() {
     private fun startPlaybackService() {
         if (presentationOwner.sessionOrNull() == null) {
             presentationOwner.initializeSession(mediaSessionCallback)
+            dlnaKeepAliveController.onSessionInitialized()
             screenInteractiveMonitor.start()
         }
         initializePlayerRuntime()

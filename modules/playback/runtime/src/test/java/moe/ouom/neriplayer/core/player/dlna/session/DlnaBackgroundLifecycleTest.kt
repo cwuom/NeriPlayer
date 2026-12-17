@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.core.player.dlna.session
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.VolumeProvider
+import android.media.session.MediaSession
 import android.net.ConnectivityManager
 import android.net.Network
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,6 +13,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +114,47 @@ class DlnaBackgroundLifecycleTest {
         advance(2_000)
         assertEquals(1, failed)
         assertEquals("stop", mockingDetails(anchor).invocations.last().method.name)
+    }
+
+    @Test
+    fun lateProgressAndScreenChangesCannotRestartAClosedController() = withController { controller, anchor ->
+        foreground = false
+        controller.close()
+        controller.update("delayed_progress")
+        controller.onScreenInteractiveChanged(false)
+        advance(6_000)
+        assertEquals(0, raises)
+        assertTrue(renewals.isEmpty())
+        assertTrue(mockingDetails(anchor).invocations.none { it.method.name == "start" })
+    }
+
+    @Test
+    fun replacementSessionReceivesTheRemoteVolumeProviderOnce() = withController { controller, _ ->
+        val state = DlnaCastState(
+            activeDevice = DlnaDevice("test", "Receiver", "location", "host"),
+            connectionStatus = DlnaConnectionStatus.CONNECTED,
+            volumeSupported = true,
+            remoteVolume = 25,
+        )
+        val attributes = AudioAttributes.Builder().build()
+        val first = mock(MediaSession::class.java)
+        val next = mock(MediaSession::class.java)
+        controller.onCastStateChanged(state, first, attributes)
+        val oldProvider = mockingDetails(first).invocations
+            .single { it.method.name == "setPlaybackToRemote" }.arguments.filterIsInstance<VolumeProvider>().single()
+        controller.onCastStateChanged(state, next, attributes)
+        oldProvider.onSetVolumeTo(99)
+        assertEquals(25, oldProvider.currentVolume)
+        controller.onCastStateChanged(state.copy(remoteVolume = 40), next, attributes)
+        for (session in listOf(first, next)) {
+            assertEquals(1, mockingDetails(session).invocations.count { it.method.name == "setPlaybackToRemote" })
+        }
+        controller.close()
+        controller.onCastStateChanged(state, first, attributes)
+        assertEquals(1, mockingDetails(first).invocations.count { it.method.name == "setPlaybackToRemote" })
+        controller.onSessionInitialized()
+        controller.onCastStateChanged(state, first, attributes)
+        assertEquals(2, mockingDetails(first).invocations.count { it.method.name == "setPlaybackToRemote" })
     }
 
     @Test
