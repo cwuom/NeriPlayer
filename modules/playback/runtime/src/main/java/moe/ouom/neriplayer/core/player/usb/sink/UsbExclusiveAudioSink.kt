@@ -150,6 +150,7 @@ internal class UsbExclusiveAudioSink(
 
     private var fallbackConfigured = false
     private var configuredFormat: Format? = null
+    private var compressedOutput: SystemAudioOffload? = null
     private var configuredBufferSize = 0
     private var configuredOutputChannels: IntArray? = null
     private var sampleRate = 0
@@ -347,7 +348,7 @@ internal class UsbExclusiveAudioSink(
                 requestStopAfterSuppressedFallback()
                 return false
             }
-            return systemOffload.watchSystemWrite { fallbackSink.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount) }
+            return compressedOutput.watchSystemWrite { fallbackSink.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount) }
         }
         if (!buffer.hasRemaining()) {
             return true
@@ -538,7 +539,7 @@ internal class UsbExclusiveAudioSink(
 
     override fun playToEndOfStream() {
         if (!usingNative) {
-            systemOffload.watchSystemWrite { fallbackSink.playToEndOfStream() }
+            compressedOutput.watchSystemWrite { fallbackSink.playToEndOfStream() }
             return
         }
         if (!inputEnded) {
@@ -656,6 +657,7 @@ internal class UsbExclusiveAudioSink(
         }
         fallbackConfigured = false
         configuredFormat = null
+        compressedOutput = null
         configuredOutputChannels = null
         configuredBufferSize = 0
         resetPlaybackCounters(keepPlayState = false)
@@ -807,11 +809,10 @@ internal class UsbExclusiveAudioSink(
         }
         closeNative()
         compatibility.applyToFallback(volume)
-        fallbackSink.configure(
-            inputFormat,
-            configuredBufferSize,
-            configuredOutputChannels
-        )
+        compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
+        compressedOutput.watchSystemWrite {
+            fallbackSink.configure(inputFormat, configuredBufferSize, configuredOutputChannels)
+        }
         fallbackConfigured = true
         resetPlaybackCounters(keepPlayState = true)
         if (playing) {
