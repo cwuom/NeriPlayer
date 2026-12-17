@@ -169,7 +169,7 @@ internal class KaraokeEngine(
 
     // 正在分离时定期醒来刷新状态；只剩模型还占着内存时偶尔醒来看是否该卸载；否则一直睡到被叫醒
     private fun idleWaitMs(): Long = when {
-        stream != null && snapshot().wanted -> STATUS_POLL_MS
+        stream != null && snapshot().separates -> STATUS_POLL_MS
         separator != null -> IDLE_POLL_MS
         else -> 0L
     }
@@ -180,7 +180,7 @@ internal class KaraokeEngine(
         val current = stream
         val state = snapshot()
         val model = state.model
-        if (current == null || model == null || !state.wanted) {
+        if (current == null || model == null || !state.separates) {
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
