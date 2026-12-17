@@ -46,9 +46,9 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     }
 
     override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
-        val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices().orEmpty()
-        val usb = preferConnectedUsb(routed.isNotEmpty())
-        val devices = if (refreshConnections || usb || routed.isEmpty()) {
+        val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices()
+        val usb = preferConnectedUsb(routed != null)
+        val devices = if (refreshConnections || usb || routed == null) {
             connectedOutputs(refreshConnections)
         } else emptyArray()
         return toAudioDevice(preferredOutputDevice(devices, usb, routed))
