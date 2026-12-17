@@ -81,12 +81,13 @@ internal fun shouldInvalidateStalePlaybackCache(
 internal data class PlaybackStartupWatchdogSnapshot(
     val job: Job?,
     val token: Long,
-    val recoveryAttempts: Int
+    val recoveryAttempts: Int,
+    val confirmedOffloadRetry: Long?
 )
 
 /**
  * 起播看门狗：从装载媒体到播放位置第一次前进之间，缓冲停止增长且位置不动就按顺序恢复，
- * 依次尝试失效离线缓存、USB 独占恢复、重启系统输出、关闭音频卸载、换候选地址和刷新地址，次数用尽则跳到下一首
+ * 确认卸载故障时先换回 PCM，再依次尝试修复离线缓存、恢复输出、换候选地址和刷新地址
  */
 internal class PlaybackStartupWatchdog(
     private val port: PlaybackStartupWatchdogPort,
@@ -98,6 +99,7 @@ internal class PlaybackStartupWatchdog(
 
     @Volatile
     private var token = 0L
+    private var confirmedOffloadRetry: Long? = null
 
     var recoveryAttempts = 0
         private set
@@ -279,8 +281,6 @@ internal class PlaybackStartupWatchdog(
 
     private fun recoverStall(requestToken: Long) {
         if (requestToken != attempt.requestToken) return
-        recoveryAttempts += 1
-
         if (tryRecoverInPlace(requestToken)) return
 
         if (recoveryAttempts > STARTUP_STALL_MAX_RECOVERY_ATTEMPTS) {
@@ -309,6 +309,8 @@ internal class PlaybackStartupWatchdog(
         // 已确认的卸载音轨先退回 PCM，尚无音轨时保留原有的起播兜底
         val offloaded = port.offloadedPlayback()
         if (offloaded == true && tryDisableAudioOffload(requestToken, confirmed = true)) return true
+        // 已确认的输出故障独立重试一次，不能占用离线缓存的首次修复机会
+        recoveryAttempts += 1
         return tryInvalidateOfflineCache() ||
             tryRecoverUsbExclusive(requestToken) ||
             tryRestartSystemFallbackSink(requestToken) ||
@@ -412,9 +414,12 @@ internal class PlaybackStartupWatchdog(
         return true
     }
 
+    private fun canRetrySystemOutput(requestToken: Long): Boolean =
+        port.isPlayerInitialized() && requestToken == attempt.requestToken &&
+            !port.isUsbExclusivePlaybackEnabled() && confirmedOffloadRetry != requestToken
+
     private fun tryDisableAudioOffload(requestToken: Long, confirmed: Boolean): Boolean {
-        if (port.isUsbExclusivePlaybackEnabled()) return false
-        if (!port.isPlayerInitialized() || requestToken != attempt.requestToken) return false
+        if (!canRetrySystemOutput(requestToken)) return false
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         val shouldFallback = shouldTryAudioOffloadStallFallback(
             offloadEnabled = port.requiresPcmAudioProcessing() == false,
@@ -424,6 +429,7 @@ internal class PlaybackStartupWatchdog(
             confirmed = confirmed
         )
         if (!shouldFallback) return false
+        if (confirmed) confirmedOffloadRetry = requestToken
         port.activateAudioOffloadStallFallback(confirmed)
         NPLogger.w(
             "NERI-PlayerManager",
@@ -465,7 +471,8 @@ internal class PlaybackStartupWatchdog(
     fun snapshotForTest(): PlaybackStartupWatchdogSnapshot = PlaybackStartupWatchdogSnapshot(
         job = job,
         token = token,
-        recoveryAttempts = recoveryAttempts
+        recoveryAttempts = recoveryAttempts,
+        confirmedOffloadRetry = confirmedOffloadRetry
     )
 
     /** 只写与当前值不同的字段，测试改一个字段时不会顺带覆盖轮询协程刚写入的其他字段 */
@@ -473,6 +480,7 @@ internal class PlaybackStartupWatchdog(
         val current = snapshotForTest()
         if (snapshot.job !== current.job) job = snapshot.job
         if (snapshot.token != current.token) token = snapshot.token
+        if (snapshot.confirmedOffloadRetry != current.confirmedOffloadRetry) confirmedOffloadRetry = snapshot.confirmedOffloadRetry
         if (snapshot.recoveryAttempts != current.recoveryAttempts) recoveryAttempts = snapshot.recoveryAttempts
     }
 

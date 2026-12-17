@@ -234,6 +234,44 @@ class PlaybackStartupWatchdogTest {
     }
 
     @Test
+    fun `a second stall after confirmed offload still repairs the offline cache exactly once`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.fake.positionMs = 24_000L
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        h.port.mediaUrl = "http://offline.cache/bili-1-2-hires"
+        h.watchdog.schedule("resume")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        assertEquals(listOf("offload(startup_stall_offload_fallback)"), h.port.calls)
+        h.port.offloaded = false
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        val repair = "refresh(startup_stall_offline_cache,position=24000,source=LOCAL,stableQuality=null,cache=bili-1-2-hires)"
+        assertEquals(listOf("offload(startup_stall_offload_fallback)", repair), h.port.calls)
+        h.watchdog.schedule("refresh_failed")
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        assertEquals(1, h.port.calls.count { it == repair })
+    }
+
+    @Test
+    fun `a stale offload report cannot keep the same request in a PCM retry loop`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        h.port.mediaUrl = "http://offline.cache/bili-1-2-hires"
+        val before = h.watchdog.snapshotForTest()
+        h.watchdog.schedule("resume")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        h.port.offloadFallbackActive = false
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        assertEquals(1, h.port.calls.count { it.startsWith("offload(") })
+        assertEquals(1, h.port.calls.count { it.startsWith("refresh(startup_stall_offline_cache") })
+        h.watchdog.restoreForTest(before)
+        assertEquals(before, h.watchdog.snapshotForTest())
+    }
+
+    @Test
     fun `confirmed PCM buffering does not disable offload for future playback`() = runTest {
         val h = harness()
         h.port.offloaded = false
