@@ -105,6 +105,21 @@ class SystemAudioOffloadTest {
     }
 
     @Test
+    fun `a confirmed stall stays local when the renderer already reported the same failure`() {
+        val owner = policy()
+        val failure = AudioSink.WriteException(-6, aac, true)
+        assertSame(failure, runCatching { owner.watchSystemWrite { throw failure } }.exceptionOrNull())
+
+        assertTrue(owner.disable(aac))
+        assertFalse(owner.disable(raw))
+        assertFalse(owner.retryAsPcm(error(failure), FakeExoPlayer().player))
+        assertFalse(owner.supportFor(aac, output).isFormatSupported)
+        assertTrue(owner.supportFor(mp3, output).isFormatSupported)
+        current = AudioOutputRoute.BLUETOOTH
+        assertTrue(owner.supportFor(aac, output).isFormatSupported)
+    }
+
+    @Test
     fun `configuration and terminal output failures retry in place exactly once`() {
         for (failure in listOf(
             AudioSink.ConfigurationException("configure", mp3),

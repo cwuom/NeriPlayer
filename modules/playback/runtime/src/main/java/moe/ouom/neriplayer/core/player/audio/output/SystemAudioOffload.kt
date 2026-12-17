@@ -58,9 +58,15 @@ internal class SystemAudioOffload(
         }
     }
 
-    // Media3 对可恢复错误会立即重新选轨，必须在异常返回播放线程前记下这次失败
-    internal fun disable(format: Format): Boolean =
-        format.blocksPassthrough() && failed.add(Output(route(), format.sampleMimeType))
+    private fun failedOutput(format: Format): Output? =
+        if (format.blocksPassthrough()) Output(route(), format.sampleMimeType) else null
+
+    // 播放线程可能先于看门狗登记故障，已禁用的组合仍然满足局部回退条件
+    internal fun disable(format: Format): Boolean {
+        val output = failedOutput(format) ?: return false
+        failed.add(output)
+        return true
+    }
 
     /** 输出错误上报后保留当前媒体重试一次，沿用播放器已有的位置和暂停意图 */
     fun retryAsPcm(error: PlaybackException, player: Player): Boolean {
@@ -70,7 +76,9 @@ internal class SystemAudioOffload(
             is AudioSink.WriteException -> cause.format
             else -> return false
         }
-        if (!disable(format) || player.currentMediaItem == null) return false
+        val output = failedOutput(format) ?: return false
+        // 只有首次登记故障的一方可以主动重试，避免和 Media3 的重新选轨重复
+        if (!failed.add(output) || player.currentMediaItem == null) return false
         return try {
             player.prepare()
             true
