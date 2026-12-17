@@ -184,6 +184,20 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `a single permitted host cannot disambiguate two system DAC ports with the same name`() {
+        val dac = usbDevice("one", "DAC", streamingInterface())
+        attach(dac)
+        grant(dac)
+        val audioManager = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        )
+        val context = context(usbManager, audioManager)
+        assertFalse(hasPermittedUsbAudioOutput(context))
+        assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac"))
+    }
+
+    @Test
     fun `sinks of two different dacs need an explicit key`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)

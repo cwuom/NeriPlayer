@@ -37,6 +37,68 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun `matching names on two USB device ports do not authorize choosing the first`() {
+        for (name in listOf("DAC", "", null)) {
+            val system = contextWith(
+                output(1, AudioDeviceInfo.TYPE_USB_DEVICE, name),
+                output(2, AudioDeviceInfo.TYPE_USB_DEVICE, name, sampleRates = intArrayOf(96_000))
+            )
+            assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system, "auto").error)
+            if (name == "DAC") {
+                assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system, "usb:1:2:dac").error)
+            }
+        }
+    }
+
+    @Test
+    fun `different USB addresses keep matching labels on different port types separate`() {
+        val dac = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val headset = output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "DAC")
+        `when`(dac.address).thenReturn("card=1;device=0")
+        `when`(headset.address).thenReturn("card=2;device=0")
+        assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(contextWith(dac, headset)).error)
+        `when`(headset.address).thenReturn("card=1;device=0")
+        assertEquals(2, resolve(contextWith(dac, headset)).format?.channelCount)
+        assertEquals("no_selected_system_usb_audio_output", resolve(contextWith(dac), "usb:x:y:dac").error)
+    }
+
+    @Test
+    fun `non Latin system outputs remain distinct and exact matching picks the requested DAC`() {
+        val system = contextWith(
+            output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲"),
+            output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "耳机乙", sampleRates = intArrayOf(96_000))
+        )
+        assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system).error)
+        assertEquals(listOf(96_000), resolve(system, "usb:1:2:耳机乙").format?.alternativeSampleRates)
+    }
+
+    @Test
+    fun `a failed system query does not count as a disabled USB route`() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenThrow(IllegalStateException("offline"))
+        assertEquals("audio_manager_unavailable", resolve(context).error)
+    }
+
+    @Test
+    fun `capability failure keeps another output from becoming a replacement`() {
+        val first = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val second = output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "Headset")
+        `when`(first.channelCounts).thenThrow(IllegalStateException("detached"))
+        val system = contextWith(first, second)
+        assertEquals("audio_manager_unavailable", resolve(system, "usb:1:2:dac").error)
+        assertEquals(2, resolve(system, "usb:1:2:headset").format?.channelCount)
+    }
+
+    @Test
+    fun `an unreadable output label prevents an ambiguous choice`() {
+        val first = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val second = output(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        `when`(first.productName).thenThrow(SecurityException("revoked"))
+        assertEquals("audio_manager_unavailable", resolve(contextWith(first, second)).error)
+    }
+
+    @Test
     fun `a permitted dac without a system usb route resolves from standard rates`() {
         val context = routingDisabledContext()
 

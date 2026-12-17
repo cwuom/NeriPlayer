@@ -139,9 +139,13 @@ private fun UsbDevice.stableUsbDeviceLabel(product: String?): String {
         ?: deviceName
 }
 
+private val asciiLabelSeparator = Regex("[^a-z0-9]+")
+private val unicodeLabelSeparator = Regex("[^\\p{L}\\p{N}]+")
+
 internal fun normalizeUsbExclusiveDeviceLabel(value: String): String {
-    return value.trim()
-        .lowercase()
-        .replace(Regex("[^a-z0-9]+"), "_")
-        .trim('_')
+    val lower = value.trim().lowercase()
+    // 保留已保存的混合语言设备键，旧规则没有留下任何字符时才使用原文
+    return lower.replace(asciiLabelSeparator, "_").trim('_').ifEmpty {
+        lower.replace(unicodeLabelSeparator, "_").trim('_')
+    }
 }
