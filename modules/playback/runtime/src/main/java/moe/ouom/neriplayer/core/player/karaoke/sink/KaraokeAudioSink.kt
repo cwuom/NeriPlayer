@@ -160,11 +160,11 @@ internal class KaraokeAudioSink(
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
         val pcm = format ?: return null
         if (!state.mixEnabled) return null
-        val model = state.model.takeIf { state.wanted }
+        val model = state.model.takeIf { state.separates }
         val created = KaraokeStream(
             format = pcm,
             windowFrames = model?.layout?.at(pcm.modelSampleRate)?.windowFrames ?: 0,
-            lookaheadFrames = if (state.wanted) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
+            lookaheadFrames = if (state.separates) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
             onWorkChanged = host::wake
         )
         // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
@@ -175,7 +175,7 @@ internal class KaraokeAudioSink(
 
     // 提前处理的时长可以原地调整；换模型由推理线程处理，声音都不受影响
     private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
-        if (state.wanted) {
+        if (state.separates) {
             current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
             if (!workerAttached) {
                 host.attach(current)
@@ -196,8 +196,11 @@ internal class KaraokeAudioSink(
     }
 
     private fun pump(current: KaraokeStream) {
-        while (true) {
-            val output = pendingOutput ?: nextOutput(current) ?: return
+        while (current.hasBufferedInput) {
+            // 解码器交出最后一块数据后，切换分轨只能由排空路径接入工作线程
+            val state = host.snapshot()
+            if (workerAttached != state.separates) keepUsing(current, state)
+            val output = pendingOutput ?: nextOutput(current, state) ?: return
             if (!super.handleBuffer(output, pendingTimeUs, 1)) return
             pendingOutput = null
             current.commitOutput()
@@ -205,9 +208,9 @@ internal class KaraokeAudioSink(
         }
     }
 
-    private fun nextOutput(current: KaraokeStream): ByteBuffer? {
-        val state = host.snapshot()
-        val target = KaraokeMixTarget(state.mixEnabled, state.gains, host.holdTimeoutMs())
+    private fun nextOutput(current: KaraokeStream, state: KaraokeRuntimeSnapshot): ByteBuffer? {
+        val gains = state.mixGains
+        val target = KaraokeMixTarget(!gains.isUnity, gains, host.holdTimeoutMs())
         val output = current.nextOutput(target, host.elapsedRealtimeMs()) ?: return null
         pendingOutput = output
         pendingTimeUs = current.outputTimeUs
