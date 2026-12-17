@@ -157,6 +157,17 @@ internal class AudioOutputRouteMonitor(
         track = null
     }
 
+    /** 尚无系统音轨时无法推断卸载状态，尤其是起播时 */
+    fun offloadedPlayback(): Boolean? {
+        if (nativeOutput != null || Build.VERSION.SDK_INT < 29) return false
+        val current = track ?: return null
+        return try {
+            current.isOffloadedPlayback
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
     fun onNativeOutputChanged(output: AudioEffectsOutput?) {
         if (stopped || output == nativeOutput) return
         nativeOutput = output

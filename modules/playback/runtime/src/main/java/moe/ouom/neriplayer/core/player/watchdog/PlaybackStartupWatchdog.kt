@@ -58,11 +58,12 @@ internal fun shouldTryAudioOffloadStallFallback(
     offloadEnabled: Boolean,
     playbackState: Int,
     positionMs: Long,
-    alreadyTried: Boolean
+    alreadyTried: Boolean,
+    confirmed: Boolean = false
 ): Boolean {
-    return offloadEnabled &&
-        !alreadyTried &&
-        playbackState == Player.STATE_BUFFERING &&
+    if (!offloadEnabled || alreadyTried) return false
+    if (confirmed && playbackState == Player.STATE_READY) return true
+    return playbackState == Player.STATE_BUFFERING &&
         positionMs <= STARTUP_STALL_POSITION_TOLERANCE_MS
 }
 
@@ -201,7 +202,7 @@ internal class PlaybackStartupWatchdog(
 
     private fun isStartingCurrentSong(): Boolean {
         if (player.currentMediaItem == null || !player.playWhenReady) return false
-        if (port.currentSong() == null) return false
+        if (port.currentSong() == null || player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) return false
         return player.playbackState == Player.STATE_BUFFERING ||
             player.playbackState == Player.STATE_READY
     }
@@ -304,11 +305,15 @@ internal class PlaybackStartupWatchdog(
         port.advanceAfterPlaybackFailure(source = "startup_stall")
     }
 
-    private fun tryRecoverInPlace(requestToken: Long): Boolean =
-        tryInvalidateOfflineCache() ||
+    private fun tryRecoverInPlace(requestToken: Long): Boolean {
+        // 已确认的卸载音轨先退回 PCM，尚无音轨时保留原有的起播兜底
+        val offloaded = port.offloadedPlayback()
+        if (offloaded == true && tryDisableAudioOffload(requestToken, confirmed = true)) return true
+        return tryInvalidateOfflineCache() ||
             tryRecoverUsbExclusive(requestToken) ||
             tryRestartSystemFallbackSink(requestToken) ||
-            tryDisableAudioOffload(requestToken)
+            (offloaded == null && tryDisableAudioOffload(requestToken, confirmed = false))
+    }
 
     private fun tryInvalidateOfflineCache(): Boolean {
         val offlineCacheKey = offlineCacheKeyFromUrl(port.currentMediaUrl())
@@ -389,7 +394,7 @@ internal class PlaybackStartupWatchdog(
                 "state=${playbackStateName(player.playbackState)}"
         )
         port.mainScope().launch {
-            if (requestToken != attempt.requestToken || !port.isPlayerInitialized()) return@launch
+            if (requestToken != attempt.requestToken || !shouldWatch()) return@launch
             runCatching {
                 player.pause()
                 player.playWhenReady = true
@@ -407,17 +412,19 @@ internal class PlaybackStartupWatchdog(
         return true
     }
 
-    private fun tryDisableAudioOffload(requestToken: Long): Boolean {
+    private fun tryDisableAudioOffload(requestToken: Long, confirmed: Boolean): Boolean {
+        if (port.isUsbExclusivePlaybackEnabled()) return false
         if (!port.isPlayerInitialized() || requestToken != attempt.requestToken) return false
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         val shouldFallback = shouldTryAudioOffloadStallFallback(
             offloadEnabled = port.requiresPcmAudioProcessing() == false,
             playbackState = player.playbackState,
             positionMs = positionMs,
-            alreadyTried = port.isAudioOffloadStallFallbackActive()
+            alreadyTried = port.isAudioOffloadStallFallbackActive(),
+            confirmed = confirmed
         )
         if (!shouldFallback) return false
-        port.activateAudioOffloadStallFallback()
+        port.activateAudioOffloadStallFallback(confirmed)
         NPLogger.w(
             "NERI-PlayerManager",
             "disable audio offload after startup stall: positionMs=$positionMs " +
