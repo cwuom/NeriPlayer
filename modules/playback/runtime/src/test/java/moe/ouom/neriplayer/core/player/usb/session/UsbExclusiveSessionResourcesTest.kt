@@ -10,6 +10,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.core.player.usb.sink.ResolvedUsbOutputFormat
 import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveIoGate
+import moe.ouom.neriplayer.core.player.usb.transport.suppressesSystemFallbackPlayback
+import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,6 +120,23 @@ class UsbExclusiveSessionResourcesTest {
     }
 
     @Test
+    fun `a rejected clock retry closes the connection without opening another route`() {
+        val gate = UsbExclusiveIoGate().apply { open() }
+        val native = RecordingNativePort()
+        val resources = resources(gate, native)
+        val opened = openedDevice()
+        val result = resources.openPlayerPcm(
+            mock(Context::class.java), opened, emptyList(), 48_000, 2, 2,
+            appInForeground = true, allowMixedPlayback = false
+        )
+        assertEquals(0L, result.handle)
+        assertTrue(result.error.orEmpty().usbExclusiveErrorCode().suppressesSystemFallbackPlayback)
+        assertTrue(native.events.isEmpty())
+        verify(opened.connection).close()
+        assertFalse(gate.isOpen())
+    }
+
+    @Test
     fun `non retryable open failure closes only the opening connection`() {
         val native = RecordingNativePort().apply {
             openHandles.add(0L)
@@ -208,6 +227,7 @@ class UsbExclusiveSessionResourcesTest {
         assertEquals(connection, resources.openDevice(context, "selected")?.connection)
         assertTrue(gate.isOpen())
         assertEquals("usb:7:8:dac", resources.selectedDeviceKey)
+        assertEquals(UsbSessionDevice(41, "usb-41", "usb:7:8:dac"), resources.sessionDevice)
         assertEquals("deviceId=41 deviceName=usb-41", resources.detachedDeviceDescription(device))
         assertEquals("deviceId=null deviceName=null", resources.detachedDeviceDescription(null))
         assertTrue(resources.matchesActiveDevice(device))
@@ -225,6 +245,7 @@ class UsbExclusiveSessionResourcesTest {
         assertFalse(resources.hasCloseableSession(0L))
         assertTrue(resources.hasCloseableSession(7L))
         resources.endDeviceSession()
+        assertEquals(null, resources.sessionDevice)
         assertFalse(resources.matchesActiveDevice(device))
         assertFalse(resources.matchesActiveDevice(null))
         assertFalse(gate.isOpen())

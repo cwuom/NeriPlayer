@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.usb.transport
 
+import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveFeedbackClockFailure
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveFeedbackMode
@@ -360,6 +361,20 @@ class UsbExclusiveRuntimeReportTest {
 
         assertTrue(metrics.reportValid)
         assertEquals(-37L, metrics.feedbackRatePpm)
+    }
+
+    @Test
+    fun `a late clock mismatch retains its error through the terminal action report`() {
+        val error = "stream_activation_sample_rate_failed:sample_rate_readback_mismatch_requested=96000/actual=48000"
+        val report = terminalV2Report()
+            .replace("transportFailed=false", "transportFailed=true")
+            .replace("lastError=none", "bitPerfect=true negotiatedRate=0 rateControl=activation_unverified lastError=$error")
+        val metrics = report.usbRuntimeMetrics()
+        assertTrue(metrics.reportValid)
+        assertEquals(UsbExclusiveRecoveryAction.FreshOpen, metrics.recommendedAction)
+        assertEquals(error, metrics.lastError)
+        assertTrue(metrics.lastError.isUsbActivationClockRejection())
+        assertFalse("stream_activation_sample_rate_failed:LIBUSB_ERROR_NO_DEVICE".isUsbActivationClockRejection())
     }
 
     @Test
