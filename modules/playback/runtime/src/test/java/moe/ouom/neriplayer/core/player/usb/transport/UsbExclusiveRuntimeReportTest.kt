@@ -17,6 +17,14 @@ import org.junit.Test
 class UsbExclusiveRuntimeReportTest {
 
     @Test
+    fun `full drain slots prevent format retries and unexpected speaker output`() {
+        val error = "quarantine_capacity_exhausted".usbExclusiveErrorCode()
+        assertEquals(UsbExclusiveErrorCode.Quarantined, error)
+        assertFalse(error.allowsAlternativeOutputRetry)
+        assertTrue(error.suppressesSystemFallbackPlayback)
+    }
+
+    @Test
     fun `runtime metrics use explicit free bytes for queue full detection`() {
         val metrics = buildString {
             append("source=player_pcm sampleRate=48000 channels=2 subslotBytes=2 ")
