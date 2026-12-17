@@ -27,10 +27,8 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.data.identity.stableKey
-import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -43,10 +41,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -204,6 +198,8 @@ import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarTint
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarDescription
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarIcon
@@ -1072,19 +1068,9 @@ fun LyricsScreen(
                     }
             // 播放队列按钮
             var showQueueSheet by remember { mutableStateOf(false) }
-            HapticIconButton(onClick = { if (secondaryActionsEnabled) showQueueSheet = true },  modifier = toolbarActionModifier.then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
-                    with(sharedTransitionScope) {
-                        Modifier.sharedBounds(
-                            rememberSharedContentState(key = "btn_queue"),
-                            boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                            animatedVisibilityScope = animatedContentScope,
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None,
-                        ).zIndex(1f)
-                    }
-                } else Modifier
-            )) {
+            HapticIconButton(onClick = { if (secondaryActionsEnabled) showQueueSheet = true },
+                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_queue", sharedTransitionScope, animatedContentScope)
+            ) {
                 Icon(
                     Icons.AutoMirrored.Outlined.QueueMusic,
                     contentDescription = stringResource(CoreCommonR.string.lyrics_playlist),
@@ -1096,19 +1082,8 @@ fun LyricsScreen(
             val sleepTimerState by playbackSource.sleepTimerStateFlow.collectAsStateWithLifecycle()
             var showSleepTimerDialog by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { if (secondaryActionsEnabled) showSleepTimerDialog = true },
-                modifier = toolbarActionModifier.then(
-                    if (sharedTransitionScope != null && animatedContentScope != null) {
-                        with(sharedTransitionScope) {
-                            Modifier.sharedBounds(
-                                rememberSharedContentState(key = "btn_timer"),
-                                boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                                animatedVisibilityScope = animatedContentScope,
-                                enter = EnterTransition.None,
-                                exit = ExitTransition.None,
-                            ).zIndex(1f)
-                        }
-                    } else Modifier
-                )) {
+                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_timer", sharedTransitionScope, animatedContentScope)
+            ) {
                 Icon(
                     Icons.Outlined.Timer,
                     contentDescription = stringResource(CoreCommonR.string.lyrics_timer),
@@ -1121,7 +1096,7 @@ fun LyricsScreen(
                 .collectAsStateWithLifecycle().value.isCastingActive
             var showVolumeSheet by remember { mutableStateOf(false) }
             HapticIconButton(onClick = { if (secondaryActionsEnabled) showVolumeSheet = true },
-                modifier = toolbarActionModifier.lyricsToolbarBounds("btn_volume", sharedTransitionScope, animatedContentScope)
+                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_volume", sharedTransitionScope, animatedContentScope)
             ) {
                 PlaybackOutputIcon(
                     roomActive = rememberPlaybackRoomActive(),
@@ -1135,12 +1110,11 @@ fun LyricsScreen(
                 iconSize = toolbarLayout.iconSize,
                 activeColor = MaterialTheme.colorScheme.primary,
                 normalColor = MaterialTheme.colorScheme.onSurface,
-                modifier = toolbarActionModifier.lyricsToolbarBounds("btn_karaoke", sharedTransitionScope, animatedContentScope),
+                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_karaoke", sharedTransitionScope, animatedContentScope),
                 enabled = secondaryActionsEnabled
             )
 
             // 横屏调整歌词行为，竖屏保留返回封面页入口
-            @SuppressLint("UnusedContentLambdaTargetStateParameter")
             HapticIconButton(
                 onClick = resolveNowPlayingLyricsToolbarAction(
                     lyricsAdjustBehavior = lyricsAdjustBehavior,
@@ -1152,35 +1126,22 @@ fun LyricsScreen(
                     },
                     onSwitchPage = onNavigateBack
                 ),
-                modifier = toolbarActionModifier.testTag("nowPlayingLyricsAction").then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
-                    with(sharedTransitionScope) {
-                        Modifier.sharedBounds(
-                            rememberSharedContentState(key = "btn_lyrics"),
-                            boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                            animatedVisibilityScope = animatedContentScope,
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None,
-                        ).zIndex(1f)
-                    }
-                } else Modifier
-            )) {
-                AnimatedContent(
-                    targetState = true,
-                    transitionSpec = {
-                        (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut())
-                    },
-                    label = "lyrics_icon"
-                ) { _ ->
-                    Icon(
-                        imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
-                        contentDescription = stringResource(nowPlayingLyricsToolbarDescription(
-                            lyricsAdjustBehavior, CoreCommonR.string.lyrics_back_to_cover
-                        )),
+                modifier = toolbarActionModifier
+                    .testTag("nowPlayingLyricsAction")
+                    .nowPlayingToolbarElement("btn_lyrics", sharedTransitionScope, animatedContentScope)
+            ) {
+                Icon(
+                    imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
+                    contentDescription = stringResource(nowPlayingLyricsToolbarDescription(
+                        lyricsAdjustBehavior, CoreCommonR.string.lyrics_back_to_cover
+                    )),
+                    tint = nowPlayingToolbarTint(
+                        animatedContentScope,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(toolbarLayout.iconSize)
-                    )
-                }
+                        otherPageTint = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier.size(toolbarLayout.iconSize)
+                )
             }
 
             // 添加到歌单按钮
@@ -1189,19 +1150,8 @@ fun LyricsScreen(
                 skipPartiallyExpanded = true
             )
             HapticIconButton(onClick = { if (secondaryActionsEnabled) showAddSheet = true },
-                modifier = toolbarActionModifier.then(
-                if (sharedTransitionScope != null && animatedContentScope != null) {
-                    with(sharedTransitionScope) {
-                        Modifier.sharedBounds(
-                            rememberSharedContentState(key = "btn_add"),
-                            boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                            animatedVisibilityScope = animatedContentScope,
-                            enter = EnterTransition.None,
-                            exit = ExitTransition.None,
-                        ).zIndex(1f)
-                    }
-                } else Modifier
-            )) {
+                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_add", sharedTransitionScope, animatedContentScope)
+            ) {
                 Icon(
                     Icons.AutoMirrored.Outlined.PlaylistAdd,
                     contentDescription = stringResource(CoreCommonR.string.lyrics_add_to_playlist),
@@ -1577,25 +1527,5 @@ private fun LyricsProgressSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-/** 与封面页工具栏上的同一个按钮共用位置动画；没有转场环境时不做处理 */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun Modifier.lyricsToolbarBounds(
-    sharedKey: String,
-    scope: SharedTransitionScope?,
-    visibility: AnimatedVisibilityScope?
-): Modifier {
-    if (scope == null || visibility == null) return this
-    return with(scope) {
-        this@lyricsToolbarBounds.sharedBounds(
-            rememberSharedContentState(key = sharedKey),
-            boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-            animatedVisibilityScope = visibility,
-            enter = EnterTransition.None,
-            exit = ExitTransition.None
-        ).zIndex(1f)
     }
 }
