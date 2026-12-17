@@ -17,9 +17,12 @@ import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
+import java.io.File
 import java.io.IOException
+import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import kotlin.coroutines.CoroutineContext
@@ -27,55 +30,84 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 private const val MAX_PROBE_READ_BYTES = 4 * 1024 * 1024
-private const val MAX_PROBE_SEEKS = 64
+// 写入标签后的每个元数据条目需要一到三次定位，上限要容纳完整标签
+private const val MAX_PROBE_SEEKS = 512
 private const val MAX_PROBE_TABLE_ENTRIES = 1_000_000L
 private const val MAX_PROBE_BOX_DEPTH = 16
+private const val MAX_PROBE_FRAGMENT_BOXES = 65_536
+// 引用数是 16 位，每条引用 12 字节，另加最长 28 字节的固定字段
+private const val MAX_SEGMENT_INDEX_BYTES = 65_535L * 12L + 28L
 
 internal suspend fun readFinalizedMp4AudioDuration(context: Context, uri: Uri): Long? {
     val coroutineContext = currentCoroutineContext()
     return context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { asset ->
-        ParcelFileDescriptor.AutoCloseInputStream(asset.parcelFileDescriptor).use streamUse@{ stream ->
+        ParcelFileDescriptor.AutoCloseInputStream(asset.parcelFileDescriptor).use { stream ->
             val channel = stream.channel
             val startOffset = asset.startOffset
             val availableLength = channel.size() - startOffset
             val length = asset.declaredLength.takeIf { it >= 0L }
                 ?.coerceAtMost(availableLength) ?: availableLength
-            if (startOffset < 0L || length <= 0L) return@streamUse null
-            val reader = Mp4ProbeReader(channel, startOffset, length, coroutineContext)
-            val mediaRanges = Mp4ProbePreflight(reader).inspect()
-            reader.seek(0L)
-            var input = DefaultExtractorInput(reader, 0L, length)
-            val extractor = Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED)
-            try {
-                if (!extractor.sniff(input)) return@streamUse null
-                input.resetPeekPosition()
-                val output = Mp4AudioMetadataOutput(mediaRanges)
-                extractor.init(output)
-                val seekPosition = PositionHolder()
-                while (!output.hasReadableAudioSample) {
-                    coroutineContext.ensureActive()
-                    when (extractor.read(input, seekPosition)) {
-                        Extractor.RESULT_END_OF_INPUT -> break
-                        Extractor.RESULT_SEEK -> {
-                            reader.seek(seekPosition.position)
-                            input = DefaultExtractorInput(reader, seekPosition.position, length)
-                        }
-                    }
+            probeMp4AudioDuration(channel, startOffset, length, coroutineContext)
+        }
+    }
+}
+
+internal suspend fun readMp4AudioDuration(file: File): Long? {
+    val coroutineContext = currentCoroutineContext()
+    return file.inputStream().use { stream ->
+        val channel = stream.channel
+        probeMp4AudioDuration(channel, 0L, channel.size(), coroutineContext)
+    }
+}
+
+private fun probeMp4AudioDuration(
+    channel: FileChannel,
+    startOffset: Long,
+    length: Long,
+    coroutineContext: CoroutineContext
+): Long? {
+    if (startOffset < 0L || length <= 0L) return null
+    val reader = Mp4ProbeReader(channel, startOffset, length, coroutineContext)
+    val layout = Mp4ProbePreflight(reader).inspect()
+    reader.limitTo(layout.parseEnd)
+    reader.seek(0L)
+    var input = DefaultExtractorInput(reader, 0L, layout.parseEnd)
+    val extractor = if (layout.fragmented) {
+        FragmentedMp4Extractor(SubtitleParser.Factory.UNSUPPORTED)
+    } else {
+        Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED)
+    }
+    try {
+        if (!extractor.sniff(input)) return null
+        input.resetPeekPosition()
+        val output = Mp4AudioMetadataOutput(layout.mediaRanges)
+        extractor.init(output)
+        val seekPosition = PositionHolder()
+        while (!output.hasReadableAudioSample) {
+            coroutineContext.ensureActive()
+            when (extractor.read(input, seekPosition)) {
+                Extractor.RESULT_END_OF_INPUT -> break
+                Extractor.RESULT_SEEK -> {
+                    reader.seek(seekPosition.position)
+                    input = DefaultExtractorInput(reader, seekPosition.position, layout.parseEnd)
                 }
-                output.audioDurationMs()
-            } finally {
-                extractor.release()
             }
         }
+        if (layout.fragmented) return layout.indexedDurationMs.takeIf { output.hasReadableAudioSample }
+        return output.audioDurationMs()
+    } finally {
+        extractor.release()
     }
 }
 
 private class Mp4ProbeReader(
     private val channel: FileChannel,
     private val startOffset: Long,
-    val length: Long,
+    length: Long,
     private val coroutineContext: CoroutineContext
 ) : DataReader {
+    var length = length
+        private set
     private var bytesRead = 0L
     private var seeks = 0
 
@@ -92,9 +124,12 @@ private class Mp4ProbeReader(
         }
     }
 
+    fun limitTo(end: Long) {
+        length = end
+    }
+
     fun seek(position: Long) {
-        coroutineContext.ensureActive()
-        if (position !in 0..length) throw IOException("MP4 audio probe requested an invalid seek")
+        requirePosition(position)
         if (channel.position() == startOffset + position) return
         if (++seeks > MAX_PROBE_SEEKS) throw IOException("MP4 audio probe exceeded seek budget")
         channel.position(startOffset + position)
@@ -102,6 +137,22 @@ private class Mp4ProbeReader(
 
     fun readAt(position: Long, length: Int): ByteBuffer {
         seek(position)
+        return readBuffer(length)
+    }
+
+    // 分片数量随时长增长，只读顶层 box 头的定位由 MAX_PROBE_FRAGMENT_BOXES 单独限制
+    fun readFragmentHeaderAt(position: Long, length: Int): ByteBuffer {
+        requirePosition(position)
+        channel.position(startOffset + position)
+        return readBuffer(length)
+    }
+
+    private fun requirePosition(position: Long) {
+        coroutineContext.ensureActive()
+        if (position !in 0..length) throw IOException("MP4 audio probe requested an invalid seek")
+    }
+
+    private fun readBuffer(length: Int): ByteBuffer {
         val buffer = ByteArray(length)
         var count = 0
         while (count < length) {
@@ -115,6 +166,15 @@ private class Mp4ProbeReader(
     fun unsignedIntAt(position: Long): Long = readAt(position, 4).int.toLong() and 0xffff_ffffL
 }
 
+private class Mp4ProbeLayout(
+    val mediaRanges: List<LongRange>,
+    val fragmented: Boolean,
+    val parseEnd: Long,
+    val indexedDurationMs: Long?
+)
+
+private class Mp4SegmentIndex(val end: Long, val references: Int, val durationMs: Long?)
+
 private class Mp4ProbePreflight(private val reader: Mp4ProbeReader) {
     private val mediaRanges = mutableListOf<LongRange>()
     private var tableEntries = 0L
@@ -122,15 +182,30 @@ private class Mp4ProbePreflight(private val reader: Mp4ProbeReader) {
     private var edits = 0L
     private var chunks = 0L
     private var maxSamplesPerChunk = 0L
+    private var movieExtends = false
+    private var fragments = 0
+    private var lastFragmentStart = 0L
+    private var firstFragmentEnd: Long? = null
+    private var segmentIndex: Mp4SegmentIndex? = null
 
-    fun inspect(): List<LongRange> {
+    fun inspect(): Mp4ProbeLayout {
         inspectBoxes(0L, reader.length, 0)
         if (samples * edits.coerceAtLeast(1L) > MAX_PROBE_TABLE_ENTRIES ||
             chunks * maxSamplesPerChunk > MAX_PROBE_TABLE_ENTRIES
         ) {
             throw IOException("MP4 audio probe exceeded sample table budget")
         }
-        return mediaRanges
+        return Mp4ProbeLayout(mediaRanges, movieExtends, firstFragmentEnd ?: reader.length, indexedDurationMs())
+    }
+
+    // 局部索引只覆盖部分分片，空洞或占位 box 会让分片数少于引用数，两种情况都不能证明整段时长
+    private fun indexedDurationMs(): Long? = segmentIndex
+        ?.takeIf { fragments >= it.references && lastFragmentStart < it.end }
+        ?.durationMs
+
+    private fun recordFragment(position: Long) {
+        fragments++
+        lastFragmentStart = position
     }
 
     private fun inspectBoxes(
@@ -156,7 +231,9 @@ private class Mp4ProbePreflight(private val reader: Mp4ProbeReader) {
             val payload = position + headerSize
             val boxEnd = position + size
             // Media3 会在读取前按 box 大小和表计数分配内存，输入字节预算无法限制这些分配
-            if (size > MAX_PROBE_READ_BYTES && (type == "moov" || type in ALLOCATED_LEAF_BOXES)) {
+            if (size > MAX_PROBE_READ_BYTES && (type == "moov" || type in ALLOCATED_LEAF_BOXES ||
+                    movieExtends && type in ALLOCATED_FRAGMENT_BOXES)
+            ) {
                 throw IOException("MP4 audio probe exceeded metadata allocation budget")
             }
             if (type == "mdat") {
@@ -164,20 +241,78 @@ private class Mp4ProbePreflight(private val reader: Mp4ProbeReader) {
                     throw IOException("MP4 audio probe encountered media data inside metadata")
                 }
                 mediaRanges += payload until boxEnd
+                if (movieExtends && fragments > 0) {
+                    // 首个分片足以确认可读样本，其余分片只核对 box 边界，解析器不会再读到它们
+                    firstFragmentEnd = boxEnd
+                    inspectRemainingFragments(boxEnd, end)
+                    return
+                }
             } else if (type in CONTAINER_BOXES || metadataEntries) {
                 if (type == "meta" && boxEnd - payload < 4L) {
                     throw IOException("MP4 audio probe encountered truncated metadata")
                 }
+                if (type == "mvex") movieExtends = true
+                if (type == "moof") recordFragment(position)
                 val childStart = if (type == "meta" && reader.unsignedIntAt(payload) == 0L) {
                     payload + 4L
                 } else {
                     payload
                 }
                 inspectBoxes(childStart, boxEnd, depth + 1, type == "ilst", type)
+            } else if (type == "sidx" && movieExtends) {
+                segmentIndex = inspectSegmentIndex(payload, boxEnd)
             } else {
                 inspectTable(type, payload, boxEnd)
             }
             position = boxEnd
+        }
+    }
+
+    // 头部声明的时长不随截断变化，只有索引引用的分片全部在文件内时才可信
+    private fun inspectSegmentIndex(payload: Long, end: Long): Mp4SegmentIndex {
+        val box = reader.readAt(payload, (end - payload).coerceAtMost(MAX_SEGMENT_INDEX_BYTES).toInt())
+        try {
+            val version = box.int ushr 24
+            box.int // reference_ID
+            val timescale = box.int.toLong() and 0xffff_ffffL
+            if (version == 0) box.int else box.long // earliest_presentation_time
+            val firstOffset = if (version == 0) box.int.toLong() and 0xffff_ffffL else box.long
+            if (firstOffset !in 0..reader.length) throw IOException("MP4 audio probe encountered an invalid segment index")
+            var referencedEnd = end + firstOffset
+            var duration = 0L
+            val references = box.int and 0xffff
+            repeat(references) {
+                val reference = box.int
+                if (reference < 0) throw IOException("MP4 audio probe does not support nested segment indexes")
+                referencedEnd += reference
+                duration += box.int.toLong() and 0xffff_ffffL
+                box.int // SAP
+            }
+            if (referencedEnd > reader.length) throw IOException("MP4 audio probe is missing indexed fragments")
+            val durationMs = if (timescale > 0L) (duration * 1_000L / timescale).takeIf { it > 0L } else null
+            return Mp4SegmentIndex(referencedEnd, references, durationMs)
+        } catch (error: BufferUnderflowException) {
+            throw IOException("MP4 audio probe encountered a truncated segment index", error)
+        }
+    }
+
+    private fun inspectRemainingFragments(start: Long, end: Long) {
+        var position = start
+        var boxes = 0
+        while (position < end) {
+            if (++boxes > MAX_PROBE_FRAGMENT_BOXES) throw IOException("MP4 audio probe exceeded fragment budget")
+            if (end - position < 8L) throw IOException("MP4 audio probe encountered a truncated fragment")
+            val header = reader.readFragmentHeaderAt(position, 8)
+            var size = header.int.toLong() and 0xffff_ffffL
+            val type = String(header.array(), 4, 4, Charsets.ISO_8859_1)
+            val headerSize = if (size == 1L) 16L else 8L
+            if (size == 1L) size = reader.readFragmentHeaderAt(position + 8L, 8).long
+            if (size == 0L) size = end - position
+            if (size < headerSize || size > end - position) {
+                throw IOException("MP4 audio probe encountered an invalid fragment range")
+            }
+            if (type == "moof") recordFragment(position)
+            position += size
         }
     }
 
@@ -256,9 +391,10 @@ private class Mp4ProbePreflight(private val reader: Mp4ProbeReader) {
     }
 
     companion object {
-        private val CONTAINER_BOXES = setOf("moov", "trak", "mdia", "minf", "stbl", "edts", "meta", "udta", "ilst", "axte")
-        private val COUNTED_TABLE_BOXES = setOf("stsd", "stco", "co64", "stsc", "stss", "stts", "ctts", "elst", "keys")
+        private val CONTAINER_BOXES = setOf("moov", "trak", "mdia", "minf", "stbl", "edts", "meta", "udta", "ilst", "axte", "mvex", "moof", "traf")
+        private val COUNTED_TABLE_BOXES = setOf("stsd", "stco", "co64", "stsc", "stss", "stts", "ctts", "elst", "keys", "trun")
         private val ALLOCATED_LEAF_BOXES = COUNTED_TABLE_BOXES + setOf("stsz", "stz2", "mdhd", "mvhd", "hdlr", "tkhd", "ftyp", "udta", "ilst")
+        private val ALLOCATED_FRAGMENT_BOXES = setOf("mehd", "trex", "sidx", "emsg", "tfhd", "tfdt", "saiz", "saio", "senc", "sbgp", "sgpd", "uuid", "pssh")
     }
 }
 
