@@ -105,6 +105,16 @@ class PlaybackProgressUpdatePolicyTest {
     }
 
     @Test
+    fun `steady sampling keeps both track edges and speed changes responsive`() {
+        assertEquals(3_000L, steadyBackgroundProgressIntervalMs(6_000L, 12_001L, 1f))
+        assertEquals(1_500L, steadyBackgroundProgressIntervalMs(5_999L, 120_000L, 1f))
+        assertEquals(1_500L, steadyBackgroundProgressIntervalMs(6_000L, 12_000L, 1f))
+        assertEquals(1_500L, steadyBackgroundProgressIntervalMs(6_000L, 0L, 1f))
+        assertEquals(1_500L, steadyBackgroundProgressIntervalMs(6_000L, 120_000L, 2f))
+        assertEquals(1_500L, steadyBackgroundProgressIntervalMs(6_000L, 120_000L, Float.NaN))
+    }
+
+    @Test
     fun `active external lyrics keep background cadence responsive`() {
         assertEquals(
             PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS,
