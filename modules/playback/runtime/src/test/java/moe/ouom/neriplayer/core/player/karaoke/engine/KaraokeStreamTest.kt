@@ -276,6 +276,24 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `a model replaced during its first window leaves the old vocals for the next one`() {
+        playWithOldModel()
+        val ready = stream.progress().bufferedVocalFrames
+        stream.useModel("new", LONG_WINDOW / 2)
+        val scratch = ByteArray(stream.windowBytes)
+        val first = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+
+        assertFalse(stream.publish(first, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }, chosen = false))
+
+        assertEquals(ready, stream.progress().bufferedVocalFrames)
+        assertTrue(play(chunks = 1).all { it == level(OLD_VOCAL) })
+        // 接管还没完成，下一个模型照样从播放位置开始
+        val next = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+        assertEquals(first.step.start + KARAOKE_CHUNK_FRAMES, next.step.start)
+        assertTrue(stream.publish(next, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }))
+    }
+
+    @Test
     fun `work of the previous model is dropped and the same model keeps its work`() {
         playWithOldModel()
         val scratch = ByteArray(stream.windowBytes)

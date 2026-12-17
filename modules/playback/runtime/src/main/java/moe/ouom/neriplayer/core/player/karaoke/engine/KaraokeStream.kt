@@ -287,10 +287,13 @@ internal class KaraokeStream(
         }
     }
 
-    /** 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false */
-    fun publish(work: KaraokeWork, output: FloatArray): Boolean = synchronized(lock) {
+    /**
+     * 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false
+     * [chosen] 为 false 表示算的期间又换了模型：这时不接管，旧模型的人声留给后选的模型来接管
+     */
+    fun publish(work: KaraokeWork, output: FloatArray, chosen: Boolean = true): Boolean = synchronized(lock) {
         if (work.generation != generation) return false
-        successor?.let { return finishTakeover(it, work.step, output) }
+        successor?.let { return chosen && finishTakeover(it, work.step, output) }
         val current = assembler ?: return false
         current.stitch(output, work.step, ::appendVocals)
         vocals.trimTo(outFrame)
