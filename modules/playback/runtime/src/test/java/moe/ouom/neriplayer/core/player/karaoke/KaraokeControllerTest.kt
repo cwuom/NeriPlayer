@@ -41,6 +41,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 
+private const val SAVE_WAIT_MS = 5_000L
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class KaraokeControllerTest {
     @get:Rule
@@ -222,6 +224,21 @@ class KaraokeControllerTest {
         controller.setEnabled(true)
         assertEquals("p", port.last.model?.id)
         assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `the chosen tier is kept when a newer release replaces the model`() = heavyModelTest { controller ->
+        // 新版装好后旧版的文件会被删掉，下一次读到的清单里就没有它了
+        val oldHash = "cd".repeat(32)
+        File(root, "models/${oldHash.take(12)}-p.pte").delete()
+        val next = File(root, "manifest.json").readText().replace("\"id\":\"p\"", "\"id\":\"p2\"").replace(oldHash, "ef".repeat(32))
+
+        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
+        controller.state.first { !it.install.busy }
+        advanceTimeBy(SAVE_WAIT_MS)
+
+        assertEquals("p2", controller.state.value.selectedModelId)
+        assertEquals("p2", KaraokeSettingsCodec.decode(saved.last()).preferredModelId)
     }
 
     @Test

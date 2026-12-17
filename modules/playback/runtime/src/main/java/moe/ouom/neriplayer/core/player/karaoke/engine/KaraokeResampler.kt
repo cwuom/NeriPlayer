@@ -137,6 +137,25 @@ internal class VocalTrack(private val ratio: Int, capacityFrames: Int) {
         end += frames
     }
 
+    /**
+     * 从 from 帧起改用 data 里的人声，原来的开头 fadeFrames 帧淡出，之后的全部丢弃
+     * from 要落在已有人声的范围内或紧接在末尾；位置以模型的采样率计
+     */
+    fun replaceFrom(from: Long, data: FloatArray, offsetFrames: Int, frames: Int, fadeFrames: Int) {
+        val fade = minOf(fadeFrames.toLong(), frames.toLong(), end - from).toInt()
+        val old = samples.offsetOf(((from - start) * MODEL_CHANNELS).toInt())
+        for (frame in 0 until fade) {
+            val rising = (frame + 1f) / (fade + 1f)
+            for (channel in 0 until MODEL_CHANNELS) {
+                val index = (offsetFrames + frame) * MODEL_CHANNELS + channel
+                data[index] = data[index] * rising + samples.array[old + frame * MODEL_CHANNELS + channel] * (1f - rising)
+            }
+        }
+        samples.dropLast(((end - from) * MODEL_CHANNELS).toInt())
+        end = from
+        append(data, offsetFrames, frames)
+    }
+
     /** 从 position 起有多少帧可以混音；complete 表示后面不会再有人声，不必留出换算用的余量 */
     fun readableFrom(position: Long, complete: Boolean): Long {
         val usable = if (complete) end else end - reach

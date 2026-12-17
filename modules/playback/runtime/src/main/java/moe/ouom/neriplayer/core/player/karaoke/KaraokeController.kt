@@ -227,8 +227,20 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     private suspend fun adoptManifest(manifest: KaraokeManifest) {
+        keepChosenTier(manifest)
         change(reason = null) { it.copy(manifest = manifest) }
         refreshInstalled()
+    }
+
+    // 选过的模型出了新版，旧版已经删掉：改选同一档位的新版，否则会退回设备推荐的档位
+    private fun keepChosenTier(next: KaraokeManifest) {
+        val settings = local.value.settings
+        val chosen = local.value.manifest?.model(settings.preferredModelId) ?: return
+        if (next.model(chosen.id) != null) return
+        val successor = next.models.firstOrNull { it.tier == chosen.tier } ?: return
+        val updated = settings.copy(preferredModelId = successor.id)
+        change("successor=${successor.id}") { it.copy(settings = updated) }
+        scheduleSave(updated)
     }
 
     private suspend fun refreshInstalled() {

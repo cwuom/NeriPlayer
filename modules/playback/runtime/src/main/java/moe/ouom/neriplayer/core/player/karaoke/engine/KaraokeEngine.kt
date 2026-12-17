@@ -15,6 +15,7 @@ private const val UNLOAD_IDLE_NANOS = 45_000_000_000L
 private const val IDLE_POLL_MS = 5_000L
 private const val STATUS_POLL_MS = 500L
 private const val URGENT_SECONDS = 2
+private const val REST_SLICE_NANOS = 50_000_000L
 private const val NANOS_PER_SECOND = 1_000_000_000.0
 
 /** 把一个窗口的立体声分离出人声；实现不要求线程安全，只在推理线程上使用 */
@@ -176,7 +177,7 @@ internal class KaraokeEngine(
             return false
         }
         val layout = model.layout.at(current.format.modelSampleRate)
-        current.setWindow(layout.windowFrames)
+        current.useModel(model, layout.windowFrames)
         current.setSeparating(true)
         fitWindowBuffers(current.windowFrames)
         val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
@@ -226,9 +227,8 @@ internal class KaraokeEngine(
         current.publish(work, windowOut)
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
         listener.onWindow(model, tuning.threads, advanced, elapsed / NANOS_PER_SECOND)
-        val progress = current.progress()
-        listener.onProgress(progress, current.format.sampleRate)
-        throttle(elapsed, tuning.cpuBudgetPercent, progress, current.format.sampleRate)
+        listener.onProgress(current.progress(), current.format.sampleRate)
+        rest(elapsed, tuning.cpuBudgetPercent, current, model)
     }
 
     private fun hasFailed(model: KaraokeModelSpec): Boolean = synchronized(monitor) { failedModel } == model
@@ -277,12 +277,19 @@ internal class KaraokeEngine(
         return scratch
     }
 
-    // 按占用上限让出时间；处理好的音频快用完时不让，优先保证不断流
-    private fun throttle(elapsedNanos: Long, budgetPercent: Int, progress: KaraokeStreamProgress, sampleRate: Int) {
-        if (budgetPercent >= 100) return
-        if (progress.bufferedVocalFrames < URGENT_SECONDS.toLong() * sampleRate) return
-        LockSupport.parkNanos(elapsedNanos * (100 - budgetPercent) / budgetPercent.coerceAtLeast(1))
+    // 按占用上限让出时间；分成小段，跳转或换模型后马上回来工作
+    private fun rest(elapsedNanos: Long, budgetPercent: Int, current: KaraokeStream, model: KaraokeModelSpec) {
+        var left = elapsedNanos * (100 - budgetPercent) / budgetPercent.coerceAtLeast(1)
+        while (left > 0 && !isUrgent(current, model)) {
+            LockSupport.parkNanos(minOf(left, REST_SLICE_NANOS))
+            left -= REST_SLICE_NANOS
+        }
     }
+
+    // 处理好的音频快用完时优先保证不断流
+    private fun isUrgent(current: KaraokeStream, model: KaraokeModelSpec): Boolean =
+        stream !== current || snapshot().model != model ||
+            current.progress().bufferedVocalFrames < URGENT_SECONDS.toLong() * current.format.sampleRate
 
     @VisibleForTesting
     internal fun unloadIfIdle() {

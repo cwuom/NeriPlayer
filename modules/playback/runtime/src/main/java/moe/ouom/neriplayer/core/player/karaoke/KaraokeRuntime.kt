@@ -23,7 +23,6 @@ private const val TAG = "NERI-Karaoke"
 private const val SPEED_SMOOTHING = 0.3f
 private const val HOLD_MARGIN_MS = 350L
 private const val HOLD_MIN_MS = 600L
-private const val HOLD_MAX_MS = 1_800L
 
 /** 把当前状态归纳成界面上的一句话 */
 internal fun karaokeStatusOf(
@@ -92,6 +91,8 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     /** 设置变化后调用：发布新快照并让推理线程重新决定要不要工作 */
     fun publish(next: KaraokeRuntimeSnapshot) {
+        // 另一个模型的速度不能用来估计这个模型
+        if (next.model != KaraokeRuntimeState.current().model) KaraokeRuntimeState.holdTimeoutMs = HOLD_MAX_MS
         KaraokeRuntimeState.publish(next)
         refreshStats()
         engine.wake()

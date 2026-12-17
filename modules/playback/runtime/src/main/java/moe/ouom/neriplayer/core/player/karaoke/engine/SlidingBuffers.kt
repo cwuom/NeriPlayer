@@ -99,6 +99,12 @@ internal class SlidingFloats(capacity: Int) {
         if (size == 0) head = 0
     }
 
+    fun dropLast(count: Int) {
+        require(count in 0..size) { "cannot drop more than stored" }
+        size -= count
+        if (size == 0) head = 0
+    }
+
     /** 换成另一个容量，已有内容保留 */
     fun resize(capacity: Int) {
         require(capacity >= size) { "stored data does not fit" }
