@@ -25,7 +25,21 @@ internal class SyncCompletionTimeStore(
         preferences.getLong(KEY_LAST_COMPLETED_SYNC_TIME, readCheckpoint())
     }
 
+    fun saveMergeTime(key: String, timestamp: Long) = synchronized(configurationLock) {
+        val current = playlistTimeMatches()
+        preferences.edit {
+            putLong(key, timestamp)
+            if (current) putLong(KEY_PLAYLIST_TIME, timestamp)
+        }
+        notifyChanged()
+    }
+
+    // 旧版会推进同一目标的同步时间，但不知道如何更新歌单指纹
+    private fun playlistTimeMatches(): Boolean =
+        preferences.getLong(KEY_PLAYLIST_TIME, Long.MIN_VALUE) == readCheckpoint()
+
     fun playlistCheckpoint(target: () -> List<String>): String? = synchronized(configurationLock) {
+        if (!playlistTimeMatches()) return null
         val owner = targetKey(target()) ?: return null
         if (preferences.getString(KEY_PLAYLIST_OWNER, null) != owner) return null
         preferences.getString(KEY_PLAYLIST_FINGERPRINTS, null)
@@ -37,6 +51,7 @@ internal class SyncCompletionTimeStore(
         preferences.edit {
             putString(KEY_PLAYLIST_FINGERPRINTS, checkpoint)
             putString(KEY_PLAYLIST_OWNER, owner)
+            putLong(KEY_PLAYLIST_TIME, readCheckpoint())
         }
     }
 
@@ -117,6 +132,7 @@ internal class SyncCompletionTimeStore(
         editor.remove(KEY_LAST_COMPLETED_SYNC_TIME)
         editor.remove(KEY_PLAYLIST_FINGERPRINTS)
         editor.remove(KEY_PLAYLIST_OWNER)
+        editor.remove(KEY_PLAYLIST_TIME)
         editor.remove(KEY_CHECKPOINT_TARGET)
     }
 
@@ -129,6 +145,7 @@ internal class SyncCompletionTimeStore(
         const val TAG = "NERI-SyncCompletionTime"
         const val KEY_LAST_COMPLETED_SYNC_TIME = "last_completed_sync_time"
         const val KEY_PLAYLIST_FINGERPRINTS = "sync_playlist_fingerprints"
+        const val KEY_PLAYLIST_TIME = "sync_playlist_checkpoint_time"
         const val KEY_PLAYLIST_OWNER = "sync_playlist_checkpoint_owner"
         const val KEY_CHECKPOINT_TARGET = "sync_checkpoint_target"
     }
