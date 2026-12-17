@@ -46,6 +46,8 @@ private:
         SmoothedValue q;
         StereoBiquad filter;
         bool running = false;
+
+        void snapToTarget();
     };
 
     bool advanceBand(Band& band);
