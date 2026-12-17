@@ -67,6 +67,8 @@ internal class UsbExclusiveServiceKeepAliveOwner(
     private val port: UsbExclusiveKeepAlivePort,
 ) {
     private var loopJob: Job? = null
+    private var pendingPromotion: Job? = null
+    @Volatile private var closed = false
     private var tick = 0L
     private var lastTickAtMs = 0L
     private var lastNativeHandle = 0L
@@ -78,18 +80,18 @@ internal class UsbExclusiveServiceKeepAliveOwner(
     private var ticksSinceHeartbeat = BACKGROUND_HEARTBEAT_EVERY_TICKS
 
     fun update(reason: String) {
+        if (closed) return
         if (port.playbackActive()) {
             updateAnchor(reason)
             ensureLoop()
             return
         }
-        port.stopAnchor("inactive:$reason")
-        cancelLoop()
-        resetInactiveBaseline()
+        stop("inactive:$reason")
         NPLogger.d("NERI-APS", "USB exclusive keepalive idle reason=$reason")
     }
 
     fun updateAnchor(reason: String) {
+        if (closed) return
         val shouldRun = shouldRunUsbExclusiveBackgroundAudioAnchor(
             appInForeground = port.appInForeground(),
             serviceForeground = port.foregroundStarted(),
@@ -99,17 +101,27 @@ internal class UsbExclusiveServiceKeepAliveOwner(
     }
 
     fun requestBackgroundForegroundReassert(reason: String) {
-        scope.launch { reassertInBackground(reason) }
+        if (closed) return
+        pendingPromotion?.cancel()
+        pendingPromotion = scope.launch {
+            if (!closed) reassertInBackground(reason)
+        }
     }
 
-    fun cancelLoop() {
-        loopJob?.cancel()
-        loopJob = null
-    }
+    fun cancelLoop() = stop("cancel_loop")
 
     fun close() {
-        cancelLoop()
-        port.stopAnchor("service_destroy")
+        closed = true
+        stop("service_destroy")
+    }
+
+    private fun stop(reason: String) {
+        pendingPromotion?.cancel()
+        pendingPromotion = null
+        loopJob?.cancel()
+        loopJob = null
+        resetInactiveBaseline()
+        port.stopAnchor(reason)
     }
 
     private fun reassertInBackground(reason: String) {
@@ -124,12 +136,12 @@ internal class UsbExclusiveServiceKeepAliveOwner(
             NPLogger.w("NERI-APS", "USB exclusive background foreground reassert failed: reason=$reason")
             return
         }
-        updateAnchor(foregroundReason)
-        cancelLoop()
+        loopJob?.cancel()
+        loopJob = null
         lastTickAtMs = 0L
         ticksSinceHeartbeat = BACKGROUND_HEARTBEAT_EVERY_TICKS
         ensureLoop()
-        runTick()
+        runTick(alreadyPromoted = true)
     }
 
     private fun ensureLoop() {
@@ -140,8 +152,7 @@ internal class UsbExclusiveServiceKeepAliveOwner(
                 delay((usbExclusiveKeepAliveIntervalMs(port.appInForeground())).milliseconds)
                 if (!port.playbackActive()) {
                     NPLogger.i("NERI-APS", "USB exclusive keepalive stopped because playback is inactive")
-                    resetInactiveBaseline()
-                    loopJob = null
+                    stop("inactive:loop")
                     return@launch
                 }
                 runTick()
@@ -154,16 +165,19 @@ internal class UsbExclusiveServiceKeepAliveOwner(
         lastTickAtMs = 0L
         lastNativeHandle = 0L
         lastCompletedFrames = -1L
+        lastSignalBytes = -1L
+        lastZeroFillBytes = -1L
+        lastOutputPeak = Float.NaN
         stallTicks = 0
         ticksSinceHeartbeat = BACKGROUND_HEARTBEAT_EVERY_TICKS
     }
 
-    private fun runTick() {
+    private fun runTick(alreadyPromoted: Boolean = false) {
         val gapMs = recordTickGap(port.elapsedRealtime())
         val heartbeat = usbExclusiveKeepAliveHeartbeatDue(port.appInForeground(), ticksSinceHeartbeat)
         ticksSinceHeartbeat = if (heartbeat) 1 else ticksSinceHeartbeat + 1
-        val reasserted = heartbeat && reassertForegroundIfNeeded()
-        if (!port.ensureForeground()) {
+        val reasserted = alreadyPromoted || (heartbeat && reassertForegroundIfNeeded())
+        if (!alreadyPromoted && !port.ensureForeground()) {
             port.onForegroundFailure("usb_keepalive")
             return
         }
@@ -173,7 +187,9 @@ internal class UsbExclusiveServiceKeepAliveOwner(
         if (heartbeat) port.updatePlaybackPresentation()
         val nativeState = port.nativeState()
         val pathState = port.pathState()
-        val message = keepAliveDiagnostic(nativeState, pathState, gapMs, reasserted)
+        val message = lazy(LazyThreadSafetyMode.NONE) {
+            keepAliveDiagnostic(nativeState, pathState, gapMs, reasserted)
+        }
         logKeepAliveDiagnostic(message, gapMs)
         recoverIfStalled(nativeState, pathState, message)
     }
@@ -212,28 +228,32 @@ internal class UsbExclusiveServiceKeepAliveOwner(
             "$level $signal"
     }
 
-    private fun logKeepAliveDiagnostic(message: String, gapMs: Long) {
+    private fun logKeepAliveDiagnostic(message: Lazy<String>, gapMs: Long) {
         if (gapMs > KEEPALIVE_STALL_WARN_MS) {
-            NPLogger.w("NERI-APS", "$message possible_background_freeze=true")
+            NPLogger.w("NERI-APS", "${message.value} possible_background_freeze=true")
         } else if (tick % KEEPALIVE_LOG_INTERVAL_TICKS == 0L) {
-            NPLogger.i("NERI-APS", message)
+            NPLogger.i("NERI-APS", message.value)
         }
     }
 
     private fun recoverIfStalled(
         native: UsbExclusiveNativeState,
         path: UsbExclusiveAudioPathState,
-        diagnostic: String,
+        diagnostic: Lazy<String>,
     ) {
-        val metrics = native.runtimeReport.usbRuntimeMetrics()
-        val expected = nativePlaybackExpected(native, path)
-        if (transportStoppedUnexpectedly(expected, native, metrics)) {
+        if (!nativePlaybackExpected(native, path)) {
+            recordBaseline(native)
             stallTicks = 0
-            NPLogger.w("NERI-APS", "USB exclusive keepalive found stopped failed transport; scheduling recovery. $diagnostic")
+            return
+        }
+        val metrics = native.runtimeReport.usbRuntimeMetrics()
+        if (transportStoppedUnexpectedly(native, metrics)) {
+            stallTicks = 0
+            NPLogger.w("NERI-APS", "USB exclusive keepalive found stopped failed transport; scheduling recovery. ${diagnostic.value}")
             port.recover("service_keepalive_transport_stopped")
             return
         }
-        if (!expected || !native.streaming) {
+        if (!native.streaming) {
             recordBaseline(native)
             stallTicks = 0
             return
@@ -248,8 +268,8 @@ internal class UsbExclusiveServiceKeepAliveOwner(
         path.sinkPlaying && native.source == "player_pcm"
 
     private fun transportStoppedUnexpectedly(
-        expected: Boolean, native: UsbExclusiveNativeState, metrics: UsbExclusiveRuntimeMetrics,
-    ): Boolean = expected && native.opened && !native.streaming && !native.paused &&
+        native: UsbExclusiveNativeState, metrics: UsbExclusiveRuntimeMetrics,
+    ): Boolean = native.opened && !native.streaming && !native.paused &&
         !native.transitioning && metrics.transportFailed == true
 
     private fun recordBaseline(native: UsbExclusiveNativeState) {
@@ -263,7 +283,7 @@ internal class UsbExclusiveServiceKeepAliveOwner(
     private fun evaluateProgress(
         native: UsbExclusiveNativeState,
         metrics: UsbExclusiveRuntimeMetrics,
-        diagnostic: String,
+        diagnostic: Lazy<String>,
     ) {
         val decision = evaluateUsbExclusiveKeepAliveProgress(
             previousHandle = lastNativeHandle,
@@ -291,7 +311,7 @@ internal class UsbExclusiveServiceKeepAliveOwner(
         stallTicks = decision.stallTicks
         if (!decision.shouldRecover) return
         stallTicks = 0
-        NPLogger.w("NERI-APS", "USB exclusive keepalive detected stalled native frames; scheduling recovery. $diagnostic")
+        NPLogger.w("NERI-APS", "USB exclusive keepalive detected stalled native frames; scheduling recovery. ${diagnostic.value}")
         port.recover("service_keepalive_stalled")
     }
 }

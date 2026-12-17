@@ -35,7 +35,8 @@ internal class AndroidUsbExclusiveKeepAlivePort(
 
     override fun reassertForeground(reason: String): Boolean = host.reassertForeground(reason)
 
-    override fun ensureForeground(): Boolean = host.ensureForeground()
+    // 服务已在前台时由定时心跳刷新通知，健康检查无需再刷新一次
+    override fun ensureForeground(): Boolean = host.foregroundStarted() || host.ensureForeground()
 
     override fun onForegroundFailure(reason: String) = host.onForegroundFailure(reason)
 
@@ -45,9 +46,8 @@ internal class AndroidUsbExclusiveKeepAlivePort(
             isUsbExclusiveStreamInterfaceClaimed(native.opened, native.streaming, native.transitioning)
         }
         val showFloating = shouldShowUsbExclusiveFloatingKeepAlive(
-            preferenceEnabled = playerHost.usbExclusiveFloatingKeepAliveEnabled,
-            overlayPermitted = UsbExclusiveFloatingKeepAlive.canDrawOverlays(context)
-        )
+            preferenceEnabled = playerHost.usbExclusiveFloatingKeepAliveEnabled
+        ) { UsbExclusiveFloatingKeepAlive.canDrawOverlays(context) }
         UsbExclusiveFloatingKeepAlive.update(context, showFloating, reason)
     }
 
