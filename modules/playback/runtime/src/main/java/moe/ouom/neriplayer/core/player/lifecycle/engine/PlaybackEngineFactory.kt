@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
@@ -50,8 +51,9 @@ internal class PlaybackEngineFactory(
 ) {
     fun initializePlaybackEngine(app: Application, effectiveMaxCacheSize: Long?) {
         val mediaSourceFactory = createPlaybackMediaSourceFactory(app, effectiveMaxCacheSize)
-        val routeMonitor = AudioOutputRouteMonitor(app, audioEffectsOwner::onRouteChanged)
-        engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory, routeMonitor))
+        val selector = OffloadTrackSelector(app, engine.systemAudioOffload, audioEffectsOwner::onRouteChanged)
+        val routeMonitor = AudioOutputRouteMonitor(app, selector::onRouteChanged)
+        engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory, routeMonitor, selector))
         engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
         attachPlaybackAudioOutput(routeMonitor)
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
@@ -97,7 +99,8 @@ internal class PlaybackEngineFactory(
     private fun buildPlaybackPlayer(
         app: Application,
         mediaSourceFactory: DefaultMediaSourceFactory,
-        routeMonitor: AudioOutputRouteMonitor
+        routeMonitor: AudioOutputRouteMonitor,
+        selector: OffloadTrackSelector
     ): ExoPlayer {
         // USB 独占优先保留解码器的原生整数 PCM, 别在进入 native USB 前强行改成 float
         val enableFloatOutput = shouldEnableFloatPlaybackOutput(
@@ -112,6 +115,7 @@ internal class PlaybackEngineFactory(
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
         return ExoPlayer.Builder(app, renderersFactory)
+            .setTrackSelector(selector)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(buildAudioLoadControl())
             // 纯音频播放按 AudioTrack 缓冲余量休眠，息屏时不再每 10 ms 唤醒一次播放线程

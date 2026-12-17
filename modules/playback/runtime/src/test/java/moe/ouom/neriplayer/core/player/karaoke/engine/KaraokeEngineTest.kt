@@ -89,6 +89,62 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun seekDuringInferenceCannotGiveTheNextWindowAnExtraThermalBudget() = checkSeekBudget(duringCompute = true)
+
+    @Test
+    fun seekDuringThrottlingCannotGiveTheNextWindowAnExtraThermalBudget() = checkSeekBudget(duringCompute = false)
+
+    private fun checkSeekBudget(duringCompute: Boolean) {
+        snapshot = wanted(KaraokeTuning(cpuBudgetPercent = 50), reuse = true, limited = true)
+        engine.attachForTest(stream)
+        assertFalse(engine.step())
+        val separator = factory.created.single()
+        val measured = CountDownLatch(1)
+        listener.measured = measured::countDown
+        separator.onSeparate = {
+            clock += 1_000_000_000L
+            if (duringCompute) stream.flush(holdForVocals = true)
+        }
+        offer(layout.windowFrames)
+        val first = FutureTask { engine.step() }
+        val worker = Thread(first).apply { start() }
+        try {
+            if (!duringCompute) {
+                assertTrue(measured.await(2, TimeUnit.SECONDS))
+                stream.flush(holdForVocals = true)
+                engine.wake()
+            }
+            assertTrue(first.get(2, TimeUnit.SECONDS))
+            assertEquals(if (duringCompute) 0 else 1, listener.windows.size)
+            results.stored.clear()
+            val read = CountDownLatch(1)
+            val computed = CountDownLatch(1)
+            results.onLoad = read::countDown
+            separator.onSeparate = computed::countDown
+            offer(layout.windowFrames)
+            val second = FutureTask { engine.step() }
+            val next = Thread(second).apply { start() }
+            try {
+                assertTrue(read.await(2, TimeUnit.SECONDS))
+                assertFalse(computed.await(80, TimeUnit.MILLISECONDS))
+                next.interrupt()
+                assertFalse(computed.await(80, TimeUnit.MILLISECONDS))
+                clock += 1_000_000_000L
+                engine.wake()
+                assertTrue(computed.await(2, TimeUnit.SECONDS))
+                assertTrue(second.get(2, TimeUnit.SECONDS))
+                assertEquals(0.0, listener.windows.last().second, 1e-9)
+            } finally {
+                engine.detach(stream)
+                next.join(3_000)
+            }
+        } finally {
+            engine.detach(stream)
+            worker.join(3_000)
+        }
+    }
+
+    @Test
     fun `a thermal block while loading an old cached window prevents fresh inference`() {
         snapshot = wanted(reuse = true)
         results.onLoad = {
