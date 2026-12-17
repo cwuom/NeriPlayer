@@ -10,7 +10,7 @@
 
 | `PlayerManager` 上的引用 | 类型（包） | 负责 |
 | --- | --- | --- |
-| `engine` | `PlayerEngineHandles`（`lifecycle/runtime`） | `application`、`player`、播放缓存与条件 HTTP 工厂、初始化门控、状态文件、缓存上限、offload 回退标记 |
+| `engine` | `PlayerEngineHandles`（`lifecycle/runtime`） | `application`、`player`、播放缓存与条件 HTTP 工厂、初始化门控、状态文件、缓存上限、offload 启动回退标记和按输出类别、编码记录的卸载故障 |
 | `runtimeSession` | `PlayerRuntimeSession`（`lifecycle/runtime`） | `ioScope` / `mainScope` 与每次初始化重建的 owner（统计、USB 路由与存活、音频设备路由、音效、传输、睡眠定时器），重建时带入上一轮的 USB 状态 |
 | `initialization` | `PlayerInitialization`（`lifecycle`） | 串联会话准备、偏好恢复、引擎初始化、设置订阅和失败回滚 |
 | `initialization` 的协作者 | `PlayerStartupPreferences` / `PlaybackEngineFactory` / `PlayerSettingsObservers` | 应用启动偏好、装配 Media3 引擎和数据源、订阅播放设置与已提交的歌词覆盖 |

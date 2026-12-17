@@ -16,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner
 import moe.ouom.neriplayer.core.player.lifecycle.initializationIgnoreReason
@@ -81,6 +82,8 @@ internal class PlayerEngineHandles(
     var currentCacheSize: Long = 1024L * 1024 * 1024
         private set
 
+    val systemAudioOffload = SystemAudioOffload(requiresPcm = { lastRequiresPcmAudioProcessing != false })
+    @Volatile
     var lastRequiresPcmAudioProcessing: Boolean? = null
         private set
     // 启动卡死证明本机 offload sink 不可靠后, 进程内不再恢复 offload

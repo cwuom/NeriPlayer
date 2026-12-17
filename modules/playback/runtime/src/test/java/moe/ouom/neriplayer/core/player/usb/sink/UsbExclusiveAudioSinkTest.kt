@@ -10,9 +10,11 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.engine.SteadyFeedAudioRenderer
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
+import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +51,51 @@ class UsbExclusiveAudioSinkTest {
     fun `mp3 requires decoding even when the device advertises direct output`() {
         assertRequiresDecoding(MimeTypes.AUDIO_MPEG)
         assertRequiresDecoding(MimeTypes.AUDIO_MPEG, advertisedDirectSupport = false)
+    }
+
+    @Test
+    fun `offload capability remains independent of unsafe AAC and MP3 passthrough`() {
+        val fallback = mock(AudioSink::class.java)
+        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, model = "test")
+        val sink = createSink(fallback, systemOffload = policy)
+        val supported = AudioOffloadSupport.Builder()
+            .setIsFormatSupported(true)
+            .setIsGaplessSupported(true)
+            .build()
+        for (mime in listOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG)) {
+            val format = Format.Builder().setSampleMimeType(mime).setSampleRate(44_100).setChannelCount(2).build()
+            `when`(fallback.supportsFormat(format)).thenReturn(true)
+            `when`(fallback.getFormatOffloadSupport(format)).thenReturn(supported)
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+            assertFalse(sink.supportsFormat(format))
+            assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(format))
+            assertEquals(supported, sink.getFormatOffloadSupport(format))
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
+            assertFalse(sink.getFormatOffloadSupport(format).isFormatSupported)
+        }
+    }
+
+    @Test
+    fun `a failed compressed write reaches the renderer with offload already disabled`() {
+        PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+        val fallback = mock(AudioSink::class.java)
+        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, model = "test")
+        val sink = createSink(fallback, systemOffload = policy)
+        val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_MPEG).setSampleRate(44_100).setChannelCount(2).build()
+        val supported = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
+        `when`(fallback.getFormatOffloadSupport(format)).thenReturn(supported)
+        assertTrue(sink.getFormatOffloadSupport(format).isFormatSupported)
+        sink.setOffloadMode(AudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED)
+        sink.configure(format, 0, null)
+        val input = ByteBuffer.allocateDirect(100)
+        val failure = AudioSink.WriteException(-6, format, true)
+        `when`(fallback.handleBuffer(input, 10_000L, 1)).thenThrow(failure).thenReturn(true)
+        assertEquals(failure, runCatching { sink.handleBuffer(input, 10_000L, 1) }.exceptionOrNull())
+        assertFalse(sink.getFormatOffloadSupport(format).isFormatSupported)
+        assertEquals(0, input.position())
+        sink.setOffloadMode(AudioSink.OFFLOAD_MODE_DISABLED)
+        sink.configure(rawPcmFormat(), 0, null)
+        assertTrue(sink.handleBuffer(input, 10_000L, 1))
     }
 
     @Test
@@ -96,7 +143,8 @@ class UsbExclusiveAudioSinkTest {
 
     private fun createSink(
         fallbackSink: AudioSink,
-        pcmWritePort: UsbExclusivePcmWritePort = AndroidUsbExclusivePcmWritePort
+        pcmWritePort: UsbExclusivePcmWritePort = AndroidUsbExclusivePcmWritePort,
+        systemOffload: SystemAudioOffload? = null
     ): UsbExclusiveAudioSink {
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
@@ -106,6 +154,7 @@ class UsbExclusiveAudioSinkTest {
             fallbackSink = fallbackSink,
             observeSystemVolume = false,
             pcmWritePort = pcmWritePort,
+            systemOffload = systemOffload,
             nativeUsbAudioDeviceAvailable = { true }
         )
     }
