@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 部分厂商的后台冻结策略会放过挂有悬浮窗的进程；USB 独占后台播放时挂一个
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 internal object UsbExclusiveFloatingKeepAlive {
     private const val TAG = "NERI-UsbFloatingKeepAlive"
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val requestId = AtomicLong()
     private var windowManager: WindowManager? = null
     private var view: View? = null
 
@@ -30,9 +32,13 @@ internal object UsbExclusiveFloatingKeepAlive {
     fun isShowing(): Boolean = showing
 
     fun update(context: Context, show: Boolean, reason: String) {
-        val app = context.applicationContext
+        if (!show) return hide(reason)
         runOnMain {
-            if (show) attach(app, reason) else detach(reason)
+            try {
+                attach(context.applicationContext, reason)
+            } catch (error: RuntimeException) {
+                NPLogger.w(TAG, "floating keepalive unavailable reason=$reason", error)
+            }
         }
     }
 
@@ -55,14 +61,11 @@ internal object UsbExclusiveFloatingKeepAlive {
             gravity = Gravity.START or Gravity.TOP
             title = "NeriPlayerUsbKeepAlive"
         }
-        runCatching { manager.addView(keepAliveView, params) }
-            .onSuccess {
-                windowManager = manager
-                view = keepAliveView
-                showing = true
-                NPLogger.i(TAG, "floating keepalive shown reason=$reason")
-            }
-            .onFailure { NPLogger.w(TAG, "floating keepalive add failed reason=$reason", it) }
+        manager.addView(keepAliveView, params)
+        windowManager = manager
+        view = keepAliveView
+        showing = true
+        NPLogger.i(TAG, "floating keepalive shown reason=$reason")
     }
 
     private fun detach(reason: String) {
@@ -75,6 +78,12 @@ internal object UsbExclusiveFloatingKeepAlive {
     }
 
     private fun runOnMain(action: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+        // 主线程的关闭可能先于工作线程已排队的显示请求
+        val id = requestId.incrementAndGet()
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post { if (requestId.get() == id) action() }
+        }
     }
 }
