@@ -48,14 +48,25 @@ data class TrackInsightRecord(
     fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
         val previous = known?.reusableAt(revision) ?: return this
         if (!isContinuationOf(previous)) return this
-        return copy(chorus = chorus ?: previous.chorus, mood = mood ?: previous.mood)
+        // 只有高潮按时长过滤，补算情绪时沿用定位高潮的录音时长，避免容差逐次漂移
+        val keepingChorus = source == InsightSource.Local && chorus == null && previous.chorus != null
+        return copy(
+            chorus = chorus ?: previous.chorus,
+            mood = mood ?: previous.mood,
+            audioMs = if (keepingChorus) previous.audioMs ?: audioMs else audioMs
+        )
     }
 
-    /** 能否写在 [known] 上面而不丢掉另一版录音的结论。 */
-    internal fun keeps(known: TrackInsightRecord?): Boolean {
-        if (known == null) return true
-        val previous = known.reusableAt(revision) ?: return revision > known.revision
-        return isContinuationOf(previous)
+    /** 分析期间可能已有新答案写入，后台只补事务开始时仍缺的部分 */
+    internal fun asSupplementTo(known: TrackInsightRecord?): TrackInsightRecord? {
+        if (known == null) return this
+        val previous = known.reusableAt(revision) ?: return takeIf { revision > known.revision }
+        if (!isContinuationOf(previous)) return null
+        if (source != InsightSource.Local) return this
+        val newChorus = chorus.takeIf { previous.chorus == null }
+        val newMood = mood.takeIf { previous.mood == null }
+        if (newChorus == null && newMood == null) return null
+        return copy(chorus = newChorus, mood = newMood)
     }
 
     private fun isContinuationOf(known: TrackInsightRecord): Boolean =
@@ -130,7 +141,8 @@ class TrackInsightRepository internal constructor(
             if (record.source == InsightSource.Local && known != null && known.revision > record.revision) {
                 return@withTransaction
             }
-            if (overwrite || record.keeps(known)) dao.upsert(record.completedBy(known).toEntity(identityKey))
+            val update = if (overwrite) record else record.asSupplementTo(known) ?: return@withTransaction
+            dao.upsert(update.completedBy(known).toEntity(identityKey))
         }
 
     private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(
