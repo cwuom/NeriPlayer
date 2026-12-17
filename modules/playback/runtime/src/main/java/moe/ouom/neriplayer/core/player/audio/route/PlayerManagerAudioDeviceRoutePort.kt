@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
+import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
@@ -41,8 +42,8 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     }
 
     override fun readCurrentDevice(): AudioDevice {
-        val usb = PlayerManager.usbExclusivePlaybackEnabled
         val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices().orEmpty()
+        val usb = preferConnectedUsb(routed.isNotEmpty())
         val devices = if (usb || routed.isEmpty()) connectedOutputs() else emptyArray()
         val selected = preferredOutputDevice(devices, usb, routed)
         if (selected == null) {
@@ -51,12 +52,21 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         return AudioDevice(outputName(selected), selected.type)
     }
 
+    // 独占偏好打开时也可能由系统出声，只有接管或等待重连时才覆盖已知的媒体路由
+    private fun preferConnectedUsb(hasMediaRoute: Boolean): Boolean {
+        if (!PlayerManager.usbExclusivePlaybackEnabled) return false
+        if (!hasMediaRoute || nativeState().ownsPlayerOutput()) return true
+        return !PlayerManager.playerPreferences.output.allowMixedPlaybackEnabled &&
+            PlayerManager.usbExclusiveInterruptedPlaybackIntent != null
+    }
+
     private fun outputName(device: AudioDeviceInfo): String = when {
         isBluetoothOutputType(device.type) -> device.mediaProductName()
             ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_bluetooth_headset)
         isUsbOutputType(device.type) -> device.mediaProductName()
             ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_usb_audio)
-        else -> PlayerManager.getLocalizedString(CoreCommonR.string.device_wired_headset)
+        isWiredOutputType(device.type) -> PlayerManager.getLocalizedString(CoreCommonR.string.device_wired_headset)
+        else -> device.mediaProductName() ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_external_audio)
     }
 
     private fun connectedOutputs(): Array<AudioDeviceInfo> = try {

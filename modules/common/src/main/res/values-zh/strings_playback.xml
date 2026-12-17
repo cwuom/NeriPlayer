@@ -69,6 +69,7 @@
     <string name="device_wired_headset">有线耳机</string>
     <string name="device_bluetooth_headset">蓝牙耳机</string>
     <string name="device_usb_audio">USB 音频设备</string>
+    <string name="device_external_audio">外接音频设备</string>
     <string name="sleep_timer_finish_current">播放完当前歌曲后停止</string>
     <string name="sleep_timer_finish_playlist">播放完播放列表后停止</string>
     <string name="sleep_timer_start_countdown">开始倒计时</string>

@@ -99,9 +99,25 @@ class AudioDeviceRouteOwnerTest {
     }
 
     @Test
+    fun `exclusive preference alone cannot hide speaker routing during mixed playback`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, usbExclusiveEnabled = true, allowMixedPlayback = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(
+            listOf("publish:speaker", "suppress:immediate_output_disconnect", "pause:immediate_output_disconnect"),
+            port.events
+        )
+    }
+
+    @Test
     fun `native USB ownership ignores system playback route changes`() = runTest {
         val port = RecordingPort(usb)
         port.state = port.state.copy(isPlaying = true, usbExclusiveEnabled = true)
+        port.native = UsbExclusiveNativeState(opened = true, source = "player_pcm")
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         port.events.clear()

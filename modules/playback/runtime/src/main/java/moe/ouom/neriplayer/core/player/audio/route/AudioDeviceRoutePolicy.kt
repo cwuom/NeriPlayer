@@ -27,17 +27,24 @@ internal fun preferredOutputDevice(
     routed: List<AudioDeviceInfo> = emptyList()
 ): AudioDeviceInfo? {
     if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.type) }?.let { return it }
-    if (routed.isNotEmpty()) return routedHeadset(routed)
+    if (routed.isNotEmpty()) return routedMediaOutput(routed)
     // 通话用的 SCO 可能先于 A2DP 出现，不能据此认定音乐已经回到耳机
     return devices.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
         ?: devices.firstOrNull { isWiredOutputType(it.type) }
 }
 
-private fun routedHeadset(routed: List<AudioDeviceInfo>): AudioDeviceInfo? {
+private fun routedMediaOutput(routed: List<AudioDeviceInfo>): AudioDeviceInfo? {
     // 多路同时出声时，内置扬声器仍有可能外放
     if (routed.any { AudioOutputRoute.fromDeviceType(it.type) == AudioOutputRoute.SPEAKER }) return null
     return routed.firstOrNull { isWiredOutputType(it.type) }
         ?: routed.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
+        ?: routed.firstOrNull { isExternalMediaOutput(it.type) }
+}
+
+private fun isExternalMediaOutput(type: Int): Boolean = when (AudioOutputRoute.fromDeviceType(type)) {
+    AudioOutputRoute.WIRED, AudioOutputRoute.HDMI -> true
+    AudioOutputRoute.OTHER -> type != AudioDeviceInfo.TYPE_FM
+    else -> false
 }
 
 internal fun treatsAsUsbRouteJitter(
@@ -66,7 +73,10 @@ internal fun AudioDeviceRouteSnapshot.playbackActiveForNoisyRoute(): Boolean =
     isPlaying || playWhenReady || resumeRequested
 
 internal fun AudioDeviceRouteSnapshot.nativeOwnsUsbRoute(native: UsbExclusiveNativeState): Boolean =
-    usbExclusiveEnabled && (native.transitioning || (native.opened && native.source == "player_pcm"))
+    usbExclusiveEnabled && native.ownsPlayerOutput()
+
+internal fun UsbExclusiveNativeState.ownsPlayerOutput(): Boolean =
+    transitioning || (opened && source == "player_pcm")
 
 internal fun shouldReconfigureUsbPolicy(state: AudioDeviceRouteSnapshot, routeChanged: Boolean): Boolean =
     state.usbExclusiveEnabled && routeChanged
