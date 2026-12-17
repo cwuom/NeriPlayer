@@ -12,6 +12,9 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 class KaraokeEngineTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
@@ -23,7 +26,92 @@ class KaraokeEngineTest {
     private var snapshot = wanted()
     private var clock = 0L
     private val results = FakeResults()
-    private val engine = KaraokeEngine({ snapshot }, factory, listener, { results }) { clock.also { clock += 1_000_000L } }
+    private val engine = KaraokeEngine({ snapshot }, factory, listener, { results }) { clock }
+
+    @Test
+    fun `window latency includes the cache lookup and vocals are ready before saving`() {
+        snapshot = wanted(reuse = true)
+        results.onLoad = { clock += 20_000_000L }
+        var playable = 0L
+        results.onSave = {
+            playable = stream.progress().bufferedVocalFrames
+            clock += 400_000_000L
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+
+        assertTrue(engine.step())
+
+        assertEquals(layout.windowFrames / 2L, playable)
+        assertEquals(0.021, listener.windows.single().second, 1e-9)
+        assertEquals(1, results.stored.size)
+    }
+
+    @Test
+    fun `a seek during inference discards the stale timing and result`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        factory.created.single().onSeparate = { stream.flush(holdForVocals = true) }
+
+        assertTrue(engine.step())
+        assertEquals(1, listener.windows.size)
+        assertEquals(1, results.stored.size)
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+    }
+
+    @Test
+    fun `a seek while loading a cached window cannot report a cache hit`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        stream.flush(holdForVocals = true)
+        offer(2 * layout.windowFrames)
+        results.onLoad = { stream.flush(holdForVocals = true) }
+        assertTrue(engine.step())
+        assertEquals(0, listener.reused)
+    }
+
+    @Test
+    fun `a seek interrupts budget waiting while ordinary input notifications do not`() {
+        checkBudgetWait { audio, _ -> audio.flush(holdForVocals = true) }
+    }
+
+    @Test
+    fun `interrupting a budget wait leaves the worker able to deliver the next window`() {
+        checkBudgetWait { _, thread -> thread.interrupt() }
+    }
+
+    private fun checkBudgetWait(cancel: (KaraokeStream, Thread) -> Unit) {
+        val longer = layout.copy(fftSize = 256, hop = 96)
+        snapshot = wanted(KaraokeTuning(overlapPercent = 5, cpuBudgetPercent = 25), model.copy(layout = longer))
+        val measured = CountDownLatch(1)
+        listener.measured = measured::countDown
+        factory.separationNanos = 1_000_000_000L
+        val worker = KaraokeEngine({ snapshot }, factory, listener, { results }) { System.nanoTime() + clock }
+        val audio = KaraokeStream(format, longer.windowFrames, lookaheadFrames = 0, onWorkChanged = worker::wake)
+        audio.offer(ByteBuffer.allocate(longer.windowFrames * format.frameBytes), 0L)
+        worker.attachForTest(audio)
+        val task = FutureTask {
+            val first = worker.step()
+            snapshot = wanted(spec = model.copy(layout = longer))
+            audio.flush(holdForVocals = true)
+            audio.offer(ByteBuffer.allocate(longer.windowFrames * format.frameBytes), 0L)
+            first && worker.step() && audio.progress().bufferedVocalFrames > 0L
+        }
+        val thread = Thread(task)
+        thread.start()
+        try {
+            assertTrue(measured.await(2, TimeUnit.SECONDS))
+            worker.wake()
+            thread.join(50)
+            assertFalse(task.isDone)
+            cancel(audio, thread)
+            assertTrue(task.get(800, TimeUnit.MILLISECONDS))
+        } finally {
+            worker.detach(audio)
+            thread.join(4_000)
+        }
+    }
 
     @Test
     fun `nothing is loaded while karaoke is not wanted`() {
@@ -46,7 +134,7 @@ class KaraokeEngineTest {
         assertEquals(1, listener.windows.size)
         assertEquals(layout.windowFrames / 2.0 / 44_100, listener.windows.single().first, 1e-9)
         assertEquals(0.001, listener.windows.single().second, 1e-9)
-        while (engine.step()) Unit
+        drainWindows()
         assertEquals(1, factory.created.size)
         assertEquals(5 * layout.windowFrames / 2L, stream.progress().bufferedVocalFrames)
     }
@@ -134,7 +222,7 @@ class KaraokeEngineTest {
     @Test
     fun `a model unloaded while idle is loaded again only when there is a window to separate`() {
         attachWithAudio(frames = 2 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
         clock += 60_000_000_000L
         engine.unloadIfIdle()
         assertTrue(factory.created.single().closed)
@@ -151,7 +239,7 @@ class KaraokeEngineTest {
     fun `a song heard before is replayed without loading the model`() {
         snapshot = wanted(reuse = true)
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
         val computed = listener.windows.size
         assertEquals(computed, results.stored.size)
         clock += 60_000_000_000L
@@ -159,7 +247,7 @@ class KaraokeEngineTest {
 
         stream.flush(holdForVocals = true)
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
 
         assertEquals(1, factory.created.size)
         assertEquals(computed, listener.windows.size)
@@ -168,7 +256,7 @@ class KaraokeEngineTest {
     }
 
     @Test
-    fun `results are stored before neighbouring windows are blended into them`() {
+    fun `stored results do not include the neighbouring window blend`() {
         snapshot = wanted(reuse = true)
         factory.constant = 0.25f
         attachWithAudio(frames = 3 * layout.windowFrames)
@@ -196,7 +284,7 @@ class KaraokeEngineTest {
     @Test
     fun `nothing is stored when the setting is off`() {
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
 
         assertTrue(results.stored.isEmpty())
     }
@@ -257,6 +345,11 @@ class KaraokeEngineTest {
         assertEquals(100f, loudnessGain(padded, validFrames = 0), 1e-3f)
     }
 
+    private fun drainWindows() {
+        repeat(32) { if (!engine.step()) return }
+        error("worker did not finish the queued test windows")
+    }
+
     private fun wanted(
         tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50),
         spec: KaraokeModelSpec = model,
@@ -282,6 +375,7 @@ class KaraokeEngineTest {
     }
 
     private class RecordingListener : KaraokeEngineListener {
+        var measured: () -> Unit = {}
         val windows = ArrayList<Pair<Double, Double>>()
         val failures = ArrayList<KaraokeModelSpec>()
         val memoryShort = ArrayList<KaraokeModelSpec>()
@@ -289,6 +383,7 @@ class KaraokeEngineTest {
 
         override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
             windows += audioSeconds to computeSeconds
+            measured()
         }
 
         override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) = Unit
@@ -308,15 +403,19 @@ class KaraokeEngineTest {
     }
 
     private class FakeResults : VocalResultStore {
+        var onLoad: () -> Unit = {}
+        var onSave: () -> Unit = {}
         val stored = LinkedHashMap<String, FloatArray>()
         override val hasResults: Boolean get() = stored.isNotEmpty()
 
         override fun load(key: String, target: FloatArray, frames: Int): Boolean {
+            onLoad()
             stored[key]?.copyInto(target) ?: return false
             return true
         }
 
         override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) {
+            onSave()
             if (stillWanted()) stored[key] = samples.copyOf(frames * MODEL_CHANNELS)
         }
     }
@@ -343,6 +442,7 @@ class KaraokeEngineTest {
     }
 
     private inner class FakeFactory : VocalSeparatorFactory {
+        var separationNanos = 1_000_000L
         val created = ArrayList<FakeSeparator>()
         var attempts = 0
         var failing = false
@@ -355,7 +455,10 @@ class KaraokeEngineTest {
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             attempts++
             if (failing) return null
-            return FakeSeparator(spectrumFrames, threads).also(created::add).also { it.constant = constant }
+            return FakeSeparator(spectrumFrames, threads).also(created::add).also {
+                it.constant = constant
+                it.onSeparate = { clock += separationNanos }
+            }
         }
     }
 }

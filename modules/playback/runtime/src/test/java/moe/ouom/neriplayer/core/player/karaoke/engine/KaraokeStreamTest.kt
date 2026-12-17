@@ -78,6 +78,7 @@ class KaraokeStreamTest {
         stream.offer(pcm(frames = window - 1), 0L)
         assertEquals(before, wakeUps)
         stream.offer(pcm(frames = 1), 0L)
+        stream.offer(pcm(frames = 256), 0L)
 
         assertEquals(before + 1, wakeUps)
     }
