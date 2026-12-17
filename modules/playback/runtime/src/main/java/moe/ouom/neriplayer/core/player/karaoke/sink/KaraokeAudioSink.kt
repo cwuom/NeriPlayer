@@ -200,7 +200,7 @@ internal class KaraokeAudioSink(
 
     private fun nextOutput(current: KaraokeStream): ByteBuffer? {
         val state = host.snapshot()
-        val target = KaraokeMixTarget(state.wanted, state.gains, host.holdTimeoutMs())
+        val target = KaraokeMixTarget(state.wanted, state.mixGains, host.holdTimeoutMs())
         val output = current.nextOutput(target, host.elapsedRealtimeMs()) ?: return null
         pendingOutput = output
         pendingTimeUs = current.outputTimeUs
