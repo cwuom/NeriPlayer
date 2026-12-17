@@ -22,7 +22,7 @@ class KaraokeDeviceProfileTest {
         val middle = adviseKaraoke(midRange)
         val low = adviseKaraoke(entry)
 
-        assertEquals(KaraokeModelTier.HIGH, high.recommendedTier)
+        assertEquals(KaraokeModelTier.ULTRA, high.recommendedTier)
         assertEquals(KaraokeModelTier.STANDARD, middle.recommendedTier)
         assertTrue(high.balanced.overlapPercent >= middle.balanced.overlapPercent)
         assertTrue(middle.balanced.overlapPercent >= low.balanced.overlapPercent)
@@ -80,12 +80,32 @@ class KaraokeDeviceProfileTest {
 
         assertTrue(tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0))
         assertEquals(advice.balanced.threads + 1, resolve().threads)
-        repeat(8) { tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0) }
+        assertFalse(tuner.exhausted)
+        val reactions = (1..8).count { tuner.onWindow(audioSeconds = 3.0, computeSeconds = 3.0) }
         assertEquals(KARAOKE_OVERLAP_PERCENT_MIN, resolve().overlapPercent)
         assertEquals(advice.maxThreads, resolve().threads)
+        // 再降一次重叠，再报告一次彻底跟不上，之后不再反复通知
+        assertEquals(2, reactions)
+        assertTrue(tuner.exhausted)
 
         tuner.reset()
         assertEquals(advice.balanced, resolve())
+        assertFalse(tuner.exhausted)
+    }
+
+    @Test
+    fun `a model is loaded only with memory to spare`() {
+        assertTrue(hasRoomForModel(modelMb = 0, freeMb = 0))
+        assertTrue(hasRoomForModel(modelMb = 330, freeMb = 600))
+        assertFalse(hasRoomForModel(modelMb = 330, freeMb = 500))
+        assertFalse(hasRoomForModel(modelMb = 100, freeMb = 0))
+    }
+
+    @Test
+    fun `a model that takes too much of the total memory is marked`() {
+        assertTrue(modelFitsDevice(modelMb = 330, totalMemoryMb = 11_200))
+        assertFalse(modelFitsDevice(modelMb = 330, totalMemoryMb = 5_600))
+        assertTrue(modelFitsDevice(modelMb = 0, totalMemoryMb = 0))
     }
 
     @Test

@@ -74,6 +74,45 @@ class VocalStreamAssemblerTest {
     }
 
     @Test
+    fun `another window length takes over with a crossfade`() {
+        val output = ArrayList<Float>()
+        val emit: (FloatArray, Int, Int) -> Unit = { data, offset, frames ->
+            for (frame in offset until offset + frames) output += data[frame * MODEL_CHANNELS]
+        }
+        fun VocalStreamAssembler.feed(value: Float) {
+            val step = next(availableEnd = 200L, ended = false) as VocalStreamAssembler.Step.Run
+            stitch(FloatArray(windowFrames * MODEL_CHANNELS) { value }, step, emit)
+        }
+        val old = VocalStreamAssembler(windowFrames = 16, hopFrames = 8, origin = 0L)
+        old.feed(0f)
+
+        // 新窗口较短，前一个留下的 8 帧尾部只能用上前 6 帧
+        val next = VocalStreamAssembler(windowFrames = 8, hopFrames = 6, origin = old.frontier)
+        next.continueFrom(old)
+        next.feed(7f)
+        next.feed(7f)
+
+        assertEquals(List(8) { 0f } + listOf(1f, 2f, 3f, 4f, 5f, 6f) + List(6) { 7f }, output)
+    }
+
+    @Test
+    fun `the tail left by the last assembler is enough to finish the stream`() {
+        val old = VocalStreamAssembler(windowFrames = 16, hopFrames = 8, origin = 0L)
+        val step = old.next(16L, ended = false) as VocalStreamAssembler.Step.Run
+        old.stitch(FloatArray(16 * MODEL_CHANNELS) { 1f }, step) { _, _, _ -> }
+        val next = VocalStreamAssembler(windowFrames = 32, hopFrames = 24, origin = old.frontier)
+        next.continueFrom(old)
+        var emitted = 0
+
+        assertEquals(VocalStreamAssembler.Step.FlushTail, next.next(16L, ended = true))
+        next.flushTail { _, _, frames -> emitted += frames }
+
+        assertEquals(8, emitted)
+        assertEquals(16L, next.frontier)
+        assertTrue(next.finished)
+    }
+
+    @Test
     fun `a hop shorter than half a window is rejected`() {
         assertThrows(IllegalArgumentException::class.java) { VocalStreamAssembler(window, 7, origin = 0L) }
     }

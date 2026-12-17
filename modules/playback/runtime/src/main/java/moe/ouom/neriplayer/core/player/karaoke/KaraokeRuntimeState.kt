@@ -10,10 +10,24 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 /** 一个窗口最多这么多帧（约 24 秒）和这么多个频谱点，防止写错的清单让每块缓冲占用上百 MB 内存 */
 private const val MAX_WINDOW_FRAMES = 1 shl 20
 private const val MAX_SPECTRUM_CELLS = 1 shl 21
+
+private const val CD_RATE = 44_100
+private const val DVD_RATE = 48_000
+
+/** 原生 FFT 支持 2^k 和 35 * 2^k 点；35 / 32 与 48 / 44.1 只差 0.5% */
+private const val DVD_FFT_FACTOR = 35
+private const val CD_FFT_FACTOR = 32
+private const val MIN_SCALABLE_FFT = 256
+
+private fun isFftSize(size: Int): Boolean {
+    val odd = size shr size.countTrailingZeroBits()
+    return odd == 1 || odd == DVD_FFT_FACTOR
+}
 
 /** 模型约定的频谱布局，随发布清单下发；默认值对应当前训练出的模型 */
 internal data class KaraokeStftLayout(
@@ -28,9 +42,24 @@ internal data class KaraokeStftLayout(
 
     /** 相邻两帧至少要重叠一半，否则逆变换在帧与帧的交界处还原不出波形 */
     val isUsable: Boolean
-        get() = fftSize in 16..65_536 && fftSize and (fftSize - 1) == 0 && hop in 1..fftSize / 2 &&
+        get() = fftSize in 16..65_536 && isFftSize(fftSize) && hop in 1..fftSize / 2 &&
             bins in 1..fftSize / 2 && frames in 2..4096 && windowFrames in fftSize / 2 + 1..MAX_WINDOW_FRAMES &&
             bins * frames <= MAX_SPECTRUM_CELLS
+
+    /**
+     * 同一个模型处理 rate 采样率的音频时用的布局
+     *
+     * 模型只认识每个频点对应多少赫兹、相邻两帧隔多少毫秒。48 kHz 的音频把 FFT 长度和帧移按比例放大，
+     * 这两个含义就保持不变，既不用重采样，也不会像直接送入那样让整个频谱偏移 9%、分离变差
+     */
+    fun at(rate: Int): KaraokeStftLayout {
+        if (sampleRate != CD_RATE || rate != DVD_RATE || fftSize < MIN_SCALABLE_FFT) return this
+        return copy(
+            sampleRate = rate,
+            fftSize = fftSize / CD_FFT_FACTOR * DVD_FFT_FACTOR,
+            hop = (hop.toDouble() * DVD_RATE / CD_RATE).roundToInt()
+        )
+    }
 }
 
 /** 已安装并可以载入的模型 */
@@ -38,7 +67,9 @@ internal data class KaraokeModelSpec(
     val id: String,
     val file: File,
     val layout: KaraokeStftLayout,
-    val runtimeDirectory: File
+    val runtimeDirectory: File,
+    /** 运行时额外占用的内存，0 表示未知 */
+    val memoryMb: Int = 0
 )
 
 /** 设置侧发布、播放线程和推理线程只读的快照 */
@@ -47,7 +78,9 @@ internal class KaraokeRuntimeSnapshot(
     val gains: MixGains = MixGains.Unity,
     val model: KaraokeModelSpec? = null,
     val tuning: KaraokeTuning = KaraokeTuning(),
-    val blocker: KaraokeBlocker? = null
+    val blocker: KaraokeBlocker? = null,
+    /** 保存算好的人声，重播时直接使用 */
+    val reuseResults: Boolean = false
 ) {
     /** 需要真正做分离；两路都是原始响度时输出与原曲相同，不必计算 */
     val wanted: Boolean

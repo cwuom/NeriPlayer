@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
@@ -23,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +45,9 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+import moe.ouom.neriplayer.ui.component.common.NeriSwitch
+import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
+import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -69,6 +75,7 @@ internal fun KaraokePerformanceCard(
                 )
                 KaraokeModeDescription(mode, state.advice)
                 KaraokeLiveStats(state)
+                KaraokeReuseSwitch(state.settings.reuseResults) { reuse -> onChange { it.copy(reuseResults = reuse) } }
                 if (mode == KaraokePerformanceMode.CUSTOM) {
                     KaraokeTuningSliders(state.settings.customTuning, state.advice?.maxThreads ?: 1) { tuning ->
                         onChange { it.copy(customTuning = tuning) }
@@ -162,16 +169,17 @@ private fun KaraokeLiveStats(state: KaraokeUiState) {
     ) {
         KaraokeStat(
             label = stringResource(CoreCommonR.string.karaoke_stat_speed),
-            value = if (state.enabled && speed > 0f) {
-                stringResource(CoreCommonR.string.karaoke_stat_speed_value, formatKaraokeDecimal(speed))
-            } else {
-                idle
+            value = when {
+                state.enabled && state.runtime.reused -> stringResource(CoreCommonR.string.karaoke_stat_reused)
+                state.enabled && speed > 0f ->
+                    stringResource(CoreCommonR.string.karaoke_stat_speed_value, formatKaraokeDecimal(speed))
+                else -> idle
             },
             modifier = Modifier.weight(1f)
         )
         KaraokeStat(
             label = stringResource(CoreCommonR.string.karaoke_stat_buffer),
-            value = if (state.enabled && speed > 0f) {
+            value = if (state.enabled && (speed > 0f || state.runtime.reused)) {
                 stringResource(
                     CoreCommonR.string.karaoke_stat_buffer_value,
                     formatKaraokeDecimal(state.runtime.bufferedSeconds)
@@ -181,6 +189,33 @@ private fun KaraokeLiveStats(state: KaraokeUiState) {
             },
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+private fun KaraokeReuseSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch) {
+                context.performHapticFeedback(HapticFeedbackEffect.Click)
+                onChange(it)
+            }
+            .padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
+            .testTag("karaokeReuseSwitch"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(CoreCommonR.string.karaoke_reuse), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(CoreCommonR.string.karaoke_reuse_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        NeriSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

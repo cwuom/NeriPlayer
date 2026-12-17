@@ -22,7 +22,8 @@ class KaraokeEngineTest {
     private val factory = FakeFactory()
     private var snapshot = wanted()
     private var clock = 0L
-    private val engine = KaraokeEngine({ snapshot }, factory, listener) { clock.also { clock += 1_000_000L } }
+    private val results = FakeResults()
+    private val engine = KaraokeEngine({ snapshot }, factory, listener, { results }) { clock.also { clock += 1_000_000L } }
 
     @Test
     fun `nothing is loaded while karaoke is not wanted`() {
@@ -76,6 +77,25 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `songs at 44_1 and 48 kHz share one loaded model but not one layout`() {
+        val trained = KaraokeStftLayout(fftSize = 256, hop = 64, bins = 128, frames = 129)
+        factory.spectrumFrames = trained.frames
+        snapshot = wanted(spec = model.copy(layout = trained))
+        attachWithAudio(frames = 2 * trained.windowFrames)
+        assertTrue(engine.step())
+
+        val high = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
+        val scaled = trained.at(48_000)
+        val second = KaraokeStream(high, scaled.windowFrames, lookaheadFrames = 0)
+        second.offer(ByteBuffer.allocate(2 * scaled.windowFrames * high.frameBytes).order(ByteOrder.LITTLE_ENDIAN), 0L)
+        engine.attachForTest(second)
+        assertTrue(engine.step())
+
+        assertEquals(listOf(trained, scaled), factory.created.single().layouts)
+        assertEquals(scaled.windowFrames / 2L, second.progress().bufferedVocalFrames)
+    }
+
+    @Test
     fun `a model that fails to load is reported once and not retried until told`() {
         factory.failing = true
         attachWithAudio(frames = 2 * layout.windowFrames)
@@ -92,7 +112,7 @@ class KaraokeEngineTest {
 
     @Test
     fun `a model built for another window size is not used`() {
-        factory.windowFrames = layout.windowFrames * 2
+        factory.spectrumFrames = layout.frames * 2
         attachWithAudio(frames = 2 * layout.windowFrames)
 
         assertFalse(engine.step())
@@ -128,6 +148,92 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `a song heard before is replayed without loading the model`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        while (engine.step()) Unit
+        val computed = listener.windows.size
+        assertEquals(computed, results.stored.size)
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+
+        stream.flush(holdForVocals = true)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        while (engine.step()) Unit
+
+        assertEquals(1, factory.created.size)
+        assertEquals(computed, listener.windows.size)
+        assertEquals(computed, listener.reused)
+        assertEquals(5 * layout.windowFrames / 2L, stream.progress().bufferedVocalFrames)
+    }
+
+    @Test
+    fun `results are stored before neighbouring windows are blended into them`() {
+        snapshot = wanted(reuse = true)
+        factory.constant = 0.25f
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        factory.created.single().constant = 0.75f
+        assertTrue(engine.step())
+
+        assertTrue(results.stored.values.last().all { it == 0.75f })
+    }
+
+    @Test
+    fun `with stored results the model waits until the first window is known to be new`() {
+        snapshot = wanted(reuse = true)
+        results.stored["other"] = FloatArray(0)
+        attachWithAudio(frames = 10)
+        assertFalse(engine.step())
+        assertEquals(0, factory.created.size)
+
+        offer(frames = layout.windowFrames)
+        assertTrue(engine.step())
+
+        assertEquals(1, factory.created.size)
+    }
+
+    @Test
+    fun `nothing is stored when the setting is off`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        while (engine.step()) Unit
+
+        assertTrue(results.stored.isEmpty())
+    }
+
+    @Test
+    fun `a model with another window length takes over without losing finished vocals`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        val before = stream.progress().bufferedVocalFrames
+        val shorter = layout.copy(frames = 1_025)
+
+        factory.spectrumFrames = shorter.frames
+        snapshot = wanted(spec = model.copy(id = "light", layout = shorter))
+        assertTrue(engine.step())
+
+        assertEquals(before + shorter.windowFrames / 2, stream.progress().bufferedVocalFrames)
+        assertTrue(factory.created.first().closed)
+        assertEquals(2, factory.created.size)
+    }
+
+    @Test
+    fun `a model that does not fit into memory is reported and not loaded`() {
+        factory.hasRoom = false
+        attachWithAudio(frames = 2 * layout.windowFrames)
+
+        assertFalse(engine.step())
+        assertFalse(engine.step())
+
+        assertEquals(0, factory.attempts)
+        assertEquals(listOf(model), listener.memoryShort)
+        assertTrue(listener.failures.isEmpty())
+        factory.hasRoom = true
+        engine.forgetFailure()
+        assertTrue(engine.step())
+    }
+
+    @Test
     fun `silence is boosted no further than the floor and loud audio is brought to the target`() {
         assertEquals(100f, loudnessGain(FloatArray(8), validFrames = 4), 1e-3f)
         assertEquals(0.2f, loudnessGain(FloatArray(8) { 0.5f }, validFrames = 4), 1e-6f)
@@ -137,11 +243,16 @@ class KaraokeEngineTest {
         assertEquals(100f, loudnessGain(padded, validFrames = 0), 1e-3f)
     }
 
-    private fun wanted(tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50)) = KaraokeRuntimeSnapshot(
+    private fun wanted(
+        tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50),
+        spec: KaraokeModelSpec = model,
+        reuse: Boolean = false
+    ) = KaraokeRuntimeSnapshot(
         enabled = true,
         gains = MixGains(vocal = 0f, accompaniment = 1f),
-        model = model,
-        tuning = tuning
+        model = spec,
+        tuning = tuning,
+        reuseResults = reuse
     )
 
     private fun attachWithAudio(frames: Int) {
@@ -159,6 +270,8 @@ class KaraokeEngineTest {
     private class RecordingListener : KaraokeEngineListener {
         val windows = ArrayList<Pair<Double, Double>>()
         val failures = ArrayList<KaraokeModelSpec>()
+        val memoryShort = ArrayList<KaraokeModelSpec>()
+        var reused = 0
 
         override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
             windows += audioSeconds to computeSeconds
@@ -169,14 +282,43 @@ class KaraokeEngineTest {
             failures += model
         }
 
+        override fun onReused(model: KaraokeModelSpec) {
+            reused++
+        }
+
+        override fun onMemoryShort(model: KaraokeModelSpec) {
+            memoryShort += model
+        }
+
         override fun onUnloaded() = Unit
     }
 
-    private class FakeSeparator(override val windowFrames: Int, val threads: Int) : VocalSeparator {
+    private class FakeResults : VocalResultStore {
+        val stored = LinkedHashMap<String, FloatArray>()
+        override val hasResults: Boolean get() = stored.isNotEmpty()
+
+        override fun load(key: String, target: FloatArray, frames: Int): Boolean {
+            stored[key]?.copyInto(target) ?: return false
+            return true
+        }
+
+        override fun save(key: String, samples: FloatArray, frames: Int) {
+            stored[key] = samples.copyOf(frames * MODEL_CHANNELS)
+        }
+    }
+
+    private class FakeSeparator(private val spectrumFrames: Int, val threads: Int) : VocalSeparator {
+        val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
+        var constant: Float? = null
+
+        override fun useLayout(layout: KaraokeStftLayout): Boolean {
+            if (layout != layouts.lastOrNull()) layouts += layout
+            return layout.frames == spectrumFrames
+        }
 
         override fun separate(input: FloatArray, validFrames: Int, output: FloatArray) {
-            input.copyInto(output)
+            constant?.let(output::fill) ?: input.copyInto(output)
         }
 
         override fun close() {
@@ -188,12 +330,16 @@ class KaraokeEngineTest {
         val created = ArrayList<FakeSeparator>()
         var attempts = 0
         var failing = false
-        var windowFrames = layout.windowFrames
+        var spectrumFrames = layout.frames
+        var constant: Float? = null
+        var hasRoom = true
+
+        override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom
 
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             attempts++
             if (failing) return null
-            return FakeSeparator(windowFrames, threads).also(created::add)
+            return FakeSeparator(spectrumFrames, threads).also(created::add).also { it.constant = constant }
         }
     }
 }

@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.data.model.playback.karaoke
 /** 模型档位，数值越大效果越好、计算量越大 */
 enum class KaraokeModelTier(val storageValue: String) {
     STANDARD("standard"),
-    HIGH("high");
+    ULTRA("ultra");
 
     companion object {
         fun fromStorage(value: String?): KaraokeModelTier? = entries.firstOrNull { it.storageValue == value }
@@ -17,8 +17,22 @@ data class KaraokeModelInfo(
     val sizeBytes: Long,
     val installed: Boolean,
     /** 一秒音频的计算量，单位十亿次乘加，用来估算不同机型上的速度 */
-    val gigaMacsPerSecond: Float
+    val gigaMacsPerSecond: Float,
+    /** 运行时额外占用的内存，0 表示未知 */
+    val memoryMb: Int = 0,
+    /** 按这台设备的总内存看，是否放得下 */
+    val fitsMemory: Boolean = true
 )
+
+/** 没有使用选中的模型、暂时换成较轻模型的原因 */
+enum class KaraokeFallback {
+    BATTERY_SAVER,
+    /** 设备发热，降温后换回 */
+    WARM,
+    /** 这台设备跟不上选中的模型 */
+    TOO_SLOW,
+    LOW_MEMORY
+}
 
 enum class KaraokeDownloadStage { RUNTIME, MODEL }
 
@@ -78,6 +92,8 @@ enum class KaraokeBlocker {
     UNSUPPORTED_FORMAT,
     /** 模型或运行库载入失败 */
     LOAD_FAILED,
+    /** 可用内存放不下模型，也没有更轻的模型可换 */
+    LOW_MEMORY,
     /** 设备过热，系统要求降低负载 */
     THERMAL
 }
@@ -90,7 +106,9 @@ data class KaraokeRuntimeStats(
     /** 已经处理好、还没播放的音频时长 */
     val bufferedSeconds: Float = 0f,
     val activeModelId: String = "",
-    val threads: Int = 0
+    val threads: Int = 0,
+    /** 最近一段直接用了以前保存的结果，没有重新计算 */
+    val reused: Boolean = false
 )
 
 /** 按机型给出的建议 */
@@ -123,6 +141,8 @@ data class KaraokeUiState(
     val selectedModelId: String = "",
     /** 正在使用的模型，空字符串表示还没有可用的模型 */
     val activeModelId: String = "",
+    /** 正在使用的不是选中的模型时，说明原因 */
+    val fallback: KaraokeFallback? = null,
     /** 装好选中的模型还需要下载的字节数，0 表示未知或不需要 */
     val pendingDownloadBytes: Long = 0L,
     val runtime: KaraokeRuntimeStats = KaraokeRuntimeStats(),

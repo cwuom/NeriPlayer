@@ -162,25 +162,21 @@ class KaraokeAudioSinkTest {
     }
 
     @Test
-    fun `a model with another window length starts a new stream after the buffered audio has played`() {
+    fun `a model with another window length keeps the current stream`() {
         sink.configure(stereo16(), 0, null)
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
-        delegate.accepting = false
         val first = pcm(frames = 300, seed = 2)
         val second = pcm(frames = 200, seed = 7)
         val expected = first.toBytes() + second.toBytes()
         assertTrue(sink.handleBuffer(first, 0L, 1))
-        val old = host.attached
+        val stream = host.attached
 
-        val longer = layout.copy(frames = 4_097)
-        host.enable(KaraokeModelSpec("long", File("long.pte"), longer, File("runtime")))
-        assertFalse(sink.handleBuffer(second, 0L, 1))
-        delegate.accepting = true
+        host.enable(KaraokeModelSpec("long", File("long.pte"), layout.copy(frames = 4_097), File("runtime")))
         assertTrue(sink.handleBuffer(second, 0L, 1))
 
-        assertSame(old, host.detached)
-        assertEquals(longer.windowFrames, host.attached?.windowFrames)
+        assertSame(stream, host.attached)
+        assertNull(host.detached)
         assertArrayEquals(expected, delegate.bytesAfter(skipBuffers = 1))
     }
 

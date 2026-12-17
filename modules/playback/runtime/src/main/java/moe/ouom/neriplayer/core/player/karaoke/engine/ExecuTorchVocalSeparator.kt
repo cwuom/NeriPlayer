@@ -37,16 +37,31 @@ internal fun loudnessGain(stereo: FloatArray, validFrames: Int): Float {
  */
 internal class ExecuTorchVocalSeparator private constructor(
     private val module: Module,
-    private var codec: Long,
     private val spectrum: FloatBuffer,
     private val input: Tensor,
-    private val layout: KaraokeStftLayout
+    private val trained: KaraokeStftLayout
 ) : VocalSeparator {
-    override val windowFrames: Int = layout.windowFrames
+    private var codec = 0L
+    private var layout: KaraokeStftLayout? = null
     private var fallback: FloatBuffer? = null
 
+    /** 帧越长，同样响度的频谱幅度越大，折算回训练时的帧长 */
+    private var spectrumScale = 1f
+
+    override fun useLayout(layout: KaraokeStftLayout): Boolean {
+        if (layout == this.layout) return true
+        if (layout.bins != trained.bins || layout.frames != trained.frames) return false
+        val next = VocalWindowNativeBridge.create(layout)
+        if (next == 0L) return false
+        VocalWindowNativeBridge.release(codec)
+        codec = next
+        this.layout = layout
+        spectrumScale = trained.fftSize.toFloat() / layout.fftSize
+        return true
+    }
+
     override fun separate(input: FloatArray, validFrames: Int, output: FloatArray) {
-        val gain = loudnessGain(input, validFrames)
+        val gain = loudnessGain(input, validFrames) * spectrumScale
         check(VocalWindowNativeBridge.analyze(codec, input, gain, spectrum)) { "analysis failed" }
         val result = module.forward(EValue.from(this.input))
         val estimate = result.firstOrNull()?.toTensor() ?: error("model returned no tensor")
@@ -65,7 +80,7 @@ internal class ExecuTorchVocalSeparator private constructor(
 
     // 正常情况下输出张量直接指向运行库的内存，只有拿不到地址时才多拷一次
     private fun copyToFallback(tensor: Tensor): FloatBuffer {
-        val target = fallback ?: directFloats(layout).also { fallback = it }
+        val target = fallback ?: directFloats(trained).also { fallback = it }
         target.clear()
         tensor.copyDataInto(target)
         return target
@@ -74,23 +89,19 @@ internal class ExecuTorchVocalSeparator private constructor(
     companion object {
         fun load(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? {
             val layout = model.layout
-            val codec = VocalWindowNativeBridge.create(layout)
-            if (codec == 0L) return null
-            val module = try {
-                Module.load(model.file.absolutePath, Module.LOAD_MODE_MMAP, threads).also { it.loadMethod(FORWARD_METHOD) }
-            } catch (error: RuntimeException) {
-                VocalWindowNativeBridge.release(codec)
-                throw error
-            }
+            val module = Module.load(model.file.absolutePath, Module.LOAD_MODE_MMAP, threads)
+            module.loadMethod(FORWARD_METHOD)
             val spectrum = directFloats(layout)
             val shape = longArrayOf(1L, SPECTRUM_PLANES.toLong(), layout.bins.toLong(), layout.frames.toLong())
-            return ExecuTorchVocalSeparator(
+            val separator = ExecuTorchVocalSeparator(
                 module = module,
-                codec = codec,
                 spectrum = spectrum,
                 input = Tensor.fromBlob(spectrum, shape),
-                layout = layout
+                trained = layout
             )
+            if (separator.useLayout(layout)) return separator
+            separator.close()
+            return null
         }
 
         private fun directFloats(layout: KaraokeStftLayout): FloatBuffer {

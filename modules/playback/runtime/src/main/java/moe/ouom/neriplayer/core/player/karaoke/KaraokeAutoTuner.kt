@@ -21,10 +21,15 @@ internal class KaraokeAutoTuner {
     private var relief = 0
     private var slowWindows = 0
 
+    /** 参数已经调到最省，仍然跟不上 */
+    var exhausted = false
+        private set
+
     /** 换模型或重新开启后，之前测到的速度不再适用 */
     fun reset() {
         relief = 0
         slowWindows = 0
+        exhausted = false
     }
 
     /** 记录一个窗口的实测速度；返回 true 表示需要重新计算参数 */
@@ -35,9 +40,9 @@ internal class KaraokeAutoTuner {
             return false
         }
         slowWindows++
-        if (slowWindows < SLOW_WINDOWS_BEFORE_STEP || relief >= MAX_RELIEF) return false
+        if (slowWindows < SLOW_WINDOWS_BEFORE_STEP || exhausted) return false
         slowWindows = 0
-        relief++
+        if (relief < MAX_RELIEF) relief++ else exhausted = true
         return true
     }
 

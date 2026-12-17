@@ -53,14 +53,18 @@ private class TimeAnchor(val frame: Long, val timeUs: Long)
 @UnstableApi
 internal class KaraokeStream(
     val format: KaraokePcmFormat,
-    val windowFrames: Int,
-    lookaheadFrames: Int,
+    windowFrames: Int,
+    private var lookaheadFrames: Int,
     private val onWorkChanged: () -> Unit = {}
 ) {
     private val lock = Any()
     private val frameBytes = format.frameBytes
     private val ratio = format.modelRatio
-    private val windowSourceFrames = windowFrames * ratio
+
+    /** 当前模型一个窗口的帧数，只由推理线程通过 [setWindow] 修改 */
+    var windowFrames: Int = windowFrames
+        private set
+    private var windowSourceFrames = windowFrames * ratio
     private var capacityFrames = capacityFor(lookaheadFrames)
     private val input = SlidingBytes((capacityFrames + KARAOKE_CHUNK_FRAMES) * frameBytes)
     private val vocals = VocalTrack(ratio, capacityFrames)
@@ -104,11 +108,24 @@ internal class KaraokeStream(
      * 已经缓冲的音频和人声都留着继续用；调短时不再接收新数据，等多出的部分播完
      */
     fun setLookahead(lookaheadFrames: Int) {
-        val wanted = capacityFor(lookaheadFrames)
         synchronized(lock) {
-            if (wanted == capacityFrames) return
-            capacityFrames = wanted
-            fitBuffers()
+            this.lookaheadFrames = lookaheadFrames
+            fitCapacity()
+        }
+    }
+
+    /**
+     * 推理线程换用窗口长度不同的模型
+     * 已有的人声照常播放，新模型从它们的末尾接着分离，接缝处淡化，声音不会中断
+     */
+    fun setWindow(frames: Int) {
+        synchronized(lock) {
+            if (frames == windowFrames) return
+            windowFrames = frames
+            windowSourceFrames = frames * ratio
+            // 已经取走的窗口作废；拼接器留到下次取窗口时交接
+            generation++
+            fitCapacity()
         }
     }
 
@@ -226,8 +243,7 @@ internal class KaraokeStream(
      */
     fun takeWork(scratch: ByteArray, hopFrames: Int): KaraokeWork? = synchronized(lock) {
         if (!separating) return null
-        val current = assembler?.takeIf { it.hopFrames == hopFrames && it.frontier * ratio >= outFrame }
-            ?: restartAssembler(hopFrames)
+        val current = assembler?.takeIf { it.fits(hopFrames) } ?: restartAssembler(hopFrames)
         // 流结束时末尾可能凑不满模型的一帧，也要算进去
         val available = if (ended) modelFrameAtOrAfter(inFrame) else inFrame / ratio
         when (val step = current.next(available, ended)) {
@@ -268,6 +284,13 @@ internal class KaraokeStream(
     private fun capacityFor(lookaheadFrames: Int): Int =
         maxOf(minOf(lookaheadFrames, MAX_INPUT_BYTES / frameBytes), windowSourceFrames + 2 * format.sampleRate)
 
+    private fun fitCapacity() {
+        val wanted = capacityFor(lookaheadFrames)
+        if (wanted == capacityFrames) return
+        capacityFrames = wanted
+        fitBuffers()
+    }
+
     // 缓冲里的音频可能比新的上限还长，它们的人声也都要放得下
     private fun fitBuffers() {
         val frames = maxOf(capacityFrames, bufferedFrames())
@@ -303,10 +326,16 @@ internal class KaraokeStream(
         return if (starved) MixGains.Unity else target.gains
     }
 
+    private fun VocalStreamAssembler.fits(hop: Int): Boolean =
+        windowFrames == this@KaraokeStream.windowFrames && hopFrames == hop && frontier * ratio >= outFrame
+
     private fun restartAssembler(hopFrames: Int): VocalStreamAssembler {
         generation++
         if (vocals.end * ratio < outFrame) vocals.reset(modelFrameAtOrAfter(outFrame))
-        return VocalStreamAssembler(windowFrames, hopFrames, origin = vocals.end).also { assembler = it }
+        val next = VocalStreamAssembler(windowFrames, hopFrames, origin = vocals.end)
+        assembler?.takeIf { it.frontier == vocals.end }?.let(next::continueFrom)
+        assembler = next
+        return next
     }
 
     private fun appendVocals(data: FloatArray, offsetFrames: Int, frames: Int) {

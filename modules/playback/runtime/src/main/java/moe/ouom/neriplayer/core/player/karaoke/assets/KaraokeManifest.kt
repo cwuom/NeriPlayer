@@ -14,6 +14,7 @@ private val Sha256Pattern = Regex("[0-9a-f]{64}")
 private const val MAX_REUSED_ID_CHARS = 83
 private const val MAX_MODEL_BYTES = 512L * 1024 * 1024
 private const val MAX_RUNTIME_BYTES = 128L * 1024 * 1024
+private const val MAX_MODEL_MEMORY_MB = 8_192
 
 /** 发布页上的一个文件 */
 internal data class KaraokeRemoteFile(val name: String, val sizeBytes: Long, val sha256: String)
@@ -23,7 +24,9 @@ internal data class KaraokeManifestModel(
     val tier: KaraokeModelTier,
     val file: KaraokeRemoteFile,
     val layout: KaraokeStftLayout,
-    val gigaMacsPerSecond: Float
+    val gigaMacsPerSecond: Float,
+    /** 运行时额外占用的内存，0 表示清单里没有写 */
+    val memoryMb: Int = 0
 )
 
 /**
@@ -102,7 +105,7 @@ internal fun KaraokeManifest.toJson(): String {
             JSONObject().put("id", model.id).put("tier", model.tier.storageValue).putFile(model.file)
                 .put("sampleRate", model.layout.sampleRate).put("fftSize", model.layout.fftSize)
                 .put("hop", model.layout.hop).put("bins", model.layout.bins).put("frames", model.layout.frames)
-                .put("gmacsPerSecond", model.gigaMacsPerSecond.toDouble())
+                .put("gmacsPerSecond", model.gigaMacsPerSecond.toDouble()).put("memoryMb", model.memoryMb)
         )
     }
     return JSONObject().put("schema", KARAOKE_MANIFEST_SCHEMA)
@@ -129,7 +132,8 @@ private fun parseModel(entry: JSONObject): KaraokeManifestModel? {
     )
     if (!layout.isUsable) return null
     val gigaMacs = entry.optDouble("gmacsPerSecond", 0.0).toFloat().takeIf { it.isFinite() && it >= 0f } ?: 0f
-    return KaraokeManifestModel(id, tier, file, layout, gigaMacs)
+    val memoryMb = entry.optInt("memoryMb", 0).coerceIn(0, MAX_MODEL_MEMORY_MB)
+    return KaraokeManifestModel(id, tier, file, layout, gigaMacs, memoryMb)
 }
 
 private fun parseFile(entry: JSONObject, maxBytes: Long): KaraokeRemoteFile? {

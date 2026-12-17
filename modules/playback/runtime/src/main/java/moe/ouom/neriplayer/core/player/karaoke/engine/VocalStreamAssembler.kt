@@ -5,6 +5,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
  *
  * 窗口每次前进 hopFrames，相邻窗口重叠的 fadeFrames 做线性交叉淡化，与训练侧整曲推理的拼法一致
  * 流的结尾不足一个窗口时补零推理，只取有效部分
+ * 中途换了窗口或重叠长度时，用 [continueFrom] 接上前一个拼接器留下的尾部，接缝处同样淡化
  * 所有位置都是从流起点算起的绝对帧数；本类不做同步，由持有者加锁
  */
 internal class VocalStreamAssembler(
@@ -21,8 +22,8 @@ internal class VocalStreamAssembler(
     var finished: Boolean = false
         private set
 
-    private val tail = FloatArray(fadeFrames * MODEL_CHANNELS)
-    private var hasTail = false
+    private var tail = FloatArray(fadeFrames * MODEL_CHANNELS)
+    private var tailFrames = 0
 
     init {
         require(hopFrames in (windowFrames + 1) / 2..windowFrames) { "hop must be between half a window and a window" }
@@ -51,7 +52,7 @@ internal class VocalStreamAssembler(
             finished = true
             return Step.Done
         }
-        if (hasTail && remaining == fadeFrames.toLong()) return Step.FlushTail
+        if (tailFrames > 0 && remaining == tailFrames.toLong()) return Step.FlushTail
         return Step.Run(frontier, remaining.toInt(), last = true)
     }
 
@@ -61,29 +62,40 @@ internal class VocalStreamAssembler(
      */
     fun stitch(output: FloatArray, step: Step.Run, emit: (FloatArray, Int, Int) -> Unit) {
         check(!finished && step.start == frontier) { "window does not continue the stream" }
-        if (hasTail) crossfadeHead(output)
+        crossfadeHead(output, minOf(tailFrames, hopFrames, step.validFrames))
         if (step.last) {
             emit(output, 0, step.validFrames)
             frontier += step.validFrames
+            tailFrames = 0
             finished = true
             return
         }
         emit(output, 0, hopFrames)
-        System.arraycopy(output, hopFrames * MODEL_CHANNELS, tail, 0, tail.size)
-        hasTail = fadeFrames > 0
+        val tailSamples = fadeFrames * MODEL_CHANNELS
+        if (tail.size != tailSamples) tail = FloatArray(tailSamples)
+        System.arraycopy(output, hopFrames * MODEL_CHANNELS, tail, 0, tailSamples)
+        tailFrames = fadeFrames
         frontier += hopFrames
     }
 
     fun flushTail(emit: (FloatArray, Int, Int) -> Unit) {
-        check(!finished && hasTail) { "no tail to flush" }
-        emit(tail, 0, fadeFrames)
-        frontier += fadeFrames
+        check(!finished && tailFrames > 0) { "no tail to flush" }
+        emit(tail, 0, tailFrames)
+        frontier += tailFrames
+        tailFrames = 0
         finished = true
     }
 
-    private fun crossfadeHead(output: FloatArray) {
-        val divisor = (fadeFrames + 1).toFloat()
-        for (frame in 0 until fadeFrames) {
+    /** 从 previous 停下的位置接着拼，它留下的尾部与这里的第一个窗口淡化；只能在处理任何窗口之前调用 */
+    fun continueFrom(previous: VocalStreamAssembler) {
+        check(tailFrames == 0 && previous.frontier == frontier) { "assemblers do not meet" }
+        tail = previous.tail
+        tailFrames = previous.tailFrames
+    }
+
+    private fun crossfadeHead(output: FloatArray, frames: Int) {
+        val divisor = (frames + 1).toFloat()
+        for (frame in 0 until frames) {
             val rising = (frame + 1) / divisor
             val falling = 1f - rising
             val index = frame * MODEL_CHANNELS

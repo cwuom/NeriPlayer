@@ -36,14 +36,18 @@ import java.nio.ByteOrder
 /**
  * 在真机上走一遍完整链路：导入发布文件、校验并载入运行库、分离、混音
  *
- * 模型不随仓库分发，需要先把发布目录和一段 16 位立体声 44.1 kHz 的裸 PCM（input.pcm）
+ * 模型不随仓库分发，需要先把发布目录和一段 16 位立体声的裸 PCM（input.pcm）
  * 放进测试应用的 files/karaoke-e2e，没有这些文件时跳过。结果写到同一目录的 output.pcm
+ * PCM 默认按 44.1 kHz 处理，用测试参数 rate 指定别的采样率，用 tier 指定模型档位
  */
 @RunWith(AndroidJUnit4::class)
 class KaraokeSeparationDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val source = File(context.filesDir, "karaoke-e2e")
-    private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
+    private val arguments = InstrumentationRegistry.getArguments()
+    private val rate = arguments.getString("rate")?.toInt() ?: 44_100
+    private val tier = arguments.getString("tier")?.let(KaraokeModelTier::valueOf) ?: KaraokeModelTier.STANDARD
+    private val format = checkNotNull(KaraokePcmFormat.of(rate, 2, C.ENCODING_PCM_16BIT))
 
     @Test
     fun importedModelRemovesVocalsFromStream() = runBlocking {
@@ -56,7 +60,7 @@ class KaraokeSeparationDeviceTest {
         val releaseFiles = checkNotNull(source.listFiles { file -> file.extension in setOf("json", "zip", "pte") })
         installer.importFiles(releaseFiles.map { file -> KaraokeImportSource { file.inputStream() } })
         val manifest = checkNotNull(installer.cachedManifest())
-        val model = checkNotNull(manifest.choose("", KaraokeModelTier.STANDARD))
+        val model = checkNotNull(manifest.choose("", tier))
         assertTrue(installer.isInstalled(model))
         val spec = checkNotNull(installer.specOf(model))
 
@@ -87,7 +91,7 @@ class KaraokeSeparationDeviceTest {
             },
             listener
         )
-        val stream = KaraokeStream(format, spec.layout.windowFrames, lookaheadFrames = 15 * format.sampleRate)
+        val stream = KaraokeStream(format, spec.layout.at(format.modelSampleRate).windowFrames, lookaheadFrames = 15 * format.sampleRate)
         stream.flush(holdForVocals = true)
         engine.attachForTest(stream)
         val pending = ByteBuffer.wrap(input.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
@@ -123,10 +127,16 @@ class KaraokeSeparationDeviceTest {
             speeds += audioSeconds / computeSeconds
         }
 
+        override fun onReused(model: KaraokeModelSpec) = Unit
+
         override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) = Unit
 
         override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
             failures += error ?: IllegalStateException("separator unavailable")
+        }
+
+        override fun onMemoryShort(model: KaraokeModelSpec) {
+            failures += IllegalStateException("not enough memory")
         }
 
         override fun onUnloaded() = Unit

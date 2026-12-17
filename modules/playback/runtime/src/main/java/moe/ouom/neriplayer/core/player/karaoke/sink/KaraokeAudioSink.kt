@@ -75,7 +75,7 @@ internal class KaraokeAudioSink(
             return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
         if (!keepUsing(current, state)) {
-            // 已经关闭，或者换了窗口长度不同的模型：不再接收新数据，等缓冲放完再按新的状态处理
+            // 已经关闭：不再接收新数据，等缓冲放完再直接转交
             if (current.hasBufferedInput || pendingOutput != null) return false
             releaseStream()
             return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
@@ -162,7 +162,7 @@ internal class KaraokeAudioSink(
         if (!state.wanted || pcm == null || model == null) return null
         val created = KaraokeStream(
             format = pcm,
-            windowFrames = model.layout.windowFrames,
+            windowFrames = model.layout.at(pcm.modelSampleRate).windowFrames,
             lookaheadFrames = state.tuning.lookaheadSeconds * pcm.sampleRate,
             onWorkChanged = host::wake
         )
@@ -173,9 +173,9 @@ internal class KaraokeAudioSink(
         return created
     }
 
-    // 提前处理的时长可以原地调整，声音不受影响；窗口长度变了只能重新开始，返回 false
+    // 提前处理的时长可以原地调整；换模型由推理线程处理，声音都不受影响
     private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
-        if (!state.wanted || state.model?.layout?.windowFrames != current.windowFrames) return false
+        if (!state.wanted) return false
         current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
         return true
     }

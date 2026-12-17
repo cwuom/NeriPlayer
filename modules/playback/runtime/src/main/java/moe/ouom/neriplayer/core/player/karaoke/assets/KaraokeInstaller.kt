@@ -13,7 +13,7 @@ import java.security.MessageDigest
 
 /** 模型和运行库固定发布在这个 release 下，应用不经过 GitHub API，直接取文件 */
 internal const val KARAOKE_RELEASE_BASE_URL =
-    "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v1/"
+    "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v2/"
 internal const val KARAOKE_MANIFEST_NAME = "nvs-manifest.json"
 
 private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
@@ -64,7 +64,13 @@ internal class KaraokeInstaller(
 
     fun specOf(model: KaraokeManifestModel): KaraokeModelSpec? {
         val targetAbi = abi ?: return null
-        return KaraokeModelSpec(model.id, store.modelFile(model), model.layout, store.runtimeDirectory(targetAbi))
+        return KaraokeModelSpec(
+            id = model.id,
+            file = store.modelFile(model),
+            layout = model.layout,
+            runtimeDirectory = store.runtimeDirectory(targetAbi),
+            memoryMb = model.memoryMb
+        )
     }
 
     fun delete(model: KaraokeManifestModel) = store.deleteModel(model)

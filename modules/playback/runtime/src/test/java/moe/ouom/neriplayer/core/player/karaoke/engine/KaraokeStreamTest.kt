@@ -178,6 +178,32 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `a model with another window length continues where the last one stopped`() {
+        val input = pcm(frames = 4 * window)
+        val expected = input.toBytes()
+        stream.setLookahead(4 * window)
+        stream.setSeparating(true)
+        assertTrue(stream.offer(input, 0L))
+        val scratch = ByteArray(window * format.frameBytes)
+        val old = checkNotNull(stream.takeWork(scratch, hop))
+        val samples = FloatArray(window * MODEL_CHANNELS)
+        stream.decodeWindow(ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN), old, samples)
+        assertTrue(stream.publish(old, samples))
+        val stale = checkNotNull(stream.takeWork(scratch, hop))
+
+        stream.setWindow(window / 2)
+
+        // 换之前取走的窗口作废，已经交回的人声保留
+        assertFalse(stream.publish(stale, samples))
+        assertEquals(hop.toLong(), stream.progress().bufferedVocalFrames)
+        assertEquals(window / 2 * format.frameBytes, stream.windowBytes)
+        val next = checkNotNull(stream.takeWork(scratch, hop / 2))
+        assertEquals(hop.toLong(), next.step.start)
+        assertEquals(window / 2, next.step.validFrames)
+        assertArrayEquals(expected, drain(dry).bytes)
+    }
+
+    @Test
     fun `results computed for a flushed stream are dropped`() {
         stream.setSeparating(true)
         stream.offer(pcm(frames = 2 * window), 0L)

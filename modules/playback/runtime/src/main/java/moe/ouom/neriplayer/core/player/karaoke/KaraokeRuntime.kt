@@ -4,12 +4,16 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
+import moe.ouom.neriplayer.core.player.karaoke.device.hasRoomForModel
 import moe.ouom.neriplayer.core.player.karaoke.engine.ExecuTorchVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngine
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngineListener
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
+import moe.ouom.neriplayer.core.player.karaoke.engine.NoVocalResults
+import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparator
+import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparatorFactory
 import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeSinkHost
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
@@ -39,25 +43,40 @@ internal fun karaokeStatusOf(
     else -> KaraokeEngineStatus.PREPARING to null
 }
 
+/** 总控在启动时交给推理线程的设备能力 */
+internal class KaraokeRuntimeHost(
+    /** 有运行库可用的 ABI；null 表示这台设备跑不了 */
+    val abi: String?,
+    val freeMemoryMb: () -> Int,
+    val results: VocalResultCache
+)
+
+/** 推理线程上发生的事情，参数里的模型 id 用来识别换模型之后才到的旧通知 */
+internal interface KaraokeRuntimeEvents {
+    /** 完成一个窗口：前进的音频秒数和计算秒数 */
+    fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double)
+    fun onLoadFailed(modelId: String)
+    fun onMemoryShort(modelId: String)
+}
+
 /**
  * 把播放链路上的处理级、推理线程和对外状态连在一起
  * 整个进程只有一份：模型和运行库在几个播放器实例之间共用
  */
 @UnstableApi
 internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
-    private val engine = KaraokeEngine(KaraokeRuntimeState::current, ::createSeparator, this)
+    private val engine = KaraokeEngine(
+        snapshot = KaraokeRuntimeState::current,
+        separators = Separators,
+        listener = this,
+        results = { host?.results ?: NoVocalResults }
+    )
 
-    /** 有运行库可用的 ABI，由总控在启动时写入 */
     @Volatile
-    var abi: String? = null
+    var host: KaraokeRuntimeHost? = null
 
-    /** 每完成一个窗口回调一次，参数是前进的音频秒数和计算秒数 */
     @Volatile
-    var onWindowMeasured: ((Double, Double) -> Unit)? = null
-
-    /** 参数是载入失败的模型 id */
-    @Volatile
-    var onLoadFailure: ((String) -> Unit)? = null
+    var events: KaraokeRuntimeEvents? = null
 
     @Volatile
     private var formatSupported = true
@@ -118,10 +137,12 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
             } else {
                 stats.speedFactor + SPEED_SMOOTHING * (speed - stats.speedFactor)
             }
-            stats.copy(speedFactor = smoothed, activeModelId = model.id, threads = threads)
+            stats.copy(speedFactor = smoothed, activeModelId = model.id, threads = threads, reused = false)
         }
-        onWindowMeasured?.invoke(audioSeconds, computeSeconds)
+        events?.onWindowMeasured(model.id, audioSeconds, computeSeconds)
     }
+
+    override fun onReused(model: KaraokeModelSpec) = KaraokeRuntimeState.updateStats { it.copy(reused = true) }
 
     override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) {
         lastProgress = progress
@@ -132,7 +153,12 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
         NPLogger.e(TAG, "model ${model.id} could not be used", error)
-        onLoadFailure?.invoke(model.id)
+        events?.onLoadFailed(model.id)
+    }
+
+    override fun onMemoryShort(model: KaraokeModelSpec) {
+        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.memoryMb} MB")
+        events?.onMemoryShort(model.id)
     }
 
     override fun onUnloaded() {
@@ -151,10 +177,15 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         KaraokeRuntimeState.updateStats { it.copy(status = status, blocker = blocker, bufferedSeconds = buffered) }
     }
 
-    private fun createSeparator(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
-        val targetAbi = abi ?: return null
-        if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, targetAbi)) return null
-        return ExecuTorchVocalSeparator.load(model, threads)
+    private object Separators : VocalSeparatorFactory {
+        override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
+            val abi = host?.abi ?: return null
+            if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi)) return null
+            return ExecuTorchVocalSeparator.load(model, threads)
+        }
+
+        override fun hasRoomFor(model: KaraokeModelSpec): Boolean =
+            hasRoomForModel(model.memoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
     }
 }
 
@@ -162,7 +193,10 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 internal interface KaraokeRuntimePort {
     fun publish(snapshot: KaraokeRuntimeSnapshot)
     fun retryLoading()
-    fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit)
+    fun setEvents(events: KaraokeRuntimeEvents)
+
+    /** 删掉保存的分离结果，在后台线程调用 */
+    fun clearResults()
 }
 
 @UnstableApi
@@ -171,8 +205,11 @@ internal object LiveKaraokeRuntimePort : KaraokeRuntimePort {
 
     override fun retryLoading() = KaraokeRuntime.retryLoading()
 
-    override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit) {
-        KaraokeRuntime.onWindowMeasured = onWindowMeasured
-        KaraokeRuntime.onLoadFailure = onLoadFailure
+    override fun setEvents(events: KaraokeRuntimeEvents) {
+        KaraokeRuntime.events = events
+    }
+
+    override fun clearResults() {
+        KaraokeRuntime.host?.results?.clear()
     }
 }

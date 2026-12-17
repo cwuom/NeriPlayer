@@ -1,0 +1,144 @@
+package moe.ouom.neriplayer.core.player.karaoke.engine
+
+import androidx.media3.common.C
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.random.Random
+
+class VocalResultCacheTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val directory by lazy { File(folder.root, "vocals") }
+    private val target = FloatArray(FRAMES * MODEL_CHANNELS)
+
+    @Test
+    fun `a stored result is found again after a restart`() {
+        val first = cache()
+        assertFalse(first.hasResults)
+        assertFalse(first.load("a", target, FRAMES))
+
+        first.save("a", noise(1), FRAMES)
+
+        assertTrue(first.hasResults)
+        val restarted = cache()
+        assertTrue(restarted.hasResults)
+        assertTrue(restarted.load("a", target, FRAMES))
+        assertEquals(noise(1)[10], target[10], 1e-3f)
+    }
+
+    @Test
+    fun `phones with plenty of storage keep more results`() {
+        val gigabyte = 1L shl 30
+
+        assertEquals(gigabyte / 4, vocalCacheLimit(freeBytes = 2 * gigabyte))
+        assertEquals(gigabyte / 2, vocalCacheLimit(freeBytes = 16 * gigabyte))
+        assertEquals(gigabyte, vocalCacheLimit(freeBytes = 600 * gigabyte))
+    }
+
+    @Test
+    fun `the oldest unused results go first when space runs out`() {
+        val size = fileSize()
+        val cache = cache(limitBytes = size * 2 + size / 2)
+        cache.save("a", noise(1), FRAMES)
+        cache.save("b", noise(1), FRAMES)
+        assertTrue(cache.load("a", target, FRAMES))
+
+        cache.save("c", noise(1), FRAMES)
+
+        assertFalse(cache.load("b", target, FRAMES))
+        assertTrue(cache.load("a", target, FRAMES))
+        assertTrue(cache.load("c", target, FRAMES))
+        assertEquals(2, directory.list()?.size)
+    }
+
+    @Test
+    fun `results removed or damaged by others are computed again`() {
+        val cache = cache()
+        cache.save("gone", noise(1), FRAMES)
+        cache.save("broken", noise(2), FRAMES)
+        File(directory, "gone.vocal").delete()
+        File(directory, "broken.vocal").writeText("x")
+
+        assertFalse(cache.load("gone", target, FRAMES))
+        assertFalse(cache.load("broken", target, FRAMES))
+
+        assertFalse(cache.hasResults)
+        assertFalse(File(directory, "broken.vocal").exists())
+        cache.save("gone", noise(1), FRAMES)
+        assertTrue(cache.load("gone", target, FRAMES))
+    }
+
+    @Test
+    fun `nothing is written when storage is nearly full or the result is invalid`() {
+        val full = VocalResultCache(directory, reservedBytes = 1_000L) { 1_000L }
+        full.save("a", noise(1), FRAMES)
+        cache().save("b", FloatArray(FRAMES * MODEL_CHANNELS) { Float.NaN }, FRAMES)
+
+        assertFalse(cache().hasResults)
+    }
+
+    @Test
+    fun `a directory that cannot be created is ignored`() {
+        directory.writeText("a file is in the way")
+        val cache = cache()
+
+        cache.save("a", noise(1), FRAMES)
+
+        assertFalse(cache.hasResults)
+    }
+
+    @Test
+    fun `clearing deletes everything and storing works again`() {
+        val cache = cache()
+        cache.save("a", noise(1), FRAMES)
+
+        cache.clear()
+
+        assertFalse(cache.hasResults)
+        assertFalse(directory.exists())
+        cache.save("a", noise(1), FRAMES)
+        assertTrue(cache.load("a", target, FRAMES))
+    }
+
+    @Test
+    fun `the key depends on everything that changes the result`() {
+        val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
+        val model = KaraokeModelSpec("m", File("abc-m.pte"), KaraokeStftLayout(), File("runtime"))
+        val pcm = ByteArray(64) { it.toByte() }
+        fun work(frames: Int, start: Long = 0L) =
+            KaraokeWork(generation = 0, step = VocalStreamAssembler.Step.Run(start, frames, last = false), sourceFrames = frames)
+        val key = vocalResultKey(model, format, work(8), pcm)
+
+        // 同一段内容在歌曲的哪个位置、用哪个模型 id 都不影响结果
+        assertEquals(key, vocalResultKey(model.copy(id = "renamed"), format, work(8, start = 99L), pcm))
+        // 窗口之外的残留数据不参与
+        assertEquals(key, vocalResultKey(model, format, work(8), pcm.copyOf().also { it[40] = 0 }))
+        assertNotEquals(key, vocalResultKey(model, format, work(8), pcm.copyOf().also { it[5] = 0 }))
+        assertNotEquals(key, vocalResultKey(model, format, work(7), pcm))
+        assertNotEquals(key, vocalResultKey(model.copy(file = File("def-m.pte")), format, work(8), pcm))
+        val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
+        assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))
+    }
+
+    private fun cache(limitBytes: Long = 1L shl 20) = VocalResultCache(directory, { limitBytes }, reservedBytes = 0L) { 1L shl 30 }
+
+    private fun fileSize(): Long = checkNotNull(VocalPacker.pack(noise(1), FRAMES)).size.toLong()
+
+    private fun noise(seed: Int): FloatArray {
+        val random = Random(seed)
+        return FloatArray(FRAMES * MODEL_CHANNELS) { random.nextFloat() - 0.5f }
+    }
+
+    private companion object {
+        const val FRAMES = 500
+    }
+}
