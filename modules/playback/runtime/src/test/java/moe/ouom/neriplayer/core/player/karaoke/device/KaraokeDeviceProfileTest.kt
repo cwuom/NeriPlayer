@@ -12,7 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KaraokeDeviceProfileTest {
-    private val flagship = profile(List(6) { 3_600_000 } + List(2) { 4_600_000 }, memoryMb = 15_500)
+    private val flagship = profile(List(6) { 3_600_000 } + List(2) { 4_600_000 }, memoryMb = 15_500).copy(matrixUnit = true)
+    private val flagshipWithoutMatrixUnit = profile(List(4) { 2_200_000 } + List(3) { 3_000_000 } + 3_400_000, memoryMb = 15_500)
     private val midRange = profile(List(4) { 2_000_000 } + List(4) { 2_800_000 }, memoryMb = 7_600)
     private val entry = profile(List(6) { 1_900_000 } + List(2) { 2_300_000 }, memoryMb = 5_600)
 
@@ -30,8 +31,26 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `fast devices without a matrix unit get more threads and the standard model`() {
+        val advice = adviseKaraoke(flagshipWithoutMatrixUnit)
+
+        assertEquals(1, adviseKaraoke(flagship).balanced.threads)
+        assertEquals(2, advice.balanced.threads)
+        assertEquals(100, advice.balanced.cpuBudgetPercent)
+        assertEquals(KaraokeModelTier.STANDARD, advice.recommendedTier)
+    }
+
+    @Test
+    fun `the matrix unit is read from the feature list of the processor`() {
+        assertTrue(hasMatrixUnit("processor\t: 0\nFeatures\t: fp asimd i8mm sme smei8i32\nCPU part\t: 0x002"))
+        assertFalse(hasMatrixUnit("processor\t: 0\nFeatures\t: fp asimd i8mm sve2\nHardware\t: sme"))
+        assertFalse(hasMatrixUnit("Features\t: fp asimd smei8i32"))
+        assertFalse(hasMatrixUnit(""))
+    }
+
+    @Test
     fun `thread recommendations never exceed the performance cores`() {
-        for (device in listOf(flagship, midRange, entry)) {
+        for (device in listOf(flagship, flagshipWithoutMatrixUnit, midRange, entry)) {
             val advice = adviseKaraoke(device)
             for (tuning in listOf(advice.efficient, advice.balanced, advice.quality)) {
                 assertTrue(tuning.threads in 1..advice.maxThreads)

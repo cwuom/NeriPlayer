@@ -34,7 +34,9 @@ internal data class KaraokeDeviceProfile(
     val totalMemoryMb: Int,
     val chipset: String,
     /** 有运行库可用的 ABI；null 表示这台设备跑不了 */
-    val abi: String?
+    val abi: String?,
+    /** CPU 带矩阵运算单元（Arm SME），运行库会自动用上 */
+    val matrixUnit: Boolean = false
 )
 
 internal fun readKaraokeDeviceProfile(context: Context): KaraokeDeviceProfile {
@@ -47,8 +49,22 @@ internal fun readKaraokeDeviceProfile(context: Context): KaraokeDeviceProfile {
         processors = processors,
         totalMemoryMb = (memory.totalMem / BYTES_PER_MB).toInt(),
         chipset = chipset.orEmpty(),
-        abi = KaraokeRuntimeCatalog.selectAbi(Build.SUPPORTED_ABIS.toList(), Process.is64Bit())
+        abi = KaraokeRuntimeCatalog.selectAbi(Build.SUPPORTED_ABIS.toList(), Process.is64Bit()),
+        matrixUnit = hasMatrixUnit(readCpuInfo())
     )
+}
+
+/** cpuinfo 的 Features 一行列出了 CPU 支持的指令 */
+internal fun hasMatrixUnit(cpuInfo: String): Boolean = cpuInfo.lineSequence()
+    .filter { it.startsWith("Features") }
+    .any { line -> "sme" in line.substringAfter(':').split(' ', '\t') }
+
+private fun readCpuInfo(): String = try {
+    File("/proc/cpuinfo").readText()
+} catch (_: IOException) {
+    ""
+} catch (_: SecurityException) {
+    ""
 }
 
 /** 系统开始清理后台应用之前，还能再用多少内存 */
@@ -80,7 +96,8 @@ private fun readCoreMaxKhz(core: Int): Int? = try {
  * 每个窗口的计算量是固定的，所以重叠比例直接决定耗电，线程数决定同时占几个核心，
  * 占用上限把计算摊开来降低发热。实测重叠 6% 和 12% 的人声 SDR 只差 0.02 dB，25% 以上不再提高，
  * 所以日常档位都用最低重叠，高质量档也只到 25%
- * 旗舰芯片只用一个线程：同样的音频比两个线程少耗约 16% 的电，速度仍有三倍以上的余量
+ * 有矩阵运算单元的旗舰芯片只用一个线程：同样的音频比两个线程少耗约 16% 的电，速度仍有余量
+ * 没有的话，同一个核心上极致模型要慢一半到两倍，一个线程跟不上，默认也不推荐它
  * 省电和均衡的重叠比例相同，切换时窗口位置不变，存下的结果可以接着用
  */
 internal fun adviseKaraoke(profile: KaraokeDeviceProfile): KaraokeDeviceAdvice {
@@ -95,7 +112,7 @@ internal fun adviseKaraoke(profile: KaraokeDeviceProfile): KaraokeDeviceAdvice {
     val many = maxThreads
     val two = minOf(2, maxThreads)
     val (efficient, balanced, quality) = when {
-        top >= FLAGSHIP_KHZ -> Triple(
+        profile.matrixUnit && top >= FLAGSHIP_KHZ -> Triple(
             KaraokeTuning(threads = 1, overlapPercent = 6, lookaheadSeconds = 12, cpuBudgetPercent = 50),
             KaraokeTuning(threads = 1, overlapPercent = 6, lookaheadSeconds = 15, cpuBudgetPercent = 70),
             KaraokeTuning(threads = two, overlapPercent = 25, lookaheadSeconds = 15, cpuBudgetPercent = 100)
@@ -111,7 +128,7 @@ internal fun adviseKaraoke(profile: KaraokeDeviceProfile): KaraokeDeviceAdvice {
             KaraokeTuning(threads = many, overlapPercent = 25, lookaheadSeconds = 20, cpuBudgetPercent = 100)
         )
     }
-    val ultra = top >= ULTRA_KHZ && profile.totalMemoryMb >= ULTRA_MEMORY_MB
+    val ultra = profile.matrixUnit && top >= ULTRA_KHZ && profile.totalMemoryMb >= ULTRA_MEMORY_MB
     return KaraokeDeviceAdvice(
         supported = profile.abi != null && profile.totalMemoryMb >= MIN_MEMORY_MB,
         recommendedTier = if (ultra) KaraokeModelTier.ULTRA else KaraokeModelTier.STANDARD,
