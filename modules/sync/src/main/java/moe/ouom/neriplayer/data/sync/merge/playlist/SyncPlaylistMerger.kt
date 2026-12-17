@@ -65,35 +65,21 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
         lastSyncTime: Long,
         clearRecorded: Boolean
     ): SyncPlaylistSongMergePolicy.Result {
-        val changes = membershipEdits(local, remote, lastSyncTime, clearRecorded)
+        val changes = baseline.membershipChanges(local, remote)
+        if (changes != null && changes.first != changes.second) {
+            return SyncPlaylistSongMergePolicy.mergeMembershipEdit(local, remote, changes.second, clearRecorded)
+        }
         return SyncPlaylistSongMergePolicy.mergeSongs(
             localSongs = local.songs,
             remoteSongs = remote.songs,
             localModifiedAt = local.modifiedAt,
             remoteModifiedAt = remote.modifiedAt,
-            localChangedAfterSync = changes.local,
-            remoteChangedAfterSync = changes.remote,
+            localChangedAfterSync = local.modifiedAt > lastSyncTime,
+            remoteChangedAfterSync = remote.modifiedAt > lastSyncTime,
             lastSyncTime = lastSyncTime,
             isFavorites = playlistId == host.favoritesPlaylistId,
-            retainUnmatchedLegacy = changes.retainUnmatched
+            retainUnmatchedLegacy = changes?.first ?: retainWithoutSnapshot(local, remote, clearRecorded)
         )
-    }
-
-    private data class MembershipEdits(val local: Boolean, val remote: Boolean, val retainUnmatched: Boolean)
-
-    private fun membershipEdits(
-        local: SyncPlaylist,
-        remote: SyncPlaylist,
-        lastSyncTime: Long,
-        clearRecorded: Boolean
-    ): MembershipEdits {
-        val changes = baseline.membershipChanges(local, remote)
-        if (changes != null && changes.first != changes.second) {
-            // 单端替换时不能从未变的一侧补回被删的旧成员
-            return MembershipEdits(changes.first, changes.second, clearRecorded)
-        }
-        val retain = changes?.first ?: retainWithoutSnapshot(local, remote, clearRecorded)
-        return MembershipEdits(local.modifiedAt > lastSyncTime, remote.modifiedAt > lastSyncTime, retain)
     }
 
     private fun retainWithoutSnapshot(local: SyncPlaylist, remote: SyncPlaylist, clearRecorded: Boolean): Boolean {
