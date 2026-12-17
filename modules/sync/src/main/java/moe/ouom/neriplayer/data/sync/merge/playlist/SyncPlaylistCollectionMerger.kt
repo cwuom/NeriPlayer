@@ -40,8 +40,8 @@ internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, rem
     ): SyncPlaylistCollectionResult {
         val localById = local.playlists.associateBy { it.id }
         val remoteById = remote.playlists.associateBy { it.id }
-        val recordedClears = recordedClears(localById, local.playlistSongDeletions) +
-            recordedClears(remoteById, remote.playlistSongDeletions)
+        val recordedClears = recordedClears(localById, local.playlistSongDeletions, lastSyncTime) +
+            recordedClears(remoteById, remote.playlistSongDeletions, lastSyncTime)
         val deletionsByPlaylist = deletions.groupBy(SyncPlaylistSongDeletion::playlistId)
         val entries = (localById.keys + remoteById.keys).mapNotNull { id ->
             val left = localById[id]
@@ -57,14 +57,16 @@ internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, rem
         )
     }
 
-    // 清空操作会同时写入歌单修改时间和逐歌删除时间，合并两端记录后就无法再区分来源
+    // 清空后再改名会推进歌单时间，逐歌删除时间仍停在清空那一刻
     private fun recordedClears(
         playlists: Map<Long, SyncPlaylist>,
-        deletions: List<SyncPlaylistSongDeletion>
+        deletions: List<SyncPlaylistSongDeletion>,
+        lastSyncTime: Long
     ): Set<Long> = buildSet {
         for (deletion in deletions) {
             val playlist = playlists[deletion.playlistId] ?: continue
-            if (playlist.songs.isEmpty() && playlist.modifiedAt == deletion.deletedAt) add(playlist.id)
+            if (playlist.songs.isNotEmpty()) continue
+            if (deletion.deletedAt > lastSyncTime && deletion.deletedAt <= playlist.modifiedAt) add(playlist.id)
         }
     }
 
