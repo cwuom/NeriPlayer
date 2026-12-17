@@ -72,6 +72,7 @@ internal class AudioEffectsAudioSink(
     private var format: AudioEffectsPcmFormat? = null
     private var engine: AudioEffectsDspEngine? = null
     private var failedGeneration: Long? = null
+    private var failureReason = AudioEffectsInactiveReason.NATIVE_UNAVAILABLE
     private var engineConfigured = false
     private var engineRunning = false
     private var appliedGeneration = Long.MIN_VALUE
@@ -163,10 +164,15 @@ internal class AudioEffectsAudioSink(
                 reportPath(null, snapshot)
                 return true
             }
+            failureReason = if (engine == null) {
+                AudioEffectsInactiveReason.NATIVE_UNAVAILABLE
+            } else {
+                AudioEffectsInactiveReason.PROCESSING_FAILED
+            }
             releaseEngine()
             failedGeneration = snapshot.generation
         }
-        reportPath(AudioEffectsInactiveReason.NATIVE_UNAVAILABLE, snapshot)
+        reportPath(failureReason, snapshot)
         return false
     }
 

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.usb
 
 import android.media.AudioFormat
+import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -13,13 +14,27 @@ class UsbBitPerfectStatusTest {
         "rate=$rate channels=$channels bits=$bits subslot=4 rateMode=follow_source"
 
     private val report = "source=player_pcm sampleRate=44100 negotiatedRate=44100 rateControl=set_cur_verified " +
-        "bitPerfect=true channels=2 bits=24 subslotBytes=4"
+        "bitPerfect=true channels=2 bits=24 subslotBytes=4 " +
+        "running=true deviceOnline=true transportFailed=false lastError=none"
 
     @Test
     fun `status is only resolved once the native output format is known`() {
         assertNull(resolveUsbBitPerfectStatus(true, input(44_100), "none"))
         assertNull(resolveUsbBitPerfectStatus(true, "none", output(44_100)))
         assertEquals(UsbBitPerfectStatus.Off, resolveUsbBitPerfectStatus(false, input(44_100), output(48_000)))
+    }
+
+    @Test
+    fun `only the active stream can confirm a previously matching clock`() {
+        val live = UsbExclusiveNativeState(opened = true, streaming = true, runtimeReport = report)
+        assertEquals(report, live.confirmableRuntimeReport())
+        for (stale in listOf(
+            live.copy(opened = false),
+            live.copy(streaming = false),
+            live.copy(transitioning = true),
+            live.copy(lastError = "sample_rate_readback_mismatch"),
+            live.copy(runtimeReportValid = false)
+        )) assertEquals("", stale.confirmableRuntimeReport())
     }
 
     @Test
@@ -63,6 +78,12 @@ class UsbBitPerfectStatusTest {
             report.replace("negotiatedRate=44100", "negotiatedRate=48000"),
             report.replace("bitPerfect=true", "bitPerfect=false"),
             report.replace("source=player_pcm", "source=tone"),
+            report.replace("running=true", "running=false"),
+            report.replace("deviceOnline=true", "deviceOnline=false"),
+            report.replace("transportFailed=false", "transportFailed=true"),
+            report.replace("lastError=none", "lastError=stream_activation_sample_rate_failed"),
+            report.substringBefore("running="),
+            "$report running=false",
             report.replace("channels=2", "channels=1"),
             report.replace("bits=24", "bits=16"),
             report.replace("subslotBytes=4", "subslotBytes=2")

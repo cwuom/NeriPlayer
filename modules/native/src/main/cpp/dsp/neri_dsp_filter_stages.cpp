@@ -27,27 +27,24 @@ void FilterBankStage::setBand(int index, const FilterBandTarget& target) {
         return;
     }
     Band& band = bands_[static_cast<size_t>(index)];
-    const bool typeChanged = target.type != band.appliedType;
     band.target = target;
     const float gainTarget = target.enabled ? target.gainDb : 0.0f;
     band.frequency.setTarget(target.frequencyHz);
     band.gain.setTarget(gainTarget);
     band.q.setTarget(target.q);
-    if (typeChanged) {
-        band.appliedType = target.type;
-        band.frequency.snap(target.frequencyHz);
-        band.gain.snap(gainTarget);
-        band.q.snap(target.q);
-        band.running = false;
-    }
+}
+
+void FilterBankStage::Band::snapToTarget() {
+    appliedType = target.type;
+    frequency.snap(frequency.target());
+    gain.snap(gain.target());
+    q.snap(q.target());
+    running = false;
 }
 
 void FilterBankStage::snapToTargets() {
     for (auto& band : bands_) {
-        band.frequency.snap(band.frequency.target());
-        band.gain.snap(band.gain.target());
-        band.q.snap(band.q.target());
-        band.running = false;
+        band.snapToTarget();
     }
 }
 
@@ -102,6 +99,8 @@ void FilterBankStage::redesign(Band& band) {
 
 void FilterBankStage::prepareBlock() {
     for (auto& band : bands_) {
+        // 同一块可能由多次回调完成，切换类型和重建系数要在同一帧生效
+        if (band.target.type != band.appliedType) band.snapToTarget();
         bool changed = advanceBand(band);
         if (neutral(band)) {
             band.running = false;

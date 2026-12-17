@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
+import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
@@ -1057,7 +1058,13 @@ internal class UsbExclusiveAudioSink(
         )
         return when (decision.routeAction) {
             UsbExclusiveRecoveryRouteAction.FreshOpen -> {
-                requestImmediateNativeRecoveryAfterTransferFailure(actionReason, runtimeReport)
+                if (metrics.lastError.isUsbActivationClockRejection() &&
+                    !UsbExclusiveSessionController.requestClockRetry(nativeHandle)
+                ) {
+                    stopNativePlaybackAfterRecoveryAction("clock_retry_unavailable", runtimeReport)
+                } else {
+                    requestImmediateNativeRecoveryAfterTransferFailure(actionReason, runtimeReport)
+                }
                 true
             }
             UsbExclusiveRecoveryRouteAction.StopPreserveIntent -> {

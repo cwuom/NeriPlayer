@@ -281,12 +281,30 @@ private val verifiedRateControls = setOf(
     "set_cur_verified", "set_cur_verified_after_settle", "fixed_get_cur_verified", "read_only_get_cur_verified"
 )
 
-private fun String.confirmsOutput(rate: Int, channels: Int, bits: Int, subslot: Int): Boolean =
-    valueAfter("source") == "player_pcm" && valueAfter("bitPerfect") == "true" &&
-        valueAfter("rateControl") in verifiedRateControls && positiveField("negotiatedRate") == rate &&
-        positiveField("sampleRate") == rate && positiveField("channels") == channels &&
-        positiveField("bits") == bits && positiveField("subslotBytes") == subslot &&
-        subslot in 1..4 && bits <= subslot * 8
+internal fun UsbExclusiveNativeState.confirmableRuntimeReport(): String =
+    if (opened && streaming && !transitioning && lastError.isNullOrEmpty() && runtimeReportValid != false) {
+        runtimeReport
+    } else {
+        ""
+    }
+
+private val outputReportField = Regex("""(?:^|\s)(\w+)=(\S+)""")
+
+private fun String.confirmsOutput(rate: Int, channels: Int, bits: Int, subslot: Int): Boolean {
+    if (isBlank() || subslot !in 1..4 || bits > subslot * 8) return false
+    val fields = mutableMapOf<String, String>()
+    for (match in outputReportField.findAll(this)) {
+        if (fields.put(match.groupValues[1], match.groupValues[2]) != null) return false
+    }
+    return fields.confirmsStreaming() && fields["rateControl"] in verifiedRateControls &&
+        fields["negotiatedRate"]?.toIntOrNull() == rate && fields["sampleRate"]?.toIntOrNull() == rate &&
+        fields["channels"]?.toIntOrNull() == channels && fields["bits"]?.toIntOrNull() == bits &&
+        fields["subslotBytes"]?.toIntOrNull() == subslot
+}
+
+private fun Map<String, String>.confirmsStreaming() =
+    get("source") == "player_pcm" && get("bitPerfect") == "true" && get("running") == "true" &&
+        get("deviceOnline") == "true" && get("transportFailed") == "false" && get("lastError") == "none"
 
 @Composable
 internal fun usbBitPerfectStatusLabel(status: UsbBitPerfectStatus): String = when (status) {

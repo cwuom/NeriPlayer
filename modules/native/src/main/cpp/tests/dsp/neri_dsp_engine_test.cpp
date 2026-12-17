@@ -190,6 +190,35 @@ bool testPartialBlockRecoveryKeepsPreparedFilters() {
     return true;
 }
 
+bool testFilterTypeChangeWaitsForTheNextBlock() {
+    for (const int block : {32, 64}) {
+        Params params = neutralParams();
+        params[kQualityMode] = block == 32 ? 2.0f : 1.0f;
+        params[kParametricEqEnabled] = 1.0f;
+        params[kParametricBand0 + kBandEnabled] = 1.0f;
+        params[kParametricBand0 + kBandGainDb] = -12.0f;
+        Engine early;
+        Engine boundary;
+        CHECK(configured(early, params));
+        CHECK(configured(boundary, params));
+        const auto head = stereoSine(1000.0f, 0.15f, 13);
+        CHECK(processFloat(early, head) == processFloat(boundary, head));
+        params[kParametricBand0 + kBandType] = static_cast<float>(FilterType::LowPass);
+        params[kParametricBand0 + kBandFrequencyHz] = 250.0f;
+        CHECK(early.setParams(params.data(), kParamCount));
+        const auto remainder = stereoSine(1000.0f, 0.15f, block - 13);
+        const auto expected = processFloat(boundary, remainder);
+        CHECK(expected != remainder);
+        CHECK(processFloat(early, remainder) == expected);
+        CHECK(boundary.setParams(params.data(), kParamCount));
+        const auto next = stereoSine(4000.0f, 0.15f, block * 10);
+        const auto changed = processFloat(early, next);
+        CHECK(changed == processFloat(boundary, next));
+        CHECK(rms(changed, next.size() / 2) < rms(next, next.size() / 2) * 0.05);
+    }
+    return true;
+}
+
 bool testParameterChangeIsSmoothedWithoutJumps() {
     Params params = neutralParams();
     params[kGraphicEqEnabled] = 1.0f;
@@ -823,12 +852,13 @@ bool testReleasedEngineHandlesAreInvalid() {
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, std::function<bool()>>, 28> tests = {{
+    const std::array<std::pair<const char*, std::function<bool()>>, 29> tests = {{
         {"released_engine_handles", testReleasedEngineHandlesAreInvalid},
         {"disabled_passthrough", testDisabledEngineIsBitExactPassthrough},
         {"neutral_transparent", testNeutralEnabledChainIsTransparentForFloat},
         {"graphic_band_gain", testGraphicBandBoostMatchesRequestedGain},
         {"partial_block_recovery", testPartialBlockRecoveryKeepsPreparedFilters},
+        {"filter_type_boundary", testFilterTypeChangeWaitsForTheNextBlock},
         {"smoothed_change", testParameterChangeIsSmoothedWithoutJumps},
         {"preamp_elapsed_frames", testPreampTracksElapsedFrames},
         {"effects_callback_boundaries", testEffectsIgnoreCallbackBoundaries},

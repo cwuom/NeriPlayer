@@ -611,6 +611,9 @@ bool activateStreamingAlternate(
     }
 
     std::lock_guard<std::mutex> transitionGuard(g_usbInterfaceTransitionLock);
+    // 重新激活可能改变时钟，上次打开时的回读不能作为本次传输的依据
+    handle->device.negotiatedSampleRate = 0;
+    handle->device.sampleRateControlStatus = "activation_unverified";
     if (handle->device.streamingAlternateActive) {
         const int idleRc = setStreamingAlternateLocked(
             handle,
@@ -751,6 +754,8 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
     }
 
+    handle->device.negotiatedSampleRate = 0;
+    handle->device.sampleRateControlStatus = "reconfigure_unverified";
     int negotiatedSampleRate = 0;
     std::string negotiationStatus;
     std::string negotiationError;
