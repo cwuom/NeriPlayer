@@ -66,8 +66,8 @@ data class UsbExclusiveDiagnosticsSnapshot(
 ) {
     val hasUsbAudioOutput: Boolean get() = audioOutputs.any { it.isUsbOutput }
     val hasUsbHostAudioDevice: Boolean get() = usbHostDevices.any { it.hasAudioInterface }
-    val hasUsbPermission: Boolean get() = usbHostDevices.any { it.hasPermission }
-    val canRequestPermission: Boolean get() = usbHostDevices.any { it.hasAudioInterface && !it.hasPermission }
+    val hasUsbPermission: Boolean get() = selectedUsbHostDevice?.hasPermission == true
+    val canRequestPermission: Boolean get() = selectedUsbHostDevice?.hasPermission == false
 
     fun toReport(): String = buildString {
         appendLine("USB Exclusive Diagnostics")

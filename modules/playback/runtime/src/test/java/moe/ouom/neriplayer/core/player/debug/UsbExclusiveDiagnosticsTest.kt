@@ -1,0 +1,285 @@
+package moe.ouom.neriplayer.core.player.debug
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UsbExclusiveDiagnosticsTest {
+    private val usb = mock(UsbManager::class.java)
+    private val audio = mock(AudioManager::class.java)
+    private val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+        var rejectRegistration = false
+        var listener: BroadcastReceiver? = null
+        override fun getApplicationContext(): Context = this
+        override fun registerReceiver(
+            receiver: BroadcastReceiver?,
+            filter: IntentFilter?,
+            broadcastPermission: String?,
+            scheduler: Handler?,
+            flags: Int
+        ): Intent? {
+            if (rejectRegistration) throw SecurityException("blocked")
+            listener = receiver
+            return null
+        }
+
+        override fun unregisterReceiver(receiver: BroadcastReceiver) {
+            check(listener === receiver)
+            listener = null
+        }
+
+        override fun getSystemService(name: String): Any? = when (name) {
+            USB_SERVICE -> usb
+            AUDIO_SERVICE -> audio
+            else -> super.getSystemService(name)
+        }
+    }
+
+    @Test
+    fun `auto mode neither selects nor requests permission for the first of two unclaimed DACs`() {
+        val one = device(1, "First")
+        val two = device(2, "Second")
+        connect(one, two)
+        outputs(output(1, "First"), output(2, "Second"))
+        assertFalse(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
+        verify(usb, never()).requestPermission(any<UsbDevice>(), any())
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertNull(snapshot.selectedUsbHostDevice)
+        assertNull(snapshot.selectedUsbOutput)
+        assertFalse(snapshot.canRequestPermission)
+        assertFalse(snapshot.hasUsbPermission)
+        assertEquals(2, snapshot.usbHostDevices.size)
+    }
+
+    @Test
+    fun `permission for a keyboard is unrelated to the selected audio device`() {
+        val dac = device(1, "DAC")
+        val keyboard = device(2, "Keyboard", UsbConstants.USB_CLASS_HID)
+        connect(keyboard, dac)
+        `when`(usb.hasPermission(keyboard)).thenReturn(true)
+        outputs(output(1, "DAC"))
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertEquals("DAC", snapshot.selectedUsbHostDevice?.productName)
+        assertFalse(snapshot.hasUsbPermission)
+        assertTrue(snapshot.canRequestPermission)
+    }
+
+    @Test
+    fun `unreadable USB hosts do not crash or make a different host selectable`() {
+        val stale = device(1, "First")
+        val live = device(2, "Second")
+        connect(stale, live)
+        outputs(output(2, "Second"))
+        `when`(stale.interfaceCount).thenThrow(IllegalStateException("detached"))
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertNull(snapshot.selectedUsbHostDevice)
+        assertNull(snapshot.selectedUsbOutput)
+        assertFalse(snapshot.canRequestPermission)
+        assertEquals(listOf("Second"), snapshot.usbHostDevices.map { it.productName })
+        assertFalse(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
+        verify(usb, never()).requestPermission(any<UsbDevice>(), any())
+    }
+
+    @Test
+    fun `failed audio query does not report that platform USB routing is disabled`() {
+        connect(device(1, "DAC"))
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenThrow(SecurityException("unavailable"))
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertFalse(snapshot.systemUsbAudioRoutingAbsent)
+        assertNull(snapshot.selectedUsbOutput)
+        assertTrue(snapshot.canRequestPermission)
+    }
+
+    @Test
+    fun `two permitted hosts with the same identity cannot claim a single system output`() {
+        val one = device(1, "DAC")
+        val two = device(2, "DAC")
+        connect(one, two)
+        outputs(output(1, "DAC"))
+        `when`(usb.hasPermission(one)).thenReturn(true)
+        `when`(usb.hasPermission(two)).thenReturn(true)
+        val state = UsbExclusiveDiagnostics.snapshot(context)
+        assertNull(state.selectedUsbHostDevice)
+        assertNull(state.selectedUsbOutput)
+        assertFalse(state.canRequestPermission)
+        assertFalse(state.hasUsbPermission)
+        assertFalse(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
+        verify(usb, never()).requestPermission(any<UsbDevice>(), any())
+    }
+
+    @Test
+    fun `a unique permitted DAC stays selected when an unclaimed DAC is added`() {
+        val active = device(2, "Active")
+        connect(device(1, "Other"), active)
+        outputs(output(2, "Active"))
+        `when`(usb.hasPermission(active)).thenReturn(true)
+        val snapshot = UsbExclusiveDiagnostics.snapshot(context)
+        assertEquals("Active", snapshot.selectedUsbHostDevice?.productName)
+        assertTrue(snapshot.hasUsbPermission)
+        assertFalse(snapshot.canRequestPermission)
+        assertTrue(UsbExclusiveDiagnostics.ensureUsbPermissionIfNeeded(context, "test"))
+        assertNull(context.listener)
+    }
+
+    @Test
+    fun `a failed receiver registration can retry and only a live grant resumes playback once`() {
+        var retries = 0
+        val permissions = UsbPermissionRequests({ "auto" }) { retries++ }
+        val dac = device(1, "DAC")
+        connect(dac)
+        context.rejectRegistration = true
+        assertFalse(permissions.ensure(context, "blocked"))
+        assertNull(context.listener)
+        verify(usb, never()).requestPermission(any<UsbDevice>(), any())
+        context.rejectRegistration = false
+        assertFalse(permissions.ensure(context, "test"))
+        assertFalse(permissions.ensure(context, "duplicate"))
+        val receiver = checkNotNull(context.listener)
+        val reply = result(requests().single(), dac)
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        receiver.onReceive(context, reply)
+        receiver.onReceive(context, reply)
+        assertEquals(1, retries)
+        assertTrue(permissions.lastEvent?.granted == true)
+        assertNull(context.listener)
+    }
+
+    @Test
+    fun `an outdated permission result cannot resume another selected DAC`() {
+        val first = device(1, "First")
+        val second = device(2, "Second")
+        connect(first, second)
+        var selection = "usb:7:8:first"
+        var retries = 0
+        val permissions = UsbPermissionRequests({ selection }) { retries++ }
+        assertFalse(permissions.ensure(context, "first"))
+        val old = result(requests().single(), first)
+        selection = "usb:7:8:second"
+        assertFalse(permissions.ensure(context, "second"))
+        val receiver = checkNotNull(context.listener)
+        `when`(usb.hasPermission(first)).thenReturn(true)
+        receiver.onReceive(context, old)
+        assertEquals(0, retries)
+        assertEquals(receiver, context.listener)
+        val current = result(requests().last(), second)
+        `when`(usb.hasPermission(second)).thenReturn(true)
+        receiver.onReceive(context, current)
+        assertEquals(1, retries)
+        assertNull(context.listener)
+    }
+
+    @Test
+    fun `a grant extra cannot replace system permission and preserves the denial cooldown`() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        val permissions = UsbPermissionRequests({ "auto" }) { error("unexpected retry") }
+        assertFalse(permissions.ensure(context, "test"))
+        checkNotNull(context.listener).onReceive(context, result(requests().single(), dac))
+        assertFalse(checkNotNull(permissions.lastEvent).granted)
+        assertNull(context.listener)
+        assertFalse(permissions.ensure(context, "duplicate"))
+        assertEquals(1, requests().size)
+    }
+
+    @Test
+    fun `an Android USB request failure unregisters and allows an immediate retry`() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        val permissions = UsbPermissionRequests({ "auto" }) { error("unexpected retry") }
+        doThrow(IllegalStateException("service unavailable")).doNothing()
+            .`when`(usb).requestPermission(any<UsbDevice>(), any())
+        assertFalse(permissions.ensure(context, "first"))
+        assertNull(context.listener)
+        assertFalse(permissions.ensure(context, "retry"))
+        assertEquals(2, requests().size)
+        checkNotNull(context.listener).onReceive(context, result(requests().last(), dac))
+        assertNull(context.listener)
+    }
+
+    @Test
+    fun `an authorized device that was removed cannot trigger playback`() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        val permissions = UsbPermissionRequests({ "auto" }) { error("unexpected retry") }
+        permissions.ensure(context, "test")
+        val reply = result(requests().single(), dac)
+        connect(device(2, "DAC"))
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        checkNotNull(context.listener).onReceive(context, reply)
+        assertNull(permissions.lastEvent)
+        assertNull(context.listener)
+    }
+
+    private fun requests(): List<PendingIntent> = mockingDetails(usb).invocations
+        .filter { it.method.name == "requestPermission" }
+        .map { it.arguments[1] as PendingIntent }
+
+    private fun result(pending: PendingIntent, device: UsbDevice): Intent =
+        Intent(shadowOf(pending).savedIntent)
+            .putExtra(UsbManager.EXTRA_DEVICE, device)
+            .putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, true)
+
+    private fun connect(vararg devices: UsbDevice) {
+        val connected = devices.associateByTo(linkedMapOf()) { it.deviceName }
+        `when`(usb.deviceList).thenReturn(connected)
+    }
+
+    private fun outputs(vararg devices: AudioDeviceInfo) {
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(*devices))
+    }
+
+    private fun device(id: Int, name: String, type: Int = UsbConstants.USB_CLASS_AUDIO): UsbDevice {
+        val stream = mock(UsbInterface::class.java)
+        `when`(stream.interfaceClass).thenReturn(type)
+        `when`(stream.interfaceSubclass).thenReturn(2)
+        return mock(UsbDevice::class.java).also {
+            `when`(it.deviceId).thenReturn(id)
+            `when`(it.deviceName).thenReturn("usb-$id")
+            `when`(it.vendorId).thenReturn(7)
+            `when`(it.productId).thenReturn(8)
+            `when`(it.productName).thenReturn(name)
+            `when`(it.interfaceCount).thenReturn(1)
+            `when`(it.getInterface(0)).thenReturn(stream)
+        }
+    }
+
+    private fun output(id: Int, name: String): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
+        `when`(it.id).thenReturn(id)
+        `when`(it.type).thenReturn(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(it.isSink).thenReturn(true)
+        `when`(it.address).thenReturn("card=$id")
+        `when`(it.productName).thenReturn(name)
+        `when`(it.sampleRates).thenReturn(intArrayOf(44_100))
+        `when`(it.channelCounts).thenReturn(intArrayOf(2))
+        `when`(it.encodings).thenReturn(intArrayOf(2))
+    }
+}

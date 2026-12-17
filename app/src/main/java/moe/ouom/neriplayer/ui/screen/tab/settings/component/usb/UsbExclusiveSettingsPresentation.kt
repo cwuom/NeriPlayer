@@ -44,9 +44,15 @@ internal fun resolveUsbStatus(
             icon = Icons.Outlined.Info,
             color = colorScheme.onSurfaceVariant
         )
-        !snapshot.hasUsbHostAudioDevice -> UsbStatusPresentation(
+        snapshot.usbHostDevices.none { it.hasAudioStreamingInterface } -> UsbStatusPresentation(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_status_no_device),
             description = stringResource(CoreCommonR.string.settings_usb_exclusive_status_no_device_desc),
+            icon = Icons.Outlined.Usb,
+            color = colorScheme.onSurfaceVariant
+        )
+        snapshot.selectedUsbHostDevice == null -> UsbStatusPresentation(
+            title = stringResource(CoreCommonR.string.settings_usb_exclusive_choose_device),
+            description = stringResource(CoreCommonR.string.settings_usb_exclusive_select_device_desc),
             icon = Icons.Outlined.Usb,
             color = colorScheme.onSurfaceVariant
         )
