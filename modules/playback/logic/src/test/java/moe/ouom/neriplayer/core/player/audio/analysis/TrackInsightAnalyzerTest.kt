@@ -139,6 +139,27 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
+    fun missingOrInvalidAcousticMeasurementsCannotBeScoredFromLyricsAlone() {
+        val features = pop(verse(), chorus()).features()
+        val lyrics = listOf(TimedLyric(0L, "happy"))
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun mood() = requireNotNull(TrackInsightAnalyzer.analyze(features, lyrics, "", wanted)).mood
+
+        assertNotNull(mood())
+        val index = features.cellCount / 2
+        for (values in listOf(features.centroid, features.loudness)) {
+            val saved = values[index]
+            values[index] = Float.NaN
+            assertNull(mood())
+            values[index] = Float.NEGATIVE_INFINITY
+            assertNull(mood())
+            values[index] = saved
+        }
+        features.centroid.fill(0f)
+        assertNull(mood())
+    }
+
+    @Test
     fun quietInstrumentalWithChangingNotesStillHasAMood() {
         val quiet = SongSection(16, verseChords, verseTune, 0.001f, drums = false)
         assertNotNull(analyze(pop(quiet)).mood)
@@ -247,6 +268,31 @@ class TrackInsightAnalyzerTest {
                 assertEquals(expected.weight, actual.weight, 0.001f)
             }
         }
+    }
+
+    @Test
+    fun invalidHarmonicityOrChromaCannotEmitNonFiniteMoodCoordinates() {
+        val track = pop(verse(), chorus()).features()
+        assertNotNull(MoodCueReader.read(track))
+        val saved = track.harmonicity.copyOf()
+        track.harmonicity.fill(Float.NaN)
+        assertNull(MoodCueReader.read(track))
+        saved.copyInto(track.harmonicity)
+        track.fineChroma.fill(Float.NaN)
+        assertNull(MoodCueReader.read(track))
+    }
+
+    @Test
+    fun triadSupportIsNeutralWithoutNotesAndChangesSignWithTheThird() {
+        val track = pop(verse()).features()
+        track.fineChroma.fill(0f)
+        assertEquals(0f, Tonality.triadBalance(track, intArrayOf()), 0f)
+        assertEquals(0f, Tonality.triadBalance(track, intArrayOf(0)), 0f)
+        for (pitch in listOf(0, 4, 7)) track.fineChroma[pitch * 3] = 1f
+        assertTrue(Tonality.triadBalance(track, intArrayOf(0)) > 0f)
+        track.fineChroma[4 * 3] = 0f
+        track.fineChroma[3 * 3] = 1f
+        assertTrue(Tonality.triadBalance(track, intArrayOf(0)) < 0f)
     }
 
     @Test

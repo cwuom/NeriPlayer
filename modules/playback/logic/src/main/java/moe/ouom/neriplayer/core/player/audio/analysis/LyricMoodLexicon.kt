@@ -58,7 +58,9 @@ internal object LyricMoodLexicon {
         "at", "all", "so", "very", "quite", "too", "really", "even", "more", "longer", "ever", "that", "as",
         "feel", "feeling", "be", "been", "seem"
     )
-    private val negators = listOf("不是", "没有", "沒有", "未曾", "无法", "無法", "并非", "並非", "不", "没", "沒", "未", "非")
+    private val negators = listOf(
+        "不是", "不得", "没有", "沒有", "未曾", "无法", "無法", "并非", "並非", "不", "没", "沒", "未", "非"
+    )
     private val particles = listOf(
         "那么", "那麼", "这么", "這麼", "怎么", "怎麼", "真的", "觉得", "覺得",
         "很", "太", "再", "够", "夠", "会", "會", "能", "想"
@@ -85,25 +87,26 @@ internal object LyricMoodLexicon {
     // 否定只撤销附近的证据，不猜反义词，也不跨标点或分句
     private fun affirmedWords(line: String): Set<String> = buildSet {
         var end = 0
-        var negated = false
         var remaining = 0
         for (match in wordPattern.findAll(line.replace('’', '\''))) {
-            if (remaining == 0 || (end until match.range.first).any { !line[it].isInlineSpace() }) negated = false
+            if (remaining > 0 && line.hasBreak(end, match.range.first)) remaining = 0
             val word = match.value.trim('\'')
-            when {
-                word in negatives || word.endsWith("n't") -> {
-                    negated = !negated
-                    remaining = MAX_MODIFIERS + 1
+            remaining = when {
+                word.isNegator() -> if (remaining == 0) MAX_MODIFIERS + 1 else 0
+                remaining == 0 -> {
+                    add(word)
+                    0
                 }
-                negated && word in modifiers -> remaining--
-                else -> {
-                    if (!negated) add(word)
-                    negated = false
-                }
+                word in modifiers -> remaining - 1
+                else -> 0
             }
             end = match.range.last + 1
         }
     }
+
+    private fun String.isNegator() = this in negatives || endsWith("n't")
+
+    private fun String.hasBreak(from: Int, to: Int) = (from until to).any { !this[it].isInlineSpace() }
 
     private fun Char.isInlineSpace() = isWhitespace() && this != '\n' && this != '\r'
 
