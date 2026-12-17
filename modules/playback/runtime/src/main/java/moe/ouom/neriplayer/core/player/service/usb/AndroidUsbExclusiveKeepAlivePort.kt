@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.usb
 
 import android.content.Context
 import android.os.SystemClock
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.service.PlaybackServicePlayerHost
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
@@ -21,6 +22,16 @@ internal interface UsbExclusiveKeepAliveServiceHost {
     fun updatePlaybackPresentation()
 }
 
+internal fun tryForegroundPromotion(promote: () -> Boolean): Boolean = try {
+    promote()
+} catch (error: IllegalStateException) {
+    NPLogger.w("NERI-APS", "foreground service unavailable", error)
+    false
+} catch (error: SecurityException) {
+    NPLogger.w("NERI-APS", "foreground service denied", error)
+    false
+}
+
 internal class AndroidUsbExclusiveKeepAlivePort(
     private val context: Context,
     private val host: UsbExclusiveKeepAliveServiceHost,
@@ -35,10 +46,12 @@ internal class AndroidUsbExclusiveKeepAlivePort(
 
     override fun foregroundStarted(): Boolean = host.foregroundStarted()
 
-    override fun reassertForeground(reason: String): Boolean = host.reassertForeground(reason)
+    override fun reassertForeground(reason: String): Boolean =
+        tryForegroundPromotion { host.reassertForeground(reason) }
 
     // 服务已在前台时由定时心跳刷新通知，健康检查无需再刷新一次
-    override fun ensureForeground(): Boolean = host.foregroundStarted() || host.ensureForeground()
+    override fun ensureForeground(): Boolean =
+        host.foregroundStarted() || tryForegroundPromotion { host.ensureForeground() }
 
     override fun onForegroundFailure(reason: String) = host.onForegroundFailure(reason)
 

@@ -12,17 +12,10 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.service.usb.UsbExclusiveKeepAliveServiceHost
+import moe.ouom.neriplayer.core.player.service.usb.tryForegroundPromotion
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
 
-/**
- * Keeps DLNA remote playback alive across aggressive OEM screen-off / Doze policies
- * (such as Samsung One UI MARs / Freecess on Galaxy Z Fold6):
- * 1. Switches MediaSession between PLAYBACK_TYPE_REMOTE (VolumeProvider) and PLAYBACK_TYPE_LOCAL.
- * 2. Maintains a dedicated background media AudioTrack anchor (inaudible 24 kHz Nyquist carrier on
- *    built-in speaker, pure silence on Bluetooth/headset, without requesting AudioFocus) while the
- *    app is backgrounded or screen-locked during active DLNA playback.
- * 3. Periodically renews timed WakeLock/WifiLock leases and reasserts mediaPlayback foreground state.
- */
+// 保留息屏时的前台服务和媒体会话，避免部分设备冻结投屏进程
 internal class DlnaServiceKeepAliveController(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -37,7 +30,9 @@ internal class DlnaServiceKeepAliveController(
 ) {
     companion object {
         private const val TAG = "NERI-DlnaKeepAlive"
-        private const val KEEPALIVE_INTERVAL_MS = 2_000L
+        private const val BACKGROUND_CHECK_MS = 2_000L
+        private const val FOREGROUND_CHECK_MS = 10_000L
+        private const val PRESENTATION_INTERVAL_TICKS = 3
         private const val VOLUME_STEP_PERCENT = 5
     }
 
@@ -52,22 +47,10 @@ internal class DlnaServiceKeepAliveController(
     private val anchor = BackgroundAudioAnchor("NeriDlnaAudioAnchor")
 
     fun onScreenInteractiveChanged(interactive: Boolean) {
+        val turnedOff = screenInteractive && !interactive
         screenInteractive = interactive
-        if (interactive) {
-            DlnaCastManager.nudgePolling()
-        }
-        update(if (interactive) "screen_on" else "screen_off")
-        if (!interactive && shouldHoldKeepAlive()) {
-            renewLocksAction(true)
-            val reasserted = if (host.foregroundStarted()) {
-                host.reassertForeground("dlna_screen_off")
-            } else {
-                host.ensureForeground()
-            }
-            if (reasserted) {
-                updateAnchor("dlna_screen_off_reassert")
-            }
-        }
+        if (interactive) DlnaCastManager.nudgePolling()
+        refresh(if (interactive) "screen_on" else "screen_off", turnedOff)
     }
 
     fun onCastStateChanged(
@@ -79,31 +62,31 @@ internal class DlnaServiceKeepAliveController(
         update("dlna_cast_state")
     }
 
-    fun update(reason: String) {
-        if (!shouldHoldKeepAlive()) {
-            lastBackgroundOrScreenOff = false
-            anchor.stop("inactive:$reason")
-            loopJob?.cancel()
-            loopJob = null
+    fun update(reason: String) = refresh(reason, turnedOff = false)
+
+    private fun refresh(reason: String, turnedOff: Boolean) {
+        if (!holdKeepAliveProvider()) {
+            cancelLoop()
             return
         }
-        val bgOrScreenOff = isBackgroundOrScreenOff()
-        val enteredBackground = bgOrScreenOff && !lastBackgroundOrScreenOff
-        lastBackgroundOrScreenOff = bgOrScreenOff
-        if (bgOrScreenOff) {
-            renewLocksAction(enteredBackground)
-            if (enteredBackground) {
-                if (host.foregroundStarted()) {
-                    host.reassertForeground("dlna_bg_enter:$reason")
-                } else {
-                    host.ensureForeground()
-                }
-            } else if (!host.foregroundStarted()) {
-                host.ensureForeground()
-            }
+        val background = isBackgroundOrScreenOff()
+        val changed = background != lastBackgroundOrScreenOff
+        if (changed) {
+            lastBackgroundOrScreenOff = background
+            loopJob?.cancel()
+            loopJob = null
         }
-        updateAnchor(reason)
-        ensureLoop()
+        if (background) {
+            val force = changed || turnedOff
+            if (force || !host.foregroundStarted()) {
+                renewLocksAction(force)
+                val promotion = if (turnedOff) "dlna_screen_off" else "dlna_bg_enter:$reason"
+                if (!keepForeground(promotion)) return
+            }
+        } else if (changed) {
+            anchor.stop("foreground:$reason")
+        }
+        if (loopJob?.isActive != true) startLoop(background)
     }
 
     fun cancelLoop() {
@@ -115,53 +98,45 @@ internal class DlnaServiceKeepAliveController(
 
     fun close() {
         cancelLoop()
-        anchor.stop("service_destroy")
         remoteVolumeProvider = null
         remoteSessionConfigured = false
         remoteVolumeControlMode = -1
     }
 
-    private fun shouldHoldKeepAlive(): Boolean = holdKeepAliveProvider()
+    private fun isBackgroundOrScreenOff(): Boolean = !screenInteractive || !appInForegroundProvider()
 
-    private fun isBackgroundOrScreenOff(): Boolean =
-        !appInForegroundProvider() || !screenInteractive
-
-    private fun updateAnchor(reason: String) {
-        val shouldRunAnchor = shouldHoldKeepAlive() &&
-            isBackgroundOrScreenOff() &&
-            host.foregroundStarted()
-        if (shouldRunAnchor) {
-            anchor.start(context, reason)
-        } else {
-            anchor.stop("idle:$reason")
+    private fun keepForeground(reason: String): Boolean {
+        val ready = tryForegroundPromotion {
+            if (host.foregroundStarted()) host.reassertForeground(reason) else host.ensureForeground()
         }
+        if (!ready) {
+            cancelLoop()
+            host.onForegroundFailure(reason)
+            return false
+        }
+        anchor.start(context, reason)
+        return true
     }
 
-    private fun ensureLoop() {
-        if (loopJob?.isActive == true) return
+    private fun startLoop(background: Boolean) {
         loopJob = scope.launch {
+            var presentationTick = 0
             while (isActive) {
-                delay(KEEPALIVE_INTERVAL_MS)
-                if (!shouldHoldKeepAlive()) {
-                    anchor.stop("loop_inactive")
-                    loopJob = null
+                delay(if (background) BACKGROUND_CHECK_MS else FOREGROUND_CHECK_MS)
+                if (!holdKeepAliveProvider()) {
+                    cancelLoop()
+                    return@launch
+                }
+                if (isBackgroundOrScreenOff() != background) {
+                    update("visibility_changed")
                     return@launch
                 }
                 renewLocksAction(false)
-                if (isBackgroundOrScreenOff()) {
-                    val ready = if (host.foregroundStarted()) {
-                        host.reassertForeground("dlna_keepalive")
-                    } else {
-                        host.ensureForeground()
-                    }
-                    if (!ready) {
-                        host.onForegroundFailure("dlna_keepalive")
-                        return@launch
-                    }
-                    updateAnchor("dlna_keepalive_tick")
-                    host.updatePlaybackPresentation()
-                } else {
-                    anchor.stop("foreground_active")
+                if (background) {
+                    if (!keepForeground("dlna_keepalive")) return@launch
+                    // 重申前台服务已更新通知，独立刷新只需兜底媒体会话进度
+                    if (presentationTick == 0) host.updatePlaybackPresentation()
+                    presentationTick = (presentationTick + 1) % PRESENTATION_INTERVAL_TICKS
                 }
             }
         }
