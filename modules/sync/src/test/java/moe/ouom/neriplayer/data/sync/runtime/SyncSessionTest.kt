@@ -665,6 +665,45 @@ class SyncSessionTest {
     }
 
     @Test
+    fun `a rename reverted during publication is not undone by a follow up`() = runTest {
+        val original = playlist(10, song(1)).copy(name = "A")
+        setPlaylists(original, original)
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        local.data = SyncData(playlists = listOf(original.copy(name = "B", modifiedAt = 950)))
+        backend.onUpload = {
+            backend.onUpload = {}
+            local.epoch++
+            local.data = SyncData(playlists = listOf(original.copy(modifiedAt = 960)))
+        }
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "B")
+        assertEquals(1, backend.followUps)
+        backend.changed = true
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "A")
+        assertMemberIds(1)
+    }
+
+    @Test
+    fun `publishing songs does not acknowledge a remote rename before local apply`() = runTest {
+        val original = playlist(10, song(1)).copy(name = "A")
+        setPlaylists(original, original)
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(original.copy(name = "B", modifiedAt = 930)))
+        local.data = SyncData(playlists = listOf(playlist(950, song(1), song(2)).copy(name = "A")))
+        local.acceptApply = false
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "B")
+        local.acceptApply = true
+        session.execute { backend }.getOrThrow()
+        assertNames("B", "B")
+        assertMemberIds(1, 2)
+    }
+
+    @Test
     fun `a malformed checkpoint cannot choose a title and is repaired after apply`() = runTest {
         setPlaylists(playlist(110).copy(name = "private A"), playlist(20).copy(name = "private B"))
         backend.playlistCheckpointData = "{bad"
