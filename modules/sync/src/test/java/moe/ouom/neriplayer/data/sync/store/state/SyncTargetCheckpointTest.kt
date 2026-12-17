@@ -40,7 +40,7 @@ class SyncTargetCheckpointTest {
         github.restore(github.snapshot().copy(token = "restored-token"))
 
         assertEquals(40L, github.getLastSyncTime())
-        assertEquals("names-a", github.playlistNameCheckpoint())
+        assertEquals("names-a", github.playlistCheckpoint())
         assertEquals("sha-a", github.getLastRemoteSha())
         assertEquals(100L, github.getLastCompletedSyncTime())
     }
@@ -68,7 +68,7 @@ class SyncTargetCheckpointTest {
 
             assertEquals(0L, webdav.getLastSyncTime())
             assertNull(webdav.getLastRemoteFingerprint())
-            assertNull(webdav.playlistNameCheckpoint())
+            assertNull(webdav.playlistCheckpoint())
             assertEquals(0L, webdav.getLastCompletedSyncTime())
         }
     }
@@ -81,7 +81,7 @@ class SyncTargetCheckpointTest {
         webdav.restore(webdav.snapshot().copy(password = "restored"))
 
         assertEquals(70L, webdav.getLastSyncTime())
-        assertEquals("names-b", webdav.playlistNameCheckpoint())
+        assertEquals("names-b", webdav.playlistCheckpoint())
         assertEquals("fingerprint-a", webdav.getLastRemoteFingerprint())
         assertEquals(200L, webdav.getLastCompletedSyncTime())
     }
@@ -109,6 +109,31 @@ class SyncTargetCheckpointTest {
         assertEquals(0L, webdav.getLastSyncTime())
         assertNull(webdav.getLastRemoteFingerprint())
         assertEquals(0L, webdav.getLastCompletedSyncTime())
+    }
+
+    @Test
+    fun `a legacy client switching repositories cannot transfer unknown playlist checkpoints`() {
+        val memory = MemorySyncPreferences()
+        val github = SecureTokenStorage(memory.preferences)
+        github.saveRepository("owner", "a")
+        github.savePlaylistCheckpoint("titles")
+        memory.preferences.edit()
+            .putString("repo_name", "b")
+            .putString("sync_checkpoint_target", "5:owner1:b")
+            .putString("last_remote_sha", "b")
+            .apply()
+
+        assertNull(SecureTokenStorage(memory.restart().preferences).playlistCheckpoint())
+    }
+
+    @Test
+    fun `a webdav name checkpoint belongs to the account that recorded it`() {
+        val memory = MemorySyncPreferences()
+        val webdav = WebDavStorage(memory.preferences)
+        webdav.saveConfiguration("https://dav.example.com", "alice", "example", "music")
+        webdav.savePlaylistCheckpoint("titles")
+        memory.preferences.edit().putString("username", "bob").apply()
+        assertNull(WebDavStorage(memory.restart().preferences).playlistCheckpoint())
     }
 
     @Test
@@ -150,9 +175,9 @@ class SyncTargetCheckpointTest {
 
         assertFalse(githubGuard { github.saveLastRemoteSha("sha-a") })
         assertFalse(webdavGuard { webdav.saveLastRemoteFingerprint("fingerprint-a") })
-        assertFalse(githubGuard { github.savePlaylistNameCheckpoint("late") })
-        assertFalse(webdavGuard { webdav.savePlaylistNameCheckpoint("late") })
-        assertNull(webdav.playlistNameCheckpoint())
+        assertFalse(githubGuard { github.savePlaylistCheckpoint("late") })
+        assertFalse(webdavGuard { webdav.savePlaylistCheckpoint("late") })
+        assertNull(webdav.playlistCheckpoint())
         assertGitHubCheckpointCleared(github)
         assertNull(webdav.getLastRemoteFingerprint())
     }
@@ -160,7 +185,7 @@ class SyncTargetCheckpointTest {
     private fun syncedGitHub(): SecureTokenStorage = SecureTokenStorage(MemorySyncPreferences().preferences).apply {
         restore(GitHubSyncConfigSnapshot(token = "token", repoOwner = "owner", repoName = "music"))
         saveLastSyncTime(40L)
-        savePlaylistNameCheckpoint("names-a")
+        savePlaylistCheckpoint("names-a")
         saveLastRemoteSha("sha-a")
         saveLastCompletedSyncTime(100L)
     }
@@ -168,13 +193,13 @@ class SyncTargetCheckpointTest {
     private fun syncedWebDav(): WebDavStorage = WebDavStorage(MemorySyncPreferences().preferences).apply {
         saveConfiguration("https://dav.example.com/dav", "alice", "secret", "music")
         saveLastSyncTime(70L)
-        savePlaylistNameCheckpoint("names-b")
+        savePlaylistCheckpoint("names-b")
         saveLastRemoteFingerprint("fingerprint-a")
         saveLastCompletedSyncTime(200L)
     }
 
     private fun assertGitHubCheckpointCleared(github: SecureTokenStorage) {
-        assertNull(github.playlistNameCheckpoint())
+        assertNull(github.playlistCheckpoint())
         assertEquals(0L, github.getLastSyncTime())
         assertNull(github.getLastRemoteSha())
         assertEquals(0L, github.getLastCompletedSyncTime())
