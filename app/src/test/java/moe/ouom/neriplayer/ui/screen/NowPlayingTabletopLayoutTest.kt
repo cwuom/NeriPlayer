@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopFold
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingTabletopMetrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldShowNowPlayingTabletopLyrics
 import moe.ouom.neriplayer.ui.util.TabletopHinge
 import org.junit.Assert.assertArrayEquals
@@ -97,6 +98,21 @@ class NowPlayingTabletopLayoutTest {
         val positions = arrange(sizes, LayoutDirection.Ltr)
 
         assertArrayEquals(intArrayOf(0, 90, 180, 330, 420), positions)
+    }
+
+    @Test
+    fun sixToolbarKeysStayComfortableInEveryColumnWidth() {
+        val fold = NowPlayingTabletopFold(384.dp, 384.dp)
+
+        listOf(360.dp, 412.dp, 590.dp, 661.dp, 900.dp).forEach { width ->
+            val metrics = metrics(DpSize(width, 793.dp), fold)
+            val toolbar = resolvePlaybackActionToolbarLayout(metrics.columnWidth, 0.dp, 22.dp, 48.dp)
+
+            assertTrue(
+                "$width 宽的窗口里工具栏按键太窄: $toolbar", toolbar.minimumInteractiveComponentSize >= 45.dp
+            )
+            assertEquals(22.dp, toolbar.iconSize)
+        }
     }
 
     @Test

@@ -1,0 +1,126 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KaraokeManifestTest {
+    private val hash = "ab".repeat(32)
+
+    @Test
+    fun `a complete manifest lists runtime packages and models`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals(listOf("m", "l"), manifest.models.map { it.id })
+        assertEquals(KaraokeModelTier.HIGH, manifest.model("l")?.tier)
+        assertEquals(KaraokeStftLayout(), manifest.model("m")?.layout)
+        assertEquals(KaraokeRemoteFile("rt.zip", 10L, hash), manifest.runtimePackages["arm64-v8a"])
+    }
+
+    @Test
+    fun `the preferred model wins over the recommended tier`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals("m", manifest.choose("m", KaraokeModelTier.HIGH)?.id)
+        assertEquals("l", manifest.choose("gone", KaraokeModelTier.HIGH)?.id)
+        assertEquals("m", usable(manifest(model("m", "standard"))).choose("", KaraokeModelTier.HIGH)?.id)
+    }
+
+    @Test
+    fun `an installed model stays usable when the release replaces it`() {
+        val old = usable(manifest(model("m-v1", "standard"), model("l-v1", "high")))
+        val released = usable(manifest(model("m-v2", "standard"), model("l-v1", "high")))
+
+        val merged = released.keepingInstalled(old) { it.id == "m-v1" }
+
+        assertEquals(listOf("m-v2", "l-v1", "m-v1"), merged.models.map { it.id })
+        assertEquals(listOf("m-v2", "l-v1"), merged.latestModels.map { it.id })
+        assertEquals("m-v2", merged.choose("m-v1", KaraokeModelTier.HIGH)?.id)
+        assertEquals(released, released.keepingInstalled(old) { false })
+    }
+
+    @Test
+    fun `an installed model stays usable when the release reuses its id for another file`() {
+        val longId = "m".repeat(96)
+        val entry = model(longId, "standard").replace("$longId.pte", "m.pte")
+        val old = usable(manifest(entry))
+        val released = usable(manifest(entry.replace(hash, "cd".repeat(32))))
+
+        val merged = released.keepingInstalled(old) { it.file.sha256 == hash }
+
+        assertEquals(listOf("cd".repeat(32), hash), merged.models.map { it.file.sha256 })
+        assertEquals(longId, merged.choose(longId, KaraokeModelTier.STANDARD)?.id)
+        // 写到磁盘再读回来也不能丢，再次刷新时不会重复保留
+        assertEquals(merged, usable(merged.toJson()))
+        assertEquals(merged, released.keepingInstalled(merged) { it.file.sha256 == hash })
+    }
+
+    @Test
+    fun `a renamed entry for the same file is not kept twice`() {
+        val old = usable(manifest(model("m", "standard")))
+        val released = usable(manifest(model("m", "standard").replace("\"id\":\"m\"", "\"id\":\"m-renamed\"")))
+
+        assertEquals(released, released.keepingInstalled(old) { true })
+    }
+
+    @Test
+    fun `a stored manifest reads back unchanged`() {
+        val manifest = usable(manifest(model("m", "standard"), model("l", "high")))
+
+        assertEquals(manifest, usable(manifest.toJson()))
+    }
+
+    @Test
+    fun `newer schemas and runtimes ask for an app update`() {
+        assertEquals(KaraokeManifestResult.NeedsNewerApp, parse(manifest(model("m", "standard")).replace("\"schema\":1", "\"schema\":2")))
+        assertEquals(KaraokeManifestResult.NeedsNewerApp, parse(manifest(model("m", "standard")).replace("\"rt\"", "\"rt-next\"")))
+    }
+
+    @Test
+    fun `unusable entries are skipped and an empty list is invalid`() {
+        val manifest = usable(
+            manifest(
+                model("ok", "standard"),
+                model("future", "ultra"),
+                model("escape", "standard").replace("escape.pte", "../escape.pte"),
+                model("nohash", "standard").replace(hash, "xyz"),
+                model("layout", "standard").replace("\"tier\"", "\"frames\":1,\"tier\""),
+                model("gaps", "standard").replace("\"tier\"", "\"hop\":4096,\"tier\"")
+            )
+        )
+
+        assertEquals(listOf("ok"), manifest.models.map { it.id })
+        assertNull(manifest.model("future"))
+        assertEquals(KaraokeManifestResult.Invalid, parse(manifest(model("future", "ultra"))))
+        assertEquals(KaraokeManifestResult.Invalid, parse("not json"))
+        assertEquals(KaraokeManifestResult.Invalid, parse("{}"))
+    }
+
+    @Test
+    fun `a layout must overlap its frames and stay within the memory limits`() {
+        val layout = KaraokeStftLayout()
+
+        assertTrue(layout.isUsable)
+        assertTrue(layout.copy(hop = 2_048).isUsable)
+        assertFalse(layout.copy(hop = 2_049).isUsable)
+        assertFalse(layout.copy(hop = 4_096).isUsable)
+        assertFalse(layout.copy(hop = 2_048, frames = 1_024).isUsable)
+        assertFalse(layout.copy(bins = 2_048, hop = 256, frames = 1_025).isUsable)
+        assertFalse(KaraokeStftLayout(fftSize = 65_536, hop = 32_768, bins = 32_768, frames = 4_096).isUsable)
+    }
+
+    private fun parse(text: String) = parseKaraokeManifest(text, "rt")
+
+    private fun usable(text: String) = (parse(text) as KaraokeManifestResult.Usable).manifest
+
+    private fun model(id: String, tier: String) =
+        """{"id":"$id","tier":"$tier","file":"$id.pte","size":5,"sha256":"$hash","gmacsPerSecond":3.5}"""
+
+    private fun manifest(vararg models: String) =
+        """{"schema":1,"runtime":{"id":"rt","packages":{"arm64-v8a":{"file":"rt.zip","size":10,"sha256":"$hash"}}},""" +
+            """"models":[${models.joinToString(",")}]}"""
+}

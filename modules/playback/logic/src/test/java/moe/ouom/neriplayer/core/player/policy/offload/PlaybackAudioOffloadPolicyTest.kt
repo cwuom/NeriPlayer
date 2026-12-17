@@ -82,6 +82,11 @@ class PlaybackAudioOffloadPolicyTest {
     }
 
     @Test
+    fun `karaoke keeps local audio on pcm`() {
+        assertEquals(setOf(PcmAudioRequirement.KARAOKE), resolvePcmRequirements(karaokeActive = true))
+    }
+
+    @Test
     fun `default playback does not require pcm processing`() {
         assertTrue(resolvePcmRequirements().isEmpty())
     }
@@ -187,8 +192,10 @@ class PlaybackAudioOffloadPolicyTest {
         audioSource: PlaybackAudioSource? = null,
         listenTogetherPlaybackRate: Float = 1f,
         offloadStallFallbackActive: Boolean = false,
+        karaokeActive: Boolean = false,
     ): Set<PcmAudioRequirement> {
         return pcmAudioRequirements(
+            karaokeActive = karaokeActive,
             offloadStallFallbackActive = offloadStallFallbackActive,
             usbExclusivePlaybackEnabled = usbExclusivePlaybackEnabled,
             playbackSpeed = playbackSpeed,

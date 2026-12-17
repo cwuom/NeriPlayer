@@ -79,7 +79,7 @@ user-owned data.
 | :--- | :--- |
 | **Multi-Source & Self-Hosted** | NetEase Cloud Music, Bilibili, YouTube Music, local audio, and Navidrome / OpenSubsonic (Preview) in one shared queue |
 | **Lyrics** | Line- and word-synced LRC / YRC / TTML, Bilibili CC subtitles, translation, transliteration, and multi-source matching; floating, status-bar, Bluetooth / car, and system outputs |
-| **Audio & Visuals** | Media3 engine, self-built DSP, 10-band EQ, AutoEQ, 32-bit output, USB exclusive mode, DLNA / UPnP casting; Material You and Clean themes, fluid background, widgets, and launcher shortcuts |
+| **Audio & Visuals** | Media3 engine, self-built DSP, 10-band EQ, AutoEQ, karaoke vocal separation, 32-bit output, USB exclusive mode, DLNA / UPnP casting; Material You and Clean themes, fluid background, widgets, and launcher shortcuts |
 | **Local-First & User-Owned Sync** | Data stays on the device by default; optional metadata sync to your own GitHub repository or WebDAV remote |
 | **Built-In Recovery** | Offline mode, safe mode, JVM / Native crash logs, ANR traces, and debug probes |
 
@@ -138,6 +138,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Playback fallback**: NetEase lowers quality first; with the Bilibili fallback on, candidates are matched by title, artist, and duration, and repeated failures are skipped.
 - **YouTube Music compatibility**: valid identity cookies are kept and rotated; if a cached `player.js` or playback candidate fails, playback falls back to EJS / HLS.
 - **Audio effects**: self-built DSP with built-in presets, a 10-band equalizer, AutoEQ import, per-track loudness leveling (remembers each song, reads ReplayGain tags, per-source offsets), and 32-bit high-resolution output. Everything is bypassed when off.
+- **Karaoke**: one tap on the player splits a song into vocals and accompaniment on the device, each with its own volume. It works while the song plays, recommends a performance mode for the device, and lets you set threads, overlap, lookahead, and the CPU limit yourself. The first use downloads a model and runtime from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1) (about 30 MB, or import from files). After that it works offline, and no audio is uploaded.
 - **USB exclusive output**: bit-perfect output to UAC1.0 and UAC2.0 Type I PCM DACs; responding to USB attach events can be turned off.
 - **DLNA / UPnP casting**: scan or manually add LAN renderers from the Now Playing output sheet, with lossless FLAC pass-through, WAV compatibility fallback, and adaptive direct streaming.
 - **Background playback**: music keeps playing through the foreground media service after you switch apps or swipe NeriPlayer out of Recents.
@@ -424,7 +425,8 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 ### Audio output
 
 - 32-bit high-resolution output bypasses loudness leveling, channel balance, audio visualization, and in-app playback speed. Turn it off when you need those features.
-- DLNA / UPnP casting requires the phone and renderer on the same LAN; while casting, decoding happens on the remote renderer so local DSP effects and playback speed are bypassed.
+- Karaoke needs an arm64 processor and about 3 GB of memory or more. It supports mono and stereo audio at 44.1, 48, 88.2, 96, 176.4, and 192 kHz, and plays the original for anything else. Some vocals can remain in the accompaniment, and results vary between songs.
+- DLNA / UPnP casting requires the phone and renderer on the same LAN; while casting, decoding happens on the remote renderer so local DSP effects, karaoke, and playback speed are bypassed.
 
 ### Bluetooth car
 
@@ -507,6 +509,8 @@ NeriPlayer builds on or learns from the open-source projects below. Thanks to th
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg): preferred decoder for FLAC and ALAC, through the Media3 extension
 - [libusb](https://github.com/libusb/libusb): device access for USB exclusive output
 - [TagLib](https://github.com/taglib/taglib) and [Kyant0/taglib](https://github.com/Kyant0/taglib): read and write audio tags and cover art; the latter is the Android wrapper
+- [ExecuTorch](https://github.com/pytorch/executorch): runs the karaoke vocal separation model on the device
+- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) and the [Free Music Archive](https://github.com/mdeff/fma) dataset: the source of the training targets and training audio for that model
 
 ### Networking, Listen Together, and sync
 

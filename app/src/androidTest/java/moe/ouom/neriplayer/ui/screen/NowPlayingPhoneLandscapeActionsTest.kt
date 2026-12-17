@@ -84,9 +84,14 @@ class NowPlayingPhoneLandscapeActionsTest {
 
     private fun clickAuxiliaryActions(scrollToActions: Boolean = false) {
         val actions = composeRule.onAllNodes(
-            hasClickAction() and hasAnyAncestor(hasTestTag("nowPlayingPhoneAuxiliaryActions"))
+            hasClickAction() and hasAnyAncestor(hasTestTag("nowPlayingPhoneAuxiliaryActions")) and
+                !hasTestTag("karaokeToolbarButton")
         )
         actions.assertCountEquals(5)
+        // 卡拉 OK 按钮直接改动真实的播放设置，这里只确认它看得到，不去点
+        val karaoke = composeRule.onNodeWithTag("karaokeToolbarButton")
+        if (scrollToActions) karaoke.performScrollTo()
+        karaoke.assertIsDisplayed()
         repeat(5) { index ->
             val action = actions[index]
             if (scrollToActions) action.performScrollTo()
@@ -130,7 +135,7 @@ class NowPlayingPhoneLandscapeActionsTest {
                                             compactHeight = compact,
                                             lyricsAdjustBehavior = false
                                         ),
-                                        status = NowPlayingCoverToolbarStatus(false, true, lyricsShowing, Color.Magenta),
+                                        status = NowPlayingCoverToolbarStatus(false, true, lyricsShowing, Color.Magenta, true),
                                         actions = actions,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = this

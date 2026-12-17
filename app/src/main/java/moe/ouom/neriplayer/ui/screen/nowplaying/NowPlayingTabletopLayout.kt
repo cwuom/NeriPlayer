@@ -46,7 +46,7 @@ private val NowPlayingTabletopMinConsoleHeight = 240.dp
 private val NowPlayingTabletopSideLyricsMinWidth = 590.dp
 private val NowPlayingTabletopBodyMaxWidth = 960.dp
 
-// 宽屏上封面到工具栏这一栏的宽度: 最多占版心的 45%, 其余给歌词; 最窄也要排得下五个按键
+// 宽屏上封面到工具栏这一栏的宽度: 最多占版心的 45%, 其余给歌词; 最窄也要排得下五个播放键
 private const val NowPlayingTabletopMainColumnFraction = 0.45f
 private val NowPlayingTabletopMainColumnMinWidth = 272.dp
 private val NowPlayingTabletopMainColumnMaxWidth = 400.dp
@@ -139,7 +139,7 @@ internal fun shouldShowNowPlayingTabletopLyrics(
 ): Boolean = hasLyrics && (wideLandscape || coverLyricsEnabled)
 
 /**
- * 按键中心落在等宽格子的中心, 播放键一行和工具栏一行因此上下对齐;
+ * 按键中心落在等宽格子的中心, 按键数相同的两行因此上下对齐;
  * 放大控件后格子放不下时退回等间距
  */
 internal object NowPlayingTabletopGrid : Arrangement.Horizontal {

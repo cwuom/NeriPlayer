@@ -230,7 +230,8 @@ class NowPlayingLyricsToolbarBehaviorTest {
                                         sleepTimerActive = false,
                                         lyricsAvailable = true,
                                         lyricsShowing = page == LyricsPage,
-                                        activeColor = Color.Magenta
+                                        activeColor = Color.Magenta,
+                                        karaokeEnabled = true
                                     ),
                                     actions = actions,
                                     sharedTransitionScope = sharedTransitionScope,

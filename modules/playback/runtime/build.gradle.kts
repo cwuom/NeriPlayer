@@ -47,6 +47,10 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.work.runtime.ktx)
 
+    // 人声分离只用到 ExecuTorch 的 Java 接口，原生运行库在用户启用功能时再下载，不随安装包分发
+    implementation(libs.executorch.android)
+    implementation(libs.soloader.nativeloader)
+
     // HyperOS Focus notifications and privileged UID network control.
     implementation(libs.focus.api)
     implementation(libs.shizuku.api)

@@ -1,0 +1,178 @@
+package moe.ouom.neriplayer.core.player.karaoke
+
+import android.os.SystemClock
+import androidx.media3.common.util.UnstableApi
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
+import moe.ouom.neriplayer.core.player.karaoke.engine.ExecuTorchVocalSeparator
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngine
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngineListener
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
+import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
+import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparator
+import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeSinkHost
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
+
+private const val TAG = "NERI-Karaoke"
+private const val SPEED_SMOOTHING = 0.3f
+private const val HOLD_MARGIN_MS = 350L
+private const val HOLD_MIN_MS = 600L
+private const val HOLD_MAX_MS = 1_800L
+
+/** 把当前状态归纳成界面上的一句话 */
+internal fun karaokeStatusOf(
+    snapshot: KaraokeRuntimeSnapshot,
+    formatSupported: Boolean,
+    progress: KaraokeStreamProgress?,
+    wetSeen: Boolean
+): Pair<KaraokeEngineStatus, KaraokeBlocker?> = when {
+    !snapshot.enabled -> KaraokeEngineStatus.OFF to null
+    snapshot.blocker != null -> KaraokeEngineStatus.BLOCKED to snapshot.blocker
+    snapshot.model == null -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.NOT_INSTALLED
+    !formatSupported -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT
+    // 两路都是原始响度，或者还没有音频在播放：没有需要等待的事情
+    !snapshot.wanted || progress == null -> KaraokeEngineStatus.ACTIVE to null
+    progress.wet && !progress.starved -> KaraokeEngineStatus.ACTIVE to null
+    wetSeen -> KaraokeEngineStatus.CATCHING_UP to null
+    else -> KaraokeEngineStatus.PREPARING to null
+}
+
+/**
+ * 把播放链路上的处理级、推理线程和对外状态连在一起
+ * 整个进程只有一份：模型和运行库在几个播放器实例之间共用
+ */
+@UnstableApi
+internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
+    private val engine = KaraokeEngine(KaraokeRuntimeState::current, ::createSeparator, this)
+
+    /** 有运行库可用的 ABI，由总控在启动时写入 */
+    @Volatile
+    var abi: String? = null
+
+    /** 每完成一个窗口回调一次，参数是前进的音频秒数和计算秒数 */
+    @Volatile
+    var onWindowMeasured: ((Double, Double) -> Unit)? = null
+
+    /** 参数是载入失败的模型 id */
+    @Volatile
+    var onLoadFailure: ((String) -> Unit)? = null
+
+    @Volatile
+    private var formatSupported = true
+
+    @Volatile
+    private var lastProgress: KaraokeStreamProgress? = null
+
+    @Volatile
+    private var lastSampleRate = 0
+
+    @Volatile
+    private var wetSeen = false
+
+    /** 设置变化后调用：发布新快照并让推理线程重新决定要不要工作 */
+    fun publish(next: KaraokeRuntimeSnapshot) {
+        KaraokeRuntimeState.publish(next)
+        refreshStats()
+        engine.wake()
+    }
+
+    /** 模型文件变化后，允许重新尝试载入 */
+    fun retryLoading() = engine.forgetFailure()
+
+    override fun snapshot(): KaraokeRuntimeSnapshot = KaraokeRuntimeState.current()
+
+    override fun holdTimeoutMs(): Long = KaraokeRuntimeState.holdTimeoutMs
+
+    override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
+
+    override fun attach(stream: KaraokeStream) {
+        wetSeen = false
+        lastProgress = null
+        engine.attach(stream)
+    }
+
+    override fun detach(stream: KaraokeStream) {
+        engine.detach(stream)
+        lastProgress = null
+        refreshStats()
+    }
+
+    override fun wake() = engine.wake()
+
+    override fun onFormatSupport(supported: Boolean) {
+        if (formatSupported == supported) return
+        formatSupported = supported
+        refreshStats()
+    }
+
+    override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
+        val speed = if (computeSeconds > 0.0) (audioSeconds / computeSeconds).toFloat() else 0f
+        // 跳转后静候的时间跟着实测速度走：留够算完一个窗口的时间，再多就不如先放原声
+        KaraokeRuntimeState.holdTimeoutMs =
+            ((computeSeconds * 1_000).toLong() + HOLD_MARGIN_MS).coerceIn(HOLD_MIN_MS, HOLD_MAX_MS)
+        KaraokeRuntimeState.updateStats { stats ->
+            val smoothed = if (stats.speedFactor <= 0f || stats.activeModelId != model.id || stats.threads != threads) {
+                speed
+            } else {
+                stats.speedFactor + SPEED_SMOOTHING * (speed - stats.speedFactor)
+            }
+            stats.copy(speedFactor = smoothed, activeModelId = model.id, threads = threads)
+        }
+        onWindowMeasured?.invoke(audioSeconds, computeSeconds)
+    }
+
+    override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) {
+        lastProgress = progress
+        lastSampleRate = sampleRate
+        if (progress?.wet == true) wetSeen = true
+        refreshStats()
+    }
+
+    override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
+        NPLogger.e(TAG, "model ${model.id} could not be used", error)
+        onLoadFailure?.invoke(model.id)
+    }
+
+    override fun onUnloaded() {
+        NPLogger.i(TAG, "model unloaded after idling")
+        KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0) }
+    }
+
+    private fun refreshStats() {
+        val progress = lastProgress
+        val (status, blocker) = karaokeStatusOf(KaraokeRuntimeState.current(), formatSupported, progress, wetSeen)
+        val buffered = if (progress != null && lastSampleRate > 0) {
+            progress.bufferedVocalFrames.toFloat() / lastSampleRate
+        } else {
+            0f
+        }
+        KaraokeRuntimeState.updateStats { it.copy(status = status, blocker = blocker, bufferedSeconds = buffered) }
+    }
+
+    private fun createSeparator(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
+        val targetAbi = abi ?: return null
+        if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, targetAbi)) return null
+        return ExecuTorchVocalSeparator.load(model, threads)
+    }
+}
+
+/** 处理级和推理线程以外的代码只需要这几个入口，测试里可以替换 */
+internal interface KaraokeRuntimePort {
+    fun publish(snapshot: KaraokeRuntimeSnapshot)
+    fun retryLoading()
+    fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit)
+}
+
+@UnstableApi
+internal object LiveKaraokeRuntimePort : KaraokeRuntimePort {
+    override fun publish(snapshot: KaraokeRuntimeSnapshot) = KaraokeRuntime.publish(snapshot)
+
+    override fun retryLoading() = KaraokeRuntime.retryLoading()
+
+    override fun setCallbacks(onWindowMeasured: (Double, Double) -> Unit, onLoadFailure: (String) -> Unit) {
+        KaraokeRuntime.onWindowMeasured = onWindowMeasured
+        KaraokeRuntime.onLoadFailure = onLoadFailure
+    }
+}

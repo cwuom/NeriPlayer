@@ -325,6 +325,17 @@ abstract class PlaybackSettingsSection protected constructor() {
     )
     val audioEffectsSettings = Unit
 
+    // 卡拉 OK 的响度和性能设置，整体存成一段 JSON
+    @AutoSetting(
+        key = "karaoke_settings",
+        type = SettingValueType.String,
+        defaultString = "",
+        order = 127,
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.KeyOnly
+    )
+    val karaokeSettings = autoStringSetting(key = "karaoke_settings")
+
     @AutoSetting(
         key = "keep_last_playback_progress",
         type = SettingValueType.Boolean,

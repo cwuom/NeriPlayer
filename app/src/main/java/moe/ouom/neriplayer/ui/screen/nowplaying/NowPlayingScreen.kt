@@ -219,7 +219,8 @@ private const val CoverSourceBadgeRevealDelayMs =
     LyricsPageTransitionDurationMs + CoverSourceBadgeRevealBufferMs
 private const val HighUiDensityScaleThreshold = 1.1f
 private const val CompactNowPlayingPortraitMaxHeightDp = 600f
-internal const val PlaybackActionToolbarItemCount = 5
+internal const val PlaybackActionToolbarItemCount = 6
+private const val NowPlayingMainControlCount = 5
 private val PlaybackActionToolbarMinimumTouchTarget = 48.dp
 private val PlaybackActionToolbarSmallSlotThreshold = 40.dp
 private val NowPlayingMainControlsMinimumSpacing = 4.dp
@@ -337,7 +338,7 @@ internal fun resolveNowPlayingMainControlsLayout(
     primaryButtonSize: Dp,
     preferredSpacing: Dp
 ): NowPlayingMainControlsLayout {
-    val gapCount = PlaybackActionToolbarItemCount - 1
+    val gapCount = NowPlayingMainControlCount - 1
     val requestedButtonWidth = secondaryButtonSize * 4 + primaryButtonSize
     val minimumSpacing = minOf(
         NowPlayingMainControlsMinimumSpacing,
@@ -1528,7 +1529,7 @@ fun NowPlayingScreen(
                                         sleepTimerActive = sleepTimerState.isActive,
                                         lyricsAvailable = coverLyricsAvailable,
                                         lyricsShowing = isLyricsMode,
-                                        activeColor = nowPlayingActiveIconColor
+                                        activeColor = nowPlayingActiveIconColor, karaokeEnabled = secondaryActionsEnabled
                                     ),
                                     actions = coverToolbarActions,
                                     sharedTransitionScope = this@SharedTransitionLayout,

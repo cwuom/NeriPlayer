@@ -1,0 +1,208 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+
+/** 模型和运行库固定发布在这个 release 下，应用不经过 GitHub API，直接取文件 */
+internal const val KARAOKE_RELEASE_BASE_URL =
+    "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v1/"
+internal const val KARAOKE_MANIFEST_NAME = "nvs-manifest.json"
+
+private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
+private const val MAX_MANIFEST_BYTES = 512L * 1024
+private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
+private const val COPY_BUFFER_BYTES = 1 shl 16
+private val ZipMagic = byteArrayOf('P'.code.toByte(), 'K'.code.toByte())
+
+/** 用户手动选中的一个文件 */
+internal class KaraokeImportSource(val open: () -> InputStream?)
+
+internal class KaraokeImportSummary(val manifest: Boolean, val runtime: Boolean, val models: Int) {
+    val anything: Boolean get() = manifest || runtime || models > 0
+}
+
+/**
+ * 取清单、下载并安装运行库和模型
+ * abi 为 null 表示这台设备没有可用的运行库
+ */
+internal class KaraokeInstaller(
+    private val store: KaraokeAssetStore,
+    private val downloader: KaraokeDownloader,
+    private val abi: String?,
+    private val baseUrl: String = KARAOKE_RELEASE_BASE_URL
+) {
+    fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
+
+    /** @throws KaraokeInstallException 取不到或看不懂清单 */
+    suspend fun refreshManifest(): KaraokeManifest {
+        val fetched = parseOrThrow(downloader.fetchText(baseUrl + KARAOKE_MANIFEST_NAME))
+        return withContext(Dispatchers.IO) {
+            try {
+                storeManifest(fetched)
+            } catch (error: IOException) {
+                throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+            }
+        }
+    }
+
+    private fun storeManifest(fetched: KaraokeManifest): KaraokeManifest =
+        withInstalledModels(fetched).also { store.writeManifest(it.toJson()) }
+
+    private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
+        fetched.keepingInstalled(cachedManifest(), store::isModelInstalled)
+
+    fun isInstalled(model: KaraokeManifestModel): Boolean =
+        abi != null && store.isRuntimeInstalled(abi) && store.isModelInstalled(model)
+
+    fun specOf(model: KaraokeManifestModel): KaraokeModelSpec? {
+        val targetAbi = abi ?: return null
+        return KaraokeModelSpec(model.id, store.modelFile(model), model.layout, store.runtimeDirectory(targetAbi))
+    }
+
+    fun delete(model: KaraokeManifestModel) = store.deleteModel(model)
+
+    /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
+    fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
+        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let { manifest.runtimePackages[it] }
+        val weights = model.file.takeUnless { store.isModelInstalled(model) }
+        return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
+    }
+
+    /** @throws KaraokeInstallException */
+    suspend fun install(
+        manifest: KaraokeManifest,
+        model: KaraokeManifestModel,
+        onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        try {
+            installMissing(manifest, model, onProgress)
+        } catch (error: IOException) {
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+        }
+    }
+
+    private suspend fun installMissing(
+        manifest: KaraokeManifest,
+        model: KaraokeManifestModel,
+        onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
+    ) {
+        val targetAbi = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        if (store.usableBytes < pendingBytes(manifest, model) + STORAGE_MARGIN_BYTES) {
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE)
+        }
+        if (!store.isRuntimeInstalled(targetAbi)) {
+            val archive = manifest.runtimePackages[targetAbi]
+                ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+            val part = store.partFile(archive)
+            downloader.download(baseUrl + archive.name, archive, part) {
+                onProgress(KaraokeDownloadStage.RUNTIME, it, archive.sizeBytes)
+            }
+            val installed = store.installRuntime(part, targetAbi)
+            part.delete()
+            if (!installed) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+        }
+        if (!store.isModelInstalled(model)) {
+            val part = store.partFile(model.file)
+            downloader.download(baseUrl + model.file.name, model.file, part) {
+                onProgress(KaraokeDownloadStage.MODEL, it, model.file.sizeBytes)
+            }
+            store.installModel(part, model)
+        }
+        // 新版已经可用，同一档位的旧版不再需要
+        manifest.models.filter { it.tier == model.tier && it.id != model.id }.forEach(store::deleteModel)
+    }
+
+    /**
+     * 从用户选中的文件安装：清单、运行库压缩包、模型可以一次选多个，顺序不限
+     * @throws KaraokeInstallException 没有任何一个文件能用
+     */
+    suspend fun importFiles(sources: List<KaraokeImportSource>): KaraokeImportSummary = withContext(Dispatchers.IO) {
+        val copies = try {
+            sources.mapIndexedNotNull { index, source ->
+                coroutineContext.ensureActive()
+                copyImport(source, store.newImportFile(index))
+            }
+        } catch (error: IOException) {
+            store.clearImports()
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+        }
+        try {
+            val summary = installImports(copies)
+            if (!summary.anything) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
+            summary
+        } catch (error: IOException) {
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+        } finally {
+            copies.forEach { it.file.delete() }
+        }
+    }
+
+    private class ImportedFile(val file: File, val sha256: String, val zip: Boolean)
+
+    private fun installImports(copies: List<ImportedFile>): KaraokeImportSummary {
+        // 先找清单，模型要对照清单里的校验值才能确认身份
+        val imported = copies.asSequence()
+            .filter { !it.zip && it.file.length() <= MAX_MANIFEST_BYTES }
+            .firstNotNullOfOrNull { usableManifest(it.file.readText()) }
+        val manifest = imported?.let(::withInstalledModels) ?: cachedManifest()
+        var runtime = false
+        var models = 0
+        copies.forEach { copy ->
+            val model = manifest?.models?.firstOrNull { it.file.sha256 == copy.sha256 }
+            when {
+                model != null -> {
+                    store.installModel(copy.file, model)
+                    models++
+                }
+                copy.zip && abi != null && store.installRuntime(copy.file, abi) -> runtime = true
+            }
+        }
+        // 清单最后写：中途失败时仍然沿用原来的清单和模型
+        if (imported != null && manifest != null) store.writeManifest(manifest.toJson())
+        return KaraokeImportSummary(imported != null, runtime, models)
+    }
+
+    private fun copyImport(source: KaraokeImportSource, target: File): ImportedFile? {
+        val input = source.open() ?: return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        var head = ByteArray(0)
+        input.use {
+            target.outputStream().use { output ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (total == 0L) head = buffer.copyOf(minOf(read, ZipMagic.size))
+                    total += read
+                    if (total > MAX_IMPORT_BYTES) {
+                        target.delete()
+                        return null
+                    }
+                    digest.update(buffer, 0, read)
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        return ImportedFile(target, sha256, head.contentEquals(ZipMagic))
+    }
+
+    private fun usableManifest(text: String): KaraokeManifest? =
+        (parseKaraokeManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID) as? KaraokeManifestResult.Usable)?.manifest
+
+    private fun parseOrThrow(text: String): KaraokeManifest =
+        when (val result = parseKaraokeManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID)) {
+            is KaraokeManifestResult.Usable -> result.manifest
+            KaraokeManifestResult.NeedsNewerApp -> throw KaraokeInstallException(KaraokeInstallFailure.APP_TOO_OLD)
+            KaraokeManifestResult.Invalid -> throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+        }
+}

@@ -187,6 +187,8 @@ android {
         jniLibs {
             // 压缩 APK 内的 native so，优先降低 release 下载体积
             useLegacyPackaging = true
+            // 人声分离的推理运行库在用户启用功能时才下载，安装包里只保留它的 Java 接口
+            excludes += setOf("**/libexecutorch.so", "**/libfbjni.so", "**/libc++_shared.so")
         }
         resources {
             // Compose instrumentation 依赖 kotlinx.coroutines 的 ServiceLoader，

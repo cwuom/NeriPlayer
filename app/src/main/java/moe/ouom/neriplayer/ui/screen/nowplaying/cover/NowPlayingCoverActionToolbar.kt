@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTrans
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
@@ -89,7 +90,9 @@ internal data class NowPlayingCoverToolbarStatus(
     val sleepTimerActive: Boolean,
     val lyricsAvailable: Boolean,
     val lyricsShowing: Boolean,
-    val activeColor: Color
+    val activeColor: Color,
+    /** 引导页里的预览不能改动真实的播放状态 */
+    val karaokeEnabled: Boolean
 )
 
 internal data class NowPlayingCoverToolbarActions(
@@ -150,7 +153,7 @@ internal fun toolbarRowArrangement(
     spec: NowPlayingCoverToolbarLayoutSpec
 ): Arrangement.Horizontal = when {
     layout.useEqualWidthSlots -> Arrangement.Start
-    // 半折叠时和上方播放键共用一套列网格
+    // 半折叠时和上方播放键用同一种等宽格子
     spec.tabletop -> NowPlayingTabletopGrid
     else -> toolbarSpacedArrangement(spec)
 }
@@ -301,6 +304,13 @@ private fun NowPlayingCoverToolbarRow(
                 tint = toolbarActiveTint(isDlnaActive, status.activeColor, LocalContentColor.current)
             )
         }
+        KaraokeToolbarButton(
+            iconSize = layout.iconSize,
+            activeColor = status.activeColor,
+            normalColor = LocalContentColor.current,
+            modifier = buttonModifier.coverToolbarBounds("btn_karaoke", sharedTransitionScope, animatedVisibilityScope),
+            enabled = status.karaokeEnabled
+        )
         NowPlayingCoverLyricsButton(
             status, layout.iconSize, buttonModifier, sharedTransitionScope,
             animatedVisibilityScope, actions.onLyrics, spec.lyricsAdjustBehavior
