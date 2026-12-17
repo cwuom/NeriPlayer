@@ -260,6 +260,69 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `the idle worker frees its windows until the next input is ready`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+        repeat(90) {
+            clock += 500_000_000L
+            assertFalse(engine.step())
+            engine.unloadIfIdle()
+        }
+
+        assertEquals(0, engine.retainedWindowBytes)
+        assertFalse(engine.step())
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+
+        offer(frames = layout.windowFrames)
+        assertTrue(engine.step())
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+    }
+
+    @Test
+    fun `cached playback can free its windows without a loaded model`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        stream.flush(holdForVocals = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(listener.reused > 0)
+        assertEquals(1, factory.created.size)
+        engine.detach(stream)
+        engine.unloadIfIdle()
+        assertTrue(engine.idleWaitMs() > 0)
+
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+    }
+
+    @Test
+    fun `an idle worker wakes for a final window shorter than the model input`() {
+        var signals = 0
+        val short = KaraokeStream(format, layout.windowFrames, 0) { signals++ }
+        engine.attachForTest(short)
+        assertFalse(engine.step())
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0L, engine.idleWaitMs())
+        assertEquals(0, engine.retainedWindowBytes)
+        short.offer(ByteBuffer.allocate(200 * format.frameBytes), 0L)
+        val beforeEnd = signals
+        short.markEnded()
+        assertTrue(signals > beforeEnd)
+        assertTrue(engine.step())
+        assertEquals(200L, short.progress().bufferedVocalFrames)
+    }
+
+    @Test
     fun `a failed idle release cannot escape or close the same handle twice`() {
         attachWithAudio(frames = 2 * layout.windowFrames)
         drainWindows()

@@ -90,10 +90,15 @@ internal class KaraokeEngine(
     private var loadedThreads = 0
     private var failedModel: KaraokeModelSpec? = null
     private var lastWorkNanos = 0L
+    private var lastBufferUseNanos = 0L
     private var scratch = ByteArray(0)
     private var scratchView: ByteBuffer = ByteBuffer.wrap(scratch)
     private var windowIn = FloatArray(0)
     private var windowOut = FloatArray(0)
+
+    @VisibleForTesting
+    internal val retainedWindowBytes: Int
+        get() = scratch.size + (windowIn.size + windowOut.size) * Float.SIZE_BYTES
 
     fun attach(target: KaraokeStream) {
         connect(target)
@@ -169,10 +174,11 @@ internal class KaraokeEngine(
     }
 
     // 正在分离时定期醒来刷新状态；只剩模型还占着内存时偶尔醒来看是否该卸载；否则一直睡到被叫醒
-    private fun idleWaitMs(): Long = when {
+    @VisibleForTesting
+    internal fun idleWaitMs(): Long = when {
+        separator == null && scratch.isEmpty() -> 0L
         stream != null && snapshot().wanted -> STATUS_POLL_MS
-        separator != null -> IDLE_POLL_MS
-        else -> 0L
+        else -> IDLE_POLL_MS
     }
 
     /** 做一个窗口的工作；当前没有可做的工作时返回 false */
@@ -193,11 +199,10 @@ internal class KaraokeEngine(
         val layout = model.layout.at(current.format.modelSampleRate)
         current.setWindow(layout.windowFrames)
         current.setSeparating(true)
-        fitWindowBuffers(current.windowFrames)
         val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
         val store = if (state.reuseResults) results() else NoVocalResults
         val started = nanoTime()
-        val work = current.takeWork(scratchFor(current), hop)
+        val work = takeWindow(current, hop, started)
         if (work == null) {
             // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
             // 存过结果时先看第一个窗口能不能直接用，能用就不必载入
@@ -272,6 +277,15 @@ internal class KaraokeEngine(
         return created
     }
 
+    private fun takeWindow(current: KaraokeStream, hop: Int, started: Long): KaraokeWork? {
+        val resizing = scratch.size != current.windowBytes
+        if (resizing && !current.prepareWork(hop)) return null
+        val work = current.takeWork(scratchFor(current), hop)
+        if (resizing || work != null) lastBufferUseNanos = started
+        if (work != null) fitWindowBuffers(current.windowFrames)
+        return work
+    }
+
     private fun fitWindowBuffers(windowFrames: Int) {
         val samples = windowFrames * MODEL_CHANNELS
         if (windowIn.size == samples) return
@@ -314,7 +328,15 @@ internal class KaraokeEngine(
 
     @VisibleForTesting
     internal fun unloadIfIdle() {
-        if (separator == null || nanoTime() - lastWorkNanos < UNLOAD_IDLE_NANOS) return
+        val now = nanoTime()
+        // 复用缓存时也会用到窗口，但可能从未载入模型
+        if (scratch.isNotEmpty() && now - lastBufferUseNanos >= UNLOAD_IDLE_NANOS) {
+            scratch = ByteArray(0)
+            scratchView = ByteBuffer.wrap(scratch)
+            windowIn = FloatArray(0)
+            windowOut = FloatArray(0)
+        }
+        if (separator == null || now - lastWorkNanos < UNLOAD_IDLE_NANOS) return
         resting = true
         closeSeparator()
         listener.onUnloaded()
