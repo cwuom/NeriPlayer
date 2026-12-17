@@ -48,6 +48,9 @@ class KaraokeControllerTest {
 
     private val port = FakePort()
     private val power = MutableStateFlow(KaraokePowerCondition())
+
+    /** 开启时会同步读一次当前温度 */
+    private var whenEnabled: () -> Unit = {}
     private val stored = MutableStateFlow("")
     private val saved = ArrayList<String>()
     private val enabledChanges = ArrayList<Boolean>()
@@ -164,6 +167,21 @@ class KaraokeControllerTest {
         runCurrent()
         assertEquals("p", port.last.model?.id)
         assertNull(controller.state.value.fallback)
+    }
+
+    @Test
+    fun `a device that is already warm starts with the lighter model`() = heavyModelTest { controller ->
+        controller.setEnabled(false)
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 2) }
+        controller.setEnabled(true)
+
+        assertEquals("m", port.last.model?.id)
+        assertEquals(KaraokeFallback.WARM, controller.state.value.fallback)
+
+        controller.setEnabled(false)
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 3) }
+        controller.setEnabled(true)
+        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
     }
 
     @Test
@@ -329,7 +347,10 @@ class KaraokeControllerTest {
                     powerCondition = power,
                     storedSettings = stored,
                     saveSettings = { saved += it },
-                    onEnabledChanged = { enabledChanges += it },
+                    onEnabledChanged = { enabled ->
+                        enabledChanges += enabled
+                        if (enabled) whenEnabled() else power.value = KaraokePowerCondition()
+                    },
                     onPcmDemandChanged = { pcmRefreshes++ }
                 )
             )

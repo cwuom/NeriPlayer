@@ -109,8 +109,14 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         tuner.reset()
         if (enabled) environment.runtime.retryLoading()
         environment.onEnabledChanged(enabled)
+        // 开始监听时可能已经读到了当前温度，所以按它重新判断，不能直接清零
         change("enabled=$enabled") {
-            it.copy(enabled = enabled, failedModelId = null, overheated = false, coolingDown = false).withoutLimits()
+            it.copy(
+                enabled = enabled,
+                failedModelId = null,
+                overheated = it.condition.overheated,
+                coolingDown = it.condition.warm
+            ).withoutLimits()
         }
         environment.onPcmDemandChanged()
         return true
