@@ -7,8 +7,10 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Looper
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -218,6 +220,119 @@ class PlayerManagerAudioDeviceRoutePortTest {
             shadowOf(system).setOutputDevices(connected)
             PlayerManager.playerPreferences.updateOutput { output }
             PlayerManager.engine.installForTest(application = app)
+        }
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `the playing track retains its original port among same type outputs`() {
+        val track = mock(AudioTrack::class.java)
+        withHeadsets { port, monitor, first, other ->
+            `when`(track.routedDevices).thenReturn(listOf(first, other))
+            monitor.onTrackPlayback(track, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val original = port.readCurrentDevice()
+            assertEquals(701, original.portId)
+            `when`(track.routedDevices).thenReturn(listOf(other, first))
+            assertEquals(original, port.readCurrentDevice(refreshConnections = true, previous = original))
+            `when`(track.routedDevices).thenReturn(listOf(other))
+            assertEquals(702, port.readCurrentDevice(previous = original).portId)
+        }
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `the listener pairs the recorded media output with its removal in either order`() = runTest {
+        val track = mock(AudioTrack::class.java)
+        val display = device(AudioDeviceInfo.TYPE_HDMI)
+        val unrelated = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(unrelated.id).thenReturn(703)
+        `when`(unrelated.isSink).thenReturn(true)
+        `when`(unrelated.productName).thenReturn("Headset")
+        withHeadsets { port, monitor, first, other ->
+            `when`(first.isSink).thenReturn(true)
+            var outputs = listOf(first, other)
+            `when`(track.routedDevices).thenAnswer { outputs }
+            monitor.onTrackPlayback(track, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            for (routeFirst in listOf(true, false)) {
+                outputs = listOf(first, other)
+                val listener = AudioDeviceRouteOwnerTest.RecordingPort(port.readCurrentDevice())
+                listener.state = listener.state.copy(listenTogetherActive = true, isPlaying = true)
+                val live = object : AudioDeviceRoutePort by listener {
+                    override fun readCurrentDevice(refreshConnections: Boolean, previous: AudioDevice?): AudioDevice =
+                        port.readCurrentDevice(refreshConnections, previous)
+                }
+                val owner = AudioDeviceRouteOwner(backgroundScope, live)
+                owner.register()
+                val callback = requireNotNull(listener.registeredCallback)
+                outputs = listOf(other, first)
+                owner.onPlaybackRouteChanged(initial = false)
+                fun switchOutput() {
+                    outputs = listOf(display)
+                    owner.onPlaybackRouteChanged(initial = false)
+                }
+                if (routeFirst) switchOutput()
+                callback.onAudioDevicesRemoved(arrayOf(unrelated))
+                assertTrue(listener.events.none { it.startsWith("suppress:") })
+                callback.onAudioDevicesRemoved(arrayOf(first))
+                if (!routeFirst) switchOutput()
+                assertEquals(1, listener.events.count { it == "suppress:listen_together_output_disconnect" })
+                assertTrue(listener.events.none { it.startsWith("pause:") })
+                owner.release()
+            }
+        }
+    }
+
+    @Test
+    fun `an ambiguous connection list preserves a known media port but cannot pick a new one`() {
+        val track = mock(AudioTrack::class.java)
+        withHeadsets { port, monitor, _, other ->
+            assertEquals(null, port.readCurrentDevice().portId)
+            `when`(track.routedDevice).thenReturn(other)
+            monitor.onTrackPlayback(track, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val original = port.readCurrentDevice()
+            assertEquals(702, original.portId)
+            `when`(track.routedDevice).thenReturn(null)
+            assertEquals(original, port.readCurrentDevice(refreshConnections = true, previous = original))
+            assertEquals(null, port.readCurrentDevice(previous = original.copy(portId = 703)).portId)
+            assertEquals(null, port.readCurrentDevice(previous = original.copy(portId = null)).portId)
+            assertEquals(null, port.readCurrentDevice(previous = original.copy(type = AudioDeviceInfo.TYPE_USB_DEVICE)).portId)
+        }
+    }
+
+    private fun withHeadsets(
+        block: (AudioDeviceRoutePort, AudioOutputRouteMonitor, AudioDeviceInfo, AudioDeviceInfo) -> Unit
+    ) {
+        val app = RuntimeEnvironment.getApplication()
+        val system = app.getSystemService(AudioManager::class.java)
+        val connected = system.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val session = PlayerManager.runtimeSession
+        val previous = PlayerManager.engine.applicationForTest
+        val output = PlayerManager.playerPreferences.output
+        val oldBluetooth = PlayerManager.nowPlaying.bluetoothOutputConnected.value
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val first = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val other = device(first.type)
+        `when`(first.id).thenReturn(701)
+        `when`(other.id).thenReturn(702)
+        for (headset in listOf(first, other)) `when`(headset.productName).thenReturn("Headset")
+        check(session.audioOutputRouteMonitor == null)
+        try {
+            PlayerManager.engine.installForTest(application = app)
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+            shadowOf(system).setOutputDevices(listOf(first, other))
+            session.startAudioOutputRouteMonitor(monitor)
+            block(PlayerManagerAudioDeviceRoutePort, monitor, first, other)
+        } finally {
+            session.stopAudioOutputRouteMonitor()
+            shadowOf(system).setOutputDevices(connected)
+            PlayerManager.nowPlaying.publishBluetoothOutputConnected(oldBluetooth)
+            PlayerManager.playerPreferences.updateOutput { output }
+            PlayerManager.engine.installForTest(application = previous)
         }
     }
 

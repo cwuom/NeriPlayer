@@ -686,6 +686,20 @@ class AudioDeviceRouteOwnerTest {
     }
 
     @Test
+    fun `a confirmed removal survives an intermediate route without a port id`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = bluetooth.copy(portId = null)
+        checkNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(1, port.events.count { it == "suppress:listen_together_output_disconnect" })
+    }
+
+    @Test
     fun `a fallback product label cannot turn a removed port into a new route`() = runTest {
         val port = RecordingPort(bluetooth)
         port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
@@ -812,7 +826,7 @@ class AudioDeviceRouteOwnerTest {
         assertEquals(3, port.connectionRefreshes)
     }
 
-    private class RecordingPort(var device: AudioDevice) : AudioDeviceRoutePort {
+    internal class RecordingPort(var device: AudioDevice) : AudioDeviceRoutePort {
         var state = AudioDeviceRouteSnapshot(true, false, false, false, false, false, false, false, false, false)
         var gate: String? = null
         var native = UsbExclusiveNativeState()
@@ -823,7 +837,7 @@ class AudioDeviceRouteOwnerTest {
         override fun snapshot(): AudioDeviceRouteSnapshot = state
         override fun ensureInitialized() = Unit
         var connectionRefreshes = 0
-        override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
+        override fun readCurrentDevice(refreshConnections: Boolean, previous: AudioDevice?): AudioDevice {
             if (refreshConnections) connectionRefreshes++
             return device
         }

@@ -43,7 +43,9 @@ class AudioOutputRouteMonitorTest {
 
         receiver.onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x4000))
         assertEquals(AudioOutputRoute.USB, routes.last())
-        assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, requireNotNull(monitor.routedMediaDevices()).single().type)
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(true, route.inferredFromTypes)
+        assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, route.devices.single().type)
 
         val refreshes = routes.size
         receiver.onReceive(context, streamDevicesIntent(AudioManager.STREAM_RING, 0x2))
@@ -85,7 +87,9 @@ class AudioOutputRouteMonitorTest {
         monitor.start()
         assertEquals(AudioOutputRoute.WIRED, routes.last())
         registeredReceiver(context).onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x8))
-        assertEquals(listOf(wired), monitor.routedMediaDevices())
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(true, route.inferredFromTypes)
+        assertEquals(listOf(wired), route.devices)
         monitor.stop()
     }
 
@@ -150,7 +154,7 @@ class AudioOutputRouteMonitorPlaybackTest {
         monitor.onTrackPlayback(track, true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(AudioOutputRoute.SPEAKER, routes.last())
-        assertEquals(emptyList<AudioDeviceInfo>(), monitor.routedMediaDevices())
+        assertEquals(emptyList<AudioDeviceInfo>(), monitor.mediaRoute()?.devices)
         `when`(track.routedDevice).thenReturn(headset)
         monitor.refresh()
         assertEquals(AudioOutputRoute.BLUETOOTH, routes.last())
@@ -245,14 +249,16 @@ class AudioOutputRouteMonitorPlaybackTest {
         assertEquals(AudioOutputRoute.SPEAKER, outputs.last().route)
         assertEquals(false, monitor.offloadedPlayback())
         assertEquals(listOf(true), changes)
-        assertEquals(speaker, requireNotNull(monitor.routedMediaDevices()).single())
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(false, route.inferredFromTypes)
+        assertEquals(speaker, route.devices.single())
         val listener = mockingDetails(track).invocations.single { it.method.name == "addOnRoutingChangedListener" }
             .getArgument<AudioRouting.OnRoutingChangedListener>(0)
         for (output in listOf(buds, car, buds)) {
             current = output
             listener.onRoutingChanged(track)
             assertEquals("bluetooth:${output.productName}", outputs.last().deviceKey)
-            assertEquals(output, requireNotNull(monitor.routedMediaDevices()).single())
+            assertEquals(output, requireNotNull(monitor.mediaRoute()?.devices).single())
             assertEquals(false, changes.last())
         }
         for (type in listOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC)) {

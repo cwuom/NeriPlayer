@@ -42,7 +42,7 @@ internal data class AudioDeviceRouteSnapshot(
 internal interface AudioDeviceRoutePort {
     fun snapshot(): AudioDeviceRouteSnapshot
     fun ensureInitialized()
-    fun readCurrentDevice(refreshConnections: Boolean = false): AudioDevice
+    fun readCurrentDevice(refreshConnections: Boolean = false, previous: AudioDevice? = null): AudioDevice
     fun publishCurrentDevice(device: AudioDevice)
     fun registerCallback(callback: AudioDeviceCallback)
     fun unregisterCallback(callback: AudioDeviceCallback)
@@ -199,7 +199,7 @@ internal class AudioDeviceRouteOwner(
         val state = port.snapshot()
         if (state.usbExclusiveEnabled && port.nativeState().ownsPlayerOutput()) return
         val previous = currentDevice
-        val next = port.readCurrentDevice()
+        val next = port.readCurrentDevice(previous = previous)
         if (previous == next) return
         publish(next)
         if (initial) {
@@ -215,7 +215,7 @@ internal class AudioDeviceRouteOwner(
 
     fun onDeviceChange(usbTopologyChanged: Boolean, wasRemoved: (AudioDevice) -> Boolean = { false }) {
         val previous = currentDevice
-        val next = port.readCurrentDevice(refreshConnections = true)
+        val next = port.readCurrentDevice(refreshConnections = true, previous = previous)
         publish(next)
         val routeChanged = previous != next
         val state = port.snapshot()
@@ -391,7 +391,7 @@ internal class AudioDeviceRouteOwner(
             if (!state.stopOnBluetoothDisconnect || !state.playbackActiveForNoisyRoute()) {
                 return "bluetooth_disconnect_canceled:$reason"
             }
-            val confirmed = port.readCurrentDevice()
+            val confirmed = port.readCurrentDevice(previous = currentDevice)
             publish(confirmed)
             if (!isBluetoothOutputType(confirmed.type) && confirmed.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
                 return "bluetooth_disconnect_rerouted:${confirmed.type}"
@@ -423,10 +423,12 @@ private fun AudioDevice.changedOutputTo(other: AudioDevice): Boolean =
 // 系统可能先切换音轨，也可能先报告耳机移除，只在短时间内配对这两条通知
 private class ListenerOutputLoss(private val elapsedMs: () -> Long) {
     private class Pending(val source: AudioDevice, val removed: Boolean, val timeMs: Long) {
-        fun completes(now: Long, previous: AudioDevice, next: AudioDevice, wasRemoved: (AudioDevice) -> Boolean): Boolean {
-            if (now - timeMs !in 0L..CALLBACK_PAIR_WINDOW_MS) return false
+        fun recentAt(now: Long): Pending? = takeIf { now - timeMs in 0L..CALLBACK_PAIR_WINDOW_MS }
+
+        fun completes(previous: AudioDevice, next: AudioDevice, wasRemoved: (AudioDevice) -> Boolean): Boolean {
             if (!source.changedOutputTo(next)) return false
-            if (removed) return source.usesPort(previous.type, previous.portId)
+            // 移除时已核对过端口，切换途中的同类匿名路由不能推翻这次确认
+            if (removed) return !source.changedOutputTo(previous)
             return !previous.changedOutputTo(next) && wasRemoved(source)
         }
     }
@@ -451,7 +453,7 @@ private class ListenerOutputLoss(private val elapsedMs: () -> Long) {
             return false
         }
         val now = elapsedMs()
-        if (pending?.completes(now, previous, next, wasRemoved) == true) {
+        if (pending?.recentAt(now)?.completes(previous, next, wasRemoved) == true) {
             clear()
             return true
         }
