@@ -588,23 +588,73 @@ class SyncSessionTest {
         local.data = SyncData(playlists = listOf(playlist(950, song(1))))
         backend.data = SyncData(playlists = listOf(playlist(40).copy(name = "remote")))
         backend.changed = true
-        backend.onFetch = { backend.nameCheckpoint = null }
+        backend.onFetch = { backend.playlistCheckpointData = null }
         session.execute { backend }.getOrThrow()
         assertNames("remote", "remote")
     }
 
     @Test
+    fun `a partial legacy removal is not reinserted from an unchanged local copy`() = runTest {
+        val original = playlist(20, song(1), song(2))
+        setPlaylists(original, original)
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(playlist(950, song(1))))
+        val version = backend.version
+        val result = session.execute { backend }.getOrThrow()
+        assertMemberIds(1)
+        assertEquals(1, result.songsRemoved)
+        assertEquals(version, backend.version)
+    }
+
+    @Test
+    fun `a remote title change cannot undo a local legacy removal`() = runTest {
+        val original = playlist(20, song(1), song(2))
+        setPlaylists(original, original)
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        local.data = SyncData(playlists = listOf(playlist(950, song(1))))
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(original.copy(name = "other", modifiedAt = 960)))
+        session.execute { backend }.getOrThrow()
+        assertMemberIds(1)
+        assertNames("other", "other")
+    }
+
+    @Test
+    fun `an edit back to the original title survives a failure after playlist apply`() = runTest {
+        setPlaylists(playlist(110).copy(name = "A"), playlist(105).copy(name = "B"))
+        session.execute { backend }.getOrThrow()
+        acknowledgeSession()
+        val checkpoint = backend.savedTime
+        backend.changed = true
+        backend.data = SyncData(playlists = listOf(playlist(950).copy(name = "C")))
+        local.rejectAfterPlaylists = true
+        session.execute { backend }.getOrThrow()
+        assertNames("C", "C")
+        assertEquals(checkpoint, backend.savedTime)
+        assertEquals(1, backend.followUps)
+
+        local.rejectAfterPlaylists = false
+        local.data = SyncData(playlists = listOf(playlist(960).copy(name = "A")))
+        local.epoch++
+        session.execute { backend }.getOrThrow()
+        assertNames("A", "A")
+    }
+
+    @Test
     fun `a malformed checkpoint cannot choose a title and is repaired after apply`() = runTest {
         setPlaylists(playlist(110).copy(name = "private A"), playlist(20).copy(name = "private B"))
-        backend.nameCheckpoint = "{bad"
+        backend.playlistCheckpointData = "{bad"
         local.acceptApply = false
         session.execute { backend }.getOrThrow()
         assertNames("private A", "private B")
-        assertEquals("{bad", backend.nameCheckpoint)
+        assertEquals("{bad", backend.playlistCheckpointData)
 
         local.acceptApply = true
         session.execute { backend }.getOrThrow()
-        val checkpoint = checkNotNull(backend.nameCheckpoint)
+        val checkpoint = checkNotNull(backend.playlistCheckpointData)
         assertFalse(checkpoint.contains("private"))
         assertFalse(checkpoint == "{bad")
         acknowledgeSession()
@@ -666,13 +716,22 @@ class SyncSessionTest {
         var remoteChanged = false
         var applied = 0
         var acceptApply = true
+        var rejectAfterPlaylists = false
         var guardHistory = false
         val remoteChangeFlags = ArrayList<Boolean>()
         var onApply: () -> Unit = {}
         override suspend fun awaitInitialized() = initialized
         override fun mutationVersion() = epoch
         override suspend fun snapshot() = store.fromLegacy(data)
-        override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean {
+        override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean =
+            applyWithPlaylistCheckpoint(dataset, remoteChanged, expectedMutationVersion) {}
+
+        override suspend fun applyWithPlaylistCheckpoint(
+            dataset: SyncDataset,
+            remoteChanged: Boolean,
+            expectedMutationVersion: Long,
+            onPlaylistsApplied: () -> Unit
+        ): Boolean {
             val data = dataset.readForTest()
             assertEquals(epoch, expectedMutationVersion)
             applied++
@@ -683,8 +742,9 @@ class SyncSessionTest {
                 this.data = if (guardHistory && !remoteChanged && this.data.recentPlays.isNotEmpty()) {
                     data.copy(recentPlays = this.data.recentPlays)
                 } else data
+                onPlaylistsApplied()
             }
-            return acceptApply
+            return acceptApply && !rejectAfterPlaylists
         }
     }
 
@@ -699,7 +759,7 @@ class SyncSessionTest {
         var migration = false
         var savedVersion: Int? = null
         var savedTime: Long? = null
-        var nameCheckpoint: String? = null
+        var playlistCheckpointData: String? = null
         var completedTime: Long? = null
         var acceptCompletedTime = true
         var followUps = 0
@@ -731,8 +791,8 @@ class SyncSessionTest {
         override fun isConflict(error: Throwable?) = error is Conflict
         override fun saveRemoteVersion(version: Int) { savedVersion = version }
         override fun saveSyncTime(timestamp: Long) { savedTime = timestamp }
-        override fun playlistNameCheckpoint() = nameCheckpoint
-        override fun savePlaylistNameCheckpoint(checkpoint: String) { nameCheckpoint = checkpoint }
+        override fun playlistCheckpoint() = playlistCheckpointData
+        override fun savePlaylistCheckpoint(checkpoint: String) { playlistCheckpointData = checkpoint }
         override fun saveCompletedSyncTime(timestamp: Long): Boolean {
             if (acceptCompletedTime) completedTime = timestamp
             return acceptCompletedTime

@@ -24,7 +24,7 @@
 
 ### 歌单改名
 
-完成一次同步后，本机在当前同步目标的加密偏好中记录歌单名称摘要。改动歌曲或顺序不会替用户决定名称。两端改名发生冲突时，本地和远端各保留自己的名称，其它内容照常同步。手动同步会提示第一对冲突名称和待处理数量。可在一端重命名后再次同步，或直接让两端同名。更换目标会清除原有检查点。
+歌单写入后，本机会在当前同步目标的加密偏好中记录名称和成员摘要。即使后续历史记录等步骤失败，重试也能识别新的改名。只有一端成员有变时，另一端不会把已删的旧成员补回。没有共同检查点或明确删除记录时，无法区分部分旧式删除和延迟新增，此时优先保留歌曲。改动歌曲或顺序不会替用户决定名称。两端改名发生冲突时，本地和远端各保留自己的名称，其它内容照常同步。手动同步会提示第一对冲突名称和待处理数量。可在一端重命名后再次同步，或直接让两端同名。更换目标会清除原有检查点。
 
 ### 📦 归档协议
 
@@ -316,7 +316,7 @@ Sources are in `src/main/java/moe/ouom/neriplayer`:
 
 ### Playlist renames
 
-After a successful sync, the device stores name fingerprints in the encrypted preferences for that target. Editing songs or changing their order cannot settle a rename. Conflicting titles stay on their respective sides while other data syncs. Manual sync shows the first pair and the pending count. Rename the playlist on one side and sync again, or give both copies the same title. Changing targets clears the checkpoint.
+After playlists are applied, the device stores title and membership fingerprints in encrypted preferences for that target. A later failure applying history does not hide a new rename on retry. An unchanged copy cannot restore a legacy member removed on the other side. With no shared checkpoint or deletion evidence, ambiguous partial removals are indistinguishable from delayed additions and the merge favors keeping songs. Editing songs or changing their order cannot settle a rename. Conflicting titles stay on their respective sides while other data syncs. Manual sync shows the first pair and the pending count. Rename the playlist on one side and sync again, or give both copies the same title. Changing targets clears the checkpoint.
 
 ### 📦 Archive protocol
 

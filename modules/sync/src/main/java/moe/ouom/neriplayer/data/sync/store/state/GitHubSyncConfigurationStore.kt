@@ -63,9 +63,9 @@ internal class GitHubSyncConfigurationStore(private val encryptedPrefs: SharedPr
 
     fun saveLastCompletedSyncTime(timestamp: Long) = completionTime.save(timestamp)
 
-    fun playlistNameCheckpoint(): String? = completionTime.playlistNameCheckpoint()
+    fun playlistCheckpoint(): String? = completionTime.playlistCheckpoint(::storedRepository)
 
-    fun savePlaylistNameCheckpoint(checkpoint: String) = completionTime.savePlaylistNameCheckpoint(checkpoint)
+    fun savePlaylistCheckpoint(checkpoint: String) = completionTime.savePlaylistCheckpoint(checkpoint, ::storedRepository)
 
     fun captureSyncMetadataGuard(): (() -> Unit) -> Boolean = completionTime.captureConfigurationGuard()
 

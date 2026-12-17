@@ -17,6 +17,23 @@ class SyncLocalDataApplierTest {
     }
 
     @Test
+    fun `playlist checkpoint advances before later failures but never on a rejected playlist`() = runTest {
+        for (rejected in listOf("deletions", "playlists", "favorites", "history")) {
+            val host = MemoryHost(rejected)
+            val checkpoints = mutableListOf<List<String>>()
+            val applied = SyncLocalDataApplier(host).apply(
+                SyncData(deviceId = "snapshot"), true, 42L,
+                onPlaylistsApplied = { checkpoints += host.sections.toList() }
+            )
+            assertFalse(applied)
+            val expected = if (rejected == "favorites" || rejected == "history") {
+                listOf(listOf("deletions", "playlists"))
+            } else emptyList()
+            assertEquals(expected, checkpoints)
+        }
+    }
+
+    @Test
     fun `rejected epoch stops subsequent local writes`() = runTest {
         val order = listOf("deletions", "playlists", "favorites", "history", "statistics", "skip")
         for (rejected in order - "statistics") {

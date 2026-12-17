@@ -7,11 +7,13 @@ class SyncLocalDataApplier(private val host: SyncLocalApplyHost) {
         data: SyncData,
         remoteChanged: Boolean,
         expectedMutationVersion: Long,
+        onPlaylistsApplied: () -> Unit = {},
         applyPlayback: suspend () -> Boolean = { true }
     ): Boolean {
         // 永久恢复记录先落盘，后续容器写入中断也不能失去防回流依据
         if (!host.applyDeletions(data, expectedMutationVersion)) return false
         if (!host.applyPlaylists(data, expectedMutationVersion)) return false
+        onPlaylistsApplied()
         if (!host.applyFavorites(data, expectedMutationVersion)) return false
         if (!host.applyHistory(data, remoteChanged, expectedMutationVersion)) return false
         if (!applyPlayback()) return false
