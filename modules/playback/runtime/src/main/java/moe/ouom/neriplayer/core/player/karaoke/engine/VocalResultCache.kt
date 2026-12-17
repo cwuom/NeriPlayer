@@ -44,7 +44,7 @@ internal object NoVocalResults : VocalResultStore {
 }
 
 /**
- * 窗口内容的指纹：原始 PCM、格式和模型文件都相同，分离结果才相同
+ * 窗口内容的指纹：原始 PCM、格式、模型文件和频谱布局都相同，分离结果才相同
  * 不需要知道正在播放哪首歌，也不会在本地留下歌曲信息；任何一个采样不同都不会用错结果
  */
 @UnstableApi
@@ -57,7 +57,12 @@ internal fun vocalResultKey(
     val digest = MessageDigest.getInstance("SHA-256")
     // 模型的文件名里带有内容的校验值，换了权重就不会再用旧结果
     digest.update(model.file.name.toByteArray())
-    val shape = intArrayOf(format.sampleRate, format.channelCount, format.encoding, work.step.validFrames)
+    // 布局随清单下发，同一个模型文件也可能换布局
+    val layout = model.layout.at(format.modelSampleRate)
+    val shape = intArrayOf(
+        format.sampleRate, format.channelCount, format.encoding, work.step.validFrames,
+        layout.fftSize, layout.hop, layout.bins, layout.frames
+    )
     digest.update(ByteBuffer.allocate(shape.size * Int.SIZE_BYTES).also { it.asIntBuffer().put(shape) }.array())
     digest.update(scratch, 0, work.sourceFrames * format.frameBytes)
     return digest.digest().take(KEY_BYTES).joinToString("") { "%02x".format(it) }
@@ -128,9 +133,10 @@ internal class VocalResultCache(
 
     // 从旧到新排列；第一次用到时才读目录
     private fun entries(): LinkedHashMap<String, Long> = index ?: LinkedHashMap<String, Long>().also { found ->
-        directory.listFiles { file -> file.name.endsWith(EXTENSION) }.orEmpty()
-            .sortedBy(File::lastModified)
-            .forEach { found[it.name.removeSuffix(EXTENSION)] = it.length() }
+        val (stored, unfinished) = directory.listFiles().orEmpty().partition { it.name.endsWith(EXTENSION) }
+        // 写到一半进程就结束时留下的临时文件，不删就一直占着空间又不计入上限
+        unfinished.forEach(File::delete)
+        stored.sortedBy(File::lastModified).forEach { found[it.name.removeSuffix(EXTENSION)] = it.length() }
         totalBytes = found.values.sum()
         index = found
     }

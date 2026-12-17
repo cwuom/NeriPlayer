@@ -19,14 +19,14 @@ private const val MAX_SPECTRUM_CELLS = 1 shl 21
 private const val CD_RATE = 44_100
 private const val DVD_RATE = 48_000
 
-/** 原生 FFT 支持 2^k 和 35 * 2^k 点；35 / 32 与 48 / 44.1 只差 0.5% */
+/** 原生 FFT 支持 2^k 点和不小于 280 的 35 * 2^k 点；35 / 32 与 48 / 44.1 只差 0.5% */
 private const val DVD_FFT_FACTOR = 35
 private const val CD_FFT_FACTOR = 32
-private const val MIN_SCALABLE_FFT = 256
+private const val MIN_DVD_FFT = 280
 
 private fun isFftSize(size: Int): Boolean {
     val odd = size shr size.countTrailingZeroBits()
-    return odd == 1 || odd == DVD_FFT_FACTOR
+    return odd == 1 || (odd == DVD_FFT_FACTOR && size >= MIN_DVD_FFT)
 }
 
 /** 模型约定的频谱布局，随发布清单下发；默认值对应当前训练出的模型 */
@@ -51,14 +51,16 @@ internal data class KaraokeStftLayout(
      *
      * 模型只认识每个频点对应多少赫兹、相邻两帧隔多少毫秒。48 kHz 的音频把 FFT 长度和帧移按比例放大，
      * 这两个含义就保持不变，既不用重采样，也不会像直接送入那样让整个频谱偏移 9%、分离变差
+     * 放大后不受支持的布局仍按原样直接送入：分离差一些，但模型还能用
      */
     fun at(rate: Int): KaraokeStftLayout {
-        if (sampleRate != CD_RATE || rate != DVD_RATE || fftSize < MIN_SCALABLE_FFT) return this
-        return copy(
+        if (sampleRate != CD_RATE || rate != DVD_RATE || fftSize % CD_FFT_FACTOR != 0) return this
+        val scaled = copy(
             sampleRate = rate,
             fftSize = fftSize / CD_FFT_FACTOR * DVD_FFT_FACTOR,
             hop = (hop.toDouble() * DVD_RATE / CD_RATE).roundToInt()
         )
+        return if (scaled.isUsable) scaled else this
     }
 }
 

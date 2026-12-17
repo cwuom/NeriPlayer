@@ -39,6 +39,21 @@ class KaraokeStftLayoutTest {
         assertTrue(light.copy(fftSize = 4_480).isUsable)
         assertFalse(light.copy(fftSize = 4_458).isUsable)
         assertFalse(light.copy(fftSize = 5_120).isUsable)
+        val short = KaraokeStftLayout(fftSize = 280, hop = 70, bins = 128)
+        assertTrue(short.isUsable)
+        assertFalse(short.copy(fftSize = 140).isUsable)
+    }
+
+    @Test
+    fun `a layout that cannot be scaled is used as it is instead of disabling the model`() {
+        val mixed = KaraokeStftLayout(fftSize = 560, hop = 140, bins = 280)
+        val longest = KaraokeStftLayout(fftSize = 65_536, hop = 16_384, bins = 4_096, frames = 8)
+        val shortest = KaraokeStftLayout(fftSize = 16, hop = 8, bins = 8)
+
+        for (layout in listOf(mixed, longest, shortest)) {
+            assertTrue(layout.isUsable)
+            assertSame(layout, layout.at(48_000))
+        }
     }
 
     private fun difference(expected: Double, actual: Double): Double = abs(actual / expected - 1.0)

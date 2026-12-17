@@ -248,6 +248,19 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `saved vocals are also deleted when the stored settings do not want them`() = controllerTest(installed = true) {
+        stored.value = KaraokeSettingsCodec.encode(KaraokeSettings(vocalLevel = 0.5f))
+        runCurrent()
+        assertEquals(0, port.cleared)
+
+        stored.value = KaraokeSettingsCodec.encode(KaraokeSettings(reuseResults = false))
+        runCurrent()
+
+        assertFalse(port.last.reuseResults)
+        assertEquals(1, port.cleared)
+    }
+
+    @Test
     fun `importing the first model shows progress and then turns karaoke on`() = controllerTest { controller ->
         val bytes = byteArrayOf(1, 2, 3)
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

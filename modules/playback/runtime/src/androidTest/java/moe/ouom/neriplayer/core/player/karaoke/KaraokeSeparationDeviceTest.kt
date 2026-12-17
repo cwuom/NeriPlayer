@@ -61,6 +61,8 @@ class KaraokeSeparationDeviceTest {
         installer.importFiles(releaseFiles.map { file -> KaraokeImportSource { file.inputStream() } })
         val manifest = checkNotNull(installer.cachedManifest())
         val model = checkNotNull(manifest.choose("", tier))
+        // 清单里没有这个档位时会退回到别的模型，测出来的就不是想测的那个
+        assertEquals(tier, model.tier)
         assertTrue(installer.isInstalled(model))
         val spec = checkNotNull(installer.specOf(model))
 

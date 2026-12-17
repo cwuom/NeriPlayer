@@ -87,6 +87,17 @@ class VocalResultCacheTest {
     }
 
     @Test
+    fun `files left behind by an interrupted write are removed`() {
+        cache().save("a", noise(1), FRAMES)
+        val unfinished = File(directory, "b.tmp").apply { writeText("half") }
+
+        assertTrue(cache().hasResults)
+
+        assertFalse(unfinished.exists())
+        assertEquals(1, directory.list()?.size)
+    }
+
+    @Test
     fun `a directory that cannot be created is ignored`() {
         directory.writeText("a file is in the way")
         val cache = cache()
@@ -139,6 +150,7 @@ class VocalResultCacheTest {
         assertNotEquals(key, vocalResultKey(model, format, work(8), pcm.copyOf().also { it[5] = 0 }))
         assertNotEquals(key, vocalResultKey(model, format, work(7), pcm))
         assertNotEquals(key, vocalResultKey(model.copy(file = File("def-m.pte")), format, work(8), pcm))
+        assertNotEquals(key, vocalResultKey(model.copy(layout = model.layout.copy(fftSize = 8_192)), format, work(8), pcm))
         val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
         assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))
     }

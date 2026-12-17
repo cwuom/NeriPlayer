@@ -136,9 +136,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             change(reason = null) { it.copy(settings = next) }
         }
         if (modelChanged) scope.launch { refreshInstalled() }
-        if (before.reuseResults && !next.reuseResults) {
-            scope.launch(environment.ioDispatcher) { environment.runtime.clearResults() }
-        }
+        if (before.reuseResults) deleteUnwantedResults(next)
         scheduleSave(next)
     }
 
@@ -267,7 +265,15 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun applyStored(raw: String) {
         if (raw == lastSaved || saveJob?.isActive == true) return
         lastSaved = raw
-        change(reason = null) { it.copy(settings = KaraokeSettingsCodec.decode(raw)) }
+        val settings = KaraokeSettingsCodec.decode(raw)
+        change(reason = null) { it.copy(settings = settings) }
+        // 设置可能来自备份；上次关闭时也可能没删完进程就结束了，这里补上
+        deleteUnwantedResults(settings)
+    }
+
+    private fun deleteUnwantedResults(settings: KaraokeSettings) {
+        if (settings.reuseResults) return
+        scope.launch(environment.ioDispatcher) { environment.runtime.clearResults() }
     }
 
     private fun scheduleSave(settings: KaraokeSettings) {
