@@ -177,7 +177,7 @@ internal class KaraokeEngine(
     @VisibleForTesting
     internal fun idleWaitMs(): Long = when {
         separator == null && scratch.isEmpty() -> 0L
-        stream != null && snapshot().wanted -> STATUS_POLL_MS
+        stream != null && snapshot().separates -> STATUS_POLL_MS
         else -> IDLE_POLL_MS
     }
 
@@ -187,7 +187,7 @@ internal class KaraokeEngine(
         val current = stream
         val state = snapshot()
         val model = state.model
-        if (current == null || model == null || !state.wanted) {
+        if (current == null || model == null || !state.separates) {
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
@@ -305,7 +305,7 @@ internal class KaraokeEngine(
     // 只调混音响度无需重算窗口，也不能打断温控等待
     private fun KaraokeRuntimeSnapshot.stillApplies(): Boolean {
         val latest = snapshot()
-        return latest.wanted && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
+        return latest.separates && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
     }
 
     private fun throttle(current: KaraokeStream, work: KaraokeWork, state: KaraokeRuntimeSnapshot, started: Long) {
