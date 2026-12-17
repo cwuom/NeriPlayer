@@ -74,7 +74,7 @@ internal interface KaraokeRuntimeEvents {
     fun onMemoryShort(modelId: String)
 
     /** 用不了 NPU，同一个模型还可以用 CPU 算 */
-    fun onNpuUnavailable(issue: KaraokeNpuIssue)
+    fun onNpuUnavailable(modelId: String, issue: KaraokeNpuIssue)
 }
 
 /**
@@ -190,12 +190,12 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
         NPLogger.e(TAG, "model ${model.id} could not be used, npu=${model.npu != null}", error)
-        if (model.npu != null) events?.onNpuUnavailable(KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model.id)
+        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model.id)
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
         NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
-        if (model.npu != null) events?.onNpuUnavailable(KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model.id)
+        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model.id)
     }
 
     override fun onUnloaded() {
@@ -219,8 +219,10 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
             val current = host ?: return null
             val npu = model.npu
             if (npu != null) {
-                if (!KaraokeNpuRuntime.ensureLoaded(npu.directory, npu.architecture)) return null
-                return NpuVocalSeparator.load(npu, model.layout, current.npuGuard)
+                // 载入运行库也算在这次尝试里：驱动可能在载入时就让应用退出
+                return NpuVocalSeparator.load(npu, model.layout, current.npuGuard, prepare = {
+                    KaraokeNpuRuntime.ensureLoaded(npu.directory, npu.architecture)
+                })
             }
             val abi = current.abi ?: return null
             if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi)) return null

@@ -424,7 +424,7 @@ class KaraokeControllerTest {
 
     @Test
     fun `karaoke moves to the cpu when the npu fails and tries again only when asked`() = npuTest { controller ->
-        port.listener.onNpuUnavailable(KaraokeNpuIssue.FAILED)
+        port.listener.onNpuUnavailable("m", KaraokeNpuIssue.FAILED)
         runCurrent()
 
         assertEquals("m", port.last.model?.id)
@@ -469,6 +469,52 @@ class KaraokeControllerTest {
             assertTrue(controller.state.value.npu.active)
             assertEquals("1", attempts.readText())
         }
+    }
+
+    @Test
+    fun `importing or installing other files keeps an npu that closed the app blocked`() {
+        val attempts = File(root, "npu-attempts")
+        repeat(2) { KaraokeNpuGuard(attempts).begin() }
+
+        npuTest { controller ->
+            val manifest = File(root, "manifest.json").readText()
+            controller.importFiles(listOf(KaraokeImportSource { manifest.byteInputStream() }))
+            controller.state.first { !it.install.busy }
+            runCurrent()
+
+            assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+            assertEquals(KaraokeNpuIssue.FAILED, controller.state.value.npu.issue)
+            assertNull(port.last.model?.npu)
+            assertEquals("2", attempts.readText())
+        }
+    }
+
+    @Test
+    fun `only choosing the processor again retries an npu that closed the app`() {
+        val attempts = File(root, "npu-attempts")
+        repeat(2) { KaraokeNpuGuard(attempts).begin() }
+
+        npuTest { controller ->
+            controller.updateSettings { it.copy(performanceMode = KaraokePerformanceMode.EFFICIENT) }
+            runCurrent()
+            assertEquals(KaraokeNpuIssue.FAILED, controller.state.value.npu.issue)
+            assertEquals("2", attempts.readText())
+
+            controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+            runCurrent()
+            assertNull(controller.state.value.npu.issue)
+            assertTrue(controller.state.value.npu.active)
+            assertFalse(attempts.exists())
+        }
+    }
+
+    @Test
+    fun `an npu failure of a model that is no longer used keeps the current one on the npu`() = npuTest { controller ->
+        port.listener.onNpuUnavailable("p", KaraokeNpuIssue.FAILED)
+        runCurrent()
+
+        assertNull(controller.state.value.npu.issue)
+        assertTrue(controller.state.value.npu.active)
     }
 
     @Test

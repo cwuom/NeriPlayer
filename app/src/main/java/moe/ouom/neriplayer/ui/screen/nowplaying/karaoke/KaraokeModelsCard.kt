@@ -79,7 +79,8 @@ internal fun KaraokeModelsCard(state: KaraokeUiState, actions: KaraokeModelActio
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
-                if (state.install == KaraokeInstallState.Installed) {
+                // 下载 NPU 版时导入会被忽略，不给入口
+                if (state.install == KaraokeInstallState.Installed && !state.npu.install.busy) {
                     TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
                 }
             }

@@ -16,9 +16,16 @@ internal data class KaraokeNpuStatus(
     fun runs(modelId: String?, compute: KaraokeCompute): Boolean =
         compute != KaraokeCompute.CPU && issue == null && modelId in installedIds
 
-    fun refreshed(installedIds: Set<String>, targetId: String?, pendingBytes: Long): KaraokeNpuStatus = copy(
+    fun refreshed(installedIds: Set<String>, targetId: String?, pendingBytes: Long, keepRunning: Boolean): KaraokeNpuStatus = copy(
         installedIds = installedIds,
         pendingBytes = pendingBytes,
-        install = if (targetId != null && targetId in installedIds) KaraokeInstallState.Installed else KaraokeInstallState.NotInstalled
+        install = install.refreshed(targetId != null && targetId in installedIds, keepRunning)
     )
+}
+
+/** 按磁盘上的文件刷新；keepRunning 时保留进行中的安装 */
+internal fun KaraokeInstallState.refreshed(installed: Boolean, keepRunning: Boolean): KaraokeInstallState = when {
+    keepRunning && busy -> this
+    installed -> KaraokeInstallState.Installed
+    else -> KaraokeInstallState.NotInstalled
 }

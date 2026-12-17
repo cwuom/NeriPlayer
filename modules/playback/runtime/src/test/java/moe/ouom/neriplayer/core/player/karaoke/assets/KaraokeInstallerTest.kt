@@ -251,13 +251,7 @@ class KaraokeInstallerTest {
 
     @Test
     fun `npu files with the wrong contents are not installed and the cpu version stays`() = runBlocking {
-        val gguf = ByteArray(9_000) { (it * 7).toByte() }
-        files["npu.zip"] = zipOf("libnvsnpu.so", "libggml-htp-v81.so")
-        files["npu.gguf"] = gguf
-        val weightsEntry = fileEntry("npu.gguf", gguf) + ""","memoryMb":470}"""
-        val json = manifestJson().dropLast(3) + ""","npu":{$weightsEntry}],"npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",""" +
-            """"packages":{"v81":{${fileEntry("npu.zip", files.getValue("npu.zip"))}}}}}"""
-        installer().importFiles(listOf(KaraokeImportSource { json.byteInputStream() }, KaraokeImportSource { gguf.inputStream() }))
+        importNpuWeights()
         val manifest = checkNotNull(installer().cachedManifest())
         val model = manifest.models.single()
 
@@ -271,8 +265,48 @@ class KaraokeInstallerTest {
         // 权重已经导入，只差运行库
         assertEquals(files.getValue("npu.zip").size.toLong(), installer().pendingNpuBytes(manifest, model))
         assertNull(installer().specOf(model)?.npu)
-        installer().delete(model)
+        installer().delete(manifest, model)
         assertFalse(store.isInstalled(checkNotNull(model.npu).file))
+    }
+
+    @Test
+    fun `imported npu weights stay known while the npu runtime is still missing`() = runBlocking {
+        importNpuWeights()
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+
+        installer().refreshManifest()
+
+        assertNotNull(checkNotNull(installer().cachedManifest()).models.single().npu)
+    }
+
+    @Test
+    fun `deleting a model keeps the files another installed model still uses`() = runBlocking {
+        val gguf = ByteArray(9_000) { (it * 7).toByte() }
+        val heavy = ByteArray(800) { (it * 3).toByte() }
+        val npu = """"npu":{${fileEntry("npu.gguf", gguf)},"memoryMb":470}"""
+        val json = manifestJson().replace("\"}]}", "\",$npu},{\"id\":\"p\",\"tier\":\"ultra\",${fileEntry("p.pte", heavy)},$npu}]}")
+        installer().importFiles(listOf(json.toByteArray(), weights, heavy, gguf).map { KaraokeImportSource { it.inputStream() } })
+        val manifest = checkNotNull(installer().cachedManifest())
+        val (light, ultra) = manifest.models
+        val shared = checkNotNull(ultra.npu).file
+
+        installer().delete(manifest, light)
+        assertFalse(store.isInstalled(light.file))
+        assertTrue(store.isInstalled(shared))
+
+        installer().delete(manifest, ultra)
+        assertFalse(store.isInstalled(shared))
+    }
+
+    /** 导入带 NPU 版的清单和 NPU 权重，运行库的校验值和应用内置的对不上，装不上 */
+    private suspend fun importNpuWeights() {
+        val gguf = ByteArray(9_000) { (it * 7).toByte() }
+        files["npu.zip"] = zipOf("libnvsnpu.so", "libggml-htp-v81.so")
+        files["npu.gguf"] = gguf
+        val weightsEntry = fileEntry("npu.gguf", gguf) + ""","memoryMb":470}"""
+        val json = manifestJson().dropLast(3) + ""","npu":{$weightsEntry}],"npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",""" +
+            """"packages":{"v81":{${fileEntry("npu.zip", files.getValue("npu.zip"))}}}}}"""
+        installer().importFiles(listOf(KaraokeImportSource { json.byteInputStream() }, KaraokeImportSource { gguf.inputStream() }))
     }
 
     private fun fileEntry(name: String, bytes: ByteArray) = """"file":"$name","size":${bytes.size},"sha256":"${hash(bytes)}""""

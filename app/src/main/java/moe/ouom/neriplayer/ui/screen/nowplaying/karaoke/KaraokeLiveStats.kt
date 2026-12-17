@@ -63,7 +63,8 @@ private fun appCpuPercent(): Int? {
 internal fun KaraokeLiveStats(state: KaraokeUiState) {
     val runtime = state.runtime
     val measured = state.enabled && runtime.speedFactor > 0f
-    val computing = measured && !runtime.reused
+    // 空闲卸载后模型已经不在内存里，留下的速度只是上次的记录，不代表现在的处理器配置
+    val computing = measured && !runtime.reused && runtime.activeModelId.isNotEmpty()
     val reused = state.enabled && runtime.reused
     // 直接用了保存的结果，没有计算可言
     val idle = if (reused) NOTHING else stringResource(CoreCommonR.string.karaoke_stat_none)

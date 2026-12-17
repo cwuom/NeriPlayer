@@ -60,7 +60,9 @@ internal class KaraokeInstaller(
 
     private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
         cachedManifest().let { previous ->
-            fetched.keepingNpu(previous, ::isNpuInstalled).keepingInstalled(previous) { store.isInstalled(it.file) }
+            // NPU 权重可能先于运行库导入，只要权重还在就记着它
+            fetched.keepingNpu(previous) { it.npu?.file?.let(store::isInstalled) == true }
+                .keepingInstalled(previous) { store.isInstalled(it.file) }
         }
 
     fun isInstalled(model: KaraokeManifestModel): Boolean =
@@ -95,7 +97,18 @@ internal class KaraokeInstaller(
         return KaraokeNpuSpec(store.modelFile(weights.file), store.npuDirectory(architecture), architecture, weights.memoryMb)
     }
 
-    fun delete(model: KaraokeManifestModel) = filesOf(model).forEach(store::deleteModel)
+    fun delete(manifest: KaraokeManifest, model: KaraokeManifestModel) = deleteFiles(manifest, listOf(model))
+
+    /**
+     * 删掉这些模型的文件；清单里别的模型也用到的文件，只要那个模型还装着就留下
+     * 模型装没装看它自己的 CPU 文件，NPU 权重离开它用不了
+     */
+    private fun deleteFiles(manifest: KaraokeManifest, removed: List<KaraokeManifestModel>) {
+        val ids = removed.map { it.id }.toSet()
+        val inUse = manifest.models.filter { it.id !in ids && store.isInstalled(it.file) }
+            .flatMap(::filesOf).map(store::modelFile).toSet()
+        removed.flatMap(::filesOf).filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
+    }
 
     private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> = listOfNotNull(model.file, model.npu?.file)
 
@@ -156,9 +169,7 @@ internal class KaraokeInstaller(
         }
         if (!store.isInstalled(model.file)) installWeights(model.file, onProgress)
         // 新版已经可用，同一档位的旧版不再需要
-        val current = filesOf(model).toSet()
-        manifest.models.filter { it.tier == model.tier && it.id != model.id }
-            .flatMap(::filesOf).filter { it !in current }.forEach(store::deleteModel)
+        deleteFiles(manifest, manifest.models.filter { it.tier == model.tier && it.id != model.id })
     }
 
     private fun requireSpace(bytes: Long) {

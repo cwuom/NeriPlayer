@@ -34,12 +34,12 @@ internal class NpuVocalSeparator private constructor(
     override fun close() {
         val previous = handle
         handle = 0L
-        // 正常关闭不算失败，即使还没来得及算完第一段
-        if (!proven) guard.passed()
         try {
             codec.close()
         } finally {
             NpuVocalNativeBridge.close(previous)
+            // 正常关闭不算失败，即使还没来得及算完第一段；要等原生的清理也做完，它同样可能让应用退出
+            if (!proven) guard.passed()
         }
     }
 
@@ -49,10 +49,12 @@ internal class NpuVocalSeparator private constructor(
             npu: KaraokeNpuSpec,
             layout: KaraokeStftLayout,
             guard: KaraokeNpuGuard,
+            prepare: () -> Boolean = { true },
             codecFor: (KaraokeStftLayout) -> SpectrumCodec = ::SpectrumCodec
         ): NpuVocalSeparator? {
             val buffers = allocate(layout, codecFor) ?: return null
-            val handle = guard.open { NpuVocalNativeBridge.open(npu.directory, npu.file, layout.bins, layout.frames) }
+            // prepare 载入运行库，和打开一起记在这次尝试里
+            val handle = guard.open { if (prepare()) NpuVocalNativeBridge.open(npu.directory, npu.file, layout.bins, layout.frames) else 0L }
             if (handle == 0L) return null
             val separator = NpuVocalSeparator(handle, buffers, guard)
             if (separator.useLayout(layout)) return separator
