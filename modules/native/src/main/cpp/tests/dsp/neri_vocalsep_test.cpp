@@ -51,13 +51,17 @@ bool fftRejectsUnsupportedSizes() {
     CHECK(!RealFft(0).valid());
     CHECK(!RealFft(8).valid());
     CHECK(!RealFft(1000).valid());
+    CHECK(!RealFft(140).valid());
+    CHECK(!RealFft(35 * 48).valid());
     CHECK(RealFft(16).valid());
     CHECK(RealFft(4096).valid());
+    CHECK(RealFft(280).valid());
+    CHECK(RealFft(4480).valid());
     return true;
 }
 
 bool fftMatchesDirectTransform() {
-    for (const int size : {16, 64, 4096}) {
+    for (const int size : {16, 64, 280, 2240, 4096, 4480}) {
         RealFft fft(size);
         CHECK(fft.valid());
         std::vector<float> input(static_cast<size_t>(size));
@@ -83,7 +87,7 @@ bool fftMatchesDirectTransform() {
 }
 
 bool fftInverseRestoresInput() {
-    for (const int size : {16, 512, 4096}) {
+    for (const int size : {16, 280, 512, 2240, 4096, 4480}) {
         RealFft fft(size);
         std::vector<float> input(static_cast<size_t>(size));
         fillLcg(input, 7u + static_cast<uint32_t>(size), 1.0f);
@@ -202,27 +206,65 @@ bool gainAndScaleCancelOut() {
     return true;
 }
 
+// 同一个频率的正弦，在两种采样率各自的布局下要落在同一个频点上；频点间隔差 0.5%，允许差一格
+bool bothSampleRatesShareOneSpectrum() {
+    const StftLayout base{2048, 441, 1024, 512};
+    const StftLayout high{2240, 480, 1024, 512};
+    WindowCodec baseCodec{base};
+    WindowCodec highCodec{high};
+    CHECK(baseCodec.valid());
+    CHECK(highCodec.valid());
+    CHECK(highCodec.spectrumSize() == baseCodec.spectrumSize());
+    const std::array<std::pair<WindowCodec*, double>, 2> runs = {{{&baseCodec, 44100.0}, {&highCodec, 48000.0}}};
+    for (const double frequency : {440.0, 3000.0}) {
+        std::array<size_t, 2> loudestBin{};
+        std::array<double, 2> loudest{};
+        for (size_t run = 0; run < runs.size(); ++run) {
+            auto& [codec, rate] = runs[run];
+            std::vector<float> stereo(static_cast<size_t>(codec->windowFrames()) * 2);
+            for (size_t i = 0; i < stereo.size(); ++i) {
+                stereo[i] = static_cast<float>(0.1 * std::sin(2.0 * kPi * frequency * static_cast<double>(i / 2) / rate));
+            }
+            std::vector<float> spectrum(codec->spectrumSize());
+            codec->analyze(stereo.data(), run == 0 ? 1.0f : 2048.0f / 2240.0f, spectrum.data());
+            for (size_t bin = 0; bin < 1024; ++bin) {
+                const size_t index = bin * 512 + 256;
+                const double magnitude = std::hypot(spectrum[index], spectrum[index + static_cast<size_t>(2) * 1024 * 512]);
+                if (magnitude > loudest[run]) {
+                    loudest[run] = magnitude;
+                    loudestBin[run] = bin;
+                }
+            }
+        }
+        CHECK(loudestBin[1] >= loudestBin[0] && loudestBin[1] - loudestBin[0] <= 1);
+        CHECK(closeTo(loudest[1], loudest[0], 0.0, 0.15));
+    }
+    return true;
+}
+
 // 不设硬性门槛，只把耗时打印出来，便于在主机上观察回退
 bool reportsThroughput() {
-    WindowCodec codec{StftLayout{}};
-    std::vector<float> stereo(static_cast<size_t>(codec.windowFrames()) * 2);
-    fillLcg(stereo, 1u, 0.2f);
-    std::vector<float> spectrum(codec.spectrumSize());
-    const auto started = std::chrono::steady_clock::now();
-    constexpr int kRounds = 4;
-    for (int round = 0; round < kRounds; ++round) {
-        codec.analyze(stereo.data(), 1.0f, spectrum.data());
-        codec.synthesize(spectrum.data(), 1.0f, stereo.data());
+    for (const StftLayout& layout : {StftLayout{}, StftLayout{4480, 1115, 2048, 256}}) {
+        WindowCodec codec{layout};
+        std::vector<float> stereo(static_cast<size_t>(codec.windowFrames()) * 2);
+        fillLcg(stereo, 1u, 0.2f);
+        std::vector<float> spectrum(codec.spectrumSize());
+        const auto started = std::chrono::steady_clock::now();
+        constexpr int kRounds = 4;
+        for (int round = 0; round < kRounds; ++round) {
+            codec.analyze(stereo.data(), 1.0f, spectrum.data());
+            codec.synthesize(spectrum.data(), 1.0f, stereo.data());
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started);
+        std::printf("     window analyze+synthesize, FFT %d: %.1f ms\n", layout.fftSize, elapsed.count() / kRounds);
     }
-    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started);
-    std::printf("     window analyze+synthesize: %.1f ms\n", elapsed.count() / kRounds);
     return true;
 }
 
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, std::function<bool()>>, 11> tests = {{
+    const std::array<std::pair<const char*, std::function<bool()>>, 12> tests = {{
         {"fftRejectsUnsupportedSizes", fftRejectsUnsupportedSizes},
         {"fftMatchesDirectTransform", fftMatchesDirectTransform},
         {"fftInverseRestoresInput", fftInverseRestoresInput},
@@ -233,6 +275,7 @@ int main() {
         {"synthesisMatchesTorch", synthesisMatchesTorch},
         {"roundTripMatchesTorch", roundTripMatchesTorch},
         {"gainAndScaleCancelOut", gainAndScaleCancelOut},
+        {"bothSampleRatesShareOneSpectrum", bothSampleRatesShareOneSpectrum},
         {"reportsThroughput", reportsThroughput},
     }};
     int failed = 0;
