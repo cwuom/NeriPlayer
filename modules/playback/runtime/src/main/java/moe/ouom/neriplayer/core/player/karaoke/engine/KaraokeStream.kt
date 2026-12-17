@@ -164,7 +164,15 @@ internal class KaraokeStream(
         var frames = minOf(available, KARAOKE_CHUNK_FRAMES, framesUntilNextAnchor())
         val goal = goalGains(target, vocalAhead, available)
         chunk.clear()
-        if (vocalAhead <= 0 && !gains.isUniform) gains = MixGains.Unity
+        if (vocalAhead <= 0 && !gains.isUniform) {
+            // 分轨用完时，统一衰减不能先跳回原声再淡出
+            val common = if (target.wet && target.gains.isUniform) {
+                minOf(gains.vocal, gains.accompaniment, target.gains.vocal)
+            } else {
+                1f
+            }
+            gains = MixGains(common, common)
+        }
         if (gains.isUnity && goal.isUnity) {
             input.copyTo(0, chunk, frames * frameBytes)
         } else if (gains.isUniform && goal.isUniform) {

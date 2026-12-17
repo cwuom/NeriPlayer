@@ -64,6 +64,26 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `muting as separated frames run out never jumps back to the original level`() {
+        val short = KaraokeStream(format, 2_048, lookaheadFrames = 0)
+        short.flush(holdForVocals = true)
+        short.setSeparating(true)
+        assertTrue(short.offer(pcm(8_192), 0L))
+        val scratch = ByteArray(short.windowBytes)
+        val work = checkNotNull(short.takeWork(scratch, 1_024))
+        val samples = FloatArray(2_048 * MODEL_CHANNELS)
+        short.decodeWindow(ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN), work, samples)
+        assertTrue(short.publish(work, samples))
+        val last = checkNotNull(short.nextOutput(accompanimentOnly, 0L))
+        assertTrue(peak(last.toBytes()) < 2_000)
+        short.commitOutput()
+        short.setSeparating(false)
+        val mute = accompanimentOnly.copy(gains = MixGains(0f, 0f))
+        val next = checkNotNull(short.nextOutput(mute, 24L))
+        assertArrayEquals(ByteArray(1_024 * 4), next.toBytes())
+    }
+
+    @Test
     fun `uniform attenuation preserves the low bits of 32 bit PCM`() {
         val high = checkNotNull(KaraokePcmFormat.of(192_000, 1, C.ENCODING_PCM_32BIT))
         val source = KaraokeStream(high, window, lookaheadFrames = 0)
