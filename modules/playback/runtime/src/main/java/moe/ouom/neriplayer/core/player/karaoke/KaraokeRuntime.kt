@@ -195,7 +195,7 @@ internal interface KaraokeRuntimePort {
     fun retryLoading()
     fun setEvents(events: KaraokeRuntimeEvents)
 
-    /** 删掉保存的分离结果，在后台线程调用 */
+    /** 删掉保存的分离结果，在后台线程调用；执行时如果设置又要保存了就不删 */
     fun clearResults()
 }
 
@@ -210,6 +210,6 @@ internal object LiveKaraokeRuntimePort : KaraokeRuntimePort {
     }
 
     override fun clearResults() {
-        KaraokeRuntime.host?.results?.clear()
+        KaraokeRuntime.host?.results?.clear { KaraokeRuntimeState.current().reuseResults }
     }
 }

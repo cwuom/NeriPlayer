@@ -124,8 +124,10 @@ internal class VocalResultCache(
         trim()
     }
 
+    /** 清空在后台排队，轮到时用户可能又打开了保存；在锁里用 [wantedAgain] 再问一次，免得删掉新存的结果 */
     @Synchronized
-    fun clear() {
+    fun clear(wantedAgain: () -> Boolean = { false }) {
+        if (wantedAgain()) return
         directory.deleteRecursively()
         index = null
         totalBytes = 0L

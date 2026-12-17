@@ -87,6 +87,18 @@ class VocalResultCacheTest {
     }
 
     @Test
+    fun `a late clearing keeps the results when saving was turned on again`() {
+        val cache = cache()
+        cache.save("a", noise(1), FRAMES)
+
+        cache.clear { true }
+        assertTrue(cache.load("a", target, FRAMES))
+
+        cache.clear { false }
+        assertFalse(cache.hasResults)
+    }
+
+    @Test
     fun `files left behind by an interrupted write are removed`() {
         cache().save("a", noise(1), FRAMES)
         val unfinished = File(directory, "b.tmp").apply { writeText("half") }
