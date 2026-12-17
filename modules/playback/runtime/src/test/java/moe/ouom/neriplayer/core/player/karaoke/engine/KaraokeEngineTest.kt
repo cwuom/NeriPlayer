@@ -148,6 +148,19 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `equal levels need no vocals so the model never runs`() {
+        snapshot = wanted(gains = MixGains(0.5f, 0.5f))
+        attachWithAudio(frames = 2 * layout.windowFrames)
+
+        assertFalse(engine.step())
+        assertEquals(0, factory.attempts)
+
+        snapshot = wanted(gains = MixGains(0.25f, 0.5f))
+        assertTrue(engine.step())
+        assertEquals(1, factory.attempts)
+    }
+
+    @Test
     fun `each step separates one window and reports its speed`() {
         attachWithAudio(frames = 3 * layout.windowFrames)
 
@@ -475,10 +488,11 @@ class KaraokeEngineTest {
         tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50),
         spec: KaraokeModelSpec = model,
         reuse: Boolean = false,
-        limited: Boolean = false
+        limited: Boolean = false,
+        gains: MixGains = MixGains(vocal = 0f, accompaniment = 1f)
     ) = KaraokeRuntimeSnapshot(
         enabled = true,
-        gains = MixGains(vocal = 0f, accompaniment = 1f),
+        gains = gains,
         model = spec,
         tuning = tuning,
         reuseResults = reuse,
