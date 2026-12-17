@@ -20,6 +20,9 @@
 -keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.VocalWindowNativeBridge {
     native <methods>;
 }
+-keepclasseswithmembernames,includedescriptorclasses class moe.ouom.neriplayer.core.player.karaoke.engine.NpuVocalNativeBridge {
+    native <methods>;
+}
 
 # ExecuTorch 的运行库从 native 按类名和方法名访问 fbjni 的 Java 类，fbjni 自身不带混淆规则
 -keep class com.facebook.jni.** { *; }

@@ -15,7 +15,7 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
  *
  *     manifest.json                 最近一次取得的发布清单
  *     models/<校验值>-<文件名>      已校验的模型
- *     runtime/<运行库版本>/<ABI>/   已校验的运行库
+ *     runtime/<运行库版本>/<ABI>/   已校验的运行库，NPU 运行库按架构分目录
  *     downloads/                    未完成的下载，可以续传
  */
 internal class KaraokeAssetStore(private val root: File) {
@@ -26,7 +26,9 @@ internal class KaraokeAssetStore(private val root: File) {
 
     fun runtimeDirectory(abi: String): File = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/$abi")
 
-    fun modelFile(model: KaraokeManifestModel): File = File(modelsDirectory, localName(model.file))
+    fun npuDirectory(architecture: String): File = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
+
+    fun modelFile(file: KaraokeRemoteFile): File = File(modelsDirectory, localName(file))
 
     fun partFile(file: KaraokeRemoteFile): File = File(downloadsDirectory, "${localName(file)}.part")
 
@@ -58,31 +60,45 @@ internal class KaraokeAssetStore(private val root: File) {
     }
 
     /** 安装时已经校验过内容，这里只看文件是否完整存在 */
-    fun isModelInstalled(model: KaraokeManifestModel): Boolean {
-        val file = modelFile(model)
-        return file.isFile && file.length() == model.file.sizeBytes
+    fun isInstalled(file: KaraokeRemoteFile): Boolean {
+        val local = modelFile(file)
+        return local.isFile && local.length() == file.sizeBytes
     }
 
     fun isRuntimeInstalled(abi: String): Boolean {
         val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
-        val directory = runtimeDirectory(abi)
-        return libraries.all { File(directory, it.fileName).isFile }
+        return libraries.allIn(runtimeDirectory(abi))
     }
 
+    fun isNpuRuntimeInstalled(architecture: String): Boolean {
+        val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
+        return libraries.allIn(npuDirectory(architecture))
+    }
+
+    private fun List<KaraokeRuntimeLibrary>.allIn(directory: File): Boolean = all { File(directory, it.fileName).isFile }
+
     /** 把校验通过的下载文件放到模型目录 */
-    fun installModel(verified: File, model: KaraokeManifestModel) {
+    fun installModel(verified: File, file: KaraokeRemoteFile) {
         modelsDirectory.mkdirs()
-        if (!verified.renameTo(modelFile(model))) throw IOException("cannot move model into place")
+        if (!verified.renameTo(modelFile(file))) throw IOException("cannot move model into place")
+    }
+
+    fun installRuntime(archive: File, abi: String): Boolean {
+        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
+        return installLibraries(archive, libraries, runtimeDirectory(abi))
+    }
+
+    fun installNpuRuntime(archive: File, architecture: String): Boolean {
+        val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
+        return installLibraries(archive, libraries, npuDirectory(architecture))
     }
 
     /**
      * 解开运行库压缩包并校验。只取应用认识的那几个文件，其余内容一概忽略；
      * 任何一个文件与内置哈希不符都不会安装
      */
-    fun installRuntime(archive: File, abi: String): Boolean {
-        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
-        val target = runtimeDirectory(abi)
-        val staging = File(target.parentFile, "$abi.tmp")
+    private fun installLibraries(archive: File, libraries: List<KaraokeRuntimeLibrary>, target: File): Boolean {
+        val staging = File(target.parentFile, "${target.name}.tmp")
         staging.deleteRecursively()
         if (!staging.mkdirs()) throw IOException("cannot create runtime directory")
         try {
@@ -100,9 +116,9 @@ internal class KaraokeAssetStore(private val root: File) {
         }
     }
 
-    fun deleteModel(model: KaraokeManifestModel) {
-        modelFile(model).delete()
-        partFile(model.file).delete()
+    fun deleteModel(file: KaraokeRemoteFile) {
+        modelFile(file).delete()
+        partFile(file).delete()
     }
 
     /** 只清理导入时的临时副本，没下载完的文件留着续传 */

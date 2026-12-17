@@ -1,0 +1,24 @@
+package moe.ouom.neriplayer.core.player.karaoke
+
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
+
+/** 总控里与 NPU 有关的状态；与模型本身的安装分开，装 NPU 版时 CPU 版照常能用 */
+internal data class KaraokeNpuStatus(
+    val installedIds: Set<String> = emptySet(),
+    val install: KaraokeInstallState = KaraokeInstallState.NotInstalled,
+    val pendingBytes: Long = 0L,
+    /** 试过但用不了，直到用户重新选择之前都用 CPU */
+    val issue: KaraokeNpuIssue? = null
+) {
+    /** 这个模型现在要不要用 NPU 计算；没装好或用不了时一律用 CPU，分离不会中断 */
+    fun runs(modelId: String?, compute: KaraokeCompute): Boolean =
+        compute != KaraokeCompute.CPU && issue == null && modelId in installedIds
+
+    fun refreshed(installedIds: Set<String>, targetId: String?, pendingBytes: Long): KaraokeNpuStatus = copy(
+        installedIds = installedIds,
+        pendingBytes = pendingBytes,
+        install = if (targetId != null && targetId in installedIds) KaraokeInstallState.Installed else KaraokeInstallState.NotInstalled
+    )
+}

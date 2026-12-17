@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.model.playback.karaoke
 
+import kotlin.math.roundToInt
+
 /** 模型档位，数值越大效果越好、计算量越大 */
 enum class KaraokeModelTier(val storageValue: String) {
     STANDARD("standard"),
@@ -108,7 +110,35 @@ data class KaraokeRuntimeStats(
     val activeModelId: String = "",
     val threads: Int = 0,
     /** 最近一段直接用了以前保存的结果，没有重新计算 */
-    val reused: Boolean = false
+    val reused: Boolean = false,
+    /** 最近一段是用 NPU 算的 */
+    val onNpu: Boolean = false,
+    /** 载入的模型大约占用的内存，0 表示未知或没有载入 */
+    val memoryMb: Int = 0
+) {
+    /** 连续播放时，做分离的处理器有多少时间在工作；0 表示还没有测到 */
+    val busyPercent: Int
+        get() = if (speedFactor <= 0f) 0 else (100f / speedFactor).roundToInt().coerceIn(1, 100)
+}
+
+/** 用不了 NPU、已经改用 CPU 的原因 */
+enum class KaraokeNpuIssue {
+    /** 启动或计算失败 */
+    FAILED,
+    LOW_MEMORY
+}
+
+data class KaraokeNpuState(
+    /** 这台设备的芯片有可用的 NPU 运行库；没有时不显示切换 */
+    val supported: Boolean = false,
+    /** 选中的模型有 NPU 版 */
+    val offered: Boolean = false,
+    val install: KaraokeInstallState = KaraokeInstallState.NotInstalled,
+    /** 装好 NPU 版还需要下载的字节数 */
+    val pendingBytes: Long = 0L,
+    /** 现在的决定是用 NPU 计算 */
+    val active: Boolean = false,
+    val issue: KaraokeNpuIssue? = null
 )
 
 /** 按机型给出的建议 */
@@ -147,6 +177,7 @@ data class KaraokeUiState(
     val pendingDownloadBytes: Long = 0L,
     val runtime: KaraokeRuntimeStats = KaraokeRuntimeStats(),
     val advice: KaraokeDeviceAdvice? = null,
+    val npu: KaraokeNpuState = KaraokeNpuState(),
     val appliedTuning: KaraokeTuning = KaraokeTuning()
 ) {
     val ready: Boolean get() = activeModelId.isNotEmpty()

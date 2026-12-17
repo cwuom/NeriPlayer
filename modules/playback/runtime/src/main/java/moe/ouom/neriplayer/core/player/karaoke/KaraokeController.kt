@@ -19,14 +19,18 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
 import moe.ouom.neriplayer.core.player.karaoke.device.modelFitsDevice
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDeviceAdvice
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
@@ -45,6 +49,7 @@ internal class KaraokeEnvironment(
     val runtimeStats: Flow<KaraokeRuntimeStats>,
     val installer: KaraokeInstaller,
     val advice: KaraokeDeviceAdvice,
+    val npuGuard: KaraokeNpuGuard,
     val powerCondition: Flow<KaraokePowerCondition>,
     val storedSettings: Flow<String>,
     val saveSettings: suspend (String) -> Unit,
@@ -69,7 +74,8 @@ private data class ControllerState(
     /** 发过热，还没有完全降温 */
     val coolingDown: Boolean = false,
     val condition: KaraokePowerCondition = KaraokePowerCondition(),
-    val tuning: KaraokeTuning = KaraokeTuning()
+    val tuning: KaraokeTuning = KaraokeTuning(),
+    val npu: KaraokeNpuStatus = KaraokeNpuStatus()
 )
 
 /**
@@ -96,7 +102,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch { environment.storedSettings.collect(::applyStored) }
         scope.launch { environment.powerCondition.collect(::applyCondition) }
         scope.launch {
-            val manifest = withContext(environment.ioDispatcher) { installer.cachedManifest() }
+            val (manifest, npuBlocked) = withContext(environment.ioDispatcher) {
+                installer.cachedManifest() to environment.npuGuard.blocked
+            }
+            if (npuBlocked) change("npu_blocked") { it.copy(npu = it.npu.copy(issue = KaraokeNpuIssue.FAILED)) }
             if (manifest == null) change("no_manifest") { it.copy(install = KaraokeInstallState.NotInstalled) }
             else adoptManifest(manifest)
         }
@@ -127,11 +136,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val next = transform(before).normalized()
         if (next == before) return
         val modelChanged = next.preferredModelId != before.preferredModelId
-        if (modelChanged || next.performanceMode != before.performanceMode) {
+        if (modelChanged || next.performanceMode != before.performanceMode || next.compute != before.compute) {
             // 用户重新选过，之前测出的限制不再适用，按新的选择重新试
-            tuner.reset()
-            environment.runtime.retryLoading()
-            change("choice") { it.copy(settings = next).withoutLimits() }
+            retryChoice { it.copy(settings = next) }
         } else {
             change(reason = null) { it.copy(settings = next) }
         }
@@ -140,11 +147,21 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scheduleSave(next)
     }
 
+    /** NPU 出过错之后，用户要求再试一次 */
+    fun retryNpu() = retryChoice { it }
+
+    private fun retryChoice(transform: (ControllerState) -> ControllerState) {
+        tuner.reset()
+        environment.runtime.retryLoading()
+        if (local.value.npu.issue != null) scope.launch(environment.ioDispatcher) { environment.npuGuard.passed() }
+        change("choice") { transform(it).copy(npu = it.npu.copy(issue = null)).withoutLimits() }
+    }
+
     /** 打开面板时向发布页查询有哪些模型；用户还没有点下载，失败时不提示 */
     fun refreshCatalog() {
         if (installJob?.isActive == true || catalogJob?.isActive == true) return
         catalogJob = scope.launch {
-            runInstallStep(silent = true) { adoptManifest(installer.refreshManifest()) }
+            runInstallStep(onFailure = {}) { adoptManifest(installer.refreshManifest()) }
         }
     }
 
@@ -152,8 +169,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     fun install(thenEnable: Boolean) {
         if (installJob?.isActive == true || !advice.supported) return
         enableWhenInstalled = thenEnable
-        startInstall {
-            change(reason = null) { it.copy(install = Preparing) }
+        startInstall(::showInstall) {
+            showInstall(Preparing)
             val manifest = latestManifest()
             val model = checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
             installer.install(manifest, model) { stage, downloaded, total ->
@@ -162,6 +179,24 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             finishInstall(manifest)
         }
     }
+
+    /** 下载选中模型的 NPU 版；期间继续用 CPU */
+    fun installNpu() {
+        if (installJob?.isActive == true) return
+        startInstall(::showNpuInstall) {
+            showNpuInstall(Preparing)
+            val manifest = latestManifest()
+            val model = checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
+            installer.installNpu(manifest, model) { stage, downloaded, total ->
+                scope.launch { reportProgress(KaraokeInstallState.Downloading(stage, downloaded, total)) }
+            }
+            finishInstall(manifest)
+        }
+    }
+
+    private fun showInstall(next: KaraokeInstallState) = change(reason = null) { it.copy(install = next) }
+
+    private fun showNpuInstall(next: KaraokeInstallState) = change(reason = null) { it.copy(npu = it.npu.copy(install = next)) }
 
     fun cancelInstall() {
         enableWhenInstalled = false
@@ -173,8 +208,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     internal fun importFiles(sources: List<KaraokeImportSource>) {
         if (installJob?.isActive == true || sources.isEmpty()) return
         enableWhenInstalled = activeModel(local.value) == null
-        startInstall {
-            change(reason = null) { it.copy(install = KaraokeInstallState.Importing) }
+        startInstall(::showInstall) {
+            showInstall(KaraokeInstallState.Importing)
             installer.importFiles(sources)
             withContext(environment.ioDispatcher) { installer.cachedManifest() }?.let { finishInstall(it) }
                 ?: change("imported") { it.copy(install = KaraokeInstallState.NotInstalled) }
@@ -182,12 +217,12 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     // 上一个任务取消后可能还在收尾，它用的是同一批临时文件，等它退出再开始
-    private fun startInstall(block: suspend () -> Unit) {
+    private fun startInstall(show: (KaraokeInstallState) -> Unit, block: suspend () -> Unit) {
         val previous = listOfNotNull(installJob, catalogJob)
         previous.forEach { it.cancel() }
         installJob = scope.launch {
             previous.joinAll()
-            runInstallStep(silent = false, block)
+            runInstallStep(onFailure = { show(KaraokeInstallState.Failed(it)) }, block)
         }
     }
 
@@ -212,17 +247,18 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         adoptManifest(manifest)
         val enable = enableWhenInstalled
         enableWhenInstalled = false
-        change("installed") { it.copy(failedModelId = null) }
+        // 换了计算方式或模型，以前测出的速度和内存限制不再适用
+        change("installed") { it.copy(failedModelId = null, npu = it.npu.copy(issue = null)).withoutLimits() }
         if (enable) setEnabled(true)
     }
 
-    private suspend fun runInstallStep(silent: Boolean, block: suspend () -> Unit) {
+    private suspend fun runInstallStep(onFailure: (KaraokeInstallFailure) -> Unit, block: suspend () -> Unit) {
         try {
             block()
         } catch (error: KaraokeInstallException) {
             NPLogger.w(TAG, "install step failed: ${error.failure} cause=${error.cause}")
             enableWhenInstalled = false
-            if (!silent) change(reason = null) { it.copy(install = KaraokeInstallState.Failed(error.failure)) }
+            onFailure(error.failure)
         }
     }
 
@@ -255,10 +291,15 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             manifest.models.filter(installer::isInstalled).map { it.id }.toSet() to
                 (target?.let { installer.pendingBytes(manifest, it) } ?: 0L)
         }
-        change("models=$installed") {
+        val (onNpu, npuPending) = withContext(environment.ioDispatcher) {
+            manifest.models.filter(installer::isNpuInstalled).map { it.id }.toSet() to
+                (target?.let { installer.pendingNpuBytes(manifest, it) } ?: 0L)
+        }
+        change("models=$installed npu=$onNpu") {
             it.copy(
                 installedIds = installed,
                 pendingBytes = pending,
+                npu = it.npu.refreshed(onNpu, target?.id, npuPending),
                 install = if (target != null && target.id in installed) {
                     KaraokeInstallState.Installed
                 } else {
@@ -270,8 +311,13 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun reportProgress(progress: KaraokeInstallState.Downloading) {
         // 取消或完成之后才到的进度不再显示
-        if (installJob?.isActive != true || local.value.install !is KaraokeInstallState.Downloading) return
-        local.value = local.value.copy(install = progress)
+        if (installJob?.isActive != true) return
+        val current = local.value
+        if (current.install is KaraokeInstallState.Downloading) {
+            local.value = current.copy(install = progress)
+        } else if (current.npu.install is KaraokeInstallState.Downloading) {
+            local.value = current.copy(npu = current.npu.copy(install = progress))
+        }
     }
 
     private fun applyStored(raw: String) {
@@ -326,6 +372,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         override fun onMemoryShort(modelId: String) {
             scope.launch { change("memory=$modelId") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + modelId) } }
         }
+
+        override fun onNpuUnavailable(issue: KaraokeNpuIssue) {
+            scope.launch { change("npu=$issue") { it.copy(npu = it.npu.copy(issue = issue)) } }
+        }
     }
 
     private fun selectedModel(state: ControllerState): KaraokeManifestModel? =
@@ -345,6 +395,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun activeModel(state: ControllerState): KaraokeManifestModel? = choiceOf(state).model
 
+    private fun runsOnNpu(state: ControllerState): Boolean = state.npu.runs(activeModel(state)?.id, state.settings.compute)
+
     private fun blockerOf(state: ControllerState): KaraokeBlocker? = when {
         !advice.supported -> KaraokeBlocker.UNSUPPORTED_DEVICE
         activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
@@ -357,8 +409,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun change(reason: String?, transform: (ControllerState) -> ControllerState) {
         val previous = local.value
         val changed = transform(previous)
-        // 之前测到的速度是另一个模型的
-        if (activeModel(changed)?.id != activeModel(previous)?.id) tuner.reset()
+        val onNpu = runsOnNpu(changed)
+        // 之前测到的速度是另一个模型或另一个处理器的
+        if (activeModel(changed)?.id != activeModel(previous)?.id || onNpu != runsOnNpu(previous)) tuner.reset()
         val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition))
         local.value = next
         if (reason != null) NPLogger.d(TAG, "state change: $reason enabled=${next.enabled} tuning=${next.tuning}")
@@ -366,7 +419,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             KaraokeRuntimeSnapshot(
                 enabled = next.enabled,
                 gains = MixGains(next.settings.vocalLevel, next.settings.accompanimentLevel),
-                model = activeModel(next)?.let(installer::specOf),
+                model = activeModel(next)?.let { installer.specOf(it, onNpu) },
                 tuning = next.tuning,
                 blocker = blockerOf(next),
                 reuseResults = next.settings.reuseResults
@@ -385,7 +438,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         pendingDownloadBytes = state.pendingBytes,
         runtime = stats,
         advice = advice,
+        npu = npuStateOf(state),
         appliedTuning = state.tuning
+    )
+
+    private fun npuStateOf(state: ControllerState) = KaraokeNpuState(
+        supported = installer.supportsNpu,
+        offered = selectedModel(state)?.let(installer::offersNpu) == true,
+        install = state.npu.install,
+        pendingBytes = state.npu.pendingBytes,
+        active = runsOnNpu(state),
+        issue = state.npu.issue
     )
 
     private fun infoOf(model: KaraokeManifestModel, installed: Boolean) = KaraokeModelInfo(

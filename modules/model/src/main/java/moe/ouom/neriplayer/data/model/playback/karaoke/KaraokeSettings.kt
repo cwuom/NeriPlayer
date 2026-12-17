@@ -21,6 +21,10 @@ private const val MAX_MODEL_ID_LENGTH = 64
 @Serializable
 enum class KaraokePerformanceMode { AUTO, EFFICIENT, BALANCED, QUALITY, CUSTOM }
 
+/** 用哪个处理器做分离；自动档在装好 NPU 版之后使用 NPU，用不了时改用 CPU */
+@Serializable
+enum class KaraokeCompute { AUTO, NPU, CPU }
+
 /** 可调的资源占用参数；每一项都直接对应一种开销 */
 @Serializable
 data class KaraokeTuning(
@@ -51,6 +55,7 @@ data class KaraokeSettings(
     val accompanimentLevel: Float = KARAOKE_LEVEL_UNITY,
     val performanceMode: KaraokePerformanceMode = KaraokePerformanceMode.AUTO,
     val customTuning: KaraokeTuning = KaraokeTuning(),
+    val compute: KaraokeCompute = KaraokeCompute.AUTO,
     /** 空字符串表示跟随机型推荐 */
     val preferredModelId: String = "",
     /** 把算好的人声存在缓存目录，重播同一首歌时不再计算 */

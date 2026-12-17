@@ -177,7 +177,7 @@ internal class KaraokeEngine(
             return false
         }
         val layout = model.layout.at(current.format.modelSampleRate)
-        current.useModel(model, layout.windowFrames)
+        current.useModel(model.weights, layout.windowFrames)
         current.setSeparating(true)
         fitWindowBuffers(current.windowFrames)
         val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
@@ -186,7 +186,7 @@ internal class KaraokeEngine(
         if (work == null) {
             // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
             // 存过结果时先看第一个窗口能不能直接用，能用就不必载入
-            if (!resting && !store.hasResults) separatorFor(model, layout, state.tuning.threads)
+            if (!resting && !store.hasResults) separatorFor(model, layout, state.threads)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }
@@ -197,7 +197,7 @@ internal class KaraokeEngine(
             listener.onProgress(current.progress(), current.format.sampleRate)
             return true
         }
-        val active = separatorFor(model, layout, state.tuning.threads)
+        val active = separatorFor(model, layout, state.threads)
         if (active == null) {
             current.setSeparating(false)
             return false

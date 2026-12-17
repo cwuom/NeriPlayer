@@ -5,12 +5,14 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MAX
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_MIN
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_UNITY
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import java.util.Locale
@@ -96,6 +98,35 @@ internal fun karaokeModeDescription(mode: KaraokePerformanceMode): Int = when (m
     KaraokePerformanceMode.QUALITY -> CoreCommonR.string.karaoke_mode_quality_desc
     KaraokePerformanceMode.CUSTOM -> CoreCommonR.string.karaoke_mode_custom_desc
 }
+
+@StringRes
+internal fun karaokeComputeLabel(compute: KaraokeCompute): Int = when (compute) {
+    KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_mode_auto
+    KaraokeCompute.NPU -> CoreCommonR.string.karaoke_compute_npu
+    KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu
+}
+
+/** 选中的计算方式现在实际会怎样 */
+@StringRes
+internal fun karaokeComputeNote(state: KaraokeUiState): Int {
+    val compute = state.settings.compute
+    val npu = state.npu
+    return when {
+        compute == KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
+        npu.issue == KaraokeNpuIssue.FAILED -> CoreCommonR.string.karaoke_compute_npu_failed
+        npu.issue == KaraokeNpuIssue.LOW_MEMORY -> CoreCommonR.string.karaoke_compute_npu_memory
+        npu.offered && npu.install != KaraokeInstallState.Installed -> CoreCommonR.string.karaoke_compute_npu_missing
+        compute == KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
+        npu.offered -> CoreCommonR.string.karaoke_compute_npu_desc
+        else -> CoreCommonR.string.karaoke_compute_npu_not_offered
+    }
+}
+
+internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
+    state.settings.compute != KaraokeCompute.CPU && state.npu.issue != null
+
+internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
+    state.settings.compute != KaraokeCompute.CPU && state.npu.offered && state.npu.install != KaraokeInstallState.Installed
 
 @StringRes
 internal fun karaokePresetLabel(preset: KaraokeMixPreset): Int = when (preset) {

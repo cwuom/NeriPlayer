@@ -101,7 +101,7 @@ internal fun KaraokeModelsCard(state: KaraokeUiState, actions: KaraokeModelActio
 
 @Composable
 private fun KaraokeModelRows(state: KaraokeUiState, actions: KaraokeModelActions, allowDelete: Boolean) {
-    val busy = state.install.busy
+    val busy = state.install.busy || state.npu.install.busy
     Column {
         state.models.forEach { model ->
             KaraokeModelRow(
@@ -239,7 +239,7 @@ private fun KaraokeImportProgress() {
 private fun Modifier.karaokeProgressBar(): Modifier = fillMaxWidth().height(8.dp).clip(CircleShape)
 
 @Composable
-private fun KaraokeDownloadProgress(progress: KaraokeInstallState.Downloading, onCancel: () -> Unit) {
+internal fun KaraokeDownloadProgress(progress: KaraokeInstallState.Downloading, onCancel: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (progress.totalBytes > 0L) {
             LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.karaokeProgressBar())

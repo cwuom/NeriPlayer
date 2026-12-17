@@ -12,6 +12,8 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
@@ -19,11 +21,13 @@ import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
@@ -58,6 +62,9 @@ class KaraokeControllerTest {
     private val enabledChanges = ArrayList<Boolean>()
     private var pcmRefreshes = 0
     private lateinit var root: File
+
+    /** 不为空时表示这台设备能用 NPU */
+    private var npuArchitecture: String? = null
 
     @Before
     fun setUp() {
@@ -350,6 +357,77 @@ class KaraokeControllerTest {
         )
     }
 
+    @Test
+    fun `the npu version is used by default and the choice can be changed while playing`() = npuTest { controller ->
+        assertTrue(controller.state.value.npu.active)
+        assertEquals("npu.gguf", port.last.model?.npu?.file?.name?.substringAfter('-'))
+        assertEquals(470, port.last.model?.workingMemoryMb)
+        assertEquals(1, port.last.threads)
+
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+
+        assertNull(port.last.model?.npu)
+        assertFalse(controller.state.value.npu.active)
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+        assertTrue(controller.state.value.npu.active)
+        assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `karaoke moves to the cpu when the npu fails and tries again only when asked`() = npuTest { controller ->
+        port.listener.onNpuUnavailable(KaraokeNpuIssue.FAILED)
+        runCurrent()
+
+        assertEquals("m", port.last.model?.id)
+        assertNull(port.last.model?.npu)
+        assertNull(port.last.blocker)
+        assertEquals(KaraokeNpuIssue.FAILED, controller.state.value.npu.issue)
+        controller.updateSettings { it.copy(vocalLevel = 0.4f) }
+        assertNull(port.last.model?.npu)
+
+        controller.retryNpu()
+
+        assertNull(controller.state.value.npu.issue)
+        assertTrue(controller.state.value.npu.active)
+    }
+
+    @Test
+    fun `an npu that closed the app before is not used after a restart`() {
+        repeat(2) { KaraokeNpuGuard(File(root, "npu-attempts")).begin() }
+
+        npuTest { controller ->
+            assertEquals(KaraokeNpuIssue.FAILED, controller.state.value.npu.issue)
+            assertNull(port.last.model?.npu)
+            assertTrue(controller.state.value.enabled)
+        }
+    }
+
+    @Test
+    fun `without the npu files or on another chip the cpu is used`() = controllerTest(installed = true) { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+        controller.setEnabled(true)
+
+        assertFalse(controller.state.value.npu.supported)
+        assertFalse(controller.state.value.npu.active)
+        assertNull(port.last.model?.npu)
+        assertNull(port.last.blocker)
+    }
+
+    /** 装好带 NPU 版的模型并开启 */
+    private fun npuTest(body: suspend TestScope.(KaraokeController) -> Unit) {
+        npuArchitecture = "v81"
+        val hash = "ef".repeat(32)
+        File(root, "models").mkdirs()
+        File(root, "models/${hash.take(12)}-npu.gguf").writeBytes(ByteArray(7))
+        val runtime = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/v81").apply { mkdirs() }
+        checkNotNull(KaraokeNpuCatalog.librariesFor("v81")).forEach { File(runtime, it.fileName).writeText("x") }
+        controllerTest(installed = true, npu = """{"file":"npu.gguf","size":7,"sha256":"$hash","memoryMb":470}""") { controller ->
+            controller.setEnabled(true)
+            runCurrent()
+            body(controller)
+        }
+    }
+
     private fun status(snapshot: KaraokeRuntimeSnapshot, progress: KaraokeStreamProgress?, wetSeen: Boolean = false) =
         karaokeStatusOf(snapshot, formatSupported = true, progress = progress, wetSeen = wetSeen).first
 
@@ -365,18 +443,20 @@ class KaraokeControllerTest {
     private fun controllerTest(
         installed: Boolean = false,
         withHeavy: Boolean = false,
+        npu: String? = null,
         body: suspend TestScope.(KaraokeController) -> Unit
     ) =
         runTest(UnconfinedTestDispatcher()) {
-            if (installed) installFakeModel(withHeavy)
+            if (installed) installFakeModel(withHeavy, npu)
             val controller = KaraokeController(
                 KaraokeEnvironment(
                     scope = backgroundScope,
                     ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
-                    installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI),
+                    installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
                     advice = adviseKaraoke(KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI)),
+                    npuGuard = KaraokeNpuGuard(File(root, "npu-attempts")),
                     powerCondition = power,
                     storedSettings = stored,
                     saveSettings = { saved += it },
@@ -393,7 +473,7 @@ class KaraokeControllerTest {
         }
 
     // 总控只看文件是否齐全，内容的校验在安装和载入时进行
-    private fun installFakeModel(withHeavy: Boolean) {
+    private fun installFakeModel(withHeavy: Boolean, npu: String?) {
         File(root, "models").mkdirs()
         writeFakeRuntime()
         val hash = "ab".repeat(32)
@@ -402,7 +482,7 @@ class KaraokeControllerTest {
         if (withHeavy) File(root, "models/${heavyHash.take(12)}-p.pte").writeBytes(ByteArray(5))
         val heavy = """","gmacsPerSecond":4.6},{"id":"p","tier":"ultra","file":"p.pte","size":5,"sha256":"$heavyHash",""" +
             """"gmacsPerSecond":50.7,"memoryMb":900}]"""
-        val manifest = manifestJson(hash, size = 5)
+        val manifest = manifestJson(hash, size = 5).let { if (npu == null) it else it.replace("\"}]", "\",\"npu\":$npu}]") }
         File(root, "manifest.json").writeText(if (withHeavy) manifest.replace("\"}]", heavy) else manifest)
     }
 
