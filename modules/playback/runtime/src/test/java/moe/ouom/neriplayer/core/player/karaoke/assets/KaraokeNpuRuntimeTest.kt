@@ -49,6 +49,29 @@ class KaraokeNpuRuntimeTest {
         assertFalse(KaraokeNpuGuard(file).blocked)
     }
 
+    @Test
+    fun `the npu is not opened when the attempt cannot be recorded`() {
+        // 上一级是文件，写不进去
+        val guard = KaraokeNpuGuard(File(folder.newFile("full"), "npu-attempts"))
+        var opened = false
+
+        val handle = guard.open { opened = true; 7L }
+
+        assertEquals(0L, handle)
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `an npu that opens stays on record until the first window is done`() {
+        val file = File(folder.root, "npu-attempts")
+        val guard = KaraokeNpuGuard(file)
+
+        assertEquals(0L, guard.open { 0L })
+        assertFalse(file.exists())
+        assertEquals(7L, guard.open { 7L })
+        assertTrue(file.isFile)
+    }
+
     private fun profile(chipset: String, abi: String? = "arm64-v8a") =
         KaraokeDeviceProfile(List(8) { 4_000_000 }, 8, 16_000, chipset, abi)
 }

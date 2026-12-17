@@ -67,7 +67,20 @@ internal object KaraokeNpuRuntime {
 internal class KaraokeNpuGuard(private val file: File) {
     val blocked: Boolean get() = attempts() >= MAX_UNFINISHED_ATTEMPTS
 
-    fun begin() = write(attempts() + 1)
+    /** 记下新的一次尝试；没能记上时返回 false */
+    fun begin(): Boolean = write(attempts() + 1)
+
+    /**
+     * 先记一笔再打开 NPU，返回句柄，0 表示打不开
+     * 记不上就不打开，否则驱动让应用退出后没有痕迹，下次启动还会再试
+     */
+    fun open(start: () -> Long): Long {
+        if (!begin()) return 0L
+        val handle = start()
+        // 好好地返回了错误，应用没有受影响，不用留着这笔记录
+        if (handle == 0L) passed()
+        return handle
+    }
 
     fun passed() {
         file.delete()
@@ -79,12 +92,12 @@ internal class KaraokeNpuGuard(private val file: File) {
         0
     }
 
-    private fun write(count: Int) {
-        try {
-            file.parentFile?.mkdirs()
-            file.writeText(count.toString())
-        } catch (error: IOException) {
-            NPLogger.w(TAG, "npu attempt not recorded", error)
-        }
+    private fun write(count: Int): Boolean = try {
+        file.parentFile?.mkdirs()
+        file.writeText(count.toString())
+        true
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "npu attempt not recorded", error)
+        false
     }
 }
