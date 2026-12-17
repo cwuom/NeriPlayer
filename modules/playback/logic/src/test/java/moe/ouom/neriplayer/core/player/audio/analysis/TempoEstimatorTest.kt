@@ -16,6 +16,14 @@ class TempoEstimatorTest {
     }
 
     @Test
+    fun flatOrInvalidEnvelopesHaveNoTempo() {
+        val flat = FloatArray(2_000) { 0.25f }
+        for (input in listOf(flat, flat.copyOf().also { it[10] = Float.NaN })) {
+            assertEquals(Tempo(0f, 0f, 0f), TempoEstimator.estimate(input, rate))
+        }
+    }
+
+    @Test
     fun singleHitIsNotABeat() {
         val onset = FloatArray(2_000).also { it[700] = 1f }
         val tempo = TempoEstimator.estimate(onset, rate)

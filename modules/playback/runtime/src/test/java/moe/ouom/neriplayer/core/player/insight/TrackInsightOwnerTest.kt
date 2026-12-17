@@ -49,6 +49,7 @@ class TrackInsightOwnerTest {
         var cached = true
         var defer = false
         var decodedSeconds = 60
+        var steadyTone = false
         override val recordingMs = MutableStateFlow(60_000L)
         var playingMs: Long by recordingMs::value
         var codecAvailable = true
@@ -89,7 +90,8 @@ class TrackInsightOwnerTest {
             val extractor = TrackFeatureExtractor(RATE)
             val block = RATE / 5
             repeat(decodedSeconds * 5) { part ->
-                val tone = FloatArray(block) { kotlin.math.sin((part * block + it) * 0.12f) * 0.4f }
+                val step = if (steadyTone || part / 5 % 2 == 0) 0.12f else 0.18f
+                val tone = FloatArray(block) { kotlin.math.sin((part * block + it) * step) * 0.4f }
                 extractor.push(tone, FloatArray(block), block)
             }
             return extractor.finish()
@@ -114,6 +116,16 @@ class TrackInsightOwnerTest {
     private fun TestScope.port() = FakePort { testScheduler.currentTime }
     private fun FakePort.record(source: InsightSource) = saved[song.stableKey() to source]
     private fun FakePort.answerAll() { chorusAnswer = { chorus }; moodAnswer = { mood } }
+
+    @Test
+    fun aSteadyToneIsRememberedAsInconclusiveWithoutRepeatedDecoding() = runTest {
+        val port = port().apply { steadyTone = true }
+        val owner = owner(port)
+        repeat(2) { owner.ensure(song, onlyMood) }
+        val answer = requireNotNull(port.record(InsightSource.Local)?.mood)
+        assertNull(answer.value)
+        assertEquals(1, port.decodeCalls)
+    }
 
     /** 平台标注并不总是准，有结果时也要在本地算一份来补充。 */
     @Test

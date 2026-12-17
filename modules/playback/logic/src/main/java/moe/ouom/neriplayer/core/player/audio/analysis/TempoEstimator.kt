@@ -25,8 +25,11 @@ internal object TempoEstimator {
 
     fun estimate(onset: FloatArray, rate: Float, checkpoint: () -> Unit = {}): Tempo {
         val mean = if (onset.isEmpty()) 0f else onset.average().toFloat()
-        if (onset.size < rate * 12 || mean < 1e-4f) return Tempo(0f, 0f, 0f)
+        if (!rate.isFinite() || rate <= 0f || onset.size < rate * 12 || !mean.isFinite() || mean < 1e-4f) {
+            return Tempo(0f, 0f, 0f)
+        }
         val density = onsetDensity(onset, rate, mean)
+        if (density == 0f) return Tempo(0f, 0f, 0f)
         val shortest = (rate * 60f / MAX_BPM).toInt().coerceAtLeast(1)
         val longest = (rate * 60f / MIN_BPM).toInt().coerceAtLeast(shortest)
         val correlation = autocorrelation(onset, (longest + 1) * 8, mean, checkpoint)
