@@ -36,6 +36,14 @@ class KaraokeModelChoiceTest {
     }
 
     @Test
+    fun `a previous slowdown cannot promote a heavier fallback while saving power`() {
+        val slow = setOf("p")
+        assertEquals(KaraokeModelChoice(light, KaraokeFallback.BATTERY_SAVER), choose(powerSave = true, tooSlow = slow))
+        assertEquals(KaraokeModelChoice(light, KaraokeFallback.WARM), choose(coolingDown = true, tooSlow = slow))
+        assertEquals(KaraokeModelChoice(light, KaraokeFallback.LOW_MEMORY), choose(coolingDown = true, shortOfMemory = slow))
+    }
+
+    @Test
     fun `a model that cannot keep up is replaced by the best one that can`() {
         assertEquals(KaraokeModelChoice(middle, KaraokeFallback.TOO_SLOW), choose(tooSlow = setOf("p")))
         assertEquals(KaraokeModelChoice(light, KaraokeFallback.TOO_SLOW), choose(tooSlow = setOf("p", "l")))

@@ -127,6 +127,46 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `a warm device keeps its budget until fully cool even with only one model`() = controllerTest(installed = true) { controller ->
+        controller.setEnabled(true)
+        power.value = KaraokePowerCondition(thermalStatus = 2)
+        runCurrent()
+        repeat(8) { port.listener.onWindowMeasured("m", 3.0, 2.0) }
+        runCurrent()
+        assertEquals(2, port.last.tuning.threads)
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        assertTrue(port.last.powerLimited)
+        power.value = KaraokePowerCondition(thermalStatus = 1)
+        runCurrent()
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        power.value = KaraokePowerCondition()
+        runCurrent()
+        assertEquals(2, port.last.tuning.threads)
+        assertEquals(100, port.last.tuning.cpuBudgetPercent)
+        assertFalse(port.last.powerLimited)
+        assertNull(controller.state.value.fallback)
+    }
+
+    @Test
+    fun `only automatic mode caps a battery saver but severe heat always blocks inference`() = heavyModelTest { controller ->
+        power.value = KaraokePowerCondition(powerSave = true)
+        runCurrent()
+        repeat(10) { port.listener.onWindowMeasured("m", 1.0, 2.0) }
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertTrue(port.last.powerLimited)
+        assertEquals(70, port.last.tuning.cpuBudgetPercent)
+        controller.updateSettings { it.copy(performanceMode = KaraokePerformanceMode.QUALITY) }
+        assertFalse(port.last.powerLimited)
+        assertEquals("p", port.last.model?.id)
+        assertEquals(100, port.last.tuning.cpuBudgetPercent)
+        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 3)
+        runCurrent()
+        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
+        assertFalse(port.last.wanted)
+    }
+
+    @Test
     fun `a load failure is shown and cleared when karaoke is turned on again`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
         port.listener.onLoadFailed("m")

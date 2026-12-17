@@ -82,7 +82,9 @@ internal class KaraokeRuntimeSnapshot(
     val tuning: KaraokeTuning = KaraokeTuning(),
     val blocker: KaraokeBlocker? = null,
     /** 保存算好的人声，重播时直接使用 */
-    val reuseResults: Boolean = false
+    val reuseResults: Boolean = false,
+    /** 自动档受温度或省电限制时，缓冲不足也不能取消节流 */
+    val powerLimited: Boolean = false
 ) {
     /** 两路响度相同时，静音或统一缩放都不依赖模型 */
     val wanted: Boolean
