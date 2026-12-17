@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.data.sync.merge.song
 
-import moe.ouom.neriplayer.data.model.sync.CURRENT_SYNC_METADATA_VERSION
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.policy.copyWithNormalizedMembershipTokens
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
@@ -19,19 +18,20 @@ object SyncPlaylistSongMergePolicy {
         localChangedAfterSync: Boolean,
         remoteChangedAfterSync: Boolean,
         lastSyncTime: Long,
-        isFavorites: Boolean
+        isFavorites: Boolean,
+        retainUnmatchedLegacy: Boolean = false
     ): Result {
         val strategy = SyncSongMergeSelection.resolve(
             localSongs, remoteSongs, localModifiedAt, remoteModifiedAt,
-            localChangedAfterSync, remoteChangedAfterSync, lastSyncTime, isFavorites
+            localChangedAfterSync, remoteChangedAfterSync, lastSyncTime, isFavorites, retainUnmatchedLegacy
         )
         return when (strategy) {
             SyncSongMergeStrategy.REMOTE_ONLY -> Result(deduplicateSongs(remoteSongs), true)
             SyncSongMergeStrategy.LOCAL_ONLY -> Result(deduplicateSongs(localSongs), false)
             SyncSongMergeStrategy.LOCAL_CLEAR -> Result(emptyList(), false)
             SyncSongMergeStrategy.REMOTE_CLEAR -> Result(emptyList(), true)
-            SyncSongMergeStrategy.REMOTE_PRIMARY -> Result(mergeMembershipTokensIntoPrimary(remoteSongs, localSongs), true)
-            SyncSongMergeStrategy.LOCAL_PRIMARY -> Result(mergeMembershipTokensIntoPrimary(localSongs, remoteSongs), false)
+            SyncSongMergeStrategy.REMOTE_PRIMARY -> mergePrimary(remoteSongs, localSongs, retainUnmatchedLegacy, true)
+            SyncSongMergeStrategy.LOCAL_PRIMARY -> mergePrimary(localSongs, remoteSongs, retainUnmatchedLegacy, false)
             SyncSongMergeStrategy.LOCAL_CONCURRENT -> Result(mergeConcurrentChanges(localSongs, remoteSongs), true)
             SyncSongMergeStrategy.REMOTE_CONCURRENT -> Result(mergeConcurrentChanges(remoteSongs, localSongs), true)
             SyncSongMergeStrategy.DETERMINISTIC -> mergeDeterministically(localSongs, remoteSongs)
@@ -69,14 +69,17 @@ object SyncPlaylistSongMergePolicy {
             .toList()
     }
 
-    private fun mergeMembershipTokensIntoPrimary(
+    private fun mergePrimary(
         primarySongs: List<SyncSong>,
-        secondarySongs: List<SyncSong>
-    ): List<SyncSong> {
+        secondarySongs: List<SyncSong>,
+        retainUnmatchedLegacy: Boolean,
+        remotePrimary: Boolean
+    ): Result {
         val accumulator = SongMergeAccumulator()
         primarySongs.forEach(accumulator::addIfAbsent)
-        secondarySongs.forEach(accumulator::mergeMatchingMembershipTokens)
-        return accumulator.toList()
+        secondarySongs.forEach { accumulator.add(it, retainUnmatchedLegacy) }
+        val songs = accumulator.toList()
+        return Result(songs, remotePrimary || songs != primarySongs)
     }
 
     private fun mergeConcurrentChanges(
@@ -105,7 +108,9 @@ object SyncPlaylistSongMergePolicy {
         private val mergeIndex = SongMergeIndex()
         private val entries = mutableListOf<SongMergeEntry>()
 
-        fun addIfAbsent(song: SyncSong) {
+        fun addIfAbsent(song: SyncSong) = add(song, retainUnmatchedLegacy = true)
+
+        fun add(song: SyncSong, retainUnmatchedLegacy: Boolean) {
             val normalizedSong = normalizeSong(song)
             val matchingIndices = matchingRoots(normalizedSong)
             if (matchingIndices.isNotEmpty()) {
@@ -113,18 +118,13 @@ object SyncPlaylistSongMergePolicy {
                 return
             }
 
+            // 修改时间只能决定顺序和元数据，带标记的成员由后续删除记录裁决
+            if (!retainUnmatchedLegacy && normalizedSong.syncMembershipTokens.isEmpty()) return
             mergeIndex.register(normalizedSong, entries.size)
             entries += SongMergeEntry(
                 song = normalizedSong,
                 parent = entries.size
             )
-        }
-
-        fun mergeMatchingMembershipTokens(song: SyncSong) {
-            val normalizedSong = normalizeSong(song)
-            val matchingIndices = matchingRoots(normalizedSong)
-            if (matchingIndices.isEmpty()) return
-            mergeMembershipComponents(matchingIndices, normalizedSong)
         }
 
         fun toList(): List<SyncSong> = entries.mapIndexedNotNull { index, entry ->
@@ -175,8 +175,7 @@ object SyncPlaylistSongMergePolicy {
                     selectedAddedAt = selectedPayload.addedAt,
                     candidates = payloadCandidates
                 ),
-                syncMembershipTokens = mergedTokens,
-                syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION
+                syncMembershipTokens = mergedTokens
             )
             // 保留稳定槽位，旧身份索引经根节点找到合并结果，避免每次桥接重建整个歌单
             matchingIndices.forEach { index ->

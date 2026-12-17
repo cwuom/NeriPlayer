@@ -28,8 +28,8 @@ internal class SyncPlaylistCollectionResult(
     val conflicts: List<SyncConflict> get() = entries.mapNotNull { it.conflict }
 }
 
-internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost) {
-    private val playlistMerger = SyncPlaylistMerger(host)
+internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, remoteVersionKnown: Boolean) {
+    private val playlistMerger = SyncPlaylistMerger(host, remoteVersionKnown)
 
     fun merge(
         local: List<SyncPlaylist>,

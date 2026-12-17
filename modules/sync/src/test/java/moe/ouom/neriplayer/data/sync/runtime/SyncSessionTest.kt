@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDatasetRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
@@ -17,6 +18,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
 import moe.ouom.neriplayer.data.sync.SyncCoordinator
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -336,6 +338,15 @@ class SyncSessionTest {
 
     @Test
     fun `remote additions published after the fetch survive the next local edit`() = runTest {
+        verifyDelayedPublication(60L)
+    }
+
+    @Test
+    fun `offline additions older than the checkpoint survive delayed publication and replay`() = runTest {
+        verifyDelayedPublication(40L)
+    }
+
+    private suspend fun verifyDelayedPublication(addedAt: Long) {
         var now = 50L
         val clockedSession = SyncSession(
             local = local,
@@ -359,8 +370,8 @@ class SyncSessionTest {
         assertEquals(50L, backend.savedTime)
         assertEquals(100L, backend.completedTime)
 
-        val y = SyncSong(id = 2L, name = "y", album = "netease", addedAt = 60L)
-        backend.data = backend.data!!.copy(playlists = listOf(shared.copy(songs = listOf(x, y), modifiedAt = 60L)))
+        val y = SyncSong(id = 2L, name = "y", album = "netease", addedAt = addedAt)
+        backend.data = backend.data!!.copy(playlists = listOf(shared.copy(songs = listOf(x, y), modifiedAt = addedAt)))
         backend.version++
         backend.changed = true
         backend.lastSyncTime = backend.savedTime!!
@@ -370,10 +381,116 @@ class SyncSessionTest {
         now = 120L
         backend.onFetch = {}
 
-        clockedSession.execute { backend }.getOrThrow()
+        val result = clockedSession.execute { backend }.getOrThrow()
 
+        assertTrue(result.success)
         assertEquals(setOf(1L, 2L, 3L), local.data.playlists.single().songs.map { it.id }.toSet())
         assertEquals(setOf(1L, 2L, 3L), backend.data!!.playlists.single().songs.map { it.id }.toSet())
+        assertEquals(1, result.songsAdded)
+        assertEquals(1, result.playlistsUpdated)
+        val published = backend.version
+        backend.changed = false
+        backend.lastSyncTime = backend.savedTime!!
+        clockedSession.execute { backend }.getOrThrow()
+        assertEquals(published, backend.version)
+        assertEquals(listOf(1L, 3L, 2L), local.data.playlists.single().songs.map { it.id })
+    }
+
+    @Test
+    fun `an offline local addition survives a newer remote edit`() = runTest {
+        setPlaylists(playlist(40, song(1), song(2)), playlist(110, song(1), song(3)))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(1, 3, 2)
+    }
+
+    @Test
+    fun `a conflict refetch considers the new version even when its edit predates the checkpoint`() = runTest {
+        setPlaylists(playlist(110, song(1), song(3)), playlist(10, song(1)))
+        backend.changed = false
+        backend.onUpload = {
+            backend.onUpload = {}
+            backend.data = SyncData(playlists = listOf(playlist(40, song(1), song(2))))
+            backend.version++
+            throw Conflict()
+        }
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(1, 3, 2)
+    }
+
+    @Test
+    fun `a legacy removal against an acknowledged version still replaces the previous membership`() = runTest {
+        setPlaylists(playlist(110, song(1), song(3)), playlist(40, song(1), song(2)))
+        backend.changed = false
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(1, 3)
+    }
+
+    @Test
+    fun `only the observed membership is removed when an offline device adds the song again`() = runTest {
+        val old = SyncCausalToken("B", 1)
+        val fresh = SyncCausalToken("B", 2)
+        val y = song(2).copy(syncMembershipTokens = listOf(old, fresh))
+        setPlaylists(playlist(110, song(1), song(3)), playlist(40, song(1), y, song(4)))
+        local.data = local.data.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 2, "netease", deletedAt = 110, removedMembershipTokens = listOf(old)),
+            SyncPlaylistSongDeletion(7, 4, "netease", deletedAt = 110)
+        ))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(1, 3, 2)
+        assertEquals(listOf(fresh), local.data.playlists.single().songs.last().syncMembershipTokens)
+        assertEquals(local.data.playlistSongDeletions, backend.data!!.playlistSongDeletions)
+    }
+
+    @Test
+    fun `a clear with explicit removals does not erase a delayed legacy addition`() = runTest {
+        setPlaylists(playlist(110), playlist(40, song(1), song(2)))
+        local.data = local.data.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 1, "netease", deletedAt = 110)
+        ))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(2)
+    }
+
+    @Test
+    fun `a remote clear removes only matching legacy members before an offline local addition`() = runTest {
+        setPlaylists(playlist(40, song(1), song(2)), playlist(110))
+        backend.data = backend.data!!.copy(playlistSongDeletions = listOf(
+            SyncPlaylistSongDeletion(7, 1, "netease", deletedAt = 110)
+        ))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds(2)
+    }
+
+    @Test
+    fun `an empty legacy replacement without removal records still clears an unmarked list`() = runTest {
+        setPlaylists(playlist(40, song(1), song(2)), playlist(110))
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertMemberIds()
+    }
+
+    private fun setPlaylists(left: SyncPlaylist, right: SyncPlaylist) {
+        local.data = SyncData(playlists = listOf(left))
+        backend.firstSync = false
+        backend.lastSyncTime = 50L
+        backend.changed = true
+        backend.data = SyncData(deviceId = "remote", playlists = listOf(right))
+    }
+
+    private fun song(id: Long) = SyncSong(id = id, name = "song $id", album = "netease", addedAt = 10)
+
+    private fun playlist(time: Long, vararg songs: SyncSong) =
+        SyncPlaylist(id = 7, name = "local", songs = songs.toList(), modifiedAt = time, songOrderVersion = 1)
+
+    private fun assertMemberIds(vararg ids: Long) {
+        assertEquals(ids.toList(), local.data.playlists.single().songs.map { it.id })
+        assertEquals(ids.toList(), backend.data!!.playlists.single().songs.map { it.id })
     }
 
     private fun history(id: Long) = SyncRecentPlay(id, SyncSong(id = id, album = "netease"), id * 100L, "remote")

@@ -13,8 +13,14 @@ import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackBucketTotalsPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
 
 class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: SyncPlaybackDatasetStore) {
-    suspend fun merge(local: SyncDataset, remote: SyncDataset?, lastSyncTime: Long): SyncDatasetMergeResult {
-        val core = if (remote == null) merger.initial(local.data) else merger.merge(local.data, remote.data, lastSyncTime)
+    suspend fun merge(
+        local: SyncDataset, remote: SyncDataset?, lastSyncTime: Long, remoteVersionKnown: Boolean = false
+    ): SyncDatasetMergeResult {
+        val core = if (remote == null) {
+            merger.initial(local.data)
+        } else {
+            merger.merge(local.data, remote.data, lastSyncTime, remoteVersionKnown)
+        }
         val clear = core.mergedData.playbackStatsClearedAt
         if (remote != null && clear == local.data.playbackStatsClearedAt &&
             SyncPlaybackNoOpVerifier.matches(local.playback, remote.playback, clear)) {

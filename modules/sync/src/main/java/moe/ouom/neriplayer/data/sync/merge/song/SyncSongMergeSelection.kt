@@ -10,31 +10,33 @@ internal enum class SyncSongMergeStrategy {
 internal object SyncSongMergeSelection {
     fun resolve(
         local: List<SyncSong>, remote: List<SyncSong>, localModified: Long, remoteModified: Long,
-        localChanged: Boolean, remoteChanged: Boolean, lastSync: Long, favorites: Boolean
+        localChanged: Boolean, remoteChanged: Boolean, lastSync: Long, favorites: Boolean,
+        retainUnmatchedLegacy: Boolean
     ): SyncSongMergeStrategy {
         if (local.isEmpty() && remote.isNotEmpty()) {
-            return localEmpty(remote, localModified, remoteModified, localChanged, lastSync, favorites)
+            return localEmpty(remote, localModified, remoteModified, localChanged, lastSync, favorites, retainUnmatchedLegacy)
         }
         if (remote.isEmpty() && local.isNotEmpty()) {
-            return remoteEmpty(local, localModified, remoteModified, remoteChanged)
+            return remoteEmpty(local, localModified, remoteModified, remoteChanged, retainUnmatchedLegacy)
         }
         return changedSide(localModified, remoteModified, localChanged, remoteChanged)
     }
 
     private fun localEmpty(
         remote: List<SyncSong>, localModified: Long, remoteModified: Long,
-        localChanged: Boolean, lastSync: Long, favorites: Boolean
+        localChanged: Boolean, lastSync: Long, favorites: Boolean, retainUnmatchedLegacy: Boolean
     ): SyncSongMergeStrategy {
         if (favorites && lastSync <= 0L) return SyncSongMergeStrategy.REMOTE_ONLY
-        if (hasMembershipTokens(remote)) return SyncSongMergeStrategy.REMOTE_ONLY
+        if (retainUnmatchedLegacy || hasMembershipTokens(remote)) return SyncSongMergeStrategy.REMOTE_ONLY
         return if (localChanged && localModified >= remoteModified) SyncSongMergeStrategy.LOCAL_CLEAR
             else SyncSongMergeStrategy.REMOTE_ONLY
     }
 
     private fun remoteEmpty(
-        local: List<SyncSong>, localModified: Long, remoteModified: Long, remoteChanged: Boolean
+        local: List<SyncSong>, localModified: Long, remoteModified: Long, remoteChanged: Boolean,
+        retainUnmatchedLegacy: Boolean
     ): SyncSongMergeStrategy {
-        if (hasMembershipTokens(local)) return SyncSongMergeStrategy.LOCAL_ONLY
+        if (retainUnmatchedLegacy || hasMembershipTokens(local)) return SyncSongMergeStrategy.LOCAL_ONLY
         return if (remoteChanged && remoteModified > localModified) SyncSongMergeStrategy.REMOTE_CLEAR
             else SyncSongMergeStrategy.LOCAL_ONLY
     }

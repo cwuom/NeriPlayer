@@ -10,6 +10,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncPlaylistSongMergePolicyTest {
+    @Test
+    fun `a timestamp only replacement cannot drop a membership token on either side`() {
+        val x = syncSong(id = 1, name = "x")
+        val y = syncSong(id = 2, name = "y", membershipTokens = listOf(token("B", 1)))
+        val z = syncSong(id = 3, name = "z")
+        val older = listOf(x, y)
+        val newer = listOf(x, z)
+        val left = SyncPlaylistSongMergePolicy.mergeSongs(newer, older, 110, 40, true, false, 50, false)
+        val right = SyncPlaylistSongMergePolicy.mergeSongs(older, newer, 40, 110, false, true, 50, false)
+
+        assertEquals(listOf(x, z, y), left.songs)
+        assertEquals(left.songs, right.songs)
+        assertTrue(left.isUpdated)
+    }
+
+    @Test
+    fun `replaying two legacy copies cannot make missing metadata authoritative`() {
+        val legacy = syncSong(id = 1, name = "x", syncMetadataVersion = LEGACY_SYNC_METADATA_VERSION)
+        val replay = SyncPlaylistSongMergePolicy.deduplicateSongs(listOf(legacy, legacy))
+        val current = legacy.copy(customName = "edited", syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION)
+
+        assertEquals(listOf(legacy), replay)
+        assertEquals("edited", SyncPlaylistSongMergePolicy.deduplicateSongs(replay + current).single().customName)
+    }
+
     @Test(timeout = 30_000)
     fun `many independent membership bridges preserve slot order and old identity aliases`() {
         val pairs = (1L..10_000L).map { id ->

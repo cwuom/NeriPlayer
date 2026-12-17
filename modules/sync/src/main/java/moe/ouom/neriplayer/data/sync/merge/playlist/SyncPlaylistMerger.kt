@@ -19,7 +19,7 @@ internal data class PlaylistMergeResult(
     val isUpdated: Boolean
 )
 
-internal class SyncPlaylistMerger(private val host: SyncMergeHost) {
+internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val remoteVersionKnown: Boolean) {
     fun mergePlaylist(
         local: SyncPlaylist,
         remote: SyncPlaylist,
@@ -29,32 +29,13 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost) {
         val systemDescriptor = host.systemPlaylist(local.id, local.name)
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
-        val isFavorites = resolvedPlaylistId == host.favoritesPlaylistId
-        val localChangedAfterSync = local.modifiedAt > lastSyncTime
-        val remoteChangedAfterSync = remote.modifiedAt > lastSyncTime
-
         val name = SyncPlaylistNamePolicy(host).resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
-        var isUpdated = name.isUpdated
-
-        val songMergeResult = SyncPlaylistSongMergePolicy.mergeSongs(
-            localSongs = local.songs,
-            remoteSongs = remote.songs,
-            localModifiedAt = local.modifiedAt,
-            remoteModifiedAt = remote.modifiedAt,
-            localChangedAfterSync = localChangedAfterSync,
-            remoteChangedAfterSync = remoteChangedAfterSync,
-            lastSyncTime = lastSyncTime,
-            isFavorites = isFavorites
-        )
+        val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, playlistSongDeletions)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,
             songs = songMergeResult.songs,
             deletions = playlistSongDeletions
         )
-        if (songMergeResult.isUpdated || mergedSongs.size != songMergeResult.songs.size) {
-            isUpdated = true
-        }
-
         val identityChanges = countIdentityChanges(local.songs, mergedSongs)
 
         return PlaylistMergeResult(
@@ -69,7 +50,29 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost) {
             conflict = name.conflict,
             songsAdded = identityChanges.added,
             songsRemoved = identityChanges.removed,
-            isUpdated = isUpdated
+            isUpdated = name.isUpdated || songMergeResult.isUpdated || mergedSongs.size != songMergeResult.songs.size
+        )
+    }
+
+    private fun mergeMembers(
+        local: SyncPlaylist,
+        remote: SyncPlaylist,
+        playlistId: Long,
+        lastSyncTime: Long,
+        deletions: List<SyncPlaylistSongDeletion>
+    ): SyncPlaylistSongMergePolicy.Result {
+        // 旧客户端可能只用空歌单表示清空。已有删除记录时只移除明确观察过的成员
+        val implicitClear = deletions.isEmpty() && (local.songs.isEmpty() || remote.songs.isEmpty())
+        return SyncPlaylistSongMergePolicy.mergeSongs(
+            localSongs = local.songs,
+            remoteSongs = remote.songs,
+            localModifiedAt = local.modifiedAt,
+            remoteModifiedAt = remote.modifiedAt,
+            localChangedAfterSync = local.modifiedAt > lastSyncTime,
+            remoteChangedAfterSync = remote.modifiedAt > lastSyncTime,
+            lastSyncTime = lastSyncTime,
+            isFavorites = playlistId == host.favoritesPlaylistId,
+            retainUnmatchedLegacy = !remoteVersionKnown && !implicitClear
         )
     }
 

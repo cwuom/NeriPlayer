@@ -52,7 +52,7 @@ class SyncSession(
             val remote = fetched.getOrThrow()
             val initialRemoteMissing = remote.dataset == null
             val firstSync = backend.isFirstSync
-            val resolved = resolveUpload(backend, localData, remote, mutationVersion)
+            val resolved = resolveUpload(backend, localData, remote, mutationVersion, firstSync)
             if (resolved.isFailure) return uploadFailure(backend, resolved.exceptionOrNull())
             val resolution = resolved.getOrThrow()
             resolution.merged.dataset.use {
@@ -72,14 +72,21 @@ class SyncSession(
         backend: SyncBackend<TVersion>,
         localData: SyncDataset,
         remote: SyncDatasetRemoteSnapshot<TVersion>,
-        mutationVersion: Long
+        mutationVersion: Long,
+        firstSync: Boolean
     ): Result<SyncUploadResolution<SyncDatasetMergeResult, TVersion>> {
         val lastSyncTime = backend.lastSyncTime
+        val remoteChanged = backend.remoteChanged(remote.version)
+        val acknowledged = !firstSync && !remoteChanged
         return SyncUploadRetryExecutor.execute(
             initialRemote = remote,
             initialVersion = remote.version,
-            initialRemoteChangedDuringSync = backend.remoteChanged(remote.version),
-            merge = { snapshot -> merger.merge(localData, snapshot.dataset, lastSyncTime) },
+            initialRemoteChangedDuringSync = remoteChanged,
+            merge = { snapshot ->
+                // 冲突重读可能拿到早已离线编辑、刚刚发布的新版本
+                merger.merge(localData, snapshot.dataset, lastSyncTime,
+                    remoteVersionKnown = acknowledged && snapshot.version == remote.version)
+            },
             hasMeaningfulChange = { snapshot, merged -> merger.changed(snapshot.dataset, merged.dataset, snapshot.requiresMigrationUpload) },
             upload = { merged, version ->
                 if (local.mutationVersion() != mutationVersion) {
