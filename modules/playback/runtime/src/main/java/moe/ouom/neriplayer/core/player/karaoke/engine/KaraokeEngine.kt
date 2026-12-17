@@ -201,7 +201,9 @@ internal class KaraokeEngine(
             current.setSeparating(false)
             return false
         }
-        separate(current, work, active, model, state.tuning, hop) { store.save(key, windowOut, work.step.validFrames) }
+        separate(current, work, active, model, state.tuning, hop) {
+            store.save(key, windowOut, work.step.validFrames) { snapshot().reuseResults }
+        }
         return true
     }
 

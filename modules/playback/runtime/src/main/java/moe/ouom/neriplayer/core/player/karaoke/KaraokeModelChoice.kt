@@ -21,6 +21,7 @@ internal data class KaraokeModelChoice(val model: KaraokeManifestModel?, val fal
  * 从已安装的模型里挑出现在要用的那个
  *
  * 选中的模型还没装好时，先用已经装好的；需要减轻负担时换成更轻的模型，没有更轻的就保持不变
+ * 更轻的模型也都跟不上时用最轻的那个，换回更重的只会更慢
  */
 internal fun chooseKaraokeModel(
     selected: KaraokeManifestModel?,
@@ -33,14 +34,15 @@ internal fun chooseKaraokeModel(
         ?: return KaraokeModelChoice(null)
     val reason = conditions.fallbackFor(preferred) ?: return KaraokeModelChoice(preferred)
     val lighter = installed.filter {
-        it.gigaMacsPerSecond > 0f && it.gigaMacsPerSecond < preferred.gigaMacsPerSecond && conditions.canRun(it)
+        it.gigaMacsPerSecond > 0f && it.gigaMacsPerSecond < preferred.gigaMacsPerSecond && it.id !in conditions.shortOfMemoryIds
     }
+    val capable = lighter.filter { conditions.keepsUp(it) }
     val replacement = when (reason) {
         // 目的是少发热、少耗电，直接换最轻的
-        KaraokeFallback.BATTERY_SAVER, KaraokeFallback.WARM -> lighter.minByOrNull { it.gigaMacsPerSecond }
+        KaraokeFallback.BATTERY_SAVER, KaraokeFallback.WARM -> capable.minByOrNull { it.gigaMacsPerSecond }
         // 只是这个模型跑不动，退到能跑的里面效果最好的
-        KaraokeFallback.TOO_SLOW, KaraokeFallback.LOW_MEMORY -> lighter.maxByOrNull { it.gigaMacsPerSecond }
-    }
+        KaraokeFallback.TOO_SLOW, KaraokeFallback.LOW_MEMORY -> capable.maxByOrNull { it.gigaMacsPerSecond }
+    } ?: lighter.minByOrNull { it.gigaMacsPerSecond }
     return if (replacement == null) KaraokeModelChoice(preferred) else KaraokeModelChoice(replacement, reason)
 }
 
@@ -53,5 +55,5 @@ private fun KaraokeModelConditions.fallbackFor(model: KaraokeManifestModel): Kar
     else -> null
 }
 
-private fun KaraokeModelConditions.canRun(model: KaraokeManifestModel): Boolean =
-    model.id !in shortOfMemoryIds && !(adaptive && model.id in tooSlowIds)
+private fun KaraokeModelConditions.keepsUp(model: KaraokeManifestModel): Boolean =
+    !adaptive || model.id !in tooSlowIds

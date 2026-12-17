@@ -42,6 +42,18 @@ class KaraokeModelChoiceTest {
     }
 
     @Test
+    fun `the lightest model stays when every model is too slow`() {
+        val everything = setOf("p", "l", "m")
+
+        assertEquals(KaraokeModelChoice(light, KaraokeFallback.TOO_SLOW), choose(tooSlow = everything))
+        assertEquals(KaraokeModelChoice(light, KaraokeFallback.WARM), choose(coolingDown = true, tooSlow = setOf("l", "m")))
+        assertEquals(
+            KaraokeModelChoice(middle, KaraokeFallback.TOO_SLOW),
+            choose(tooSlow = everything, shortOfMemory = setOf("m"))
+        )
+    }
+
+    @Test
     fun `manual modes only give way when memory is short`() {
         assertEquals(
             KaraokeModelChoice(heavy),

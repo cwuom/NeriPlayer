@@ -179,6 +179,10 @@ class KaraokeControllerTest {
         runCurrent()
         assertEquals(tuning, port.last.tuning)
         assertEquals("p", controller.state.value.selectedModelId)
+        // 较轻的模型也跟不上时留在它上面，换回更重的只会更慢
+        repeat(6) { port.listener.onWindowMeasured("m", 1.0, 2.0) }
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
 
         controller.updateSettings { it.copy(performanceMode = KaraokePerformanceMode.BALANCED) }
         assertEquals("p", port.last.model?.id)

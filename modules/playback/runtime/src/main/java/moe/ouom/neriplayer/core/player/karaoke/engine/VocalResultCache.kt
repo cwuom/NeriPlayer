@@ -29,14 +29,18 @@ internal interface VocalResultStore {
     /** 把以前算好的人声写进 target 的前 frames 帧；没有存过时返回 false */
     fun load(key: String, target: FloatArray, frames: Int): Boolean
 
-    fun save(key: String, samples: FloatArray, frames: Int)
+    /**
+     * 算一个窗口要花时间，期间用户可能关掉保存并清空结果，所以写入时再用 [stillWanted] 问一次
+     * 询问和写入都在清空所用的锁里，关闭之后不会再留下文件
+     */
+    fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean = { true })
 }
 
 /** 不保存任何结果 */
 internal object NoVocalResults : VocalResultStore {
     override val hasResults: Boolean = false
     override fun load(key: String, target: FloatArray, frames: Int): Boolean = false
-    override fun save(key: String, samples: FloatArray, frames: Int) = Unit
+    override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) = Unit
 }
 
 /**
@@ -97,7 +101,8 @@ internal class VocalResultCache(
     }
 
     @Synchronized
-    override fun save(key: String, samples: FloatArray, frames: Int) {
+    override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) {
+        if (!stillWanted()) return
         val packed = VocalPacker.pack(samples, frames) ?: return
         directory.mkdirs()
         if (key in entries() || usableSpace() < reservedBytes + packed.size) return

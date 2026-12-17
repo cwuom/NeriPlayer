@@ -110,6 +110,20 @@ class VocalResultCacheTest {
     }
 
     @Test
+    fun `a result finished after saving was turned off leaves nothing behind`() {
+        val cache = cache()
+        var wanted = true
+        cache.save("a", noise(1), FRAMES) { wanted }
+        wanted = false
+        cache.clear()
+
+        cache.save("b", noise(2), FRAMES) { wanted }
+
+        assertFalse(cache.hasResults)
+        assertFalse(directory.exists())
+    }
+
+    @Test
     fun `the key depends on everything that changes the result`() {
         val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
         val model = KaraokeModelSpec("m", File("abc-m.pte"), KaraokeStftLayout(), File("runtime"))

@@ -202,6 +202,20 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `a window in progress is not stored once the setting is turned off`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertEquals(1, results.stored.size)
+        factory.created.single().onSeparate = { snapshot = wanted(reuse = false) }
+
+        assertTrue(engine.step())
+
+        assertEquals(1, results.stored.size)
+        assertEquals(2, listener.windows.size)
+    }
+
+    @Test
     fun `a model with another window length takes over without losing finished vocals`() {
         attachWithAudio(frames = 3 * layout.windowFrames)
         assertTrue(engine.step())
@@ -302,8 +316,8 @@ class KaraokeEngineTest {
             return true
         }
 
-        override fun save(key: String, samples: FloatArray, frames: Int) {
-            stored[key] = samples.copyOf(frames * MODEL_CHANNELS)
+        override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) {
+            if (stillWanted()) stored[key] = samples.copyOf(frames * MODEL_CHANNELS)
         }
     }
 
@@ -311,6 +325,7 @@ class KaraokeEngineTest {
         val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
         var constant: Float? = null
+        var onSeparate: () -> Unit = {}
 
         override fun useLayout(layout: KaraokeStftLayout): Boolean {
             if (layout != layouts.lastOrNull()) layouts += layout
@@ -318,6 +333,7 @@ class KaraokeEngineTest {
         }
 
         override fun separate(input: FloatArray, validFrames: Int, output: FloatArray) {
+            onSeparate()
             constant?.let(output::fill) ?: input.copyInto(output)
         }
 
