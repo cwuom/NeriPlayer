@@ -81,6 +81,20 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun truncatedUtf8ProductMatchesTheOpenedDacWithoutLosingItsFullKey() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val product = "耳机".repeat(6)
+        `when`(usb.deviceList.values.single().productName).thenReturn(product)
+        val port = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, product.take(10))
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(port))
+        val key = "usb:4660:22136:$product"
+        assertEquals(key, resolve(context, key).device?.key)
+        assertEquals(key, resolve(context).device?.key)
+    }
+
+    @Test
     fun systemCapabilitiesStayWithThePermittedUsbHostUntilOpen() {
         val context = routingDisabledContext()
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager

@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
+import moe.ouom.neriplayer.core.player.usb.device.UsbHostLabel
 import moe.ouom.neriplayer.core.player.usb.device.UsbOutputHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbSystemAudioOutput
 import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
@@ -71,8 +72,9 @@ object UsbExclusiveDiagnostics {
         val selectedDeviceKey = usbPreferences.selectedDeviceKey
         val selectedUsbHostDevice = selectHost(hostScan, selectedDeviceKey)
         val selectedUsbOutput = selectedUsbHostDevice?.let { device ->
-            val keys = hostScan.devices.filter { it.hasAudioStreamingInterface }.map { it.deviceKey }
-            selectOutput(audioScan, selectedDeviceKey, UsbOutputHost(device.deviceKey, keys))
+            val hosts = hostScan.devices.filter { it.hasAudioStreamingInterface }
+                .map { UsbHostLabel(it.deviceKey, it.productName) }
+            selectOutput(audioScan, selectedDeviceKey, UsbOutputHost(device.deviceKey, hosts))
         }
         val systemUsbAudioRoutingAbsent = selectedUsbHostDevice?.hasPermission == true && audioScan.complete &&
             audioScan.devices.none { it.isUsbOutput } &&

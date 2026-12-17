@@ -214,6 +214,27 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun onlyTheAlsaShortNameOfTheLongProductIsAcceptedForAnExplicitSelection() {
+        val product = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 DAC"
+        val dac = usbDevice("one", product, streamingInterface())
+        attach(dac)
+        grant(dac)
+        val key = dac.usbExclusiveDeviceKey()
+        fun usable(label: String, selection: String = key): Boolean {
+            val port = audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, label)
+            return hasPermittedUsbAudioOutput(context(usbManager, audioManager(port)), selection)
+        }
+        assertTrue(usable(product.take(31)))
+        assertTrue(usable(product.take(31), "auto"))
+        assertFalse(usable(product.take(30)))
+        assertFalse(usable(product.take(30) + "z"))
+        assertFalse(usable("Other DAC"))
+        val twin = usbDevice("two", product.take(31) + " other", streamingInterface())
+        attach(twin, dac)
+        assertFalse(usable(product.take(31)))
+    }
+
+    @Test
     fun oneMatchingLabelDoesNotProveOwnershipWhenTheOtherDacIsMislabelled() {
         val active = usbDevice("one", "耳机甲", streamingInterface())
         val other = usbDevice("two", "耳机乙", streamingInterface())

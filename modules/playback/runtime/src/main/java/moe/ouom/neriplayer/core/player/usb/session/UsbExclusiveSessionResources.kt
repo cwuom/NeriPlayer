@@ -7,7 +7,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.usb.device.canonicalUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.hasAudioStreamingInterface
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
@@ -23,6 +22,7 @@ import moe.ouom.neriplayer.core.player.usb.transport.allowsAlternativeOutputRetr
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveTransferWindowDurationMs
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 
 internal class UsbExclusiveSessionResources(
     private val ioGate: UsbExclusiveIoGate,
@@ -183,7 +183,7 @@ internal class UsbExclusiveSessionResources(
 
     private fun matchesOpenTarget(identity: UsbSessionDevice, key: String, expected: UsbSessionDevice?): Boolean {
         if (expected != null && identity != expected) return false
-        return key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || identity.key == canonicalUsbExclusiveDeviceKey(key)
+        return key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || identity.key == normalizeUsbExclusiveDeviceKey(key)
     }
 
     fun openTone(context: Context, openedDevice: OpenedDevice): ToneOpenResult {

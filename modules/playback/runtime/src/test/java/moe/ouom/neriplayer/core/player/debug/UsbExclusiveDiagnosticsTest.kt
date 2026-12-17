@@ -352,6 +352,18 @@ class UsbExclusiveDiagnosticsTest {
     }
 
     @Test
+    fun diagnosticsAcceptAnAlsaShortNameOnlyWithAnUnambiguousHost() {
+        val product = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 DAC"
+        val active = device(1, product)
+        connect(active)
+        `when`(usb.hasPermission(active)).thenReturn(true)
+        outputs(output(3, product.take(31)))
+        assertEquals(3, UsbExclusiveDiagnostics.snapshot(context).selectedUsbOutput?.id)
+        connect(active, device(2, product.take(31)))
+        assertNull(UsbExclusiveDiagnostics.snapshot(context).selectedUsbOutput)
+    }
+
+    @Test
     fun `a different or indistinguishable host cannot lend an output to a permitted DAC`() {
         val active = device(2, "Active")
         `when`(usb.hasPermission(active)).thenReturn(true)

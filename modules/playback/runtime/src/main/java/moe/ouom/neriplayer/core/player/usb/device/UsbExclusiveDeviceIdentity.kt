@@ -114,12 +114,6 @@ private fun buildUsbExclusiveDeviceKey(
     return "usb:$vendorId:$productId:${normalizeUsbExclusiveDeviceLabel(label)}"
 }
 
-// 选择时按数值比较 VID 和 PID，接管连接和匹配系统端口时也应接受前导零
-internal fun canonicalUsbExclusiveDeviceKey(deviceKey: String): String {
-    val parsed = parseUsbExclusiveDeviceKey(deviceKey) ?: return deviceKey
-    return "usb:${parsed.vendorId}:${parsed.productId}:${parsed.label}"
-}
-
 private fun parseUsbExclusiveDeviceKey(deviceKey: String): UsbExclusiveDeviceSelection? {
     val parts = deviceKey.split(':', limit = 4)
     if (parts.size != 4 || parts[0] != "usb") return null
