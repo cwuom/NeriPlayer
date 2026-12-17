@@ -49,6 +49,7 @@ class PlayerManagerAudioDeviceRoutePortTest {
         val previousOutput = PlayerManager.playerPreferences.output
         val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
         `when`(usb.productName).thenReturn("DAC")
+        `when`(usb.id).thenReturn(272)
         try {
             PlayerManager.engine.installForTest(application = app)
             PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
@@ -56,6 +57,11 @@ class PlayerManagerAudioDeviceRoutePortTest {
             val selected = PlayerManagerAudioDeviceRoutePort.readCurrentDevice()
             assertEquals(usb.type, selected.type)
             assertEquals("DAC", selected.name)
+            assertEquals(272, selected.portId)
+            val other = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+            `when`(other.id).thenReturn(289)
+            shadowOf(system).setOutputDevices(listOf(usb, other))
+            assertEquals(null, PlayerManagerAudioDeviceRoutePort.readCurrentDevice().portId)
         } finally {
             shadowOf(system).setOutputDevices(connected)
             PlayerManager.playerPreferences.updateOutput { previousOutput }
@@ -160,6 +166,8 @@ class PlayerManagerAudioDeviceRoutePortTest {
         val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
         `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(buds, wired, usb, speaker))
         `when`(manager.getAudioDevicesForAttributes(any(AudioAttributes::class.java))).thenReturn(listOf(wired))
+        `when`(buds.id).thenReturn(924)
+        `when`(usb.id).thenThrow(IllegalStateException("detached"))
         `when`(buds.productName).thenThrow(SecurityException("denied"))
         `when`(usb.productName).thenThrow(IllegalStateException("detached"))
         val track = mock(AudioTrack::class.java)
@@ -184,6 +192,7 @@ class PlayerManagerAudioDeviceRoutePortTest {
                 current = device
                 val read = port.readCurrentDevice()
                 assertEquals(device.type, read.type)
+                assertEquals(if (device === buds) 924 else null, read.portId)
                 assertTrue(read.name.isNotBlank())
             }
             shadowOf(system).setOutputDevices(listOf(buds, usb, speaker))

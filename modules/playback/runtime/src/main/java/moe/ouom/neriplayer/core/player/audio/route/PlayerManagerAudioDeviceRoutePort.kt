@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
 import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
+import moe.ouom.neriplayer.core.player.audio.mediaPortId
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
@@ -51,15 +52,19 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         val devices = if (refreshConnections || usb || routed == null) {
             connectedOutputs(refreshConnections)
         } else emptyArray()
-        return toAudioDevice(preferredOutputDevice(devices, usb, routed))
+        val selected = preferredOutputDevice(devices, usb, routed)
+        val candidates = if (usb || routed == null) devices.asList() else routed
+        return toAudioDevice(selected, candidates)
     }
 
-    private fun toAudioDevice(selected: AudioDeviceInfo?): AudioDevice {
+    private fun toAudioDevice(selected: AudioDeviceInfo?, candidates: List<AudioDeviceInfo>): AudioDevice {
         val type = selected.mediaDeviceType
         if (selected == null || type == AudioDeviceInfo.TYPE_UNKNOWN) {
             return AudioDevice(PlayerManager.getLocalizedString(CoreCommonR.string.device_speaker), AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         }
-        return AudioDevice(outputName(selected, type), type)
+        // 同类设备不止一台时，候选列表的先后顺序无法证明实际端口
+        val portId = if (candidates.count { it.mediaDeviceType == type } == 1) selected.mediaPortId() else null
+        return AudioDevice(outputName(selected, type), type, portId)
     }
 
     // 独占偏好打开时也可能由系统出声，只有接管或等待重连时才覆盖已知的媒体路由
