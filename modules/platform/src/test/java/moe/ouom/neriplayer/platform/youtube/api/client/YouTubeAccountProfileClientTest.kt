@@ -189,6 +189,46 @@ class YouTubeAccountProfileClientTest {
     }
 
     @Test
+    fun `profile reads the login state from YouTube when the music page keeps redirecting`() = runBlocking {
+        val menuVersions = CopyOnWriteArrayList<String>()
+        val http = fixtureHttpClient { request ->
+            when {
+                request.url.encodedPath != "/" -> {
+                    menuVersions += request.header("X-YouTube-Client-Version").orEmpty()
+                    response(request, PROFILE)
+                }
+                request.url.host == "www.youtube.com" ->
+                    response(request, BOOTSTRAP.replace("fixture-version", "2.20261216.00.00"))
+                else -> response(request, "", code = 302).newBuilder().header("Location", "/").build()
+            }
+        }
+        try {
+            val result = YouTubeAccountProfileClient(http).getAccountProfile(AUTH)
+            assertTrue(result is YouTubeAccountProfileResult.Loaded)
+            assertTrue(menuVersions.single().startsWith("1."))
+        } finally {
+            http.closeFixture()
+        }
+    }
+
+    @Test
+    fun `a guest YouTube page after a redirect loop does not sign the account out`() = runBlocking {
+        val http = fixtureHttpClient { request ->
+            if (request.url.host == "www.youtube.com") {
+                response(request, BOOTSTRAP.replace("\"LOGGED_IN\":true", "\"LOGGED_IN\":false"))
+            } else {
+                response(request, "", code = 302).newBuilder().header("Location", "/").build()
+            }
+        }
+        try {
+            val error = runCatching { YouTubeAccountProfileClient(http).getAccountProfile(AUTH) }.exceptionOrNull()
+            assertTrue(error is IOException)
+        } finally {
+            http.closeFixture()
+        }
+    }
+
+    @Test
     fun `cancelling account profile load cancels the in flight HTTP call`() = runBlocking {
         val calls = CopyOnWriteArrayList<Call>()
         val enteredMenu = CompletableDeferred<Unit>()

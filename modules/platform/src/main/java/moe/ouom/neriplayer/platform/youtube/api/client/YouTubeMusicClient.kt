@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicVideoMetadata
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_HOME_PLAYLIST_ITEM_LIMIT
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_MUSIC_SEARCH_ITEM_LIMIT
+import moe.ouom.neriplayer.platform.youtube.api.protocol.YOUTUBE_PLAYER_WEB_REMIX_CLIENT_VERSION
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBootstrapConfig
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicBrowseResponse
 import moe.ouom.neriplayer.platform.youtube.api.protocol.YouTubeMusicLocaleResolver
@@ -75,10 +76,12 @@ import moe.ouom.neriplayer.platform.youtube.api.protocol.shouldRetryYouTubeMusic
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_ERROR_RESPONSE_MAX_BYTES
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_TEXT_RESPONSE_MAX_BYTES
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_WEB_ORIGIN
+import moe.ouom.neriplayer.platform.youtube.api.transport.YouTubePageRedirectException
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildBootstrapAuthFingerprint
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeInnertubeRequestHeaders
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubePageRequestHeaders
 import moe.ouom.neriplayer.platform.youtube.api.transport.effectiveCookieHeader
+import moe.ouom.neriplayer.platform.youtube.api.transport.executeYouTubePage
 import moe.ouom.neriplayer.platform.youtube.api.transport.readErrorPreviewWithLimit
 import moe.ouom.neriplayer.platform.youtube.api.transport.readTextWithLimit
 import moe.ouom.neriplayer.platform.youtube.api.transport.resolveBootstrapUserAgent
@@ -89,6 +92,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -294,6 +298,7 @@ class YouTubeMusicClient(
 ) {
     @Volatile
     private var bootstrapCache: YouTubeMusicBootstrapConfig? = null
+    private val webVideoSearch = YouTubeWebVideoSearch(::executeJson)
 
     suspend fun getVideoMetadata(videoId: String): YouTubeMusicVideoMetadata? =
         withContext(Dispatchers.IO) {
@@ -608,7 +613,29 @@ class YouTubeMusicClient(
             YouTubeMusicSearchFilter.Creator -> throw IllegalArgumentException("Use searchCreators for YouTube Music creator results")
             else -> throw IllegalArgumentException("Expected a song or video search filter")
         }
-        return fetchSearchPage(query, filter, cursor, parser)
+        if (cursor?.fromYouTubeWeb == true) {
+            return withContext(Dispatchers.IO) { webVideoSearch.nextPage(cursor) }
+        }
+        val page = fetchSearchPage(query, filter, cursor, parser)
+        val songsUnavailable = filter == YouTubeMusicSearchFilter.Song &&
+            cursor == null && page.items.isEmpty() && page.next == null
+        return if (songsUnavailable) searchYouTubeWeb(query) ?: page else page
+    }
+
+    /** 普通 YouTube 的结果都是视频且没有露骨标记, 用户要隐藏这两类内容时不能拿来顶替 */
+    private suspend fun searchYouTubeWeb(query: String): YouTubeMusicSearchPage<YouTubeMusicSearchResult>? {
+        val policy = YouTubeCatalogSource.policy
+        if (query.isBlank() || policy.hideMusicVideos || policy.hideExplicit) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                webVideoSearch.firstPage(query).also {
+                    NPLogger.d(TAG, "no songs on YouTube Music, used YouTube videos: count=${it.items.size}")
+                }
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "YouTube video search fallback failed", error)
+                null
+            }
+        }
     }
 
     suspend fun searchCollectionsPage(
@@ -1410,9 +1437,10 @@ class YouTubeMusicClient(
             )
             val requestCookieHeader = requestHeaders["Cookie"].orEmpty()
             var lastError: IOException? = null
+            var answeredWithoutConfig = false
             for (origin in YOUTUBE_MUSIC_BOOTSTRAP_PAGE_ORIGINS) {
                 val html = try {
-                    executeText(
+                    okHttpClient.executeYouTubePage(
                         Request.Builder()
                             .url("$origin/")
                             .apply {
@@ -1420,10 +1448,12 @@ class YouTubeMusicClient(
                                     header(name, value)
                                 }
                             }
-                            .build()
+                            .build(),
+                        ::readText
                     )
                 } catch (error: IOException) {
                     lastError = error; NPLogger.w(TAG, "bootstrap page request failed: origin=$origin, message=${error.message}")
+                    answeredWithoutConfig = answeredWithoutConfig || error is YouTubePageRedirectException
                     continue
                 }
                 try {
@@ -1434,8 +1464,10 @@ class YouTubeMusicClient(
                     )
                 } catch (error: IOException) {
                     lastError = error; NPLogger.w(TAG, "bootstrap page could not be parsed: origin=$origin, chars=${html.length}", error)
+                    answeredWithoutConfig = true
                 }
             }
+            if (answeredWithoutConfig) return pagelessBootstrap(requestCookieHeader, userAgent)
             throw lastError ?: IOException("YouTube Music bootstrap request failed")
         }
         suspend fun refreshWorkingAuth(reason: String) {
@@ -1476,6 +1508,23 @@ class YouTubeMusicClient(
             ),
             authFingerprint = resolvedFingerprint
         ).also { bootstrapCache = it }
+    }
+
+    /** 首页只给重定向或同意页时接口本身仍然可用, 它不要求 key 和 visitorData, 只要求版本号属于 WEB_REMIX */
+    private fun pagelessBootstrap(cookieHeader: String, userAgent: String): YouTubeMusicBootstrapConfig {
+        NPLogger.w(TAG, "bootstrap pages gave no config, continue with the built-in client version")
+        return YouTubeMusicBootstrapConfig(
+            apiKey = "",
+            webRemixClientVersion = YOUTUBE_PLAYER_WEB_REMIX_CLIENT_VERSION,
+            visitorData = "",
+            sessionIndex = "0",
+            loggedIn = false,
+            userSessionId = "",
+            cookieHeader = cookieHeader,
+            authFingerprint = "",
+            webUserAgent = userAgent,
+            fetchedAtMs = System.currentTimeMillis()
+        )
     }
 
     private fun postMusicBrowse(
@@ -1711,6 +1760,7 @@ class YouTubeMusicClient(
     ): YouTubeMusicBrowseResponse {
         var activeBootstrap = bootstrap
         var lastError: IOException? = null
+        var noResults: YouTubeMusicBrowseResponse? = null
         for (requestLocale in YouTubeMusicLocaleResolver.requestCandidates(preferredLocale)) {
             for (attempt in 0 until YOUTUBE_MUSIC_MAX_REQUEST_ATTEMPTS) {
                 try {
@@ -1737,6 +1787,9 @@ class YouTubeMusicClient(
                         lastError = IOException(
                             "YouTube Music filtered search missing shelf for ${requestLocale.hl}/${requestLocale.gl}"
                         )
+                        if (YouTubeMusicParser.reportsNoSearchResults(root)) {
+                            noResults = YouTubeMusicBrowseResponse(activeBootstrap, root, requestLocale)
+                        }
                         break
                     }
                     return YouTubeMusicBrowseResponse(
@@ -1765,7 +1818,7 @@ class YouTubeMusicClient(
                 }
             }
         }
-        throw lastError ?: IOException("YouTube Music search failed")
+        return noResults ?: throw lastError ?: IOException("YouTube Music search failed")
     }
 
     private fun copyJsonFields(from: JSONObject, to: JSONObject) {
@@ -1806,14 +1859,15 @@ class YouTubeMusicClient(
         return JSONObject(executeText(request))
     }
 
-    private fun executeText(request: Request): String {
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val preview = response.body.readErrorPreviewWithLimit(YOUTUBE_ERROR_RESPONSE_MAX_BYTES)
-                throw IOException("YouTube Music request failed: ${response.code} $preview")
-            }
-            return response.body.readTextWithLimit(YOUTUBE_TEXT_RESPONSE_MAX_BYTES)
+    private fun executeText(request: Request): String =
+        okHttpClient.newCall(request).execute().use(::readText)
+
+    private fun readText(response: Response): String {
+        if (!response.isSuccessful) {
+            val preview = response.body.readErrorPreviewWithLimit(YOUTUBE_ERROR_RESPONSE_MAX_BYTES)
+            throw IOException("YouTube Music request failed: ${response.code} $preview")
         }
+        return response.body.readTextWithLimit(YOUTUBE_TEXT_RESPONSE_MAX_BYTES)
     }
 
     private fun utcOffsetMinutes(): Int {
