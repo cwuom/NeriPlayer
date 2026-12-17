@@ -137,6 +137,31 @@ class SyncTargetCheckpointTest {
     }
 
     @Test
+    fun `an older client advancing the same github target invalidates old playlist fingerprints`() {
+        val memory = MemorySyncPreferences()
+        val github = SecureTokenStorage(memory.preferences)
+        github.saveRepository("owner", "music")
+        github.savePlaylistCheckpoint("names")
+        github.saveLastSyncTime(40L)
+        assertEquals("names", SecureTokenStorage(memory.restart().preferences).playlistCheckpoint())
+        memory.preferences.edit().putLong("last_sync_time", 70L).putString("last_remote_sha", "next").apply()
+        assertNull(SecureTokenStorage(memory.restart().preferences).playlistCheckpoint())
+    }
+
+    @Test
+    fun `a webdav checkpoint survives new syncs but not a legacy update to the same account`() {
+        val memory = MemorySyncPreferences()
+        val webdav = WebDavStorage(memory.preferences)
+        webdav.saveConfiguration("https://dav.example.com", "alice", "example", "music")
+        webdav.saveLastSyncTime(10L)
+        webdav.savePlaylistCheckpoint("names")
+        webdav.saveLastSyncTime(40L)
+        assertEquals("names", WebDavStorage(memory.restart().preferences).playlistCheckpoint())
+        memory.preferences.edit().putLong("last_sync_time", 70L).putString("last_remote_fingerprint", "next").apply()
+        assertNull(WebDavStorage(memory.restart().preferences).playlistCheckpoint())
+    }
+
+    @Test
     fun `existing installs attribute their checkpoint to the stored target`() {
         val github = SecureTokenStorage(
             MemorySyncPreferences(
