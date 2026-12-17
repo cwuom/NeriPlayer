@@ -48,7 +48,7 @@ internal class KaraokeEnvironment(
     val runtimeStats: Flow<KaraokeRuntimeStats>,
     val installer: KaraokeInstaller,
     val profile: KaraokeDeviceProfile,
-    val powerCondition: Flow<KaraokePowerCondition>,
+    val powerCondition: StateFlow<KaraokePowerCondition>,
     val storedSettings: Flow<String>,
     val saveSettings: suspend (String) -> Unit,
     /** 开关变化：决定是否监听温度和省电模式 */
@@ -110,17 +110,16 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         if (enabled && (!advice.supported || activeModel(local.value) == null)) return false
         if (local.value.enabled == enabled) return true
         tuner.reset()
-        if (enabled) environment.runtime.retryLoading()
-        environment.onEnabledChanged(enabled)
-        // 开始监听时可能已经读到了当前温度，所以按它重新判断，不能直接清零
-        change("enabled=$enabled") {
-            it.copy(
-                enabled = enabled,
-                failedModelId = null,
-                overheated = it.condition.overheated,
-                coolingDown = it.condition.warm
-            ).withoutLimits()
+        if (enabled) {
+            environment.runtime.retryLoading()
+            environment.onEnabledChanged(true)
         }
+        // 开启时同步读最新温度，停用监听时的重置值不能解除冷却限制
+        change("enabled=$enabled") {
+            val current = if (enabled) it.withCondition(environment.powerCondition.value) else it
+            current.copy(enabled = enabled, failedModelId = null).withoutLimits()
+        }
+        if (!enabled) environment.onEnabledChanged(false)
         environment.onPcmDemandChanged()
         return true
     }
@@ -289,16 +288,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         }
     }
 
-    // 过热停用后要等温度真正降下来再恢复，避免在临界点反复开关
     private fun applyCondition(condition: KaraokePowerCondition) {
-        change("power=$condition") {
-            it.copy(
-                condition = condition,
-                overheated = condition.overheated || (it.overheated && condition.warm),
-                coolingDown = condition.warm || (it.coolingDown && !condition.cool)
-            )
-        }
+        if (!local.value.enabled) return
+        change("power=$condition") { it.withCondition(condition) }
     }
+
+    // 过热停用后要等温度真正降下来再恢复，避免在临界点反复开关
+    private fun ControllerState.withCondition(next: KaraokePowerCondition) = copy(
+        condition = next,
+        overheated = next.overheated || (overheated && next.warm),
+        coolingDown = next.warm || (coolingDown && !next.cool)
+    )
 
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
 

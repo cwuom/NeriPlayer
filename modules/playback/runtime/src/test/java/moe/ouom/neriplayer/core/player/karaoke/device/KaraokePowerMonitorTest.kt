@@ -94,6 +94,23 @@ class KaraokePowerMonitorTest {
     }
 
     @Test
+    fun stoppingTheListenerIsNotEvidenceThatTheDeviceCooledDown() {
+        val monitor = KaraokePowerMonitor(context)
+        temperature = 2
+        monitor.setListening(true)
+        monitor.setListening(false)
+        denied = setOf("getCurrentThermalStatus")
+        monitor.setListening(true)
+        assertEquals(2, monitor.condition.value.thermalStatus)
+        monitor.setListening(false)
+        denied = emptySet()
+        temperature = 0
+        monitor.setListening(true)
+        assertEquals(0, monitor.condition.value.thermalStatus)
+        monitor.setListening(false)
+    }
+
+    @Test
     fun `an unavailable service can be retried without restarting the app`() {
         denied = setOf("getSystemService")
         val monitor = KaraokePowerMonitor(context)

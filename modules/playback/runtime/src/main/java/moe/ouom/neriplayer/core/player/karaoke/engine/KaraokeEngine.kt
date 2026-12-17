@@ -90,6 +90,7 @@ internal class KaraokeEngine(
     private var loadedThreads = 0
     private var failedModel: KaraokeModelSpec? = null
     private var lastWorkNanos = 0L
+    private var nextInferenceNanos: Long? = null
     private var lastBufferUseNanos = 0L
     private var scratch = ByteArray(0)
     private var scratchView: ByteBuffer = ByteBuffer.wrap(scratch)
@@ -161,7 +162,7 @@ internal class KaraokeEngine(
         }
     }
 
-    private fun awaitChange(nanos: Long): Long = try {
+    private fun awaitChange(nanos: Long, keepBudget: Boolean = false): Long = try {
         if (nanos > 0) {
             signal.awaitNanos(nanos)
         } else {
@@ -169,8 +170,8 @@ internal class KaraokeEngine(
             0L
         }
     } catch (_: InterruptedException) {
-        // 常驻线程被打断时重新检查当前流，不能让后续播放永远等不到工作线程
-        0L
+        // 重新检查当前流，线程中断本身不能解除温控限制
+        if (keepBudget) nanos else 0L
     }
 
     // 正在分离时定期醒来刷新状态；只剩模型还占着内存时偶尔醒来看是否该卸载；否则一直睡到被叫醒
@@ -224,9 +225,19 @@ internal class KaraokeEngine(
             current.setSeparating(false)
             return false
         }
+        // 跳转可丢弃旧结果，但已经完成的推理仍占用温控预算，命中缓存则不必等待
+        val waited = if (state.powerLimited) awaitBudget(current, work, state, nextInferenceNanos) else 0L
         if (stream !== current || !state.stillApplies() || !current.isCurrent(work)) return true
+        val computeStart = started + waited
         current.decodeWindow(scratchView, work, windowIn)
-        active.separate(windowIn, work.step.validFrames, windowOut)
+        try {
+            active.separate(windowIn, work.step.validFrames, windowOut)
+        } finally {
+            if (state.powerLimited) {
+                val now = nanoTime()
+                nextInferenceNanos = now + state.budgetDelay(now - computeStart)
+            }
+        }
         if (stream !== current || !state.stillApplies()) return true
         // 拼接会改写开头的重叠段，复用空闲的输入缓冲拼接，原始输出留给缓存
         val cacheable = state.reuseResults && snapshot().reuseResults
@@ -239,11 +250,12 @@ internal class KaraokeEngine(
         lastWorkNanos = nanoTime()
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
         listener.onProgress(current.progress(), current.format.sampleRate)
-        listener.onWindow(model, state.tuning.threads, advanced, (lastWorkNanos - started) / NANOS_PER_SECOND)
+        listener.onWindow(model, state.tuning.threads, advanced, (lastWorkNanos - computeStart) / NANOS_PER_SECOND)
         if (cacheable) {
             store.save(key, windowOut, work.step.validFrames) { snapshot().reuseResults && current.isCurrent(work) }
         }
-        throttle(current, work, state, started)
+        val deadline = if (state.powerLimited) nextInferenceNanos else bufferedDeadline(current, state, computeStart)
+        awaitBudget(current, work, state, deadline)
         return true
     }
 
@@ -308,22 +320,37 @@ internal class KaraokeEngine(
         return latest.separates && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
     }
 
-    private fun throttle(current: KaraokeStream, work: KaraokeWork, state: KaraokeRuntimeSnapshot, started: Long) {
-        val budgetPercent = state.tuning.cpuBudgetPercent.coerceIn(1, 100)
-        if (budgetPercent >= 100) return
+    private fun KaraokeRuntimeSnapshot.budgetDelay(elapsed: Long): Long {
+        val percent = tuning.cpuBudgetPercent.coerceIn(1, 100)
+        return (elapsed * (100.0 - percent) / percent).toLong()
+    }
+
+    private fun bufferedDeadline(current: KaraokeStream, state: KaraokeRuntimeSnapshot, started: Long): Long? {
+        if (state.tuning.cpuBudgetPercent >= 100) return null
         val rate = current.format.sampleRate
         val spare = current.progress().bufferedVocalFrames - URGENT_SECONDS.toLong() * rate
-        if (!state.powerLimited && spare <= 0) return
+        if (spare <= 0) return null
         val now = nanoTime()
-        val budgetDelay = (now - started) * (100.0 - budgetPercent) / budgetPercent
-        val pause = if (state.powerLimited) budgetDelay else minOf(budgetDelay, spare * NANOS_PER_SECOND / rate)
-        // 跳转和换模型会让当前等待失效，普通进数据信号只需重查剩余时间
+        return now + minOf(state.budgetDelay(now - started), (spare * NANOS_PER_SECOND / rate).toLong())
+    }
+
+    private fun awaitBudget(
+        current: KaraokeStream,
+        work: KaraokeWork,
+        state: KaraokeRuntimeSnapshot,
+        deadline: Long?
+    ): Long {
+        if (deadline == null) return 0L
+        val before = nanoTime()
         monitor.withLock {
-            var remaining = pause.toLong()
+            var remaining = deadline - before
             while (remaining > 0L && stream === current && state.stillApplies() && current.isCurrent(work)) {
-                remaining = awaitChange(remaining)
+                val left = awaitChange(remaining, keepBudget = state.powerLimited)
+                remaining = minOf(left, deadline - nanoTime())
             }
+            if (state.powerLimited && remaining <= 0L) nextInferenceNanos = null
         }
+        return nanoTime() - before
     }
 
     @VisibleForTesting
