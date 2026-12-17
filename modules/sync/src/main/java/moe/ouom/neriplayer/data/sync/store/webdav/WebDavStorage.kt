@@ -76,8 +76,7 @@ class WebDavStorage internal constructor(private val encryptedPrefs: SharedPrefe
     }
 
     fun saveLastSyncTime(timestamp: Long) {
-        encryptedPrefs.edit { putLong(KEY_LAST_SYNC_TIME, timestamp) }
-        completionTime.notifyChanged()
+        completionTime.saveMergeTime(KEY_LAST_SYNC_TIME, timestamp)
     }
 
     fun getLastSyncTime(): Long = encryptedPrefs.getLong(KEY_LAST_SYNC_TIME, 0L)
