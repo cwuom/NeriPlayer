@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import moe.ouom.neriplayer.core.player.karaoke.engine.MODEL_CHANNELS
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -24,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 class KaraokeAudioSinkTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
@@ -89,6 +91,32 @@ class KaraokeAudioSinkTest {
         host.nowMs = 5_000L
         sink.getCurrentPositionUs(false)
         assertArrayEquals(expected, delegate.bytesAfter(skipBuffers = 0))
+    }
+
+    @Test
+    fun `muting both parts is silent from the first frame`() {
+        host.enable(gains = MixGains(0f, 0f))
+        sink.configure(stereo16(), 0, null)
+
+        assertTrue(sink.handleBuffer(pcm(frames = 500), 0L, 1))
+
+        val output = delegate.bytesAfter(skipBuffers = 0)
+        assertEquals(500 * 4, output.size)
+        assertTrue(output.all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun `when the model has to stop the song stays at the chosen level`() {
+        host.enable(gains = MixGains(0f, 0.5f), blocker = KaraokeBlocker.THERMAL)
+        sink.configure(stereo16(), 0, null)
+        val input = pcm(frames = 500)
+        val original = input.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val expected = ByteBuffer.allocate(500 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(500 * 2) { expected.putShort((original.get(it) * 0.5f).roundToInt().toShort()) }
+
+        assertTrue(sink.handleBuffer(input, 0L, 1))
+
+        assertArrayEquals(expected.array(), delegate.bytesAfter(skipBuffers = 0))
     }
 
     @Test
@@ -302,11 +330,17 @@ class KaraokeAudioSinkTest {
         var detached: KaraokeStream? = null
         val formatSupport = ArrayList<Boolean>()
 
-        fun enable(spec: KaraokeModelSpec = model, lookaheadSeconds: Int = 10) {
+        fun enable(
+            spec: KaraokeModelSpec = model,
+            lookaheadSeconds: Int = 10,
+            gains: MixGains = MixGains(vocal = 0f, accompaniment = 1f),
+            blocker: KaraokeBlocker? = null
+        ) {
             snapshot = KaraokeRuntimeSnapshot(
                 enabled = true,
-                gains = MixGains(vocal = 0f, accompaniment = 1f),
+                gains = gains,
                 model = spec,
+                blocker = blocker,
                 tuning = KaraokeTuning(lookaheadSeconds = lookaheadSeconds)
             )
         }
