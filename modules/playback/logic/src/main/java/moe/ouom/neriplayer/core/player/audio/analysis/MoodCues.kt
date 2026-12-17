@@ -24,8 +24,8 @@ internal object MoodCueReader {
 
     fun read(features: TrackFeatures, checkpoint: () -> Unit = {}): MoodCues? {
         val cells = activeCells(features) ?: return null
-        val level = FloatArray(cells.size) { features.loudness[cells[it]] }
-        val centroid = FloatArray(cells.size) { features.centroid[cells[it]] }
+        val level = features.loudness.atCells(cells)
+        val centroid = features.centroid.atCells(cells)
         val span = level.quantile(0.90f) - level.quantile(0.10f)
         val bands = bandProfile(features, cells)
         if (!hasMusicalVariation(centroid, span, bands.width, features.moodOnset)) return null
@@ -33,7 +33,7 @@ internal object MoodCueReader {
         val tempo = TempoEstimator.estimate(features.moodOnset, features.onsetRate, checkpoint)
         val pulse = pulse(tempo, features.moodOnset)
         val bright = scale(centroid.quantile(0.5f), 1_800f, 1_200f)
-        val harmonicity = FloatArray(cells.size) { features.harmonicity[cells[it]] }.quantile(0.5f)
+        val harmonicity = features.harmonicity.atCells(cells).quantile(0.5f)
         val rough = scale(0.91f - harmonicity, 0f, 0.06f)
         val bass = scale(bands.bass, 0.30f, 0.30f)
         // 只比较曲内的强弱落差和每格占用的频带，不使用母带的绝对响度
@@ -45,11 +45,14 @@ internal object MoodCueReader {
         return MoodCues(
             arousal = arousal.coerceIn(0f, 1f),
             valence = valence.coerceIn(0f, 1f),
-            bpm = tempo.bpm.takeIf {
-                tempo.clarity >= MIN_CLARITY && tempo.onsetsPerSecond >= MIN_ONSETS_PER_SECOND
-            }?.roundToInt()
+            bpm = tempo.reliableBpm()
         )
     }
+
+    private fun FloatArray.atCells(cells: IntArray) = FloatArray(cells.size) { this[cells[it]] }
+
+    private fun Tempo.reliableBpm(): Int? =
+        if (clarity >= MIN_CLARITY && onsetsPerSecond >= MIN_ONSETS_PER_SECOND) bpm.roundToInt() else null
 
     private fun pulse(tempo: Tempo, onset: FloatArray): Float {
         val attack = scale(onset.quantile(0.90f), 0.30f, 0.30f)
@@ -62,17 +65,23 @@ internal object MoodCueReader {
         val audible = IntensityAnalyzer.audibleRange(features)
         if (audible.isEmpty()) return null
         val upper = features.loudness.sliceArray(audible).quantile(0.90f)
+        return activeCells(features, audible, upper)
+    }
+
+    private fun activeCells(features: TrackFeatures, audible: IntRange, upper: Float): IntArray? {
         val floor = maxOf(TrackFeatures.SILENCE_DB, upper - ACTIVE_RANGE_DB)
         val cells = IntArray(audible.last - audible.first + 1)
         var count = 0
         for (cell in audible) {
-            val hz = features.centroid[cell]
-            if (!hz.isFinite() || !features.loudness[cell].isFinite()) return null
-            if (features.loudness[cell] > floor && hz > 0f) cells[count++] = cell
+            if (!features.hasValidMeasurements(cell)) return null
+            if (features.loudness[cell] > floor && features.centroid[cell] > 0f) cells[count++] = cell
         }
         if (count == 0 || count * features.cellSeconds < MIN_ACTIVE_SECONDS) return null
         return cells.copyOf(count)
     }
+
+    private fun TrackFeatures.hasValidMeasurements(cell: Int): Boolean =
+        loudness[cell].isFinite() && centroid[cell].isFinite()
 
     private fun hasMusicalVariation(centroid: FloatArray, span: Float, width: Float, onset: FloatArray): Boolean {
         // 宽频编配的质心可能很稳定，仍可从曲内动态判断是否有变化

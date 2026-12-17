@@ -23,6 +23,10 @@ class KaraokePcmTest {
             val gains = MixGains(1f, 0f)
             val vocals = floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY)
             codec.mix(encode(format, FloatArray(2)), 0, vocals, 0, 1, gains, gains, target)
+            if (encoding == C.ENCODING_PCM_FLOAT) {
+                assertEquals(0f, target.getFloat(0), 0f)
+                assertEquals(0f, target.getFloat(Float.SIZE_BYTES), 0f)
+            }
             val decoded = FloatArray(2)
             codec.decodeStereo(target, 0, 1, decoded, 0)
             assertArrayEquals(FloatArray(2), decoded, 0f)

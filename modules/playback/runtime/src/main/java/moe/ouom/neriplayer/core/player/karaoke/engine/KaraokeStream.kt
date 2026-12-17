@@ -330,9 +330,15 @@ internal class KaraokeStream(
             return if (target.wet) target.gains else MixGains.Unity
         }
         // 正在输出混音时留一点余量用来淡出；从原声切回混音则要攒够一段，避免来回切换
-        val needed = if (gains.isUnity) resumeFrames else reserveFrames
+        val needed = if (gains.isUniform) resumeFrames else reserveFrames
         starved = vocalAhead < minOf(needed, available)
-        return if (starved) MixGains.Unity else target.gains
+        if (!starved) return target.gains
+        // 从统一衰减切回分轨时，较轻的一轨仍需保护，不能在模型预热期间放大整段原声
+        if (gains.isUniform && gains.vocal < 1f) {
+            val common = minOf(1f, target.gains.vocal, target.gains.accompaniment)
+            return if (common == gains.vocal) gains else MixGains(common, common)
+        }
+        return MixGains.Unity
     }
 
     private fun VocalStreamAssembler.fits(hop: Int): Boolean =
