@@ -325,11 +325,48 @@ class FinalizedMp4AudioProbeTest {
     @Test
     fun `long fragmented audio does not exhaust the seek budget`() = runTest {
         val fixture = fixtureBytes(FRAGMENTED)
-        val firstFragment = boxOffset(fixture, "moof")
+        val (first, _) = fragments(fixture)
         val file = temporaryFolder.newFile("fragmented-long.m4a")
-        file.outputStream().use { output ->
-            output.write(fixture)
-            repeat(2_000) { output.write(fixture, firstFragment, fragmentEnd(fixture, firstFragment) - firstFragment) }
+        file.outputStream().buffered().use { output ->
+            output.write(beforeIndex(fixture))
+            output.write(segmentIndex(List(2_000) { first.size to 48_000 }))
+            repeat(2_000) { output.write(first) }
+        }
+
+        assertEquals(2_000_000L, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `an index for only part of the fragments cannot prove the duration`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val (first, second) = fragments(fixture)
+        val file = temporaryFolder.newFile("fragmented-local-index.m4a").apply {
+            writeBytes(beforeIndex(fixture) + segmentIndex(listOf(first.size to 48_000)) + first +
+                segmentIndex(listOf(second.size to 48_000)) + second)
+        }
+
+        assertEquals(null, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `indexed ranges without fragments cannot prove the duration`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val (first, second) = fragments(fixture)
+        val index = segmentIndex(listOf(first.size to 48_000, second.size to 48_000))
+        val file = temporaryFolder.newFile("fragmented-hole.m4a")
+
+        listOf(ByteArray(second.size), box("free", ByteArray(second.size - 8))).forEach { placeholder ->
+            file.writeBytes(beforeIndex(fixture) + index + first + placeholder)
+            assertEquals(null, readMp4AudioDuration(file))
+        }
+        file.writeBytes(beforeIndex(fixture) + index + first + second)
+        assertEquals(2_000L, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `an unsupported index does not affect unfragmented audio`() = runTest {
+        val file = temporaryFolder.newFile("unfragmented-index.m4a").apply {
+            writeBytes(fixtureBytes() + segmentIndex(listOf(Int.MIN_VALUE to 48_000)))
         }
 
         assertEquals(2_000L, readMp4AudioDuration(file))
@@ -437,6 +474,21 @@ class FinalizedMp4AudioProbeTest {
     private fun fragmentEnd(bytes: ByteArray, moofOffset: Int): Int {
         val mdatOffset = moofOffset + ByteBuffer.wrap(bytes, moofOffset, 4).int
         return mdatOffset + ByteBuffer.wrap(bytes, mdatOffset, 4).int
+    }
+
+    private fun beforeIndex(bytes: ByteArray): ByteArray = bytes.copyOf(boxOffset(bytes, "sidx"))
+
+    private fun fragments(bytes: ByteArray): Pair<ByteArray, ByteArray> {
+        val firstStart = boxOffset(bytes, "moof")
+        val firstEnd = fragmentEnd(bytes, firstStart)
+        return bytes.copyOfRange(firstStart, firstEnd) to bytes.copyOfRange(firstEnd, fragmentEnd(bytes, firstEnd))
+    }
+
+    private fun segmentIndex(references: List<Pair<Int, Int>>): ByteArray {
+        val payload = ByteBuffer.allocate(24 + references.size * 12)
+            .putInt(0).putInt(1).putInt(48_000).putInt(0).putInt(0).putInt(references.size)
+        references.forEach { (size, duration) -> payload.putInt(size).putInt(duration).putInt(0) }
+        return box("sidx", payload.array())
     }
 
     private fun withFragmentDuration(bytes: ByteArray, duration: Int): ByteArray {
