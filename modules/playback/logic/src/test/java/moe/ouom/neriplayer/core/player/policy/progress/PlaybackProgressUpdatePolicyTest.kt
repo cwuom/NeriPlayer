@@ -127,6 +127,13 @@ class PlaybackProgressUpdatePolicyTest {
     }
 
     @Test
+    fun `unbounded lyric gaps and invalid speeds do not spin the sampler`() {
+        assertEquals(PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS, resolveLyricBoundaryProgressIntervalMs(Long.MAX_VALUE, 1f))
+        assertEquals(PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS, resolveLyricBoundaryProgressIntervalMs(20L, Float.MIN_VALUE))
+        assertEquals(1_020L, resolveLyricBoundaryProgressIntervalMs(1_000L, Float.POSITIVE_INFINITY))
+    }
+
+    @Test
     fun `only an external lyric driven interactive interval switches to the lyric boundary`() {
         var boundaryRequests = 0
         val boundary = { boundaryRequests++; 900L }
