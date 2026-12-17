@@ -71,7 +71,7 @@ private:
     void applyParams();
     void resetStages();
     void snapStages();
-    void runChain(int frames);
+    void runChain(ProcessingSpan span);
     void applyVocalClarity(int frames);
     bool blockFinite(int frames) const;
     void decode(const uint8_t* input, int frames);
@@ -89,6 +89,7 @@ private:
     int bytesPerSample_ = 0;
     QualityMode quality_ = QualityMode::Balanced;
     int blockFrames_ = 64;
+    int blockOffset_ = 0;
     bool ditherEnabled_ = false;
     StageContext context_;
 

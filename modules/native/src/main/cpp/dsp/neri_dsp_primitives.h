@@ -145,6 +145,28 @@ struct StereoBiquad {
     }
 };
 
+// 一个逻辑块可分散在多次回调中，每次只处理当前可用的样本
+struct ProcessingSpan {
+    int frames;
+    int offset;
+    int blockFrames;
+};
+
+struct ParameterRamp {
+    float start;
+    float end;
+    float step;
+    int offset;
+
+    float at(int index) const {
+        return start + step * static_cast<float>(offset + index + 1);
+    }
+
+    float midpoint() const {
+        return 0.5f * (start + end);
+    }
+};
+
 class SmoothedValue {
 public:
     void setCoefficient(float coefficient) {
@@ -158,6 +180,8 @@ public:
     void snap(float value) {
         target_ = value;
         current_ = value;
+        start_ = value;
+        end_ = value;
     }
 
     // 每个处理块推进一次，返回当前值是否发生变化
@@ -169,6 +193,17 @@ public:
         const float tolerance = 1.0e-4f * std::max(1.0f, std::fabs(target_));
         current_ = std::fabs(target_ - next) <= tolerance ? target_ : next;
         return true;
+    }
+
+    ParameterRamp ramp(ProcessingSpan span) {
+        if (span.offset == 0) {
+            start_ = current_;
+            advance();
+            end_ = current_;
+        }
+        const ParameterRamp result{start_, end_, (end_ - start_) / static_cast<float>(span.blockFrames), span.offset};
+        current_ = span.offset + span.frames == span.blockFrames ? end_ : result.at(span.frames - 1);
+        return result;
     }
 
     float value() const {
@@ -185,6 +220,8 @@ public:
 
 private:
     float current_ = 0.0f;
+    float start_ = 0.0f;
+    float end_ = 0.0f;
     float target_ = 0.0f;
     float coefficient_ = 1.0f;
 };
@@ -257,21 +294,18 @@ private:
     float value_ = 0.0f;
 };
 
-inline void applyGainRamp(float* data, int frames, float startGain, float endGain) {
-    if (startGain == endGain) {
-        if (startGain == 1.0f) {
+inline void applyGainRamp(float* data, int frames, const ParameterRamp& gain) {
+    if (gain.start == gain.end) {
+        if (gain.start == 1.0f) {
             return;
         }
         for (int i = 0; i < frames; ++i) {
-            data[i] *= startGain;
+            data[i] *= gain.start;
         }
         return;
     }
-    const float step = (endGain - startGain) / static_cast<float>(std::max(frames, 1));
-    float gain = startGain;
     for (int i = 0; i < frames; ++i) {
-        gain += step;
-        data[i] *= gain;
+        data[i] *= gain.at(i);
     }
 }
 
