@@ -17,6 +17,44 @@ class LyricEvidenceTest {
     }
 
     @Test
+    fun negationSuppressesTheMatchWithoutInventingAnOppositeMood() {
+        val negated = listOf(
+            "不开心", "不開心", "並不太快樂", "并不太开心", "不是很快乐", "一点也不开心", "我不再孤独", "没有希望也没有眼泪",
+            "not happy", "not at all happy", "I’m NOT so happy", "isn't very happy", "never sad",
+            "I can't smile", "no more tears", "without hope", "大丈夫じゃない"
+        )
+        for (line in negated) {
+            assertTrue(line, LyricMoodLexicon.evidence(lines(line)).isEmpty())
+        }
+    }
+
+    @Test
+    fun negationStaysLocalAndKeepsLaterAssertions() {
+        val happy = LyricMoodLexicon.evidence(lines("happy"))
+        for (line in listOf(
+            "不开心，但今天很开心", "不是不开心", "特别开心", "not unhappy, happy", "not not happy",
+            "快樂", "not\nhappy", "不\n开心", "not only happy", "not sad but happy", "never sad. happy", "not happy, happy", "no! happy"
+        )) {
+            assertEquals(line, happy, LyricMoodLexicon.evidence(lines(line)))
+        }
+        assertEquals(happy, LyricMoodLexicon.evidence(lines("not", "happy")))
+    }
+
+    @Test
+    fun fixedPhrasesRetainTheirOwnMeaningAndCountOnce() {
+        for ((line, mood) in listOf(
+            "不放弃" to MusicMood.Passionate, "别怕" to MusicMood.Healing, "不爱我" to MusicMood.Heartbroken,
+            "没有人懂" to MusicMood.Lonely, "星空" to MusicMood.Dreamy
+        )) {
+            assertEquals(
+                line,
+                LyricMoodLexicon.evidence(lines("happy")).getValue(MusicMood.Happy),
+                LyricMoodLexicon.evidence(lines(line)).getValue(mood)
+            )
+        }
+    }
+
+    @Test
     fun repeatingOneLineDoesNotKeepAddingEvidence() {
         val twice = LyricMoodLexicon.evidence(lines("我很想念你", "我很想念你"))
         val often = LyricMoodLexicon.evidence(lines(*Array(12) { "我很想念你" }))
