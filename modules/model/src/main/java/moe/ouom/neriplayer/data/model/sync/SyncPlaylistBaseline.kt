@@ -7,11 +7,11 @@ import kotlinx.serialization.json.Json
 /** 歌曲和排序也会改动歌单时间，只有名称本身的变化才能解决待定改名 */
 class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: String? = null) {
     @Serializable
-    private data class Names(val local: String, val remote: String? = null)
+    private data class Snapshot(val local: String, val remote: String? = null, val members: String? = null)
 
-    private val names = checkpoint?.let {
+    private val snapshots = checkpoint?.let {
         try {
-            Json.decodeFromString<Map<Long, Names>>(it)
+            Json.decodeFromString<Map<Long, Snapshot>>(it)
         } catch (_: IllegalArgumentException) {
             // 损坏的检查点不能作为覆盖任一端名称的依据
             emptyMap()
@@ -19,21 +19,49 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
     }
 
     fun nameChanges(local: SyncPlaylist, remote: SyncPlaylist): Pair<Boolean, Boolean>? {
-        if (names == null) return null
-        val previous = names[local.id] ?: return false to false
+        if (snapshots == null) return null
+        val previous = snapshots[local.id] ?: return false to false
         val digest = MessageDigest.getInstance("SHA-256")
         return (digest.fingerprint(local.name) != previous.local) to
             (digest.fingerprint(remote.name) != (previous.remote ?: previous.local))
+    }
+
+    fun membershipChanges(local: SyncPlaylist, remote: SyncPlaylist): Pair<Boolean, Boolean>? {
+        val previous = snapshots?.get(local.id)?.members ?: return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        return (digest.members(local) != previous) to (digest.members(remote) != previous)
     }
 
     companion object {
         fun capture(playlists: List<SyncPlaylist>, result: SyncResult): String {
             val pending = result.pendingRenames.associate { it.playlistId to it.remotePlaylistName }
             val digest = MessageDigest.getInstance("SHA-256")
-            val names = playlists.asSequence().filterNot { it.isDeleted }.associate {
-                it.id to Names(digest.fingerprint(it.name), pending[it.id]?.let { name -> digest.fingerprint(name) })
+            val snapshots = playlists.asSequence().filterNot { it.isDeleted }.associate {
+                it.id to Snapshot(
+                    digest.fingerprint(it.name),
+                    pending[it.id]?.let { name -> digest.fingerprint(name) },
+                    digest.members(it)
+                )
             }
-            return Json.encodeToString(names)
+            return Json.encodeToString(snapshots)
+        }
+
+        // 只需证明一端的成员列表没有动过，无需在偏好里保存整份曲库
+        private fun MessageDigest.members(playlist: SyncPlaylist): String {
+            for (song in playlist.songs) {
+                update("${song.id}:${song.addedAt}:".toByteArray())
+                field(song.album)
+                field(song.channelId)
+                field(song.audioId)
+                field(song.mediaUri)
+            }
+            return digest().toHexString()
+        }
+
+        private fun MessageDigest.field(value: String?) {
+            val text = value.orEmpty()
+            update("${text.length}:".toByteArray())
+            update(text.toByteArray())
         }
 
         private fun MessageDigest.fingerprint(name: String) = digest(name.toByteArray()).toHexString()

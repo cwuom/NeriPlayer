@@ -65,19 +65,41 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
         lastSyncTime: Long,
         clearRecorded: Boolean
     ): SyncPlaylistSongMergePolicy.Result {
-        // 旧客户端可能只用空歌单表示清空，历史删除记录不代表本次操作
-        val implicitClear = !clearRecorded && (local.songs.isEmpty() || remote.songs.isEmpty())
+        val changes = membershipEdits(local, remote, lastSyncTime, clearRecorded)
         return SyncPlaylistSongMergePolicy.mergeSongs(
             localSongs = local.songs,
             remoteSongs = remote.songs,
             localModifiedAt = local.modifiedAt,
             remoteModifiedAt = remote.modifiedAt,
-            localChangedAfterSync = local.modifiedAt > lastSyncTime,
-            remoteChangedAfterSync = remote.modifiedAt > lastSyncTime,
+            localChangedAfterSync = changes.local,
+            remoteChangedAfterSync = changes.remote,
             lastSyncTime = lastSyncTime,
             isFavorites = playlistId == host.favoritesPlaylistId,
-            retainUnmatchedLegacy = !baseline.remoteVersionKnown && !implicitClear
+            retainUnmatchedLegacy = changes.retainUnmatched
         )
+    }
+
+    private data class MembershipEdits(val local: Boolean, val remote: Boolean, val retainUnmatched: Boolean)
+
+    private fun membershipEdits(
+        local: SyncPlaylist,
+        remote: SyncPlaylist,
+        lastSyncTime: Long,
+        clearRecorded: Boolean
+    ): MembershipEdits {
+        val changes = baseline.membershipChanges(local, remote)
+        if (changes != null && changes.first != changes.second) {
+            // 单端替换时不能从未变的一侧补回被删的旧成员
+            return MembershipEdits(changes.first, changes.second, clearRecorded)
+        }
+        val retain = changes?.first ?: retainWithoutSnapshot(local, remote, clearRecorded)
+        return MembershipEdits(local.modifiedAt > lastSyncTime, remote.modifiedAt > lastSyncTime, retain)
+    }
+
+    private fun retainWithoutSnapshot(local: SyncPlaylist, remote: SyncPlaylist, clearRecorded: Boolean): Boolean {
+        if (baseline.remoteVersionKnown) return false
+        // 旧客户端可能只用空歌单表示清空
+        return clearRecorded || (local.songs.isNotEmpty() && remote.songs.isNotEmpty())
     }
 
     private fun countIdentityChanges(localSongs: List<SyncSong>, mergedSongs: List<SyncSong>): SongIdentityChanges {

@@ -16,19 +16,20 @@ internal class SyncSessionCommitter(
         observedAt: Long
     ): Boolean {
         val applied = if (local.mutationVersion() == mutationVersion) {
-            local.apply(
-                resolution.merged.dataset,
+            val merged = resolution.merged
+            local.applyWithPlaylistCheckpoint(
+                merged.dataset,
                 firstSync || resolution.remoteChangedDuringSync,
                 mutationVersion
-            )
+            ) {
+                backend.savePlaylistCheckpoint(SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult))
+            }
         } else {
             false
         }
         val localUnchanged = applied && local.mutationVersion() == mutationVersion
         val completedAt = nowMs()
         if (localUnchanged) {
-            val merged = resolution.merged
-            backend.savePlaylistNameCheckpoint(SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult))
             backend.saveRemoteVersion(resolution.remoteVersion)
             backend.saveSyncTime(observedAt)
         } else {

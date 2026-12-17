@@ -111,9 +111,9 @@ class SecureTokenStorage internal constructor(
 
     fun saveLastSyncTime(timestamp: Long) = configuration.saveLastSyncTime(timestamp)
 
-    fun playlistNameCheckpoint(): String? = configuration.playlistNameCheckpoint()
+    fun playlistCheckpoint(): String? = configuration.playlistCheckpoint()
 
-    fun savePlaylistNameCheckpoint(checkpoint: String) = configuration.savePlaylistNameCheckpoint(checkpoint)
+    fun savePlaylistCheckpoint(checkpoint: String) = configuration.savePlaylistCheckpoint(checkpoint)
 
     fun getLastSyncTime(): Long = configuration.getLastSyncTime()
 

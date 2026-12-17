@@ -25,12 +25,19 @@ internal class SyncCompletionTimeStore(
         preferences.getLong(KEY_LAST_COMPLETED_SYNC_TIME, readCheckpoint())
     }
 
-    fun playlistNameCheckpoint(): String? = synchronized(configurationLock) {
-        preferences.getString(KEY_PLAYLIST_NAMES, null)
+    fun playlistCheckpoint(target: () -> List<String>): String? = synchronized(configurationLock) {
+        val owner = targetKey(target()) ?: return null
+        if (preferences.getString(KEY_PLAYLIST_OWNER, null) != owner) return null
+        preferences.getString(KEY_PLAYLIST_FINGERPRINTS, null)
     }
 
-    fun savePlaylistNameCheckpoint(checkpoint: String) = synchronized(configurationLock) {
-        if (checkpoint != playlistNameCheckpoint()) preferences.edit { putString(KEY_PLAYLIST_NAMES, checkpoint) }
+    fun savePlaylistCheckpoint(checkpoint: String, target: () -> List<String>) = synchronized(configurationLock) {
+        val owner = targetKey(target()) ?: return@synchronized
+        if (checkpoint == playlistCheckpoint(target)) return@synchronized
+        preferences.edit {
+            putString(KEY_PLAYLIST_FINGERPRINTS, checkpoint)
+            putString(KEY_PLAYLIST_OWNER, owner)
+        }
     }
 
     fun captureConfigurationGuard(): (() -> Unit) -> Boolean {
@@ -82,7 +89,10 @@ internal class SyncCompletionTimeStore(
             val next = targetKey(nextTarget)
             val changed = isOtherTarget(owner, next)
             editConfiguration(requirePersistence) {
-                if (changed) (checkpointKeys + KEY_LAST_COMPLETED_SYNC_TIME + KEY_PLAYLIST_NAMES).forEach { remove(it) }
+                if (changed) {
+                    checkpointKeys.forEach { remove(it) }
+                    clear(this)
+                }
                 (next ?: owner)?.let { putString(KEY_CHECKPOINT_TARGET, it) }
                 action()
             }
@@ -105,7 +115,8 @@ internal class SyncCompletionTimeStore(
 
     fun clear(editor: SharedPreferences.Editor) {
         editor.remove(KEY_LAST_COMPLETED_SYNC_TIME)
-        editor.remove(KEY_PLAYLIST_NAMES)
+        editor.remove(KEY_PLAYLIST_FINGERPRINTS)
+        editor.remove(KEY_PLAYLIST_OWNER)
         editor.remove(KEY_CHECKPOINT_TARGET)
     }
 
@@ -117,7 +128,8 @@ internal class SyncCompletionTimeStore(
     private companion object {
         const val TAG = "NERI-SyncCompletionTime"
         const val KEY_LAST_COMPLETED_SYNC_TIME = "last_completed_sync_time"
-        const val KEY_PLAYLIST_NAMES = "sync_playlist_name_fingerprints"
+        const val KEY_PLAYLIST_FINGERPRINTS = "sync_playlist_fingerprints"
+        const val KEY_PLAYLIST_OWNER = "sync_playlist_checkpoint_owner"
         const val KEY_CHECKPOINT_TARGET = "sync_checkpoint_target"
     }
 }

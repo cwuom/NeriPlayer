@@ -19,12 +19,12 @@
 ### 歌单成员合并
 
 - 歌单修改时间决定哪一端的排序和元数据优先。远端版本首次出现或冲突重读取得新版本时，离线新增的歌曲即使早于本地检查点也要参与合并。
-- 有成员标记的歌曲只移除删除记录中明确列出的标记。没有标记的旧数据沿用时间判定。已确认版本上的旧式成员替换和旧客户端的整单清空仍按原兼容规则处理。只有空歌单所在快照中与该次修改时间一致的删除记录才视为本次清空的证据。
+- 有成员标记的歌曲只移除删除记录中明确列出的标记。没有标记的旧数据沿用时间判定。已确认版本上的旧式成员替换和旧客户端的整单清空仍按原兼容规则处理。空歌单所在快照中，上次同步后且不晚于歌单修改时间的删除记录可指示显式清空，允许清空后改名。
 - 两份旧记录相遇时保留旧元数据版本，避免把缺失的字段误作用户主动清空。
 
 ### 歌单改名
 
-完成一次同步后，本机在当前同步目标的加密偏好中记录歌单名称摘要。改动歌曲或顺序不会替用户决定名称。两端改名发生冲突时，本地和远端各保留自己的名称，其它内容照常同步。手动同步会提示第一对冲突名称和待处理数量。可在一端重命名后再次同步，或直接让两端同名。更换目标会清除原有检查点。
+歌单写入后，本机会在当前同步目标的加密偏好中记录名称和成员摘要。即使后续历史记录等步骤失败，重试也能识别新的改名。只有一端成员有变时，另一端不会把已删的旧成员补回。没有共同检查点或明确删除记录时，无法区分部分旧式删除和延迟新增，此时优先保留歌曲。改动歌曲或顺序不会替用户决定名称。两端改名发生冲突时，本地和远端各保留自己的名称，其它内容照常同步。手动同步会提示第一对冲突名称和待处理数量。可在一端重命名后再次同步，或直接让两端同名。更换目标会清除原有检查点。
 
 ### 📦 归档协议
 
@@ -311,12 +311,12 @@ Sources are in `src/main/java/moe/ouom/neriplayer`:
 ### Playlist membership
 
 - Playlist timestamps select the preferred order and metadata. A previously unseen remote version, including a version fetched after a write conflict, can contain offline additions older than the local checkpoint.
-- Deletions remove only the membership tokens they observed. Unmarked legacy songs use deletion timestamps. Legacy replacements against an acknowledged version and whole-list clears retain their existing behavior. Only a removal on the same snapshot with the empty playlist’s modification time serves as evidence of an explicit clear.
+- Deletions remove only the membership tokens they observed. Unmarked legacy songs use deletion timestamps. Legacy replacements against an acknowledged version and whole-list clears retain their existing behavior. An empty playlist may have been renamed after a clear. Removals on its own snapshot after the checkpoint and through its last edit count as evidence of an explicit clear.
 - Merging two legacy copies preserves their metadata version so a missing field cannot become an intentional reset.
 
 ### Playlist renames
 
-After a successful sync, the device stores name fingerprints in the encrypted preferences for that target. Editing songs or changing their order cannot settle a rename. Conflicting titles stay on their respective sides while other data syncs. Manual sync shows the first pair and the pending count. Rename the playlist on one side and sync again, or give both copies the same title. Changing targets clears the checkpoint.
+After playlists are applied, the device stores title and membership fingerprints in encrypted preferences for that target. A later failure applying history does not hide a new rename on retry. An unchanged copy cannot restore a legacy member removed on the other side. With no shared checkpoint or deletion evidence, ambiguous partial removals are indistinguishable from delayed additions and the merge favors keeping songs. Editing songs or changing their order cannot settle a rename. Conflicting titles stay on their respective sides while other data syncs. Manual sync shows the first pair and the pending count. Rename the playlist on one side and sync again, or give both copies the same title. Changing targets clears the checkpoint.
 
 ### 📦 Archive protocol
 

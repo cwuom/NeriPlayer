@@ -32,7 +32,7 @@ class SyncSession(
     private class Checkpoint(backend: SyncBackend<*>) {
         val firstSync = backend.isFirstSync
         val time = backend.lastSyncTime
-        val names = if (firstSync) null else backend.playlistNameCheckpoint()
+        val playlists = backend.playlistCheckpoint()
     }
 
     suspend fun <TVersion> execute(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
@@ -93,7 +93,7 @@ class SyncSession(
             initialRemoteChangedDuringSync = remoteChanged,
             merge = { snapshot ->
                 // 冲突重读可能拿到早已离线编辑、刚刚发布的新版本
-                val baseline = SyncPlaylistBaseline(acknowledged && snapshot.version == remote.version, checkpoint.names)
+                val baseline = SyncPlaylistBaseline(acknowledged && snapshot.version == remote.version, checkpoint.playlists)
                 merger.merge(localData, snapshot.dataset, checkpoint.time, baseline)
             },
             hasMeaningfulChange = { snapshot, merged -> merger.changed(snapshot.dataset, merged.publication, snapshot.requiresMigrationUpload) },
