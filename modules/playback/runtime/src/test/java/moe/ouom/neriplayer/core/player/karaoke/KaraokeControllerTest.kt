@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.karaoke.assets.KARAOKE_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
@@ -28,12 +29,18 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,6 +76,9 @@ class KaraokeControllerTest {
 
     /** 读写文件的任务排到后面执行，用来检查先后顺序 */
     private var ioRunsLater = false
+
+    /** 不为空时从这个地址下载，否则用发布页 */
+    private var releaseUrl: String? = null
 
     @Before
     fun setUp() {
@@ -250,6 +260,41 @@ class KaraokeControllerTest {
 
         assertEquals("p2", controller.state.value.selectedModelId)
         assertEquals("p2", KaraokeSettingsCodec.decode(saved.last()).preferredModelId)
+    }
+
+    @Test
+    fun `downloading a chosen model that a newer release replaced fetches the same tier`() {
+        val weights = ByteArray(5) { 7 }
+        val served = HashMap<String, ByteArray>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                served[request.url.pathSegments.last()]?.let { MockResponse.Builder().body(Buffer().write(it)).build() }
+                    ?: MockResponse(code = 404)
+        }
+        server.start()
+        releaseUrl = server.url("/release/").toString()
+        try {
+            controllerTest(installed = true, withHeavy = true) { controller ->
+                // 选了还没下载的极致档，这台设备推荐的是标准档；发布页已经换成新版，面板还没刷新过清单
+                assertEquals(KaraokeModelTier.STANDARD, controller.state.value.advice?.recommendedTier)
+                controller.updateSettings { it.copy(preferredModelId = "p") }
+                File(root, "models/${"cd".repeat(32).take(12)}-p.pte").delete()
+                val hash = MessageDigest.getInstance("SHA-256").digest(weights).joinToString("") { "%02x".format(it) }
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readText()
+                    .replace("\"id\":\"p\"", "\"id\":\"p2\"").replace("\"file\":\"p.pte\"", "\"file\":\"p2.pte\"")
+                    .replace("cd".repeat(32), hash).toByteArray()
+                served["p2.pte"] = weights
+
+                controller.install(thenEnable = false)
+                controller.state.first { !it.install.busy }
+
+                assertEquals("p2", controller.state.value.selectedModelId)
+                assertTrue(controller.state.value.models.single { it.id == "p2" }.installed)
+            }
+        } finally {
+            server.close()
+        }
     }
 
     @Test
@@ -478,7 +523,8 @@ class KaraokeControllerTest {
                     ioDispatcher = if (ioRunsLater) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
-                    installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
+                    installer = releaseUrl?.let { KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture, it) }
+                        ?: KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
                     advice = adviseKaraoke(KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI)),
                     npuGuard = KaraokeNpuGuard(File(root, "npu-attempts")),
                     powerCondition = power,

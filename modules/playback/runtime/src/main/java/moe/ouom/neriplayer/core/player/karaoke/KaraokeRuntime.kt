@@ -28,6 +28,17 @@ private const val SPEED_SMOOTHING = 0.3f
 private const val HOLD_MARGIN_MS = 350L
 private const val HOLD_MIN_MS = 600L
 
+/**
+ * 跳转后静候的时间跟着实测速度走：留够算完一个窗口的时间，再多就不如先放原声
+ * 换模型时还在算的旧模型窗口不算数，否则新模型还没测过速度，等待就被旧模型缩短了
+ */
+internal fun karaokeHoldAfter(measured: KaraokeModelSpec, current: KaraokeModelSpec?, computeSeconds: Double, currentMs: Long): Long =
+    if (measured != current) {
+        currentMs
+    } else {
+        ((computeSeconds * 1_000).toLong() + HOLD_MARGIN_MS).coerceIn(HOLD_MIN_MS, HOLD_MAX_MS)
+    }
+
 /** 把当前状态归纳成界面上的一句话 */
 internal fun karaokeStatusOf(
     snapshot: KaraokeRuntimeSnapshot,
@@ -97,11 +108,16 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     @Volatile
     private var wetSeen = false
 
+    /** 换模型和记录实测速度都要改等待上限，两者不能交错 */
+    private val holdLock = Any()
+
     /** 设置变化后调用：发布新快照并让推理线程重新决定要不要工作 */
     fun publish(next: KaraokeRuntimeSnapshot) {
-        // 另一个模型的速度不能用来估计这个模型
-        if (next.model != KaraokeRuntimeState.current().model) KaraokeRuntimeState.holdTimeoutMs = HOLD_MAX_MS
-        KaraokeRuntimeState.publish(next)
+        synchronized(holdLock) {
+            // 另一个模型的速度不能用来估计这个模型
+            if (next.model != KaraokeRuntimeState.current().model) KaraokeRuntimeState.holdTimeoutMs = HOLD_MAX_MS
+            KaraokeRuntimeState.publish(next)
+        }
         refreshStats()
         engine.wake()
     }
@@ -137,9 +153,14 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
         val speed = if (computeSeconds > 0.0) (audioSeconds / computeSeconds).toFloat() else 0f
-        // 跳转后静候的时间跟着实测速度走：留够算完一个窗口的时间，再多就不如先放原声
-        KaraokeRuntimeState.holdTimeoutMs =
-            ((computeSeconds * 1_000).toLong() + HOLD_MARGIN_MS).coerceIn(HOLD_MIN_MS, HOLD_MAX_MS)
+        synchronized(holdLock) {
+            KaraokeRuntimeState.holdTimeoutMs = karaokeHoldAfter(
+                measured = model,
+                current = KaraokeRuntimeState.current().model,
+                computeSeconds = computeSeconds,
+                currentMs = KaraokeRuntimeState.holdTimeoutMs
+            )
+        }
         KaraokeRuntimeState.updateStats { it.measured(model, threads, speed) }
         events?.onWindowMeasured(model.id, audioSeconds, computeSeconds)
     }
