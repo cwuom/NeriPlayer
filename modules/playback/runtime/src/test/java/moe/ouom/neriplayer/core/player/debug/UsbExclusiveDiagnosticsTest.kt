@@ -13,6 +13,7 @@ import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
+import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -256,6 +257,79 @@ class UsbExclusiveDiagnosticsTest {
         assertNull(context.listener)
         connect(dac)
         permissions.ensure(context, "reconnected")
+        assertEquals(2, requests().size)
+    }
+
+    @Test
+    fun aSuccessfulReplyWaitsForTheGrantToBecomeVisible() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        var retries = 0
+        val permissions = UsbPermissionRequests({ "auto" }) { retries++ }
+        permissions.ensure(context, "playback")
+        val receiver = checkNotNull(context.listener)
+        val reply = result(requests().single(), dac)
+        receiver.onReceive(context, reply)
+        assertEquals(0, retries)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertEquals(1, retries)
+        assertTrue(permissions.lastEvent?.granted == true)
+        receiver.onReceive(context, reply)
+        assertTrue(permissions.ensure(context, "settings"))
+        assertEquals(1, retries)
+        assertEquals(1, requests().size)
+    }
+
+    @Test
+    fun aGrantSurvivesATemporarilyUnavailableDeviceListUntilTheNextCheck() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        var retries = 0
+        val permissions = UsbPermissionRequests({ "auto" }) { retries++ }
+        permissions.ensure(context, "playback")
+        val reply = result(requests().single(), dac)
+        `when`(usb.deviceList).thenThrow(SecurityException("service unavailable"))
+            .thenReturn(hashMapOf(dac.deviceName to dac))
+        checkNotNull(context.listener).onReceive(context, reply)
+        assertEquals(0, retries)
+        `when`(usb.hasPermission(dac)).thenReturn(true)
+        assertTrue(permissions.ensure(context, "settings"))
+        assertEquals(1, retries)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun verificationStopsWhenTheSystemNeverConfirmsTheGrant() {
+        val dac = device(1, "DAC")
+        connect(dac)
+        val permissions = UsbPermissionRequests({ "auto" }) { error("unconfirmed grant") }
+        permissions.ensure(context, "request")
+        checkNotNull(context.listener).onReceive(context, result(requests().single(), dac))
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(Duration.ofSeconds(4))
+        val calls = mockingDetails(usb).invocations.size
+        main.idleFor(Duration.ofSeconds(30))
+        assertEquals(calls, mockingDetails(usb).invocations.size)
+        assertFalse(permissions.ensure(context, "retry"))
+        assertEquals(2, requests().size)
+    }
+
+    @Test
+    fun aDelayedGrantCannotResumeAnotherSelection() {
+        val first = device(1, "First")
+        val second = device(2, "Second")
+        connect(first, second)
+        var selection = "usb:7:8:first"
+        val permissions = UsbPermissionRequests({ selection }) { error("wrong device") }
+        permissions.ensure(context, "playback")
+        checkNotNull(context.listener).onReceive(context, result(requests().single(), first))
+        selection = "usb:7:8:second"
+        `when`(usb.hasPermission(first)).thenReturn(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertFalse(permissions.ensure(context, "changed"))
         assertEquals(2, requests().size)
     }
 
