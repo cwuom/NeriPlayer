@@ -269,23 +269,57 @@ class FinalizedMp4AudioProbeTest {
     }
 
     @Test
-    fun `fragmented FLAC resolves its duration from the movie extends header`() = runTest {
+    fun `a declared movie duration cannot replace the segment index`() = runTest {
         val fixture = fixtureBytes(FRAGMENTED)
         renameBox(fixture, "sidx", "free")
         val file = temporaryFolder.newFile("fragmented-mehd.m4a").apply {
             writeBytes(withFragmentDuration(fixture, 96_000))
         }
 
-        assertEquals(2_000L, readMp4AudioDuration(file))
+        assertEquals(null, readMp4AudioDuration(file))
     }
 
     @Test
-    fun `fragmented FLAC without any declared duration stays unverified`() = runTest {
+    fun `fragments missing after a complete first fragment are rejected`() = runTest {
         val fixture = fixtureBytes(FRAGMENTED)
-        renameBox(fixture, "sidx", "free")
-        val file = temporaryFolder.newFile("fragmented-unknown.m4a").apply { writeBytes(fixture) }
+        val firstEnd = fragmentEnd(fixture, boxOffset(fixture, "moof"))
+        val file = temporaryFolder.newFile("fragmented-boundary.m4a").apply { writeBytes(fixture.copyOf(firstEnd)) }
 
-        assertEquals(null, readMp4AudioDuration(file))
+        assertFailsWith("missing indexed fragments", file)
+        assertRejected(Uri.fromFile(file))
+    }
+
+    @Test
+    fun `damaged segment indexes are rejected`() = runTest {
+        val file = temporaryFolder.newFile("fragmented-index.m4a")
+        val version1Count = typeOffset(fixtureBytes(FRAGMENTED), "sidx") + 4 + 28
+        listOf(
+            Triple(version1Count, 3, "truncated segment index"),
+            Triple(version1Count + 4, Int.MIN_VALUE, "nested segment indexes"),
+            Triple(version1Count - 8, -1, "invalid segment index")
+        ).forEach { (offset, value, message) ->
+            val fixture = fixtureBytes(FRAGMENTED)
+            ByteBuffer.wrap(fixture).putInt(offset, value)
+            file.writeBytes(fixture)
+
+            assertFailsWith(message, file)
+        }
+    }
+
+    @Test
+    fun `version 0 segment indexes resolve the same duration`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val sidx = boxOffset(fixture, "sidx")
+        val size = ByteBuffer.wrap(fixture).getInt(sidx)
+        // 版本 0 的两个时间字段各短 4 字节，后面补 free box 保持分片位置不变
+        val version0 = box("sidx", ByteArray(4) + fixture.copyOfRange(sidx + 12, sidx + 20) +
+            ByteBuffer.allocate(8).putInt(0).putInt(8).array() + fixture.copyOfRange(sidx + 36, sidx + size))
+        val file = temporaryFolder.newFile("fragmented-v0.m4a").apply {
+            writeBytes(fixture.copyOf(sidx) + version0 + box("free", ByteArray(0)) +
+                fixture.copyOfRange(sidx + size, fixture.size))
+        }
+
+        assertEquals(2_000L, readMp4AudioDuration(file))
     }
 
     @Test
@@ -335,14 +369,13 @@ class FinalizedMp4AudioProbeTest {
     }
 
     @Test
-    fun `a truncated later fragment is rejected`() = runTest {
+    fun `a truncated box after the indexed fragments is rejected`() = runTest {
         val fixture = fixtureBytes(FRAGMENTED)
-        val firstEnd = fragmentEnd(fixture, boxOffset(fixture, "moof"))
         val file = temporaryFolder.newFile("fragmented-truncated.m4a")
 
-        file.writeBytes(fixture.copyOf(firstEnd + 64))
+        file.writeBytes(fixture + box("moof", ByteArray(64)).copyOf(40))
         assertFailsWith("invalid fragment range", file)
-        file.writeBytes(fixture.copyOf(firstEnd + 4))
+        file.writeBytes(fixture + ByteArray(4))
         assertFailsWith("truncated fragment", file)
     }
 
