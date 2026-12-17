@@ -52,9 +52,9 @@ void FilterBankStage::snapToTargets() {
 }
 
 void FilterBankStage::reset() {
+    // 块内故障只清空滤波器历史，保留本块已经设计好的系数和启用状态
     for (auto& band : bands_) {
         band.filter.reset();
-        band.running = false;
     }
 }
 

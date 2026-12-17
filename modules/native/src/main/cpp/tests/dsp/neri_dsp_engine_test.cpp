@@ -169,6 +169,27 @@ bool testGraphicBandBoostMatchesRequestedGain() {
     return true;
 }
 
+bool testPartialBlockRecoveryKeepsPreparedFilters() {
+    Params params = neutralParams();
+    params[kGraphicEqEnabled] = 1.0f;
+    params[kGraphicEqGain0 + 5] = 12.0f;
+    params[kLimiterEnabled] = 1.0f;
+    params[kOutputGainDb] = 6.0f;
+    Engine engine;
+    Engine fresh;
+    CHECK(configured(engine, params));
+    CHECK(configured(fresh, params));
+    const std::vector<float> overload(8, std::numeric_limits<float>::max());
+    const auto recovered = processFloat(engine, overload);
+    CHECK(engine.takeStats().recoveries == 1);
+    for (const float sample : recovered) CHECK(std::isfinite(sample));
+    const auto input = stereoSine(1000.0f, 0.05f, 24);
+    const auto expected = processFloat(fresh, input);
+    CHECK(rms(expected, 8) > rms(input, 8) * 1.1);
+    CHECK(processFloat(engine, input) == expected);
+    return true;
+}
+
 bool testParameterChangeIsSmoothedWithoutJumps() {
     Params params = neutralParams();
     params[kGraphicEqEnabled] = 1.0f;
@@ -802,11 +823,12 @@ bool testReleasedEngineHandlesAreInvalid() {
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, std::function<bool()>>, 27> tests = {{
+    const std::array<std::pair<const char*, std::function<bool()>>, 28> tests = {{
         {"released_engine_handles", testReleasedEngineHandlesAreInvalid},
         {"disabled_passthrough", testDisabledEngineIsBitExactPassthrough},
         {"neutral_transparent", testNeutralEnabledChainIsTransparentForFloat},
         {"graphic_band_gain", testGraphicBandBoostMatchesRequestedGain},
+        {"partial_block_recovery", testPartialBlockRecoveryKeepsPreparedFilters},
         {"smoothed_change", testParameterChangeIsSmoothedWithoutJumps},
         {"preamp_elapsed_frames", testPreampTracksElapsedFrames},
         {"effects_callback_boundaries", testEffectsIgnoreCallbackBoundaries},
