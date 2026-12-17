@@ -3,12 +3,13 @@ package moe.ouom.neriplayer.core.player.usb.session
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
-import android.hardware.usb.UsbConstants
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.usb.device.hasAudioStreamingInterface
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
+import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
 import moe.ouom.neriplayer.core.player.usb.device.openPermittedUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.sink.ResolvedUsbOutputFormat
@@ -45,11 +46,12 @@ internal class UsbExclusiveSessionResources(
         val reason: String
     )
 
-    data class OpenedDevice(
-        val device: UsbDevice,
+    class OpenedDevice(
+        device: UsbDevice,
         val connection: UsbDeviceConnection
     ) {
-        val displayName: String get() = device.productName ?: device.deviceName
+        val productName: String? = device.productName
+        val displayName: String = productName ?: device.deviceName
     }
 
     data class ToneOpenResult(
@@ -101,8 +103,9 @@ internal class UsbExclusiveSessionResources(
 
     fun hasCloseableSession(handle: Long): Boolean = handle != 0L || hasActiveConnection
 
-    fun detachedDeviceDescription(device: UsbDevice?): String =
+    fun detachedDeviceDescription(device: UsbDevice?): String = readUsbDeviceInfo {
         "deviceId=${device?.deviceId} deviceName=${device?.deviceName}"
+    } ?: "unavailable"
 
     fun isCurrentOpenHandle(handle: Long, state: UsbExclusiveNativeState): Boolean {
         return handle != 0L && ioGate.isOpen() && state.handle == handle
@@ -131,19 +134,16 @@ internal class UsbExclusiveSessionResources(
     fun matchesActiveDevice(device: UsbDevice?): Boolean {
         val current = sessionDevice ?: return false
         if (device == null) return true
-        return device.deviceId == current.id || device.deviceName == current.path
+        // 无法确认拔出的设备时和缺少设备信息一样，先阻止继续写入
+        return readUsbDeviceInfo { device.deviceId == current.id || device.deviceName == current.path } ?: true
     }
 
-    fun isAudioStreamingDevice(device: UsbDevice): Boolean {
-        return (0 until device.interfaceCount).any { index ->
-            val usbInterface = device.getInterface(index)
-            usbInterface.interfaceClass == UsbConstants.USB_CLASS_AUDIO &&
-                usbInterface.interfaceSubclass == 0x02
-        }
-    }
+    fun isAudioStreamingDevice(device: UsbDevice): Boolean =
+        readUsbDeviceInfo { device.hasAudioStreamingInterface() } == true
 
     fun matchesPreferredDevice(context: Context, device: UsbDevice): Boolean {
-        return device.matchesUsbExclusiveDeviceKey(preferredDeviceKey(context))
+        val preferred = preferredDeviceKey(context)
+        return readUsbDeviceInfo { device.matchesUsbExclusiveDeviceKey(preferred) } == true
     }
 
     fun preferredDeviceKey(context: Context): String {
@@ -156,9 +156,23 @@ internal class UsbExclusiveSessionResources(
     fun openDevice(context: Context, selectedDeviceKey: String): OpenedDevice? {
         val opened = openDeviceConnection(context, selectedDeviceKey) ?: return null
         val (device, connection) = opened
-        activeDevice.set(UsbSessionDevice(device.deviceId, device.deviceName, device.usbExclusiveDeviceKey()))
+        // 授权可能在打开连接后失效，读取身份成功前不移交连接
+        val result = try {
+            val snapshot = OpenedDevice(device, connection)
+            val key = device.usbExclusiveDeviceKey(snapshot.productName)
+            if (selectedDeviceKey != DEFAULT_USB_EXCLUSIVE_DEVICE_KEY && selectedDeviceKey != key) {
+                closeIdleConnection(connection)
+                return null
+            }
+            activeDevice.set(UsbSessionDevice(device.deviceId, device.deviceName, key))
+            snapshot
+        } catch (error: RuntimeException) {
+            closeIdleConnection(connection)
+            NPLogger.w(TAG, "USB identity unavailable on open: ${error.javaClass.simpleName}")
+            return null
+        }
         ioGate.open()
-        return OpenedDevice(device, connection)
+        return result
     }
 
     fun openTone(context: Context, openedDevice: OpenedDevice): ToneOpenResult {
@@ -178,11 +192,7 @@ internal class UsbExclusiveSessionResources(
 
     private fun failedToneOpen(context: Context, openedDevice: OpenedDevice): ToneOpenResult {
         val openError = runCatching { native.lastOpenError() }.getOrDefault("nativeOpen failed")
-        NPLogger.e(
-            TAG,
-            "nativeOpen failed for device=${openedDevice.displayName}, " +
-                "fd=${openedDevice.connection.fileDescriptor}, error=$openError"
-        )
+        NPLogger.e(TAG, "nativeOpen failed, error=$openError")
         runCatching { openedDevice.connection.close() }
         endDeviceSession()
         soundGuard.releaseWhenNativeIdle(context, "tone_open_failed")
@@ -266,8 +276,7 @@ internal class UsbExclusiveSessionResources(
         for (candidate in outputCandidates) {
             NPLogger.i(
                 TAG,
-                "openPlayerPcm(): opening device=${openedDevice.displayName} " +
-                    "fd=${openedDevice.connection.fileDescriptor} output=${candidate.description}"
+                "openPlayerPcm(): opening output=${candidate.description}"
             )
             val handle = openPlayerCandidate(openedDevice.connection, candidate)
             if (handle != 0L) return CandidateOpen(handle, candidate)
@@ -619,7 +628,7 @@ internal class UsbExclusiveSessionResources(
         ioGate.close()
         runCatching { native.stop(handle) }
         clearActiveDeviceIdentity()
-        NPLogger.d(TAG, "closeOpeningHandle(): queue handle=$handle fd=${connection.fileDescriptor}")
+        NPLogger.d(TAG, "closeOpeningHandle(): queue handle=$handle")
         scheduleClose(CloseRequest(handle, connection, "opening", reason))
         if (activeConnection === connection) activeConnection = null
     }

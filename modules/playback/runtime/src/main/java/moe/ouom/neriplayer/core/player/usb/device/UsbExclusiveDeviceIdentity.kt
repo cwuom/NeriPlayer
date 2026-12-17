@@ -4,11 +4,11 @@ import android.hardware.usb.UsbDevice
 import android.media.AudioDeviceInfo
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 
-internal fun UsbDevice.usbExclusiveDeviceKey(): String {
+internal fun UsbDevice.usbExclusiveDeviceKey(product: String? = productName): String {
     return buildUsbExclusiveDeviceKey(
         vendorId = vendorId,
         productId = productId,
-        label = stableUsbDeviceLabel()
+        label = stableUsbDeviceLabel(product)
     )
 }
 
@@ -17,7 +17,7 @@ internal fun UsbDevice.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean 
     val selection = parseUsbExclusiveDeviceKey(deviceKey) ?: return false
     return vendorId == selection.vendorId &&
         productId == selection.productId &&
-        normalizeUsbExclusiveDeviceLabel(stableUsbDeviceLabel()) == selection.label
+        normalizeUsbExclusiveDeviceLabel(stableUsbDeviceLabel(productName)) == selection.label
 }
 
 internal fun AudioDeviceInfo.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean {
@@ -132,8 +132,8 @@ private fun usbExclusiveDeviceKeyMatchesLabel(
     return normalizedProduct.isNotBlank() && normalizedProduct == selection.label
 }
 
-private fun UsbDevice.stableUsbDeviceLabel(): String {
-    return productName
+private fun UsbDevice.stableUsbDeviceLabel(product: String?): String {
+    return product
         ?.takeIf(String::isNotBlank)
         ?: manufacturerName?.takeIf(String::isNotBlank)
         ?: deviceName
