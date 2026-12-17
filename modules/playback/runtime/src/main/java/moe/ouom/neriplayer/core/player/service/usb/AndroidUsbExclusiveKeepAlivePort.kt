@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.usb
 
 import android.content.Context
 import android.os.SystemClock
+import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.service.PlaybackServicePlayerHost
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -9,7 +10,6 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
 import moe.ouom.neriplayer.core.player.policy.usb.isUsbExclusiveStreamInterfaceClaimed
 import moe.ouom.neriplayer.core.player.policy.usb.keepalive.shouldShowUsbExclusiveFloatingKeepAlive
-import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveBackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveFloatingKeepAlive
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 
@@ -26,6 +26,8 @@ internal class AndroidUsbExclusiveKeepAlivePort(
     private val host: UsbExclusiveKeepAliveServiceHost,
     private val playerHost: PlaybackServicePlayerHost,
 ) : UsbExclusiveKeepAlivePort {
+    private val anchor = BackgroundAudioAnchor("NeriUsbAudioAnchor")
+
     override fun appInForeground(): Boolean = playerHost.usbExclusiveAppInForeground
 
     override fun playbackActive(): Boolean =
@@ -41,7 +43,7 @@ internal class AndroidUsbExclusiveKeepAlivePort(
     override fun onForegroundFailure(reason: String) = host.onForegroundFailure(reason)
 
     override fun startAnchor(reason: String) {
-        UsbExclusiveBackgroundAudioAnchor.start(context, reason) {
+        anchor.start(context, reason) {
             val native = UsbExclusiveSessionController.state.value
             isUsbExclusiveStreamInterfaceClaimed(native.opened, native.streaming, native.transitioning)
         }
@@ -52,7 +54,7 @@ internal class AndroidUsbExclusiveKeepAlivePort(
     }
 
     override fun stopAnchor(reason: String) {
-        UsbExclusiveBackgroundAudioAnchor.stop(reason)
+        anchor.stop(reason)
         UsbExclusiveFloatingKeepAlive.hide(reason)
     }
 
@@ -69,7 +71,7 @@ internal class AndroidUsbExclusiveKeepAlivePort(
     override fun wakeLockHeld(): Boolean = UsbExclusiveWakeLock.isHeld()
 
     override fun anchorDiagnostic(): String =
-        "${UsbExclusiveBackgroundAudioAnchor.diagnosticSummary()} floating=${UsbExclusiveFloatingKeepAlive.isShowing()}"
+        "${anchor.diagnosticSummary()} floating=${UsbExclusiveFloatingKeepAlive.isShowing()}"
 
     override fun usbPlaybackEnabled(): Boolean = playerHost.usbExclusivePlaybackEnabled
 
