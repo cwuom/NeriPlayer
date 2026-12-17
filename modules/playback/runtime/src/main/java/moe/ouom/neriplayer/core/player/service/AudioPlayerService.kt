@@ -98,6 +98,7 @@ import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.service.lyrics.coloros.observeColorOsLyricMetadata
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
 import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
+import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.path.sameUsbExclusiveAudioPathConfiguration
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
@@ -199,13 +200,8 @@ internal fun isSupportedPlaybackWidgetAction(action: String): Boolean {
     }
 }
 
-private fun Intent.usbDeviceExtra(): UsbDevice? {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-    } else {
-        @Suppress("DEPRECATION")
-        getParcelableExtra(UsbManager.EXTRA_DEVICE)
-    }
+internal fun Intent.usbDeviceExtra(): UsbDevice? = readUsbDeviceInfo {
+    IntentCompat.getParcelableExtra(this, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
 }
 
 internal fun shouldSkipRedundantSyncServiceStart(
@@ -1197,11 +1193,7 @@ class AudioPlayerService : Service() {
                         if (!UsbExclusiveSessionController.handleUsbDeviceDetached(detachedDevice)) {
                             return
                         }
-                        NPLogger.w(
-                            "NERI-APS",
-                            "active USB audio device detached id=${detachedDevice?.deviceId} " +
-                                "name=${detachedDevice?.deviceName}"
-                        )
+                        NPLogger.w("NERI-APS", "active USB audio device detached")
                         moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding.routeLossInterruptOrSuppress(
                             shouldMute = playerHost.shouldMuteListenTogetherListenerForAudioRouteLoss(),
                             reason = "listen_together_usb_output_disconnect"
@@ -1236,11 +1228,7 @@ class AudioPlayerService : Service() {
                         ) {
                             return
                         }
-                        NPLogger.i(
-                            "NERI-APS",
-                            "USB audio device attached after active route detach " +
-                                "id=${attachedDevice?.deviceId} name=${attachedDevice?.deviceName}"
-                        )
+                        NPLogger.i("NERI-APS", "USB audio device attached after active route detach")
                         playerHost.scheduleUsbExclusivePlaybackResumeAfterDeviceAttach(
                             "usb_device_attached"
                         )

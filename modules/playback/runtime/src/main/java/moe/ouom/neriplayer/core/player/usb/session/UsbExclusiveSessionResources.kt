@@ -7,6 +7,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.usb.device.canonicalUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.hasAudioStreamingInterface
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
@@ -160,7 +161,7 @@ internal class UsbExclusiveSessionResources(
         val result = try {
             val snapshot = OpenedDevice(device, connection)
             val key = device.usbExclusiveDeviceKey(snapshot.productName)
-            if (selectedDeviceKey != DEFAULT_USB_EXCLUSIVE_DEVICE_KEY && selectedDeviceKey != key) {
+            if (selectedDeviceKey != DEFAULT_USB_EXCLUSIVE_DEVICE_KEY && canonicalUsbExclusiveDeviceKey(selectedDeviceKey) != key) {
                 closeIdleConnection(connection)
                 return null
             }

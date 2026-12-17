@@ -87,6 +87,7 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
         `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unknown))
         val key = "usb:4660:22136:dac_one"
         assertEquals(2, resolve(context, key).format?.channelCount)
+        assertEquals(2, resolve(context, "usb:04660:022136:dac_one").format?.channelCount)
         assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:7:8:other").error)
         val same = usb.deviceList.values.single()
         `when`(usb.deviceList).thenReturn(hashMapOf("a" to same, "b" to same))

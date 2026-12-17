@@ -25,7 +25,9 @@ internal fun AudioManager.systemUsbOutputs(): List<UsbSystemAudioOutput<AudioDev
     }
 
 // 系统端口没有 VID 和 PID，须在全部音频主机中核对名称，未授权的同名设备也会造成歧义
-internal class UsbOutputHost(private val selectedKey: String, private val connectedKeys: List<String>) {
+internal class UsbOutputHost(selectedKey: String, private val connectedKeys: List<String>) {
+    private val selectedKey = canonicalUsbExclusiveDeviceKey(selectedKey)
+
     fun matches(name: String): Boolean {
         if (name.isBlank()) return connectedKeys.singleOrNull() == selectedKey
         return connectedKeys.singleOrNull { usbExclusiveDeviceKeyMatchesLabel(it, name) } == selectedKey
