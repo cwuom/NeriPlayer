@@ -19,6 +19,8 @@
 
 - 平台解析器不支持的容器不直接判为损坏
 - Bilibili 独立 FLAC-in-MP4 音频流可用项目现有版本的 Media3 解析器独立核验
+- 传输完成后的首次校验与最终发布校验使用同一解析器，平台打不开的 FLAC 不会在首次校验被拒绝
+- 支持普通 MP4 与 DASH 分片 MP4；分片文件解析首个分片，其余分片只核对 box 边界
 - 核验要求：存在音轨、实测时长、至少一个完整可读样本
 - 解析过程限制读取量与内存分配
 
@@ -131,6 +133,8 @@ Validation rules:
 
 - Containers unsupported by platform parsers are not treated as damaged outright
 - Bilibili's standalone FLAC-in-MP4 audio stream can be checked independently with the project's existing Media3 version
+- The check after transfer and the check before publication use the same parser, so FLAC that the platform cannot open is not rejected by the first one
+- Both plain and DASH fragmented MP4 are supported; for fragmented files the first fragment is parsed and the rest only have their box boundaries checked
 - The check requires an audio track, a measured duration, and at least one complete readable sample
 - Parsing is limited in reads and memory allocation
 

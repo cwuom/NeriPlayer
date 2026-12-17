@@ -1,6 +1,6 @@
 # Finalized audio probe fixtures
 
-These files contain generated silence and a generated black frame sequence, with no external media. Each lasts two seconds and keeps the `moov` box after the media payload.
+These files contain generated silence and a generated black frame sequence, with no external media. Each lasts two seconds. All except `flac-fragmented.m4a` keep the `moov` box after the media payload.
 
 Generated with FFmpeg:
 
@@ -16,4 +16,10 @@ ffmpeg -f lavfi -i color=black:s=16x16:r=1 -t 2 -an -c:v mpeg4 -map_metadata -1 
 
 ```sh
 ffmpeg -i flac-in-mp4.m4a -f lavfi -i color=black:s=16x16:r=1 -map 0:a:0 -map 1:v:0 -t 2 -c:a copy -c:v libx264 -preset ultrafast -pix_fmt yuv420p -strict experimental -map_metadata -1 -f mp4 flac-with-avc.mp4
+```
+
+`flac-fragmented.m4a` uses the layout of Bilibili's DASH audio: `moov` with `mvex`, then `sidx`, then `moof`/`mdat` pairs. Its sample tables are empty, so a parser for unfragmented MP4 finds no samples.
+
+```sh
+ffmpeg -f lavfi -i anullsrc=r=48000:cl=stereo -t 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -strict experimental -movflags dash+global_sidx -frag_duration 1000000 -map_metadata -1 -fflags +bitexact -flags:a +bitexact -f mp4 flac-fragmented.m4a
 ```

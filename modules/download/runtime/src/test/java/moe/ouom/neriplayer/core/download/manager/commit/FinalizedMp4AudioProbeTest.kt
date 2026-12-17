@@ -261,6 +261,110 @@ class FinalizedMp4AudioProbeTest {
     }
 
     @Test
+    fun `fragmented FLAC resolves its duration from the segment index`() = runTest {
+        val file = temporaryFolder.newFile("fragmented.m4a").apply { writeBytes(fixtureBytes(FRAGMENTED)) }
+
+        assertEquals(2_000L, readFinalizedMp4AudioDuration(context, Uri.fromFile(file)))
+        assertEquals(2_000L, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `fragmented FLAC resolves its duration from the movie extends header`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        renameBox(fixture, "sidx", "free")
+        val file = temporaryFolder.newFile("fragmented-mehd.m4a").apply {
+            writeBytes(withFragmentDuration(fixture, 96_000))
+        }
+
+        assertEquals(2_000L, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `fragmented FLAC without any declared duration stays unverified`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        renameBox(fixture, "sidx", "free")
+        val file = temporaryFolder.newFile("fragmented-unknown.m4a").apply { writeBytes(fixture) }
+
+        assertEquals(null, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `long fragmented audio does not exhaust the seek budget`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val firstFragment = boxOffset(fixture, "moof")
+        val file = temporaryFolder.newFile("fragmented-long.m4a")
+        file.outputStream().use { output ->
+            output.write(fixture)
+            repeat(2_000) { output.write(fixture, firstFragment, fragmentEnd(fixture, firstFragment) - firstFragment) }
+        }
+
+        assertEquals(2_000L, readMp4AudioDuration(file))
+    }
+
+    @Test
+    fun `embedded tags and cover do not exhaust the seek budget`() = runTest {
+        val textTags = (1..10).map { box("tag$it".takeLast(4), box("data", ByteArray(24))) }
+        val customTags = (1..12).map {
+            box("----", box("mean", ByteArray(20)) + box("name", ByteArray(24)) + box("data", ByteArray(512)))
+        }
+        val cover = box("covr", box("data", ByteArray(400 * 1_024)))
+        val items = (textTags + customTags).fold(ByteArray(0), ByteArray::plus) + cover
+        val userData = box("udta", box("meta", ByteArray(4) + box("ilst", items)))
+        val fixture = fixtureBytes(FRAGMENTED)
+        val moovOffset = boxOffset(fixture, "moov")
+        val moovEnd = moovOffset + ByteBuffer.wrap(fixture).getInt(moovOffset)
+        ByteBuffer.wrap(fixture).putInt(moovOffset, moovEnd - moovOffset + userData.size)
+        val file = temporaryFolder.newFile("fragmented-tagged.m4a").apply {
+            writeBytes(fixture.copyOf(moovEnd) + userData + fixture.copyOfRange(moovEnd, fixture.size))
+        }
+
+        assertEquals(2_000L, readFinalizedMp4AudioDuration(context, Uri.fromFile(file)))
+    }
+
+    @Test
+    fun `fragment count stays bounded`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val emptyBox = ByteBuffer.allocate(8).putInt(8).put("free".toByteArray()).array()
+        val file = temporaryFolder.newFile("fragmented-unbounded.m4a")
+        file.outputStream().buffered().use { output ->
+            output.write(fixture)
+            repeat(65_537) { output.write(emptyBox) }
+        }
+
+        assertFailsWith("fragment budget", file)
+    }
+
+    @Test
+    fun `a truncated later fragment is rejected`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        val firstEnd = fragmentEnd(fixture, boxOffset(fixture, "moof"))
+        val file = temporaryFolder.newFile("fragmented-truncated.m4a")
+
+        file.writeBytes(fixture.copyOf(firstEnd + 64))
+        assertFailsWith("invalid fragment range", file)
+        file.writeBytes(fixture.copyOf(firstEnd + 4))
+        assertFailsWith("truncated fragment", file)
+    }
+
+    @Test
+    fun `fragment sample counts cannot request unbounded arrays`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        ByteBuffer.wrap(fixture, typeOffset(fixture, "trun") + 8, 4).putInt(1_000_001)
+        val file = temporaryFolder.newFile("fragmented-oversized.m4a").apply { writeBytes(fixture) }
+
+        assertFailsWith("table budget", file)
+    }
+
+    @Test
+    fun `fragmented audio with an unsupported codec is not validated`() = runTest {
+        val fixture = fixtureBytes(FRAGMENTED)
+        renameBox(fixture, "fLaC", "ec-3")
+        val file = temporaryFolder.newFile("fragmented-ec3.m4a").apply { writeBytes(fixture) }
+
+        assertFailsWith("does not support this sample entry", file)
+    }
+
+    @Test
     fun `cancelled probe stops before returning audio metadata`() = runTest {
         val file = temporaryFolder.newFile("cancelled.m4a").apply { writeBytes(fixtureBytes()) }
         var returnedMetadata = false
@@ -279,6 +383,38 @@ class FinalizedMp4AudioProbeTest {
     private fun fixtureBytes(name: String = "flac-in-mp4.m4a"): ByteArray = checkNotNull(
         javaClass.getResourceAsStream("/download/finalized-audio/$name")
     ).use { it.readBytes() }
+
+    private suspend fun assertFailsWith(message: String, file: File) {
+        try {
+            readMp4AudioDuration(file)
+        } catch (error: IOException) {
+            assertTrue(error.message.orEmpty(), error.message.orEmpty().contains(message))
+            return
+        }
+        org.junit.Assert.fail("expected the probe to reject ${file.name}")
+    }
+
+    private fun box(type: String, payload: ByteArray): ByteArray =
+        ByteBuffer.allocate(8).putInt(payload.size + 8).put(type.toByteArray()).array() + payload
+
+    private fun renameBox(bytes: ByteArray, from: String, to: String) {
+        ByteBuffer.wrap(bytes, typeOffset(bytes, from), 4).put(to.toByteArray())
+    }
+
+    private fun fragmentEnd(bytes: ByteArray, moofOffset: Int): Int {
+        val mdatOffset = moofOffset + ByteBuffer.wrap(bytes, moofOffset, 4).int
+        return mdatOffset + ByteBuffer.wrap(bytes, mdatOffset, 4).int
+    }
+
+    private fun withFragmentDuration(bytes: ByteArray, duration: Int): ByteArray {
+        val mehd = ByteBuffer.allocate(16).putInt(16).put("mehd".toByteArray()).putInt(0).putInt(duration).array()
+        val insertAt = typeOffset(bytes, "mvex") + 4
+        listOf("moov", "mvex").forEach { type ->
+            val sizeOffset = typeOffset(bytes, type) - 4
+            ByteBuffer.wrap(bytes).putInt(sizeOffset, ByteBuffer.wrap(bytes).getInt(sizeOffset) + mehd.size)
+        }
+        return bytes.copyOfRange(0, insertAt) + mehd + bytes.copyOfRange(insertAt, bytes.size)
+    }
 
     private suspend fun assertRejected(uri: Uri) {
         try {
@@ -333,5 +469,9 @@ class FinalizedMp4AudioProbeTest {
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?,
             selectionArgs: Array<out String>?): Int = 0
+    }
+
+    private companion object {
+        const val FRAGMENTED = "flac-fragmented.m4a"
     }
 }
