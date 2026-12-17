@@ -25,10 +25,11 @@ internal fun pausesForImmediateOutputDisconnect(
 internal fun preferredOutputDevice(
     devices: Array<AudioDeviceInfo>,
     usbEnabled: Boolean,
-    routed: List<AudioDeviceInfo> = emptyList()
+    routed: List<AudioDeviceInfo>? = null
 ): AudioDeviceInfo? {
     if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.mediaDeviceType) }?.let { return it }
-    if (routed.isNotEmpty()) return routedMediaOutput(routed)
+    // 音轨报告了无法识别的设备时，连接列表不能证明耳机正在出声
+    if (routed != null) return routedMediaOutput(routed)
     // 通话用的 SCO 可能先于 A2DP 出现，不能据此认定音乐已经回到耳机
     return devices.firstOrNull { isBluetoothMediaOutput(it.mediaDeviceType) }
         ?: devices.firstOrNull { isWiredOutputType(it.mediaDeviceType) }

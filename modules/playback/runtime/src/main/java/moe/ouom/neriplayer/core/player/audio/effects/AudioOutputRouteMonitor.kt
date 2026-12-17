@@ -235,32 +235,36 @@ internal class AudioOutputRouteMonitor(
         onRouteChanged(nativeOutput ?: systemOutput())
     }
 
-    /** 断连确认每次都重读音轨，播放中的输出可能已经切换，但连接列表仍然相同 */
-    fun routedMediaDevices(): List<AudioDeviceInfo> {
-        if (stopped || nativeOutput != null) return emptyList()
-        val routed = reportedOutputs()
-        if (routed.isNotEmpty() || musicStreamDeviceTypes.isEmpty()) return routed
+    /** 每次确认都重读音轨，null 表示没有路由报告，空列表表示报告的设备均无法识别 */
+    fun routedMediaDevices(): List<AudioDeviceInfo>? {
+        if (stopped || nativeOutput != null) return null
+        reportedOutputs()?.let { return it }
+        if (musicStreamDeviceTypes.isEmpty()) return null
         return runCatching {
             audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
                 .filter { it.mediaDeviceType in musicStreamDeviceTypes }
-        }.getOrDefault(emptyList())
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun reportedOutputs(): List<AudioDeviceInfo> {
+    private fun reportedOutputs(): List<AudioDeviceInfo>? {
         val actual = runCatching {
             if (Build.VERSION.SDK_INT >= 36) track?.routedDevices.orEmpty()
             else listOfNotNull(track?.routedDevice)
-        }.getOrDefault(emptyList()).filter { it.mediaDeviceType != AudioDeviceInfo.TYPE_UNKNOWN }
-        if (actual.isNotEmpty()) return actual
+        }.getOrDefault(emptyList())
+        return actual.ifEmpty { mediaPolicyOutputs() }
+            .takeIf { it.isNotEmpty() }
+            ?.filter { it.mediaDeviceType != AudioDeviceInfo.TYPE_UNKNOWN }
+    }
+
+    private fun mediaPolicyOutputs(): List<AudioDeviceInfo> {
         val manager = audioManager ?: return emptyList()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
         return runCatching { manager.getAudioDevicesForAttributes(mediaAttributes).orEmpty() }
-            .getOrDefault(emptyList()).filter { it.mediaDeviceType != AudioDeviceInfo.TYPE_UNKNOWN }
+            .getOrDefault(emptyList())
     }
 
     private fun systemOutput(): AudioEffectsOutput {
-        val actual = reportedOutputs()
-        if (actual.isNotEmpty()) return describeRoutedOutputs(actual)
+        reportedOutputs()?.let { return describeRoutedOutputs(it) }
         val manager = audioManager ?: return AudioEffectsOutput(AudioOutputRoute.SPEAKER)
         val connected = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList() }
             .getOrDefault(emptyList())

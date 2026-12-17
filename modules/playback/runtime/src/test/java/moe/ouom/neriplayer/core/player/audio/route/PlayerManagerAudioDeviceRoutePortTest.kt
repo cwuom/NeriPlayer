@@ -9,6 +9,7 @@ import android.media.AudioTrack
 import android.os.Looper
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,6 +93,57 @@ class PlayerManagerAudioDeviceRoutePortTest {
             PlayerManager.nowPlaying.publishBluetoothOutputConnected(previousReceiver)
             shadowOf(system).setOutputDevices(connected)
             PlayerManager.playerPreferences.updateOutput { previousOutput }
+            PlayerManager.engine.installForTest(application = previousApp)
+        }
+    }
+
+    @Test
+    fun `unknown routes never restore playback to a merely connected headset`() {
+        val app = RuntimeEnvironment.getApplication()
+        val system = app.getSystemService(AudioManager::class.java)
+        val previousDevices = system.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val previousApp = PlayerManager.engine.applicationForTest
+        val output = PlayerManager.playerPreferences.output
+        val session = PlayerManager.runtimeSession
+        val context = mock(Context::class.java)
+        val manager = mock(AudioManager::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
+        val buds = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val unknown = device(AudioDeviceInfo.TYPE_UNKNOWN)
+        val stale = mock(AudioDeviceInfo::class.java)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(buds))
+        `when`(manager.getAudioDevicesForAttributes(any(AudioAttributes::class.java))).thenReturn(emptyList())
+        val track = mock(AudioTrack::class.java)
+        val effects = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { effects += it.route }
+        val port = PlayerManagerAudioDeviceRoutePort
+        check(session.audioOutputRouteMonitor == null)
+        try {
+            PlayerManager.engine.installForTest(application = app)
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+            shadowOf(system).setOutputDevices(listOf(buds))
+            session.startAudioOutputRouteMonitor(monitor)
+            assertEquals(buds.type, port.readCurrentDevice().type)
+            for (outputDevice in listOf(unknown, stale)) {
+                `when`(track.routedDevice).thenReturn(outputDevice)
+                monitor.onTrackPlayback(track, true)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(AudioOutputRoute.SPEAKER, effects.last())
+                assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, port.readCurrentDevice().type)
+                assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, port.readCurrentDevice(refreshConnections = true).type)
+            }
+            `when`(track.routedDevice).thenReturn(buds)
+            assertEquals(buds.type, port.readCurrentDevice().type)
+            monitor.onTrackPlayback(track, false)
+            shadowOf(Looper.getMainLooper()).idle()
+            `when`(manager.getAudioDevicesForAttributes(any(AudioAttributes::class.java))).thenReturn(listOf(unknown))
+            assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, port.readCurrentDevice().type)
+        } finally {
+            session.stopAudioOutputRouteMonitor()
+            shadowOf(system).setOutputDevices(previousDevices)
+            PlayerManager.playerPreferences.updateOutput { output }
             PlayerManager.engine.installForTest(application = previousApp)
         }
     }
