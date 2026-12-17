@@ -6,7 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
 import coil.Coil
-import moe.ouom.neriplayer.activity.MainActivity
+import moe.ouom.neriplayer.activity.AppHostActivity
 import moe.ouom.neriplayer.activity.shouldProcessUsbDeviceAttachedAction
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
@@ -21,7 +21,7 @@ import moe.ouom.neriplayer.widget.PlaybackWidgetUpdater
 import moe.ouom.neriplayer.util.platform.readBackgroundBehaviorAllowance
 
 internal object AppPlayerPresentation : PlayerPresentationHost {
-    override fun mainActivityIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
+    override fun mainActivityIntent(context: Context): Intent = Intent(context, AppHostActivity::class.java)
     override fun shouldEnterSafeMode(context: Context): Boolean = SafeModeManager.shouldEnterSafeMode(context)
     override fun shouldProcessUsbAttachedAction(action: String?, handlingEnabled: Boolean): Boolean =
         shouldProcessUsbDeviceAttachedAction(action, handlingEnabled)

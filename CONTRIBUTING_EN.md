@@ -278,7 +278,9 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 - `MainActivity.kt` is the main UI and the audio-share / deep-link entry. It handles safe mode, startup, the disclaimer, onboarding, external audio import, Listen Together deep links, and the top-level Compose host.
 - `activity/car/BluetoothMediaValidationActivity.kt` is the system Bluetooth media-capability validation entry.
-- USB attach goes through an Activity alias to `MainActivity`.
+- The main screen registered in the manifest is `AppHostActivity`, a direct subclass of `MainActivity`. The component name `MainActivity` is now the launcher entry (an activity-alias) of the default icon and is disabled once the user picks another icon, so in-app navigation, shortcuts and notifications must target `AppHostActivity`.
+- Selectable app icons are listed in `AppIconPreset`; launcher entries are switched in `core/appicon/LauncherIconEntries.kt`. Anything that shows the app icon should read it from `AppIconArtwork` or `AppIconStore` instead of referencing `R.mipmap.ic_launcher`.
+- USB attach goes through an Activity alias to `AppHostActivity`.
 - The car browser service and artwork provider are declared in the playback runtime Manifest. Each entry point maintains its own permissions and caller boundaries.
 - Platform login activities live in `activity/auth/` and run in a separate secondary process.
 - `activity/sync/` stores Activity-side sync warning state.

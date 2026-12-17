@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution.notification
 
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.core.download.execution.notification.refresh.DownloadNotificationRefreshDecision
 import moe.ouom.neriplayer.core.download.execution.notification.refresh.DownloadNotificationRefreshGate
 import android.app.Notification
@@ -144,7 +145,7 @@ internal fun buildDownloadExecutionNotification(
         localizedContext,
         DOWNLOAD_EXECUTION_NOTIFICATION_CHANNEL_ID
     )
-        .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+        .setSmallIcon(AppIconStore.notificationIconRes(context))
         .setContentTitle(localizedContext.getString(CoreCommonR.string.download_execution_notification_title))
         .setContentText(contentText)
         .setSubText(snapshot.currentSong)

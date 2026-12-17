@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
@@ -157,6 +158,7 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
         val clockAnchor: LiveUpdateClockAnchor?,
         val artwork: Bitmap?,
         val accentColor: Int?,
+        val iconRes: Int,
     )
 
     private val appContext = context.applicationContext
@@ -259,6 +261,8 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
         if (current?.songKey == songKey && current.bitmap === bitmap && current.coverSource == coverSource) {
             // 取色可能因收起被取消，同一封面再次到达时补上
             ensureAccentColor()
+            // 换应用图标后服务会重交同一封面，暂停时没有新的帧，要在这里补发
+            if (lastPosted?.let { it.iconRes != AppIconStore.notificationIconRes(appContext) } == true) onArtworkChanged(songKey)
             return
         }
         val retainedAccent = current?.accentColor?.takeIf { coverSource != null && current.coverSource == coverSource }
@@ -403,6 +407,7 @@ internal class LiveLyricNotificationBridge @VisibleForTesting internal construct
             clockAnchor = clockAnchor,
             artwork = currentArtwork?.bitmap,
             accentColor = currentArtwork?.accentColor,
+            iconRes = AppIconStore.notificationIconRes(appContext),
         )
         updatePausedDismiss(frame.playing)
         // 重发时系统保存的是更早的内容，与上次发布相同也必须再发
@@ -670,7 +675,7 @@ internal fun buildLiveUpdateNotification(
     val localized = LanguageManager.applyLanguage(context)
     val progressColor = resolveLiveUpdateAccentColor(accentColor) ?: liveUpdateSystemAccentColor(context)
     val builder = NotificationCompat.Builder(context, LiveLyricNotificationBridge.CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification_small)
+        .setSmallIcon(AppIconStore.notificationIconRes(context))
         .setContentTitle(content.title)
         .setContentText(content.text)
         .setSubText(content.subText)

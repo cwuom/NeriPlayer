@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.about
 
-import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +11,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,11 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,19 +44,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import kotlin.math.roundToInt
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.appicon.appIconShape
+import moe.ouom.neriplayer.ui.component.appicon.drawAppIcon
+import moe.ouom.neriplayer.ui.component.appicon.rememberAppIcon
+import moe.ouom.neriplayer.ui.screen.tab.settings.about.icon.AppIconSheet
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateChip
-import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
-import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /** 关于页品牌区：系统同款自适应图标、应用名与构建标签，背后两团主题色光晕 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsAboutHero(installedAbis: String?) {
+    var pickingIcon by rememberSaveable { mutableStateOf(false) }
+    if (pickingIcon) AppIconSheet(onDismiss = { pickingIcon = false })
     val scheme = MaterialTheme.colorScheme
     val appName = stringResource(CoreCommonR.string.app_name)
     Box(
@@ -71,7 +77,7 @@ internal fun SettingsAboutHero(installedAbis: String?) {
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AboutAppIcon(size = 96.dp, contentDescription = appName)
+            AboutAppIcon(size = 96.dp, appName = appName, onClick = { pickingIcon = true })
             Spacer(Modifier.height(20.dp))
             Text(
                 text = appName,
@@ -111,37 +117,34 @@ private fun DrawScope.drawGlow(color: Color, center: Offset, radius: Float) {
     )
 }
 
+/** 点图标可以换图标，右下角的小标记提示它能点 */
 @Composable
-private fun AboutAppIcon(size: Dp, contentDescription: String) {
-    val context = LocalContext.current
-    val icon = remember(context) {
-        (ContextCompat.getDrawable(context, R.mipmap.ic_launcher)?.mutate() as? AdaptiveIconDrawable)?.also {
-            (it.foreground as? BitmapDrawable)?.apply {
-                setMipMap(true)
-                setFilterBitmap(true)
-            }
-        }
-    }
-    val shape = if (NeriDesign.isClean) ContinuousRoundedCornerShape(size * 0.28f) else RoundedCornerShape(size * 0.3f)
-    val glowColor = MaterialTheme.colorScheme.primary
-    Box(
-        modifier = Modifier
-            .size(size)
-            .shadow(elevation = 20.dp, shape = shape, ambientColor = glowColor, spotColor = glowColor)
-            .clip(shape)
-            .clearAndSetSemantics { this.contentDescription = contentDescription }
-            .drawBehind { drawAdaptiveIcon(icon) }
-    )
-}
-
-/** 自适应图标两层都是 108dp，只有中间 72dp 可见，所以向外扩出四分之一 */
-private fun DrawScope.drawAdaptiveIcon(icon: AdaptiveIconDrawable?) {
-    if (icon == null) return
-    val inset = (size.minDimension * 0.25f).roundToInt()
-    drawIntoCanvas { canvas ->
-        listOfNotNull(icon.background, icon.foreground).forEach { layer ->
-            layer.setBounds(-inset, -inset, size.width.roundToInt() + inset, size.height.roundToInt() + inset)
-            layer.draw(canvas.nativeCanvas)
-        }
+private fun AboutAppIcon(size: Dp, appName: String, onClick: () -> Unit) {
+    val icon = rememberAppIcon()
+    val shape = appIconShape(size)
+    val scheme = MaterialTheme.colorScheme
+    val glowColor = scheme.primary
+    Box {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .shadow(elevation = 20.dp, shape = shape, ambientColor = glowColor, spotColor = glowColor)
+                .clip(shape)
+                .drawBehind { drawAppIcon(icon) }
+                .clickable(onClickLabel = stringResource(R.string.app_icon_change), role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = appName }
+        )
+        Icon(
+            imageVector = Icons.Outlined.Edit,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 8.dp, y = 8.dp)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHighest)
+                .padding(7.dp)
+        )
     }
 }

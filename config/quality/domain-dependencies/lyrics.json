@@ -137,8 +137,6 @@
       "kotlinx.coroutines.Job",
       "kotlinx.coroutines.MainCoroutineDispatcher",
       "kotlinx.coroutines.SupervisorKt",
-      "moe.ouom.neriplayer.common.R",
-      "moe.ouom.neriplayer.common.R$drawable",
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.lyrics.parser.LyricTranslationMatcherKt",
       "moe.ouom.neriplayer.data.model.SongItem",

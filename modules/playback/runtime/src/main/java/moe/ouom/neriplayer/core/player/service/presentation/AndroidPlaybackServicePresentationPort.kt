@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.service.presentation
 
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.service.PlaybackMediaButtonReceiver
 import moe.ouom.neriplayer.core.player.service.notification.FLYME_TICKER_ICON_KEY
@@ -242,7 +243,7 @@ internal class AndroidPlaybackServicePresentationPort(
 
     override fun buildBootstrapNotification(): Notification {
         val builder = Notification.Builder(context, AudioPlayerService.CHANNEL_ID)
-            .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+            .setSmallIcon(AppIconStore.notificationIconRes(context))
             .setContentTitle(localizedContext.getString(CoreCommonR.string.app_name))
             .setContentText(localizedContext.getString(CoreCommonR.string.player_notification_preparing))
             .setContentIntent(mainActivityPendingIntent())
@@ -259,7 +260,7 @@ internal class AndroidPlaybackServicePresentationPort(
 
     override fun buildMinimalForegroundNotification(): Notification =
         NotificationCompat.Builder(context, AudioPlayerService.CHANNEL_ID)
-            .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+            .setSmallIcon(AppIconStore.notificationIconRes(context))
             .setContentTitle(localizedContext.getString(CoreCommonR.string.app_name))
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -402,7 +403,7 @@ internal class AndroidPlaybackServicePresentationPort(
 
     private fun mediaNotificationBuilder(contentIntent: PendingIntent): Notification.Builder =
         Notification.Builder(context, AudioPlayerService.CHANNEL_ID)
-            .setSmallIcon(CoreCommonR.drawable.ic_notification_small)
+            .setSmallIcon(AppIconStore.notificationIconRes(context))
             .setContentIntent(contentIntent)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -484,7 +485,7 @@ internal class AndroidPlaybackServicePresentationPort(
     private fun Notification.attachXiaomiMusicIslandShareExtras(song: SongItem, shareUrl: String) {
         runCatching {
             val icon = Bundle().apply {
-                putParcelable("miui_media_album_icon", Icon.createWithResource(context, CoreCommonR.drawable.ic_notification_small))
+                putParcelable("miui_media_album_icon", Icon.createWithResource(context, AppIconStore.notificationIconRes(context)))
             }
             val islandBundle = IsLandHelp.isLandMusicShare(
                 addpic = icon,

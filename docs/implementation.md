@@ -130,7 +130,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 
 ### 应用入口
 
-- `MainActivity` 是主界面入口。
+- `MainActivity` 是主界面入口，清单里注册的是它的子类 `AppHostActivity`；桌面图标由一组 activity-alias 提供，每个图标一个，同一时间只启用一个。
 - 它处理启动流程、通知权限、外部音频导入、USB 设备插入事件和 `neriplayer://listen-together/join` 深链。
 - 网页登录使用独立 Activity。
 - 蓝牙媒体验证入口负责车载能力验证，`CarMediaBrowserService` 负责曲库浏览。

@@ -862,6 +862,13 @@ internal fun manualSettingsSearchEntries(resources: Resources, internationalEnab
             descriptionRes = CoreCommonR.string.settings_about_desc,
             id = "about_debug",
             aliases = listOf("about", "version", "debug", "banben", "tiaoshi")
+        ),
+        entry(
+            page = SettingsPage.About,
+            titleRes = AppR.string.app_icon_title,
+            descriptionRes = AppR.string.app_icon_search_desc,
+            id = "about_app_icon",
+            aliases = listOf("icon", "launcher", "logo", "tubiao", "zhuomian", "图标", "桌面", "换肤")
         )
     ) + audioEffectsSearchEntries(::entry) + internationalHomeEntries + discoveryEntries
 }

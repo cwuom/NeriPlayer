@@ -5,6 +5,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import android.app.Application
+import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -131,5 +132,5 @@ internal class PlayerStartupPreferences(
 }
 
 private fun initializeLyriconWhenNeeded(app: Application) {
-    if (!LyriconManager.isInitialized()) LyriconManager.initialize(app)
+    if (!LyriconManager.isInitialized()) LyriconManager.initialize(app, AppIconStore.notificationIconRes(app))
 }

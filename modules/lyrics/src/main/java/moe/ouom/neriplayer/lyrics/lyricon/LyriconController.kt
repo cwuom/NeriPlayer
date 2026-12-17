@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.lyrics.lyricon
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.annotation.DrawableRes
 import com.hchen.superlyricapi.SuperLyricData
 import com.hchen.superlyricapi.SuperLyricHelper
 import com.hchen.superlyricapi.SuperLyricLine
@@ -25,7 +26,6 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import kotlin.time.Duration.Companion.milliseconds
 
 internal class LyriconController(private var provider: LyriconProvider? = null) {
@@ -53,7 +53,8 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
     @Volatile
     private var playbackActive: Boolean = false
 
-    fun initialize(context: Context) {
+    /** [logoRes] 是状态栏歌词用的单色图标，只在创建时读取，换图标后要等下次创建才更新 */
+    fun initialize(context: Context, @DrawableRes logoRes: Int) {
         if (provider != null) return
         try {
             if (SuperLyricHelper.isAvailable()) {
@@ -63,10 +64,7 @@ internal class LyriconController(private var provider: LyriconProvider? = null) 
                 context = context.applicationContext,
                 // Lyricon 的状态栏歌词会优先使用 ProviderLogo。
                 // 使用与前台通知相同的纯白透明图标，便于中心服务按状态栏颜色统一着色。
-                logo = ProviderLogo.fromDrawable(
-                    context.applicationContext,
-                    CoreCommonR.drawable.ic_notification_small
-                )
+                logo = ProviderLogo.fromDrawable(context.applicationContext, logoRes)
             )
             provider?.register()
 

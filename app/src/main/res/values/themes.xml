@@ -11,4 +11,34 @@
     <style name="Theme.NeriPlayer.Starting" parent="Theme.NeriPlayer">
         <item name="android:windowBackground">#FFFFFFFF</item>
     </style>
+
+    <!-- 换了应用图标后的启动页，背景和后续主题仍由上面按夜间模式区分的父样式决定 -->
+    <style name="Theme.NeriPlayer.Starting.Sakura">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_sakura</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Minimal">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_minimal</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Wave">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_wave</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Ribbon">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_ribbon</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Gold">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_gold</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Vinyl">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_vinyl</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Cassette">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_cassette</item>
+    </style>
+    <style name="Theme.NeriPlayer.Starting.Ink">
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_app_icon_ink</item>
+    </style>
+    <!-- 桌面图标只能取自安装包，自选图片时启动页留空，不闪出另一个图标 -->
+    <style name="Theme.NeriPlayer.Starting.Custom">
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
 </resources>
