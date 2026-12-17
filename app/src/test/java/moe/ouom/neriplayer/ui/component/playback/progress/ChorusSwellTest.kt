@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.stats.insight.MoodListening
 import moe.ouom.neriplayer.ui.component.insight.SwellCharacter
+import moe.ouom.neriplayer.ui.screen.history.stats.mood.listedMoodCount
 import moe.ouom.neriplayer.ui.screen.history.stats.mood.spectrumBands
 import moe.ouom.neriplayer.ui.screen.history.stats.mood.spectrumHeightAt
 import org.junit.Assert.assertEquals
@@ -137,5 +138,16 @@ class ChorusSwellTest {
         assertEquals(0.8f, cut.last().start, 1e-5f)
         assertTrue(spectrumBands(emptyList(), 6).isEmpty())
         (0..100).forEach { assertTrue(spectrumHeightAt(full, it / 100f) in 0.2f..1f) }
+    }
+
+    @Test
+    fun onlyTinyMoodsAreMergedAndNeverASingleOne() {
+        fun count(vararg shares: Float) = listedMoodCount(
+            shares.mapIndexed { index, share -> MoodListening(MusicMood.entries[index], 0L, share, emptyList()) }
+        )
+        assertEquals(0, count())
+        assertEquals(9, count(0.3f, 0.2f, 0.2f, 0.1f, 0.08f, 0.05f, 0.04f, 0.015f, 0.015f))
+        assertEquals(2, count(0.6f, 0.39f, 0.005f, 0.005f))
+        assertEquals(3, count(0.6f, 0.395f, 0.005f))
     }
 }
