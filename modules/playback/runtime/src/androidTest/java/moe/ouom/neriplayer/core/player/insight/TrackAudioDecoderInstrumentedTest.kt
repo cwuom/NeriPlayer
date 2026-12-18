@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class TrackFeatureDecoderInstrumentedTest {
+class TrackAudioDecoderInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
@@ -21,7 +21,7 @@ class TrackFeatureDecoderInstrumentedTest {
         File.createTempFile("insight", ".audio", context.cacheDir).run {
             try {
                 instrumentation.context.assets.open(asset).use { input -> outputStream().use(input::copyTo) }
-                TrackFeatureDecoder(context).decode(TrackAudio.Local(path), mayContinue)
+                TrackAudioDecoder(context).decodeFeatures(TrackAudio.Local(path), mayContinue)
             } finally {
                 delete()
             }

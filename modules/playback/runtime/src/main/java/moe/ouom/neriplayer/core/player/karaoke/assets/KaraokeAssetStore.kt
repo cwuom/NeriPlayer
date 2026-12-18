@@ -10,8 +10,11 @@ private const val IMPORT_PREFIX = "import-"
 private const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 1 shl 16
 
+/** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
+private val RuntimeInstallLock = Any()
+
 /**
- * 卡拉 OK 文件在应用私有目录里的布局
+ * 卡拉 OK 文件在应用私有目录里的布局，歌词对齐的模型在另一个根目录下用同样的布局
  *
  *     manifest.json                 最近一次取得的发布清单
  *     models/<校验值>-<文件名>      已校验的模型
@@ -97,7 +100,10 @@ internal class KaraokeAssetStore(private val root: File) {
      * 解开运行库压缩包并校验。只取应用认识的那几个文件，其余内容一概忽略；
      * 任何一个文件与内置哈希不符都不会安装
      */
-    private fun installLibraries(archive: File, libraries: List<KaraokeRuntimeLibrary>, target: File): Boolean {
+    private fun installLibraries(archive: File, libraries: List<KaraokeRuntimeLibrary>, target: File): Boolean =
+        synchronized(RuntimeInstallLock) { unpackLibraries(archive, libraries, target) }
+
+    private fun unpackLibraries(archive: File, libraries: List<KaraokeRuntimeLibrary>, target: File): Boolean {
         val staging = File(target.parentFile, "${target.name}.tmp")
         staging.deleteRecursively()
         if (!staging.mkdirs()) throw IOException("cannot create runtime directory")
@@ -119,6 +125,13 @@ internal class KaraokeAssetStore(private val root: File) {
     fun deleteModel(file: KaraokeRemoteFile) {
         modelFile(file).delete()
         partFile(file).delete()
+    }
+
+    /** 删掉 [files] 以外的模型文件和没下载完的文件 */
+    fun keepOnly(files: List<KaraokeRemoteFile>) {
+        val kept = files.map(::localName).toSet()
+        modelsDirectory.listFiles { file -> file.name !in kept }?.forEach(File::delete)
+        downloadsDirectory.listFiles { file -> file.name.removeSuffix(".part") !in kept }?.forEach(File::delete)
     }
 
     /** 只清理导入时的临时副本，没下载完的文件留着续传 */

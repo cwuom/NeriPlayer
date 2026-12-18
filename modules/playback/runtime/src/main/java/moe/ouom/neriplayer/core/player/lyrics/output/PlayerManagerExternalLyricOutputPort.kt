@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsets
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.service.lyrics.LiveLyricNotificationBridge
@@ -14,6 +15,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.settings.XiaomiSuperIslandSettings
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 
 internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
     override val ioScope: CoroutineScope
@@ -107,4 +109,10 @@ internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
 
     override fun resolvedServerLyricSource(song: SongItem): LyricSourcePreference? =
         peekResolvedServerLyricSource(song, PlayerManager.preferWordTimedLyrics)
+
+    override suspend fun alignedLyrics(
+        song: SongItem,
+        lyrics: List<LyricEntry>,
+        lyricOffsetMs: () -> Long
+    ): AlignedLyrics? = LyricWordAlignment.alignerOrNull()?.await(song, lyrics, lyricOffsetMs)
 }

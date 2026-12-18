@@ -1,0 +1,75 @@
+package moe.ouom.neriplayer.core.player.lyrics.align.assets
+
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRemoteFile
+import moe.ouom.neriplayer.core.player.karaoke.assets.MAX_MODEL_BYTES
+import moe.ouom.neriplayer.core.player.karaoke.assets.parseFile
+import moe.ouom.neriplayer.core.player.karaoke.assets.parsePackages
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
+import org.json.JSONException
+import org.json.JSONObject
+
+/** 应用能读懂的清单版本；更高的版本需要更新应用 */
+internal const val LYRIC_ALIGN_MANIFEST_SCHEMA = 1
+
+/** 符号编号在原生层用一个字节存 */
+private const val MAX_SYMBOLS = 256
+
+/** 中高端手机的主频下限，低于它时用小模型 */
+private const val STANDARD_MIN_KHZ = 2_400_000
+private const val STANDARD_MIN_MEMORY_MB = 3_500
+
+/** 两个模型只差在速度和准确度，按机型自动选，不让用户挑 */
+internal enum class LyricAlignTier(val storageValue: String) {
+    STANDARD("standard"),
+    LIGHT("light")
+}
+
+internal fun KaraokeDeviceProfile.lyricAlignTier(): LyricAlignTier {
+    val fast = (coreMaxKhz.maxOrNull() ?: 0) >= STANDARD_MIN_KHZ && totalMemoryMb >= STANDARD_MIN_MEMORY_MB
+    return if (fast) LyricAlignTier.STANDARD else LyricAlignTier.LIGHT
+}
+
+/** 发布页上的清单；模型和读音表的符号编号必须对得上，所以总是一起更新 */
+internal data class LyricAlignManifest(
+    val runtimePackages: Map<String, KaraokeRemoteFile>,
+    val models: Map<LyricAlignTier, KaraokeRemoteFile>,
+    val pronunciation: KaraokeRemoteFile,
+    /** 模型输出的符号种类，包括空白 */
+    val symbols: Int
+) {
+    /** 没有这一档时用另一档 */
+    fun modelFor(tier: LyricAlignTier): KaraokeRemoteFile = models[tier] ?: models.values.first()
+}
+
+internal sealed interface LyricAlignManifestResult {
+    data class Usable(val manifest: LyricAlignManifest) : LyricAlignManifestResult
+
+    /** 清单是给更新版本的应用准备的 */
+    data object NeedsNewerApp : LyricAlignManifestResult
+    data object Invalid : LyricAlignManifestResult
+}
+
+internal fun parseLyricAlignManifest(text: String, supportedRuntimeId: String): LyricAlignManifestResult = try {
+    val root = JSONObject(text)
+    val schema = root.getInt("schema")
+    val runtime = root.getJSONObject("runtime")
+    when {
+        schema <= 0 -> LyricAlignManifestResult.Invalid
+        schema > LYRIC_ALIGN_MANIFEST_SCHEMA -> LyricAlignManifestResult.NeedsNewerApp
+        runtime.getString("id") != supportedRuntimeId -> LyricAlignManifestResult.NeedsNewerApp
+        else -> readManifest(root, runtime)?.let(LyricAlignManifestResult::Usable) ?: LyricAlignManifestResult.Invalid
+    }
+} catch (_: JSONException) {
+    LyricAlignManifestResult.Invalid
+}
+
+private fun readManifest(root: JSONObject, runtime: JSONObject): LyricAlignManifest? {
+    val entries = root.getJSONObject("models")
+    val models = LyricAlignTier.entries.mapNotNull { tier ->
+        entries.optJSONObject(tier.storageValue)?.let { parseFile(it, MAX_MODEL_BYTES) }?.let { tier to it }
+    }.toMap()
+    val pronunciation = parseFile(root.getJSONObject("pronunciation"), MAX_MODEL_BYTES) ?: return null
+    val symbols = root.getInt("symbols")
+    if (models.isEmpty() || symbols !in 2..MAX_SYMBOLS) return null
+    return LyricAlignManifest(parsePackages(runtime.getJSONObject("packages")), models, pronunciation, symbols)
+}

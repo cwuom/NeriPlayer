@@ -11,12 +11,29 @@ import java.nio.ByteOrder
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatureExtractor
 import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
 
-/** 把各种 PCM 编码统一成半和与半差两路浮点，整块喂给特征提取器。 */
-internal class PcmFeatureSink(declared: Format) {
+/** 按顺序接收整首歌的声音，最后给出结果。 */
+internal interface PcmConsumer<out R> {
+    /** [mid] 与 [side] 是左右声道的半和与半差，可以就地改写，返回后不能再引用 */
+    fun push(mid: FloatArray, side: FloatArray, count: Int)
+
+    /** 只在整首都送完之后调用一次 */
+    fun finish(): R
+}
+
+internal class FeatureConsumer(sampleRate: Int) : PcmConsumer<TrackFeatures> {
+    private val extractor = TrackFeatureExtractor(sampleRate)
+
+    override fun push(mid: FloatArray, side: FloatArray, count: Int) = extractor.push(mid, side, count)
+
+    override fun finish(): TrackFeatures = extractor.finish()
+}
+
+/** 把各种 PCM 编码统一成半和与半差两路浮点，整块交给 [PcmConsumer]；知道采样率之后才创建它。 */
+internal class PcmSink<R>(declared: Format, private val open: (sampleRate: Int) -> PcmConsumer<R>) {
     private var channels = declared.channelCount.coerceAtLeast(1)
     private var sampleRate = declared.sampleRate
     private var encoding = declared.pcmEncoding.takeUnless { it == Format.NO_VALUE } ?: AudioFormat.ENCODING_PCM_16BIT
-    private var extractor: TrackFeatureExtractor? = null
+    private var consumer: PcmConsumer<R>? = null
 
     private val mid = FloatArray(TrackFeatureExtractor.MAX_BLOCK)
     private val side = FloatArray(TrackFeatureExtractor.MAX_BLOCK)
@@ -34,12 +51,12 @@ internal class PcmFeatureSink(declared: Format) {
         channels = channelCount.coerceAtLeast(1)
         encoding = pcmEncoding
         // 中途换采样率的流极少见，时间轴会错位，宁可放弃也不给出错误的高潮点
-        if (rate != sampleRate && extractor != null) throw IOException("Sample rate changed while analyzing")
+        if (rate != sampleRate && consumer != null) throw IOException("Sample rate changed while analyzing")
         sampleRate = rate
     }
 
     fun accept(buffer: ByteBuffer) {
-        val target = extractor ?: newExtractor().also { extractor = it }
+        val target = consumer ?: newConsumer().also { consumer = it }
         buffer.order(ByteOrder.LITTLE_ENDIAN)
         var frames = buffer.remaining() / (bytesPerSample() * channels)
         while (frames > 0) {
@@ -50,12 +67,12 @@ internal class PcmFeatureSink(declared: Format) {
         }
     }
 
-    private fun newExtractor(): TrackFeatureExtractor {
+    private fun newConsumer(): PcmConsumer<R> {
         if (sampleRate <= 0) throw IOException("Unknown sample rate")
-        return TrackFeatureExtractor(sampleRate)
+        return open(sampleRate)
     }
 
-    fun finish(): TrackFeatures = extractor?.finish() ?: throw IOException("Decoder produced no audio")
+    fun finish(): R = consumer?.finish() ?: throw IOException("Decoder produced no audio")
 
     /** 绝大多数解码器都输出 16 位，先整块搬进数组再算，比逐个读取快得多。 */
     private fun splitShorts(buffer: ByteBuffer, count: Int) {

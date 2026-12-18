@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
 
 internal interface LyriconLyricsPlayerHost {
@@ -16,6 +17,13 @@ internal interface LyriconLyricsPlayerHost {
     suspend fun loadOriginalLyrics(song: SongItem): List<LyricEntry>
     suspend fun loadTranslatedLyrics(song: SongItem): List<LyricEntry>
     fun prefersWordTimedLyrics(): Boolean
+
+    /** 给逐行歌词补上逐字时间；没有开启或者对不上时返回 null */
+    suspend fun alignedLyrics(
+        song: SongItem,
+        lyrics: List<LyricEntry>,
+        source: LyricSourcePreference?
+    ): AlignedLyrics?
 }
 
 internal object PlayerManagerLyriconLyricsLoader :
@@ -44,5 +52,8 @@ internal class PlayerLyriconLyricsLoader(private val host: LyriconLyricsPlayerHo
             ?: host.loadTranslatedLyrics(song)
         currentCoroutineContext().ensureActive()
         publish(lyrics, translatedLyrics, resolvedSource)
+        host.alignedLyrics(song, lyrics, resolvedSource)?.let { aligned ->
+            publish(aligned.lyrics, aligned.follow(translatedLyrics), resolvedSource)
+        }
     }
 }

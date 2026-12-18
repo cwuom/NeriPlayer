@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
-class PcmFeatureSinkTest {
+class PcmSinkTest {
     /** 同一段声音换一种采样格式，听到的响度必须一样。 */
     @Test
     fun everySampleFormatCarriesTheSameSignal() {
@@ -36,7 +36,7 @@ class PcmFeatureSinkTest {
             val file = File.createTempFile("insight", ".wav", context.cacheDir)
             try {
                 file.writeBytes(format.wav())
-                val features = requireNotNull(TrackFeatureDecoder(context).decode(TrackAudio.Local(file.path)) { true })
+                val features = requireNotNull(TrackAudioDecoder(context).decodeFeatures(TrackAudio.Local(file.path)) { true })
                 assertEquals(format.name, reference, features.middleLoudness(), 0.1f)
             } finally {
                 file.delete()
@@ -60,7 +60,7 @@ class PcmFeatureSinkTest {
 
         fun loudness(): Float {
             val format = Format.Builder().setChannelCount(1).setSampleRate(RATE).setPcmEncoding(encoding).build()
-            return PcmFeatureSink(format).apply { accept(ByteBuffer.wrap(samples())) }.finish().middleLoudness()
+            return PcmSink(format, ::FeatureConsumer).apply { accept(ByteBuffer.wrap(samples())) }.finish().middleLoudness()
         }
 
         fun wav(): ByteArray {

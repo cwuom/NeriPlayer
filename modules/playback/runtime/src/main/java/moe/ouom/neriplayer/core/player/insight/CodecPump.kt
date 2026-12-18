@@ -1,19 +1,18 @@
 package moe.ouom.neriplayer.core.player.insight
 
 import android.media.MediaCodec
-import moe.ouom.neriplayer.core.player.audio.analysis.TrackFeatures
 
 /** 同步驱动一条系统解码链，直到解码器吐完最后一帧；只用于内置解码器不支持的格式。 */
-internal class CodecPump(
+internal class CodecPump<R>(
     private val reader: AudioSampleReader,
     private val codec: MediaCodec,
-    private val sink: PcmFeatureSink
+    private val sink: PcmSink<R>
 ) {
     private val info = MediaCodec.BufferInfo()
     private var inputDone = false
 
     /** 中途被叫停，或解码器长时间没有任何动静时返回 null。 */
-    fun run(mayContinue: () -> Boolean): TrackFeatures? {
+    fun run(mayContinue: () -> Boolean): R? {
         var stalled = 0
         while (stalled <= MAX_STALLED_POLLS) {
             if (!mayContinue()) return null
@@ -53,7 +52,7 @@ internal class CodecPump(
             codec.queueInputBuffer(index, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             inputDone = true
         } else {
-            TrackFeatureDecoder.rejectTooLong(reader.timeUs)
+            TrackAudioDecoder.rejectTooLong(reader.timeUs)
             reader.copyTo(requireNotNull(codec.getInputBuffer(index)))
             codec.queueInputBuffer(index, 0, size, reader.timeUs, 0)
         }

@@ -1,0 +1,70 @@
+package moe.ouom.neriplayer.core.player.lyrics.align.engine
+
+import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
+import org.pytorch.executorch.DType
+import org.pytorch.executorch.EValue
+import org.pytorch.executorch.Module
+import org.pytorch.executorch.Tensor
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+
+private const val FORWARD_METHOD = "forward"
+
+/** 模型的输入是 20 秒、每秒 100 帧的 80 维梅尔谱，输出每秒 50 帧；与原生层的常量一致 */
+private const val MEL_BANDS = 80
+private const val MEL_FRAMES = 2_000
+private const val SCORE_FRAMES = 1_000
+
+private fun directFloats(count: Int): FloatBuffer =
+    ByteBuffer.allocateDirect(count * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+/** 听一个窗口的声音，给出每一刻各个音的得分；调用前必须先载入运行库 */
+internal class ExecuTorchPhonemeModel private constructor(
+    private val module: Module,
+    private val symbols: Int
+) : AutoCloseable {
+    private val input = directFloats(MEL_BANDS * MEL_FRAMES)
+    private val tensor = Tensor.fromBlob(input, longArrayOf(1L, MEL_BANDS.toLong(), MEL_FRAMES.toLong()))
+    private val output by lazy { directFloats(SCORE_FRAMES * symbols) }
+
+    fun listen(song: HeardSong, window: Int) {
+        song.readWindow(window, input)
+        val scores = module.forward(EValue.from(tensor)).firstOrNull()?.toTensor() ?: error("model returned no tensor")
+        check(scores.dtype() == DType.FLOAT) { "model output is not float32" }
+        check(scores.numel() == SCORE_FRAMES.toLong() * symbols) { "unexpected model output size" }
+        song.storeScores(window, scores.directData(), symbols)
+    }
+
+    // 正常情况下输出张量直接指向运行库的内存，只有拿不到地址时才多拷一次
+    private fun Tensor.directData(): FloatBuffer {
+        val raw = getRawDataBuffer() as? FloatBuffer
+        if (raw != null && raw.isDirect) return raw
+        output.clear()
+        copyDataInto(output)
+        return output
+    }
+
+    override fun close() {
+        try {
+            module.destroy()
+        } finally {
+            InferenceThreadPoolGate.shared.releaseForBackground()
+        }
+    }
+
+    companion object {
+        fun load(file: File, symbols: Int, preferredThreads: Int): ExecuTorchPhonemeModel? =
+            InferenceThreadPoolGate.shared.loadForBackground(preferredThreads) { threads ->
+                val module = Module.load(file.absolutePath, Module.LOAD_MODE_MMAP, threads)
+                var ready = false
+                try {
+                    module.loadMethod(FORWARD_METHOD)
+                    ExecuTorchPhonemeModel(module, symbols).also { ready = true }
+                } finally {
+                    if (!ready) module.destroy()
+                }
+            }
+    }
+}

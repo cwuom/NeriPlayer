@@ -1,0 +1,76 @@
+package moe.ouom.neriplayer.core.player.lyrics.align.assets
+
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
+import okhttp3.OkHttpClient
+import okio.Buffer
+import java.io.File
+import java.security.MessageDigest
+
+/** 假的发布页和安装目录 */
+internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
+    private val server = MockWebServer()
+    val files = HashMap<String, ByteArray>()
+    val requested = ArrayList<String>()
+    /** 这个文件只发一半就停住 */
+    var stalled: String? = null
+
+    val store = KaraokeAssetStore(File(root, "lyric-align"))
+    val runtimes = KaraokeAssetStore(File(root, "karaoke"))
+
+    init {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = serve(request.url.pathSegments.last())
+        }
+        server.start()
+    }
+
+    fun installer(abi: String? = ABI, tier: LyricAlignTier = LyricAlignTier.LIGHT) = LyricAlignInstaller(
+        store, runtimes, KaraokeDownloader(OkHttpClient()), abi, tier, server.url("/release/").toString()
+    )
+
+    fun publish(model: ByteArray = MODEL, schema: Int = 1, runtime: ByteArray? = null) {
+        files["t.pte"] = model
+        files["pron.bin"] = PRONUNCIATION
+        val packages = if (runtime == null) "" else """"$ABI":${entry("rt.zip", runtime)}""".also { files["rt.zip"] = runtime }
+        files[LYRIC_ALIGN_MANIFEST_NAME] = (
+            """{"schema":$schema,"runtime":{"id":"${KaraokeRuntimeCatalog.RUNTIME_ID}","packages":{$packages}},""" +
+                """"models":{"light":${entry("t.pte", model)}},"pronunciation":${entry("pron.bin", PRONUNCIATION)},"symbols":127}"""
+            ).toByteArray()
+    }
+
+    /** 卡拉 OK 已经装好了同一份运行库 */
+    fun installRuntime() {
+        val directory = runtimes.runtimeDirectory(ABI).apply { mkdirs() }
+        checkNotNull(KaraokeRuntimeCatalog.librariesFor(ABI)).forEach { File(directory, it.fileName).writeText("x") }
+    }
+
+    override fun close() = server.close()
+
+    private fun serve(name: String): MockResponse {
+        requested += name
+        val body = files[name] ?: return MockResponse(code = 404)
+        return MockResponse.Builder()
+            .body(Buffer().write(body))
+            .apply { if (name == stalled) onResponseBody(SocketEffect.Stall) }
+            .build()
+    }
+
+    private fun entry(name: String, bytes: ByteArray): String {
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        return """{"file":"$name","size":${bytes.size},"sha256":"$hash"}"""
+    }
+
+    companion object {
+        const val ABI = "arm64-v8a"
+        /** 进度每 256 KB 报一次，要够大才看得到中途的进度 */
+        val MODEL = ByteArray(700_000) { (it * 31).toByte() }
+        val PRONUNCIATION = ByteArray(50_000) { (it * 7).toByte() }
+    }
+}

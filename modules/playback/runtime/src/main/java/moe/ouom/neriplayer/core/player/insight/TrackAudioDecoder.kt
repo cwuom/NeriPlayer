@@ -36,8 +36,8 @@ internal sealed interface TrackAudio {
     }
 }
 
-/** 把整首歌解码成特征；边解码边提取，不落盘也不在内存里留整首 PCM。 */
-internal class TrackFeatureDecoder(private val context: Context) {
+/** 把整首歌解码一遍，边解码边交给 [PcmConsumer]，不落盘也不在内存里留整首 PCM。 */
+internal class TrackAudioDecoder(private val context: Context) {
 
     /**
      * 系统随时可能收走后台任务的解码器，也可能迟迟不给缓冲区。这些都与歌曲无关，
@@ -45,9 +45,10 @@ internal class TrackFeatureDecoder(private val context: Context) {
      *
      * 每处理一小段就调用 [mayContinue]，返回 false 时立即停下并返回 null。
      */
-    fun decode(audio: TrackAudio, mayContinue: () -> Boolean): TrackFeatures? = try {
+    fun <R> decode(audio: TrackAudio, consumer: (sampleRate: Int) -> PcmConsumer<R>, mayContinue: () -> Boolean): R? = try {
         AudioSampleReader(audio.dataSource(), audio.mediaUri()).use { reader ->
-            decodeTrack(reader, reader.readFormat(), mayContinue)
+            val format = reader.readFormat()
+            decodeTrack(reader, format, PcmSink(format, consumer), mayContinue)
         }
     } catch (reclaimed: MediaCodec.CodecException) {
         NPLogger.w(TAG, "解码器不可用，留待下次播放: ${reclaimed.diagnosticInfo}")
@@ -70,9 +71,13 @@ internal class TrackFeatureDecoder(private val context: Context) {
             .createDataSource()
     }
 
-    private fun decodeTrack(reader: AudioSampleReader, format: Format, mayContinue: () -> Boolean): TrackFeatures? {
+    private fun <R> decodeTrack(
+        reader: AudioSampleReader,
+        format: Format,
+        sink: PcmSink<R>,
+        mayContinue: () -> Boolean
+    ): R? {
         val mimeType = format.sampleMimeType ?: throw IOException("Unknown audio codec")
-        val sink = PcmFeatureSink(format)
         return when {
             OfflineFfmpegDecoder.supports(mimeType) -> OfflineFfmpegDecoder(format).use { decoder ->
                 reader.forEachPacket(sink, mayContinue) { size ->
@@ -91,11 +96,11 @@ internal class TrackFeatureDecoder(private val context: Context) {
         }
     }
 
-    private inline fun AudioSampleReader.forEachPacket(
-        sink: PcmFeatureSink,
+    private inline fun <R> AudioSampleReader.forEachPacket(
+        sink: PcmSink<R>,
         mayContinue: () -> Boolean,
         handle: (Int) -> Unit
-    ): TrackFeatures? {
+    ): R? {
         while (mayContinue()) {
             val size = next()
             if (size < 0) return sink.finish()
@@ -105,12 +110,12 @@ internal class TrackFeatureDecoder(private val context: Context) {
         return null
     }
 
-    private fun decodeWithCodec(
+    private fun <R> decodeWithCodec(
         reader: AudioSampleReader,
         format: Format,
-        sink: PcmFeatureSink,
+        sink: PcmSink<R>,
         mayContinue: () -> Boolean
-    ): TrackFeatures? {
+    ): R? {
         val codec = MediaCodec.createDecoderByType(requireNotNull(format.sampleMimeType))
         try {
             val configuration = MediaFormatUtil.createMediaFormatFromFormat(format)
@@ -137,6 +142,10 @@ internal class TrackFeatureDecoder(private val context: Context) {
         }
     }
 }
+
+/** 高潮和情绪识别用的特征；[mayContinue] 的含义同 [TrackAudioDecoder.decode]。 */
+internal fun TrackAudioDecoder.decodeFeatures(audio: TrackAudio, mayContinue: () -> Boolean): TrackFeatures? =
+    decode(audio, ::FeatureConsumer, mayContinue)
 
 /** 反复使用的直接缓冲，按需变大。 */
 private class PacketBuffer {

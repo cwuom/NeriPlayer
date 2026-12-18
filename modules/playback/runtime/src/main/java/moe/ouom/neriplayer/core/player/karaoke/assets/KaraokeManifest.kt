@@ -12,7 +12,7 @@ internal const val KARAOKE_MANIFEST_SCHEMA = 1
 private val FileNamePattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
 private val Sha256Pattern = Regex("[0-9a-f]{64}")
 private const val MAX_REUSED_ID_CHARS = 83
-private const val MAX_MODEL_BYTES = 512L * 1024 * 1024
+internal const val MAX_MODEL_BYTES = 512L * 1024 * 1024
 private const val MAX_RUNTIME_BYTES = 128L * 1024 * 1024
 private const val MAX_MODEL_MEMORY_MB = 8_192
 
@@ -124,7 +124,8 @@ internal fun parseKaraokeManifest(text: String, supportedRuntimeId: String): Kar
     return KaraokeManifestResult.Usable(KaraokeManifest(runtimeId, runtimePackages, models, parseNpuPackages(root)))
 }
 
-private fun parsePackages(packages: JSONObject): Map<String, KaraokeRemoteFile> =
+/** 各个 ABI 的运行库压缩包；歌词对齐的清单也用同样的写法 */
+internal fun parsePackages(packages: JSONObject): Map<String, KaraokeRemoteFile> =
     packages.keys().asSequence().mapNotNull { key ->
         packages.optJSONObject(key)?.let { parseFile(it, MAX_RUNTIME_BYTES) }?.let { key to it }
     }.toMap()
@@ -193,7 +194,7 @@ private fun parseNpu(entry: JSONObject?): KaraokeNpuWeights? {
     return KaraokeNpuWeights(file, parseMemory(entry))
 }
 
-private fun parseFile(entry: JSONObject, maxBytes: Long): KaraokeRemoteFile? {
+internal fun parseFile(entry: JSONObject, maxBytes: Long): KaraokeRemoteFile? {
     val name = entry.optString("file").takeIf(FileNamePattern::matches) ?: return null
     val size = entry.optLong("size", 0L).takeIf { it in 1..maxBytes } ?: return null
     val sha256 = entry.optString("sha256").lowercase().takeIf(Sha256Pattern::matches) ?: return null
