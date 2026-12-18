@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.usb.device
 import android.hardware.usb.UsbDevice
 import android.media.AudioDeviceInfo
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import java.util.Locale
 
 internal fun UsbDevice.usbExclusiveDeviceKey(product: String? = productName): String {
     return buildUsbExclusiveDeviceKey(
@@ -37,6 +38,12 @@ internal fun usbExclusiveDeviceLabelFromKey(deviceKey: String): String? {
         ?.replace('_', ' ')
         ?.takeIf(String::isNotBlank)
 }
+
+/** 没有产品名的 USB 声卡由内核按 VID 和 PID 命名，格式与 usb_audio_make_shortname 一致 */
+internal fun usbExclusiveDeviceIdName(deviceKey: String): String? =
+    parseUsbExclusiveDeviceKey(deviceKey)?.let { selection ->
+        String.format(Locale.ROOT, "USB Device 0x%02x:0x%02x", selection.vendorId, selection.productId)
+    }
 
 internal enum class UsbExclusiveDeviceSelectionOutcome {
     SELECTED,

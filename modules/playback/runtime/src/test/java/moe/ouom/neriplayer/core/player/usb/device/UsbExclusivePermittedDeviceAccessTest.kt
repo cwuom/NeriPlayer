@@ -235,6 +235,48 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `the system port name keeps the ALSA driver prefix that the USB product name lacks`() {
+        // 真机上 CS43131 和 AB13X 的系统端口名都带驱动名前缀
+        for (product in listOf("CS43131 HIFI Audio", "AB13X USB Audio", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 DAC")) {
+            val dac = usbDevice("one", product, streamingInterface())
+            attach(dac)
+            grant(dac)
+            val port = audioOutput(1, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-Audio - ${product.take(31)}")
+            val context = context(usbManager, audioManager(port))
+            assertTrue(product, hasPermittedUsbAudioOutput(context))
+            assertTrue(product, hasPermittedUsbAudioOutput(context, dac.usbExclusiveDeviceKey()))
+        }
+    }
+
+    @Test
+    fun `prefixed port names still identify one of two connected DACs`() {
+        val active = usbDevice("one", "DAC One", streamingInterface())
+        val other = usbDevice("two", "DAC Two", streamingInterface())
+        attach(active, other)
+        grant(active)
+        val own = audioOutput(1, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-Audio - DAC One")
+        val foreign = audioOutput(2, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-Audio - DAC Two")
+        val key = active.usbExclusiveDeviceKey()
+        assertTrue(hasPermittedUsbAudioOutput(context(usbManager, audioManager(own, foreign)), key))
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager(foreign)), key))
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, audioManager(foreign))))
+    }
+
+    @Test
+    fun `a DAC without a product name matches the id name given by the kernel`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", null, streamingInterface())
+        attach(dac)
+        grant(dac)
+        fun usable(label: String): Boolean {
+            val port = audioOutput(1, AudioDeviceInfo.TYPE_USB_HEADSET, label)
+            return hasPermittedUsbAudioOutput(context(usbManager, audioManager(port)))
+        }
+        assertTrue(usable("USB-Audio - USB Device 0x1234:0x5678"))
+        assertTrue("an empty short name leaves an unnamed port", usable("USB-Audio - "))
+        assertFalse(usable("USB-Audio - USB Device 0x1234:0x5679"))
+    }
+
+    @Test
     fun oneMatchingLabelDoesNotProveOwnershipWhenTheOtherDacIsMislabelled() {
         val active = usbDevice("one", "耳机甲", streamingInterface())
         val other = usbDevice("two", "耳机乙", streamingInterface())
@@ -441,7 +483,7 @@ class UsbExclusivePermittedDeviceAccessTest {
             `when`(it.attributes).thenReturn(type or usage)
         }
 
-    private fun usbDevice(path: String, product: String, vararg interfaces: UsbInterface): UsbDevice =
+    private fun usbDevice(path: String, product: String?, vararg interfaces: UsbInterface): UsbDevice =
         mock(UsbDevice::class.java).also { device ->
             `when`(device.deviceName).thenReturn(path)
             `when`(device.productName).thenReturn(product)
