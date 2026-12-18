@@ -90,10 +90,6 @@ import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 private const val LYRIC_TIME_SMOOTHING_DURATION_MS = 96
 private const val LYRIC_TIME_SMOOTHING_MAX_DELTA_MS = 180L
 
-internal fun shouldAnimateLyricItemPlacement(): Boolean {
-    return false
-}
-
 internal enum class LyricTranslationTransitionMode {
     MANUAL_EXPANSION,
     PLAYBACK_CHANGE
@@ -336,8 +332,6 @@ fun SyncedLyricsView(
     var isAutoScrolling by remember(lyricScrollSessionKey) { mutableStateOf(false) }
     var lastUserInteracting by remember(lyricScrollSessionKey) { mutableStateOf(false) }
 
-    val animateItemPlacement = shouldAnimateLyricItemPlacement()
-
     val autoScrollTarget = LyricAutoScrollTarget(
         lineIndex = currentIndex,
         lyricsSize = displayLyrics.size
@@ -422,6 +416,7 @@ fun SyncedLyricsView(
         )
         val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2)
             .coerceAtLeast(0.dp)
+        // 歌词行不能用 animateItem：在共享转场的预测量中它会直接落到译文收起后的位置，盖住仍在收起的译文
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = centerPad, bottom = centerPad),
@@ -446,13 +441,6 @@ fun SyncedLyricsView(
                             enabled = handleLyricClick != null || handleLyricLongClick != null,
                             onClick = { handleLyricClick?.invoke(sourceLine) },
                             onLongClick = { handleLyricLongClick?.invoke(sourceLine) }
-                        )
-                        .then(
-                            if (animateItemPlacement) {
-                                Modifier.animateItem()
-                            } else {
-                                Modifier.animateItem(placementSpec = null)
-                            }
                         )
                         .padding(horizontal = embeddedOverflowPadding)
                         .widthIn(max = constrainedTextWidth),

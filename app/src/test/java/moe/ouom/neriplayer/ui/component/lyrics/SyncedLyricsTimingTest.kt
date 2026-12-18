@@ -238,11 +238,6 @@ class SyncedLyricsViewTimingTest {
     }
 
     @Test
-    fun `synced lyrics keep placement under scroll control`() {
-        assertFalse(shouldAnimateLyricItemPlacement())
-    }
-
-    @Test
     fun `song change owns the embedded lyric scroll session`() {
         val lyrics = listOf(
             LyricEntry(text = "A", startTimeMs = 0L, endTimeMs = 1_000L)
