@@ -94,15 +94,75 @@ class TrackInsightAnalyzerTest {
     }
 
     /** 采样率 [rate] 的 [seconds] 秒音频，从 [soundFrom] 秒起才有声音。 */
-    private fun tone(rate: Int, seconds: Int, soundFrom: Int): TrackFeatures {
+    private fun tone(rate: Int, seconds: Int, soundFrom: Int, varyPitch: Boolean = false): TrackFeatures {
         val extractor = TrackFeatureExtractor(rate)
         val block = rate / 10
         repeat(seconds * 10) { part ->
             val level = if (part >= soundFrom * 10) 0.4f else 0f
-            val samples = FloatArray(block) { level * kotlin.math.sin((part * block + it) * 0.12f) }
+            val step = if (varyPitch && part / 160 % 2 == 0) 0.72f else 0.12f
+            val samples = FloatArray(block) { level * kotlin.math.sin((part * block + it) * step) }
             extractor.push(samples, FloatArray(block), block)
         }
         return extractor.finish()
+    }
+
+    @Test
+    fun steadyPcmTonesAndStationaryNoiseDoNotAcquireMoodOrTempo() {
+        for (rate in listOf(44_100, 48_000)) {
+            for (hz in listOf(0, 220, 440, 880)) {
+                val random = java.util.Random(440L)
+                val extractor = TrackFeatureExtractor(rate)
+                val block = rate / 20
+                val side = FloatArray(block)
+                repeat(32 * 20) { part ->
+                    val samples = FloatArray(block) {
+                        val phase = 2.0 * kotlin.math.PI * hz * (part * block + it) / rate
+                        val value = if (hz == 0) random.nextDouble() - 0.5 else 0.6 * kotlin.math.sin(phase)
+                        Math.round(32768.0 * value) / 32768f
+                    }
+                    extractor.push(samples, side, block)
+                }
+                val analysis = requireNotNull(
+                    TrackInsightAnalyzer.analyze(
+                        extractor.finish(), listOf(TimedLyric(0L, "happy")), "", InsightParts(chorus = false, mood = true)
+                    )
+                )
+                assertNull("rate=$rate hz=$hz", analysis.mood)
+            }
+        }
+    }
+
+    @Test
+    fun aShortSoundInsideASilentFileCannotSupplyEnoughMusicalEvidence() {
+        val features = tone(22_050, seconds = 60, soundFrom = 58)
+        assertNull(requireNotNull(TrackInsightAnalyzer.analyze(features, emptyList(), "")).mood)
+    }
+
+    @Test
+    fun missingOrInvalidAcousticMeasurementsCannotBeScoredFromLyricsAlone() {
+        val features = pop(verse(), chorus()).features()
+        val lyrics = listOf(TimedLyric(0L, "happy"))
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun mood() = requireNotNull(TrackInsightAnalyzer.analyze(features, lyrics, "", wanted)).mood
+
+        assertNotNull(mood())
+        val index = features.cellCount / 2
+        for (values in listOf(features.centroid, features.loudness)) {
+            val saved = values[index]
+            values[index] = Float.NaN
+            assertNull(mood())
+            values[index] = Float.NEGATIVE_INFINITY
+            assertNull(mood())
+            values[index] = saved
+        }
+        features.centroid.fill(0f)
+        assertNull(mood())
+    }
+
+    @Test
+    fun quietInstrumentalWithChangingNotesStillHasAMood() {
+        val quiet = SongSection(16, verseChords, verseTune, 0.001f, drums = false)
+        assertNotNull(analyze(pop(quiet)).mood)
     }
 
     @Test
@@ -133,7 +193,10 @@ class TrackInsightAnalyzerTest {
     @Test
     fun oneCellMayLastSeveralSeconds() {
         listOf(1_000, 2_000).forEach { rate ->
-            val sounding = requireNotNull(TrackInsightAnalyzer.analyze(tone(rate, seconds = 480_000 / rate, soundFrom = 30), emptyList(), ""))
+            val steady = tone(rate, seconds = 480_000 / rate, soundFrom = 30)
+            assertNull("$rate", requireNotNull(TrackInsightAnalyzer.analyze(steady, emptyList(), "")).mood)
+            val notes = tone(rate, seconds = 480_000 / rate, soundFrom = 30, varyPitch = true)
+            val sounding = requireNotNull(TrackInsightAnalyzer.analyze(notes, emptyList(), ""))
             assertNotNull("$rate", sounding.mood)
             val spans = sounding.chorus?.let { it.others + it.main }.orEmpty()
             assertTrue("$rate $spans", spans.all { it.confidence in 0f..1f })

@@ -24,9 +24,9 @@ internal object TempoEstimator {
     private const val DENSITY_SPREAD = 0.9f
 
     fun estimate(onset: FloatArray, rate: Float, checkpoint: () -> Unit = {}): Tempo {
-        val mean = if (onset.isEmpty()) 0f else onset.average().toFloat()
-        if (onset.size < rate * 12 || mean < 1e-4f) return Tempo(0f, 0f, 0f)
+        val mean = usableMean(onset, rate) ?: return Tempo(0f, 0f, 0f)
         val density = onsetDensity(onset, rate, mean)
+        if (density == 0f) return Tempo(0f, 0f, 0f)
         val shortest = (rate * 60f / MAX_BPM).toInt().coerceAtLeast(1)
         val longest = (rate * 60f / MIN_BPM).toInt().coerceAtLeast(shortest)
         val correlation = autocorrelation(onset, (longest + 1) * 8, mean, checkpoint)
@@ -87,6 +87,12 @@ internal object TempoEstimator {
         val right = values[peak + 1]
         val curve = left - 2f * values[peak] + right
         return if (abs(curve) < 1e-9f) 0f else (0.5f * (left - right) / curve).coerceIn(-0.5f, 0.5f)
+    }
+
+    private fun usableMean(onset: FloatArray, rate: Float): Float? {
+        if (!rate.isFinite() || rate <= 0f || onset.size < rate * 12) return null
+        val mean = onset.average().toFloat()
+        return mean.takeIf { it.isFinite() && it >= 1e-4f }
     }
 
     private fun onsetDensity(onset: FloatArray, rate: Float, mean: Float): Float {

@@ -50,15 +50,14 @@ object TrackInsightAnalyzer {
         return ChorusDetector(features, curve, matrix, sheet, checkpoint).detect()
     }
 
-    /** 从头到尾没有声音时返回 null，否则公式里的常数项会凭空给出一种情绪。 */
+    /** 声音证据不足时不让歌词或公式里的常数项单独决定情绪 */
     private fun readMood(
         features: TrackFeatures,
         curve: IntensityCurve,
         lyrics: List<TimedLyric>,
         checkpoint: () -> Unit
     ): TrackMood? {
-        if (IntensityAnalyzer.audibleRange(features).isEmpty()) return null
-        val cues = MoodCueReader.read(features, curve, checkpoint)
+        val cues = MoodCueReader.read(features, curve, checkpoint) ?: return null
         return TrackMood(
             moods = MoodClassifier.classify(cues, LyricMoodLexicon.evidence(lyrics)),
             bpm = cues.bpm,
