@@ -371,6 +371,14 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `a model that must rest after each window needs vocals for the rest before it takes over`() {
+        // 算第一段时播放走了 8 块：不受限时剩下的人声够撑到下一段算好
+        assertTrue(takesOverAfter(chunks = 8, budgetPercent = 100))
+        // 占用上限 50% 时算完还要歇同样久，剩下的就不够了，继续放旧人声
+        assertFalse(takesOverAfter(chunks = 8, budgetPercent = 50))
+    }
+
+    @Test
     fun `a model replaced during its first window leaves the old vocals for the next one`() {
         playWithOldModel()
         val ready = stream.progress().bufferedVocalFrames
@@ -531,6 +539,19 @@ class KaraokeStreamTest {
         assertTrue(target.offer(silence, 0L))
         separate(OLD_VOCAL, target = target)
         assertTrue(play(chunks = 4, target = target).takeLast(1).all { abs(it - level(OLD_VOCAL)) <= 1 })
+    }
+
+    private fun takesOverAfter(chunks: Int, budgetPercent: Int): Boolean {
+        val target = KaraokeStream(format, window, lookaheadFrames = 0)
+        playWithOldModel(target = target)
+        target.useModel("new", LONG_WINDOW / 2)
+        val work = checkNotNull(target.takeWork(ByteArray(target.windowBytes), LONG_WINDOW / 4))
+        play(chunks, target)
+        val output = FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }
+        val taken = target.publish(work, output, budgetPercent = budgetPercent)
+        val next = play(chunks = 1, target = target)
+        if (!taken) assertTrue(next.all { it == level(OLD_VOCAL) })
+        return taken
     }
 
     private fun separate(vocal: Float, hopFrames: Int = LONG_WINDOW / 2, target: KaraokeStream = stream) {
