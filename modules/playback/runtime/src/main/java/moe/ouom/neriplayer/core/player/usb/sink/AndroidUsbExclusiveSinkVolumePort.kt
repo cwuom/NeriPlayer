@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveNativeBridge
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 internal class AndroidUsbExclusiveSinkVolumePort(
     private val fallbackSink: AudioSink,
@@ -37,13 +38,13 @@ internal class AndroidUsbExclusiveSinkVolumePort(
         UsbExclusiveAudioPathTracker.updateVolume(volume)
     }
 
-    override fun hasHardwareVolume(handle: Long): Boolean = UsbExclusiveNativeBridge.hasHardwareVolume(handle)
+    override fun hardwareVolumeMode(handle: Long): UsbHardwareVolumeStatus =
+        UsbExclusiveNativeBridge.hardwareVolumeMode(handle)
 
-    override fun setHardwareVolume(handle: Long, fraction: Float) {
+    override fun setHardwareVolume(handle: Long, fraction: Float): Boolean =
         UsbExclusiveNativeBridge.setHardwareVolume(handle, fraction)
-    }
 
-    override fun publishHardwareVolume(available: Boolean) {
-        UsbExclusiveAudioPathTracker.updateHardwareVolume(available)
+    override fun publishHardwareVolume(status: UsbHardwareVolumeStatus) {
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(status)
     }
 }

@@ -10,6 +10,7 @@
 
 #include "libusb/libusb.h"
 #include "usb/control/usb_feature_unit.h"
+#include "usb/control/usb_hardware_volume.h"
 #include "usb/exclusive/usb_exclusive_device_selection.h"
 #include "usb/exclusive/usb_player_replay_buffer.h"
 #include "usb/exclusive/usb_player_startup_preroll.h"
@@ -175,8 +176,7 @@ struct UsbFeatureUnitState {
     std::vector<FeatureUnitRestoreEntry> restore;
     std::vector<neri::usb::control::FeatureUnitVolume> hardwareVolume;
     std::vector<neri::usb::control::FeatureUnitControl> hardwareMute;
-    float appliedFraction = 1.0f;
-    bool mutedForVolume = false;
+    neri::usb::control::HardwareVolume volume;
     std::string status = "not_attempted";
 };
 

@@ -1,9 +1,25 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.usb
 
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class UsbOpenGatePresentationTest {
+
+    @Test
+    fun `initialization and transient writes offer different actions only during native playback`() {
+        val native = UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB
+        assertEquals(CoreCommonR.string.settings_usb_exclusive_volume_reconnect,
+            usbVolumeIssue(native, UsbHardwareVolumeStatus.RECONNECT))
+        assertEquals(CoreCommonR.string.settings_usb_exclusive_volume_failed,
+            usbVolumeIssue(native, UsbHardwareVolumeStatus.RETRY))
+        assertNull(usbVolumeIssue(native, UsbHardwareVolumeStatus.ACTIVE))
+        assertNull(usbVolumeIssue(native, UsbHardwareVolumeStatus.FIXED))
+        assertNull(usbVolumeIssue(UsbExclusiveAudioPathState.EFFECTIVE_SYSTEM, UsbHardwareVolumeStatus.RECONNECT))
+    }
 
     @Test
     fun `a cooldown that still blocks opening is shown as waiting`() {

@@ -23,6 +23,7 @@ internal object PlayerManagerPlaybackServiceHostPort : PlaybackServicePlayerHost
     override val playbackSoundStateFlow get() = PlayerManager.playbackSoundStateFlow
     override val shuffleModeFlow get() = PlayerManager.shuffleModeFlow
     override val currentAudioDeviceFlow get() = PlayerManager.currentAudioDeviceFlow
+    override val bluetoothOutputConnectedFlow get() = PlayerManager.nowPlaying.bluetoothOutputConnected
     override val sleepTimerStateFlow get() = PlayerManager.sleepTimerManager.timerState
     override val externalBluetoothLyricPayloadFlow get() = PlayerManager.externalBluetoothLyricPayloadFlow
     override val externalBluetoothLyricLineFlow get() = PlayerManager.externalBluetoothLyricLineFlow

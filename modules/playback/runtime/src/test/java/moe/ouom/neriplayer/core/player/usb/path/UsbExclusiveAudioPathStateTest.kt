@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.path
 
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -41,6 +42,21 @@ class UsbExclusiveAudioPathStateTest {
         assertFalse(state.sinkPlaying)
         assertFalse(state.nativePaused)
         assertEquals(1f, state.requestedVolume, 0f)
+    }
+
+    @Test
+    fun `a failed volume control stays visible until recovery or system fallback`() {
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(UsbHardwareVolumeStatus.RETRY)
+        UsbExclusiveAudioPathTracker.updateConfigured(true, null, "48000 Hz 2ch 16-bit")
+        assertTrue(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolume)
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(UsbHardwareVolumeStatus.ACTIVE)
+        assertTrue(UsbExclusiveAudioPathTracker.state.value.hardwareVolume)
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+        UsbExclusiveAudioPathTracker.updateHardwareVolume(UsbHardwareVolumeStatus.RECONNECT)
+        assertTrue(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
+        UsbExclusiveAudioPathTracker.updateConfigured(false, "closed", "none")
+        assertFalse(UsbExclusiveAudioPathTracker.state.value.hardwareVolumeFailed)
     }
 
     @Test

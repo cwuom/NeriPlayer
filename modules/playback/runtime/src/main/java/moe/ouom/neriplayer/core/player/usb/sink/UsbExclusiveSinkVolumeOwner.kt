@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.usb.system.usbExclusiveEffectiveNativeVolume
+import moe.ouom.neriplayer.core.player.usb.system.usbExclusiveVolumeFraction
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 internal interface UsbExclusiveSinkVolumePort {
     fun bitPerfect(): Boolean
@@ -25,9 +27,9 @@ internal interface UsbExclusiveSinkVolumePort {
     fun setNativeVolume(handle: Long, volume: Float)
     fun setFallbackVolume(volume: Float)
     fun publishVolume(volume: Float)
-    fun hasHardwareVolume(handle: Long): Boolean
-    fun setHardwareVolume(handle: Long, fraction: Float)
-    fun publishHardwareVolume(available: Boolean)
+    fun hardwareVolumeMode(handle: Long): UsbHardwareVolumeStatus
+    fun setHardwareVolume(handle: Long, fraction: Float): Boolean
+    fun publishHardwareVolume(status: UsbHardwareVolumeStatus)
 }
 
 internal const val USB_EXCLUSIVE_ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
@@ -63,17 +65,18 @@ internal class UsbExclusiveSinkVolumeOwner(
     private val audioManager = audioManager(appContext)
     private val systemVolumeThread = volumeThread(observeSystemVolume)
     private val systemVolumeHandler = volumeHandler(systemVolumeThread)
-    @Volatile private var cachedMusicVolumeFraction = 1f
+    @Volatile private var cachedMusicVolumeFraction = if (audioManager == null && !observeSystemVolume) 1f else 0f
     @Volatile private var nativeHandle = 0L
-    @Volatile private var hardwareVolumeAvailable = false
+    @Volatile private var volumeStatus = UsbHardwareVolumeStatus.FIXED
     private val nativeOutputStateLock = Any()
-    private var nativeBitPerfect: Boolean? = null
-    private var nativeChannelBalance = Float.NaN
+    @Volatile private var nativeBitPerfect: Boolean? = null
+    @Volatile private var nativeChannelBalance = Float.NaN
     @Volatile var playerVolume = 1f
         private set
     private var lastReportedNativeVolume = Float.NaN
     private var lastSystemVolumeReadFailureLogAtMs = 0L
-    @Volatile private var systemVolumeObserverRegistered = false
+    private var systemVolumeObserverRegistered = false
+    private var systemVolumeReceiverRegistered = false
     private val systemVolumeObserver = object : ContentObserver(systemVolumeHandler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             applySystemVolumeChange()
@@ -85,28 +88,24 @@ internal class UsbExclusiveSinkVolumeOwner(
         cachedMusicVolumeFraction = readMusicVolumeFractionFromSystem()
     }
 
-    fun setNativeHandle(handle: Long) {
+    fun setNativeHandle(handle: Long): Unit = synchronized(nativeOutputStateLock) {
         if (handle == nativeHandle) return
         // 空闲时不监听系统音量，打开原生输出前同步读取一次，首包就用当前音量
         if (handle != 0L) cachedMusicVolumeFraction = readMusicVolumeFractionFromSystem()
         nativeHandle = handle
-        synchronized(nativeOutputStateLock) {
-            nativeBitPerfect = null
-            nativeChannelBalance = Float.NaN
-        }
+        nativeBitPerfect = null
+        nativeChannelBalance = Float.NaN
+        volumeStatus = if (handle == 0L) UsbHardwareVolumeStatus.FIXED else port.hardwareVolumeMode(handle)
+        // 打开后先同步写入硬件音量再出声，避免比特完美首包按 0 dB 播放
+        updateOutputMode(publish = true)
+        syncNativeChannelBalance()
         if (observesSystemVolume) {
             if (handle != 0L) registerSystemVolumeObserver() else unregisterSystemVolumeObserver()
         }
-        updateNativeBitPerfect()
-        syncNativeChannelBalance()
-        hardwareVolumeAvailable = handle != 0L && port.hasHardwareVolume(handle)
-        // 打开后先同步写入硬件音量再出声，避免比特完美首包按 0 dB 播放
-        applyHardwareVolume()
-        port.publishHardwareVolume(hardwareVolumeAvailable)
     }
 
     fun setPlayerVolume(volume: Float) {
-        playerVolume = volume.coerceIn(0f, 1f)
+        playerVolume = usbExclusiveVolumeFraction(volume)
         if (nativeHandle == 0L) {
             lastReportedNativeVolume = Float.NaN
             port.publishVolume(playerVolume)
@@ -120,10 +119,10 @@ internal class UsbExclusiveSinkVolumeOwner(
         port.setFallbackVolume(playerVolume)
     }
 
-    fun effectiveNativeVolume(): Float = usbExclusiveEffectiveNativeVolume(
+    fun effectiveNativeVolume(): Float = if (volumeStatus.failed) 0f else usbExclusiveEffectiveNativeVolume(
         playerVolume = playerVolume,
         systemVolumeFraction = cachedMusicVolumeFraction,
-        bitPerfect = port.bitPerfect(),
+        bitPerfect = nativeBitPerfect ?: port.bitPerfect(),
     )
 
     /** 写入路径每次取音量时同步比特完美和声道平衡，设置切换后下一包 PCM 即生效 */
@@ -145,21 +144,31 @@ internal class UsbExclusiveSinkVolumeOwner(
 
     /** 会话中途切换比特完美时，DAC 硬件音量也要在 0 dB 与跟随音量键之间切换 */
     private fun syncNativeBitPerfect() {
-        if (updateNativeBitPerfect()) applyHardwareVolume()
+        // 正常写入不等待音量线程上的 USB 控制请求
+        if (nativeBitPerfect == port.bitPerfect()) return
+        synchronized(nativeOutputStateLock) {
+            if (nativeBitPerfect != port.bitPerfect()) updateOutputMode()
+        }
     }
 
-    private fun updateNativeBitPerfect(): Boolean = synchronized(nativeOutputStateLock) {
+    private fun updateOutputMode(publish: Boolean = false) {
         val handle = nativeHandle
-        if (handle == 0L) return false
         val enabled = port.bitPerfect()
-        if (nativeBitPerfect == enabled) return false
-        nativeBitPerfect = enabled
-        port.setNativeBitPerfect(handle, enabled)
-        true
+        if (enabled) applyHardwareVolume(cachedMusicVolumeFraction, publish)
+        if (handle != 0L && nativeBitPerfect != enabled) {
+            if (nativeBitPerfect == true) {
+                val gain = usbExclusiveEffectiveNativeVolume(playerVolume, cachedMusicVolumeFraction, bitPerfect = false)
+                port.setNativeVolume(handle, gain)
+            }
+            port.setNativeBitPerfect(handle, enabled)
+            nativeBitPerfect = enabled
+        }
+        if (!enabled) applyHardwareVolume(1f, publish)
     }
 
     /** 声道平衡由原生管线按声道增益处理，比特完美时原生侧会忽略它 */
     private fun syncNativeChannelBalance() {
+        if (nativeChannelBalance == port.channelBalance()) return
         synchronized(nativeOutputStateLock) {
             val handle = nativeHandle
             if (handle == 0L) return
@@ -178,7 +187,7 @@ internal class UsbExclusiveSinkVolumeOwner(
     }
 
     fun release() {
-        unregisterSystemVolumeObserver()
+        setNativeHandle(0L)
         systemVolumeThread?.quitSafely()
     }
 
@@ -192,10 +201,12 @@ internal class UsbExclusiveSinkVolumeOwner(
     }
 
     private fun readMusicVolumeFraction(manager: AudioManager): Float {
+        if (manager.isStreamMute(AudioManager.STREAM_MUSIC)) return 0f
         val minVolume = manager.getStreamMinVolume(AudioManager.STREAM_MUSIC)
         val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val currentVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val range = maxVolume - minVolume
+        if (currentVolume <= 0) return 0f
         return if (range <= 0) 1f else ((currentVolume - minVolume).toFloat() / range).coerceIn(0f, 1f)
     }
 
@@ -209,8 +220,8 @@ internal class UsbExclusiveSinkVolumeOwner(
     }
 
     private fun registerSystemVolumeObserver() {
-        if (systemVolumeObserverRegistered) return
-        runCatching {
+        // 两种通知在不同系统上可能只有一种可用，独立登记和释放
+        if (!systemVolumeReceiverRegistered) runCatching {
             ContextCompat.registerReceiver(
                 appContext,
                 systemVolumeReceiver,
@@ -219,6 +230,9 @@ internal class UsbExclusiveSinkVolumeOwner(
                 systemVolumeHandler,
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
+            systemVolumeReceiverRegistered = true
+        }.onFailure { NPLogger.w("NERI-UsbExclusive", "system volume receiver registration failed", it) }
+        if (!systemVolumeObserverRegistered) runCatching {
             appContext.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, systemVolumeObserver)
             systemVolumeObserverRegistered = true
         }.onFailure { NPLogger.w("NERI-UsbExclusive", "system volume observer registration failed", it) }
@@ -227,31 +241,48 @@ internal class UsbExclusiveSinkVolumeOwner(
     }
 
     private fun unregisterSystemVolumeObserver() {
+        unregisterVolumeReceiver()
         if (!systemVolumeObserverRegistered) return
-        runCatching { appContext.unregisterReceiver(systemVolumeReceiver) }
-            .onFailure { NPLogger.w("NERI-UsbExclusive", "system volume receiver unregistration failed", it) }
         runCatching { appContext.contentResolver.unregisterContentObserver(systemVolumeObserver) }
             .onFailure { NPLogger.w("NERI-UsbExclusive", "system volume observer unregistration failed", it) }
         systemVolumeObserverRegistered = false
     }
 
+    private fun unregisterVolumeReceiver() {
+        if (!systemVolumeReceiverRegistered) return
+        runCatching { appContext.unregisterReceiver(systemVolumeReceiver) }
+            .onFailure { NPLogger.w("NERI-UsbExclusive", "system volume receiver unregistration failed", it) }
+        systemVolumeReceiverRegistered = false
+    }
+
     private fun applySystemVolumeChange() {
-        if (nativeHandle == 0L) return
-        updateSystemVolumeFraction(readMusicVolumeFractionFromSystem())
-    }
-
-    internal fun updateSystemVolumeFraction(nextVolumeFraction: Float) {
-        if (abs(nextVolumeFraction - cachedMusicVolumeFraction) <= VOLUME_EPSILON) return
-        cachedMusicVolumeFraction = nextVolumeFraction
-        if (nativeHandle != 0L) applyEffectiveNativeVolume()
-        applyHardwareVolume()
-    }
-
-    /** 比特完美时音量键改 DAC 硬件音量；非比特完美保持 0 dB，由数字音量负责 */
-    private fun applyHardwareVolume() {
         val handle = nativeHandle
-        if (handle == 0L || !hardwareVolumeAvailable) return
-        port.setHardwareVolume(handle, if (port.bitPerfect()) cachedMusicVolumeFraction else 1f)
+        if (handle == 0L) return
+        val volume = readMusicVolumeFractionFromSystem()
+        synchronized(nativeOutputStateLock) {
+            if (nativeHandle == handle) updateSystemVolumeFraction(volume)
+        }
+    }
+
+    internal fun updateSystemVolumeFraction(nextVolumeFraction: Float): Unit = synchronized(nativeOutputStateLock) {
+        val next = usbExclusiveVolumeFraction(nextVolumeFraction)
+        if (next == cachedMusicVolumeFraction && volumeStatus != UsbHardwareVolumeStatus.RETRY) return
+        cachedMusicVolumeFraction = next
+        if (nativeHandle == 0L) return
+        updateOutputMode()
+        applyEffectiveNativeVolume()
+    }
+
+    private fun applyHardwareVolume(target: Float, publish: Boolean) {
+        val status = when (val current = volumeStatus) {
+            UsbHardwareVolumeStatus.FIXED, UsbHardwareVolumeStatus.RECONNECT -> current
+            UsbHardwareVolumeStatus.ACTIVE, UsbHardwareVolumeStatus.RETRY ->
+                if (port.setHardwareVolume(nativeHandle, target)) UsbHardwareVolumeStatus.ACTIVE else UsbHardwareVolumeStatus.RETRY
+        }
+        if (publish || status != volumeStatus) {
+            volumeStatus = status
+            port.publishHardwareVolume(status)
+        }
     }
 }
 

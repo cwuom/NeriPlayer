@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.sync.runtime
 
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDatasetMergeResult
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.model.sync.SyncUploadResolution
 
 internal class SyncSessionCommitter(
@@ -15,11 +16,14 @@ internal class SyncSessionCommitter(
         observedAt: Long
     ): Boolean {
         val applied = if (local.mutationVersion() == mutationVersion) {
-            local.apply(
-                resolution.merged.dataset,
+            val merged = resolution.merged
+            local.applyWithPlaylistCheckpoint(
+                merged.dataset,
                 firstSync || resolution.remoteChangedDuringSync,
                 mutationVersion
-            )
+            ) {
+                backend.savePlaylistCheckpoint(SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult))
+            }
         } else {
             false
         }

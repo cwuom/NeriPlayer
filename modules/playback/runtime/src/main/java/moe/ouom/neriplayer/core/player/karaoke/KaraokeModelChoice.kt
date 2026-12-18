@@ -37,11 +37,11 @@ internal fun chooseKaraokeModel(
         it.gigaMacsPerSecond > 0f && it.gigaMacsPerSecond < preferred.gigaMacsPerSecond && it.id !in conditions.shortOfMemoryIds
     }
     val capable = lighter.filter { conditions.keepsUp(it) }
-    val replacement = when (reason) {
-        // 目的是少发热、少耗电，直接换最轻的
-        KaraokeFallback.BATTERY_SAVER, KaraokeFallback.WARM -> capable.minByOrNull { it.gigaMacsPerSecond }
-        // 只是这个模型跑不动，退到能跑的里面效果最好的
-        KaraokeFallback.TOO_SLOW, KaraokeFallback.LOW_MEMORY -> capable.maxByOrNull { it.gigaMacsPerSecond }
+    // 即使面板显示的是内存不足，温控与省电仍要参与选择
+    val replacement = if (conditions.adaptive && (conditions.coolingDown || conditions.powerSave)) {
+        capable.minByOrNull { it.gigaMacsPerSecond }
+    } else {
+        capable.maxByOrNull { it.gigaMacsPerSecond }
     } ?: lighter.minByOrNull { it.gigaMacsPerSecond }
     return if (replacement == null) KaraokeModelChoice(preferred) else KaraokeModelChoice(replacement, reason)
 }
@@ -49,9 +49,9 @@ internal fun chooseKaraokeModel(
 private fun KaraokeModelConditions.fallbackFor(model: KaraokeManifestModel): KaraokeFallback? = when {
     model.id in shortOfMemoryIds -> KaraokeFallback.LOW_MEMORY
     !adaptive -> null
-    model.id in tooSlowIds -> KaraokeFallback.TOO_SLOW
     coolingDown -> KaraokeFallback.WARM
     powerSave -> KaraokeFallback.BATTERY_SAVER
+    model.id in tooSlowIds -> KaraokeFallback.TOO_SLOW
     else -> null
 }
 

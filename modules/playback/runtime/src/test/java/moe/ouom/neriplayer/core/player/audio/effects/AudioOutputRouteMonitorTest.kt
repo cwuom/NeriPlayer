@@ -43,6 +43,9 @@ class AudioOutputRouteMonitorTest {
 
         receiver.onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x4000))
         assertEquals(AudioOutputRoute.USB, routes.last())
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(true, route.inferredFromTypes)
+        assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, route.devices.single().type)
 
         val refreshes = routes.size
         receiver.onReceive(context, streamDevicesIntent(AudioManager.STREAM_RING, 0x2))
@@ -54,6 +57,40 @@ class AudioOutputRouteMonitorTest {
 
         monitor.stop()
         verify(context).unregisterReceiver(receiver)
+    }
+
+    @Test
+    fun `audio service access denied at startup can still use the speaker fallback`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenThrow(SecurityException("denied"))
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.start()
+        monitor.refresh()
+        assertEquals(listOf(AudioOutputRoute.SPEAKER), routes)
+        monitor.stop()
+    }
+
+    @Test
+    fun `a stale connected device cannot prevent routing to a live wired output`() {
+        val stale = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val wired = device(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val manager = mock(AudioManager::class.java)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(stale, wired))
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.start()
+        assertEquals(AudioOutputRoute.WIRED, routes.last())
+        registeredReceiver(context).onReceive(context, streamDevicesIntent(AudioManager.STREAM_MUSIC, 0x8))
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(true, route.inferredFromTypes)
+        assertEquals(listOf(wired), route.devices)
+        monitor.stop()
     }
 
     @Test
@@ -103,6 +140,89 @@ class AudioOutputRouteMonitorTest {
 @Config(sdk = [28])
 class AudioOutputRouteMonitorPlaybackTest {
     @Test
+    fun `a temporary stale track descriptor does not terminate monitoring`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val track = mock(AudioTrack::class.java)
+        val stale = mock(AudioDeviceInfo::class.java)
+        `when`(stale.type).thenThrow(IllegalStateException("removed"))
+        val headset = mock(AudioDeviceInfo::class.java)
+        `when`(headset.type).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(track.routedDevice).thenReturn(stale)
+        val routes = mutableListOf<AudioOutputRoute>()
+        val monitor = AudioOutputRouteMonitor(context) { routes += it.route }
+        monitor.onTrackPlayback(track, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(AudioOutputRoute.SPEAKER, routes.last())
+        assertEquals(emptyList<AudioDeviceInfo>(), monitor.mediaRoute()?.devices)
+        `when`(track.routedDevice).thenReturn(headset)
+        monitor.refresh()
+        assertEquals(AudioOutputRoute.BLUETOOTH, routes.last())
+        monitor.stop()
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `offload status belongs to the live system track and follows release and native takeover`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val first = mock(AudioTrack::class.java)
+        val next = mock(AudioTrack::class.java)
+        `when`(first.isOffloadedPlayback).thenReturn(true)
+        `when`(next.isOffloadedPlayback).thenReturn(false).thenThrow(IllegalStateException("released"))
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.onTrackPlayback(first, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(true, monitor.offloadedPlayback())
+        monitor.onNativeOutputChanged(AudioEffectsOutput(AudioOutputRoute.USB))
+        assertEquals(false, monitor.offloadedPlayback())
+        monitor.onNativeOutputChanged(null)
+        monitor.onTrackPlayback(next, true)
+        monitor.onTrackPlayback(first, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(false, monitor.offloadedPlayback())
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.onTrackPlayback(next, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.stop()
+    }
+
+    @Test
+    fun `a restricted product name keeps the actual route without a device key`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val outputs = mutableListOf<AudioEffectsOutput>()
+        val monitor = AudioOutputRouteMonitor(context, outputs::add)
+        val buds = mock(AudioDeviceInfo::class.java)
+        `when`(buds.type).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(buds.productName).thenThrow(SecurityException("restricted"))
+        val track = mock(AudioTrack::class.java)
+        `when`(track.routedDevice).thenReturn(buds)
+        monitor.onTrackPlayback(track, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(AudioEffectsOutput(AudioOutputRoute.BLUETOOTH), outputs.single())
+        monitor.stop()
+    }
+
+    @Test
+    fun `an output rebuild cannot hide a disconnect by reporting another initial route`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val observations = mutableListOf<Boolean>()
+        monitor.start(observations::add)
+        val first = mock(AudioTrack::class.java)
+        monitor.onTrackPlayback(first, true)
+        monitor.onTrackPlayback(first, false)
+        monitor.onTrackPlayback(mock(AudioTrack::class.java), true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true, false), observations)
+        monitor.stop()
+    }
+
+    @Test
     fun `playing track takes priority over connected devices and follows same-type reroutes`() {
         fun device(type: Int, name: String) = mock(AudioDeviceInfo::class.java).also {
             `when`(it.type).thenReturn(type)
@@ -118,6 +238,8 @@ class AudioOutputRouteMonitorPlaybackTest {
         `when`(context.getSystemService(AudioManager::class.java)).thenReturn(manager)
         val outputs = mutableListOf<AudioEffectsOutput>()
         val monitor = AudioOutputRouteMonitor(context, outputs::add)
+        val changes = mutableListOf<Boolean>()
+        monitor.start(changes::add)
         val track = mock(AudioTrack::class.java)
         var current = speaker
         `when`(track.routedDevice).thenAnswer { current }
@@ -125,12 +247,19 @@ class AudioOutputRouteMonitorPlaybackTest {
         monitor.onTrackPlayback(track, true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(AudioOutputRoute.SPEAKER, outputs.last().route)
+        assertEquals(false, monitor.offloadedPlayback())
+        assertEquals(listOf(true), changes)
+        val route = requireNotNull(monitor.mediaRoute())
+        assertEquals(false, route.inferredFromTypes)
+        assertEquals(speaker, route.devices.single())
         val listener = mockingDetails(track).invocations.single { it.method.name == "addOnRoutingChangedListener" }
             .getArgument<AudioRouting.OnRoutingChangedListener>(0)
         for (output in listOf(buds, car, buds)) {
             current = output
             listener.onRoutingChanged(track)
             assertEquals("bluetooth:${output.productName}", outputs.last().deviceKey)
+            assertEquals(output, requireNotNull(monitor.mediaRoute()?.devices).single())
+            assertEquals(false, changes.last())
         }
         for (type in listOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC)) {
             for (name in listOf("TV", "Projector", "TV", "HDMI", "HDMI_eARC", android.os.Build.MODEL, "")) {

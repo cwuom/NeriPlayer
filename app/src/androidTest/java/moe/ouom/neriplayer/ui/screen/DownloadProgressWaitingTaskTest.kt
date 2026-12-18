@@ -1,12 +1,9 @@
 package moe.ouom.neriplayer.ui.screen
 
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.model.download.DownloadProgress
-import moe.ouom.neriplayer.data.model.download.DownloadStage
-
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,11 +12,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.data.model.download.DownloadStatus
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.download.DownloadProgress
+import moe.ouom.neriplayer.data.model.download.DownloadStage
+import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.ui.screen.download.DownloadProgressScreen
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,27 +49,43 @@ class DownloadProgressWaitingTaskTest {
             composeRule.onNodeWithText(track.name).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.download_cancel_download))
                 .assertIsDisplayed()
-            for (stage in listOf(
-                DownloadStage.WAITING_HOST,
-                DownloadStage.WAITING_DELETE_CLEANUP,
-                DownloadStage.WAITING_RETRY
+            // 歌名不会随任务状态变更，等到新阶段真正显示再检查同一行的操作
+            fun awaitStatus(label: Int) {
+                val status = composeRule.onNodeWithText(context.getString(label))
+                composeRule.waitUntil(timeoutMillis = 10_000L) { status.isDisplayed() }
+                status.assertIsDisplayed()
+            }
+
+            for ((stage, label) in listOf(
+                DownloadStage.WAITING_HOST to CoreCommonR.string.download_waiting_host,
+                DownloadStage.WAITING_DELETE_CLEANUP to CoreCommonR.string.download_waiting_delete_cleanup,
+                DownloadStage.WAITING_RETRY to CoreCommonR.string.download_waiting_retry
             )) {
                 composeRule.runOnIdle {
-                    store.restoreProgress(DownloadProgress(
+                    val progress = DownloadProgress(
                         songKey = track.stableKey(), songId = track.id, fileName = "test.mp3",
                         bytesRead = 0L, totalBytes = 0L, speedBytesPerSec = 0L,
                         stage = stage, attemptId = attempt
-                    ))
+                    )
+                    assertTrue(store.restoreProgress(progress))
                 }
+                awaitStatus(label)
                 composeRule.onNodeWithText(track.name).assertIsDisplayed()
             }
-            composeRule.runOnIdle { store.applyWaitingNetworkStatus(store.currentTasks()) }
+            composeRule.runOnIdle {
+                val task = store.currentTasks().single {
+                    it.song.stableKey() == track.stableKey() && it.attemptId == attempt
+                }
+                store.applyWaitingNetworkStatus(listOf(task))
+            }
+            awaitStatus(CoreCommonR.string.download_waiting_network_recovery)
             composeRule.onNodeWithText(track.name).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.download_resume))
                 .assertIsDisplayed()
             composeRule.runOnIdle {
-                store.updateTaskStatus(track.stableKey(), DownloadStatus.QUEUED, attempt)
+                assertTrue(store.updateTaskStatus(track.stableKey(), DownloadStatus.QUEUED, attempt))
             }
+            awaitStatus(CoreCommonR.string.download_queued_status)
             composeRule.onNodeWithText(track.name).assertIsDisplayed()
         } finally {
             store.removeDownloadTask(track.stableKey(), attempt)

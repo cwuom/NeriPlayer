@@ -25,6 +25,34 @@ class KaraokeHighRateTest {
     private val vocalsOnly = KaraokeMixTarget(wet = true, gains = MixGains(1f, 0f), holdTimeoutMs = 1_000L)
 
     @Test
+    fun `wake the idle worker at the first runnable window after unaligned playback`() {
+        for (rate in HighRates) {
+            val format = format(rate)
+            val ratio = format.modelRatio
+            for (consumed in 1 until ratio) {
+                var signals = 0
+                val stream = KaraokeStream(format, window, 0) { signals++ }
+                stream.setSeparating(true)
+                assertFalse(stream.prepareWork(hop))
+                stream.offer(ByteBuffer.allocate(consumed * format.frameBytes), 0L)
+                assertNotNull(stream.nextOutput(accompanimentOnly, 0L))
+                stream.commitOutput()
+                val before = signals
+                val almost = window * ratio + ratio - consumed - 1
+                stream.offer(ByteBuffer.allocate(almost * format.frameBytes), 0L)
+                assertEquals("premature wake at $rate after $consumed frames", before, signals)
+
+                stream.offer(ByteBuffer.allocate(format.frameBytes), 0L)
+                assertEquals("missed wake at $rate after $consumed frames", before + 1, signals)
+                assertTrue(stream.prepareWork(hop))
+                val work = checkNotNull(stream.takeWork(ByteArray(stream.windowBytes), hop))
+                assertEquals(1L, work.step.start)
+                assertEquals(window * ratio, work.sourceFrames)
+            }
+        }
+    }
+
+    @Test
     fun `constant signals keep their level in both directions`() {
         for (factor in listOf(2, 4)) {
             val taps = ResampleKernel(factor).taps

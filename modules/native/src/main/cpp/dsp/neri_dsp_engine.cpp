@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <limits>
+#include <new>
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <xmmintrin.h>
@@ -103,10 +105,7 @@ bool Engine::configure(int sampleRate, int channelCount, int encoding) {
     channels_ = channelCount;
     encoding_ = encoding;
     bytesPerSample_ = sampleBytes;
-    for (auto* buffer : {&left_, &right_, &dryLeft_, &dryRight_, &mid_}) {
-        buffer->assign(kMaxBlockFrames, 0.0f);
-    }
-    rebuildStages();
+    if (!prepareStages()) return false;
     if (hasParams_) {
         applyParams();
         snapStages();
@@ -116,8 +115,24 @@ bool Engine::configure(int sampleRate, int channelCount, int encoding) {
     return true;
 }
 
+bool Engine::prepareStages() {
+    try {
+        for (auto* buffer : {&left_, &right_, &dryLeft_, &dryRight_, &mid_}) {
+            buffer->resize(kMaxBlockFrames);
+        }
+        rebuildStages();
+        return true;
+    } catch (const std::bad_alloc&) {
+        // 延迟线可能只更新了一部分，重新配置成功前禁止处理或复位
+        sampleRate_ = 0;
+        bytesPerSample_ = 0;
+        return false;
+    }
+}
+
 void Engine::rebuildStages() {
     blockFrames_ = blockFramesFor(quality_);
+    blockOffset_ = 0;
     context_.sampleRate = static_cast<double>(sampleRate_);
     context_.quality = quality_;
     context_.smoothing = static_cast<float>(
@@ -165,12 +180,13 @@ bool Engine::setParams(const float* params, int count) {
     }
     if (quality_ != previousQuality) {
         const float mix = mix_.value();
-        rebuildStages();
+        if (!prepareStages()) return false;
         mix_.snap(mix);
     }
     applyParams();
     if (wasIdle && mix_.target() > 0.0f) {
         // 从直通恢复时让各模块直接落到目标值，淡入由总混合比负责
+        blockOffset_ = 0;
         resetStages();
         snapStages();
     }
@@ -294,6 +310,7 @@ void Engine::reset() {
     if (!configured()) {
         return;
     }
+    blockOffset_ = 0;
     resetStages();
     snapStages();
 }
@@ -314,14 +331,20 @@ void Engine::applyVocalClarity(int frames) {
     }
 }
 
-void Engine::runChain(int frames) {
+void Engine::runChain(ProcessingSpan span) {
+    const int frames = span.frames;
     float* left = left_.data();
     float* right = right_.data();
-    const float preampStart = preamp_.value();
-    preamp_.advance();
-    const float preampEnd = preamp_.value();
-    applyGainRamp(left, frames, preampStart, preampEnd);
-    applyGainRamp(right, frames, preampStart, preampEnd);
+    const auto preamp = preamp_.ramp(span);
+    applyGainRamp(left, frames, preamp);
+    applyGainRamp(right, frames, preamp);
+    if (span.offset == 0) {
+        graphicEq_.prepareBlock();
+        parametricEq_.prepareBlock();
+        tone_.prepareBlock();
+        vocalClarity_.prepareBlock();
+        bass_.prepareBlock();
+    }
     graphicEq_.process(left, right, frames);
     parametricEq_.process(left, right, frames);
     bass_.processSubsonic(left, right, frames);
@@ -338,21 +361,21 @@ void Engine::runChain(int frames) {
     }
     if (bassBoost) bass_.processShelf(left, right, frames);
     if (trebleBoost) tone_.process(left, right, frames);
-    virtualBass_.process(left, right, frames);
+    virtualBass_.process(left, right, span);
     if (enhancing) {
         enhancementLimiter_.apply(left, right, frames);
     }
     if (!trebleBoost) tone_.process(left, right, frames);
-    warmth_.process(left, right, frames);
-    exciter_.process(left, right, frames);
+    warmth_.process(left, right, span);
+    exciter_.process(left, right, span);
     applyVocalClarity(frames);
-    stereo_.process(left, right, frames);
-    crossfeed_.process(left, right, frames);
-    surround_.process(left, right, frames);
-    reverb_.process(left, right, frames);
-    speaker_.process(left, right, frames);
+    stereo_.process(left, right, span);
+    crossfeed_.process(left, right, span);
+    surround_.process(left, right, span);
+    reverb_.process(left, right, span);
+    speaker_.process(left, right, span);
     compressor_.process(left, right, frames);
-    output_.process(left, right, frames);
+    output_.process(left, right, span);
 }
 
 bool Engine::blockFinite(int frames) const {
@@ -473,6 +496,9 @@ int Engine::process(const uint8_t* input, uint8_t* output, size_t bytes) {
         return -1;
     }
     const size_t stride = static_cast<size_t>(frameBytes());
+    if (bytes % stride != 0 || bytes / stride > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        return -1;
+    }
     const int totalFrames = static_cast<int>(bytes / stride);
     if (idle()) {
         if (output != input) {
@@ -483,36 +509,42 @@ int Engine::process(const uint8_t* input, uint8_t* output, size_t bytes) {
     ScopedDenormalFlush denormalFlush;
     const auto start = std::chrono::steady_clock::now();
     int status = kStatusProcessed;
-    for (int offset = 0; offset < totalFrames; offset += blockFrames_) {
-        const int frames = std::min(blockFrames_, totalFrames - offset);
+    int offset = 0;
+    while (offset < totalFrames) {
+        const int frames = std::min(blockFrames_ - blockOffset_, totalFrames - offset);
+        const ProcessingSpan span{frames, blockOffset_, blockFrames_};
         const size_t byteOffset = static_cast<size_t>(offset) * stride;
+        if (idle()) {
+            // 同一次回调内也可能完成淡出，剩余帧必须与下一次回调一样逐字节直通
+            if (output != input) std::memmove(output + byteOffset, input + byteOffset, bytes - byteOffset);
+            break;
+        }
         decode(input + byteOffset, frames);
         std::copy(left_.begin(), left_.begin() + frames, dryLeft_.begin());
         std::copy(right_.begin(), right_.begin() + frames, dryRight_.begin());
-        const float mixStart = mix_.value();
-        mix_.advance();
-        const float mixEnd = mix_.value();
-        runChain(frames);
+        const auto blend = mix_.ramp(span);
+        runChain(span);
         if (!blockFinite(frames)) {
             resetStages();
             std::copy(dryLeft_.begin(), dryLeft_.begin() + frames, left_.begin());
             std::copy(dryRight_.begin(), dryRight_.begin() + frames, right_.begin());
             stats_.recoveries += 1;
             status |= kStatusRecovered;
-        } else if (mixStart != 1.0f || mixEnd != 1.0f) {
-            const float step = (mixEnd - mixStart) / static_cast<float>(frames);
-            float mix = mixStart;
+        } else if (blend.start != 1.0f || blend.end != 1.0f) {
             for (int i = 0; i < frames; ++i) {
                 const auto index = static_cast<size_t>(i);
-                mix += step;
+                const float mix = blend.at(i);
                 left_[index] = dryLeft_[index] + mix * (left_[index] - dryLeft_[index]);
                 right_[index] = dryRight_[index] + mix * (right_[index] - dryRight_[index]);
             }
         }
-        encode(output + byteOffset, frames, mixEnd > 0.0f);
+        encode(output + byteOffset, frames, blend.end > 0.0f);
+        offset += frames;
+        blockOffset_ += frames;
+        if (blockOffset_ == blockFrames_) blockOffset_ = 0;
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
-    stats_.processedFrames += totalFrames;
+    stats_.processedFrames += offset;
     stats_.processingNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
     if (idle()) {
         status |= kStatusIdle;

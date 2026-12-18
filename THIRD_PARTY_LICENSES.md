@@ -6,7 +6,7 @@
 
 NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 
-本文记录部分直接引入或改编的源码，不是 Gradle 依赖、子模块、字体和其他素材的完整清单。这些组件遵循各自的版权和许可证声明。
+本文列出部分引入或改编的源码及模型。依赖、子模块、字体和其他素材遵循各自的版权和许可证声明。
 
 ### 来源与许可
 
@@ -28,6 +28,9 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 - [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
   - 引用：卡拉 OK 人声分离的推理运行时。安装包内只有 Java 接口，原生库由应用按需从 [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) 下载，取自 Maven Central 且未经修改
   - 许可：BSD-3-Clause
+- 卡拉 OK 极致模型 `nvs-p-v1.pte`
+  - 由 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) 转换、量化并导出至 ExecuTorch，权重采用 [Apache-2.0](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v2/LICENSE-Apache-2.0.txt) 许可
+  - 模型代码基于 [musetric/lab](https://github.com/musetric/lab) 和 [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer)（MIT）。上游版本、版权及修改说明见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v2/nvs-p-v1-NOTICE.txt)
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
   - 引用：ExecuTorch Android 接口的依赖，fbjni 的原生库随上述运行库一起下载
   - 许可：Apache-2.0
@@ -46,7 +49,7 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 
 NeriPlayer is distributed under the repository-root [GPL-3.0 license](LICENSE).
 
-This document records selected source imports and adaptations. It is not an exhaustive inventory of Gradle dependencies, submodules, fonts, or other assets. Those components keep their own copyright and license notices.
+This document covers selected source code and models. Dependencies, submodules, fonts and other assets retain their own copyright and license notices.
 
 ### Sources and licenses
 
@@ -68,6 +71,9 @@ This document records selected source imports and adaptations. It is not an exha
 - [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1
   - Contribution: the inference runtime for karaoke vocal separation. The APK contains only its Java interface. The app downloads the native library on demand from [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), unmodified from Maven Central
   - License: BSD-3-Clause
+- Karaoke Ultra model `nvs-p-v1.pte`
+  - NeriPlayer converted and quantized [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) for ExecuTorch. The weights are licensed under [Apache-2.0](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v2/LICENSE-Apache-2.0.txt).
+  - The model code is based on [musetric/lab](https://github.com/musetric/lab) and [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) (MIT). The [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v2/nvs-p-v1-NOTICE.txt) lists the upstream revision, copyright and modifications.
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.10.5
   - Contribution: dependencies of the ExecuTorch Android interface. The native fbjni library is downloaded with the runtime above
   - License: Apache-2.0

@@ -26,7 +26,7 @@ class AudioDeviceRouteOwnerTest {
         port.state = port.state.copy(usbExclusiveEnabled = true)
         port.gate = "usb_device_detached"
 
-        owner.onDeviceChange(usbTopologyChanged = true, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = true) { it == usb }
 
         assertEquals(listOf("forceFallback:usb_device_detached"), port.events.filter { it.startsWith("forceFallback") })
         assertFalse(port.events.any { it.startsWith("applyPolicy") })
@@ -45,6 +45,85 @@ class AudioDeviceRouteOwnerTest {
         assertTrue(port.events.contains("deferOpen:route_jitter"))
         assertTrue(port.events.contains("restore:usb_exclusive_route_jitter"))
         assertFalse(port.events.any { it.startsWith("pause:") })
+    }
+
+    @Test
+    fun `an unreadable removed device cannot interrupt disconnect handling`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val departed = audioInfo(wired.type, true)
+        `when`(departed.productName).thenThrow(IllegalStateException("detached"))
+        port.device = speaker
+        requireNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(departed))
+        assertTrue(port.events.contains("pause:immediate_output_disconnect"))
+    }
+
+    @Test
+    fun `a live track corrects an initial guess then follows reroutes with no connection change`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = true)
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(listOf("publish:wired"), port.events)
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals("pause:immediate_output_disconnect", port.events.last())
+        owner.release()
+        port.events.clear()
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        assertTrue(port.events.isEmpty())
+    }
+
+    @Test
+    fun `route notifications cannot restore sound before the disconnect is confirmed`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, stopOnBluetoothDisconnect = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals("suppress:bluetooth_disconnect_pending", port.events.last())
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        assertFalse(port.events.any { it.startsWith("restore:") })
+        port.device = speaker
+        advanceTimeBy(901L)
+        assertEquals(1, port.events.count { it.startsWith("pause:bluetooth_disconnect_confirmed") })
+    }
+
+    @Test
+    fun `exclusive preference alone cannot hide speaker routing during mixed playback`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, usbExclusiveEnabled = true, allowMixedPlayback = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(
+            listOf("publish:speaker", "suppress:immediate_output_disconnect", "pause:immediate_output_disconnect"),
+            port.events
+        )
+    }
+
+    @Test
+    fun `native USB ownership ignores system playback route changes`() = runTest {
+        val port = RecordingPort(usb)
+        port.state = port.state.copy(isPlaying = true, usbExclusiveEnabled = true)
+        port.native = UsbExclusiveNativeState(opened = true, source = "player_pcm")
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.events.clear()
+        port.device = speaker
+        owner.onPlaybackRouteChanged(initial = false)
+        assertTrue(port.events.isEmpty())
     }
 
     @Test
@@ -92,7 +171,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         assertFalse(port.events.any { it.startsWith("pause:") })
         advanceTimeBy(10_000L)
         runCurrent()
@@ -149,7 +228,7 @@ class AudioDeviceRouteOwnerTest {
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         port.device = speaker
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
 
         owner.release()
         advanceTimeBy(10_000L)
@@ -201,7 +280,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == wired }
 
         assertTrue(port.events.contains("pause:immediate_output_disconnect"))
     }
@@ -214,7 +293,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == wired }
 
         assertTrue(port.events.contains("suppress:immediate_output_disconnect"))
         assertTrue(port.events.contains("pause:immediate_output_disconnect"))
@@ -256,7 +335,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         advanceTimeBy(10_000L)
         runCurrent()
 
@@ -288,7 +367,7 @@ class AudioDeviceRouteOwnerTest {
             port.device = speaker
 
             assertFalse(owner.onAudioBecomingNoisy())
-            owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+            owner.onDeviceChange(usbTopologyChanged = false) { it == device }
             advanceTimeBy(10_000L)
             runCurrent()
 
@@ -303,7 +382,7 @@ class AudioDeviceRouteOwnerTest {
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         port.device = speaker
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         port.state = port.state.copy(isPlaying = false)
 
         advanceTimeBy(10_000L)
@@ -417,7 +496,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         advanceTimeBy(901L)
         runCurrent()
 
@@ -450,7 +529,7 @@ class AudioDeviceRouteOwnerTest {
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         port.device = speaker
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         port.device = wired
 
         advanceTimeBy(10_000L)
@@ -467,7 +546,7 @@ class AudioDeviceRouteOwnerTest {
         val owner = AudioDeviceRouteOwner(backgroundScope, port)
         owner.register()
         port.device = speaker
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
         port.device = bluetooth
 
         advanceTimeBy(10_000L)
@@ -478,6 +557,210 @@ class AudioDeviceRouteOwnerTest {
     }
 
     @Test
+    fun `a listener stays muted when the old headset removal follows a route notification`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        assertEquals(1, port.events.count { it == "suppress:listen_together_output_disconnect" })
+        assertFalse(port.events.any { it.startsWith("pause:") })
+    }
+
+    @Test
+    fun `a listener also mutes when the removed headset is still the reported route`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        checkNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(audioInfo(wired.type, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals("suppress:listen_together_output_disconnect", port.events.last())
+        assertFalse(port.events.any { it.startsWith("pause:") })
+    }
+
+    @Test
+    fun `an unrelated port with an identical name cannot complete a listener disconnect`() = runTest {
+        for (previous in listOf(wired, bluetooth, usb)) {
+            val port = RecordingPort(previous)
+            port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+            val owner = AudioDeviceRouteOwner(backgroundScope, port)
+            owner.register()
+            port.device = if (previous == wired) bluetooth else wired
+            owner.onPlaybackRouteChanged(initial = false)
+            val other = audioInfo(previous.type, true)
+            `when`(other.id).thenReturn(875)
+            `when`(other.productName).thenReturn(previous.name)
+            checkNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(other))
+            assertFalse(previous.name, port.events.any { it.startsWith("suppress:") })
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `a missing device identity cannot be paired across notifications in either order`() = runTest {
+        for (routeFirst in listOf(true, false)) {
+            val port = RecordingPort(bluetooth)
+            port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+            val owner = AudioDeviceRouteOwner(backgroundScope, port)
+            owner.register()
+            val callback = checkNotNull(port.registeredCallback)
+            val stale = audioInfo(bluetooth.type, true)
+            `when`(stale.id).thenThrow(IllegalStateException("gone"))
+            val anonymous = audioInfo(bluetooth.type, true)
+            `when`(anonymous.id).thenReturn(0)
+            val removed = arrayOf(stale, anonymous)
+            if (!routeFirst) callback.onAudioDevicesRemoved(removed)
+            port.device = wired
+            owner.onPlaybackRouteChanged(initial = false)
+            if (routeFirst) callback.onAudioDevicesRemoved(removed)
+            assertFalse(port.events.any { it.startsWith("suppress:") })
+
+            port.device = speaker
+            owner.onPlaybackRouteChanged(initial = false)
+            assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `same type headset replacements require removal of the previously routed device`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        port.device = bluetooth.copy(name = "alternate", portId = 780)
+        owner.onPlaybackRouteChanged(initial = false)
+        val another = audioInfo(bluetooth.type, true)
+        `when`(another.productName).thenReturn("unused")
+        `when`(another.id).thenReturn(781)
+        callback.onAudioDevicesRemoved(arrayOf(another))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+
+        val removed = audioInfo(bluetooth.type, true)
+        `when`(removed.productName).thenReturn(bluetooth.name)
+        callback.onAudioDevicesRemoved(arrayOf(removed))
+        assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
+    }
+
+    @Test
+    fun `identical headsets on distinct ports pair the original removal in either order`() = runTest {
+        for (routeFirst in listOf(true, false)) {
+            val port = RecordingPort(bluetooth)
+            port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+            val owner = AudioDeviceRouteOwner(backgroundScope, port)
+            owner.register()
+            val callback = checkNotNull(port.registeredCallback)
+            val removed = arrayOf(audioInfo(bluetooth.type, true))
+            if (!routeFirst) callback.onAudioDevicesRemoved(removed)
+            port.device = bluetooth.copy(portId = 920)
+            owner.onPlaybackRouteChanged(initial = false)
+            if (routeFirst) callback.onAudioDevicesRemoved(removed)
+            assertEquals(1, port.events.count { it == "suppress:listen_together_output_disconnect" })
+            owner.release()
+        }
+    }
+
+    @Test
+    fun `unrelated and late removals do not silence a deliberate listener switch`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port) { testScheduler.currentTime }
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, false)))
+        advanceTimeBy(1_501L)
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+    }
+
+    @Test
+    fun `a confirmed removal survives an intermediate route without a port id`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = bluetooth.copy(portId = null)
+        checkNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(1, port.events.count { it == "suppress:listen_together_output_disconnect" })
+    }
+
+    @Test
+    fun `a fallback product label cannot turn a removed port into a new route`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        callback.onAudioDevicesRemoved(arrayOf(audioInfo(bluetooth.type, true)))
+        port.device = bluetooth.copy(name = "Unnamed")
+        owner.onPlaybackRouteChanged(initial = false)
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
+    }
+
+    @Test
+    fun `a second deliberate route change invalidates the first listener pairing`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = AudioDevice("Monitor", AudioDeviceInfo.TYPE_HDMI, portId = 582)
+        owner.onPlaybackRouteChanged(initial = false)
+        port.device = bluetooth
+        owner.onPlaybackRouteChanged(initial = false)
+        checkNotNull(port.registeredCallback).onAudioDevicesRemoved(arrayOf(audioInfo(wired.type, true)))
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+    }
+
+    @Test
+    fun `a controller change invalidates a pending listener removal`() = runTest {
+        val port = RecordingPort(bluetooth)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        port.device = wired
+        owner.onPlaybackRouteChanged(initial = false)
+        port.state = port.state.copy(listenTogetherController = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
+        port.state = port.state.copy(listenTogetherController = false)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
+        assertFalse(port.events.any { it.startsWith("suppress:") })
+    }
+
+    @Test
+    fun `a late device callback from a released session cannot mute a new listener`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val previous = checkNotNull(port.registeredCallback)
+        owner.release()
+        owner.register()
+        port.device = speaker
+        port.events.clear()
+        previous.onAudioDevicesRemoved(arrayOf(audioInfo(wired.type, true)))
+        previous.onAudioDevicesAdded(arrayOf(audioInfo(bluetooth.type, true)))
+        assertTrue(port.events.isEmpty())
+    }
+
+    @Test
     fun `listener output loss suppresses playback before Android route policy`() = runTest {
         val port = RecordingPort(bluetooth)
         port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
@@ -485,7 +768,7 @@ class AudioDeviceRouteOwnerTest {
         owner.register()
         port.device = speaker
 
-        owner.onDeviceChange(usbTopologyChanged = false, outputDeviceRemoved = true)
+        owner.onDeviceChange(usbTopologyChanged = false) { it == bluetooth }
 
         assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
         assertFalse(port.events.any { it.startsWith("pause:") })
@@ -502,12 +785,48 @@ class AudioDeviceRouteOwnerTest {
         assertFalse(port.events.any { it.startsWith("pause:") || it.startsWith("stopUsb:") })
     }
 
+    @Test
+    fun `a stale device cannot hide a later removal from the same callback`() = runTest {
+        val port = RecordingPort(wired)
+        port.state = port.state.copy(isPlaying = true, listenTogetherActive = true)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        val callback = checkNotNull(port.registeredCallback)
+        val invalidType = audioInfo(usb.type, true)
+        val invalidRole = audioInfo(wired.type, false)
+        `when`(invalidType.type).thenThrow(IllegalStateException("removed"))
+        `when`(invalidRole.isSink).thenThrow(SecurityException("unavailable"))
+        callback.onAudioDevicesAdded(arrayOf(invalidRole, invalidType))
+        port.device = bluetooth
+        callback.onAudioDevicesRemoved(arrayOf(invalidType, invalidRole, audioInfo(wired.type, true)))
+        assertTrue(port.events.contains("suppress:listen_together_output_disconnect"))
+    }
+
     private fun audioInfo(type: Int, sink: Boolean): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
         `when`(it.type).thenReturn(type)
         `when`(it.isSink).thenReturn(sink)
+        `when`(it.id).thenReturn(portId(type))
     }
 
-    private class RecordingPort(var device: AudioDevice) : AudioDeviceRoutePort {
+    @Test
+    fun `connection snapshots refresh on topology changes even when the audio route stays wired`() = runTest {
+        val port = RecordingPort(wired)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        assertEquals(1, port.connectionRefreshes)
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(1, port.connectionRefreshes)
+        val added = audioInfo(bluetooth.type, true)
+        val callback = requireNotNull(port.registeredCallback)
+        callback.onAudioDevicesAdded(arrayOf(added))
+        callback.onAudioDevicesRemoved(arrayOf(added))
+        assertEquals(3, port.connectionRefreshes)
+        owner.release()
+        callback.onAudioDevicesAdded(arrayOf(added))
+        assertEquals(3, port.connectionRefreshes)
+    }
+
+    internal class RecordingPort(var device: AudioDevice) : AudioDeviceRoutePort {
         var state = AudioDeviceRouteSnapshot(true, false, false, false, false, false, false, false, false, false)
         var gate: String? = null
         var native = UsbExclusiveNativeState()
@@ -517,7 +836,11 @@ class AudioDeviceRouteOwnerTest {
 
         override fun snapshot(): AudioDeviceRouteSnapshot = state
         override fun ensureInitialized() = Unit
-        override fun readCurrentDevice(): AudioDevice = device
+        var connectionRefreshes = 0
+        override fun readCurrentDevice(refreshConnections: Boolean, previous: AudioDevice?): AudioDevice {
+            if (refreshConnections) connectionRefreshes++
+            return device
+        }
         override fun publishCurrentDevice(device: AudioDevice) { events += "publish:${device.name}" }
         override fun registerCallback(callback: AudioDeviceCallback) { registeredCallback = callback }
         override fun unregisterCallback(callback: AudioDeviceCallback) { unregisteredCallbacks += 1 }
@@ -538,9 +861,10 @@ class AudioDeviceRouteOwnerTest {
     }
 
     private companion object {
-        val usb = AudioDevice("DAC", AudioDeviceInfo.TYPE_USB_DEVICE)
+        fun portId(type: Int) = 100 + type
+        val usb = AudioDevice("DAC", AudioDeviceInfo.TYPE_USB_DEVICE, portId(AudioDeviceInfo.TYPE_USB_DEVICE))
         val speaker = AudioDevice("speaker", AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-        val bluetooth = AudioDevice("headset", AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-        val wired = AudioDevice("wired", AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val bluetooth = AudioDevice("headset", AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, portId(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        val wired = AudioDevice("wired", AudioDeviceInfo.TYPE_WIRED_HEADPHONES, portId(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
     }
 }

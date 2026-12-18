@@ -67,12 +67,10 @@ internal data class KaraokePcmFormat(
 /** 两路响度，1 表示原始响度 */
 internal data class MixGains(val vocal: Float, val accompaniment: Float) {
     val isUnity: Boolean get() = vocal == 1f && accompaniment == 1f
-
-    /** 两路响度相同时只是整体调音量，用不到分离出的人声 */
-    val needsVocals: Boolean get() = vocal != accompaniment
+    val isUniform: Boolean get() = vocal == accompaniment
 
     /** 没有人声可用时的响度：两路只能一起调，取较响的一路，不会比用户设的更响 */
-    fun withoutVocals(): MixGains = maxOf(vocal, accompaniment).let { MixGains(it, it) }
+    fun withoutVocals(): MixGains = if (isUniform) this else maxOf(vocal, accompaniment).let { MixGains(it, it) }
 
     /** 朝目标移动，每一路最多变化 maxDelta */
     fun approach(goal: MixGains, maxDelta: Float): MixGains = MixGains(
@@ -87,9 +85,11 @@ internal data class MixGains(val vocal: Float, val accompaniment: Float) {
 
 /** 只在超过拐点后才起作用的软限幅，避免加大某一路响度时出现削波 */
 internal fun softClip(value: Float): Float {
+    if (!value.isFinite()) return 0f
     val magnitude = abs(value)
     if (magnitude <= SOFT_CLIP_KNEE) return value
     val over = (magnitude - SOFT_CLIP_KNEE) / (1f - SOFT_CLIP_KNEE)
+    if (!over.isFinite()) return if (value < 0f) -1f else 1f
     val shaped = SOFT_CLIP_KNEE + (1f - SOFT_CLIP_KNEE) * (over / (1f + over))
     return if (value < 0f) -shaped else shaped
 }
@@ -101,6 +101,27 @@ internal class KaraokePcmCodec(private val format: KaraokePcmFormat) {
     private val sampleBytes = format.sampleBytes
 
     fun byteIndexOf(frame: Int): Int = frame * format.frameBytes
+
+    // 两路响度相同时人声项抵消，衰减时不经过软限幅，也不把 32 位整数先转成 float
+    fun scale(source: ByteBuffer, sourceIndex: Int, frames: Int, from: Float, to: Float, target: ByteBuffer) {
+        val step = (to - from) / frames
+        var index = sourceIndex
+        var writeIndex = target.position()
+        for (frame in 1..frames) {
+            val gain = from + step * frame
+            repeat(channels) {
+                if (gain <= 1f && format.encoding == C.ENCODING_PCM_32BIT) {
+                    target.putInt(writeIndex, (source.getInt(index) * gain.toDouble()).roundToInt())
+                } else {
+                    val value = readSample(source, index) * gain
+                    writeSample(target, writeIndex, if (gain > 1f) softClip(value) else value)
+                }
+                index += sampleBytes
+                writeIndex += sampleBytes
+            }
+        }
+        target.position(writeIndex)
+    }
 
     /** 读出 frames 帧并展开成立体声；单声道复制到两个声道 */
     fun decodeStereo(source: ByteBuffer, sourceIndex: Int, frames: Int, target: FloatArray, targetOffset: Int) {
@@ -158,7 +179,7 @@ internal class KaraokePcmCodec(private val format: KaraokePcmFormat) {
         C.ENCODING_PCM_16BIT -> source.getShort(index) / PCM_16_SCALE
         C.ENCODING_PCM_24BIT -> readInt24(source, index) / PCM_24_SCALE
         C.ENCODING_PCM_32BIT -> source.getInt(index) / PCM_32_SCALE
-        else -> source.getFloat(index)
+        else -> source.getFloat(index).takeIf { it.isFinite() } ?: 0f
     }
 
     private fun writeSample(target: ByteBuffer, index: Int, value: Float) {

@@ -156,6 +156,15 @@ class LanSessionDeviceTest {
         }
     }
 
+    private suspend fun LanSessionManager.awaitSuspendedRoomAfter(revision: Long) {
+        // 中断通知先于房间快照到达，旧版本也可能已处于暂停状态
+        state.first {
+            val playback = it.room?.playback ?: return@first false
+            it.error == "AUDIO_SUSPENDED" && !it.preparing && !playback.preparing &&
+                !playback.playing && playback.revision > revision
+        }
+    }
+
     @Test(timeout = 45_000)
     fun guestFocusLossDuringArmingImmediatelyHoldsEveryMember() = runBlocking {
         withPreparedSessionPair { host, guest, hostPort, guestPort ->
@@ -167,8 +176,8 @@ class LanSessionDeviceTest {
                 val memberIds = armed.members.map { it.id }.toSet()
                 main { guestPort.reportError("AUDIO_SUSPENDED") }
                 withTimeout(5_000) {
-                    host.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
-                    guest.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
+                    host.awaitSuspendedRoomAfter(armed.playback.revision)
+                    guest.awaitSuspendedRoomAfter(armed.playback.revision)
                 }
                 main {
                     for (manager in listOf(host, guest)) {
@@ -206,8 +215,8 @@ class LanSessionDeviceTest {
                 withTimeout(5_000) {
                     assertTrue("guest must cancel its pending output before the commit deadline",
                         cancelled.await() < committed.localDeadlineMs)
-                    host.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
-                    guest.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
+                    host.awaitSuspendedRoomAfter(revision)
+                    guest.awaitSuspendedRoomAfter(revision)
                     while (SystemClock.elapsedRealtimeNanos() / 1_000_000.0 < committed.localDeadlineMs + 100) delay(20)
                 }
                 main {

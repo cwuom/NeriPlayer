@@ -76,13 +76,16 @@ class WebDavStorage internal constructor(private val encryptedPrefs: SharedPrefe
     }
 
     fun saveLastSyncTime(timestamp: Long) {
-        encryptedPrefs.edit { putLong(KEY_LAST_SYNC_TIME, timestamp) }
-        completionTime.notifyChanged()
+        completionTime.saveMergeTime(KEY_LAST_SYNC_TIME, timestamp)
     }
 
     fun getLastSyncTime(): Long = encryptedPrefs.getLong(KEY_LAST_SYNC_TIME, 0L)
 
     fun saveLastCompletedSyncTime(timestamp: Long) = completionTime.save(timestamp)
+
+    fun playlistCheckpoint(): String? = completionTime.playlistCheckpoint(::storedTarget)
+
+    fun savePlaylistCheckpoint(checkpoint: String) = completionTime.savePlaylistCheckpoint(checkpoint, ::storedTarget)
 
     /** 配置保存或清除后，旧会话不再写入确认元数据 */
     fun captureSyncMetadataGuard(): (() -> Unit) -> Boolean = completionTime.captureConfigurationGuard()

@@ -138,7 +138,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
 - **Karaoke**: Oynatıcıdaki tek dokunuş, şarkıyı cihaz üzerinde vokal ve altyapı olarak ayırır; ikisinin sesi ayrı ayrı ayarlanabilir. Şarkı çalarken çalışır, cihaza uygun performans modunu önerir; iş parçacığı, örtüşme, önden işleme ve CPU sınırı elle de ayarlanabilir. İlk kullanımda model ve çalışma zamanı [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) üzerinden indirilir (Standart model yaklaşık 30 MB, Ultra model yaklaşık 110 MB; dosyadan içe aktarma da mümkündür). Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
-- **USB özel çıktısı**: UAC1.0 ve UAC2.0 Type I PCM DAC'lere bit-kusursuz (bit-perfect) çıktı; USB takılma olaylarına yanıt verme kapatılabilir.
+- **USB özel çıktısı** UAC1.0 ve uyumlu UAC2.0 Type I PCM DAC'leri destekler. USB takıldığında verilen tepki kapatılabilir. Bit-perfect modu, kodu çözülmüş PCM biçimini kullanmaya çalışır ve yazılımsal ses düzeyi ayarını ve efektleri devre dışı bırakır. Ayarlar ekranı biçim dönüşümlerini ve DAC örnekleme hızının doğrulanıp doğrulanmadığını gösterir. Örneklerin uçtan uca aynı kaldığı doğrulanmaz.
 - **DLNA / UPnP yayını**: **Now Playing** (Şu An Çalınıyor) çıktı sayfasından yerel ağ (LAN) oynatıcılarını tarayın veya manuel olarak ekleyin; kayıpsız FLAC doğrudan aktarımı, WAV uyumluluk yedeği ve uyarlanabilir doğrudan akış desteğiyle.
 - **Arka planda oynatma**: Uygulama değiştirdiğinizde veya NeriPlayer'ı Son Kullanılanlar'dan kaydırıp kapattığınızda müzik ön plan medya servisi üzerinden çalmaya devam eder.
 - **Yüzen pencere ile canlı tutma**: Sistemin arka plan oynatmayı dondurmasını zorlaştıran isteğe bağlı görünmez 1 piksellik pencere.
@@ -501,7 +501,8 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [libusb](https://github.com/libusb/libusb): USB özel çıkışı için cihaz erişimi
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
 - [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma modelini cihaz üzerinde çalıştırır
-- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ve [Free Music Archive](https://github.com/mdeff/fma) veri kümesi: bu modelin eğitim hedeflerinin ve eğitim seslerinin kaynağı
+- Standart model, [Free Music Archive](https://github.com/mdeff/fma) müzikleri ve [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ile üretilen vokal hedefleri kullanılarak eğitildi.
+- Ultra modeli [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) temel alınarak hazırlandı. Ayrıntılar için [model notlarına](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) bakın.
 
 ### Ağ, Birlikte Dinle ve senkronizasyon
 

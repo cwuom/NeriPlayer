@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.watchdog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +33,34 @@ class PlaybackProgressTickerTest {
         assertFalse(ticker.isRunning())
         assertNull(ticker.jobForTest())
         assertTrue(job?.isCancelled == true)
+    }
+
+    @Test
+    fun `burst requests coalesce and a stopped session cannot wake its replacement`() = runTest {
+        val ticker = PlaybackProgressTicker()
+        var count = 0
+        ticker.start(backgroundScope) {
+            repeat(2) {
+                ticker.awaitNext(3_000L)
+                count++
+            }
+        }
+        testScheduler.runCurrent()
+        repeat(5) { ticker.requestRefresh() }
+        testScheduler.runCurrent()
+        assertEquals(1, count)
+        ticker.requestRefresh()
+        ticker.stop()
+        ticker.requestRefresh()
+        ticker.start(backgroundScope) {
+            ticker.awaitNext(3_000L)
+            count++
+        }
+        testScheduler.runCurrent()
+        assertEquals(1, count)
+        testScheduler.advanceTimeBy(3_000L)
+        testScheduler.runCurrent()
+        assertEquals(2, count)
     }
 
     @Test

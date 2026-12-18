@@ -58,6 +58,7 @@ internal data class PlaybackServiceMetadataInputs(
      * 车机这边是否显示翻译由这个开关决定。
      */
     val bluetoothTranslationEnabled: Boolean = false,
+    val bluetoothOutputConnected: Boolean = false,
 )
 
 internal data class PlaybackServiceTimerInputs(
@@ -122,6 +123,7 @@ internal class AndroidPlaybackServicePresentationSource(
         colorOsLyricsEnabled = playerHost.colorOsLockscreenLyricsEnabledFlow.value,
         colorOsLyricInfo = currentColorOsLyricInfo(),
         bluetoothTranslationEnabled = playerHost.externalBluetoothTranslationEnabled,
+        bluetoothOutputConnected = playerHost.bluetoothOutputConnectedFlow.value,
     )
 
     private fun currentColorOsLyricInfo(): String? {

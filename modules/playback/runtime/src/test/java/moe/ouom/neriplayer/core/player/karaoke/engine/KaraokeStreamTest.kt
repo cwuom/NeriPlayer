@@ -22,6 +22,100 @@ class KaraokeStreamTest {
     private val stream = KaraokeStream(format, window, lookaheadFrames = 0) { wakeUps++ }
 
     @Test
+    fun `a seek during window allocation discards the old work and signals new input`() {
+        stream.setSeparating(true)
+        stream.offer(ByteBuffer.allocate(stream.windowBytes), 0L)
+        assertTrue(stream.prepareWork(hop))
+
+        stream.flush(holdForVocals = true)
+        val scratch = ByteArray(stream.windowBytes)
+        assertNull(stream.takeWork(scratch, hop))
+        val signals = wakeUps
+        stream.offer(ByteBuffer.wrap(ByteArray(stream.windowBytes) { 1 }), 0L)
+        assertTrue(wakeUps > signals)
+        assertTrue(stream.prepareWork(hop))
+        assertTrue(stream.takeWork(scratch, hop) != null)
+        assertTrue(scratch.all { it == 1.toByte() })
+    }
+
+    @Test
+    fun `common gain is immediate after a seek whether or not vocals arrived`() {
+        for (level in listOf(0f, 0.5f, 1.5f)) {
+            for (ready in listOf(false, true)) {
+                stream.flush(holdForVocals = true)
+                stream.setSeparating(true)
+                val pcm = ByteBuffer.allocate(window * 4).order(ByteOrder.LITTLE_ENDIAN)
+                repeat(window * 2) { pcm.putShort(8192) }
+                stream.offer(pcm.apply { flip() }, 5_000_000L)
+                if (ready) separateEverything()
+                val target = accompanimentOnly.copy(gains = MixGains(level, level))
+                val output = checkNotNull(stream.nextOutput(target, 0L))
+                while (output.hasRemaining()) assertEquals((8192 * level).toInt(), output.short.toInt())
+                assertFalse(stream.progress().starved)
+                assertFalse(stream.progress().holding)
+                stream.commitOutput()
+            }
+        }
+    }
+
+    @Test
+    fun `an attenuated mix keeps the quieter stem protected until separate audio is ready`() {
+        stream.flush(holdForVocals = true)
+        val attenuated = accompanimentOnly.copy(gains = MixGains(0.5f, 0.5f))
+        stream.offer(pcm(6 * window), 0L)
+        checkNotNull(stream.nextOutput(attenuated, 0L))
+        stream.commitOutput()
+        val vocalsOnly = accompanimentOnly.copy(gains = MixGains(1f, 0.5f))
+        repeat(8) {
+            val chunk = checkNotNull(stream.nextOutput(vocalsOnly, 20L * it))
+            assertTrue(peak(chunk.toBytes()) <= 5_000)
+            stream.commitOutput()
+        }
+        stream.setSeparating(true)
+        separateEverything()
+        repeat(6) {
+            val chunk = checkNotNull(stream.nextOutput(vocalsOnly, 200L + 20L * it))
+            if (it == 5) assertTrue(peak(chunk.toBytes()) > 9_500)
+            stream.commitOutput()
+        }
+        assertFalse(stream.progress().starved)
+    }
+
+    @Test
+    fun `muting as separated frames run out never jumps back to the original level`() {
+        val short = KaraokeStream(format, 2_048, lookaheadFrames = 0)
+        short.flush(holdForVocals = true)
+        short.setSeparating(true)
+        assertTrue(short.offer(pcm(8_192), 0L))
+        val scratch = ByteArray(short.windowBytes)
+        val work = checkNotNull(short.takeWork(scratch, 1_024))
+        val samples = FloatArray(2_048 * MODEL_CHANNELS)
+        short.decodeWindow(ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN), work, samples)
+        assertTrue(short.publish(work, samples))
+        val last = checkNotNull(short.nextOutput(accompanimentOnly, 0L))
+        assertTrue(peak(last.toBytes()) < 2_000)
+        short.commitOutput()
+        short.setSeparating(false)
+        val mute = accompanimentOnly.copy(gains = MixGains(0f, 0f))
+        val next = checkNotNull(short.nextOutput(mute, 24L))
+        assertArrayEquals(ByteArray(1_024 * 4), next.toBytes())
+    }
+
+    @Test
+    fun `uniform attenuation preserves the low bits of 32 bit PCM`() {
+        val high = checkNotNull(KaraokePcmFormat.of(192_000, 1, C.ENCODING_PCM_32BIT))
+        val source = KaraokeStream(high, window, lookaheadFrames = 0)
+        source.flush(holdForVocals = true)
+        val pcm = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+        pcm.putInt(1_000_000_006).putInt(-1_000_000_006)
+        source.offer(pcm.apply { flip() }, 0L)
+        val half = accompanimentOnly.copy(gains = MixGains(0.5f, 0.5f), holdTimeoutMs = 0L)
+        val output = checkNotNull(source.nextOutput(half, 0L))
+        assertEquals(500_000_003, output.int)
+        assertEquals(-500_000_003, output.int)
+    }
+
+    @Test
     fun `audio passes through untouched while nothing is separated`() {
         val input = pcm(frames = 3_000)
         val expected = input.toBytes()
@@ -45,6 +139,7 @@ class KaraokeStreamTest {
         stream.offer(pcm(frames = window - 1), 0L)
         assertEquals(before, wakeUps)
         stream.offer(pcm(frames = 1), 0L)
+        stream.offer(pcm(frames = 256), 0L)
 
         assertEquals(before + 1, wakeUps)
     }

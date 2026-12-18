@@ -143,16 +143,29 @@ uint8_t muteRestoreValue(bool originalKnown, uint8_t original) {
     return originalKnown && original != 0 ? 1 : 0;
 }
 
-std::vector<FeatureUnitVolume> selectHardwareVolumeControls(const std::vector<FeatureUnitVolume>& volumes) {
+bool isFixedVolumeDevice(const std::vector<FeatureUnitVolume>& volumes, size_t advertisedControls) {
+    return volumes.size() == advertisedControls && std::none_of(volumes.begin(), volumes.end(), usableVolumeRange);
+}
+
+std::vector<FeatureUnitVolume> selectHardwareVolumeControls(
+    const std::vector<FeatureUnitVolume>& volumes,
+    int channelCount
+) {
+    if (channelCount <= 0) return {};
+    std::unordered_set<int> visited;
     for (const auto& candidate : volumes) {
-        if (!usableVolumeRange(candidate)) continue;
+        if (!visited.insert(candidate.control.unitId).second) continue;
         std::vector<FeatureUnitVolume> selected;
         for (const auto& volume : volumes) {
             if (volume.control.unitId != candidate.control.unitId || !usableVolumeRange(volume)) continue;
-            if (volume.control.channel == 0) return { volume };
-            selected.push_back(volume);
+            const int channel = volume.control.channel;
+            if (channel == 0) return { volume };
+            if (channel < 1 || channel > channelCount) continue;
+            if (std::none_of(selected.begin(), selected.end(), [channel](const auto& entry) {
+                return entry.control.channel == channel;
+            })) selected.push_back(volume);
         }
-        return selected;
+        if (selected.size() == static_cast<size_t>(channelCount)) return selected;
     }
     return {};
 }

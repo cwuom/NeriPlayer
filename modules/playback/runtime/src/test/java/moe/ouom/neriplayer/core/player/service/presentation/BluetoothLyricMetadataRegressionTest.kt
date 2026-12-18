@@ -155,6 +155,31 @@ class BluetoothLyricMetadataRegressionTest {
         assertTrue(withoutTranslation.title.contains("译文") || withoutTranslation.artist.contains("译文"))
     }
 
+    @Test
+    fun `a connected car still observes the translation preference after audio moves away`() {
+        for (route in listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)) {
+            fun publish(translate: Boolean, force: Boolean = true, colorOs: Boolean = false) = serviceMetadataText(
+                song = song,
+                payload = ExternalBluetoothLyricPayload("line", "译文"),
+                audioDeviceType = route,
+                forceSendLyrics = force,
+                bluetoothTranslationEnabled = translate,
+                colorOsLyricsEnabled = colorOs,
+                bluetoothOutputConnected = true,
+            )
+
+            val filtered = publish(false)
+            assertEquals("line", filtered.title)
+            assertFalse(filtered.artist.contains("译文"))
+            assertEquals("译文", filtered.displaySubtitle)
+            val translated = publish(true)
+            assertTrue(translated.artist.contains("译文"))
+            assertEquals(translated.displayTitle, filtered.displayTitle)
+            assertEquals("Song", publish(false, force = false).title)
+            assertEquals("Song", publish(true, colorOs = true).title)
+        }
+    }
+
     private fun metadata(
         payload: ExternalBluetoothLyricPayload,
         route: Int = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

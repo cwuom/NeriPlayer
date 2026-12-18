@@ -21,7 +21,8 @@
     <string name="audio_effects_status_neutral">Your settings match the original sound, so processing is skipped to save power.</string>
     <string name="audio_effects_status_usb">Effects are skipped during USB exclusive output.</string>
     <string name="audio_effects_status_unsupported">This audio format (for example multichannel) is not supported, playing the original sound.</string>
-    <string name="audio_effects_status_native_unavailable">The effects engine failed to load, playing the original sound.</string>
+    <string name="audio_effects_status_native_unavailable">The effects engine could not start. Playing without effects.</string>
+    <string name="audio_effects_status_processing_failed">Audio processing failed. Playing without effects until the settings or audio format change.</string>
     <string name="audio_effects_status_limiter">The clipping guard just pulled peaks down by %1$s</string>
     <string name="audio_effects_off">Off</string>
     <string name="audio_effects_auto">Auto</string>

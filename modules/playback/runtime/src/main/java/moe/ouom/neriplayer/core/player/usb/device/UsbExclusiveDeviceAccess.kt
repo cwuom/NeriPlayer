@@ -10,10 +10,22 @@ import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 
 private const val TAG = "UsbExclusiveDeviceAccess"
+
+internal fun Context.usbServiceOrNull(): UsbManager? =
+    readUsbDeviceInfo { getSystemService(Context.USB_SERVICE) as? UsbManager }
+
+internal fun Context.audioServiceOrNull(): AudioManager? =
+    readUsbDeviceInfo { getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+
+internal inline fun <T> readUsbDeviceInfo(read: () -> T): T? = try {
+    read()
+} catch (error: RuntimeException) {
+    NPLogger.w(TAG, "USB device information unavailable: ${error.javaClass.simpleName}")
+    null
+}
 
 // 没有授权或选中的 DAC 暂不可用时，不能把已连接的设备当作不存在
 internal fun hasNoUsbAudioDevice(context: Context): Boolean = runCatching {
@@ -31,31 +43,17 @@ internal fun hasPermittedUsbAudioOutput(
     context: Context,
     selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 ): Boolean {
-    val appContext = context.applicationContext
-    val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
+    val appContext = context.applicationContext ?: context
+    val usbManager = appContext.usbServiceOrNull()
         ?: return false
-    if (selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey).outcome !=
-        UsbExclusiveDeviceSelectionOutcome.SELECTED
-    ) {
-        return false
-    }
-    val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    val devices = readUsbDeviceInfo { usbManager.deviceList.values.toList() } ?: return false
+    val target = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey, devices).device ?: return false
+    val audioManager = appContext.audioServiceOrNull()
         ?: return false
-    if (isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)) return true
-    val outputs = runCatching {
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .filter { it.isSink && it.isUsbAudioDeviceType() }
-            .sortedBy(AudioDeviceInfo::getId)
-            .groupBy { normalizeUsbExclusiveDeviceLabel(it.productName?.toString().orEmpty()) }
-            .values
-            .map { it.first() }
-    }.getOrElse { emptyList() }
-    return selectUsbExclusiveDevice(
-        candidates = outputs,
-        selectedDeviceKey = selectedDeviceKey,
-        allowSingleFallback = true
-    ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }.outcome ==
-        UsbExclusiveDeviceSelectionOutcome.SELECTED
+    val outputs = audioManager.systemUsbOutputs() ?: return false
+    if (outputs.isEmpty()) return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+    val host = readUsbDeviceInfo { devices.outputHost(target.usbExclusiveDeviceKey()) } ?: return false
+    return selectSystemUsbOutput(outputs, selectedDeviceKey, host).device != null
 }
 
 /**
@@ -69,9 +67,9 @@ internal fun isSystemUsbAudioRoutingAbsent(
     selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 ): Boolean {
     val appContext = context.applicationContext ?: context
-    val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    val audioManager = appContext.audioServiceOrNull()
         ?: return false
-    val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
+    val usbManager = appContext.usbServiceOrNull()
         ?: return false
     return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
 }
@@ -87,18 +85,17 @@ private fun isSystemUsbAudioRoutingAbsent(
     }
         .getOrNull()
         ?: return false
-    if (systemDevices.any { it.isUsbAudioDeviceType() }) return false
+    if (readUsbDeviceInfo { systemDevices.any { it.isUsbAudioDeviceType() } } != false) return false
     val selection = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey)
     if (selection.outcome != UsbExclusiveDeviceSelectionOutcome.SELECTED) return false
-    return selection.device?.hasAudioStreamingOutputEndpoint() == true
+    return readUsbDeviceInfo { selection.device?.hasAudioStreamingOutputEndpoint() } == true
 }
 
 internal fun openPermittedUsbAudioDevice(
     context: Context,
     selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 ): Pair<UsbDevice, UsbDeviceConnection>? {
-    val usbManager = context.applicationContext.getSystemService(Context.USB_SERVICE) as? UsbManager
-        ?: return null
+    val usbManager = (context.applicationContext ?: context).usbServiceOrNull() ?: return null
     val selection = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey)
     val targetDevice = when (selection.outcome) {
         UsbExclusiveDeviceSelectionOutcome.SELECTED -> selection.device ?: return null
@@ -106,41 +103,38 @@ internal fun openPermittedUsbAudioDevice(
             // auto 且在场多个 USB 音频设备:拒绝而非静默取首个,交由上层回退普通音频
             NPLogger.w(
                 TAG,
-                "openPermittedUsbAudioDevice(): ambiguous selection, refusing to guess; " +
-                    "key=$selectedDeviceKey"
+                "openPermittedUsbAudioDevice(): ambiguous selection, refusing to guess"
             )
             return null
         }
         UsbExclusiveDeviceSelectionOutcome.NONE -> return null
     }
-    val connection = usbManager.openDevice(targetDevice) ?: run {
-        NPLogger.w(TAG, "open usb audio device returned null: device=${targetDevice.deviceName}, vid=${targetDevice.vendorId}, pid=${targetDevice.productId}")
-        return null
-    }
+    val connection = readUsbDeviceInfo { usbManager.openDevice(targetDevice) } ?: return null
     return targetDevice to connection
 }
 
-private fun selectPermittedUsbAudioDevice(
+internal fun selectPermittedUsbAudioDevice(
     usbManager: UsbManager,
-    selectedDeviceKey: String
+    selectedDeviceKey: String,
+    devices: Collection<UsbDevice>? = null
 ): UsbExclusiveDeviceSelectionResult<UsbDevice> {
-    val candidates = runCatching {
-        usbManager.deviceList.values
+    // 匹配中途失去设备身份时，不能把剩下的同型号设备当成唯一匹配
+    return readUsbDeviceInfo {
+        val candidates = (devices ?: usbManager.deviceList.values)
             .sortedBy { it.deviceName }
             .filter { device ->
                 runCatching { usbManager.hasPermission(device) }.getOrDefault(false) &&
                     device.hasAudioStreamingInterface()
             }
-    }.logFailure(TAG) { "enumerate permitted usb audio devices failed" }.getOrElse { emptyList() }
-    // host 侧持 VID+PID+label,精确匹配可靠,匹配不到不退回其它设备
-    return selectUsbExclusiveDevice(
-        candidates = candidates,
-        selectedDeviceKey = selectedDeviceKey,
-        allowSingleFallback = false
-    ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }
+        selectUsbExclusiveDevice(
+            candidates = candidates,
+            selectedDeviceKey = selectedDeviceKey,
+            allowSingleFallback = false
+        ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }
+    } ?: UsbExclusiveDeviceSelectionResult(UsbExclusiveDeviceSelectionOutcome.NONE, null)
 }
 
-private fun UsbDevice.hasAudioStreamingInterface(): Boolean {
+internal fun UsbDevice.hasAudioStreamingInterface(): Boolean {
     return (0 until interfaceCount).any { index ->
         getInterface(index).isAudioStreamingInterface()
     }
@@ -164,14 +158,18 @@ private fun UsbDevice.hasAudioStreamingOutputEndpoint(): Boolean {
  */
 internal fun permittedUsbAudioOutputChannelCounts(
     context: Context,
-    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY,
+    expectedDevice: UsbDevice? = null
 ): List<Int> {
     val appContext = context.applicationContext ?: context
-    val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return emptyList()
+    val usbManager = appContext.usbServiceOrNull() ?: return emptyList()
     val selection = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey)
     if (selection.outcome != UsbExclusiveDeviceSelectionOutcome.SELECTED) return emptyList()
     val device = selection.device ?: return emptyList()
     return runCatching {
+        if (expectedDevice != null &&
+            (device.deviceId != expectedDevice.deviceId || device.deviceName != expectedDevice.deviceName)
+        ) return emptyList()
         val connection = usbManager.openDevice(device) ?: return emptyList()
         try {
             usbAudioOutputChannelCounts(connection.rawDescriptors)

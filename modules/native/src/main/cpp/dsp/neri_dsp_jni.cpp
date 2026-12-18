@@ -100,6 +100,7 @@ Java_moe_ouom_neriplayer_core_player_audio_effects_AudioEffectsNativeBridge_nati
     }
     float values[neri::dsp::kParamCount];
     env->GetFloatArrayRegion(params, 0, length, values);
+    if (env->ExceptionCheck()) return JNI_FALSE;
     return engine->setParams(values, length) ? JNI_TRUE : JNI_FALSE;
 }
 

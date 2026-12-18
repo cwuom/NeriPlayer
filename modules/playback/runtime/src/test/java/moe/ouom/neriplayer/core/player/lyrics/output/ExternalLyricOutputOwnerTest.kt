@@ -95,6 +95,21 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `fresh floating lyrics interrupt an existing background delay`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        port.lyricsResult = lyrics
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(1, port.refreshes)
+        port.lyricsResult = emptyList()
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals(1, port.refreshes)
+    }
+
+    @Test
     fun `a preferred source result replaces the fallback lookup and keeps its translations`() {
         port.song = song
         port.externalBluetoothTranslationEnabled = true
@@ -160,6 +175,7 @@ class ExternalLyricOutputOwnerTest {
         scheduler.advanceUntilIdle()
 
         assertTrue("lyrics=${owner.lyrics}", owner.lyrics.isEmpty())
+        assertEquals(0, port.refreshes)
         assertNull(owner.lyricLine.value)
     }
 
@@ -222,6 +238,32 @@ class ExternalLyricOutputOwnerTest {
         assertEquals(PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS, owner.lyricBoundaryProgressIntervalMs(null))
         port.engineSpeed = 2f
         assertEquals(resolveLyricBoundaryProgressIntervalMs(2_000L, 2f), owner.lyricBoundaryProgressIntervalMs(0L))
+    }
+
+    @Test
+    fun `floating and status bar lines follow boundaries without route checks`() {
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        assertFalse(owner.isRealtimeCadenceActive())
+        port.floatingLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        port.floatingLyricsEnabled = false
+        port.statusBarLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+    }
+
+    @Test
+    fun `only bluetooth lyrics with loaded lines need a route query`() {
+        port.externalBluetoothLyricsEnabled = true
+        assertFalse(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        port.dynamicIslandLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+        port.dynamicIslandLyricsEnabled = false
+        assertFalse(owner.isRealtimeCadenceActive())
+        assertEquals(1, port.deviceReads)
     }
 
     @Test
@@ -623,10 +665,18 @@ class ExternalLyricOutputOwnerTest {
 
         override fun currentSong(): SongItem? = song
         override fun playbackPositionMs(): Long = positionMs
+        var refreshes = 0
+        override fun requestProgressRefresh() {
+            refreshes++
+        }
         override fun playbackDurationMs(): Long = durationMs
         override fun playbackSpeed(): Float = 1f
         override fun enginePlaybackSpeed(): Float = engineSpeed
-        override fun currentAudioDeviceType(): Int? = audioDeviceType
+        var deviceReads = 0
+        override fun currentAudioDeviceType(): Int? {
+            deviceReads++
+            return audioDeviceType
+        }
         override fun isBiliCcSubtitleLyricsActive(song: SongItem): Boolean = false
         override fun colorOsLockscreenLyricsSetting(): Flow<Boolean> = colorOsSetting
         override fun liveUpdateLyricSetting(): Flow<Boolean> = liveUpdateSetting

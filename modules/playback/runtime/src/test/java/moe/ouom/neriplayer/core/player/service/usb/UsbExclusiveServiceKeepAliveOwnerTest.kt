@@ -53,6 +53,67 @@ class UsbExclusiveServiceKeepAliveOwnerTest {
     }
 
     @Test
+    fun `the watchdog releases the anchor if playback stops without an update`() = runTest {
+        val port = FakePort()
+        val owner = UsbExclusiveServiceKeepAliveOwner(backgroundScope, port)
+        owner.update("start")
+        runCurrent()
+        port.active = false
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertEquals(listOf("inactive:loop"), port.anchorStops)
+        assertEquals(0, port.refreshCalls)
+    }
+
+    @Test
+    fun `a released service ignores queued and late foreground requests`() = runTest {
+        val port = FakePort()
+        val owner = UsbExclusiveServiceKeepAliveOwner(backgroundScope, port)
+        owner.requestBackgroundForegroundReassert("pending")
+        owner.close()
+        owner.requestBackgroundForegroundReassert("late")
+        owner.update("late")
+        owner.updateAnchor("late")
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertTrue(port.anchorStarts.isEmpty())
+        assertTrue(port.reassertReasons.isEmpty())
+        assertEquals(0, port.refreshCalls)
+    }
+
+    @Test
+    fun `a cancelled promotion cannot restart the anchor but a new service start can`() = runTest {
+        val port = FakePort()
+        val owner = UsbExclusiveServiceKeepAliveOwner(backgroundScope, port)
+        owner.update("first")
+        owner.requestBackgroundForegroundReassert("pending")
+        owner.cancelLoop()
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(listOf("first"), port.anchorStarts)
+        assertTrue(port.anchorStops.isNotEmpty())
+        assertEquals(0, port.refreshCalls)
+        owner.update("next")
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, port.refreshCalls)
+        owner.close()
+    }
+
+    @Test
+    fun `healthy ticks request diagnostic details only when a log is due`() = runTest {
+        val port = FakePort()
+        val owner = UsbExclusiveServiceKeepAliveOwner(backgroundScope, port)
+        owner.update("active")
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(60, port.refreshCalls)
+        assertEquals(20, port.diagnosticReads)
+        assertEquals(12, port.presentationCalls)
+        owner.close()
+    }
+
+    @Test
     fun `repeated activation keeps one watchdog loop`() = runTest {
         val port = FakePort()
         val owner = UsbExclusiveServiceKeepAliveOwner(backgroundScope, port)
@@ -220,7 +281,8 @@ class UsbExclusiveServiceKeepAliveOwnerTest {
         owner.requestBackgroundForegroundReassert("app_hidden")
         runCurrent()
 
-        assertTrue(port.reassertReasons.contains("usb_background_transition:app_hidden"))
+        assertEquals(listOf("usb_background_transition:app_hidden"), port.reassertReasons)
+        assertEquals(2, port.anchorStarts.size)
         assertEquals(1, port.refreshCalls)
         owner.close()
     }
@@ -291,6 +353,7 @@ class UsbExclusiveServiceKeepAliveOwnerTest {
         var path = UsbExclusiveAudioPathState()
         var refreshCalls = 0
         var presentationCalls = 0
+        var diagnosticReads = 0
         val foregroundFailures = mutableListOf<String>()
         val anchorStarts = mutableListOf<String>()
         val anchorStops = mutableListOf<String>()
@@ -314,7 +377,10 @@ class UsbExclusiveServiceKeepAliveOwnerTest {
         override fun nativeState(): UsbExclusiveNativeState = native
         override fun pathState(): UsbExclusiveAudioPathState = path
         override fun wakeLockHeld(): Boolean = true
-        override fun anchorDiagnostic(): String = "held"
+        override fun anchorDiagnostic(): String {
+            diagnosticReads++
+            return "held"
+        }
         override fun usbPlaybackEnabled(): Boolean = usbEnabled
         override fun transportActive(): Boolean = transportRunning
         override fun recover(reason: String) { recoveries += reason }

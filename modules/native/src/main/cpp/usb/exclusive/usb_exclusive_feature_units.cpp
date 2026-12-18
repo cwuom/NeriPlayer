@@ -3,8 +3,6 @@
 #include <android/log.h>
 #include <jni.h>
 
-#include <algorithm>
-#include <cmath>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -32,7 +30,6 @@ constexpr uint8_t kUac1GetRes = 0x84;
 constexpr uint8_t kUac2Cur = 0x01;
 constexpr uint8_t kUac2Range = 0x02;
 constexpr uint16_t kUac2RangeBytes = 14;
-constexpr float kVolumeFractionEpsilon = 0.0001f;
 
 int audioControlInterfaceFor(const UsbExclusiveHandle* handle) {
     if (handle->device.audioControlInterface >= 0) return handle->device.audioControlInterface;
@@ -192,8 +189,7 @@ void resetFeatureUnitStateLocked(UsbFeatureUnitState* state) {
     state->restore.clear();
     state->hardwareVolume.clear();
     state->hardwareMute.clear();
-    state->appliedFraction = 1.0f;
-    state->mutedForVolume = false;
+    state->volume.reset();
 }
 
 std::vector<FeatureUnitControl> mutesOfUnit(const std::vector<FeatureUnitControl>& mutes, int unitId) {
@@ -237,7 +233,9 @@ void applyBitPerfectFeatureUnits(UsbExclusiveHandle* handle) {
         }
         if (result.deviceGone) break;
     }
-    state.hardwareVolume = neri::usb::control::selectHardwareVolumeControls(result.volumes);
+    state.hardwareVolume = state.volume.initialize(
+        controls.size(), result.mutes.size(), result.volumes, handle->device.channelCount
+    );
     if (!state.hardwareVolume.empty()) {
         state.hardwareMute = mutesOfUnit(result.mutes, state.hardwareVolume.front().control.unitId);
     }
@@ -246,6 +244,7 @@ void applyBitPerfectFeatureUnits(UsbExclusiveHandle* handle) {
         ":unmuted=" + std::to_string(result.mutes.size()) +
         ":unity=" + std::to_string(result.volumes.size()) +
         ":hardware_volume=" + std::to_string(state.hardwareVolume.size()) +
+        ":volume_mode=" + std::to_string(static_cast<int>(state.volume.mode())) +
         ":failures=" + std::to_string(result.failures);
     LOGI("feature unit defaults: ac=%d uac=%d %s", state.interfaceNumber, handle->device.uacVersion, state.status.c_str());
 }
@@ -254,34 +253,22 @@ void applyBitPerfectFeatureUnits(UsbExclusiveHandle* handle) {
 bool setHardwareVolumeFraction(UsbExclusiveHandle* handle, float fraction) {
     UsbFeatureUnitState& state = handle->featureUnits;
     std::lock_guard<std::mutex> guard(state.lock);
-    if (!state.active || state.hardwareVolume.empty() || handle->device.devh == nullptr) return false;
-    const float target = std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
-    if (std::fabs(target - state.appliedFraction) < kVolumeFractionEpsilon) return true;
-    bool applied = false;
-    for (const auto& volume : state.hardwareVolume) {
-        const int16_t value = neri::usb::control::hardwareVolumeForFraction(
-            target,
-            volume.minimum,
-            volume.maximum,
-            volume.resolution
-        );
-        const int rc = setVolume(handle->device.devh, volume.control, state.interfaceNumber, value);
-        if (rc == LIBUSB_ERROR_NO_DEVICE) return false;
-        applied = applied || rc == 2;
-    }
-    const bool muted = target <= 0.0f;
-    if (applied && muted != state.mutedForVolume) {
-        for (const auto& mute : state.hardwareMute) setMute(handle->device.devh, mute, state.interfaceNumber, muted);
-        state.mutedForVolume = muted;
-    }
-    if (applied) state.appliedFraction = target;
-    return applied;
+    if (!state.active || handle->device.devh == nullptr) return state.volume.invalidate();
+    return state.volume.apply(
+        fraction, state.hardwareVolume, state.hardwareMute,
+        [&](const FeatureUnitControl& control, int16_t value) {
+            return setVolume(handle->device.devh, control, state.interfaceNumber, value);
+        },
+        [&](const FeatureUnitControl& control, bool muted) {
+            return setMute(handle->device.devh, control, state.interfaceNumber, muted);
+        }
+    );
 }
 
-bool hasHardwareVolume(UsbExclusiveHandle* handle) {
+neri::usb::control::HardwareVolumeMode hardwareVolumeMode(UsbExclusiveHandle* handle) {
     UsbFeatureUnitState& state = handle->featureUnits;
     std::lock_guard<std::mutex> guard(state.lock);
-    return state.active && !state.hardwareVolume.empty();
+    return state.volume.mode();
 }
 
 void releaseFeatureUnits(UsbExclusiveHandle* handle, bool restoreDevice) {
@@ -330,14 +317,16 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
 }
 
 extern "C"
-JNIEXPORT jboolean JNICALL
-Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeHasHardwareVolume(
+JNIEXPORT jint JNICALL
+Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nativeHardwareVolumeMode(
     JNIEnv* env,
     jclass /*clazz*/,
     jlong handleValue
 ) {
     static_cast<void>(env);
     const auto holder = acquireHandle(handleValue);
-    if (holder == nullptr || holder->recovery.closing.load()) return JNI_FALSE;
-    return neri::usb::exclusive::hasHardwareVolume(holder.get()) ? JNI_TRUE : JNI_FALSE;
+    if (holder == nullptr || holder->recovery.closing.load()) {
+        return static_cast<jint>(neri::usb::control::HardwareVolumeMode::Reconnect);
+    }
+    return static_cast<jint>(neri::usb::exclusive::hardwareVolumeMode(holder.get()));
 }

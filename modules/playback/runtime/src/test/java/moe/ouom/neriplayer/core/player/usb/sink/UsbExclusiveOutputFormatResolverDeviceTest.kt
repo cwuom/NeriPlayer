@@ -11,6 +11,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.usb.device.uac2PlaybackDescriptors
+import moe.ouom.neriplayer.core.player.usb.session.PlayerPcmOpenRequest
+import moe.ouom.neriplayer.core.player.usb.session.UsbSessionDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +36,146 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
 
         assertEquals("audio_manager_unavailable", resolve(noAudioManager).error)
         assertEquals("no_selected_system_usb_audio_output", resolve(bluetoothOnly).error)
+    }
+
+    @Test
+    fun `matching names on two USB device ports do not authorize choosing the first`() {
+        for (name in listOf("DAC", "", null)) {
+            val system = contextWith(
+                output(1, AudioDeviceInfo.TYPE_USB_DEVICE, name),
+                output(2, AudioDeviceInfo.TYPE_USB_DEVICE, name, sampleRates = intArrayOf(96_000))
+            )
+            assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system, "auto").error)
+            if (name == "DAC") {
+                assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system, "usb:1:2:dac").error)
+            }
+        }
+    }
+
+    @Test
+    fun `different USB addresses keep matching labels on different port types separate`() {
+        val dac = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val headset = output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "DAC")
+        `when`(dac.address).thenReturn("card=1;device=0")
+        `when`(headset.address).thenReturn("card=2;device=0")
+        assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(contextWith(dac, headset)).error)
+        `when`(headset.address).thenReturn("card=1;device=0")
+        assertEquals(2, resolve(contextWith(dac, headset)).format?.channelCount)
+        assertEquals("no_selected_system_usb_audio_output", resolve(contextWith(dac), "usb:x:y:dac").error)
+    }
+
+    @Test
+    fun `non Latin system outputs remain distinct and exact matching picks the requested DAC`() {
+        val system = contextWith(
+            output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲"),
+            output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "耳机乙", sampleRates = intArrayOf(96_000))
+        )
+        assertEquals("ambiguous_multiple_system_usb_audio_outputs", resolve(system).error)
+        assertEquals(listOf(96_000), resolve(system, "usb:1:2:耳机乙").format?.alternativeSampleRates)
+    }
+
+    @Test
+    fun `a different named system DAC cannot supply capabilities for an opened host`() {
+        val system = contextWith(output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Other DAC"))
+        assertEquals("no_selected_system_usb_audio_output", resolve(system, "usb:1:2:dac").error)
+    }
+
+    @Test
+    fun truncatedUtf8ProductMatchesTheOpenedDacWithoutLosingItsFullKey() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val product = "耳机".repeat(6)
+        `when`(usb.deviceList.values.single().productName).thenReturn(product)
+        val port = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, product.take(10))
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(port))
+        val key = "usb:4660:22136:$product"
+        assertEquals(key, resolve(context, key).device?.key)
+        assertEquals(key, resolve(context).device?.key)
+    }
+
+    @Test
+    fun systemCapabilitiesStayWithThePermittedUsbHostUntilOpen() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audio = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One")
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(audio))
+        val resolution = resolve(context)
+        val expected = UsbSessionDevice(0, "/dev/bus/usb/001/002", "usb:4660:22136:dac_one")
+        assertEquals(expected, resolution.device)
+        fun request(value: UsbOutputFormatResolution) = PlayerPcmOpenRequest.create(
+            context, 44_100, 2, C.ENCODING_PCM_16BIT, "PCM", value
+        )
+        assertNull(request(resolution.copy(format = null)))
+        assertNull(request(resolution.copy(device = null)))
+        val bound = checkNotNull(request(resolution))
+        assertEquals(expected, bound.device)
+        assertEquals("active_gate", bound.freshOpenReason(null, "active_gate"))
+        assertNull(bound.freshOpenReason(expected, null))
+        assertEquals("usb_device_changed", bound.freshOpenReason(expected.copy(id = 2), null))
+    }
+
+    @Test
+    fun resolverRejectsAUniqueLabelContradictedByTheOtherHost() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val first = usb.deviceList.values.single()
+        val other = mock(UsbDevice::class.java)
+        `when`(other.deviceName).thenReturn("other")
+        `when`(other.productName).thenReturn("DAC Two")
+        `when`(other.interfaceCount).thenReturn(1)
+        val streaming = first.getInterface(0)
+        `when`(other.getInterface(0)).thenReturn(streaming)
+        `when`(usb.deviceList).thenReturn(hashMapOf("a" to first, "b" to other))
+        val unrelated = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Unknown")
+        val borrowed = output(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One", sampleRates = intArrayOf(96_000))
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unrelated, borrowed))
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:4660:22136:dac_one").error)
+    }
+
+    @Test
+    fun `a nameless port requires a unique known host and a complete scan`() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val unknown = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, null)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unknown))
+        val key = "usb:4660:22136:dac_one"
+        assertEquals(2, resolve(context, key).format?.channelCount)
+        assertEquals(2, resolve(context, "usb:04660:022136:dac_one").format?.channelCount)
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:7:8:other").error)
+        val same = usb.deviceList.values.single()
+        `when`(usb.deviceList).thenReturn(hashMapOf("a" to same, "b" to same))
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, key).error)
+        `when`(usb.deviceList).thenThrow(SecurityException("detached"))
+        assertEquals("usb_manager_unavailable", resolve(context, key).error)
+    }
+
+    @Test
+    fun `a failed system query does not count as a disabled USB route`() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenThrow(IllegalStateException("offline"))
+        assertEquals("audio_manager_unavailable", resolve(context).error)
+    }
+
+    @Test
+    fun `capability failure keeps another output from becoming a replacement`() {
+        val first = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val second = output(2, AudioDeviceInfo.TYPE_USB_HEADSET, "Headset")
+        `when`(first.channelCounts).thenThrow(IllegalStateException("detached"))
+        val system = contextWith(first, second)
+        assertEquals("audio_manager_unavailable", resolve(system, "usb:1:2:dac").error)
+        assertEquals(2, resolve(system, "usb:1:2:headset").format?.channelCount)
+    }
+
+    @Test
+    fun `an unreadable output label prevents an ambiguous choice`() {
+        val first = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        val second = output(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        `when`(first.productName).thenThrow(SecurityException("revoked"))
+        assertEquals("audio_manager_unavailable", resolve(contextWith(first, second)).error)
     }
 
     @Test

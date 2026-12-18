@@ -372,7 +372,10 @@ void waitsForTheClockBeforeTrustingTheRateReadback() {
     assert(classifySampleRateReadback(44100, 44100, 0) == SampleRateReadback::Verified);
     assert(classifySampleRateReadback(44100, 48000, 0) == SampleRateReadback::Settle);
     assert(classifySampleRateReadback(44100, 48000, 2) == SampleRateReadback::Settle);
-    assert(classifySampleRateReadback(44100, 48000, 3) == SampleRateReadback::AcceptUnverified);
+    assert(classifySampleRateReadback(44100, 48000, 3) == SampleRateReadback::RejectMismatch);
+    assert(classifySampleRateReadback(96000, 48000, 4) == SampleRateReadback::RejectMismatch);
+    assert(classifySampleRateReadback(0, 0, 0) == SampleRateReadback::AcceptUnverified);
+    assert(classifySampleRateReadback(48000, 0, 3) == SampleRateReadback::AcceptUnverified);
     assert(classifySampleRateReadback(96000, 96000, 3) == SampleRateReadback::Verified);
     assert(classifySampleRateReadback(44100, 0, 0) == SampleRateReadback::AcceptUnverified);
     assert(sampleRateSettleDelayMs(0) == 5);

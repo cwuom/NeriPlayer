@@ -28,7 +28,7 @@ internal fun findExternalBluetoothLyricLine(
     lyricOffsetMs: Long = 0L
 ): String? {
     if (lyrics.isEmpty()) return null
-    val targetTimeMs = (positionMs + lyricOffsetMs).coerceAtLeast(0L)
+    val targetTimeMs = externalLyricTimeMs(positionMs, lyricOffsetMs)
     val index = findCurrentExternalBluetoothLyricIndex(lyrics, targetTimeMs)
     return lyrics.getOrNull(index)
         ?.text
@@ -42,14 +42,24 @@ internal fun msUntilNextExternalLyricLine(
     positionMs: Long,
     lyricOffsetMs: Long
 ): Long? {
-    val targetTimeMs = (positionMs + lyricOffsetMs).coerceAtLeast(0L)
+    val targetTimeMs = externalLyricTimeMs(positionMs, lyricOffsetMs)
+    val next = lyrics.getOrNull(lastStartedLyricIndex(lyrics, targetTimeMs) + 1) ?: return null
+    if (targetTimeMs < 0 && next.startTimeMs > Long.MAX_VALUE + targetTimeMs) return Long.MAX_VALUE
+    return next.startTimeMs - targetTimeMs
+}
+
+// 负偏移可以让第一行在播放开始后才出现
+internal fun externalLyricTimeMs(positionMs: Long, offsetMs: Long): Long =
+    positionMs.saturatingAdd(offsetMs)
+
+internal fun lastStartedLyricIndex(lyrics: List<LyricEntry>, targetTimeMs: Long): Int {
     var low = 0
     var high = lyrics.size
     while (low < high) {
         val mid = (low + high) ushr 1
         if (lyrics[mid].startTimeMs <= targetTimeMs) low = mid + 1 else high = mid
     }
-    return lyrics.getOrNull(low)?.let { it.startTimeMs - targetTimeMs }
+    return low - 1
 }
 
 internal fun findFloatingTranslatedLyricLine(
@@ -60,7 +70,7 @@ internal fun findFloatingTranslatedLyricLine(
     translationMatchesByIndex: Map<Int, LyricEntry>? = null
 ): String? {
     if (lyrics.isEmpty() || translations.isEmpty()) return null
-    val targetTimeMs = (positionMs + lyricOffsetMs).coerceAtLeast(0L)
+    val targetTimeMs = externalLyricTimeMs(positionMs, lyricOffsetMs)
     val lyricIndex = findCurrentExternalBluetoothLyricIndex(lyrics, targetTimeMs)
     if (lyrics.getOrNull(lyricIndex)?.text.isNullOrBlank()) return null
     val matches = translationMatchesByIndex ?: matchTranslationsToLineIndices(
@@ -171,18 +181,7 @@ internal fun findCurrentExternalBluetoothLyricIndex(
     lyrics: List<LyricEntry>,
     currentTimeMs: Long
 ): Int {
-    var low = 0
-    var high = lyrics.lastIndex
-    var result = -1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        if (lyrics[mid].startTimeMs <= currentTimeMs) {
-            result = mid
-            low = mid + 1
-        } else {
-            high = mid - 1
-        }
-    }
+    val result = lastStartedLyricIndex(lyrics, currentTimeMs)
     if (result < 0) return result
 
     val line = lyrics[result]
@@ -241,10 +240,8 @@ private fun String.truncateExternalBluetoothMetadataUtf8(): String {
     return prefix + suffix
 }
 
-private fun Long.saturatingAdd(value: Long): Long {
-    return if (value > 0L && this > Long.MAX_VALUE - value) {
-        Long.MAX_VALUE
-    } else {
-        this + value
-    }
+private fun Long.saturatingAdd(value: Long): Long = when {
+    value > 0L && this > Long.MAX_VALUE - value -> Long.MAX_VALUE
+    value < 0L && this < Long.MIN_VALUE - value -> Long.MIN_VALUE
+    else -> this + value
 }

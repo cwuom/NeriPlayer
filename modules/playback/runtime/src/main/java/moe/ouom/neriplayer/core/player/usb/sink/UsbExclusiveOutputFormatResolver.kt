@@ -3,15 +3,24 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import android.content.Context
+import android.hardware.usb.UsbDevice
 import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbExclusiveDeviceSelectionOutcome
+import moe.ouom.neriplayer.core.player.usb.device.UsbOutputHost
 import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
+import moe.ouom.neriplayer.core.player.usb.device.outputHost
 import moe.ouom.neriplayer.core.player.usb.device.permittedUsbAudioOutputChannelCounts
-import moe.ouom.neriplayer.core.player.usb.device.selectUsbExclusiveDevice
+import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
+import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
+import moe.ouom.neriplayer.core.player.usb.device.selectPermittedUsbAudioDevice
+import moe.ouom.neriplayer.core.player.usb.device.selectSystemUsbOutput
+import moe.ouom.neriplayer.core.player.usb.device.systemUsbOutputs
+import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
+import moe.ouom.neriplayer.core.player.usb.device.usbServiceOrNull
+import moe.ouom.neriplayer.core.player.usb.session.UsbSessionDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveSampleRateMode
@@ -31,7 +40,8 @@ internal data class ResolvedUsbOutputFormat(
 
 internal data class UsbOutputFormatResolution(
     val format: ResolvedUsbOutputFormat? = null,
-    val error: String? = null
+    val error: String? = null,
+    val device: UsbSessionDevice? = null
 )
 
 internal data class PreparedUsbInputPcmFormat(
@@ -57,7 +67,6 @@ internal fun describeUsbInputFormat(
 ): String = "rate=$sampleRate channels=$channelCount encoding=$encoding"
 
 internal object UsbExclusiveOutputFormatResolver {
-    private const val DEFAULT_USB_EXCLUSIVE_DEVICE_KEY = "auto"
     private const val MAX_COMPATIBLE_FALLBACK_SAMPLE_RATES = 12
     private const val STEREO_CHANNELS = 2
     private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort
@@ -69,38 +78,6 @@ internal object UsbExclusiveOutputFormatResolver {
         val subslotBytes: Int
     )
 
-    private data class ParsedUsbExclusiveDeviceKey(
-        val label: String
-    )
-
-    private fun isUsbOutputType(type: Int): Boolean {
-        return type == AudioDeviceInfo.TYPE_USB_DEVICE ||
-            type == AudioDeviceInfo.TYPE_USB_ACCESSORY ||
-            type == AudioDeviceInfo.TYPE_USB_HEADSET
-    }
-
-    private fun AudioDeviceInfo.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean {
-        if (deviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) return true
-        val selection = parseUsbExclusiveDeviceKey(deviceKey) ?: return false
-        // 精确相等,避免子串误命中(如键 "dac" 命中 "dac_pro"),与 host 侧精确匹配对齐
-        val normalizedProduct = normalizedDeviceLabel(productName?.toString().orEmpty())
-        return normalizedProduct.isNotBlank() && normalizedProduct == selection.label
-    }
-
-    private fun parseUsbExclusiveDeviceKey(deviceKey: String): ParsedUsbExclusiveDeviceKey? {
-        val parts = deviceKey.split(':', limit = 4)
-        if (parts.size != 4 || parts[0] != "usb") return null
-        val label = parts[3].takeIf(String::isNotBlank) ?: return null
-        return ParsedUsbExclusiveDeviceKey(label = label)
-    }
-
-    private fun normalizedDeviceLabel(value: String): String {
-        return value.trim()
-            .lowercase()
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-    }
-
     fun resolve(
         context: Context,
         inputSampleRate: Int,
@@ -108,38 +85,32 @@ internal object UsbExclusiveOutputFormatResolver {
         inputEncoding: Int,
         resolvedDeviceKey: String? = null
     ): UsbOutputFormatResolution {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return failure("audio_manager_unavailable")
+        val audioManager = context.audioServiceOrNull() ?: return failure("audio_manager_unavailable")
         val preferences = if (host.isPlayerInitialized()) {
             host.usbExclusivePreferences
         } else {
             UsbExclusivePreferences()
         }.withBitPerfectSourceFormat()
-        val usbOutputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .filter { device -> device.isSink && isUsbOutputType(device.type) }
-            .sortedBy(AudioDeviceInfo::getId)
-        // 优先使用 host 侧已选中设备的具体 key,使能力查询与音频输出指向同一设备;
-        // 缺省再回退设置项; auto 且在场多个不同物理设备时拒绝而非静默取首个
+        val outputs = audioManager.systemUsbOutputs() ?: return failure("audio_manager_unavailable")
         val effectiveDeviceKey = resolvedDeviceKey?.takeIf { it.isNotBlank() }
             ?: preferences.selectedDeviceKey
-        // 同一物理 DAC 可能暴露多个 AudioDeviceInfo(不同 type),按 label 归组取代表,
-        // 避免把单设备误判为多设备
-        val representativeOutputs = usbOutputs
-            .groupBy { normalizedDeviceLabel(it.productName?.toString().orEmpty()) }
-            .values
-            .map { it.first() }
-        val selection = selectUsbExclusiveDevice(
-            candidates = representativeOutputs,
-            selectedDeviceKey = effectiveDeviceKey,
-            allowSingleFallback = true
-        ) { device -> device.matchesUsbExclusiveDeviceKey(effectiveDeviceKey) }
+        val target = context.usbServiceOrNull()?.let { manager ->
+            val devices = readUsbDeviceInfo { manager.deviceList.values.toList() }
+                ?: return failure("usb_manager_unavailable")
+            val device = selectPermittedUsbAudioDevice(manager, effectiveDeviceKey, devices).device
+                ?: return failure("no_selected_system_usb_audio_output")
+            readUsbDeviceInfo { OutputTarget(device, devices) }
+                ?: return failure("usb_manager_unavailable")
+        }
+        val selection = selectSystemUsbOutput(outputs, effectiveDeviceKey, target?.host)
         val output = when (selection.outcome) {
             UsbExclusiveDeviceSelectionOutcome.SELECTED ->
-                selection.device?.let(::ReportedUsbOutput)
+                readUsbDeviceInfo { selection.device?.let(::ReportedUsbOutput) }
+                    ?: return failure("audio_manager_unavailable")
             UsbExclusiveDeviceSelectionOutcome.AMBIGUOUS ->
                 return failure("ambiguous_multiple_system_usb_audio_outputs")
             UsbExclusiveDeviceSelectionOutcome.NONE ->
-                routingAbsentOutput(context, representativeOutputs, effectiveDeviceKey)
+                if (outputs.isEmpty() && target != null) routingAbsentOutput(context, target) else null
         } ?: return failure("no_selected_system_usb_audio_output")
 
         val reportedRates = output.sampleRates
@@ -170,6 +141,7 @@ internal object UsbExclusiveOutputFormatResolver {
             else -> return failure("native_bit_depth_unsupported:$resolvedBitDepth")
         }
         return UsbOutputFormatResolution(
+            device = target?.identity,
             format = ResolvedUsbOutputFormat(
                 sampleRate = resolvedRate,
                 channelCount = resolvedChannels,
@@ -233,17 +205,17 @@ internal object UsbExclusiveOutputFormatResolver {
         return candidates
     }
 
-    private fun routingAbsentOutput(
-        context: Context,
-        systemUsbOutputs: List<AudioDeviceInfo>,
-        deviceKey: String
-    ): ReportedUsbOutput? {
-        if (systemUsbOutputs.isNotEmpty()) return null
-        if (!isSystemUsbAudioRoutingAbsent(context, deviceKey)) return null
+    private class OutputTarget(val device: UsbDevice, devices: List<UsbDevice>) {
+        val identity = UsbSessionDevice(device.deviceId, device.deviceName, device.usbExclusiveDeviceKey())
+        val host: UsbOutputHost = devices.outputHost(identity.key)
+    }
+
+    private fun routingAbsentOutput(context: Context, target: OutputTarget): ReportedUsbOutput? {
+        if (!isSystemUsbAudioRoutingAbsent(context, target.identity.key)) return null
         // 系统不报告能力时按 DAC 自己的描述符取声道数，只有多声道备用设置的声卡才打得开
         return ReportedUsbOutput(
             sampleRates = standardUsbAudioSampleRates,
-            channelCounts = permittedUsbAudioOutputChannelCounts(context, deviceKey),
+            channelCounts = permittedUsbAudioOutputChannelCounts(context, target.identity.key, target.device),
             channelsFromDescriptors = true
         )
     }

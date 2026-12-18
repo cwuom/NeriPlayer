@@ -148,6 +148,73 @@ class TrackInsightRepositoryTest {
     }
 
     @Test
+    fun `a mood upgrade preserves compatible chorus answers and respects the playing recording`() =
+        withRepository { _, repository ->
+            val source = InsightSource.Local
+            val playing = record(source, chorus(50_000, source), mood(MusicMood.Calm, source), 3, 200_000)
+            val updated = record(source, mood = mood(MusicMood.Happy, source), revision = 4, audioMs = 201_000)
+                .copy(chorus = null)
+            repository.save("a", playing)
+            repository.save("a", updated.copy(audioMs = 260_000), overwrite = false)
+            assertEquals(3, repository.find("a", source)?.revision)
+            repository.save("a", updated, overwrite = false)
+            val stored = requireNotNull(repository.find("a", source))
+            assertEquals(4, stored.revision)
+            assertEquals(playing.chorus, stored.chorus)
+            assertEquals(updated.mood, stored.mood)
+            repository.save("a", playing)
+            assertEquals(stored, repository.find("a", source))
+
+            repository.save("b", playing)
+            repository.save("b", updated.copy(audioMs = 260_000))
+            assertNull(repository.find("b", source)?.chorus)
+        }
+
+    @Test
+    fun `a mood refresh cannot move the chorus to a different playback duration`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val original = record(local, chorus(12_000, local), mood(MusicMood.Calm, local), 3, 60_000)
+        val analysis = record(local, mood = mood(MusicMood.Happy, local), revision = 4, audioMs = 65_000)
+            .copy(chorus = null)
+        val playing = repository.observe("a", local, playingMs = 55_000)
+        repository.save("a", original)
+        assertEquals(original.chorus?.value, playing.first().chorus)
+        repository.save("a", analysis, overwrite = false)
+        val refreshed = playing.first()
+        assertEquals(original.chorus?.value, refreshed.chorus)
+        assertEquals(analysis.mood?.value, refreshed.mood)
+        assertEquals(60_000L, repository.find("a", local)?.audioMs)
+        assertNull(repository.observe("a", local, playingMs = 70_000).first().chorus)
+        repository.save("a", analysis.copy(audioMs = 70_000), overwrite = false)
+        assertEquals(60_000L, repository.find("a", local)?.audioMs)
+    }
+
+    @Test
+    fun `late full analysis only fills missing parts after a foreground write`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val playing = record(local, chorus(12_000, local), revision = 4, audioMs = 60_000).copy(mood = null)
+        val queued = record(local, chorus(18_000, local), mood(MusicMood.Happy, local), 4, 65_000)
+        repository.save("a", playing)
+        repository.save("a", queued, overwrite = false)
+        val expected = playing.copy(mood = queued.mood)
+        assertEquals(expected, repository.find("a", local))
+        repository.save("a", queued.copy(mood = InsightAnswer(null), updatedAt = 2_000), overwrite = false)
+        assertEquals(expected, repository.find("a", local))
+        repository.save("a", queued)
+        assertEquals(queued, repository.find("a", local))
+    }
+
+    @Test
+    fun `updating only the chorus cannot promote an old mood or lose a negative chorus answer`() {
+        val source = InsightSource.Local
+        val old = record(source, mood = mood(MusicMood.Sad, source), revision = 3)
+        val update = record(source, revision = 4)
+        assertNull(update.copy(mood = null).completedBy(old).mood)
+        assertEquals(InsightAnswer(null), update.copy(chorus = null).completedBy(old).chorus)
+        assertNull(update.copy(chorus = null).completedBy(old.copy(revision = 2)).chorus)
+    }
+
+    @Test
     fun `answer taken from another platform track is withheld`() = withRepository { _, repository ->
         repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)).copy(subject = "7"))
         repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.debug
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -8,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 internal object UsbExclusiveDebugLogger {
@@ -26,12 +26,12 @@ internal object UsbExclusiveDebugLogger {
             NPLogger.w(TAG, "snapshot($reason): failed to query audio outputs", error)
             emptyList()
         }
-        val usbOutputs = outputDevices.filter { isUsbOutputType(it.type) }
+        val usbOutputs = outputDevices.count { isUsbOutputType(it.mediaDeviceType) }
 
         NPLogger.d(
             TAG,
             "snapshot($reason): enabled=$enabled, preferred=${preferredDevice.describeAudioDevice()}, " +
-                "audioOutputs=${outputDevices.size}, usbAudioOutputs=${usbOutputs.size}, " +
+                "audioOutputs=${outputDevices.size}, usbAudioOutputs=$usbOutputs, " +
                 "outputs=${outputDevices.joinToString(prefix = "[", postfix = "]") { it.describeAudioDevice() }}"
         )
         logUsbHostDevices(context, reason)
@@ -61,7 +61,11 @@ internal object UsbExclusiveDebugLogger {
     }
 
     private fun logUsbHostDevices(context: Context, reason: String) {
-        val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        val usbManager = try {
+            context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        } catch (_: RuntimeException) {
+            null
+        }
         if (usbManager == null) {
             NPLogger.w(TAG, "usbHost($reason): UsbManager unavailable")
             return
@@ -77,23 +81,25 @@ internal object UsbExclusiveDebugLogger {
         NPLogger.d(
             TAG,
             "usbHost($reason): devices=${devices.size}, " +
-                "list=${devices.joinToString(prefix = "[", postfix = "]") { it.describeUsbDevice(usbManager) }}"
+                "list=${devices.joinToString(prefix = "[", postfix = "]") { device -> describeSafely { device.describeUsbDevice(usbManager) } }}"
         )
     }
 
-    @SuppressLint("MissingPermission")
+    // 诊断只需要类型和能力，避免读取蓝牙地址和用户设置的设备名称
     private fun AudioDeviceInfo?.describeAudioDevice(): String {
         if (this == null) return "none"
-        val name = runCatching { productName?.toString().orEmpty() }
-            .getOrElse { "productName_error:${it.javaClass.simpleName}" }
-            .ifBlank { "blank" }
-        val address = runCatching { address }
-            .getOrElse { "address_error:${it.javaClass.simpleName}" }
-            .ifBlank { "blank" }
+        return describeSafely {
+            val outputType = type
+            "id=$id,type=${audioDeviceTypeName(outputType)}($outputType),sink=$isSink,source=$isSource," +
+                "rates=${sampleRates.compactForLog()},channels=${channelCounts.compactForLog()}," +
+                "encodings=${encodings.compactForLog()}"
+        }
+    }
 
-        return "id=$id,type=${audioDeviceTypeName(type)}($type),name=$name,address=$address," +
-            "sink=$isSink,source=$isSource,rates=${sampleRates.compactForLog()}," +
-            "channels=${channelCounts.compactForLog()},encodings=${encodings.compactForLog()}"
+    private inline fun describeSafely(description: () -> String): String = try {
+        description()
+    } catch (error: RuntimeException) {
+        "unavailable:${error.javaClass.simpleName}"
     }
 
     private fun UsbDevice.describeUsbDevice(usbManager: UsbManager): String {

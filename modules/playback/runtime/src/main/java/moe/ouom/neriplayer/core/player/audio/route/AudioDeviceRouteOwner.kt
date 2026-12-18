@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.audio.route
 
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -9,7 +10,10 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isHeadsetLikeOutput
+import moe.ouom.neriplayer.core.player.audio.isMediaSink
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
+import moe.ouom.neriplayer.core.player.audio.mediaPortId
 import moe.ouom.neriplayer.core.player.audio.requiresDisconnectConfirmation
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import moe.ouom.neriplayer.core.player.policy.audio.bluetoothDisconnectSampleDelayMs
@@ -18,6 +22,7 @@ import moe.ouom.neriplayer.core.player.policy.audio.shouldConfirmBluetoothDiscon
 import moe.ouom.neriplayer.core.player.policy.usb.shouldDeferUsbExclusiveNoisyRouteToNativePath
 import moe.ouom.neriplayer.core.player.policy.usb.shouldStopUsbExclusivePlaybackForNoisyRoute
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
+import moe.ouom.neriplayer.data.ltw.playback.shouldMuteListenTogetherListenerForAudioRouteLoss
 import moe.ouom.neriplayer.data.ltw.playback.shouldMuteListenTogetherListenerForOutputDisconnect
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -37,7 +42,7 @@ internal data class AudioDeviceRouteSnapshot(
 internal interface AudioDeviceRoutePort {
     fun snapshot(): AudioDeviceRouteSnapshot
     fun ensureInitialized()
-    fun readCurrentDevice(): AudioDevice
+    fun readCurrentDevice(refreshConnections: Boolean = false, previous: AudioDevice? = null): AudioDevice
     fun publishCurrentDevice(device: AudioDevice)
     fun registerCallback(callback: AudioDeviceCallback)
     fun unregisterCallback(callback: AudioDeviceCallback)
@@ -59,31 +64,35 @@ internal interface AudioDeviceRoutePort {
 
 internal class AudioDeviceRouteOwner(
     private val scope: CoroutineScope,
-    private val port: AudioDeviceRoutePort
+    private val port: AudioDeviceRoutePort,
+    elapsedMs: () -> Long = SystemClock::elapsedRealtime
 ) {
+    private val listenerLoss = ListenerOutputLoss(elapsedMs)
     private var currentDevice: AudioDevice? = null
     private var callback: AudioDeviceCallback? = null
     private var bluetoothDisconnectPauseJob: Job? = null
 
     fun register() {
-        val initial = port.readCurrentDevice()
+        listenerLoss.clear()
+        val initial = port.readCurrentDevice(refreshConnections = true)
         publish(initial)
-        NPLogger.d("NERI-PlayerManager", "setupAudioDeviceCallback(): initialDevice=${initial.type}:${initial.name}")
+        NPLogger.d("NERI-PlayerManager", "setupAudioDeviceCallback(): initialDevice=${initial.type}")
         port.logSnapshot("setup_initial")
         val registered = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                if (callback !== this) return
                 logCallbackDevices("audioDevicesAdded", addedDevices)
                 port.logDeviceCallback("audioDevicesAdded", addedDevices)
                 onDeviceChange(addedDevices.containsUsbOutput())
             }
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                if (callback !== this) return
                 logCallbackDevices("audioDevicesRemoved", removedDevices)
                 port.logDeviceCallback("audioDevicesRemoved", removedDevices)
-                onDeviceChange(
-                    usbTopologyChanged = removedDevices.containsUsbOutput(),
-                    outputDeviceRemoved = removedDevices.containsHeadsetOutput()
-                )
+                onDeviceChange(usbTopologyChanged = removedDevices.containsUsbOutput()) { previous ->
+                    removedDevices.orEmpty().any { it.matchesOutput(previous) }
+                }
             }
         }
         callback = registered
@@ -93,23 +102,25 @@ internal class AudioDeviceRouteOwner(
 
     private fun logCallbackDevices(reason: String, devices: Array<out AudioDeviceInfo>?) {
         val received = devices?.asList().orEmpty()
-        val description = received.joinToString { "${it.type}:${it.productName}" }
+        val description = received.joinToString { it.mediaDeviceType.toString() }
         NPLogger.d("NERI-PlayerManager", "$reason(): count=${received.size}, devices=$description")
     }
 
     private fun Array<out AudioDeviceInfo>?.containsUsbOutput(): Boolean =
         this?.any(::isUsbSink) == true
 
-    private fun Array<out AudioDeviceInfo>?.containsHeadsetOutput(): Boolean =
-        this?.any(::isHeadsetSink) == true
+    private fun isUsbSink(device: AudioDeviceInfo?): Boolean = device.isMediaSink() && isUsbOutputType(device.mediaDeviceType)
 
-    private fun isUsbSink(device: AudioDeviceInfo): Boolean = device.isSink && isUsbOutputType(device.type)
-
-    private fun isHeadsetSink(device: AudioDeviceInfo): Boolean = device.isSink && isHeadsetLikeOutput(device.type)
+    private fun AudioDeviceInfo?.matchesOutput(previous: AudioDevice): Boolean {
+        // 同型号耳机可能同名，只有本次连接的端口才能证明原输出已被移除
+        return this != null && isMediaSink() && previous.usesPort(mediaDeviceType, mediaPortId())
+    }
 
     fun release() {
-        callback?.let(port::unregisterCallback)
+        listenerLoss.clear()
+        val previous = callback
         callback = null
+        previous?.let(port::unregisterCallback)
         cancelBluetoothDisconnectPause()
     }
 
@@ -155,7 +166,7 @@ internal class AudioDeviceRouteOwner(
 
     private fun stopUsbOnNoisyRoute(state: AudioDeviceRouteSnapshot, device: AudioDevice?): Boolean {
         if (!shouldStopUsbNoisyRoute(state, device, state.playbackActiveForNoisyRoute())) return false
-        NPLogger.w("NERI-UsbExclusive", "stop USB exclusive playback after noisy route event: device=${device?.type}:${device?.name}")
+        NPLogger.w("NERI-UsbExclusive", "stop USB exclusive playback after noisy route event: device=${device?.type}")
         port.stopUsbPlayback("usb_audio_route_noisy")
         return true
     }
@@ -182,14 +193,34 @@ internal class AudioDeviceRouteOwner(
         return true
     }
 
-    fun onDeviceChange(usbTopologyChanged: Boolean, outputDeviceRemoved: Boolean = false) {
+    /** 首条音轨校准连接列表的推断，之后重建音轨也要检查断连 */
+    fun onPlaybackRouteChanged(initial: Boolean) {
+        if (callback == null || bluetoothDisconnectPauseJob != null) return
+        val state = port.snapshot()
+        if (state.usbExclusiveEnabled && port.nativeState().ownsPlayerOutput()) return
         val previous = currentDevice
-        val next = port.readCurrentDevice()
+        val next = port.readCurrentDevice(previous = previous)
+        if (previous == next) return
         publish(next)
-        val routeChanged = routeChanged(previous, next)
+        if (initial) {
+            listenerLoss.clear()
+            return
+        }
+        if (listenerLoss.shouldMute(state, previous, next) { false }) {
+            muteDisconnectedListener()
+        } else {
+            reconcilePlaybackAfterRouteChange(state, previous, next)
+        }
+    }
+
+    fun onDeviceChange(usbTopologyChanged: Boolean, wasRemoved: (AudioDevice) -> Boolean = { false }) {
+        val previous = currentDevice
+        val next = port.readCurrentDevice(refreshConnections = true, previous = previous)
+        publish(next)
+        val routeChanged = previous != next
         val state = port.snapshot()
         val reconfigureSink = shouldReconfigureUsbPolicy(state, routeChanged || usbTopologyChanged)
-        val listenerDisconnected = listenerDisconnected(state, previous, next, outputDeviceRemoved, routeChanged)
+        val listenerDisconnected = listenerLoss.shouldMute(state, previous, next, wasRemoved)
         if (listenerDisconnected) muteDisconnectedListener()
         if (interceptUsbRoute(state, previous, next, reconfigureSink, usbTopologyChanged)) return
         applyAndroidRoute(state, previous, next, reconfigureSink)
@@ -215,24 +246,6 @@ internal class AudioDeviceRouteOwner(
         return handleUsbRouteJitter(state, previous, next)
     }
 
-    private fun routeChanged(previous: AudioDevice?, next: AudioDevice): Boolean =
-        previous == null || previous.type != next.type || previous.name != next.name
-
-    private fun listenerDisconnected(
-        state: AudioDeviceRouteSnapshot,
-        previous: AudioDevice?,
-        next: AudioDevice,
-        outputDeviceRemoved: Boolean,
-        routeChanged: Boolean
-    ): Boolean = shouldMuteListenTogetherListenerForOutputDisconnect(
-            listenTogetherActive = state.listenTogetherActive,
-            isCurrentUserController = state.listenTogetherController,
-            previousRouteWasHeadsetLike = previous?.type?.let(::isHeadsetLikeOutput) == true,
-            newRouteIsBuiltinSpeaker = next.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-            outputDeviceRemoved = outputDeviceRemoved,
-            routeChanged = routeChanged
-        )
-
     private fun handlePhysicalUsbDetach(state: AudioDeviceRouteSnapshot, next: AudioDevice): Boolean {
         if (!state.usbExclusiveEnabled || isUsbOutputType(next.type)) return false
         if (port.nativeOpenGateReason()?.contains("usb_device_detached", ignoreCase = true) == true) {
@@ -254,7 +267,7 @@ internal class AudioDeviceRouteOwner(
             NPLogger.d(
                 "NERI-UsbExclusive",
                 "ignore Android route churn while native USB owns the device: " +
-                    "previous=${previous?.type}:${previous?.name} next=${next.type}:${next.name} topology=$usbTopologyChanged"
+                    "previous=${previous?.type} next=${next.type} topology=$usbTopologyChanged"
             )
             return true
         }
@@ -300,7 +313,7 @@ internal class AudioDeviceRouteOwner(
         port.logSnapshot("device_change")
         NPLogger.d(
             "NERI-PlayerManager",
-            "handleDeviceChange(): ${previous?.type}:${previous?.name} -> ${next.type}:${next.name}, isPlaying=${state.isPlaying}"
+            "handleDeviceChange(): ${previous?.type} -> ${next.type}, isPlaying=${state.isPlaying}"
         )
     }
 
@@ -359,7 +372,7 @@ internal class AudioDeviceRouteOwner(
         bluetoothDisconnectPauseJob = scope.launch {
             val restoreReason = sampleBluetoothDisconnect(previous, reason)
             bluetoothDisconnectPauseJob = null
-            NPLogger.d("NERI-PlayerManager", "bluetooth disconnect check finished: from=${previous.type}:${previous.name}, reason=$reason, restoreReason=$restoreReason")
+            NPLogger.d("NERI-PlayerManager", "bluetooth disconnect check finished: from=${previous.type}, reason=$reason, restoreReason=$restoreReason")
             if (restoreReason != null) {
                 port.restorePlayback(restoreReason)
                 return@launch
@@ -378,7 +391,7 @@ internal class AudioDeviceRouteOwner(
             if (!state.stopOnBluetoothDisconnect || !state.playbackActiveForNoisyRoute()) {
                 return "bluetooth_disconnect_canceled:$reason"
             }
-            val confirmed = port.readCurrentDevice()
+            val confirmed = port.readCurrentDevice(previous = currentDevice)
             publish(confirmed)
             if (!isBluetoothOutputType(confirmed.type) && confirmed.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
                 return "bluetooth_disconnect_rerouted:${confirmed.type}"
@@ -398,5 +411,83 @@ internal class AudioDeviceRouteOwner(
 
     private companion object {
         const val ROUTE_JITTER_REOPEN_COOLDOWN_MS = 4_000L
+    }
+}
+
+private fun AudioDevice.usesPort(outputType: Int, id: Int?): Boolean =
+    type == outputType && portId != null && portId == id
+
+private fun AudioDevice.changedOutputTo(other: AudioDevice): Boolean =
+    type != other.type || (portId != null && other.portId != null && portId != other.portId)
+
+// 系统可能先切换音轨，也可能先报告耳机移除，只在短时间内配对这两条通知
+private class ListenerOutputLoss(private val elapsedMs: () -> Long) {
+    private class Pending(val source: AudioDevice, val removed: Boolean, val timeMs: Long) {
+        fun recentAt(now: Long): Pending? = takeIf { now - timeMs in 0L..CALLBACK_PAIR_WINDOW_MS }
+
+        fun completes(previous: AudioDevice, next: AudioDevice, wasRemoved: (AudioDevice) -> Boolean): Boolean {
+            if (!source.changedOutputTo(next)) return false
+            // 移除时已核对过端口，切换途中的同类匿名路由不能推翻这次确认
+            if (removed) return !source.changedOutputTo(previous)
+            return !previous.changedOutputTo(next) && wasRemoved(source)
+        }
+    }
+
+    private var pending: Pending? = null
+
+    fun clear() {
+        pending = null
+    }
+
+    fun shouldMute(
+        state: AudioDeviceRouteSnapshot,
+        previous: AudioDevice?,
+        next: AudioDevice,
+        wasRemoved: (AudioDevice) -> Boolean
+    ): Boolean {
+        val listener = shouldMuteListenTogetherListenerForAudioRouteLoss(
+            state.listenTogetherActive, state.listenTogetherController
+        )
+        if (!listener || previous == null) {
+            clear()
+            return false
+        }
+        val now = elapsedMs()
+        if (pending?.recentAt(now)?.completes(previous, next, wasRemoved) == true) {
+            clear()
+            return true
+        }
+        return observeChange(state, previous, next, wasRemoved(previous), now)
+    }
+
+    private fun observeChange(
+        state: AudioDeviceRouteSnapshot,
+        previous: AudioDevice,
+        next: AudioDevice,
+        removed: Boolean,
+        now: Long
+    ): Boolean {
+        val headset = isHeadsetLikeOutput(previous.type)
+        val changed = previous.changedOutputTo(next)
+        val mute = shouldMuteListenTogetherListenerForOutputDisconnect(
+            listenTogetherActive = state.listenTogetherActive,
+            isCurrentUserController = state.listenTogetherController,
+            previousRouteWasHeadsetLike = headset,
+            newRouteIsBuiltinSpeaker = next.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            outputDeviceRemoved = removed,
+            routeChanged = changed
+        )
+        if (mute) {
+            clear()
+        } else if (headset && (changed || removed)) {
+            pending = Pending(previous, removed, now)
+        } else if (changed) {
+            clear()
+        }
+        return mute
+    }
+
+    private companion object {
+        const val CALLBACK_PAIR_WINDOW_MS = 1_500L
     }
 }

@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +50,8 @@ class TrackInsightOwnerTest {
         var cached = true
         var defer = false
         var decodedSeconds = 60
+        var onDecoded: () -> Unit = {}
+        var steadyTone = false
         override val recordingMs = MutableStateFlow(60_000L)
         var playingMs: Long by recordingMs::value
         var codecAvailable = true
@@ -89,10 +92,11 @@ class TrackInsightOwnerTest {
             val extractor = TrackFeatureExtractor(RATE)
             val block = RATE / 5
             repeat(decodedSeconds * 5) { part ->
-                val tone = FloatArray(block) { kotlin.math.sin((part * block + it) * 0.12f) * 0.4f }
+                val step = if (steadyTone || part / 5 % 2 == 0) 0.12f else 0.18f
+                val tone = FloatArray(block) { kotlin.math.sin((part * block + it) * step) * 0.4f }
                 extractor.push(tone, FloatArray(block), block)
             }
-            return extractor.finish()
+            return extractor.finish().also { onDecoded() }
         }
         override suspend fun lyrics(song: SongItem, allowNetwork: Boolean): List<TimedLyric> {
             lyricRequests += allowNetwork
@@ -114,6 +118,92 @@ class TrackInsightOwnerTest {
     private fun TestScope.port() = FakePort { testScheduler.currentTime }
     private fun FakePort.record(source: InsightSource) = saved[song.stableKey() to source]
     private fun FakePort.answerAll() { chorusAnswer = { chorus }; moodAnswer = { mood } }
+
+    @Test
+    fun legacyMoodIsRecomputedOnceWhileChorusOnlyRequestsAvoidDecoding() = runTest {
+        val port = port().apply { steadyTone = true }
+        val key = song.stableKey() to InsightSource.Local
+        val previous = TrackInsightRecord(
+            source = InsightSource.Local,
+            chorus = InsightAnswer(chorus.copy(source = InsightSource.Local)),
+            mood = InsightAnswer(mood.copy(source = InsightSource.Local)),
+            audioMs = 60_000,
+            revision = 3,
+            updatedAt = 0
+        )
+        port.saved[key] = previous
+        val owner = owner(port)
+        owner.ensure(song, onlyChorus)
+        assertEquals(0, port.decodeCalls)
+        repeat(2) { owner.ensure(song, onlyMood) }
+        val latest = port.saved.getValue(key)
+        assertEquals(1, port.decodeCalls)
+        assertEquals(4, latest.revision)
+        assertEquals(previous.chorus, latest.chorus)
+        assertNull(requireNotNull(latest.mood).value)
+    }
+
+    @Test
+    fun playingDurationCannotBridgeIncompatibleRecordingsWhileRefreshingMood() = runTest {
+        val port = port().apply {
+            playingMs = 65_000L
+            decodedSeconds = 70
+        }
+        val key = song.stableKey() to InsightSource.Local
+        val original = TrackInsightRecord(
+            InsightSource.Local, InsightAnswer(chorus.copy(source = InsightSource.Local)),
+            InsightAnswer(mood.copy(source = InsightSource.Local)), audioMs = 60_000, revision = 3, updatedAt = 0
+        )
+        port.saved[key] = original
+        val background = LocalInsightAnalysis(port, StandardTestDispatcher(testScheduler), background = true)
+        background.refresh(key.first, song, both.parts, allowNetworkLyrics = false) { TrackAudio.Local(port.audio) }
+        assertEquals(original, port.saved[key])
+        assertTrue(port.lyricRequests.isEmpty())
+
+        val owner = owner(port)
+        repeat(2) { owner.ensure(song, both) }
+        val refreshed = port.saved.getValue(key)
+        assertEquals(4, refreshed.revision)
+        assertEquals(70f, requireNotNull(refreshed.audioMs) / 1_000f, 1f)
+        assertNotNull(refreshed.chorus)
+        assertNotNull(refreshed.mood)
+        assertEquals(2, port.decodeCalls)
+    }
+
+    @Test
+    fun aConcurrentRefreshDuringDecodingMakesAnalysisAndSavingUnnecessary() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Local
+        val current = TrackInsightRecord(
+            InsightSource.Local, InsightAnswer(null), InsightAnswer(null), audioMs = 60_000, revision = 4, updatedAt = 1
+        )
+        port.onDecoded = { port.saved[key] = current }
+        owner(port).ensure(song, both.copy(source = InsightSource.Local))
+        assertTrue(port.lyricRequests.isEmpty())
+        assertTrue(port.overwrites.isEmpty())
+        assertEquals(current, port.saved[key])
+    }
+
+    @Test
+    fun aNewerLocalAnalysisIsNeverDowngradedToFillOnePart() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Local
+        val future = TrackInsightRecord(InsightSource.Local, null, null, audioMs = 60_000, revision = 5, updatedAt = 0)
+        port.saved[key] = future
+        owner(port).ensure(song, both)
+        assertEquals(0, port.decodeCalls)
+        assertEquals(future, port.saved[key])
+    }
+
+    @Test
+    fun aSteadyToneIsRememberedAsInconclusiveWithoutRepeatedDecoding() = runTest {
+        val port = port().apply { steadyTone = true }
+        val owner = owner(port)
+        repeat(2) { owner.ensure(song, onlyMood) }
+        val answer = requireNotNull(port.record(InsightSource.Local)?.mood)
+        assertNull(answer.value)
+        assertEquals(1, port.decodeCalls)
+    }
 
     /** 平台标注并不总是准，有结果时也要在本地算一份来补充。 */
     @Test
