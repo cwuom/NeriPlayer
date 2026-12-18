@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstddef>
+#include <vector>
+
+namespace neri::lyricalign {
+
+/** 模型输出：每 20 毫秒一帧，每帧是各个读音符号的对数概率，编号 0 是空白 */
+struct FrameScores {
+    const float* values = nullptr;
+    int frames = 0;
+    int symbols = 0;
+
+    const float* at(int frame) const { return values + static_cast<std::size_t>(frame) * symbols; }
+};
+
+/** 读音符号按顺序平铺；unitEnds[i] 是第 i 个字的符号终点，lineEnds[i] 是第 i 行的字终点 */
+struct Lyrics {
+    std::vector<int> symbols;
+    std::vector<int> unitEnds;
+    std::vector<int> lineEnds;
+
+    int units() const { return static_cast<int>(unitEnds.size()); }
+    int lines() const { return static_cast<int>(lineEnds.size()); }
+    int firstSymbol(int unit) const { return unit == 0 ? 0 : unitEnds[unit - 1]; }
+    int firstUnit(int line) const { return line == 0 ? 0 : lineEnds[line - 1]; }
+    int symbolCount(int line) const;
+
+    /** 终点都不回退、不越界，每个字至少一个符号，每行至少一个字，编号都在模型的范围内 */
+    bool valid(int symbolKinds) const;
+};
+
+/** 一个字的第一个和最后一个符号落在哪一帧 */
+struct Span {
+    int first = -1;
+    int last = -1;
+};
+
+/**
+ * 在 [firstFrame, endFrame) 里对齐 [firstLine, endLine) 这几行，结果写进 spans，按整首歌的编号
+ * 行与行之间可以夹着歌词里没有的人声；装不下时返回 false，spans 不变
+ */
+bool alignLines(
+    const FrameScores& scores,
+    const Lyrics& lyrics,
+    int firstLine,
+    int endLine,
+    int firstFrame,
+    int endFrame,
+    std::vector<Span>& spans
+);
+
+/** 这一行的每个符号在对齐到的范围里出现过的最高概率，取几何平均，0 到 1 */
+float lineConfidence(const FrameScores& scores, const Lyrics& lyrics, int line, const std::vector<Span>& spans);
+
+} // namespace neri::lyricalign

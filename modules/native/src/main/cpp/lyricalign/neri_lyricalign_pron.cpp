@@ -1,0 +1,520 @@
+#include "lyricalign/neri_lyricalign_pron.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace neri::lyricalign {
+namespace {
+
+constexpr char kMagic[] = {'N', 'P', 'R', '1'};
+constexpr int kHanziFirst = 0x3400;
+constexpr int kHanziCount = 0xA000 - kHanziFirst;
+constexpr int kKanaFirst = 0x30A0;
+constexpr int kKanaCount = 0x60;
+constexpr int kHiraganaToKatakana = 0x60;
+constexpr uint8_t kLongVowelMark = 0xFC;
+constexpr int kMaxInflection = 2;
+/** 表里没有的单个汉字，比任何查得到的读法都差 */
+constexpr float kUnknownKanjiCost = 30.0f;
+constexpr float kCostScale = 8.0f;
+
+bool isKanji(char16_t c) {
+    return (c >= 0x3400 && c <= 0x9FFF) || c == u'々' || c == u'〆' || c == u'ヶ';
+}
+
+bool isHiragana(char16_t c) {
+    return c >= u'ぁ' && c <= u'ゖ';
+}
+
+bool isSmallKana(uint8_t low) {
+    constexpr std::u16string_view kSmall = u"ァィゥェォャュョヮ";
+    return kSmall.find(static_cast<char16_t>(0x3000 | low)) != std::u16string_view::npos;
+}
+
+bool isWordCharacter(char16_t c) {
+    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9');
+}
+
+bool isApostrophe(char16_t c) {
+    return c == u'\'' || c == u'’';
+}
+
+char lowerAscii(char16_t c) {
+    if (isApostrophe(c)) {
+        return '\'';
+    }
+    return static_cast<char>(c >= u'A' && c <= u'Z' ? c + 32 : c);
+}
+
+bool endsWith(std::string_view text, std::string_view suffix) {
+    return text.size() >= suffix.size() && text.substr(text.size() - suffix.size()) == suffix;
+}
+
+std::string_view withoutQuotes(std::string_view word) {
+    const std::size_t first = word.find_first_not_of('\'');
+    return first == std::string_view::npos
+        ? std::string_view()
+        : word.substr(first, word.find_last_not_of('\'') - first + 1);
+}
+
+/** は 和 へ 当助词时读作 ワ 和 エ。后面跟着这些假名时多半是词头，不是助词 */
+char16_t particleSound(char16_t c, char16_t previous, char16_t next) {
+    constexpr std::u16string_view kStartsWithHa = u"じずなるしやらねれげくぐがか";
+    constexpr std::u16string_view kStartsWithHe = u"やんこ";
+    if (c == u'は' && (isKanji(previous) || kStartsWithHa.find(next) == std::u16string_view::npos)) {
+        return u'ワ';
+    }
+    if (c == u'へ' && previous != u' ' && kStartsWithHe.find(next) == std::u16string_view::npos) {
+        return u'エ';
+    }
+    return isHiragana(c) ? static_cast<char16_t>(c + kHiraganaToKatakana) : c;
+}
+
+/** 顺序读取数据文件，越界之后 ok 变成 false，再读什么都是空的 */
+struct Reader {
+    const uint8_t* cursor;
+    const uint8_t* end;
+    bool ok = true;
+
+    Bytes take(std::size_t count) {
+        if (static_cast<std::size_t>(end - cursor) < count) {
+            ok = false;
+            return {};
+        }
+        const Bytes part{cursor, count};
+        cursor += count;
+        return part;
+    }
+
+    uint32_t number() {
+        const Bytes raw = take(4);
+        return ok ? raw[0] | raw[1] << 8 | raw[2] << 16 | static_cast<uint32_t>(raw[3]) << 24 : 0;
+    }
+
+    Bytes block() { return take(number()); }
+};
+
+/** 一串 [长度, 内容] */
+bool readList(Bytes source, std::size_t count, std::vector<Bytes>& out) {
+    Reader reader{source.begin(), source.end()};
+    for (std::size_t i = 0; i < count && reader.ok; ++i) {
+        const Bytes length = reader.take(1);
+        out.push_back(reader.ok ? reader.take(length[0]) : Bytes{});
+    }
+    return reader.ok && out.size() == count;
+}
+
+/** 每项的长度换成每项的起点，最后多一个总长 */
+std::vector<uint32_t> startsOf(Bytes lengths, int shift = 0, int mask = 255) {
+    std::vector<uint32_t> starts(lengths.size + 1);
+    for (std::size_t i = 0; i < lengths.size; ++i) {
+        starts[i + 1] = starts[i] + ((lengths[i] >> shift) & mask);
+    }
+    return starts;
+}
+
+} // namespace
+
+PronunciationTable::PronunciationTable(const uint8_t* data, std::size_t size) {
+    Reader reader{data, data + size};
+    const Bytes magic = reader.take(sizeof(kMagic));
+    if (!reader.ok || std::memcmp(magic.data, kMagic, sizeof(kMagic)) != 0) {
+        return;
+    }
+    const uint32_t syllableCount = reader.number();
+    const Bytes syllables = reader.block();
+    hanzi_ = reader.take(static_cast<std::size_t>(kHanziCount) * 2).data;
+
+    const uint32_t wordCount = reader.number();
+    const Bytes wordLengths = reader.block();
+    const Bytes words = reader.block();
+    const Bytes symbolLengths = reader.block();
+    const Bytes symbols = reader.block();
+
+    const uint32_t spellingCount = reader.number();
+    const Bytes spellings = reader.block();
+    const Bytes kana = reader.block();
+    vowels_ = reader.block();
+    glide_ = reader.block();
+
+    const uint32_t kanjiCount = reader.number();
+    const Bytes keyLengths = reader.block();
+    const Bytes kanji = reader.block();
+    const Bytes after = reader.block();
+    const Bytes readingLengths = reader.block();
+    const Bytes readings = reader.block();
+    const Bytes cost = reader.block();
+
+    const bool countsMatch = wordLengths.size == wordCount && symbolLengths.size == wordCount &&
+        keyLengths.size == kanjiCount && readingLengths.size == kanjiCount && cost.size == kanjiCount &&
+        glide_.size == 3;
+    if (!reader.ok || !countsMatch) {
+        return;
+    }
+
+    wordAt_ = startsOf(wordLengths);
+    wordSymbolsAt_ = startsOf(symbolLengths);
+    kanjiAt_ = startsOf(keyLengths, 4, 15);
+    afterAt_ = startsOf(keyLengths, 0, 15);
+    readingsAt_ = startsOf(readingLengths);
+    const bool lengthsMatch = wordAt_.back() == words.size && wordSymbolsAt_.back() == symbols.size &&
+        static_cast<std::size_t>(kanjiAt_.back()) * 2 == kanji.size && afterAt_.back() == after.size &&
+        readingsAt_.back() == readings.size;
+    std::vector<Bytes> rules;
+    if (!lengthsMatch || !readList(syllables, syllableCount, syllables_) || !readList(kana, kKanaCount, kana_) ||
+        !readList(spellings, static_cast<std::size_t>(spellingCount) * 2, rules)) {
+        return;
+    }
+    for (int i = 0; i < kHanziCount; ++i) {
+        if (static_cast<uint32_t>(hanzi_[2 * i] | hanzi_[2 * i + 1] << 8) >= syllableCount) {
+            return;
+        }
+    }
+    for (std::size_t i = 0; i < rules.size(); i += 2) {
+        spellings_.push_back({{reinterpret_cast<const char*>(rules[i].data), rules[i].size}, rules[i + 1]});
+    }
+    for (const uint8_t length : keyLengths) {
+        longestKanji_ = std::max(longestKanji_, length >> 4);
+    }
+    words_ = reinterpret_cast<const char*>(words.data);
+    wordSymbols_ = symbols.data;
+    kanji_ = kanji.data;
+    after_ = after.data;
+    readings_ = readings.data;
+    cost_ = cost.data;
+    valid_ = true;
+}
+
+std::vector<std::vector<int>> PronunciationTable::read(
+    std::u16string_view text,
+    const std::vector<int>& unitEnds,
+    Language language
+) const {
+    UnitSymbols out(unitEnds.size());
+    std::vector<int> owner;
+    for (std::size_t unit = 0; unit < unitEnds.size(); ++unit) {
+        const std::size_t end = std::min(static_cast<std::size_t>(std::max(unitEnds[unit], 0)), text.size());
+        owner.resize(std::max(end, owner.size()), static_cast<int>(unit));
+    }
+    if (!valid_) {
+        return out;
+    }
+    const std::u16string_view covered = text.substr(0, owner.size());
+    if (language == Language::kChinese) {
+        readHanzi(covered, owner, out);
+    } else if (language == Language::kJapanese) {
+        readJapanese(covered, owner, out);
+    }
+    readWords(covered, owner, out);
+    return out;
+}
+
+void PronunciationTable::readHanzi(
+    std::u16string_view text,
+    const std::vector<int>& owner,
+    UnitSymbols& out
+) const {
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const int index = text[i] - kHanziFirst;
+        if (index < 0 || index >= kHanziCount) {
+            continue;
+        }
+        const Bytes syllable = syllables_[hanzi_[2 * index] | hanzi_[2 * index + 1] << 8];
+        out[owner[i]].insert(out[owner[i]].end(), syllable.begin(), syllable.end());
+    }
+}
+
+void PronunciationTable::readJapanese(
+    std::u16string_view text,
+    const std::vector<int>& owner,
+    UnitSymbols& out
+) const {
+    std::vector<std::vector<uint8_t>> kana(out.size());
+    for (std::size_t i = 0; i < text.size();) {
+        if (isKanji(text[i])) {
+            i = readKanjiRun(text, i, owner, kana);
+            continue;
+        }
+        const char16_t previous = i > 0 ? text[i - 1] : u' ';
+        const char16_t next = i + 1 < text.size() ? text[i + 1] : u' ';
+        const char16_t sound = particleSound(text[i], previous, next);
+        if (sound >= kKanaFirst && sound < kKanaFirst + kKanaCount) {
+            kana[owner[i]].push_back(static_cast<uint8_t>(sound & 255));
+        }
+        ++i;
+    }
+    for (std::size_t unit = 0; unit < kana.size(); ++unit) {
+        appendKana(kana[unit], out[unit]);
+    }
+}
+
+/** 读从 start 开始的一串汉字，返回这一串的终点；几个字共用一个读音时按音拍均分 */
+std::size_t PronunciationTable::readKanjiRun(
+    std::u16string_view text,
+    std::size_t start,
+    const std::vector<int>& owner,
+    std::vector<std::vector<uint8_t>>& kana
+) const {
+    std::size_t end = start;
+    while (end < text.size() && isKanji(text[end])) {
+        ++end;
+    }
+    uint8_t after[kMaxInflection];
+    int afterCount = 0;
+    while (afterCount < kMaxInflection && end + afterCount < text.size() && isHiragana(text[end + afterCount])) {
+        after[afterCount] = static_cast<uint8_t>(text[end + afterCount] & 255);
+        ++afterCount;
+    }
+    std::size_t position = start;
+    for (const Reading& reading : splitKanji(text.substr(start, end - start), after, afterCount)) {
+        std::vector<int> beats;
+        for (int i = 0; i < static_cast<int>(reading.kana.size); ++i) {
+            if (i == 0 || (!isSmallKana(reading.kana[i]) && reading.kana[i] != kLongVowelMark)) {
+                beats.push_back(i);
+            }
+        }
+        const int beatCount = static_cast<int>(beats.size());
+        beats.push_back(static_cast<int>(reading.kana.size));
+        for (int i = 0; i < reading.length; ++i) {
+            const int from = beats[beatCount * i / reading.length];
+            const int to = beats[beatCount * (i + 1) / reading.length];
+            std::vector<uint8_t>& target = kana[owner[position + i]];
+            target.insert(target.end(), reading.kana.begin() + from, reading.kana.begin() + to);
+        }
+        position += reading.length;
+    }
+    return end;
+}
+
+void PronunciationTable::appendKana(const std::vector<uint8_t>& kana, std::vector<int>& out) const {
+    for (const uint8_t character : kana) {
+        const int index = (0x3000 | character) - kKanaFirst;
+        // 只有数据文件损坏时才会不是片假名
+        if (index < 0 || index >= kKanaCount) {
+            continue;
+        }
+        Bytes symbols = kana_[index];
+        // 拗音要换掉前一个假名的元音
+        if (isSmallKana(character) && !out.empty()) {
+            if (std::find(vowels_.begin(), vowels_.end(), out.back()) != vowels_.end()) {
+                out.pop_back();
+            }
+            const bool glideAbsorbed = symbols.size > 0 && symbols[0] == glide_[0] && !out.empty() &&
+                (out.back() == glide_[1] || out.back() == glide_[2]);
+            if (glideAbsorbed) {
+                symbols = {symbols.data + 1, symbols.size - 1};
+            }
+        }
+        out.insert(out.end(), symbols.begin(), symbols.end());
+    }
+}
+
+void PronunciationTable::readWords(
+    std::u16string_view text,
+    const std::vector<int>& owner,
+    UnitSymbols& out
+) const {
+    for (std::size_t start = 0; start < text.size();) {
+        if (!isWordCharacter(text[start])) {
+            ++start;
+            continue;
+        }
+        std::size_t end = start;
+        std::string word;
+        while (end < text.size() && (isWordCharacter(text[end]) || isApostrophe(text[end]))) {
+            word += lowerAscii(text[end]);
+            ++end;
+        }
+        std::vector<int> symbols;
+        spellWord(word, symbols);
+        // 一个词拆在几个字里时，符号按字母数分
+        const std::size_t length = end - start;
+        for (std::size_t from = start; from < end;) {
+            std::size_t to = from;
+            while (to < end && owner[to] == owner[from]) {
+                ++to;
+            }
+            std::vector<int>& target = out[owner[from]];
+            target.insert(
+                target.end(),
+                symbols.begin() + static_cast<std::ptrdiff_t>(symbols.size() * (from - start) / length),
+                symbols.begin() + static_cast<std::ptrdiff_t>(symbols.size() * (to - start) / length)
+            );
+            from = to;
+        }
+        start = end;
+    }
+}
+
+void PronunciationTable::spellWord(const std::string& word, std::vector<int>& out) const {
+    constexpr const char* kDigits[] = {
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"
+    };
+    Bytes symbols;
+    const bool isNumber = std::all_of(word.begin(), word.end(), [](char c) { return c >= '0' && c <= '9'; });
+    if (isNumber) {
+        for (const char digit : word) {
+            if (findWord(kDigits[digit - '0'], symbols)) {
+                out.insert(out.end(), symbols.begin(), symbols.end());
+            }
+        }
+        return;
+    }
+    const std::string bare(withoutQuotes(word));
+    std::string letters = word;
+    letters.erase(std::remove(letters.begin(), letters.end(), '\''), letters.end());
+    // singin' 和 singin 都当作 singing
+    const bool droppedG = endsWith(word, "in'") || endsWith(word, "in");
+    const bool known = findWord(word, symbols) || findWord(bare, symbols) ||
+        (droppedG && findWord(bare + "g", symbols)) || findWord(letters, symbols);
+    if (known) {
+        out.insert(out.end(), symbols.begin(), symbols.end());
+    } else {
+        guessSpelling(letters, out);
+    }
+}
+
+/** 词典里没有的词按拼写猜，规则里长的排在前面 */
+void PronunciationTable::guessSpelling(std::string_view letters, std::vector<int>& out) const {
+    for (std::size_t i = 0; i < letters.size();) {
+        const std::string_view rest = letters.substr(i);
+        const auto rule = std::find_if(spellings_.begin(), spellings_.end(), [&](const Spelling& spelling) {
+            return !spelling.letters.empty() && rest.substr(0, spelling.letters.size()) == spelling.letters;
+        });
+        if (rule == spellings_.end()) {
+            ++i;
+            continue;
+        }
+        out.insert(out.end(), rule->symbols.begin(), rule->symbols.end());
+        i += rule->letters.size();
+    }
+}
+
+bool PronunciationTable::findWord(std::string_view word, Bytes& out) const {
+    const auto wordAt = [&](int index) {
+        return std::string_view(words_ + wordAt_[index], wordAt_[index + 1] - wordAt_[index]);
+    };
+    const int count = static_cast<int>(wordAt_.size()) - 1;
+    int low = 0;
+    int high = count;
+    while (low < high) {
+        const int middle = (low + high) / 2;
+        if (wordAt(middle) < word) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    if (low == count || wordAt(low) != word) {
+        return false;
+    }
+    out = {wordSymbols_ + wordSymbolsAt_[low], wordSymbolsAt_[low + 1] - wordSymbolsAt_[low]};
+    return true;
+}
+
+/** 键按 (汉字, 后面的假名) 排序 */
+int PronunciationTable::compareKanji(
+    int index,
+    std::u16string_view kanji,
+    const uint8_t* after,
+    int afterCount
+) const {
+    const int kanjiLength = static_cast<int>(kanjiAt_[index + 1] - kanjiAt_[index]);
+    const uint8_t* storedKanji = kanji_ + static_cast<std::size_t>(kanjiAt_[index]) * 2;
+    const int wanted = static_cast<int>(kanji.size());
+    for (int i = 0; i < std::min(kanjiLength, wanted); ++i) {
+        const int stored = storedKanji[2 * i] | storedKanji[2 * i + 1] << 8;
+        if (stored != kanji[i]) {
+            return stored < kanji[i] ? -1 : 1;
+        }
+    }
+    if (kanjiLength != wanted) {
+        return kanjiLength < wanted ? -1 : 1;
+    }
+    const int storedCount = static_cast<int>(afterAt_[index + 1] - afterAt_[index]);
+    const uint8_t* storedAfter = after_ + afterAt_[index];
+    for (int i = 0; i < std::min(storedCount, afterCount); ++i) {
+        if (storedAfter[i] != after[i]) {
+            return storedAfter[i] < after[i] ? -1 : 1;
+        }
+    }
+    return storedCount - afterCount;
+}
+
+int PronunciationTable::findKanji(std::u16string_view kanji, const uint8_t* after, int afterCount) const {
+    const int count = static_cast<int>(kanjiAt_.size()) - 1;
+    int low = 0;
+    int high = count;
+    while (low < high) {
+        const int middle = (low + high) / 2;
+        if (compareKanji(middle, kanji, after, afterCount) < 0) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low < count && compareKanji(low, kanji, after, afterCount) == 0 ? low : -1;
+}
+
+/** 先按后面两个假名找，找不到再放宽；不在一串汉字开头时，优先用复合词后半的读音 */
+int PronunciationTable::bestKanji(
+    std::u16string_view kanji,
+    const uint8_t* after,
+    int afterCount,
+    bool insideRun
+) const {
+    constexpr uint8_t kInsideRun = 0;
+    if (insideRun && afterCount == 0) {
+        if (const int found = findKanji(kanji, &kInsideRun, 1); found >= 0) {
+            return found;
+        }
+    }
+    for (int count = std::min(afterCount, kMaxInflection); count >= 0; --count) {
+        if (const int found = findKanji(kanji, after, count); found >= 0) {
+            return found;
+        }
+    }
+    return -1;
+}
+
+/** 把一串汉字切成表里有的词，总代价最小的切法最像真的 */
+std::vector<PronunciationTable::Reading> PronunciationTable::splitKanji(
+    std::u16string_view kanji,
+    const uint8_t* after,
+    int afterCount
+) const {
+    struct Step {
+        float cost = 1e30f;
+        int from = 0;
+        int entry = -1;
+    };
+    const int count = static_cast<int>(kanji.size());
+    std::vector<Step> steps(count + 1);
+    steps[0].cost = 0.0f;
+    for (int end = 1; end <= count; ++end) {
+        for (int start = std::max(0, end - longestKanji_); start < end; ++start) {
+            const int available = end == count ? afterCount : 0;
+            const int entry = bestKanji(kanji.substr(start, end - start), after, available, start > 0);
+            if (entry < 0 && end > start + 1) {
+                continue;
+            }
+            const float own = entry < 0 ? kUnknownKanjiCost : static_cast<float>(cost_[entry]) / kCostScale;
+            const float total = steps[start].cost + own;
+            if (total < steps[end].cost) {
+                steps[end] = {total, start, entry};
+            }
+        }
+    }
+    std::vector<Reading> readings;
+    for (int end = count; end > 0; end = steps[end].from) {
+        const int entry = steps[end].entry;
+        const Bytes kana = entry < 0
+            ? Bytes{}
+            : Bytes{readings_ + readingsAt_[entry], readingsAt_[entry + 1] - readingsAt_[entry]};
+        readings.push_back({end - steps[end].from, kana});
+    }
+    std::reverse(readings.begin(), readings.end());
+    return readings;
+}
+
+} // namespace neri::lyricalign
