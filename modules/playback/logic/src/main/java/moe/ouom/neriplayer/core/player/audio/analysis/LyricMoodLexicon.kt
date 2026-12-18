@@ -10,9 +10,10 @@ import moe.ouom.neriplayer.data.model.insight.MusicMood
  */
 internal object LyricMoodLexicon {
     private const val SATURATION = 3.2f
+    private const val MAX_MODIFIERS = 3
 
     private val phrases: Map<MusicMood, List<String>> = mapOf(
-        MusicMood.Happy to listOf("开心", "快乐", "欢笑", "微笑", "嬉しい", "楽しい", "笑顔"),
+        MusicMood.Happy to listOf("开心", "開心", "快乐", "快樂", "欢笑", "微笑", "嬉しい", "楽しい", "笑顔"),
         MusicMood.Energetic to listOf("奔跑", "跳动", "出发", "走り出", "踊ろう", "飛び出"),
         MusicMood.Euphoric to listOf("狂欢", "派对", "尖叫", "沸腾", "嗨起来", "パーティー"),
         MusicMood.Passionate to listOf("燃烧", "热血", "不放弃", "战斗", "勇敢", "逆风", "闘", "諦めない", "立ち上が", "負けない"),
@@ -22,7 +23,7 @@ internal object LyricMoodLexicon {
         MusicMood.Healing to listOf("温暖", "阳光", "陪伴", "别怕", "会好的", "治愈", "大丈夫", "そばにいる", "光が"),
         MusicMood.Relaxed to listOf("微风", "午后", "悠闲", "散步", "慢慢走", "のんびり"),
         MusicMood.Calm to listOf("宁静", "平静", "安静地", "静か"),
-        MusicMood.Dreamy to listOf("梦境", "星空", "银河", "云端", "宇宙", "夢の中", "星空", "銀河"),
+        MusicMood.Dreamy to listOf("梦境", "星空", "银河", "云端", "宇宙", "夢の中", "銀河"),
         MusicMood.Longing to listOf("想念", "思念", "想你", "回忆", "从前", "那年", "当年", "会いたい", "思い出", "あの日", "懐かし"),
         MusicMood.Lonely to listOf("孤独", "孤单", "寂寞", "一个人", "没有人懂", "独り", "ひとりぼっち", "寂しい"),
         MusicMood.Sad to listOf("眼泪", "哭泣", "难过", "悲伤", "泪水", "泪流", "遗憾", "涙", "悲しい", "悲しみ", "泣いて", "泣き"),
@@ -52,6 +53,19 @@ internal object LyricMoodLexicon {
     )
 
     private val wordPattern = Regex("[a-z']+")
+    private val negatives = setOf("not", "no", "never", "neither", "nor", "without", "cannot")
+    private val modifiers = setOf(
+        "at", "all", "so", "very", "quite", "too", "really", "even", "more", "longer", "ever", "that", "as",
+        "feel", "feeling", "be", "been", "seem"
+    )
+    private val negators = listOf(
+        "不是", "不得", "没有", "沒有", "未曾", "无法", "無法", "并非", "並非", "不", "没", "沒", "未", "非"
+    )
+    private val particles = listOf(
+        "那么", "那麼", "这么", "這麼", "怎么", "怎麼", "真的", "觉得", "覺得",
+        "很", "太", "再", "够", "夠", "会", "會", "能", "想"
+    )
+    private val negativeEndings = listOf("じゃない", "ではない", "じゃなかった", "ではなかった")
 
     /** 返回每种情绪 0..1 的证据强度；同一句反复唱只算两次，避免副歌一句话定调。 */
     fun evidence(lyrics: List<TimedLyric>): Map<MusicMood, Float> {
@@ -60,12 +74,63 @@ internal object LyricMoodLexicon {
         val hits = HashMap<MusicMood, Float>()
         for ((line, count) in lines) {
             val weight = count.coerceAtMost(2).toFloat()
-            val tokens = wordPattern.findAll(line).map(MatchResult::value).toSet()
+            val tokens = affirmedWords(line)
             for (mood in MusicMood.entries) {
-                val found = phrases[mood].orEmpty().count { it in line } + words[mood].orEmpty().count { it in tokens }
+                val found = phrases[mood].orEmpty().count { affirmedPhrase(line, it) } +
+                    words[mood].orEmpty().count { it in tokens }
                 if (found > 0) hits.merge(mood, weight * found.coerceAtMost(2), Float::plus)
             }
         }
         return hits.mapValues { 1f - exp(-it.value / SATURATION) }
+    }
+
+    // 否定只撤销附近的证据，不猜反义词，也不跨标点或分句
+    private fun affirmedWords(line: String): Set<String> = buildSet {
+        var end = 0
+        var remaining = 0
+        for (match in wordPattern.findAll(line.replace('’', '\''))) {
+            if (remaining > 0 && line.hasBreak(end, match.range.first)) remaining = 0
+            val word = match.value.trim('\'')
+            remaining = when {
+                word.isNegator() -> if (remaining == 0) MAX_MODIFIERS + 1 else 0
+                remaining == 0 -> {
+                    add(word)
+                    0
+                }
+                word in modifiers -> remaining - 1
+                else -> 0
+            }
+            end = match.range.last + 1
+        }
+    }
+
+    private fun String.isNegator() = this in negatives || endsWith("n't")
+
+    private fun String.hasBreak(from: Int, to: Int) = (from until to).any { !this[it].isInlineSpace() }
+
+    private fun Char.isInlineSpace() = isWhitespace() && this != '\n' && this != '\r'
+
+    private fun affirmedPhrase(line: String, phrase: String): Boolean {
+        var start = line.indexOf(phrase)
+        while (start >= 0) {
+            val end = start + phrase.length
+            if (!negatedBefore(line, start) && negativeEndings.none { line.startsWith(it, end) }) return true
+            start = line.indexOf(phrase, end)
+        }
+        return false
+    }
+
+    // 只检查词组之外的修饰语，保留“不放弃”和“没有人懂”等固定表达
+    private fun negatedBefore(line: String, start: Int): Boolean {
+        var end = start
+        var negated = false
+        repeat(MAX_MODIFIERS + 1) {
+            while (end > 0 && line[end - 1].isInlineSpace()) end--
+            val negative = negators.firstOrNull { line.startsWith(it, end - it.length) }
+            val part = negative ?: particles.firstOrNull { line.startsWith(it, end - it.length) } ?: return negated
+            if (negative != null) negated = !negated
+            end -= part.length
+        }
+        return negated
     }
 }
