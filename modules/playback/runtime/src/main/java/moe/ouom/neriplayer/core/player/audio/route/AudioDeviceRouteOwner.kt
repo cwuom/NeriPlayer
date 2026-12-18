@@ -186,7 +186,7 @@ internal class AudioDeviceRouteOwner(
     fun onPlaybackRouteChanged(initial: Boolean) {
         if (callback == null || bluetoothDisconnectPauseJob != null) return
         val state = port.snapshot()
-        if (state.usbExclusiveEnabled) return
+        if (state.usbExclusiveEnabled && port.nativeState().ownsPlayerOutput()) return
         val previous = currentDevice
         val next = port.readCurrentDevice()
         if (!routeChanged(previous, next)) return

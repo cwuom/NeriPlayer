@@ -40,6 +40,29 @@ class PlayerManagerAudioDeviceRoutePortTest {
     }
 
     @Test
+    fun `exclusive startup still finds a connected DAC before any media route is available`() {
+        val app = RuntimeEnvironment.getApplication()
+        val system = app.getSystemService(AudioManager::class.java)
+        val connected = system.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val previousApp = PlayerManager.engine.applicationForTest
+        val previousOutput = PlayerManager.playerPreferences.output
+        val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(usb.productName).thenReturn("DAC")
+        try {
+            PlayerManager.engine.installForTest(application = app)
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
+            shadowOf(system).setOutputDevices(listOf(device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), usb))
+            val selected = PlayerManagerAudioDeviceRoutePort.readCurrentDevice()
+            assertEquals(usb.type, selected.type)
+            assertEquals("DAC", selected.name)
+        } finally {
+            shadowOf(system).setOutputDevices(connected)
+            PlayerManager.playerPreferences.updateOutput { previousOutput }
+            PlayerManager.engine.installForTest(application = previousApp)
+        }
+    }
+
+    @Test
     fun `confirmation follows the routed track then media policy when a track disappears`() {
         val context = mock(Context::class.java)
         val manager = mock(AudioManager::class.java)
@@ -60,6 +83,8 @@ class PlayerManagerAudioDeviceRoutePortTest {
         val session = PlayerManager.runtimeSession
         val app = PlayerManager.engine.applicationForTest
         val output = PlayerManager.playerPreferences.output
+        val system = RuntimeEnvironment.getApplication().getSystemService(AudioManager::class.java)
+        val connected = system.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
         val port = PlayerManagerAudioDeviceRoutePort
         check(session.audioOutputRouteMonitor == null)
         try {
@@ -75,11 +100,27 @@ class PlayerManagerAudioDeviceRoutePortTest {
                 assertEquals(device.type, read.type)
                 assertTrue(read.name.isNotBlank())
             }
+            shadowOf(system).setOutputDevices(listOf(buds, usb, speaker))
+            PlayerManager.playerPreferences.updateOutput {
+                it.copy(usbExclusivePlaybackEnabled = true, allowMixedPlaybackEnabled = true)
+            }
+            assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, port.readCurrentDevice().type)
+            current = device(AudioDeviceInfo.TYPE_HDMI)
+            `when`(current.productName).thenReturn("Monitor")
+            assertEquals(AudioDeviceInfo.TYPE_HDMI, port.readCurrentDevice().type)
+            assertEquals("Monitor", port.readCurrentDevice().name)
+            current = device(AudioDeviceInfo.TYPE_LINE_ANALOG)
+            assertEquals(AudioDeviceInfo.TYPE_LINE_ANALOG, port.readCurrentDevice().type)
+            assertTrue(port.readCurrentDevice().name.isNotBlank())
+
+            PlayerManager.playerPreferences.updateOutput { it.copy(allowMixedPlaybackEnabled = false) }
+            assertEquals(current.type, port.readCurrentDevice().type)
             monitor.onTrackPlayback(track, false)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(wired.type, port.readCurrentDevice().type)
         } finally {
             session.stopAudioOutputRouteMonitor()
+            shadowOf(system).setOutputDevices(connected)
             PlayerManager.playerPreferences.updateOutput { output }
             PlayerManager.engine.installForTest(application = app)
         }
