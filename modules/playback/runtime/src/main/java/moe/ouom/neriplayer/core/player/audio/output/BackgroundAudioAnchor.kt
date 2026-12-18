@@ -1,10 +1,12 @@
-package moe.ouom.neriplayer.core.player.usb.system
+package moe.ouom.neriplayer.core.player.audio.output
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorSpec
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorTransferMode
@@ -14,17 +16,29 @@ import moe.ouom.neriplayer.core.player.policy.usb.isUsbExclusiveBackgroundAudioA
 import moe.ouom.neriplayer.core.player.policy.usb.shouldWriteUsbExclusiveBackgroundAudioAnchorCarrier
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveBackgroundAudioAnchorCarrier
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveBackgroundAudioAnchorSpecs
-import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 后台媒体锚点跟随系统默认路由，不指定输出设备：
- * Android 12+ 会把带显式路由的活跃媒体客户端所在设备当作媒体音量设备，
- * 指向扬声器会让后台音量键改扬声器档位，而不是 USB 设备档位
- */
-internal object UsbExclusiveBackgroundAudioAnchor {
-    private const val TAG = "NERI-UsbAudioAnchor"
-    private const val BYTES_PER_SAMPLE = 2
-    private const val STREAM_BUFFER_MULTIPLIER = 2
+// 跟随系统默认输出，指定扬声器会使部分设备的媒体音量键失去对 USB 输出的控制
+internal class BackgroundAudioAnchor(private val writerName: String) {
+    private companion object {
+        const val TAG = "NERI-BackgroundAudioAnchor"
+        const val BYTES_PER_SAMPLE = 2
+        const val STREAM_BUFFER_MULTIPLIER = 2
+        const val MAX_EMPTY_WRITES = 6
+        const val FIRST_RETRY_MS = 10L
+        const val MAX_RETRY_MS = 100L
+    }
+
+    // 每次服务心跳更新快照，只有真正路由到 USB 时才在写入线程检查输出列表
+    private class UsbClaim(context: Context, val isClaimed: () -> Boolean) {
+        val onlyOutputId by lazy {
+            runCatching {
+                val manager = context.applicationContext.getSystemService(AudioManager::class.java)
+                val outputs = manager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
+                    .filter { isUsbExclusiveBackgroundAudioAnchorUsbRoute(it.type) }
+                if (isUsbExclusiveAnchorRouteTheClaimedDevice(outputs.size)) outputs.single().id else null
+            }.getOrNull()
+        }
+    }
 
     private class ActiveAnchor(
         val track: AudioTrack,
@@ -42,9 +56,10 @@ internal object UsbExclusiveBackgroundAudioAnchor {
         var routedOutputType: Int? = null
 
         @Volatile
-        var routeIsOnlyUsbOutput = false
+        var usbClaim: UsbClaim? = null
 
-        var streamWriterRunning: AtomicBoolean? = null
+        @Volatile
+        var running = true
 
         var streamWriter: Thread? = null
     }
@@ -52,25 +67,14 @@ internal object UsbExclusiveBackgroundAudioAnchor {
     private val lock = Any()
     private var activeAnchor: ActiveAnchor? = null
 
-    @Volatile
-    private var usbStreamClaimed: () -> Boolean = { false }
-
-    @Volatile
-    private var audioManager: AudioManager? = null
-
-    fun start(context: Context, reason: String, usbStreamClaimed: () -> Boolean = { false }): Boolean {
-        this.usbStreamClaimed = usbStreamClaimed
-        audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+    fun start(context: Context, reason: String, usbStreamClaimed: (() -> Boolean)? = null): Boolean {
         synchronized(lock) {
-            val existing = activeAnchor
-            if (existing != null && existing.track.state == AudioTrack.STATE_INITIALIZED) {
-                return resume(existing, reason)
+            val anchor = activeAnchor?.takeIf { initialized(it.track) } ?: run {
+                releaseLocked("replace_unusable:$reason")
+                createAnchor(reason)?.also { activeAnchor = it } ?: return false
             }
-            releaseLocked("replace_unusable:$reason")
-
-            val created = createAnchor(reason) ?: return false
-            activeAnchor = created
-            return resume(created, reason)
+            anchor.usbClaim = usbStreamClaimed?.let { UsbClaim(context, it) }
+            return resume(anchor, reason)
         }
     }
 
@@ -80,19 +84,16 @@ internal object UsbExclusiveBackgroundAudioAnchor {
         }
     }
 
-    fun isActive(): Boolean {
-        return synchronized(lock) {
-            activeAnchor?.track?.let {
-                it.state == AudioTrack.STATE_INITIALIZED && it.playState == AudioTrack.PLAYSTATE_PLAYING
-            } == true
-        }
-    }
+    private fun initialized(track: AudioTrack): Boolean = runCatching {
+        track.state == AudioTrack.STATE_INITIALIZED
+    }.getOrDefault(false)
 
     fun diagnosticSummary(): String {
         return synchronized(lock) {
             val anchor = activeAnchor ?: return@synchronized "inactive"
-            val playing = anchor.track.state == AudioTrack.STATE_INITIALIZED &&
-                anchor.track.playState == AudioTrack.PLAYSTATE_PLAYING
+            val playing = runCatching {
+                initialized(anchor.track) && anchor.track.playState == AudioTrack.PLAYSTATE_PLAYING
+            }.getOrDefault(false)
             "playing=$playing spec=${anchor.spec.name} carrier=${anchor.carrierActive} " +
                 "route=${anchor.routedOutputId ?: "none"}/" +
                 "${anchor.routedOutputType ?: "none"} " +
@@ -118,7 +119,7 @@ internal object UsbExclusiveBackgroundAudioAnchor {
             2 -> AudioFormat.CHANNEL_OUT_STEREO
             else -> return null
         }
-        val bufferBytes = resolveBufferBytes(spec, channelMask)
+        val payloadBytes = spec.bufferFrames * spec.channelCount * BYTES_PER_SAMPLE
         val track = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -135,20 +136,20 @@ internal object UsbExclusiveBackgroundAudioAnchor {
                         .build()
                 )
                 .setTransferMode(platformTransferMode(spec.transferMode))
-                .setBufferSizeInBytes(bufferBytes)
+                .setBufferSizeInBytes(resolveBufferBytes(spec, channelMask, payloadBytes))
                 .build()
         }.onFailure { error ->
             NPLogger.w(TAG, "create failed reason=$reason spec=${spec.name}", error)
         }.getOrNull() ?: return null
 
-        if (track.state != AudioTrack.STATE_INITIALIZED) {
+        if (!initialized(track)) {
             NPLogger.w(TAG, "create returned uninitialized track reason=$reason spec=${spec.name}")
             releaseTrack(track)
             return null
         }
-        val silence = ByteArray(bufferBytes)
+        val silence = ByteArray(payloadBytes)
         val carrier = usbExclusiveBackgroundAudioAnchorCarrier(
-            bufferBytes = bufferBytes,
+            bufferBytes = payloadBytes,
             channelCount = spec.channelCount
         )
         val initialized = initializeTrack(track, spec, silence)
@@ -167,17 +168,17 @@ internal object UsbExclusiveBackgroundAudioAnchor {
 
     private fun resolveBufferBytes(
         spec: UsbExclusiveBackgroundAudioAnchorSpec,
-        channelMask: Int
+        channelMask: Int,
+        requestedBytes: Int
     ): Int {
-        val requestedBytes = spec.bufferFrames * spec.channelCount * BYTES_PER_SAMPLE
         if (spec.transferMode == UsbExclusiveBackgroundAudioAnchorTransferMode.StaticLoop) {
             return requestedBytes
         }
-        val minBufferBytes = AudioTrack.getMinBufferSize(
-            spec.sampleRateHz,
-            channelMask,
-            AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(0)
+        val minBufferBytes = runCatching {
+            AudioTrack.getMinBufferSize(spec.sampleRateHz, channelMask, AudioFormat.ENCODING_PCM_16BIT)
+        }.getOrDefault(0).coerceAtLeast(0)
+        // 拒绝超过一秒的最小缓冲区，避免异常设备值导致溢出或大额分配
+        require(minBufferBytes <= spec.sampleRateHz * spec.channelCount * BYTES_PER_SAMPLE)
         return maxOf(requestedBytes, minBufferBytes * STREAM_BUFFER_MULTIPLIER)
     }
 
@@ -213,82 +214,83 @@ internal object UsbExclusiveBackgroundAudioAnchor {
 
     private fun resume(anchor: ActiveAnchor, reason: String): Boolean {
         val track = anchor.track
-        val wasPlaying = track.playState == AudioTrack.PLAYSTATE_PLAYING
         val playing = runCatching {
-            if (!wasPlaying) {
-                track.play()
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) return@runCatching false
+            if (anchor.spec.transferMode == UsbExclusiveBackgroundAudioAnchorTransferMode.Streaming &&
+                anchor.streamWriter == null
+            ) {
+                val thread = Thread({ stream(anchor) }, writerName)
+                thread.isDaemon = true
+                anchor.streamWriter = thread
+                thread.start()
             }
-            track.playState == AudioTrack.PLAYSTATE_PLAYING
+            true
         }.onFailure { error ->
             NPLogger.w(TAG, "play failed reason=$reason", error)
         }.getOrDefault(false)
-        if (playing) {
-            ensureStreamingWriter(anchor)
-        }
-        if (playing && !wasPlaying) {
-            NPLogger.i(TAG, "started background media anchor reason=$reason spec=${anchor.spec.name}")
-        }
-        if (!playing) {
-            releaseLocked("play_failed:$reason")
-        }
+        if (!playing) releaseLocked("play_failed:$reason")
         return playing
     }
 
-    private fun ensureStreamingWriter(anchor: ActiveAnchor) {
-        if (anchor.spec.transferMode != UsbExclusiveBackgroundAudioAnchorTransferMode.Streaming) {
-            return
-        }
-        if (anchor.streamWriter?.isAlive == true) return
-        val running = AtomicBoolean(true)
-        val track = anchor.track
-        val specName = anchor.spec.name
-        anchor.streamWriterRunning = running
-        anchor.streamWriter = Thread(
-            {
-                while (running.get()) {
-                    val payload = resolveStreamingPayload(anchor)
-                    val written = try {
-                        track.write(payload, 0, payload.size, AudioTrack.WRITE_BLOCKING)
-                    } catch (error: Exception) {
-                        if (running.get()) {
-                            NPLogger.w(TAG, "stream write failed spec=$specName", error)
-                        }
-                        break
-                    }
-                    if (written < 0) {
-                        if (running.get()) {
-                            NPLogger.w(TAG, "stream write rejected spec=$specName result=$written")
-                        }
-                        break
-                    }
-                    if (written == 0) {
-                        Thread.yield()
-                    }
-                }
-                running.set(false)
-            },
-            "NeriUsbAudioAnchor"
-        ).apply {
-            isDaemon = true
-            start()
+    private fun stream(anchor: ActiveAnchor) {
+        try {
+            writeWhileActive(anchor)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (error: Exception) {
+            if (anchor.running) NPLogger.w(TAG, "stream write failed spec=${anchor.spec.name}", error)
+        } finally {
+            synchronized(lock) {
+                if (activeAnchor === anchor) releaseLocked("writer_stopped")
+            }
         }
     }
 
+    private fun writeWhileActive(anchor: ActiveAnchor) {
+        var offset = 0
+        var emptyWrites = 0
+        var retryMs = FIRST_RETRY_MS
+        while (anchor.running) {
+            val payload = resolveStreamingPayload(anchor)
+            val remaining = payload.size - offset
+            if (!anchor.running) return
+            val written = anchor.track.write(payload, offset, remaining, AudioTrack.WRITE_BLOCKING)
+            when {
+                written !in 0..remaining -> return
+                written == 0 -> {
+                    // 某些驱动在切换路由时连续返回零，留给下一次健康检查重建
+                    if (++emptyWrites >= MAX_EMPTY_WRITES) return
+                    Thread.sleep(retryMs)
+                    retryMs = minOf(retryMs * 2, MAX_RETRY_MS)
+                }
+                else -> {
+                    emptyWrites = 0
+                    retryMs = FIRST_RETRY_MS
+                    offset = if (written == remaining) 0 else offset + written
+                }
+            }
+        }
+    }
+
+    private fun routedDevice(track: AudioTrack): AudioDeviceInfo? =
+        if (Build.VERSION.SDK_INT >= 36) track.routedDevices.singleOrNull() else track.routedDevice
+
     private fun resolveStreamingPayload(anchor: ActiveAnchor): ByteArray {
-        val routedOutput = runCatching { anchor.track.routedDevice }.getOrNull()
-        val routedOutputId = routedOutput?.id
-        val routedOutputType = routedOutput?.type
+        val route = runCatching {
+            routedDevice(anchor.track)?.let { it.id to it.type }
+        }.getOrNull()
+        val routedOutputId = route?.first
+        val routedOutputType = route?.second
         val routeChanged = anchor.routedOutputId != routedOutputId ||
             anchor.routedOutputType != routedOutputType
-        if (routeChanged) {
-            anchor.routeIsOnlyUsbOutput = isUsbExclusiveBackgroundAudioAnchorUsbRoute(routedOutputType) &&
-                isUsbExclusiveAnchorRouteTheClaimedDevice(usbOutputCount())
-        }
+        val claim = anchor.usbClaim
         val carrierActive = shouldWriteUsbExclusiveBackgroundAudioAnchorCarrier(
             transferMode = anchor.spec.transferMode,
             routedToBuiltInOutput = isUsbExclusiveBackgroundAudioAnchorBuiltInRoute(routedOutputType),
-            routedToClaimedUsbOutput = anchor.routeIsOnlyUsbOutput &&
-                runCatching { usbStreamClaimed() }.getOrDefault(false),
+            routedToClaimedUsbOutput = claim != null && routedOutputId != null && routedOutputId > 0 &&
+                isUsbExclusiveBackgroundAudioAnchorUsbRoute(routedOutputType) &&
+                claim.onlyOutputId == routedOutputId && runCatching { claim.isClaimed() }.getOrDefault(false),
         )
         val carrierChanged = anchor.carrierActive != carrierActive
         anchor.routedOutputId = routedOutputId
@@ -305,19 +307,11 @@ internal object UsbExclusiveBackgroundAudioAnchor {
         return if (carrierActive) anchor.carrier else anchor.silence
     }
 
-    private fun usbOutputCount(): Int = runCatching {
-        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty().count { device ->
-            isUsbExclusiveBackgroundAudioAnchorUsbRoute(device.type)
-        }
-    }.getOrDefault(0)
-
     private fun releaseLocked(reason: String) {
         val anchor = activeAnchor ?: return
         activeAnchor = null
-        anchor.streamWriterRunning?.set(false)
-        anchor.streamWriter?.interrupt()
-        anchor.streamWriter = null
-        anchor.streamWriterRunning = null
+        anchor.running = false
+        anchor.streamWriter?.takeUnless { it === Thread.currentThread() }?.interrupt()
         releaseTrack(anchor.track)
         NPLogger.i(
             TAG,
@@ -327,12 +321,9 @@ internal object UsbExclusiveBackgroundAudioAnchor {
     }
 
     private fun releaseTrack(track: AudioTrack) {
-        runCatching {
-            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                track.pause()
-            }
-            track.release()
-        }.onFailure { error ->
+        runCatching { track.pause() }
+        runCatching { track.flush() }
+        runCatching { track.release() }.onFailure { error ->
             NPLogger.w(TAG, "release failed", error)
         }
     }

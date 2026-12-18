@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.path
 
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,8 +64,7 @@ object UsbExclusiveAudioPathTracker {
                 fallbackReason = fallbackReason,
                 inputFormat = inputFormat,
                 nativePaused = usingNative && !current.sinkPlaying,
-                hardwareVolume = usingNative && current.hardwareVolume,
-                hardwareVolumeFailed = usingNative && current.hardwareVolumeFailed,
+                hardwareVolumeStatus = if (usingNative) current.hardwareVolumeStatus else UsbHardwareVolumeStatus.FIXED,
                 generation = current.generation + 1L
             )
         }
@@ -102,7 +102,7 @@ object UsbExclusiveAudioPathTracker {
         _state.update { current -> current.copy(requestedVolume = volume) }
     }
 
-    fun updateHardwareVolume(available: Boolean, failed: Boolean) {
-        _state.update { current -> current.copy(hardwareVolume = available && !failed, hardwareVolumeFailed = failed) }
+    fun updateHardwareVolume(status: UsbHardwareVolumeStatus) {
+        _state.update { current -> current.copy(hardwareVolumeStatus = status) }
     }
 }

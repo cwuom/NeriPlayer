@@ -290,10 +290,9 @@ private fun UsbExclusiveRuntimeSummary(
     } else {
         null
     }
-    val volumeFailed = snapshot.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB &&
-        snapshot.hardwareVolumeFailed
-    val errorSummary = if (volumeFailed) {
-        stringResource(CoreCommonR.string.settings_usb_exclusive_volume_failed)
+    val volumeIssue = usbVolumeIssue(snapshot.effectivePath, snapshot.hardwareVolumeStatus)
+    val errorSummary = if (volumeIssue != null) {
+        stringResource(volumeIssue)
     } else {
         usbExclusiveIssueLabel(rawError)
     }
@@ -312,7 +311,7 @@ private fun UsbExclusiveRuntimeSummary(
             value = outputSummary
         )
     }
-    if (bitPerfectStatus != null && !volumeFailed) {
+    if (bitPerfectStatus != null && volumeIssue == null) {
         SettingsDivider()
         SettingsInfoItem(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_bit_perfect_status),

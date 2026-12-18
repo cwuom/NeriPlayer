@@ -35,10 +35,12 @@ internal class DlnaNetworkAndLockController(
     }
 
     private val appContext = context.applicationContext ?: context
-    private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-    private val connectivityManager =
-        appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val wifiManager = service(Context.WIFI_SERVICE) as? WifiManager
+    private val powerManager = service(Context.POWER_SERVICE) as? PowerManager
+    private val connectivityManager = service(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private fun service(name: String): Any? = runCatching { appContext.getSystemService(name) }
+        .logFallback(TAG) { "cast service unavailable: $name" }.getOrNull()
 
     private var multicastLock: WifiManager.MulticastLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -148,6 +150,7 @@ internal class DlnaNetworkAndLockController(
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     val becameAvailable = synchronized(this@DlnaNetworkAndLockController) {
+                        if (networkCallback !== this) return
                         val wasEmpty = activeLanNetworks.isEmpty()
                         activeLanNetworks.add(network)
                         wasEmpty
@@ -159,7 +162,7 @@ internal class DlnaNetworkAndLockController(
 
                 override fun onLost(network: Network) {
                     val allLost = synchronized(this@DlnaNetworkAndLockController) {
-                        activeLanNetworks.remove(network)
+                        if (networkCallback !== this || !activeLanNetworks.remove(network)) return
                         activeLanNetworks.isEmpty()
                     }
                     onLanNetworkLost(if (allLost) null else network)
@@ -169,6 +172,7 @@ internal class DlnaNetworkAndLockController(
             cm.registerNetworkCallback(request, cb)
         }.onFailure { err ->
             networkCallback = null
+            activeLanNetworks.clear()
             NPLogger.w(TAG, "Failed to register NetworkCallback", err)
         }
     }

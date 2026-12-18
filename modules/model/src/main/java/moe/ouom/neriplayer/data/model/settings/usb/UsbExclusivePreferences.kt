@@ -290,9 +290,15 @@ data class UsbExclusivePreferences(
 }
 
 fun normalizeUsbExclusiveDeviceKey(value: String?): String {
-    return value?.trim()
+    val key = value?.trim()
         ?.takeIf { it.isNotBlank() && !it.equals(DEFAULT_USB_EXCLUSIVE_DEVICE_KEY, ignoreCase = true) }
-        ?: DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+        ?: return DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+    // 设备选择按数值比较 VID 和 PID，保留不可解析的显式选择，避免意外切到自动模式
+    val parts = key.split(':', limit = 4)
+    if (parts.size != 4 || parts[0] != "usb" || parts[3].isBlank()) return key
+    val vendor = parts[1].toIntOrNull() ?: return key
+    val product = parts[2].toIntOrNull() ?: return key
+    return "usb:$vendor:$product:${parts[3]}"
 }
 
 fun normalizeUsbExclusiveForegroundBufferMs(value: Int): Int {

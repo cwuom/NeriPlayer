@@ -501,7 +501,8 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [libusb](https://github.com/libusb/libusb): USB özel çıkışı için cihaz erişimi
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
 - [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma modelini cihaz üzerinde çalıştırır
-- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ve [Free Music Archive](https://github.com/mdeff/fma) veri kümesi: bu modelin eğitim hedeflerinin ve eğitim seslerinin kaynağı
+- Standart model, [Free Music Archive](https://github.com/mdeff/fma) müzikleri ve [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ile üretilen vokal hedefleri kullanılarak eğitildi.
+- Ultra modeli [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) temel alınarak hazırlandı. Ayrıntılar için [model notlarına](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) bakın.
 
 ### Ağ, Birlikte Dinle ve senkronizasyon
 

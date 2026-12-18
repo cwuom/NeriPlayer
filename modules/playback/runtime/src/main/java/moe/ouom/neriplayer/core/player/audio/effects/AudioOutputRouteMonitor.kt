@@ -235,15 +235,18 @@ internal class AudioOutputRouteMonitor(
         onRouteChanged(nativeOutput ?: systemOutput())
     }
 
+    class MediaRoute(val devices: List<AudioDeviceInfo>, val inferredFromTypes: Boolean)
+
     /** 每次确认都重读音轨，null 表示没有路由报告，空列表表示报告的设备均无法识别 */
-    fun routedMediaDevices(): List<AudioDeviceInfo>? {
+    fun mediaRoute(): MediaRoute? {
         if (stopped || nativeOutput != null) return null
-        reportedOutputs()?.let { return it }
+        reportedOutputs()?.let { return MediaRoute(it, inferredFromTypes = false) }
         if (musicStreamDeviceTypes.isEmpty()) return null
-        return runCatching {
+        val candidates = runCatching {
             audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
                 .filter { it.mediaDeviceType in musicStreamDeviceTypes }
-        }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        return MediaRoute(candidates, inferredFromTypes = true)
     }
 
     private fun reportedOutputs(): List<AudioDeviceInfo>? {

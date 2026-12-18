@@ -10,6 +10,12 @@ internal val AudioDeviceInfo?.mediaDeviceType: Int
         AudioDeviceInfo.TYPE_UNKNOWN
     }
 
+internal fun AudioDeviceInfo.mediaPortId(): Int? = try {
+    id.takeIf { it > 0 }
+} catch (_: RuntimeException) {
+    null
+}
+
 internal fun AudioDeviceInfo?.isMediaSink(): Boolean = try {
     this?.isSink == true
 } catch (_: RuntimeException) {

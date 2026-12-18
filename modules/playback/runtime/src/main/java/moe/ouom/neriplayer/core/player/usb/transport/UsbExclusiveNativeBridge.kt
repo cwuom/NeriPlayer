@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.transport
 
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 import android.hardware.usb.UsbDeviceConnection
 import java.nio.ByteBuffer
@@ -257,10 +258,13 @@ internal object UsbExclusiveNativeBridge {
         }
     }
 
-    fun hasHardwareVolume(handle: Long): Boolean {
-        if (handle == 0L || !ensureLoaded()) return false
-        return callNativeBoolean("nativeHasHardwareVolume", { "handle=$handle" }) {
-            nativeHasHardwareVolume(handle)
+    fun hardwareVolumeMode(handle: Long): UsbHardwareVolumeStatus {
+        if (handle == 0L || !ensureLoaded()) return UsbHardwareVolumeStatus.RECONNECT
+        val mode = callNative("nativeHardwareVolumeMode", { "handle=$handle" }) { nativeHardwareVolumeMode(handle) }
+        return when (mode) {
+            0 -> UsbHardwareVolumeStatus.FIXED
+            1 -> UsbHardwareVolumeStatus.ACTIVE
+            else -> UsbHardwareVolumeStatus.RECONNECT
         }
     }
 
@@ -456,7 +460,7 @@ internal object UsbExclusiveNativeBridge {
     @JvmStatic
     private external fun nativeSetPlayerVolume(handle: Long, volume: Float): Boolean
     private external fun nativeSetHardwareVolume(handle: Long, fraction: Float): Boolean
-    private external fun nativeHasHardwareVolume(handle: Long): Boolean
+    private external fun nativeHardwareVolumeMode(handle: Long): Int
 
     @JvmStatic
     private external fun nativeSetPlayerBalance(handle: Long, balance: Float): Boolean

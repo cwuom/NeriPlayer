@@ -17,6 +17,7 @@ import kotlin.math.abs
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.usb.system.usbExclusiveEffectiveNativeVolume
 import moe.ouom.neriplayer.core.player.usb.system.usbExclusiveVolumeFraction
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHardwareVolumeStatus
 
 internal interface UsbExclusiveSinkVolumePort {
     fun bitPerfect(): Boolean
@@ -26,9 +27,9 @@ internal interface UsbExclusiveSinkVolumePort {
     fun setNativeVolume(handle: Long, volume: Float)
     fun setFallbackVolume(volume: Float)
     fun publishVolume(volume: Float)
-    fun hasHardwareVolume(handle: Long): Boolean
+    fun hardwareVolumeMode(handle: Long): UsbHardwareVolumeStatus
     fun setHardwareVolume(handle: Long, fraction: Float): Boolean
-    fun publishHardwareVolume(available: Boolean, failed: Boolean)
+    fun publishHardwareVolume(status: UsbHardwareVolumeStatus)
 }
 
 internal const val USB_EXCLUSIVE_ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
@@ -66,8 +67,7 @@ internal class UsbExclusiveSinkVolumeOwner(
     private val systemVolumeHandler = volumeHandler(systemVolumeThread)
     @Volatile private var cachedMusicVolumeFraction = if (audioManager == null && !observeSystemVolume) 1f else 0f
     @Volatile private var nativeHandle = 0L
-    private var hardwareVolumeAvailable = false
-    @Volatile private var hardwareVolumeFailed = false
+    @Volatile private var volumeStatus = UsbHardwareVolumeStatus.FIXED
     private val nativeOutputStateLock = Any()
     @Volatile private var nativeBitPerfect: Boolean? = null
     @Volatile private var nativeChannelBalance = Float.NaN
@@ -95,7 +95,7 @@ internal class UsbExclusiveSinkVolumeOwner(
         nativeHandle = handle
         nativeBitPerfect = null
         nativeChannelBalance = Float.NaN
-        hardwareVolumeAvailable = handle != 0L && port.hasHardwareVolume(handle)
+        volumeStatus = if (handle == 0L) UsbHardwareVolumeStatus.FIXED else port.hardwareVolumeMode(handle)
         // 打开后先同步写入硬件音量再出声，避免比特完美首包按 0 dB 播放
         updateOutputMode(publish = true)
         syncNativeChannelBalance()
@@ -119,7 +119,7 @@ internal class UsbExclusiveSinkVolumeOwner(
         port.setFallbackVolume(playerVolume)
     }
 
-    fun effectiveNativeVolume(): Float = if (hardwareVolumeFailed) 0f else usbExclusiveEffectiveNativeVolume(
+    fun effectiveNativeVolume(): Float = if (volumeStatus.failed) 0f else usbExclusiveEffectiveNativeVolume(
         playerVolume = playerVolume,
         systemVolumeFraction = cachedMusicVolumeFraction,
         bitPerfect = nativeBitPerfect ?: port.bitPerfect(),
@@ -266,7 +266,7 @@ internal class UsbExclusiveSinkVolumeOwner(
 
     internal fun updateSystemVolumeFraction(nextVolumeFraction: Float): Unit = synchronized(nativeOutputStateLock) {
         val next = usbExclusiveVolumeFraction(nextVolumeFraction)
-        if (next == cachedMusicVolumeFraction && !hardwareVolumeFailed) return
+        if (next == cachedMusicVolumeFraction && volumeStatus != UsbHardwareVolumeStatus.RETRY) return
         cachedMusicVolumeFraction = next
         if (nativeHandle == 0L) return
         updateOutputMode()
@@ -274,10 +274,14 @@ internal class UsbExclusiveSinkVolumeOwner(
     }
 
     private fun applyHardwareVolume(target: Float, publish: Boolean) {
-        val failed = hardwareVolumeAvailable && !port.setHardwareVolume(nativeHandle, target)
-        if (publish || failed != hardwareVolumeFailed) {
-            hardwareVolumeFailed = failed
-            port.publishHardwareVolume(hardwareVolumeAvailable && !failed, failed)
+        val status = when (val current = volumeStatus) {
+            UsbHardwareVolumeStatus.FIXED, UsbHardwareVolumeStatus.RECONNECT -> current
+            UsbHardwareVolumeStatus.ACTIVE, UsbHardwareVolumeStatus.RETRY ->
+                if (port.setHardwareVolume(nativeHandle, target)) UsbHardwareVolumeStatus.ACTIVE else UsbHardwareVolumeStatus.RETRY
+        }
+        if (publish || status != volumeStatus) {
+            volumeStatus = status
+            port.publishHardwareVolume(status)
         }
     }
 }

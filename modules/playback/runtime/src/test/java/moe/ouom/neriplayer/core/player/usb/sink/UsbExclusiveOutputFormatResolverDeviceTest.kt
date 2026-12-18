@@ -11,6 +11,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.usb.device.uac2PlaybackDescriptors
+import moe.ouom.neriplayer.core.player.usb.session.PlayerPcmOpenRequest
+import moe.ouom.neriplayer.core.player.usb.session.UsbSessionDevice
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,6 +81,60 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun truncatedUtf8ProductMatchesTheOpenedDacWithoutLosingItsFullKey() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val product = "耳机".repeat(6)
+        `when`(usb.deviceList.values.single().productName).thenReturn(product)
+        val port = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, product.take(10))
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(port))
+        val key = "usb:4660:22136:$product"
+        assertEquals(key, resolve(context, key).device?.key)
+        assertEquals(key, resolve(context).device?.key)
+    }
+
+    @Test
+    fun systemCapabilitiesStayWithThePermittedUsbHostUntilOpen() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audio = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One")
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(audio))
+        val resolution = resolve(context)
+        val expected = UsbSessionDevice(0, "/dev/bus/usb/001/002", "usb:4660:22136:dac_one")
+        assertEquals(expected, resolution.device)
+        fun request(value: UsbOutputFormatResolution) = PlayerPcmOpenRequest.create(
+            context, 44_100, 2, C.ENCODING_PCM_16BIT, "PCM", value
+        )
+        assertNull(request(resolution.copy(format = null)))
+        assertNull(request(resolution.copy(device = null)))
+        val bound = checkNotNull(request(resolution))
+        assertEquals(expected, bound.device)
+        assertEquals("active_gate", bound.freshOpenReason(null, "active_gate"))
+        assertNull(bound.freshOpenReason(expected, null))
+        assertEquals("usb_device_changed", bound.freshOpenReason(expected.copy(id = 2), null))
+    }
+
+    @Test
+    fun resolverRejectsAUniqueLabelContradictedByTheOtherHost() {
+        val context = routingDisabledContext()
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val first = usb.deviceList.values.single()
+        val other = mock(UsbDevice::class.java)
+        `when`(other.deviceName).thenReturn("other")
+        `when`(other.productName).thenReturn("DAC Two")
+        `when`(other.interfaceCount).thenReturn(1)
+        val streaming = first.getInterface(0)
+        `when`(other.getInterface(0)).thenReturn(streaming)
+        `when`(usb.deviceList).thenReturn(hashMapOf("a" to first, "b" to other))
+        val unrelated = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Unknown")
+        val borrowed = output(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One", sampleRates = intArrayOf(96_000))
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unrelated, borrowed))
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:4660:22136:dac_one").error)
+    }
+
+    @Test
     fun `a nameless port requires a unique known host and a complete scan`() {
         val context = routingDisabledContext()
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -87,6 +143,7 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
         `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unknown))
         val key = "usb:4660:22136:dac_one"
         assertEquals(2, resolve(context, key).format?.channelCount)
+        assertEquals(2, resolve(context, "usb:04660:022136:dac_one").format?.channelCount)
         assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:7:8:other").error)
         val same = usb.deviceList.values.single()
         `when`(usb.deviceList).thenReturn(hashMapOf("a" to same, "b" to same))

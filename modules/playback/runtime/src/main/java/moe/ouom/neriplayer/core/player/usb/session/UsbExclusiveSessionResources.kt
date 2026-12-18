@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.usb.transport.allowsAlternativeOutputRetr
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveTransferWindowDurationMs
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 
 internal class UsbExclusiveSessionResources(
     private val ioGate: UsbExclusiveIoGate,
@@ -153,18 +154,23 @@ internal class UsbExclusiveSessionResources(
     private fun normalizePreferredDeviceKey(selectedKey: String): String =
         selectedKey.ifBlank { DEFAULT_USB_EXCLUSIVE_DEVICE_KEY }
 
-    fun openDevice(context: Context, selectedDeviceKey: String): OpenedDevice? {
+    fun openDevice(
+        context: Context,
+        selectedDeviceKey: String,
+        expectedDevice: UsbSessionDevice? = null
+    ): OpenedDevice? {
         val opened = openDeviceConnection(context, selectedDeviceKey) ?: return null
         val (device, connection) = opened
         // 授权可能在打开连接后失效，读取身份成功前不移交连接
         val result = try {
             val snapshot = OpenedDevice(device, connection)
             val key = device.usbExclusiveDeviceKey(snapshot.productName)
-            if (selectedDeviceKey != DEFAULT_USB_EXCLUSIVE_DEVICE_KEY && selectedDeviceKey != key) {
+            val identity = UsbSessionDevice(device.deviceId, device.deviceName, key)
+            if (!matchesOpenTarget(identity, selectedDeviceKey, expectedDevice)) {
                 closeIdleConnection(connection)
                 return null
             }
-            activeDevice.set(UsbSessionDevice(device.deviceId, device.deviceName, key))
+            activeDevice.set(identity)
             snapshot
         } catch (error: RuntimeException) {
             closeIdleConnection(connection)
@@ -173,6 +179,11 @@ internal class UsbExclusiveSessionResources(
         }
         ioGate.open()
         return result
+    }
+
+    private fun matchesOpenTarget(identity: UsbSessionDevice, key: String, expected: UsbSessionDevice?): Boolean {
+        if (expected != null && identity != expected) return false
+        return key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || identity.key == normalizeUsbExclusiveDeviceKey(key)
     }
 
     fun openTone(context: Context, openedDevice: OpenedDevice): ToneOpenResult {

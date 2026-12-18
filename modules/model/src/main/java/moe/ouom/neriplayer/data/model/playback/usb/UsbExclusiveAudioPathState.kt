@@ -1,5 +1,12 @@
 package moe.ouom.neriplayer.data.model.playback.usb
 
+enum class UsbHardwareVolumeStatus(val failed: Boolean) {
+    FIXED(false),
+    ACTIVE(false),
+    RETRY(true),
+    RECONNECT(true)
+}
+
 data class UsbExclusiveAudioPathState(
     val requestedPath: String = REQUESTED_SYSTEM,
     val effectivePath: String = EFFECTIVE_SYSTEM,
@@ -10,10 +17,12 @@ data class UsbExclusiveAudioPathState(
     val sinkPlaying: Boolean = false,
     val nativePaused: Boolean = false,
     val requestedVolume: Float = 1f,
-    val hardwareVolume: Boolean = false,
     val generation: Long = 0L,
-    val hardwareVolumeFailed: Boolean = false
+    val hardwareVolumeStatus: UsbHardwareVolumeStatus = UsbHardwareVolumeStatus.FIXED
 ) {
+    val hardwareVolume: Boolean get() = hardwareVolumeStatus == UsbHardwareVolumeStatus.ACTIVE
+    val hardwareVolumeFailed: Boolean get() = hardwareVolumeStatus.failed
+
     companion object {
         const val REQUESTED_SYSTEM = "SYSTEM_AUDIO"
         const val REQUESTED_NATIVE_USB = "NATIVE_USB"

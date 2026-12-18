@@ -176,7 +176,6 @@ struct UsbFeatureUnitState {
     std::vector<FeatureUnitRestoreEntry> restore;
     std::vector<neri::usb::control::FeatureUnitVolume> hardwareVolume;
     std::vector<neri::usb::control::FeatureUnitControl> hardwareMute;
-    bool incompleteVolume = false;
     neri::usb::control::HardwareVolume volume;
     std::string status = "not_attempted";
 };

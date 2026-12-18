@@ -10,10 +10,12 @@ import android.os.Looper
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor.MediaRoute
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
 import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
+import moe.ouom.neriplayer.core.player.audio.mediaPortId
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
@@ -45,21 +47,45 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         PlayerManager.ensureInitialized()
     }
 
-    override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
-        val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices()
-        val usb = preferConnectedUsb(routed != null)
-        val devices = if (refreshConnections || usb || routed == null) {
+    override fun readCurrentDevice(refreshConnections: Boolean, previous: AudioDevice?): AudioDevice {
+        val route = PlayerManager.runtimeSession.audioOutputRouteMonitor?.mediaRoute()
+        val usb = preferConnectedUsb(route != null)
+        val devices = if (refreshConnections || usb || route == null) {
             connectedOutputs(refreshConnections)
         } else emptyArray()
-        return toAudioDevice(preferredOutputDevice(devices, usb, routed))
+        val selected = preferredOutputDevice(devices, usb, route?.devices)
+        return toAudioDevice(selected, routeFor(selected, route, devices), previous)
     }
 
-    private fun toAudioDevice(selected: AudioDeviceInfo?): AudioDevice {
+    private fun routeFor(selected: AudioDeviceInfo?, route: MediaRoute?, connected: Array<AudioDeviceInfo>): MediaRoute {
+        // 使用选择时的那份路由，独占输出可能来自系统音轨以外的 USB 设备
+        if (route != null && route.devices.any { it === selected }) return route
+        return MediaRoute(connected.asList(), inferredFromTypes = true)
+    }
+
+    private fun toAudioDevice(
+        selected: AudioDeviceInfo?,
+        candidates: MediaRoute,
+        previous: AudioDevice?
+    ): AudioDevice {
         val type = selected.mediaDeviceType
         if (selected == null || type == AudioDeviceInfo.TYPE_UNKNOWN) {
             return AudioDevice(PlayerManager.getLocalizedString(CoreCommonR.string.device_speaker), AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         }
-        return AudioDevice(outputName(selected, type), type)
+        val sameType = candidates.devices.filter { it.mediaDeviceType == type }
+        if (sameType.size > 1) {
+            // 已知路由不随列表重排而改变，只有连接列表时不能凭顺序猜端口
+            previousOutput(previous, sameType, type)?.let { return it }
+            if (candidates.inferredFromTypes) return AudioDevice(outputName(selected, type), type)
+        }
+        return AudioDevice(outputName(selected, type), type, selected.mediaPortId())
+    }
+
+    private fun previousOutput(previous: AudioDevice?, candidates: List<AudioDeviceInfo>, type: Int): AudioDevice? {
+        if (previous?.type != type) return null
+        val portId = previous.portId ?: return null
+        val retained = candidates.firstOrNull { it.mediaPortId() == portId } ?: return null
+        return AudioDevice(outputName(retained, type), type, portId)
     }
 
     // 独占偏好打开时也可能由系统出声，只有接管或等待重连时才覆盖已知的媒体路由

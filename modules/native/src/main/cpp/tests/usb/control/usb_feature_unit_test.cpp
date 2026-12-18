@@ -42,6 +42,38 @@ void rejectsAnIncompleteStereoUnit() {
     assert(isFixedVolumeDevice({narrow}, 1));
 }
 
+void failedDefaultsCannotConfirmUnityOrLeakSamples() {
+    using neri::usb::control::HardwareVolume;
+    using neri::usb::control::HardwareVolumeMode;
+    HardwareVolume state;
+    const auto left = channelVolume(1, 1);
+    const auto right = channelVolume(1, 2);
+    const auto volume = [](const auto&, int16_t) { return 2; };
+    const auto mute = [](const auto&, bool) { return 1; };
+    // 两个音量都写入成功，仍有一个声道没有确认解除静音
+    assert(state.initialize(4, 1, {left, right}, 2).empty());
+    assert(state.mode() == HardwareVolumeMode::Reconnect);
+    assert(!state.apply(1.0f, {left, right}, {}, volume, mute));
+    uint8_t sample = 42;
+    state.silenceIfNeeded(&sample, 1);
+    assert(sample == 0);
+    assert(state.initialize(2, 0, {left}, 2).empty());
+    assert(state.mode() == HardwareVolumeMode::Reconnect);
+    assert(state.initialize(1, 0, {left}, 2).empty());
+    assert(state.mode() == HardwareVolumeMode::Reconnect);
+    const auto selected = state.initialize(4, 2, {left, right}, 2);
+    assert(state.mode() == HardwareVolumeMode::Adjustable);
+    assert(selected.size() == 2);
+    assert(state.apply(1.0f, selected, {}, volume, mute));
+    sample = 42;
+    state.silenceIfNeeded(&sample, 1);
+    assert(sample == 42);
+    assert(state.initialize(1, 0, {}, 2).empty());
+    assert(state.mode() == HardwareVolumeMode::Reconnect);
+    assert(state.initialize(0, 0, {}, 2).empty());
+    assert(state.mode() == HardwareVolumeMode::Fixed);
+}
+
 void checksEveryControlAndReplaysTheWholeRequestAfterFailure() {
     using neri::usb::control::FeatureUnitControl;
     using neri::usb::control::HardwareVolume;
@@ -51,6 +83,7 @@ void checksEveryControlAndReplaysTheWholeRequestAfterFailure() {
         for (int failure = 1; failure <= 4; ++failure) {
             if (failure > 2 && error == 1) continue;
             HardwareVolume state;
+            assert(state.initialize(4, 2, volumes, 2).size() == 2);
             int writes = 0;
             const auto volume = [&](const auto&, int16_t) { return ++writes == failure ? error : 2; };
             const auto mute = [&](const auto&, bool) { return ++writes == failure ? error : 1; };
@@ -77,6 +110,7 @@ void zeroGainStillSilencesADeviceWithoutMuteControls() {
     const auto volume = [](const auto&, int16_t) { return 2; };
     const auto mute = [](const auto&, bool) { return 1; };
     uint8_t sample = 42;
+    assert(state.initialize(1, 0, volumes, 2).size() == 1);
     assert(state.apply(0.0f, volumes, {}, volume, mute));
     state.silenceIfNeeded(&sample, 1);
     assert(sample == 0);
@@ -135,6 +169,7 @@ void keepsRequestedVolumeWithoutUsableResolution() {
 
 int main() {
     rejectsAnIncompleteStereoUnit();
+    failedDefaultsCannotConfirmUnityOrLeakSamples();
     checksEveryControlAndReplaysTheWholeRequestAfterFailure();
     zeroGainStillSilencesADeviceWithoutMuteControls();
     restoresUnmutedOriginalAfterVolumeMute();

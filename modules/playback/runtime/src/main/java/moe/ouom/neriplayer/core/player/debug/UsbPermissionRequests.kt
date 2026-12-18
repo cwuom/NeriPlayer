@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -30,46 +32,66 @@ internal class UsbPermissionRequests(
         const val ACTION = "moe.ouom.neriplayer.action.USB_EXCLUSIVE_PERMISSION"
         const val REQUEST_ID = "neriplayer.usb.request"
         const val COOLDOWN_MS = 3_000L
+        val GRANT_CHECK_DELAYS_MS = longArrayOf(100L, 300L, 600L, 2_000L)
     }
 
     private data class Target(val device: UsbDevice, val identity: String, val granted: Boolean)
-    private data class Request(val id: Long, val identity: String, val startedAtMs: Long)
+    private data class Request(val id: Long, val identity: String)
+    private data class Answer(val identity: String, val allowed: Boolean, val atMs: Long)
 
     @Volatile
     var lastEvent: UsbPermissionDebugEvent? = null
         private set
 
     private var nextId = SystemClock.elapsedRealtimeNanos()
-    private var lastAttempt: Request? = null
+    private var answer: Answer? = null
     private var pending: Request? = null
     private var registered: Context? = null
+    private val grantChecks by lazy { Handler(Looper.getMainLooper()) }
 
-    private fun currentTarget(context: Context, manager: UsbManager): Target? = readUsbDeviceInfo {
+    private fun candidates(context: Context, manager: UsbManager): List<Target>? = readUsbDeviceInfo {
         val key = selectedKey(context)
-        val devices = manager.deviceList.values
+        manager.deviceList.values
             .filter { it.hasAudioStreamingInterface() && it.matchesUsbExclusiveDeviceKey(key) }
             .map { Target(it, it.identity(), manager.hasPermission(it)) }
-        selectUsbPermissionTarget(devices) { it.granted }
     }
 
-    @Synchronized
     fun ensure(context: Context, reason: String): Boolean {
         val app = context.applicationContext ?: context
-        val manager = app.usbServiceOrNull() ?: return false
-        val target = currentTarget(app, manager) ?: return false
-        if (target.granted) {
-            // 授权可能先于广播可见，同一请求仍由结果接收器通知播放端一次
+        val notify = synchronized(this) {
+            val manager = app.usbServiceOrNull() ?: return false
+            val devices = candidates(app, manager) ?: return false
+            retireMissing(devices)
+            val target = selectUsbPermissionTarget(devices) { it.granted } ?: return false
+            if (!target.granted) {
+                requestIfNeeded(app, manager, target)
+                return false
+            }
+            // 权限可能先于广播可见，不能提前注销同一请求的接收器
             if (pending?.identity != target.identity) release()
-            lastAttempt = null
-            lastEvent = readUsbDeviceInfo { target.device.event(true, "$reason:already_granted") }
-            return true
+            finishGrant(target, "$reason:already_granted")
         }
+        if (notify) onGranted()
+        return true
+    }
 
-        val now = SystemClock.elapsedRealtime()
-        val previous = lastAttempt
-        if (previous?.identity == target.identity && now - previous.startedAtMs < COOLDOWN_MS) return false
-        val request = Request(++nextId, target.identity, now)
-        lastAttempt = request
+    private fun retireMissing(devices: List<Target>) {
+        // 只有完整扫描才能确认目标已离开，服务暂不可用时仍保留原弹窗的回调
+        pending?.let { request ->
+            if (devices.none { it.identity == request.identity }) release()
+        }
+        answer?.let { result ->
+            if (devices.none { it.identity == result.identity }) answer = null
+        }
+    }
+
+    private fun requestIfNeeded(app: Context, manager: UsbManager, target: Target) {
+        // 重连轮询不能替换还在等待用户确认的系统弹窗
+        if (pending?.identity == target.identity) return
+        val previous = answer
+        if (previous?.identity == target.identity && SystemClock.elapsedRealtime() - previous.atMs < COOLDOWN_MS) return
+        answer = null
+        val request = Request(++nextId, target.identity)
         pending = request
         val requested = readUsbDeviceInfo {
             register(app)
@@ -78,16 +100,13 @@ internal class UsbPermissionRequests(
             manager.requestPermission(target.device, PendingIntent.getBroadcast(app, 0, intent, flags))
             true
         }
-        if (requested != true) {
-            release()
-            lastAttempt = null
-        }
-        return false
+        if (requested != true) release()
     }
 
     private fun register(context: Context) {
         if (registered != null) return
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(ACTION).apply { addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         registered = context
     }
 
@@ -100,9 +119,17 @@ internal class UsbPermissionRequests(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION) return
-            if (readUsbDeviceInfo { complete(context, intent) } == true) onGranted()
+            when (intent.action) {
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> readUsbDeviceInfo { retireDetached(intent) }
+                ACTION -> if (readUsbDeviceInfo { complete(context, intent) } == true) onGranted()
+            }
         }
+    }
+
+    @Synchronized
+    private fun retireDetached(intent: Intent) {
+        val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java) ?: return
+        if (pending?.identity == device.identity()) release()
     }
 
     @Synchronized
@@ -113,14 +140,46 @@ internal class UsbPermissionRequests(
         val device = IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
             ?: return false
         if (device.identity() != request.identity) return false
-        // 请求弹窗期间用户可能切换 DAC 或拔出再接入，按当前设备和权限决定是否恢复
-        val manager = context.usbServiceOrNull() ?: return false
-        val target = currentTarget(context, manager) ?: return false
-        if (target.identity != request.identity) return false
-        val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && target.granted
-        if (granted) lastAttempt = null
-        lastEvent = device.event(granted, "permission_result")
-        return granted
+        val allowed = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+        val result = Answer(request.identity, allowed, SystemClock.elapsedRealtime())
+        answer = result
+        if (!allowed) {
+            lastEvent = readUsbDeviceInfo { device.event(false, "permission_result") }
+            return false
+        }
+        return verifyGrant(context, result, 0)
+    }
+
+    // 这是一次性广播，系统权限和设备列表可能稍晚才可见，只在短时间内核实同一份答复
+    @Synchronized
+    private fun verifyGrant(context: Context, result: Answer, attempt: Int): Boolean {
+        if (answer !== result) return false
+        val devices = context.usbServiceOrNull()?.let { candidates(context, it) }
+        if (devices != null) {
+            val target = selectUsbPermissionTarget(devices) { it.granted }
+            if (target?.identity != result.identity) {
+                answer = null
+                return false
+            }
+            if (target.granted) return finishGrant(target, "permission_result")
+            lastEvent = readUsbDeviceInfo { target.device.event(false, "permission_unconfirmed") }
+        }
+        val delay = GRANT_CHECK_DELAYS_MS.getOrNull(attempt)
+        if (delay == null) {
+            answer = null
+        } else {
+            grantChecks.postDelayed({
+                if (verifyGrant(context, result, attempt + 1)) onGranted()
+            }, delay)
+        }
+        return false
+    }
+
+    private fun finishGrant(target: Target, reason: String): Boolean {
+        val result = answer
+        answer = null
+        lastEvent = readUsbDeviceInfo { target.device.event(true, reason) }
+        return result?.identity == target.identity && result.allowed
     }
 
     private fun UsbDevice.identity(): String = "$deviceId:$vendorId:$productId:$deviceName"

@@ -231,6 +231,42 @@ class UsbExclusiveSessionResourcesTest {
     }
 
     @Test
+    fun paddedNumericIdsResolveToTheSameDeviceDuringConnectionHandoff() {
+        val gate = UsbExclusiveIoGate()
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceName).thenReturn("usb-41")
+        `when`(device.productName).thenReturn("DAC").thenThrow(SecurityException("revoked"))
+        `when`(device.vendorId).thenReturn(7)
+        `when`(device.productId).thenReturn(8)
+        val resources = usbResources(gate, device, connection)
+        val opened = resources.openDevice(mock(Context::class.java), "usb:0007:0008:dac")
+        assertEquals(connection, opened?.connection)
+        assertTrue(gate.isOpen())
+        assertEquals("usb:7:8:dac", resources.selectedDeviceKey)
+        verify(device).productName
+        resources.closeIdleConnection(connection)
+        resources.endDeviceSession()
+    }
+
+    @Test
+    fun repluggedDacWithTheSameKeyCannotClaimTheResolvedSession() {
+        val context = mock(Context::class.java)
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceId).thenReturn(42)
+        `when`(device.deviceName).thenReturn("usb-42")
+        `when`(device.productName).thenReturn("DAC")
+        val gate = UsbExclusiveIoGate()
+        val resources = usbResources(gate, device, connection)
+        val key = "usb:0:0:dac"
+        assertEquals(null, resources.openDevice(context, "auto", UsbSessionDevice(41, "usb-41", key)))
+        verify(connection).close()
+        assertFalse(gate.isOpen())
+        assertEquals(null, resources.sessionDevice)
+    }
+
+    @Test
     fun `a different device after selection is closed before the write gate opens`() {
         val gate = UsbExclusiveIoGate()
         val device = mock(UsbDevice::class.java)
@@ -310,7 +346,8 @@ class UsbExclusiveSessionResourcesTest {
         assertFalse(resources.matchesPreferredDevice(context, device))
         selectedKey = ""
         assertEquals("auto", resources.preferredDeviceKey(context))
-        assertEquals(connection, resources.openDevice(context, "usb:7:8:dac")?.connection)
+        val expected = UsbSessionDevice(41, "usb-41", "usb:7:8:dac")
+        assertEquals(connection, resources.openDevice(context, expected.key, expected)?.connection)
         assertTrue(gate.isOpen())
         assertEquals("usb:7:8:dac", resources.selectedDeviceKey)
         assertEquals(UsbSessionDevice(41, "usb-41", "usb:7:8:dac"), resources.sessionDevice)

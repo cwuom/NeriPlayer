@@ -95,5 +95,8 @@ class UsbExclusivePreferencesTest {
         assertEquals(DEFAULT_USB_EXCLUSIVE_DEVICE_KEY, normalizeUsbExclusiveDeviceKey("  "))
         assertEquals(DEFAULT_USB_EXCLUSIVE_DEVICE_KEY, normalizeUsbExclusiveDeviceKey(" AUTO "))
         assertEquals("usb:1:2:dac", normalizeUsbExclusiveDeviceKey(" usb:1:2:dac "))
+        assertEquals("usb:1:2:耳机", normalizeUsbExclusiveDeviceKey(" usb:001:0002:耳机 "))
+        assertEquals("usb:x:2:dac", normalizeUsbExclusiveDeviceKey("usb:x:2:dac"))
+        assertEquals("usb:1:2:", normalizeUsbExclusiveDeviceKey("usb:1:2:"))
     }
 }
