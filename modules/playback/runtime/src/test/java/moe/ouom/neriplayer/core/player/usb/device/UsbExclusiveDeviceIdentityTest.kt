@@ -21,6 +21,18 @@ class UsbExclusiveDeviceIdentityTest {
     }
 
     @Test
+    fun `non Latin names retain a usable distinct identity without changing existing mixed keys`() {
+        val first = usbDevice("耳机甲", null)
+        val second = usbDevice("耳机乙", null)
+        val key = first.usbExclusiveDeviceKey()
+        assertTrue(first.matchesUsbExclusiveDeviceKey(key))
+        assertFalse(second.matchesUsbExclusiveDeviceKey(key))
+        assertTrue(usbExclusiveDeviceKeyMatchesLabel(key, "耳机甲"))
+        assertEquals("耳机甲", usbExclusiveDeviceLabelFromKey(key))
+        assertEquals("usb:7:8:fiio_k7", usbDevice("飞傲 FiiO K7", null).usbExclusiveDeviceKey())
+    }
+
+    @Test
     fun `usb devices match vendor, product and exact label`() {
         val device = usbDevice(productName = "DAC Pro", manufacturerName = null)
 

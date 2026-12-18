@@ -53,21 +53,9 @@ internal fun hasPermittedUsbAudioOutput(
     }
     val audioManager = appContext.audioServiceOrNull()
         ?: return false
-    if (isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)) return true
-    val outputs = runCatching {
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .filter { it.isSink && it.isUsbAudioDeviceType() }
-            .sortedBy(AudioDeviceInfo::getId)
-            .groupBy { normalizeUsbExclusiveDeviceLabel(it.productName?.toString().orEmpty()) }
-            .values
-            .map { it.first() }
-    }.getOrElse { emptyList() }
-    return selectUsbExclusiveDevice(
-        candidates = outputs,
-        selectedDeviceKey = selectedDeviceKey,
-        allowSingleFallback = true
-    ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }.outcome ==
-        UsbExclusiveDeviceSelectionOutcome.SELECTED
+    val outputs = audioManager.systemUsbOutputs() ?: return false
+    if (outputs.isEmpty()) return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+    return selectSystemUsbOutput(outputs, selectedDeviceKey).outcome == UsbExclusiveDeviceSelectionOutcome.SELECTED
 }
 
 /**
