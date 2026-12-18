@@ -19,17 +19,6 @@ int scaledLength(int base44100, double sampleRate) {
     return std::max(1, static_cast<int>(std::lround(base44100 * sampleRate / 44100.0)));
 }
 
-float lerp(float start, float end, int index, int frames) {
-    return start + (end - start) * static_cast<float>(index + 1) / static_cast<float>(std::max(frames, 1));
-}
-
-float advanceRange(SmoothedValue& value, float* endValue) {
-    const float start = value.value();
-    value.advance();
-    *endValue = value.value();
-    return start;
-}
-
 } // namespace
 
 void StereoImageStage::configure(const StageContext& context) {
@@ -81,30 +70,28 @@ void StereoImageStage::redesignMonoBass() {
     designedMonoBassHz_ = monoBassHz_;
 }
 
-void StereoImageStage::process(float* left, float* right, int frames) {
+void StereoImageStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         return;
     }
     if (designedMonoBassHz_ != monoBassHz_) {
         redesignMonoBass();
     }
-    float vocalEnd = 0.0f;
-    const float vocalStart = advanceRange(vocalRemoval_, &vocalEnd);
-    float widthEnd = 1.0f;
-    const float widthStart = advanceRange(width_, &widthEnd);
-    const bool vocalActive = vocalStart > 0.0f || vocalEnd > 0.0f;
+    const auto removal = vocalRemoval_.ramp(span);
+    const auto width = width_.ramp(span);
+    const bool vocalActive = removal.start > 0.0f || removal.end > 0.0f;
     if (vocalActive && !vocalRunning_) {
         vocalLowState_.reset();
     }
     vocalRunning_ = vocalActive;
-    for (int i = 0; i < frames; ++i) {
+    for (int i = 0; i < span.frames; ++i) {
         float l = left[i];
         float r = right[i];
         if (vocalActive) {
             // 只减去中置声道的中高频，保留鼓和贝斯的低频
             const float mid = 0.5f * (l + r);
             const float midHigh = mid - vocalLowState_.process(vocalLowPass_, mid);
-            const float vocal = lerp(vocalStart, vocalEnd, i, frames);
+            const float vocal = removal.at(i);
             l -= vocal * midHigh;
             r -= vocal * midHigh;
         }
@@ -113,7 +100,7 @@ void StereoImageStage::process(float* left, float* right, int frames) {
         if (monoBassHz_ > 0.0f) {
             side = sideHighState_.process(sideHighPass_, side);
         }
-        side *= monoMix_ ? 0.0f : lerp(widthStart, widthEnd, i, frames);
+        side *= monoMix_ ? 0.0f : width.at(i);
         l = mid + side;
         r = mid - side;
         left[i] = channelSwap_ ? r : l;
@@ -152,7 +139,7 @@ bool CrossfeedStage::active() const {
     return amount_.value() > 0.0f || amount_.target() > 0.0f;
 }
 
-void CrossfeedStage::process(float* left, float* right, int frames) {
+void CrossfeedStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         running_ = false;
         return;
@@ -161,10 +148,9 @@ void CrossfeedStage::process(float* left, float* right, int frames) {
         reset();
         running_ = true;
     }
-    float amountEnd = 0.0f;
-    const float amountStart = advanceRange(amount_, &amountEnd);
+    const auto ramp = amount_.ramp(span);
     const float a = lowPassCoefficient_;
-    for (int i = 0; i < frames; ++i) {
+    for (int i = 0; i < span.frames; ++i) {
         const float l = left[i];
         const float r = right[i];
         leftDelay_.push(l);
@@ -174,7 +160,7 @@ void CrossfeedStage::process(float* left, float* right, int frames) {
         ownLeft_ += a * (l - ownLeft_);
         ownRight_ += a * (r - ownRight_);
         // 只混入两耳低频的差值，居中的人声和整体响度保持不变
-        const float gain = kCrossfeedMaxGain * lerp(amountStart, amountEnd, i, frames);
+        const float gain = kCrossfeedMaxGain * ramp.at(i);
         left[i] = l + gain * (crossIntoLeft_ - ownLeft_);
         right[i] = r + gain * (crossIntoRight_ - ownRight_);
     }
@@ -216,7 +202,7 @@ bool SurroundStage::active() const {
     return amount_.value() > 0.0f || amount_.target() > 0.0f;
 }
 
-void SurroundStage::process(float* left, float* right, int frames) {
+void SurroundStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         running_ = false;
         return;
@@ -225,10 +211,9 @@ void SurroundStage::process(float* left, float* right, int frames) {
         reset();
         running_ = true;
     }
-    float amountEnd = 0.0f;
-    const float amountStart = advanceRange(amount_, &amountEnd);
-    for (int i = 0; i < frames; ++i) {
-        const float amount = lerp(amountStart, amountEnd, i, frames);
+    const auto ramp = amount_.ramp(span);
+    for (int i = 0; i < span.frames; ++i) {
+        const float amount = ramp.at(i);
         const float l = left[i];
         const float r = right[i];
         float toned[2] = {l, r};
@@ -351,7 +336,7 @@ float ReverbStage::processChannel(
     return output;
 }
 
-void ReverbStage::process(float* left, float* right, int frames) {
+void ReverbStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         running_ = false;
         return;
@@ -360,9 +345,8 @@ void ReverbStage::process(float* left, float* right, int frames) {
         reset();
         running_ = true;
     }
-    float amountEnd = 0.0f;
-    const float amountStart = advanceRange(amount_, &amountEnd);
-    for (int i = 0; i < frames; ++i) {
+    const auto ramp = amount_.ramp(span);
+    for (int i = 0; i < span.frames; ++i) {
         const float mono = (left[i] + right[i]) * kReverbInputGain;
         inputLowState_ += inputHighPass_ * (mono - inputLowState_);
         float input = mono - inputLowState_;
@@ -372,7 +356,7 @@ void ReverbStage::process(float* left, float* right, int frames) {
         }
         const float wetLeft = processChannel(input, leftCombs_, leftAllPasses_);
         const float wetRight = processChannel(input, rightCombs_, rightAllPasses_);
-        const float wet = 1.5f * wetScale_ * lerp(amountStart, amountEnd, i, frames);
+        const float wet = 1.5f * wetScale_ * ramp.at(i);
         left[i] += wet * wetLeft;
         right[i] += wet * wetRight;
     }

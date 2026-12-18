@@ -11,7 +11,7 @@ namespace neri::dsp {
 struct StageContext {
     double sampleRate = 48000.0;
     QualityMode quality = QualityMode::Balanced;
-    // 每个处理块对参数做一次指数逼近，约 30 ms 完成过渡
+    // 每个逻辑块做一次指数逼近，时间常数由采样率和块长决定
     float smoothing = 1.0f;
 };
 
@@ -28,6 +28,7 @@ class FilterBankStage {
 public:
     void configure(const StageContext& context, int bandCount);
     void setBand(int index, const FilterBandTarget& target);
+    void prepareBlock();
     void snapToTargets();
     void reset();
     bool active() const;
@@ -45,6 +46,8 @@ private:
         SmoothedValue q;
         StereoBiquad filter;
         bool running = false;
+
+        void snapToTarget();
     };
 
     bool advanceBand(Band& band);
@@ -63,6 +66,7 @@ class BassBoostStage {
 public:
     void configure(const StageContext& context);
     void setTargets(float gainDb, float frequencyHz);
+    void prepareBlock();
     void snapToTargets();
     void reset();
     bool active() const;
@@ -115,7 +119,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     void redesign();
@@ -142,7 +146,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     StageContext context_;
@@ -160,7 +164,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     StageContext context_;
@@ -186,7 +190,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     void redesignMonoBass();
@@ -212,7 +216,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     StageContext context_;
@@ -235,7 +239,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     static constexpr int kTapCount = 6;
@@ -259,7 +263,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     static constexpr int kCombCount = 8;
@@ -363,7 +367,7 @@ public:
     void snapToTargets();
     void reset();
     bool active() const;
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
 
 private:
     void redesign();
@@ -392,7 +396,7 @@ public:
     void setTargets(float outputGainDb, bool limiterEnabled, float ceilingDb, float releaseMs);
     void snapToTargets();
     void reset();
-    void process(float* left, float* right, int frames);
+    void process(float* left, float* right, ProcessingSpan span);
     float takeMaxReductionDb();
     int64_t takeLimiterEvents();
 
