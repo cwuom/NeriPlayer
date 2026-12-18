@@ -101,6 +101,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
@@ -462,11 +463,7 @@ fun NeteaseCloudScreen(
                         HapticIconButton(
                             onClick = {
                                 if (selectedSongs.isNotEmpty()) {
-                                    showDownloadManager = true
-                                    GlobalDownloadManager.startBatchDownload(
-                                        context,
-                                        selectedSongs
-                                    )
+                                    showDownloadManager = startMissingSongDownloads(context, selectedSongs)
                                     exitSelection()
                                 }
                             },

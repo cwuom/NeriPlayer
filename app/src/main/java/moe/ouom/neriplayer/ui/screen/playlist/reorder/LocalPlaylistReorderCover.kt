@@ -9,7 +9,6 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 internal fun rememberLocalPlaylistReorderCoverPlaylist(
     playlist: LocalPlaylist,
     displayedSongs: List<SongItem>,
-    tabKey: Any,
     freezeOrder: Boolean
 ): LocalPlaylist {
     // 仅忽略持拖和等待保存期间的纯排序，成员或歌曲信息变化仍需更新封面
@@ -19,7 +18,7 @@ internal fun rememberLocalPlaylistReorderCoverPlaylist(
         null
     }
     val displayOrder = displayedSongs.takeUnless { freezeOrder }
-    return remember(playlist, tabKey, freezeOrder, songContents, displayOrder) {
+    return remember(playlist, freezeOrder, songContents, displayOrder) {
         playlist.copy(songs = displayedSongs.toMutableList())
     }
 }

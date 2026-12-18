@@ -815,15 +815,20 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
     /**
      * 同步本地歌单卡片信息
      * 已删除的歌单会被移除，名称/封面/歌曲数变化会刷新展示
+     *
+     * 「已下载的歌曲」的内容不在 [playlists] 里，不知道数量时传 null，保留原来的显示
      */
     fun syncLocalEntries(
         playlists: List<LocalPlaylist>,
         localFilesCoverCandidates: List<SongItem> = emptyList(),
-        resolveLocalMetadataFallback: Boolean = true
+        resolveLocalMetadataFallback: Boolean = true,
+        localFilesTrackCount: Int? = null
     ) {
         val out = synchronized(mutationLock) {
             if (deferUntilInitialLoadLocked {
-                    syncLocalEntries(playlists, localFilesCoverCandidates, resolveLocalMetadataFallback)
+                    syncLocalEntries(
+                        playlists, localFilesCoverCandidates, resolveLocalMetadataFallback, localFilesTrackCount
+                    )
                 }) return
             if (!ensureInitializedForUiLocked()) return
             val current = _flow.value
@@ -847,21 +852,23 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
             val updated = current.mapNotNull { entry ->
                 if (entry.source != SOURCE_LOCAL) return@mapNotNull entry
 
-                val playlist = (localPlaylistLookup[entry.id]
+                val storedPlaylist = (localPlaylistLookup[entry.id]
                     ?: localPlaylistLookup[resolveLocalPlaylistUsageId(entry, localizedContext)]) ?: run {
                     changed = true
                     return@mapNotNull null
                 }
+                val isLocalFilesPlaylist = LocalFilesPlaylist.isSystemPlaylist(
+                    storedPlaylist,
+                    localizedContext
+                )
+                // 卡片对应的是「已下载的歌曲」，歌单里存的是全部导入的文件，封面和数量都不能从那里取
+                val playlist = if (isLocalFilesPlaylist) storedPlaylist.copy(songs = mutableListOf()) else storedPlaylist
 
                 val refreshedName = SystemLocalPlaylists.resolve(
                     playlistId = playlist.id,
                     playlistName = playlist.name,
                     context = localizedContext
                 )?.currentName ?: playlist.name
-                val isLocalFilesPlaylist = LocalFilesPlaylist.isSystemPlaylist(
-                    playlist,
-                    localizedContext
-                )
                 val coverCandidateLimit = if (resolveLocalMetadataFallback) {
                     Int.MAX_VALUE
                 } else {
@@ -877,8 +884,8 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                     emptyList()
                 }
                 val coverPlaylist = playlist.withCoverCandidateLimit(coverCandidateLimit)
-                val refreshedPicUrl = if (isLocalFilesPlaylist && playlist.songs.isEmpty()) {
-                    null
+                val refreshedPicUrl = if (isLocalFilesPlaylist && coverCandidates.isEmpty()) {
+                    entry.picUrl
                 } else {
                     val immediateCover = coverPlaylist.displayCoverUrl(coverCandidates)
                         ?.takeIf { it.isNotBlank() }
@@ -898,7 +905,11 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                         resolveLocalMetadataFallback = resolveLocalMetadataFallback
                     )
                 }
-                val refreshedTrackCount = playlist.songs.size
+                val refreshedTrackCount = if (isLocalFilesPlaylist) {
+                    localFilesTrackCount ?: entry.trackCount
+                } else {
+                    playlist.songs.size
+                }
                 if (
                     entry.name == refreshedName &&
                     entry.picUrl == refreshedPicUrl &&

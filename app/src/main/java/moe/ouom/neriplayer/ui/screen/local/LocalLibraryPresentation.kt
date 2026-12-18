@@ -30,7 +30,8 @@ internal const val LOCAL_FOLDER_OTHER_LOCATIONS = "?other"
  */
 internal class LocalLibraryBrowser(
     val openAlbum: (LocalAlbumSummary) -> Unit,
-    val openFolder: (path: String) -> Unit
+    val openFolder: (path: String) -> Unit,
+    val openImport: () -> Unit
 )
 
 internal val LocalLocalLibraryBrowser = staticCompositionLocalOf<LocalLibraryBrowser?> { null }
@@ -57,6 +58,10 @@ internal fun LocalLibrarySnapshot.resolveAlbum(key: String, anchorSongKey: Strin
         ?.let { anchor -> albums.firstOrNull { album -> album.songs.any { it.stableKey() == anchor } } }
     return anchored ?: findAlbum(key)
 }
+
+/** 「全部位置」和「其他位置」是归类出来的，没有对应的真实目录 */
+internal fun isRealLocalFolder(path: String): Boolean =
+    path != LOCAL_FOLDER_TREE_TOP_PATH && path != LOCAL_FOLDER_OTHER_LOCATIONS
 
 internal fun localFolderDisplayName(context: Context, path: String, name: String): String = when {
     path == LOCAL_FOLDER_TREE_TOP_PATH -> context.getString(AppR.string.local_folder_all_storage)

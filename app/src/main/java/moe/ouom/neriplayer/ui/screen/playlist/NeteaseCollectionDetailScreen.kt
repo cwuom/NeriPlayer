@@ -78,6 +78,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.i18n.asString
@@ -539,11 +540,7 @@ fun DetailScreen(
                                         if (selectedIds.isNotEmpty()) {
                                             val selectedSongs =
                                                 ui.tracks.filter { it.id in selectedIds }
-                                            showDownloadManager = true
-                                            GlobalDownloadManager.startBatchDownload(
-                                                context,
-                                                selectedSongs
-                                            )
+                                            showDownloadManager = startMissingSongDownloads(context, selectedSongs)
                                             exitSelection()
                                         }
                                     },

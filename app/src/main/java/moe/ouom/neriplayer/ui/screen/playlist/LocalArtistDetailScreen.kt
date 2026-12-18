@@ -104,6 +104,8 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
+import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.util.rememberLocalArtistDisplayCoverUrl
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
@@ -114,10 +116,6 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
-
-private fun hasCachedLocalArtistDownload(song: SongItem): Boolean {
-    return GlobalDownloadManager.hasDownloadedSongCached(song)
-}
 
 private fun SongItem.localArtistSongSearchTokens(
     context: android.content.Context
@@ -456,12 +454,8 @@ fun LocalArtistDetailScreen(
                                     onClick = {
                                         val selectedSongs = selectedDownloadableSongs
                                         if (selectedSongs.isNotEmpty()) {
-                                            showDownloadManager = true
+                                            showDownloadManager = startMissingSongDownloads(context, selectedSongs)
                                             exitSelectionMode()
-                                            GlobalDownloadManager.startBatchDownload(
-                                                context,
-                                                selectedSongs
-                                            )
                                         }
                                     }
                                 ) {
@@ -678,9 +672,7 @@ internal fun LocalArtistDetailContent(
                         song = song,
                         selectionMode = selectionMode,
                         selected = song.stableKey() in selectedKeys,
-                        downloaded = remember(downloadPresenceVersion, song) {
-                            hasCachedLocalArtistDownload(song)
-                        },
+                        downloaded = rememberSongDownloaded(song, downloadPresenceVersion),
                         onClick = {
                             if (selectionMode) onToggleSelect(song)
                             else onSongClick(displayedSongs, index)

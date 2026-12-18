@@ -1,0 +1,328 @@
+package moe.ouom.neriplayer.ui.screen.local
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.library.buildLocalAlbums
+import moe.ouom.neriplayer.data.local.library.buildLocalFolderTree
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.library.LocalTrackTags
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
+import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySort
+import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
+import moe.ouom.neriplayer.ui.screen.host.LibrarySelectedItem
+import moe.ouom.neriplayer.ui.screen.playlist.insert.createPlaylistInsertPreview
+import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class LocalSongCollectionSortTest {
+    @get:Rule val composeRule = createComposeRule()
+    @get:Rule val temporary = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val repository by lazy {
+        val file = temporary.newFile("sort.preferences_pb")
+        LocalLibrarySortRepository(PreferenceDataStoreFactory.create(scope = storeScope) { file })
+    }
+    private val snackbar = SnackbarHostState()
+    private var source by mutableStateOf<LocalSongCollection?>(null)
+    private var playlists by mutableStateOf(emptyList<LocalPlaylist>())
+    private var sort: LocalCollectionSort? = null
+    private lateinit var editor: LocalCollectionOrderEditor
+
+    @After
+    fun tearDown() = storeScope.cancel()
+
+    private fun song(path: String, name: String = path.substringAfterLast('/')) = SongItem(
+        id = path.hashCode().toLong(), name = name, artist = "Artist", album = "Album", albumId = 0L,
+        durationMs = 1_000L, coverUrl = null, mediaUri = path, localFilePath = path, localFileName = path.substringAfterLast('/')
+    )
+
+    private val one = song("/m/Rock/1.mp3", name = "Cherry")
+    private val two = song("/m/Rock/2.mp3", name = "Apple")
+    private val ten = song("/m/Rock/10.mp3", name = "Banana")
+    private val live = song("/m/Rock/Live/1.mp3", name = "Aardvark")
+    private val rock = listOf(ten, live, two, one)
+
+    private fun folder(songs: List<SongItem>, path: String = "/m/Rock"): LocalSongCollection =
+        localFolderCollection(context, path, buildLocalFolderTree(songs) { it.localFilePath?.substringBeforeLast('/') })
+
+    private fun album(songs: List<SongItem>, tags: Map<SongItem, LocalTrackTags>): LocalSongCollection {
+        val album = buildLocalAlbums(songs, tags::get, { it.localFilePath?.substringBeforeLast('/') }, "Unknown").single()
+        return localAlbumCollection(context, LibrarySelectedItem.LocalAlbum(album.key, null), album)
+    }
+
+    private fun show(collection: LocalSongCollection) {
+        source = collection
+        composeRule.setContent {
+            val current = checkNotNull(source)
+            editor = rememberLocalCollectionOrderEditor(current.sort?.key, snackbar, repository)
+            sort = rememberLocalCollectionSort(current, playlists, editor)
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun sort() = checkNotNull(sort)
+    private fun names() = sort().collection.listedSongs.map { it.name }
+    private fun saved(): LocalLibrarySort = runBlocking { repository.sortFlow(sort().profile.key).first() }
+    private fun waitFor(condition: () -> Boolean) = composeRule.waitUntil(5_000) { condition() }
+    private fun choose(order: LocalPlaylistSortOrder) {
+        composeRule.runOnIdle { sort().binding.onOrderChange(order) }
+        waitFor { sort().binding.order == order }
+    }
+
+    private fun tapUndo() {
+        waitFor { snackbar.currentSnackbarData != null }
+        composeRule.runOnIdle { checkNotNull(snackbar.currentSnackbarData).performAction() }
+    }
+
+    @Test
+    fun `folder starts in file order and sorts its own songs ahead of the subfolders`() {
+        val collection = folder(rock)
+        show(collection)
+        assertEquals(listOf("Cherry", "Apple", "Banana"), names())
+        assertNull(snackbar.currentSnackbarData)
+
+        choose(LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false))
+
+        val sorted = sort().collection
+        assertEquals(listOf("Apple", "Banana", "Cherry"), names())
+        // 播放队列跟着屏幕走，子文件夹的歌仍然排在后面
+        assertEquals(listOf(two, ten, one, live), sorted.songs)
+        assertEquals(listOf(1, 2, 3), sorted.listedSongs.map { sorted.numberOf(it.stableKey()) })
+        // 子文件夹行和分组标题留在歌曲前面
+        assertEquals(
+            collection.entries.takeWhile { it !is LocalCollectionEntry.Song }.map { it.key },
+            sorted.entries.takeWhile { it !is LocalCollectionEntry.Song }.map { it.key }
+        )
+        assertFalse(sort().canReorder)
+
+        choose(LocalPlaylistSortOrder(LocalPlaylistSortField.FILE_NAME, descending = true))
+        assertEquals(listOf("Banana", "Apple", "Cherry"), names())
+
+        // 换回页面默认顺序后不留下设置
+        choose(sort().profile.default)
+        assertEquals(listOf("Cherry", "Apple", "Banana"), names())
+        assertEquals(LocalLibrarySort(), saved())
+    }
+
+    @Test
+    fun `a folder that only holds subfolders has nothing to sort`() {
+        show(folder(listOf(live, song("/m/Rock/Demo/1.mp3")), path = "/m/Rock"))
+
+        assertNull(sort)
+    }
+
+    @Test
+    fun `multi disc album loses the disc titles once it is sorted differently`() {
+        val a = song("/m/A/a.mp3", name = "Zebra")
+        val b = song("/m/A/b.mp3", name = "Mango")
+        val c = song("/m/A/c.mp3", name = "Apple")
+        val tags = mapOf(
+            a to LocalTrackTags(trackNumber = 1, discNumber = 1),
+            b to LocalTrackTags(trackNumber = 2, discNumber = 1),
+            c to LocalTrackTags(trackNumber = 1, discNumber = 2)
+        )
+        show(album(listOf(c, b, a), tags))
+        assertEquals(listOf("Zebra", "Mango", "Apple"), names())
+        assertEquals(2, sort().collection.entries.count { it is LocalCollectionEntry.Section })
+        // 中间插着碟片标题时不能直接拖
+        assertFalse(sort().canReorder)
+        assertFalse(LocalPlaylistSortField.ALBUM in sort().profile.fields)
+
+        choose(LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false))
+
+        assertEquals(listOf("Apple", "Mango", "Zebra"), names())
+        assertTrue(sort().collection.entries.all { it is LocalCollectionEntry.Song })
+        assertEquals(1, sort().collection.numberOf(c.stableKey()))
+    }
+
+    @Test
+    fun `custom order starts from the order the songs had before they moved to folders`() {
+        playlists = listOf(LocalPlaylist(id = LocalFilesPlaylist.SYSTEM_ID, name = "Local", songs = mutableListOf(ten, one)))
+        show(folder(rock))
+
+        choose(LocalPlaylistSortOrder.Default)
+
+        // 不在旧列表里的歌排在最后
+        assertEquals(listOf("Banana", "Cherry", "Apple"), names())
+        assertTrue(sort().canReorder)
+    }
+
+    @Test
+    fun `dragging in the default order switches to a custom order that can be undone`() {
+        show(folder(rock))
+        assertTrue(sort().canReorder)
+
+        composeRule.runOnIdle {
+            editor.move(ten.stableKey(), two.stableKey())
+            editor.move(ten.stableKey(), one.stableKey())
+        }
+        // 松手之前只在屏幕上变，不写入
+        composeRule.waitForIdle()
+        assertEquals(listOf("Banana", "Cherry", "Apple"), names())
+        assertEquals(LocalLibrarySort(), saved())
+
+        composeRule.runOnIdle { editor.endDrag() }
+        val keys = listOf(ten, one, two).map { it.stableKey() }
+        waitFor { saved() == LocalLibrarySort(LocalPlaylistSortOrder.Default, keys) && editor.pendingKeys == null }
+        assertEquals(LocalPlaylistSortOrder.Default, sort().binding.order)
+
+        // 新加进来的歌接在最后，不打乱排好的顺序
+        val added = song("/m/Rock/0.mp3", name = "New")
+        composeRule.runOnIdle { source = folder(rock + added) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Banana", "Cherry", "Apple", "New"), names())
+
+        tapUndo()
+        waitFor { saved() == LocalLibrarySort() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("New", "Cherry", "Apple", "Banana"), names())
+    }
+
+    @Test
+    fun `dropping a song where it came from changes nothing`() {
+        show(folder(rock))
+
+        composeRule.runOnIdle {
+            editor.move(ten.stableKey(), two.stableKey())
+            editor.move(ten.stableKey(), two.stableKey())
+            editor.endDrag()
+        }
+
+        composeRule.waitForIdle()
+        assertNull(editor.pendingKeys)
+        assertEquals(LocalLibrarySort(), saved())
+        assertNull(snackbar.currentSnackbarData)
+    }
+
+    @Test
+    fun `songs cannot be dragged onto folders or while another sort is shown`() {
+        val collection = folder(rock)
+        show(collection)
+        composeRule.runOnIdle {
+            assertTrue(editor.canDragOver(one.stableKey()))
+            assertFalse(editor.canDragOver(collection.entries.first { it is LocalCollectionEntry.Folder }.key))
+            assertFalse(editor.canDragOver(live.stableKey()))
+        }
+
+        choose(LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false))
+
+        composeRule.runOnIdle {
+            assertFalse(editor.canDragOver(one.stableKey()))
+            editor.move(one.stableKey(), two.stableKey())
+        }
+        assertNull(editor.pendingKeys)
+    }
+
+    @Test
+    fun `saving the shown order keeps it as the custom order`() {
+        show(folder(rock))
+        val byTitle = LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false)
+        choose(byTitle)
+
+        composeRule.runOnIdle {
+            assertTrue(sort().binding.saveReady)
+            sort().binding.onSaveAsCustomOrder()
+        }
+        waitFor { saved().order == LocalPlaylistSortOrder.Default }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Apple", "Banana", "Cherry"), names())
+
+        tapUndo()
+        waitFor { saved() == LocalLibrarySort(byTitle) }
+    }
+
+    @Test
+    fun `moving the selection to a position is refused after the list changed`() {
+        show(folder(rock))
+        val selected = setOf(ten.stableKey())
+        val preview = checkNotNull(createPlaylistInsertPreview(sort().collection.listedSongs.map { it.stableKey() }, selected, 1))
+        composeRule.runOnIdle { source = folder(rock + song("/m/Rock/0.mp3", name = "New")) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertFalse(editor.insert(preview, selected)) }
+        assertEquals(LocalLibrarySort(), saved())
+
+        composeRule.runOnIdle { source = folder(rock) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(editor.insert(preview, selected)) }
+        waitFor { saved().customKeys != null }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Banana", "Cherry", "Apple"), names())
+    }
+
+    @Test
+    fun `only songs listed on the page can be moved to a position`() {
+        val collection = folder(rock)
+
+        assertTrue(collection.canMove(listOf(one)))
+        assertFalse(collection.canMove(emptyList()))
+        assertFalse(collection.canMove(listOf(one, live)))
+        // 全选时没有别的歌可以作参照
+        assertFalse(collection.canMove(listOf(one, two, ten)))
+    }
+
+    @Test
+    fun `play bar offers sorting and resets to the default of the page`() {
+        val default = LocalCollectionSortProfile.folder("/m").default
+        var order by mutableStateOf(default)
+        var opened = 0
+        composeRule.setContent {
+            MaterialTheme {
+                PlaylistSortablePlaybackBar(
+                    order = order, defaultOrder = default, onOpenSheet = { opened++ }, onReset = { order = default },
+                    resetDescription = context.getString(AppR.string.local_library_sort_reset)
+                ) { action ->
+                    assertNotNull(action.contentDescription)
+                    assertEquals(order != default, action.active)
+                }
+            }
+        }
+        val reset = context.getString(AppR.string.local_library_sort_reset)
+        composeRule.onNodeWithContentDescription(reset).assertDoesNotExist()
+
+        composeRule.runOnIdle { order = LocalPlaylistSortOrder(LocalPlaylistSortField.TITLE, descending = false) }
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_sort_field_title), substring = true).performClick()
+        assertEquals(1, opened)
+        composeRule.onNodeWithContentDescription(reset).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(default, order)
+        composeRule.onNodeWithContentDescription(reset).assertDoesNotExist()
+    }
+}

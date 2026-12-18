@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,18 +57,26 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
 import moe.ouom.neriplayer.data.model.library.LocalTagIndexProgress
+import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.haptic.HapticButton
+import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.screen.local.LocalFolderImportActions
+import moe.ouom.neriplayer.ui.screen.local.LocalFolderRemovalDialog
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.displayArtist
 import moe.ouom.neriplayer.ui.screen.local.displayTitle
+import moe.ouom.neriplayer.ui.screen.local.isRealLocalFolder
 import moe.ouom.neriplayer.ui.screen.local.localAlbumCoverKey
 import moe.ouom.neriplayer.ui.screen.local.localFolderCoverKey
 import moe.ouom.neriplayer.ui.screen.local.localFolderDisplayName
 import moe.ouom.neriplayer.ui.screen.local.localFolderParentDisplayPath
+import moe.ouom.neriplayer.ui.screen.local.rememberLocalFolderImportActions
 import moe.ouom.neriplayer.ui.screen.local.rememberLocalSongsCoverUrl
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
@@ -79,7 +92,9 @@ internal class LocalLibraryBrowseState(
     val indexProgress: LocalTagIndexProgress,
     val sortMode: LocalLibrarySortMode,
     val sortModes: List<LocalLibrarySortMode>,
-    val onSortModeChange: (LocalLibrarySortMode) -> Unit
+    val onSortModeChange: (LocalLibrarySortMode) -> Unit,
+    /** 只有「文件夹」能添加音乐，专辑是从这些歌曲里归类出来的 */
+    val importActions: LocalFolderImportActions? = null
 ) {
     val showingAlbums: Boolean get() = category == LOCAL_CATEGORY_ALBUM
 }
@@ -126,7 +141,31 @@ internal fun rememberLocalLibraryBrowseState(category: Int, query: String): Loca
             persistLocalLibrarySortMode(
                 context, if (showingAlbums) KEY_LOCAL_ALBUM_SORT_MODE else KEY_LOCAL_FOLDER_SORT_MODE, mode
             )
-        }
+        },
+        importActions = if (showingAlbums) null else rememberLocalFolderImportActions()
+    )
+}
+
+/** 「文件夹」菜单里排序选项上方的添加入口 */
+@Composable
+internal fun LocalFolderImportMenuItems(actions: LocalFolderImportActions, dismiss: () -> Unit) {
+    LocalFolderImportMenuItem(Icons.Outlined.CreateNewFolder, CoreCommonR.string.local_playlist_scan_folder) {
+        dismiss()
+        actions.addFolder()
+    }
+    LocalFolderImportMenuItem(Icons.Outlined.PhoneAndroid, CoreCommonR.string.local_playlist_scan_global) {
+        dismiss()
+        actions.scanDevice()
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun LocalFolderImportMenuItem(icon: ImageVector, textResId: Int, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(textResId)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        onClick = onClick
     )
 }
 
@@ -175,7 +214,8 @@ internal fun LazyListScope.localLibraryBrowseItems(
                     icon = Icons.Filled.Folder,
                     titleResId = AppR.string.local_library_folder_empty,
                     hintResId = AppR.string.local_library_folder_hint,
-                    searching = state.searching
+                    searching = state.searching,
+                    importActions = state.importActions
                 )
             }
         }
@@ -207,7 +247,13 @@ private fun LocalLibraryIndexingRow(progress: LocalTagIndexProgress) {
 }
 
 @Composable
-private fun LocalLibraryEmptyCard(icon: ImageVector, titleResId: Int, hintResId: Int, searching: Boolean) {
+private fun LocalLibraryEmptyCard(
+    icon: ImageVector,
+    titleResId: Int,
+    hintResId: Int,
+    searching: Boolean,
+    importActions: LocalFolderImportActions? = null
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp)
@@ -222,8 +268,18 @@ private fun LocalLibraryEmptyCard(icon: ImageVector, titleResId: Int, hintResId:
         Text(
             text = stringResource(if (searching) AppR.string.local_library_search_empty_hint else hintResId),
             style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (importActions != null && !searching) {
+            Spacer(Modifier.size(20.dp))
+            HapticButton(onClick = importActions.addFolder) {
+                Text(stringResource(CoreCommonR.string.local_playlist_scan_folder))
+            }
+            HapticTextButton(onClick = importActions.scanDevice) {
+                Text(stringResource(CoreCommonR.string.local_playlist_scan_global))
+            }
+        }
     }
 }
 
@@ -316,6 +372,8 @@ private fun LocalFolderEntryRow(entry: LocalFolderEntry, offlineMode: Boolean) {
     val location = remember(entry, context) {
         if (entry.showLocation || entry.isLocation) localFolderParentDisplayPath(context, entry.path) else null
     }
+    var removing by remember(entry.path) { mutableStateOf(false) }
+    if (removing) LocalFolderRemovalDialog(entry.path, name, entry.songCount, onDismiss = { removing = false })
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -326,7 +384,11 @@ private fun LocalFolderEntryRow(entry: LocalFolderEntry, offlineMode: Boolean) {
             .background(
                 if (entry.isLocation) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f) else Color.Transparent
             )
-            .clickable(role = Role.Button) {
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = stringResource(AppR.string.local_library_remove),
+                onLongClick = if (isRealLocalFolder(entry.path)) ({ removing = true }) else null
+            ) {
                 context.performHapticFeedback()
                 browser?.openFolder?.invoke(entry.path)
             }

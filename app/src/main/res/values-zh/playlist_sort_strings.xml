@@ -8,14 +8,15 @@
 
     <string name="playlist_sort_section_song">歌曲信息</string>
     <string name="playlist_sort_section_stats">播放统计</string>
-    <string name="playlist_sort_section_organize">整理歌单</string>
+    <string name="playlist_sort_section_organize">整理顺序</string>
 
     <string name="playlist_sort_field_custom">自定义顺序</string>
-    <string name="playlist_sort_field_custom_summary">歌单保存的顺序，可在多选时拖动调整</string>
+    <string name="playlist_sort_field_custom_summary">保存好的顺序，可在多选时拖动调整</string>
     <string name="playlist_sort_field_title">歌名</string>
     <string name="playlist_sort_field_artist">歌手</string>
     <string name="playlist_sort_field_album">专辑</string>
     <string name="playlist_sort_field_track_number">专辑曲序</string>
+    <string name="playlist_sort_field_file_name">文件名</string>
     <string name="playlist_sort_field_duration">时长</string>
     <string name="playlist_sort_field_date_added">添加时间</string>
     <string name="playlist_sort_field_play_count">播放次数</string>
@@ -42,7 +43,7 @@
 
     <string name="playlist_sort_saved">已永久应用排序</string>
     <string name="playlist_sort_undone">已恢复原来的顺序</string>
-    <string name="playlist_sort_save_failed">歌单刚刚有改动，请重试</string>
+    <string name="playlist_sort_save_failed">列表刚刚有改动，请重试</string>
     <string name="playlist_sort_reorder_disabled">当前按%1$s排序，切回自定义顺序后才能拖动</string>
 
     <plurals name="playlist_sort_hint_play_count">

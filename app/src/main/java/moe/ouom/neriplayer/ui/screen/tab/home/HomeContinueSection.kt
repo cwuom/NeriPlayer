@@ -51,8 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.model.download.DownloadedSong
-import moe.ouom.neriplayer.core.download.policy.toPlaybackSongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
@@ -60,6 +58,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.ui.screen.playlist.showingSongs
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.R as AppR
 
@@ -99,21 +98,12 @@ internal fun shouldValidateHomeContinueCoverReference(
             !normalized.startsWith("https://", ignoreCase = true))
 }
 
-internal fun homeLocalFilesCoverCandidates(
-    downloadedSongs: List<DownloadedSong>
-): List<SongItem> {
+internal fun homeLocalFilesCoverCandidates(downloadedSongs: List<SongItem>): List<SongItem> {
     return downloadedSongs.asSequence()
         .take(HomeDownloadedCoverSourceLimit)
-        .filter(DownloadedSong::hasHomeCover)
+        .filter { it.customCoverUrl.hasHomeCoverValue() || it.coverUrl.hasHomeCoverValue() }
         .take(HomeLocalPlaylistCoverCandidateLimit)
-        .map(DownloadedSong::toPlaybackSongItem)
         .toList()
-}
-
-private fun DownloadedSong.hasHomeCover(): Boolean {
-    if (customCoverUrl.hasHomeCoverValue()) return true
-    if (coverPath.hasHomeCoverValue()) return true
-    return coverUrl.hasHomeCoverValue()
 }
 
 private fun String?.hasHomeCoverValue(): Boolean = this?.trim()?.isNotEmpty() == true
@@ -289,7 +279,7 @@ private fun resolveContinueDisplayName(entry: UsageEntry, context: Context): Str
 }
 
 private fun resolvedSystemPlaylistName(entry: UsageEntry, context: Context): String? {
-    return SystemLocalPlaylists.resolve(entry.id, entry.name, context)?.currentName
+    return SystemLocalPlaylists.displayName(entry.id, entry.name, context)
 }
 
 @Composable
@@ -319,17 +309,13 @@ private fun rememberContinueLocalCover(
 ): String? {
     if (!shouldValidateHomeContinueCoverReference(entry.picUrl)) return null
     return rememberPlaylistDisplayCoverUrl(
-        playlist = localPlaylist,
-        additionalCoverCandidates = coverCandidatesForPlaylist(localPlaylist, localFilesCoverCandidates),
+        playlist = if (localPlaylist.id == LocalFilesPlaylist.SYSTEM_ID) {
+            remember(localPlaylist, localFilesCoverCandidates) { localPlaylist.showingSongs(localFilesCoverCandidates) }
+        } else {
+            localPlaylist
+        },
         preferredCoverUrl = entry.picUrl
     )
-}
-
-private fun coverCandidatesForPlaylist(
-    playlist: LocalPlaylist,
-    localFilesCoverCandidates: List<SongItem>
-): List<SongItem> {
-    return if (playlist.id == LocalFilesPlaylist.SYSTEM_ID) localFilesCoverCandidates else emptyList()
 }
 
 @OptIn(ExperimentalFoundationApi::class)

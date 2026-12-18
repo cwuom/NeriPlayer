@@ -124,7 +124,7 @@ import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
-import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
+import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -361,9 +361,7 @@ private fun DownloadOrDetailsAction(
     val context = LocalContext.current
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion
         .collectAsStateWithLifecycle()
-    val hasLocalDownload = remember(downloadPresenceVersion, song) {
-        hasCachedLocalDownload(song)
-    }
+    val hasLocalDownload = rememberSongDownloaded(song, downloadPresenceVersion)
     val downloadSongKey = remember(song) { song.stableKey() }
     val currentTaskFlow = remember(downloadSongKey) {
         GlobalDownloadManager.downloadTasks

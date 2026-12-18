@@ -87,6 +87,17 @@ class LocalPlaylistSortPolicyTest {
         durationMs = 180_000L, coverUrl = null, mediaUri = path, localFilePath = path, localFileName = path.substringAfterLast('/')
     )
 
+    @Test
+    fun `file names sort their numbers by value`() {
+        val songs = listOf("10.mp3", "b.mp3", "2.mp3", "1.mp3").map { localSong("/m/$it", "Album") }
+        fun sorted(descending: Boolean) = sortLocalPlaylistSongs(
+            songs, LocalPlaylistSortOrder(LocalPlaylistSortField.FILE_NAME, descending), { null }, collator = collator
+        ).map { it.localFileName }
+
+        assertEquals(listOf("1.mp3", "2.mp3", "10.mp3", "b.mp3"), sorted(descending = false))
+        assertEquals(listOf("b.mp3", "10.mp3", "2.mp3", "1.mp3"), sorted(descending = true))
+    }
+
     private fun sortByTrack(songs: List<SongItem>, tags: Map<SongItem, LocalTrackTags> = emptyMap(), descending: Boolean = false) =
         sortLocalPlaylistSongs(
             songs = songs,

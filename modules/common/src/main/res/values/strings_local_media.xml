@@ -2,8 +2,7 @@
 <resources>
     <!-- Local Playlists & Files -->
     <string name="local_files">本地文件</string>
-    <string name="local_files_manual_added">手动添加</string>
-    <string name="local_files_downloaded">已下载</string>
+    <string name="local_downloaded_songs">已下载的歌曲</string>
     <string name="local_files_delete_downloaded_title">删除已下载歌曲</string>
     <plurals name="local_files_delete_downloaded_confirm">
         <item quantity="other">确定要删除 %d 首已下载歌曲及其本地文件吗？此操作无法撤销。</item>
@@ -12,12 +11,10 @@
         <item quantity="other">已删除 %1$d 首下载文件；%2$d 首未删除</item>
     </plurals>
     <string name="local_files_delete_downloaded_failed">未能删除下载文件，下载记录已保留</string>
-    <string name="local_playlist_scan_mode_title">选择扫描方式</string>
-    <string name="local_playlist_scan_mode_message">授权文件夹只扫描你选择的文件夹及其子文件夹；全局扫描会读取设备音乐库。</string>
-    <string name="local_playlist_scan_folder">授权文件夹</string>
-    <string name="local_playlist_scan_global">全局扫描</string>
-    <string name="local_playlist_scan_folder_unavailable">此设备没有可用的文件夹选择器，请改用全局扫描</string>
-    <string name="local_playlist_scan_preserve_existing">扫描结果无效，已保留现有本地文件列表</string>
+    <string name="local_playlist_scan_folder">添加文件夹</string>
+    <string name="local_playlist_scan_global">扫描整个设备</string>
+    <string name="local_playlist_scan_folder_unavailable">此设备没有可用的文件夹选择器，请改用「扫描整个设备」</string>
+    <string name="local_playlist_scan_preserve_existing">扫描没有完成，已导入的歌曲不受影响</string>
     <string name="local_playlist_scan_preview_title">预览本地文件</string>
     <string name="local_playlist_scan_preview_search">搜索本地文件</string>
     <string name="local_playlist_scan_filter_metadata">隐藏无元数据歌曲</string>

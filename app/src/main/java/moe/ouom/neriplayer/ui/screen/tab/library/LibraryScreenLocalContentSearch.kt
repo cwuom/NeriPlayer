@@ -343,7 +343,7 @@ internal fun LocalArtistSummary.matchesLocalArtistSearch(query: String): Boolean
 internal fun LocalPlaylist.matchesLocalPlaylistSearch(query: String, context: Context, job: Job? = null): Boolean {
     if (query.isBlank()) return true
     job?.ensureActive()
-    val displayName = SystemLocalPlaylists.resolve(id, name, context)?.currentName ?: name
+    val displayName = SystemLocalPlaylists.displayName(id, name, context) ?: name
     return queryMatches(query, id, name, displayName, songs.size) ||
         songs.anySongMatches(query.trim(), job)
 }

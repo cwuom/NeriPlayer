@@ -1,0 +1,51 @@
+package moe.ouom.neriplayer.ui.screen.tab.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.di.downloadedLibraryTrackCount
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+
+/** 本地歌单、歌手和下载内容变化后，更新首页“继续播放”里对应卡片的名称、封面和数量 */
+@Composable
+internal fun SyncLocalUsageCards(
+    usageEntries: List<UsageEntry>,
+    localPlaylists: List<LocalPlaylist>,
+    localPlaylistSnapshotVersion: Int,
+    downloadedSongs: List<SongItem>,
+    downloadedCoverCandidates: List<SongItem>
+) {
+    val hasPlaylistCard = usageEntries.any { it.source == PlaylistUsageRepository.SOURCE_LOCAL }
+    val hasArtistCard = usageEntries.any { it.source == PlaylistUsageRepository.SOURCE_LOCAL_ARTIST }
+    // 下载目录读完却是空的时候歌曲列表不会再变，要靠就绪状态再同步一次
+    val downloadsReady by GlobalDownloadManager.downloadedSongCatalogReady.collectAsStateWithLifecycle()
+    LaunchedEffect(hasPlaylistCard, hasArtistCard, localPlaylistSnapshotVersion, downloadedSongs, downloadsReady) {
+        if (!hasPlaylistCard && !hasArtistCard) return@LaunchedEffect
+        withContext(Dispatchers.Default) {
+            if (hasPlaylistCard) {
+                AppContainer.playlistUsageRepo.syncLocalEntries(
+                    playlists = localPlaylists,
+                    localFilesCoverCandidates = downloadedCoverCandidates,
+                    localFilesTrackCount = downloadedLibraryTrackCount(
+                        downloadedSongs, downloadsReady, GlobalDownloadManager.downloadedSongs.value
+                    ),
+                    resolveLocalMetadataFallback = false
+                )
+            }
+            if (hasArtistCard) {
+                AppContainer.playlistUsageRepo.syncLocalArtistEntries(
+                    playlists = localPlaylists,
+                    resolveLocalMetadataFallback = false
+                )
+            }
+        }
+    }
+}

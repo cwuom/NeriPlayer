@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -493,7 +494,8 @@ internal fun PlaylistModernPlaybackActions(
     onExportToLocalPlaylist: () -> Unit,
     onEnterSelection: (() -> Unit)? = null,
     sortAction: PlaylistSortAction? = null,
-    onOpenHistory: (() -> Unit)? = null
+    onOpenHistory: (() -> Unit)? = null,
+    onRemoveFromLibrary: (() -> Unit)? = null
 ) {
     val clean = NeriDesign.isClean
     val canUseSongs = songCount > 0
@@ -593,6 +595,16 @@ internal fun PlaylistModernPlaybackActions(
                                 onClick = {
                                     showMenu = false
                                     onOpenHistory()
+                                }
+                            )
+                        }
+                        if (onRemoveFromLibrary != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(AppR.string.local_library_remove)) },
+                                leadingIcon = { Icon(Icons.Outlined.FolderOff, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    onRemoveFromLibrary()
                                 }
                             )
                         }

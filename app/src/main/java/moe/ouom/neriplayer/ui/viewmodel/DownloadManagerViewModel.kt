@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.ui.viewmodel.playlist.deleteDownloadedSongsAndLibraryEntries
 
 class DownloadManagerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -72,7 +73,7 @@ class DownloadManagerViewModel(application: Application) : AndroidViewModel(appl
         val appContext = getApplication<Application>()
         viewModelScope.launch {
             val result = withContext(NonCancellable) {
-                GlobalDownloadManager.deleteDownloadedSongsWithResult(
+                deleteDownloadedSongsAndLibraryEntries(
                     context = appContext,
                     songs = songs,
                     deleteEntireLibrary = deleteEntireLibrary

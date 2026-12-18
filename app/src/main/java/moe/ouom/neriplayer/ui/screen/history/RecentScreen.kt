@@ -124,6 +124,7 @@ import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
+import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -814,9 +815,7 @@ private fun RecentRowText(
     modifier: Modifier
 ) {
     Column(modifier) {
-        val downloaded = remember(downloadPresenceVersion, song) {
-            GlobalDownloadManager.hasDownloadedSongCached(song)
-        }
+        val downloaded = rememberSongDownloaded(song, downloadPresenceVersion)
         Text(
             primaryTitle,
             maxLines = 1,

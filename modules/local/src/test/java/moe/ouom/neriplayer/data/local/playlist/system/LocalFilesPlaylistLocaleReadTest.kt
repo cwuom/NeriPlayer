@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,6 +52,22 @@ class LocalFilesPlaylistLocaleReadTest {
 
         assertEquals(0, context.localeServiceReads)
         assertEquals(Locale.FRENCH, Locale.getDefault())
+    }
+
+    @Test
+    fun `local files are shown as downloaded songs while their stored name stays`() {
+        selectLanguage("zh")
+
+        assertEquals("已下载的歌曲", SystemLocalPlaylists.displayName(LocalFilesPlaylist.SYSTEM_ID, "本地文件", context))
+        assertEquals("本地文件", SystemLocalPlaylists.resolve(LocalFilesPlaylist.SYSTEM_ID, "本地文件", context)?.currentName)
+        assertEquals("我喜欢的音乐", SystemLocalPlaylists.displayName(FavoritesPlaylist.SYSTEM_ID, "Favorites", context))
+
+        // 用户以前建过的同名歌单还是普通歌单，只是不能再新建
+        assertNull(SystemLocalPlaylists.displayName(7L, "已下载的歌曲", context))
+        assertFalse(LocalFilesPlaylist.matches("已下载的歌曲", context))
+        assertTrue(LocalFilesPlaylist.isReservedName("已下载的歌曲", context))
+        assertTrue(LocalFilesPlaylist.isReservedName("Local Files", context))
+        assertFalse(LocalFilesPlaylist.isReservedName("Road Trip", context))
     }
 
     @Test

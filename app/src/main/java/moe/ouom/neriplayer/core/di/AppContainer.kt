@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.core.di
 
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
+import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicResourceInterceptor
@@ -93,6 +96,7 @@ import moe.ouom.neriplayer.platform.youtube.auth.mergeYouTubeAuthCookieUpdates
 import moe.ouom.neriplayer.data.auth.youtube.YouTubeAuthRotationWorker
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
 import moe.ouom.neriplayer.data.playlist.sort.LocalPlaylistSortRepository
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.platform.bilibili.cache.BiliCacheRepositories
@@ -348,6 +352,9 @@ object AppContainer {
     val localPlaylistSortRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         LocalPlaylistSortRepository(application)
     }
+    val localLibrarySortRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LocalLibrarySortRepository(application)
+    }
     /** 心动模式「不喜欢」名单（本地 DataStore，无官方接口可同步）。 */
     val localLibraryRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val playlistRepo = LocalPlaylistRepository.getInstance(application)
@@ -358,6 +365,15 @@ object AppContainer {
             scope = scope
         )
     }
+    /** 本地库里认得出网易云来源的文件，界面把对应的歌曲当作已下载 */
+    val neteaseLibraryCopies by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        NeteaseLibraryCopies.observe(application, LocalPlaylistRepository.getInstance(application).playlists, scope)
+    }
+    /** 「已下载的歌曲」里的全部内容 */
+    val downloadedLibrarySongs by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        observeDownloadedLibrarySongs(GlobalDownloadManager.downloadedSongs, neteaseLibraryCopies, scope)
+    }
+    val movedLocalSongsNotice by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { MovedLocalSongsNotice(application) }
     val dislikedSongRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DislikedSongRepository(application)
     }

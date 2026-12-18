@@ -2,8 +2,7 @@
 <resources>
     <!-- Local Playlists & Files -->
     <string name="local_files">Local Files</string>
-    <string name="local_files_manual_added">Manually Added</string>
-    <string name="local_files_downloaded">Downloaded</string>
+    <string name="local_downloaded_songs">Downloaded Songs</string>
     <string name="local_files_delete_downloaded_title">Delete Downloaded Songs</string>
     <plurals name="local_files_delete_downloaded_confirm">
         <item quantity="one">Delete %d downloaded song and its local file? This cannot be undone.</item>
@@ -14,12 +13,10 @@
         <item quantity="other">Deleted %1$d downloaded songs and their local files; %2$d not deleted</item>
     </plurals>
     <string name="local_files_delete_downloaded_failed">Could not delete the downloaded files. Their download records remain.</string>
-    <string name="local_playlist_scan_mode_title">Choose Scan Mode</string>
-    <string name="local_playlist_scan_mode_message">Authorized folder scans only the selected folder and its subfolders. Global scan reads the device music library.</string>
-    <string name="local_playlist_scan_folder">Authorized Folder</string>
-    <string name="local_playlist_scan_global">Global Scan</string>
-    <string name="local_playlist_scan_folder_unavailable">No folder picker is available on this device. Use Global Scan instead.</string>
-    <string name="local_playlist_scan_preserve_existing">Invalid scan result. Kept the existing Local Files list.</string>
+    <string name="local_playlist_scan_folder">Add Folder</string>
+    <string name="local_playlist_scan_global">Scan Whole Device</string>
+    <string name="local_playlist_scan_folder_unavailable">No folder picker is available on this device. Use Scan Whole Device instead.</string>
+    <string name="local_playlist_scan_preserve_existing">The scan did not finish. Songs you already imported are unchanged.</string>
     <string name="local_playlist_scan_preview_title">Preview Local Files</string>
     <string name="local_playlist_scan_preview_search">Search local files</string>
     <string name="local_playlist_scan_filter_metadata">Hide tracks without metadata</string>

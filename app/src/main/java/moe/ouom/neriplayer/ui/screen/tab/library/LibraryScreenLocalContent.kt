@@ -123,6 +123,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import org.burnoutcrew.reorderable.ItemPosition
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.screen.playlist.rememberDisplayedLocalPlaylists
 import moe.ouom.neriplayer.ui.i18n.asString
 
 @Composable
@@ -223,7 +224,7 @@ internal fun LocalPlaylistList(
             nameError = PlaylistNameError.FAVORITES_RESERVED
             return false
         }
-        if (LocalFilesPlaylist.matches(finalName, context)) {
+        if (LocalFilesPlaylist.isReservedName(finalName, context)) {
             nameError = PlaylistNameError.LOCAL_FILES_RESERVED
             return false
         }
@@ -241,11 +242,11 @@ internal fun LocalPlaylistList(
 
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val favoritesPlaylist = playlists.firstOrNull { FavoritesPlaylist.isSystemPlaylist(it, context) }
-    val localFilesPlaylist = playlists.firstOrNull { LocalFilesPlaylist.isSystemPlaylist(it, context) }
-
+    val shownPlaylists = rememberDisplayedLocalPlaylists(playlists)
+    val localFilesPlaylist = shownPlaylists.firstOrNull { LocalFilesPlaylist.isSystemPlaylist(it, context) }
     val showingLocalPlaylists = selectedLocalCategory == LOCAL_CATEGORY_PLAYLIST
     val playlistQuery = if (showingLocalPlaylists) localSearchQuery else ""
-    val matches = rememberLocalPlaylistMatches(playlists, playlistQuery)
+    val matches = rememberLocalPlaylistMatches(shownPlaylists, playlistQuery)
     val displayedFavoritesPlaylist = favoritesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
     val displayedLocalFilesPlaylist = localFilesPlaylist?.takeIf { showingLocalPlaylists && it.id in matches }
     val displayedPlaylists = if (showingLocalPlaylists) {
@@ -476,7 +477,7 @@ internal fun LocalPlaylistList(
 
         displayedFavoritesPlaylist?.let { system ->
             item(key = "local_playlist_favorites") {
-                val displayName = SystemLocalPlaylists.resolve(system.id, system.name, context)?.currentName ?: system.name
+                val displayName = SystemLocalPlaylists.displayName(system.id, system.name, context) ?: system.name
                 Card(
                     shape = cardShape,
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -742,7 +743,7 @@ internal fun LocalPlaylistList(
 
         displayedLocalFilesPlaylist?.let { system ->
             item(key = "local_playlist_local_files") {
-                val displayName = SystemLocalPlaylists.resolve(system.id, system.name, context)?.currentName ?: system.name
+                val displayName = SystemLocalPlaylists.displayName(system.id, system.name, context) ?: system.name
                 Card(
                     shape = cardShape,
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -870,8 +871,13 @@ internal fun LocalLibraryHeaderContent(
                 } else {
                     AppR.string.local_library_folder_search_hint
                 },
-                sortDescriptionResId = AppR.string.local_library_sort
+                sortDescriptionResId = if (libraryBrowse.importActions != null) {
+                    AppR.string.local_library_folder_menu
+                } else {
+                    AppR.string.local_library_sort
+                }
             ) { dismiss ->
+                libraryBrowse.importActions?.let { LocalFolderImportMenuItems(it, dismiss) }
                 libraryBrowse.sortModes.forEach { mode ->
                     LocalArtistSortMenuItem(
                         selected = libraryBrowse.sortMode == mode,

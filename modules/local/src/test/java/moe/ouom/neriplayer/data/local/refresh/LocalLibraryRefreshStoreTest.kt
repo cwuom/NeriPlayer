@@ -20,7 +20,8 @@ class LocalLibraryRefreshStoreTest {
                 LocalLibrarySource(treeUri = null, files = mapOf("$MUSIC/\"引号\".mp3" to 12L, "$MUSIC/b.mp3" to 0L)),
                 LocalLibrarySource(treeUri = "content://tree/1", files = emptyMap())
             ),
-            volumes = setOf("external_primary", "1a2b-3c4d")
+            volumes = setOf("external_primary", "1a2b-3c4d"),
+            removedFolders = setOf("$MUSIC/录音")
         )
 
         store.write(state)
@@ -59,6 +60,16 @@ class LocalLibraryRefreshStoreTest {
         val state = LocalLibraryRefreshState().withSource(device).withSource(folderSource).withSource(rescanned)
 
         assertEquals(listOf(rescanned, folderSource), state.sources)
+    }
+
+    @Test
+    fun `removing a parent folder replaces what was removed inside it`() {
+        val state = LocalLibraryRefreshState()
+            .withRemovedFolder("$MUSIC/Live/2024")
+            .withRemovedFolder("$MUSIC/Lives")
+            .withRemovedFolder("$MUSIC/Live")
+
+        assertEquals(setOf("$MUSIC/Lives", "$MUSIC/Live"), state.removedFolders)
     }
 
     @Test

@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanIds
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportScanner
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.hydrateScannedSongRawIdentity
+import moe.ouom.neriplayer.data.local.library.isDirectoryInside
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -94,12 +95,39 @@ class LocalLibraryRefresher internal constructor(
             store.write(state.withScannedSongs(folderUri, leftOut))
             val result = import()
             try {
-                store.write(store.read().withScannedSongs(folderUri, scanned))
+                store.write(
+                    store.read().withScannedSongs(folderUri, scanned).withFoldersAddedBack(selected, folderUri?.toString())
+                )
             } catch (error: Exception) {
                 // 歌曲已经在歌单里，下次刷新会补上记录
                 NPLogger.w(TAG, "记录本地音乐扫描失败: ${error.message}")
             }
             result
+        }
+    }
+
+    /**
+     * 不再自动扫描 [directory]：停掉它和它下面授权过的文件夹，其他来源在里面扫到新文件也不加进来
+     *
+     * 返回的函数用来撤销
+     */
+    internal suspend fun forgetFolder(directory: String): suspend () -> Unit = withContext(Dispatchers.IO) {
+        commit { state ->
+            val stopped = state.sources.filterTo(LinkedHashSet()) { source ->
+                source.directory?.let { isDirectoryInside(it, directory) } == true
+            }
+            store.write(state.withoutSources(stopped).withRemovedFolder(directory))
+            suspend { resumeFolder(directory, stopped, state.removedFolders) }
+        }
+    }
+
+    private suspend fun resumeFolder(directory: String, stopped: Set<LocalLibrarySource>, removedBefore: Set<String>) {
+        withContext(Dispatchers.IO) {
+            commit { state ->
+                val nested = removedBefore.filter { isDirectoryInside(it, directory) }
+                val resumed = state.copy(removedFolders = state.removedFolders - directory + nested)
+                store.write(stopped.fold(resumed, LocalLibraryRefreshState::withSource))
+            }
         }
     }
 
@@ -189,9 +217,11 @@ class LocalLibraryRefresher internal constructor(
         scannedSongs: List<SongItem>,
         unread: Set<String>
     ): LocalLibraryRefreshResult = commit { state ->
+        // 扫描期间这个来源所在的文件夹被移除了，结果作废，写回去会让它继续被扫描
+        if (state.sources.none { it.treeUri == treeUri }) return@commit LocalLibraryRefreshResult()
         val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, libraryEntries())
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
-        val incoming = diff.additions.filterNot(isManagedDownload)
+        val incoming = state.withoutRemovedFolders(diff.additions.filterNot(isManagedDownload))
         val added = if (incoming.isEmpty()) 0 else {
             playlists().addScannedSongsToLocalFilesPlaylistWithResult(incoming).addedCount
         }

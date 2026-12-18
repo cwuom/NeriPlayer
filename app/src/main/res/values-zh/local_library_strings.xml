@@ -5,12 +5,13 @@
     <string name="local_library_album_search_hint">搜索专辑 / 歌手 / 歌曲</string>
     <string name="local_library_folder_search_hint">搜索文件夹</string>
     <string name="local_library_album_empty">暂无本地专辑</string>
-    <string name="local_library_album_hint">导入本地音频后，会按专辑信息自动归类</string>
+    <string name="local_library_album_hint">在「文件夹」里添加音乐后，会按专辑自动归类</string>
     <string name="local_library_folder_empty">暂无本地文件夹</string>
-    <string name="local_library_folder_hint">导入本地音频后，可以按所在文件夹浏览</string>
+    <string name="local_library_folder_hint">添加存放音乐的文件夹，里面的歌曲会按目录显示在这里</string>
     <string name="local_library_search_empty">没有找到匹配的内容</string>
     <string name="local_library_search_empty_hint">换一个关键词试试</string>
     <string name="local_library_sort">排序方式</string>
+    <string name="local_library_folder_menu">添加文件夹与排序</string>
     <string name="local_library_sort_name">按名称排序</string>
     <string name="local_library_sort_artist">按歌手排序</string>
     <string name="local_library_sort_year">按发行年份排序</string>
@@ -31,6 +32,14 @@
     <string name="local_folder_other_locations_hint">无法确定所在文件夹的歌曲</string>
     <string name="local_folder_section_folders">文件夹</string>
     <string name="local_folder_section_songs">歌曲</string>
+    <string name="local_audio_import_undone">已撤销导入</string>
+    <string name="local_audio_import_undo_failed">撤销导入失败</string>
+    <string name="local_library_remove">从本地库移除</string>
+    <string name="local_library_remove_action">移除</string>
+    <string name="local_library_remove_from_playlists">这些歌曲来自其他歌单，请到对应的歌单里移除</string>
+    <string name="local_songs_already_downloaded">已经在本地了，不用重复下载</string>
+    <string name="moved_local_songs_title">手动添加的歌曲移到「文件夹」了</string>
+    <string name="moved_local_songs_confirm">知道了</string>
     <string name="local_song_view_artist">查看歌手</string>
     <string name="local_song_view_album">查看专辑</string>
     <string name="local_song_view_folder">查看所在文件夹</string>
@@ -41,4 +50,26 @@
     <plurals name="local_album_song_count">
         <item quantity="other">%1$d 首</item>
     </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">要移除所选的 %1$d 首歌曲吗？音频文件会保留在原来的位置。</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">「%2$s」里的 %1$d 首歌曲会移出本地库，以后也不再自动扫描这个文件夹。手机里的文件夹和音频文件都会保留。</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">已从本地库移除 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">已移除 %1$d 首歌曲，其中 %2$d 首还在其他歌单里，会继续显示</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">%1$d 首从文件夹导入的歌曲只会移出本地库，音频文件会保留。</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">之前手动添加的 %1$d 首歌曲，现在到「媒体库 → 本地 → 文件夹」里按目录查看，音频文件没有改动。\n\n这里改为只显示已下载的歌曲。手动添加的歌曲如果能认出是网易云的，也算已下载，会一起显示。</item>
+    </plurals>
+
+    <string name="local_library_sort_reset">恢复默认顺序</string>
+    <string name="local_library_sort_switched">已切换为自定义顺序</string>
+    <string name="local_library_sort_save_failed">没能保存顺序，请重试</string>
 </resources>

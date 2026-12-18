@@ -56,6 +56,12 @@ object SystemLocalPlaylists {
         }
     }
 
+    /** 系统歌单在界面上的名字，普通歌单返回 null */
+    fun displayName(playlistId: Long, playlistName: String?, context: Context): String? {
+        val descriptor = resolve(playlistId, playlistName, context) ?: return null
+        return if (descriptor.id == LocalFilesPlaylist.SYSTEM_ID) LocalFilesPlaylist.displayName(context) else descriptor.currentName
+    }
+
     fun normalize(playlists: List<LocalPlaylist>, context: Context): List<LocalPlaylist> {
         val favorites = FavoritesPlaylist.merge(
             playlists.filter { FavoritesPlaylist.isSystemPlaylist(it, context) },
