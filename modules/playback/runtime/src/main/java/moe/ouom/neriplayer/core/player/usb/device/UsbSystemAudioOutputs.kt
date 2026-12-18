@@ -6,13 +6,18 @@ import android.media.AudioManager
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 
+// 系统端口名照抄声卡列表的“驱动名 - 短名称”，USB 声卡的驱动名固定为 USB-Audio，主机侧的产品名没有这一段
+private const val ALSA_USB_DRIVER_PREFIX = "USB-Audio - "
+
 internal class UsbSystemAudioOutput<T>(
     val id: Int,
     val type: Int,
-    val name: String,
+    systemName: String,
     val address: String,
     val value: T
-)
+) {
+    val name: String = systemName.removePrefix(ALSA_USB_DRIVER_PREFIX).trim()
+}
 
 internal fun AudioManager.systemUsbOutputs(): List<UsbSystemAudioOutput<AudioDeviceInfo>>? =
     readUsbDeviceInfo {
@@ -34,9 +39,10 @@ internal class UsbHostLabel(val key: String, product: String?) {
         ?.decodeToString(endIndex = ALSA_SHORT_NAME_BYTES)
         ?.removeSuffix("\uFFFD")
         ?.trimEnd()
+    private val idName = usbExclusiveDeviceIdName(key)
 
     fun matchesShortName(name: String): Boolean =
-        name.isNotBlank() && name.equals(shortName, ignoreCase = true)
+        name.isNotBlank() && (name.equals(shortName, ignoreCase = true) || name.equals(idName, ignoreCase = true))
 }
 
 // 系统端口没有 VID 和 PID，须在全部音频主机中核对名称，未授权的同名设备也会造成歧义

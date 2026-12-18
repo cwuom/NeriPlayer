@@ -364,6 +364,17 @@ class UsbExclusiveDiagnosticsTest {
     }
 
     @Test
+    fun `a system port with the ALSA driver prefix is reported as the selected output`() {
+        val active = device(1, "CS43131 HIFI Audio")
+        connect(active)
+        `when`(usb.hasPermission(active)).thenReturn(true)
+        outputs(output(3, "USB-Audio - CS43131 HIFI Audio"))
+        val state = UsbExclusiveDiagnostics.snapshot(context)
+        assertEquals(3, state.selectedUsbOutput?.id)
+        assertEquals("USB-Audio - CS43131 HIFI Audio", state.selectedUsbOutput?.productName)
+    }
+
+    @Test
     fun `a different or indistinguishable host cannot lend an output to a permitted DAC`() {
         val active = device(2, "Active")
         `when`(usb.hasPermission(active)).thenReturn(true)

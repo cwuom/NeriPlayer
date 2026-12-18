@@ -116,6 +116,20 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun `a prefixed system port supplies capabilities for automatic and explicit selections`() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val port = output(1, AudioDeviceInfo.TYPE_USB_HEADSET, "USB-Audio - DAC One", sampleRates = intArrayOf(96_000))
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(port))
+        val key = "usb:4660:22136:dac_one"
+        for (resolution in listOf(resolve(context), resolve(context, key))) {
+            assertNull(resolution.error)
+            assertEquals(key, resolution.device?.key)
+            assertEquals(listOf(96_000), resolution.format?.alternativeSampleRates)
+        }
+    }
+
+    @Test
     fun resolverRejectsAUniqueLabelContradictedByTheOtherHost() {
         val context = routingDisabledContext()
         val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
