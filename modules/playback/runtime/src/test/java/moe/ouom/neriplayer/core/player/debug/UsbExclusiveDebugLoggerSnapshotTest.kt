@@ -9,6 +9,8 @@ import android.media.AudioManager
 import android.util.Log
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyString
@@ -16,6 +18,8 @@ import org.mockito.ArgumentMatchers.nullable
 import org.mockito.MockedStatic
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.invocation.InvocationOnMock
 
@@ -41,7 +45,49 @@ class UsbExclusiveDebugLoggerSnapshotTest {
     }
 
     @Test
-    fun `audio outputs are described with fallbacks for blank and unreadable fields`() {
+    fun `unreadable descriptors do not hide working devices or expose private identifiers`() {
+        val detached = audioDevice(10, AudioDeviceInfo.TYPE_USB_HEADSET)
+        `when`(detached.sampleRates).thenThrow(IllegalStateException("private error"))
+        val buds = audioDevice(11, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Personal Name", "AA:BB:CC:DD:EE:FF")
+        UsbExclusiveDebugLogger.logAudioDeviceCallback("disconnect", arrayOf(detached, buds))
+        val line = lines.single().message
+        assertTrue(line.contains("unavailable:IllegalStateException"))
+        assertTrue(line.contains("BLUETOOTH_A2DP"))
+        assertFalse(line.contains("private error"))
+        assertFalse(line.contains("AA:BB:CC:DD:EE:FF"))
+        assertFalse(line.contains("Personal Name"))
+        verify(buds, never()).productName
+        verify(buds, never()).address
+    }
+
+    @Test
+    fun `failed capabilities on one USB host leave the other descriptor visible`() {
+        val first = usbDevice("/dev/bus/usb/001/001", UsbConstants.USB_CLASS_AUDIO)
+        val second = usbDevice("/dev/bus/usb/001/002", UsbConstants.USB_CLASS_AUDIO, vendorId = 77)
+        `when`(first.interfaceCount).thenThrow(IllegalStateException("disconnected"))
+        val usbManager = mock(UsbManager::class.java)
+        `when`(usbManager.deviceList).thenReturn(linkedMapOf("one" to first, "two" to second))
+        val invalid = mock(AudioDeviceInfo::class.java)
+        `when`(invalid.type).thenThrow(SecurityException("denied"))
+        val usb = audioDevice(7, AudioDeviceInfo.TYPE_USB_HEADSET)
+        UsbExclusiveDebugLogger.logSnapshot(context(usbManager), audioManager(invalid, usb), "test", enabled = true)
+        assertTrue(lines.first().message.contains("usbAudioOutputs=1"))
+        assertTrue(lines.first().message.contains("unavailable:SecurityException"))
+        assertTrue(lines.last().message.contains("unavailable:IllegalStateException"))
+        assertTrue(lines.last().message.contains("vendor=77"))
+    }
+
+    @Test
+    fun `unavailable USB service preserves audio diagnostics`() {
+        val context = mock(Context::class.java)
+        `when`(context.getSystemService(Context.USB_SERVICE)).thenThrow(SecurityException("blocked"))
+        UsbExclusiveDebugLogger.logSnapshot(context, audioManager(), "start", enabled = true)
+        assertTrue(lines.first().message.contains("audioOutputs=0"))
+        assertEquals("usbHost(start): UsbManager unavailable", lines.last().message)
+    }
+
+    @Test
+    fun `audio outputs omit private and unreadable labels while retaining supported formats`() {
         val dac = audioDevice(
             id = 7,
             type = AudioDeviceInfo.TYPE_USB_DEVICE,
@@ -86,15 +132,14 @@ class UsbExclusiveDebugLoggerSnapshotTest {
                     'D',
                     "snapshot(apply_policy): enabled=true, preferred=none, audioOutputs=4, " +
                         "usbAudioOutputs=2, outputs=[" +
-                        "id=7,type=USB_DEVICE(11),name=USB DAC,address=card=1;device=0," +
+                        "id=7,type=USB_DEVICE(11)," +
                         "sink=true,source=false,rates=[44100, 48000, 96000],channels=[2],encodings=[], " +
-                        "id=8,type=UNKNOWN(999),name=blank,address=blank,sink=true,source=true," +
+                        "id=8,type=UNKNOWN(999),sink=true,source=true," +
                         "rates=[8000, 16000, 24000, 32000, 40000, 48000, 56000, 64000]+10," +
                         "channels=[1, 2, 3, 4, 5, 6, 7, 8],encodings=[2], " +
-                        "id=9,type=BUILTIN_SPEAKER(2),name=productName_error:IllegalStateException," +
-                        "address=address_error:SecurityException,sink=true,source=false," +
+                        "id=9,type=BUILTIN_SPEAKER(2),sink=true,source=false," +
                         "rates=[],channels=[],encodings=[], " +
-                        "id=10,type=USB_HEADSET(22),name=blank,address=blank,sink=true,source=true," +
+                        "id=10,type=USB_HEADSET(22),sink=true,source=true," +
                         "rates=[48000],channels=[2],encodings=[2, 4]]"
                 ),
                 LogLine('W', "usbHost(apply_policy): UsbManager unavailable")
@@ -130,7 +175,7 @@ class UsbExclusiveDebugLoggerSnapshotTest {
                 LogLine(
                     'D',
                     "snapshot(route_change): enabled=false, preferred=id=3,type=BLUETOOTH_A2DP(8)," +
-                        "name=Buds,address=AA:BB,sink=true,source=false,rates=[],channels=[]," +
+                        "sink=true,source=false,rates=[],channels=[]," +
                         "encodings=[], audioOutputs=0, usbAudioOutputs=0, outputs=[]"
                 ),
                 LogLine('W', "usbHost(route_change): UsbManager unavailable")
@@ -230,8 +275,7 @@ class UsbExclusiveDebugLoggerSnapshotTest {
                 LogLine('D', "onAudioDevicesAdded: count=0, devices=[]"),
                 LogLine(
                     'D',
-                    "onAudioDevicesRemoved: count=1, devices=[id=7,type=USB_DEVICE(11),name=DAC," +
-                        "address=card=1,sink=true,source=false,rates=[],channels=[],encodings=[]]"
+                    "onAudioDevicesRemoved: count=1, devices=[id=7,type=USB_DEVICE(11),sink=true,source=false,rates=[],channels=[],encodings=[]]"
                 )
             ),
             lines

@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
+import moe.ouom.neriplayer.core.player.audio.mediaDeviceType
 import moe.ouom.neriplayer.core.player.audio.mediaProductName
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDebugLogger
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
@@ -21,8 +22,11 @@ import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 
 internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
-    private fun audioManager(): AudioManager? =
+    private fun audioManager(): AudioManager? = try {
         PlayerManager.application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    } catch (_: RuntimeException) {
+        null
+    }
 
     override fun snapshot(): AudioDeviceRouteSnapshot = AudioDeviceRouteSnapshot(
         initialized = PlayerManager.initialized,
@@ -42,16 +46,20 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
     }
 
     override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
-        val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices().orEmpty()
-        val usb = preferConnectedUsb(routed.isNotEmpty())
-        val devices = if (refreshConnections || usb || routed.isEmpty()) {
+        val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices()
+        val usb = preferConnectedUsb(routed != null)
+        val devices = if (refreshConnections || usb || routed == null) {
             connectedOutputs(refreshConnections)
         } else emptyArray()
-        val selected = preferredOutputDevice(devices, usb, routed)
-        if (selected == null) {
+        return toAudioDevice(preferredOutputDevice(devices, usb, routed))
+    }
+
+    private fun toAudioDevice(selected: AudioDeviceInfo?): AudioDevice {
+        val type = selected.mediaDeviceType
+        if (selected == null || type == AudioDeviceInfo.TYPE_UNKNOWN) {
             return AudioDevice(PlayerManager.getLocalizedString(CoreCommonR.string.device_speaker), AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         }
-        return AudioDevice(outputName(selected), selected.type)
+        return AudioDevice(outputName(selected, type), type)
     }
 
     // 独占偏好打开时也可能由系统出声，只有接管或等待重连时才覆盖已知的媒体路由
@@ -62,23 +70,26 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
             PlayerManager.usbExclusiveInterruptedPlaybackIntent != null
     }
 
-    private fun outputName(device: AudioDeviceInfo): String = when {
-        isBluetoothOutputType(device.type) -> device.mediaProductName()
+    private fun outputName(device: AudioDeviceInfo, type: Int): String = when {
+        isBluetoothOutputType(type) -> device.mediaProductName()
             ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_bluetooth_headset)
-        isUsbOutputType(device.type) -> device.mediaProductName()
+        isUsbOutputType(type) -> device.mediaProductName()
             ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_usb_audio)
-        isWiredOutputType(device.type) -> PlayerManager.getLocalizedString(CoreCommonR.string.device_wired_headset)
+        isWiredOutputType(type) -> PlayerManager.getLocalizedString(CoreCommonR.string.device_wired_headset)
         else -> device.mediaProductName() ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_external_audio)
     }
 
     private fun connectedOutputs(refreshConnections: Boolean): Array<AudioDeviceInfo> {
         val devices = readOutputs()
         if (refreshConnections) {
-            val bluetooth = devices?.any { isBluetoothOutputType(it.type) } ?: true
+            val bluetooth = devices?.any { mayReceiveBluetoothLyrics(it.mediaDeviceType) } ?: true
             PlayerManager.nowPlaying.publishBluetoothOutputConnected(bluetooth)
         }
         return devices ?: emptyArray()
     }
+
+    private fun mayReceiveBluetoothLyrics(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_UNKNOWN || isBluetoothOutputType(type)
 
     private fun readOutputs(): Array<AudioDeviceInfo>? = try {
         audioManager()?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -93,7 +104,8 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
 
     override fun registerCallback(callback: AudioDeviceCallback) {
         try {
-            audioManager()?.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+            val manager = audioManager() ?: return PlayerManager.nowPlaying.publishBluetoothOutputConnected(true)
+            manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
         } catch (error: RuntimeException) {
             PlayerManager.nowPlaying.publishBluetoothOutputConnected(true)
             NPLogger.w("NERI-PlayerManager", "register audio output callback failed", error)

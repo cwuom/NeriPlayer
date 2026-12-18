@@ -51,7 +51,7 @@ internal class SystemAudioOffload(
             return AudioOffloadSupport.DEFAULT_UNSUPPORTED
         }
         val output = Output(route(), format.sampleMimeType)
-        if (output in failed || knownFailure(output)) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
+        if (excluded(output)) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
         return try {
             val support = sink.getFormatOffloadSupport(format)
             val needsTrimming = format.encoderDelay != 0 || format.encoderPadding != 0
@@ -62,6 +62,15 @@ internal class SystemAudioOffload(
             AudioOffloadSupport.DEFAULT_UNSUPPORTED
         }
     }
+
+    internal fun exclusionsChanged(previous: AudioOutputRoute): Boolean {
+        val current = route()
+        if (current == previous) return false
+        fun changed(mime: String) = excluded(Output(previous, mime)) != excluded(Output(current, mime))
+        return changed(MimeTypes.AUDIO_AAC) || changed(MimeTypes.AUDIO_MPEG)
+    }
+
+    private fun excluded(output: Output): Boolean = output in failed || knownFailure(output)
 
     // 只保留 #433 和 #449 中有实际故障报告的型号、编码和扬声器组合
     private fun knownFailure(output: Output): Boolean {
