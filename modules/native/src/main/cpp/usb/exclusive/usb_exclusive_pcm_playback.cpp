@@ -159,6 +159,8 @@ bool fillPlayerTransfer(
     const size_t playerBytes = replayBytes + pipelineBytes;
     if (playerBytes > 0) {
         handle->player.pcmPipeline.applyTransportStartRamp(buffer, playerBytes);
+        // 重放缓冲和新取的 PCM 都不能越过失败的硬件音量写入
+        handle->featureUnits.volume.silenceIfNeeded(buffer, playerBytes);
     }
     if (userData != nullptr) {
         const int64_t queuedFrames = static_cast<int64_t>(

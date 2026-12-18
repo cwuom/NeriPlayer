@@ -207,6 +207,7 @@
     <string name="settings_usb_exclusive_bit_depth_auto_desc">Match the track and device</string>
     <string name="settings_usb_exclusive_bit_depth_fixed">%1$d-bit</string>
     <string name="settings_usb_exclusive_bit_depth_fixed_desc">Use %1$d-bit PCM</string>
+    <string name="settings_usb_exclusive_volume_failed">USB output muted because the DAC did not accept the volume setting. Adjust the volume to retry, reconnect the DAC, or turn off USB exclusive mode.</string>
     <string name="settings_usb_exclusive_bit_perfect">Bit-perfect output</string>
     <string name="settings_usb_exclusive_bit_perfect_desc">Output at the source sample rate and bit depth so PCM reaches the DAC unchanged: software gain stays at 0 dB, with no effects, fades, or resampling. Volume keys control the DAC hardware volume when available; otherwise volume is fixed</string>
     <string name="settings_usb_exclusive_buffer_profile">Buffer Profile</string>

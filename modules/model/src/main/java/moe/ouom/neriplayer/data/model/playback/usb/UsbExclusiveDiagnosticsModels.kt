@@ -61,7 +61,8 @@ data class UsbExclusiveDiagnosticsSnapshot(
     /** 此刻仍在生效的打开冷却；fallbackReason 里的冷却字符串过期后不会自己清掉 */
     val nativeOpenGateReason: String? = null,
     /** 冷却包着的真实打开失败，例如认领接口失败或没有兼容格式；它不会因为等待而消失 */
-    val nativeOpenFailureCause: String? = null
+    val nativeOpenFailureCause: String? = null,
+    val hardwareVolumeFailed: Boolean = false
 ) {
     val hasUsbAudioOutput: Boolean get() = audioOutputs.any { it.isUsbOutput }
     val hasUsbHostAudioDevice: Boolean get() = usbHostDevices.any { it.hasAudioInterface }
@@ -104,6 +105,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
         appendLine("inputFormat=$inputFormat")
         appendLine("requestedOutputFormat=$requestedOutputFormat")
         appendLine("playbackParameters=$requestedPlaybackParameters volume=$requestedVolume")
+        appendLine("hardwareVolumeFailed=$hardwareVolumeFailed")
         appendLine("settings: usbExclusive=$usbExclusivePlaybackEnabled, allowMixed=$allowMixedPlaybackEnabled")
         appendLine("usbDeviceSelection=$selectedDeviceKey")
         appendLine(

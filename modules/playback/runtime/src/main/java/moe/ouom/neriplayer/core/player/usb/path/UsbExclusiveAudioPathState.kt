@@ -63,6 +63,8 @@ object UsbExclusiveAudioPathTracker {
                 fallbackReason = fallbackReason,
                 inputFormat = inputFormat,
                 nativePaused = usingNative && !current.sinkPlaying,
+                hardwareVolume = usingNative && current.hardwareVolume,
+                hardwareVolumeFailed = usingNative && current.hardwareVolumeFailed,
                 generation = current.generation + 1L
             )
         }
@@ -100,7 +102,7 @@ object UsbExclusiveAudioPathTracker {
         _state.update { current -> current.copy(requestedVolume = volume) }
     }
 
-    fun updateHardwareVolume(available: Boolean) {
-        _state.update { current -> current.copy(hardwareVolume = available) }
+    fun updateHardwareVolume(available: Boolean, failed: Boolean) {
+        _state.update { current -> current.copy(hardwareVolume = available && !failed, hardwareVolumeFailed = failed) }
     }
 }
