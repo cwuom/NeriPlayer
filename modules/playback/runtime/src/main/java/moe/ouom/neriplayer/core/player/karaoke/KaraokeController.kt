@@ -300,9 +300,11 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
 
     private inner class RuntimeEvents : KaraokeRuntimeEvents {
-        override fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double) {
+        override fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double, bufferedSeconds: Float) {
             scope.launch {
-                if (activeModel(local.value)?.id != modelId || !tuner.onWindow(audioSeconds, computeSeconds)) return@launch
+                val current = local.value
+                if (!current.enabled || activeModel(current)?.id != modelId) return@launch
+                if (!tuner.onWindow(audioSeconds, computeSeconds, bufferedSeconds)) return@launch
                 change("speed") { if (tuner.exhausted) it.copy(tooSlowIds = it.tooSlowIds + modelId) else it }
             }
         }
@@ -347,7 +349,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val changed = transform(previous)
         // 之前测到的速度是另一个模型的
         if (activeModel(changed)?.id != activeModel(previous)?.id) tuner.reset()
-        val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition))
+        val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition, changed.coolingDown))
         local.value = next
         if (reason != null) NPLogger.d(TAG, "state change: $reason enabled=${next.enabled} tuning=${next.tuning}")
         environment.runtime.publish(
@@ -357,7 +359,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
                 model = activeModel(next)?.let(installer::specOf),
                 tuning = next.tuning,
                 blocker = blockerOf(next),
-                reuseResults = next.settings.reuseResults
+                reuseResults = next.settings.reuseResults,
+                powerLimited = tuner.powerLimited
             )
         )
     }

@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,9 +82,29 @@ class KaraokeEngineTest {
         checkBudgetWait { _, thread -> thread.interrupt() }
     }
 
-    private fun checkBudgetWait(cancel: (KaraokeStream, Thread) -> Unit) {
-        val longer = layout.copy(fftSize = 256, hop = 96)
-        snapshot = wanted(KaraokeTuning(overlapPercent = 5, cpuBudgetPercent = 25), model.copy(layout = longer))
+    @Test
+    fun `low buffer and gain changes do not bypass a thermal budget`() {
+        checkBudgetWait(limited = true) { audio, _ -> audio.flush(holdForVocals = true) }
+    }
+
+    @Test
+    fun `a thermal block while loading an old cached window prevents fresh inference`() {
+        snapshot = wanted(reuse = true)
+        results.onLoad = {
+            snapshot = KaraokeRuntimeSnapshot(true, MixGains(0f, 1f), model, blocker = KaraokeBlocker.THERMAL)
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertTrue(factory.created.isEmpty())
+        assertTrue(listener.windows.isEmpty())
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+    }
+
+    private fun checkBudgetWait(limited: Boolean = false, cancel: (KaraokeStream, Thread) -> Unit) {
+        val longer = if (limited) layout else layout.copy(fftSize = 256, hop = 96)
+        val spec = model.copy(layout = longer)
+        val tuning = KaraokeTuning(overlapPercent = 6, cpuBudgetPercent = if (limited) 50 else 25)
+        snapshot = wanted(tuning, spec, limited = limited)
         val measured = CountDownLatch(1)
         listener.measured = measured::countDown
         factory.separationNanos = 1_000_000_000L
@@ -102,6 +123,9 @@ class KaraokeEngineTest {
         thread.start()
         try {
             assertTrue(measured.await(2, TimeUnit.SECONDS))
+            if (limited) {
+                snapshot = KaraokeRuntimeSnapshot(true, MixGains(0.25f, 1f), spec, tuning, powerLimited = true)
+            }
             worker.wake()
             thread.join(50)
             assertFalse(task.isDone)
@@ -367,13 +391,15 @@ class KaraokeEngineTest {
         tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50),
         spec: KaraokeModelSpec = model,
         reuse: Boolean = false,
+        limited: Boolean = false,
         gains: MixGains = MixGains(vocal = 0f, accompaniment = 1f)
     ) = KaraokeRuntimeSnapshot(
         enabled = true,
         gains = gains,
         model = spec,
         tuning = tuning,
-        reuseResults = reuse
+        reuseResults = reuse,
+        powerLimited = limited
     )
 
     private fun attachWithAudio(frames: Int) {

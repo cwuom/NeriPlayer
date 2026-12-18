@@ -205,8 +205,10 @@ internal class KaraokeEngine(
             return false
         }
         val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
-        if (store.load(key, windowOut, work.step.validFrames)) {
-            if (stream !== current || !current.publish(work, windowOut)) return true
+        val hit = store.load(key, windowOut, work.step.validFrames)
+        if (stream !== current || !state.stillApplies() || !current.isCurrent(work)) return true
+        if (hit) {
+            if (!current.publish(work, windowOut)) return true
             listener.onReused(model)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return true
@@ -216,10 +218,10 @@ internal class KaraokeEngine(
             current.setSeparating(false)
             return false
         }
-        if (stream !== current || !current.isCurrent(work)) return true
+        if (stream !== current || !state.stillApplies() || !current.isCurrent(work)) return true
         current.decodeWindow(scratchView, work, windowIn)
         active.separate(windowIn, work.step.validFrames, windowOut)
-        if (stream !== current) return true
+        if (stream !== current || !state.stillApplies()) return true
         // 拼接会改写开头的重叠段，复用空闲的输入缓冲拼接，原始输出留给缓存
         val cacheable = state.reuseResults && snapshot().reuseResults
         val output = if (cacheable) {
@@ -285,19 +287,25 @@ internal class KaraokeEngine(
         return scratch
     }
 
+    // 只调混音响度无需重算窗口，也不能打断温控等待
+    private fun KaraokeRuntimeSnapshot.stillApplies(): Boolean {
+        val latest = snapshot()
+        return latest.separates && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
+    }
+
     private fun throttle(current: KaraokeStream, work: KaraokeWork, state: KaraokeRuntimeSnapshot, started: Long) {
         val budgetPercent = state.tuning.cpuBudgetPercent.coerceIn(1, 100)
         if (budgetPercent >= 100) return
         val rate = current.format.sampleRate
         val spare = current.progress().bufferedVocalFrames - URGENT_SECONDS.toLong() * rate
-        if (spare <= 0) return
+        if (!state.powerLimited && spare <= 0) return
         val now = nanoTime()
         val budgetDelay = (now - started) * (100.0 - budgetPercent) / budgetPercent
-        val pause = minOf(budgetDelay, spare * NANOS_PER_SECOND / rate).toLong()
+        val pause = if (state.powerLimited) budgetDelay else minOf(budgetDelay, spare * NANOS_PER_SECOND / rate)
         // 跳转和换模型会让当前等待失效，普通进数据信号只需重查剩余时间
         monitor.withLock {
-            var remaining = pause
-            while (remaining > 0L && stream === current && snapshot() === state && current.isCurrent(work)) {
+            var remaining = pause.toLong()
+            while (remaining > 0L && stream === current && state.stillApplies() && current.isCurrent(work)) {
                 remaining = awaitChange(remaining)
             }
         }

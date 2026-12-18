@@ -86,6 +86,53 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `a persistent one and a half times speed cannot cancel heat or battery limits`() {
+        val advice = adviseKaraoke(profile(List(4) { 2_800_000 } + List(4) { 1_800_000 }, 8_192))
+        for (power in listOf(KaraokePowerCondition(false, 2), KaraokePowerCondition(true, 0), KaraokePowerCondition(true, 2))) {
+            val tuner = KaraokeAutoTuner()
+            val auto = KaraokeSettings()
+            val limited = tuner.resolve(auto, advice, power)
+            assertEquals(2, limited.threads)
+            assertEquals(if (power.warm) 50 else 70, limited.cpuBudgetPercent)
+            repeat(10) {
+                tuner.onWindow(3.0, 2.0)
+                assertEquals("window ${it + 1}", limited, tuner.resolve(auto, advice, power))
+            }
+            assertFalse(tuner.exhausted)
+            assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition()))
+        }
+    }
+
+    @Test
+    fun `heating up clears earlier acceleration and discards slow samples until cool`() {
+        val advice = adviseKaraoke(midRange)
+        val tuner = KaraokeAutoTuner()
+        val auto = KaraokeSettings()
+        repeat(2) { tuner.onWindow(2.0, 3.0) }
+        assertTrue(tuner.resolve(auto, advice, KaraokePowerCondition()).threads > advice.balanced.threads)
+        assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition(thermalStatus = 1)))
+        repeat(8) { assertFalse(tuner.onWindow(2.0, 3.0)) }
+        assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition()))
+        assertFalse(tuner.onWindow(2.0, 3.0))
+        assertTrue(tuner.onWindow(2.0, 3.0))
+    }
+
+    @Test
+    fun `buffered playback avoids unnecessary boosts and recovers after sustained headroom`() {
+        val advice = adviseKaraoke(midRange)
+        val tuner = KaraokeAutoTuner()
+        fun tuning() = tuner.resolve(KaraokeSettings(), advice, KaraokePowerCondition())
+        repeat(6) { assertFalse(tuner.onWindow(3.0, 2.0, bufferedSeconds = 9f)) }
+        assertEquals(advice.balanced, tuning())
+        assertFalse(tuner.onWindow(3.0, 2.0, bufferedSeconds = 0.5f))
+        assertTrue(tuner.onWindow(3.0, 2.0, bufferedSeconds = 0.5f))
+        assertTrue(tuning().threads > advice.balanced.threads)
+        repeat(3) { assertFalse(tuner.onWindow(3.0, 1.0, bufferedSeconds = 9f)) }
+        assertTrue(tuner.onWindow(3.0, 1.0, bufferedSeconds = 9f))
+        assertEquals(advice.balanced, tuning())
+    }
+
+    @Test
     fun `automatic tuning trades overlap for speed only after repeated slow windows`() {
         val advice = adviseKaraoke(midRange)
         val tuner = KaraokeAutoTuner()
