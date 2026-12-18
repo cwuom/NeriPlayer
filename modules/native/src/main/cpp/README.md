@@ -4,7 +4,7 @@
 
 ## 中文
 
-最后更新：2026-10-21
+最后更新：2026-12-18
 
 本目录包含 NeriPlayer 的 native 源码，也包含随项目构建使用的第三方 native 源码。
 
@@ -16,6 +16,7 @@
 
 - `crash/`
 - `dsp/`
+- `vocalsep/`
 - `usb/control/`
 - `usb/exclusive/`
 - `usb/feedback/`
@@ -29,6 +30,7 @@
   - `CMakeLists.txt`
   - `crash/CMakeLists.txt`
   - `dsp/CMakeLists.txt`
+  - `vocalsep/CMakeLists.txt`
   - `usb/CMakeLists.txt`
   - `usb/exclusive/CMakeLists.txt`
   - `tests/usb/CMakeLists.txt`
@@ -36,6 +38,8 @@
   - `third_party/libusb/CMakeLists.txt`
 
 本替代授权不会自动扩展到本目录之外的 Kotlin、Java、Android 资源、脚本、工具、生成的构建产物，或其他未列入上述范围的仓库内容。
+
+`vocalsep/` 只包含人声分离的输入输出变换和 JNI。卡拉 OK 模式下载或导入的人声分离模型文件和 NPU 运行库不在本目录中，也不适用本替代授权，按各自发布页上的许可使用。
 
 本替代授权不适用于带有独立版权或独立许可证声明的第三方源码，例如：
 
@@ -104,7 +108,7 @@ Original author: cwuom / ouom
 
 ## English
 
-Last updated: 2026-10-21
+Last updated: 2026-12-18
 
 This directory contains NeriPlayer native source code, and also includes third-party native source code used by the build.
 
@@ -116,6 +120,7 @@ All paths below are relative to `modules/native/src/main/cpp/`:
 
 - `crash/`
 - `dsp/`
+- `vocalsep/`
 - `usb/control/`
 - `usb/exclusive/`
 - `usb/feedback/`
@@ -129,6 +134,7 @@ All paths below are relative to `modules/native/src/main/cpp/`:
   - `CMakeLists.txt`
   - `crash/CMakeLists.txt`
   - `dsp/CMakeLists.txt`
+  - `vocalsep/CMakeLists.txt`
   - `usb/CMakeLists.txt`
   - `usb/exclusive/CMakeLists.txt`
   - `tests/usb/CMakeLists.txt`
@@ -136,6 +142,8 @@ All paths below are relative to `modules/native/src/main/cpp/`:
   - `third_party/libusb/CMakeLists.txt`
 
 This alternative license does not automatically apply to Kotlin, Java, Android resources, scripts or tools outside this directory, generated build outputs, or any other repository content not included in the scope above.
+
+`vocalsep/` contains only the input and output transforms and JNI for vocal separation. The vocal separation model files and NPU runtime libraries that karaoke mode downloads or imports are not in this directory and are not covered by this alternative license; they follow the licenses on their own release pages.
 
 This license does not apply to third-party source code with its own copyright or license notice, for example:
 
