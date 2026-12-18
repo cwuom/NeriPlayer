@@ -48,8 +48,9 @@ internal interface PlaybackStartupWatchdogPort : PlaybackWatchdogPort {
     fun usbAudioPathState(): UsbExclusiveAudioPathState
     fun currentMediaUrl(): String?
     fun requiresPcmAudioProcessing(): Boolean?
+    fun offloadedPlayback(): Boolean?
     fun isAudioOffloadStallFallbackActive(): Boolean
-    fun activateAudioOffloadStallFallback()
+    fun activateAudioOffloadStallFallback(confirmed: Boolean)
     fun updateAudioOffloadPreferences(reason: String)
     fun recoverUsbExclusivePlaybackIfUnhealthy(reason: String, forceRecovery: Boolean): Boolean
     fun advanceAfterPlaybackFailure(source: String)

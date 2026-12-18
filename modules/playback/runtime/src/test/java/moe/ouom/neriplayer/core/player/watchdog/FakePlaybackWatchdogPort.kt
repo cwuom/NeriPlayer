@@ -32,6 +32,7 @@ internal class FakePlaybackWatchdogPort(
     var usbAudioPathState = UsbExclusiveAudioPathState()
     var mediaUrl: String? = "https://audio.example/track.flac"
     var requiresPcm: Boolean? = null
+    var offloaded: Boolean? = null
     var offloadFallbackActive = false
     var usbRecoveryScheduled = false
 
@@ -84,9 +85,10 @@ internal class FakePlaybackWatchdogPort(
     override fun usbAudioPathState(): UsbExclusiveAudioPathState = usbAudioPathState
     override fun currentMediaUrl(): String? = mediaUrl
     override fun requiresPcmAudioProcessing(): Boolean? = requiresPcm
+    override fun offloadedPlayback(): Boolean? = offloaded
     override fun isAudioOffloadStallFallbackActive(): Boolean = offloadFallbackActive
 
-    override fun activateAudioOffloadStallFallback() {
+    override fun activateAudioOffloadStallFallback(confirmed: Boolean) {
         offloadFallbackActive = true
     }
 

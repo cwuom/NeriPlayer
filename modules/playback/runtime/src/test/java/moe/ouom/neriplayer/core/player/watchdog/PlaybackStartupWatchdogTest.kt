@@ -21,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackStartupWatchdogTest {
@@ -214,6 +215,92 @@ class PlaybackStartupWatchdogTest {
             "switch(startup_stall,invalidate=false,token=${h.requestToken})",
             h.port.calls.first()
         )
+    }
+
+    @Test
+    fun `confirmed offload stuck in ready retries PCM at the resume point before touching the cache`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.fake.positionMs = 12_345L
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        h.port.mediaUrl = "http://offline.cache/bili-1-2-hires"
+        h.watchdog.schedule("state_ready")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        assertEquals(listOf("offload(startup_stall_offload_fallback)"), h.port.calls)
+        assertEquals(listOf("stop", "seekTo(0,12345)", "prepare", "playWhenReady=true"), h.port.fake.commands)
+        assertEquals(12_345L, h.attempt.progressBaselinePositionMs)
+        assertTrue(h.watchdog.isRunning())
+    }
+
+    @Test
+    fun `a second stall after confirmed offload still repairs the offline cache exactly once`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.fake.positionMs = 24_000L
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        h.port.mediaUrl = "http://offline.cache/bili-1-2-hires"
+        h.watchdog.schedule("resume")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        assertEquals(listOf("offload(startup_stall_offload_fallback)"), h.port.calls)
+        h.port.offloaded = false
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        val repair = "refresh(startup_stall_offline_cache,position=24000,source=LOCAL,stableQuality=null,cache=bili-1-2-hires)"
+        assertEquals(listOf("offload(startup_stall_offload_fallback)", repair), h.port.calls)
+        h.watchdog.schedule("refresh_failed")
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        assertEquals(1, h.port.calls.count { it == repair })
+    }
+
+    @Test
+    fun `a stale offload report cannot keep the same request in a PCM retry loop`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        h.port.mediaUrl = "http://offline.cache/bili-1-2-hires"
+        val before = h.watchdog.snapshotForTest()
+        h.watchdog.schedule("resume")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        h.port.offloadFallbackActive = false
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        assertEquals(1, h.port.calls.count { it.startsWith("offload(") })
+        assertEquals(1, h.port.calls.count { it.startsWith("refresh(startup_stall_offline_cache") })
+        h.watchdog.restoreForTest(before)
+        assertEquals(before, h.watchdog.snapshotForTest())
+    }
+
+    @Test
+    fun `confirmed PCM buffering does not disable offload for future playback`() = runTest {
+        val h = harness()
+        h.port.offloaded = false
+        h.port.requiresPcm = false
+        h.port.switchCandidateResult = true
+        h.watchdog.schedule("media_resolved")
+        stallAt(STARTUP_STALL_REMOTE_TIMEOUT_MS)
+        assertFalse(h.port.offloadFallbackActive)
+        assertTrue(h.port.fake.commands.isEmpty())
+        assertEquals(listOf("switch(startup_stall,invalidate=false,token=${h.requestToken})"), h.port.calls)
+    }
+
+    @Test
+    fun `an audio focus wait does not trigger a forced playback restart`() = runTest {
+        val h = harness()
+        h.port.fake.playbackState = Player.STATE_READY
+        h.port.offloaded = true
+        h.port.requiresPcm = false
+        `when`(h.port.fake.player.playbackSuppressionReason)
+            .thenReturn(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS)
+        h.watchdog.schedule("state_ready")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        assertTrue(h.port.fake.commands.isEmpty())
+        assertTrue(h.port.calls.isEmpty())
+
+        `when`(h.port.fake.player.playbackSuppressionReason).thenReturn(Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+        h.watchdog.schedule("suppression_cleared")
+        stallAt(STARTUP_STALL_READY_EARLY_TIMEOUT_MS)
+        assertEquals(listOf("offload(startup_stall_offload_fallback)"), h.port.calls)
     }
 
     @Test

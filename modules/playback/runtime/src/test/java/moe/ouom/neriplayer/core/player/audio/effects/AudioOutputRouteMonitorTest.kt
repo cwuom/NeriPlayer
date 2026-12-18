@@ -103,6 +103,34 @@ class AudioOutputRouteMonitorTest {
 @Config(sdk = [28])
 class AudioOutputRouteMonitorPlaybackTest {
     @Test
+    @Config(sdk = [34])
+    fun `offload status belongs to the live system track and follows release and native takeover`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val first = mock(AudioTrack::class.java)
+        val next = mock(AudioTrack::class.java)
+        `when`(first.isOffloadedPlayback).thenReturn(true)
+        `when`(next.isOffloadedPlayback).thenReturn(false).thenThrow(IllegalStateException("released"))
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.onTrackPlayback(first, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(true, monitor.offloadedPlayback())
+        monitor.onNativeOutputChanged(AudioEffectsOutput(AudioOutputRoute.USB))
+        assertEquals(false, monitor.offloadedPlayback())
+        monitor.onNativeOutputChanged(null)
+        monitor.onTrackPlayback(next, true)
+        monitor.onTrackPlayback(first, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(false, monitor.offloadedPlayback())
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.onTrackPlayback(next, false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(null, monitor.offloadedPlayback())
+        monitor.stop()
+    }
+
+    @Test
     fun `playing track takes priority over connected devices and follows same-type reroutes`() {
         fun device(type: Int, name: String) = mock(AudioDeviceInfo::class.java).also {
             `when`(it.type).thenReturn(type)
@@ -125,6 +153,7 @@ class AudioOutputRouteMonitorPlaybackTest {
         monitor.onTrackPlayback(track, true)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(AudioOutputRoute.SPEAKER, outputs.last().route)
+        assertEquals(false, monitor.offloadedPlayback())
         val listener = mockingDetails(track).invocations.single { it.method.name == "addOnRoutingChangedListener" }
             .getArgument<AudioRouting.OnRoutingChangedListener>(0)
         for (output in listOf(buds, car, buds)) {

@@ -84,10 +84,18 @@ internal object PlayerManagerStartupWatchdogPort : PlayerManagerWatchdogPort(), 
 
     override fun requiresPcmAudioProcessing(): Boolean? = PlayerManager.lastRequiresPcmAudioProcessing
 
+    override fun offloadedPlayback(): Boolean? = PlayerManager.runtimeSession.audioOutputRouteMonitor?.offloadedPlayback()
+
     override fun isAudioOffloadStallFallbackActive(): Boolean = PlayerManager.audioOffloadStallFallbackActive
 
-    override fun activateAudioOffloadStallFallback() {
-        PlayerManager.engine.activateAudioOffloadStallFallback()
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+    override fun activateAudioOffloadStallFallback(confirmed: Boolean) {
+        val engine = PlayerManager.engine
+        if (confirmed) {
+            val format = engine.player.audioFormat
+            if (format != null && engine.systemAudioOffload.disable(format)) return
+        }
+        engine.activateAudioOffloadStallFallback()
     }
 
     override fun updateAudioOffloadPreferences(reason: String) {

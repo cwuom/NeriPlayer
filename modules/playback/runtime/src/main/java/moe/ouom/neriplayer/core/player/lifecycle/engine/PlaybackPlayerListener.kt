@@ -159,9 +159,11 @@ internal class PlaybackPlayerListener(
                 playbackSuppressionReasonName(playbackSuppressionReason)
         )
         if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+            playbackStartupWatchdog.cancel(reason = "playback_suppression_entered")
             playbackRuntimeWatchdog.reset(reason = "playback_suppression_entered")
-        } else if (engine.player.playWhenReady && playbackAttempt.progressAdvanceReported) {
-            playbackRuntimeWatchdog.schedule(reason = "suppression_cleared")
+        } else if (engine.player.playWhenReady) {
+            if (playbackAttempt.progressAdvanceReported) playbackRuntimeWatchdog.schedule(reason = "suppression_cleared")
+            else playbackStartupWatchdog.schedule(reason = "suppression_cleared")
         }
     }
 
