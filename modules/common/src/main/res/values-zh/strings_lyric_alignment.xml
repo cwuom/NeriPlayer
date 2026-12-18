@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">自动生成逐词歌词</string>
+    <string name="settings_lyric_word_alignment_desc">歌词没有逐词时间时，在本机听一遍歌曲，算出每个字唱到的时间；支持中文、英文和日文，首次开启需下载模型</string>
+    <string name="lyric_word_alignment_ready">播放没有逐词时间的歌曲时自动处理</string>
+    <string name="lyric_word_alignment_waiting">等歌曲缓存完整后开始</string>
+    <string name="lyric_word_alignment_listening">正在听这首歌 %1$d%%</string>
+    <string name="lyric_word_alignment_reading">正在读取歌曲</string>
+    <string name="lyric_word_alignment_done">%2$d 行里有 %1$d 行已对上</string>
+    <string name="lyric_word_alignment_native">这份歌词自带逐词时间</string>
+    <string name="lyric_word_alignment_no_lyrics">这首歌没有歌词</string>
+    <string name="lyric_word_alignment_no_match">歌词和这首歌对不上，保持原样</string>
+    <string name="lyric_word_alignment_language">只支持中文、英文和日文歌词</string>
+    <string name="lyric_word_alignment_failed">这首歌的音频读取失败，保持原样</string>
+    <string name="lyric_word_alignment_device">这台设备不支持</string>
+    <string name="lyric_word_alignment_not_published">模型还没有发布</string>
+    <string name="lyric_word_alignment_network">连不上 GitHub，请检查网络或代理后重试</string>
+    <string name="lyric_word_alignment_installed">已下载的模型仍占用空间</string>
+</resources>

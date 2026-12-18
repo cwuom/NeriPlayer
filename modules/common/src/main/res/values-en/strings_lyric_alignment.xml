@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Generate Word-Timed Lyrics</string>
+    <string name="settings_lyric_word_alignment_desc">When lyrics have no word timing, listens to the song on this device and works out when each word is sung. Supports Chinese, English and Japanese; the first use downloads a model</string>
+    <string name="lyric_word_alignment_ready">Songs without word timing are handled as they play</string>
+    <string name="lyric_word_alignment_waiting">Starts once the song is fully cached</string>
+    <string name="lyric_word_alignment_listening">Listening to this song %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Reading the song</string>
+    <string name="lyric_word_alignment_done">%1$d of %2$d lines matched</string>
+    <string name="lyric_word_alignment_native">These lyrics already have word timing</string>
+    <string name="lyric_word_alignment_no_lyrics">This song has no lyrics</string>
+    <string name="lyric_word_alignment_no_match">The lyrics do not match this recording, so they stay as they are</string>
+    <string name="lyric_word_alignment_language">Only Chinese, English and Japanese lyrics are supported</string>
+    <string name="lyric_word_alignment_failed">The audio could not be read, so the lyrics stay as they are</string>
+    <string name="lyric_word_alignment_device">Not supported on this device</string>
+    <string name="lyric_word_alignment_not_published">The model has not been published yet</string>
+    <string name="lyric_word_alignment_network">Could not reach GitHub. Check your network or proxy and try again</string>
+    <string name="lyric_word_alignment_installed">The downloaded model still takes up space</string>
+</resources>

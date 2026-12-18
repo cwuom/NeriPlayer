@@ -24,6 +24,9 @@ package moe.ouom.neriplayer.lyrics.parser
  */
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import kotlin.math.abs
+
+/** 没有时间戳的歌词按行数均分整首歌的时长；[hasRealLineTimes] 靠这个规律认出它们 */
 fun convertPlainLyricsToEntries(text: String, durationMs: Long): List<LyricEntry> {
     val lines = text.lines().filter { it.isNotBlank() }
     if (lines.isEmpty()) {
@@ -44,5 +47,28 @@ fun convertPlainLyricsToEntries(text: String, durationMs: Long): List<LyricEntry
             startTimeMs = startMs,
             endTimeMs = endMs
         )
+    }
+}
+
+private const val MIN_LINES_TO_JUDGE = 4
+private const val MIN_SPREAD_INTERVAL_MS = 500L
+
+/** LRC 的时间戳只到百分之一秒，一个间隔最多差这么多 */
+private const val TIMESTAMP_STEP_MS = 10L
+
+/**
+ * 行时间是真的，还是按行数均分出来的
+ *
+ * 均分之后可能又去掉了几行制作信息，所以每个间隔都是最小间隔的整数倍就算均分；真实的歌词不会这样
+ */
+fun List<LyricEntry>.hasRealLineTimes(): Boolean {
+    val gaps = zipWithNext { line, next -> next.startTimeMs - line.startTimeMs }
+    if (gaps.all { it == 0L }) return false
+    if (size < MIN_LINES_TO_JUDGE) return true
+    val interval = gaps.min()
+    if (interval < MIN_SPREAD_INTERVAL_MS) return true
+    return gaps.any { gap ->
+        val count = (gap + interval / 2) / interval
+        abs(gap - count * interval) > (count + 1) * TIMESTAMP_STEP_MS
     }
 }
