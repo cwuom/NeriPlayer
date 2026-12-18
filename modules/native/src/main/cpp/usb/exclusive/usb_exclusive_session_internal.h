@@ -33,7 +33,6 @@ inline constexpr int kCancelDrainDeadlineMs = 3000;
 inline constexpr int kQuarantineDrainLogIntervalMs = 10000;
 inline constexpr int kQuarantineTotalTimeoutMs = 30000;
 inline constexpr size_t kMaximumParkedHandles = 8;
-inline constexpr size_t kMaximumHardRetainedHandles = 4;
 inline constexpr int kFirstTransferCompletionTimeoutMs = 3000;
 inline constexpr int kTransferCompletionStallTimeoutMs = 1500;
 inline constexpr int kInterfaceTransitionCooldownMs = 1500;
@@ -49,6 +48,7 @@ std::shared_ptr<UsbExclusiveHandle> acquireHandle(jlong token);
 jlong registerHandle(const std::shared_ptr<UsbExclusiveHandle>& handle);
 std::shared_ptr<UsbExclusiveHandle> takeHandle(jlong token);
 bool closeHandleInternal(const std::shared_ptr<UsbExclusiveHandle>& handle);
+bool reserveDrainSlot(const std::shared_ptr<UsbExclusiveHandle>& handle);
 void serviceParkedHandlesOnce() noexcept;
 
 const char* libusbErrName(int rc);

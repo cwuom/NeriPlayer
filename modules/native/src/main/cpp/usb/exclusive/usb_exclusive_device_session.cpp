@@ -1073,9 +1073,14 @@ Java_moe_ouom_neriplayer_core_player_usb_transport_UsbExclusiveNativeBridge_nati
             handle->device.channelCount * handle->device.subslotBytes, std::memory_order_release
         );
 
+        if (!reserveDrainSlot(handle)) {
+            rememberLastOpenError("quarantine_capacity_exhausted");
+            return 0L;
+        }
         handle->device.dupFd = dup(fd);
         if (handle->device.dupFd < 0) {
             rememberLastOpenError("dup_failed");
+            closeHandleInternal(handle);
             return 0L;
         }
 
