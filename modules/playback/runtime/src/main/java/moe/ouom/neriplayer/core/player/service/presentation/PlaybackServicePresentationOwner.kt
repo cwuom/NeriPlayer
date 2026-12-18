@@ -389,6 +389,7 @@ internal class PlaybackServicePresentationOwner(
             payload = metadataInputs.payload,
             audioDeviceType = metadataInputs.audioDeviceType,
             forceSendLyrics = metadataInputs.forceSendLyrics,
+            bluetoothOutputConnected = metadataInputs.bluetoothOutputConnected,
             mode = bluetoothMode,
             normalAlbum = metadataInputs.album,
             colorOsLyricsEnabled = metadataInputs.colorOsLyricsEnabled,

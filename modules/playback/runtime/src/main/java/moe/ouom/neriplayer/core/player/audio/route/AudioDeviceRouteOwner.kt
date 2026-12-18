@@ -40,7 +40,7 @@ internal data class AudioDeviceRouteSnapshot(
 internal interface AudioDeviceRoutePort {
     fun snapshot(): AudioDeviceRouteSnapshot
     fun ensureInitialized()
-    fun readCurrentDevice(): AudioDevice
+    fun readCurrentDevice(refreshConnections: Boolean = false): AudioDevice
     fun publishCurrentDevice(device: AudioDevice)
     fun registerCallback(callback: AudioDeviceCallback)
     fun unregisterCallback(callback: AudioDeviceCallback)
@@ -72,7 +72,7 @@ internal class AudioDeviceRouteOwner(
 
     fun register() {
         listenerLoss.clear()
-        val initial = port.readCurrentDevice()
+        val initial = port.readCurrentDevice(refreshConnections = true)
         publish(initial)
         NPLogger.d("NERI-PlayerManager", "setupAudioDeviceCallback(): initialDevice=${initial.type}:${initial.name}")
         port.logSnapshot("setup_initial")
@@ -214,7 +214,7 @@ internal class AudioDeviceRouteOwner(
 
     fun onDeviceChange(usbTopologyChanged: Boolean, wasRemoved: (AudioDevice) -> Boolean = { false }) {
         val previous = currentDevice
-        val next = port.readCurrentDevice()
+        val next = port.readCurrentDevice(refreshConnections = true)
         publish(next)
         val routeChanged = routeChanged(previous, next)
         val state = port.snapshot()

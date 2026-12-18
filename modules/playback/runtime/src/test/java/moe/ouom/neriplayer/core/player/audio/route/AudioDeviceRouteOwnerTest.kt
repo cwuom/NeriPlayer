@@ -683,6 +683,24 @@ class AudioDeviceRouteOwnerTest {
         `when`(it.isSink).thenReturn(sink)
     }
 
+    @Test
+    fun `connection snapshots refresh on topology changes even when the audio route stays wired`() = runTest {
+        val port = RecordingPort(wired)
+        val owner = AudioDeviceRouteOwner(backgroundScope, port)
+        owner.register()
+        assertEquals(1, port.connectionRefreshes)
+        owner.onPlaybackRouteChanged(initial = false)
+        assertEquals(1, port.connectionRefreshes)
+        val added = audioInfo(bluetooth.type, true)
+        val callback = requireNotNull(port.registeredCallback)
+        callback.onAudioDevicesAdded(arrayOf(added))
+        callback.onAudioDevicesRemoved(arrayOf(added))
+        assertEquals(3, port.connectionRefreshes)
+        owner.release()
+        callback.onAudioDevicesAdded(arrayOf(added))
+        assertEquals(3, port.connectionRefreshes)
+    }
+
     private class RecordingPort(var device: AudioDevice) : AudioDeviceRoutePort {
         var state = AudioDeviceRouteSnapshot(true, false, false, false, false, false, false, false, false, false)
         var gate: String? = null
@@ -693,7 +711,11 @@ class AudioDeviceRouteOwnerTest {
 
         override fun snapshot(): AudioDeviceRouteSnapshot = state
         override fun ensureInitialized() = Unit
-        override fun readCurrentDevice(): AudioDevice = device
+        var connectionRefreshes = 0
+        override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
+            if (refreshConnections) connectionRefreshes++
+            return device
+        }
         override fun publishCurrentDevice(device: AudioDevice) { events += "publish:${device.name}" }
         override fun registerCallback(callback: AudioDeviceCallback) { registeredCallback = callback }
         override fun unregisterCallback(callback: AudioDeviceCallback) { unregisteredCallbacks += 1 }

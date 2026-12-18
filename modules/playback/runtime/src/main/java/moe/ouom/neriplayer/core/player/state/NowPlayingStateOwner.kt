@@ -21,6 +21,8 @@ internal class NowPlayingStateOwner {
     private val controlPlayingState = MutableStateFlow(false)
     private val repeatModeState = MutableStateFlow(Player.REPEAT_MODE_OFF)
     private val audioDeviceState = MutableStateFlow<AudioDevice?>(null)
+    // 暂时读不到连接列表时，按存在车机处理译文
+    private val bluetoothOutputState = MutableStateFlow(true)
     private val usbExclusivePreparingState = MutableStateFlow(false)
     private val queueDisplayRevisionState = MutableStateFlow(0L)
 
@@ -32,6 +34,7 @@ internal class NowPlayingStateOwner {
     val playbackControlPlaying: StateFlow<Boolean> = controlPlayingState.asStateFlow()
     val repeatMode: StateFlow<Int> = repeatModeState.asStateFlow()
     val currentAudioDevice: StateFlow<AudioDevice?> = audioDeviceState.asStateFlow()
+    val bluetoothOutputConnected: StateFlow<Boolean> = bluetoothOutputState.asStateFlow()
     val usbExclusivePlaybackPreparing: StateFlow<Boolean> = usbExclusivePreparingState.asStateFlow()
     val queueDisplayRevision: StateFlow<Long> = queueDisplayRevisionState.asStateFlow()
 
@@ -65,6 +68,10 @@ internal class NowPlayingStateOwner {
 
     fun updateRepeatModeSetting(value: Int) {
         repeatModeSetting = value
+    }
+
+    fun publishBluetoothOutputConnected(connected: Boolean) {
+        bluetoothOutputState.value = connected
     }
 
     fun publishAudioDevice(value: AudioDevice?) {

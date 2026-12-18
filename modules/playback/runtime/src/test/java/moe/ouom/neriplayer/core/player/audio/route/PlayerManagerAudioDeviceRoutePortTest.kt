@@ -63,6 +63,40 @@ class PlayerManagerAudioDeviceRoutePortTest {
     }
 
     @Test
+    fun `a connected bluetooth receiver remains visible alongside the selected USB output`() {
+        val app = RuntimeEnvironment.getApplication()
+        val system = app.getSystemService(AudioManager::class.java)
+        val connected = system.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val previousApp = PlayerManager.engine.applicationForTest
+        val previousOutput = PlayerManager.playerPreferences.output
+        val receiver = PlayerManager.nowPlaying.bluetoothOutputConnected
+        val previousReceiver = receiver.value
+        val port = PlayerManagerAudioDeviceRoutePort
+        val usb = device(AudioDeviceInfo.TYPE_USB_HEADSET)
+        val bluetooth = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        try {
+            PlayerManager.engine.installForTest(application = app)
+            PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
+            shadowOf(system).setOutputDevices(listOf(usb))
+            assertEquals(usb.type, port.readCurrentDevice(refreshConnections = true).type)
+            assertEquals(false, receiver.value)
+            shadowOf(system).setOutputDevices(listOf(bluetooth, usb))
+            assertEquals(usb.type, port.readCurrentDevice(refreshConnections = true).type)
+            assertEquals(true, receiver.value)
+            shadowOf(system).setOutputDevices(listOf(usb))
+            assertEquals(usb.type, port.readCurrentDevice().type)
+            assertEquals(true, receiver.value)
+            assertEquals(usb.type, port.readCurrentDevice(refreshConnections = true).type)
+            assertEquals(false, receiver.value)
+        } finally {
+            PlayerManager.nowPlaying.publishBluetoothOutputConnected(previousReceiver)
+            shadowOf(system).setOutputDevices(connected)
+            PlayerManager.playerPreferences.updateOutput { previousOutput }
+            PlayerManager.engine.installForTest(application = previousApp)
+        }
+    }
+
+    @Test
     fun `confirmation follows the routed track then media policy when a track disappears`() {
         val context = mock(Context::class.java)
         val manager = mock(AudioManager::class.java)

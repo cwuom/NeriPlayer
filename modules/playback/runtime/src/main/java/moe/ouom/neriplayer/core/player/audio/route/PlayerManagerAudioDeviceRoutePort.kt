@@ -41,10 +41,12 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         PlayerManager.ensureInitialized()
     }
 
-    override fun readCurrentDevice(): AudioDevice {
+    override fun readCurrentDevice(refreshConnections: Boolean): AudioDevice {
         val routed = PlayerManager.runtimeSession.audioOutputRouteMonitor?.routedMediaDevices().orEmpty()
         val usb = preferConnectedUsb(routed.isNotEmpty())
-        val devices = if (usb || routed.isEmpty()) connectedOutputs() else emptyArray()
+        val devices = if (refreshConnections || usb || routed.isEmpty()) {
+            connectedOutputs(refreshConnections)
+        } else emptyArray()
         val selected = preferredOutputDevice(devices, usb, routed)
         if (selected == null) {
             return AudioDevice(PlayerManager.getLocalizedString(CoreCommonR.string.device_speaker), AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
@@ -69,11 +71,20 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         else -> device.mediaProductName() ?: PlayerManager.getLocalizedString(CoreCommonR.string.device_external_audio)
     }
 
-    private fun connectedOutputs(): Array<AudioDeviceInfo> = try {
-        audioManager()?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: emptyArray()
+    private fun connectedOutputs(refreshConnections: Boolean): Array<AudioDeviceInfo> {
+        val devices = readOutputs()
+        if (refreshConnections) {
+            val bluetooth = devices?.any { isBluetoothOutputType(it.type) } ?: true
+            PlayerManager.nowPlaying.publishBluetoothOutputConnected(bluetooth)
+        }
+        return devices ?: emptyArray()
+    }
+
+    private fun readOutputs(): Array<AudioDeviceInfo>? = try {
+        audioManager()?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
     } catch (error: RuntimeException) {
         NPLogger.w("NERI-PlayerManager", "read audio outputs failed", error)
-        emptyArray()
+        null
     }
 
     override fun publishCurrentDevice(device: AudioDevice) {
@@ -84,6 +95,7 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         try {
             audioManager()?.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
         } catch (error: RuntimeException) {
+            PlayerManager.nowPlaying.publishBluetoothOutputConnected(true)
             NPLogger.w("NERI-PlayerManager", "register audio output callback failed", error)
         }
     }

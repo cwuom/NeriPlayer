@@ -83,6 +83,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
@@ -1042,9 +1043,8 @@ class AudioPlayerService : Service() {
             playerHost.colorOsLyricTimelineFlow, playerHost.colorOsLockscreenLyricsEnabledFlow,
         ) { refreshLyricMetadata() }
         serviceScope.launch {
-            playerHost.currentAudioDeviceFlow.collectSafely("currentAudioDeviceFlow") {
-                updateMetadata()
-            }
+            combine(playerHost.currentAudioDeviceFlow, playerHost.bluetoothOutputConnectedFlow) { _, _ -> Unit }
+                .collectSafely("metadataAudioOutputs") { updateMetadata() }
         }
 
         serviceScope.launch {

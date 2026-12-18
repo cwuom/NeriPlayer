@@ -32,6 +32,7 @@ internal interface PlaybackServicePlayerHost {
     val shuffleModeFlow: StateFlow<Boolean>
     val repeatModeFlow: StateFlow<Int>
     val currentAudioDeviceFlow: StateFlow<AudioDevice?>
+    val bluetoothOutputConnectedFlow: StateFlow<Boolean>
     val sleepTimerStateFlow: StateFlow<SleepTimerState>
     val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload>
     val externalBluetoothLyricLineFlow: StateFlow<String?>

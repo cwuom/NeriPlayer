@@ -79,7 +79,21 @@ class PlaybackServicePlayerHostTest {
     }
 
     @Test
+    fun `metadata tracks a connected car independently of the wired playback route`() {
+        val host = MetadataPlayerHost(SongItem(42L, "Song", "Artist", "netease", 0L, 60_000L, null))
+        host.currentAudioDeviceFlow.value = AudioDevice("Wired", AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val source = AndroidPlaybackServicePresentationSource(ApplicationProvider.getApplicationContext(), host)
+        val wired = source.metadata()
+        assertEquals(false, wired.bluetoothOutputConnected)
+        host.bluetoothOutputConnectedFlow.value = true
+        assertEquals(wired.copy(bluetoothOutputConnected = true), source.metadata())
+        host.bluetoothOutputConnectedFlow.value = false
+        assertEquals(wired, source.metadata())
+    }
+
+    @Test
     fun `adapter returns the live player flow instance`() {
+        assertSame(PlayerManager.nowPlaying.bluetoothOutputConnected, PlayerManagerPlaybackServiceHostPort.bluetoothOutputConnectedFlow)
         assertSame(PlayerManager.currentSongFlow, PlayerManagerPlaybackServiceHostPort.currentSongFlow)
         assertSame(
             PlayerManager.colorOsLyricTimelineFlow,
@@ -98,6 +112,7 @@ class PlaybackServicePlayerHostTest {
         override val currentSongFlow = MutableStateFlow<SongItem?>(song)
         override val shuffleModeFlow = MutableStateFlow(false)
         override val repeatModeFlow = MutableStateFlow(Player.REPEAT_MODE_OFF)
+        override val bluetoothOutputConnectedFlow = MutableStateFlow(false)
         override val currentAudioDeviceFlow = MutableStateFlow<AudioDevice?>(
             AudioDevice("Headphones", AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
         )
