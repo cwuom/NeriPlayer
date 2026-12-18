@@ -148,7 +148,7 @@ internal class KaraokeStream(
             // 不足一帧的尾巴直接丢弃，否则同一块缓冲永远交不完
             if (buffer.remaining() < frameBytes) buffer.position(buffer.limit())
             partialInput = buffer.takeIf { it.hasRemaining() }
-            val available = inFrame - maxOf((assembler?.frontier ?: 0L) * ratio, outFrame)
+            val available = inFrame - nextWindowStart() * ratio
             workReady = separating && available >= windowSourceFrames && available - frames < windowSourceFrames
             frames > 0
         }
@@ -381,10 +381,14 @@ internal class KaraokeStream(
     private fun VocalStreamAssembler.fits(hop: Int): Boolean =
         windowFrames == this@KaraokeStream.windowFrames && hopFrames == hop && frontier * ratio >= outFrame
 
+    // 原声可能停在两个模型帧之间，通知和实际取窗必须从同一帧开始
+    private fun nextWindowStart(): Long = maxOf(vocals.end, modelFrameAtOrAfter(outFrame))
+
     private fun restartAssembler(hopFrames: Int): VocalStreamAssembler {
         generation++
-        if (vocals.end * ratio < outFrame) vocals.reset(modelFrameAtOrAfter(outFrame))
-        val next = VocalStreamAssembler(windowFrames, hopFrames, origin = vocals.end)
+        val start = nextWindowStart()
+        if (start > vocals.end) vocals.reset(start)
+        val next = VocalStreamAssembler(windowFrames, hopFrames, origin = start)
         assembler?.takeIf { it.frontier == vocals.end }?.let(next::continueFrom)
         assembler = next
         return next
