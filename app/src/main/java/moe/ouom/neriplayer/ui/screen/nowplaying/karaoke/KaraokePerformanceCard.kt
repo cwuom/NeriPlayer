@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_CPU_BUDGET_PERCENT_MAX
 import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_CPU_BUDGET_PERCENT_MIN
@@ -58,7 +57,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 @Composable
 internal fun KaraokePerformanceCard(
     state: KaraokeUiState,
-    onChange: ((KaraokeSettings) -> KaraokeSettings) -> Unit
+    onChange: ((KaraokeSettings) -> KaraokeSettings) -> Unit,
+    npuActions: KaraokeNpuActions
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val mode = state.settings.performanceMode
@@ -74,6 +74,7 @@ internal fun KaraokePerformanceCard(
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
                 KaraokeModeDescription(mode, state.advice)
+                KaraokeComputeSection(state, { compute -> onChange { it.copy(compute = compute) } }, npuActions)
                 KaraokeLiveStats(state)
                 KaraokeReuseSwitch(state.settings.reuseResults) { reuse -> onChange { it.copy(reuseResults = reuse) } }
                 if (mode == KaraokePerformanceMode.CUSTOM) {
@@ -117,10 +118,14 @@ private fun KaraokePerformanceHeader(state: KaraokeUiState, expanded: Boolean, o
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = stringResource(
-                    CoreCommonR.string.karaoke_tuning_summary,
-                    tuning.threads, tuning.overlapPercent, tuning.cpuBudgetPercent
-                ),
+                text = if (state.npu.active) {
+                    stringResource(CoreCommonR.string.karaoke_tuning_summary_npu, tuning.overlapPercent, tuning.cpuBudgetPercent)
+                } else {
+                    stringResource(
+                        CoreCommonR.string.karaoke_tuning_summary,
+                        tuning.threads, tuning.overlapPercent, tuning.cpuBudgetPercent
+                    )
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -160,39 +165,6 @@ private fun KaraokeModeDescription(mode: KaraokePerformanceMode, advice: Karaoke
 }
 
 @Composable
-private fun KaraokeLiveStats(state: KaraokeUiState) {
-    val idle = stringResource(CoreCommonR.string.karaoke_stat_none)
-    val speed = state.runtime.speedFactor
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        KaraokeStat(
-            label = stringResource(CoreCommonR.string.karaoke_stat_speed),
-            value = when {
-                state.enabled && state.runtime.reused -> stringResource(CoreCommonR.string.karaoke_stat_reused)
-                state.enabled && speed > 0f ->
-                    stringResource(CoreCommonR.string.karaoke_stat_speed_value, formatKaraokeDecimal(speed))
-                else -> idle
-            },
-            modifier = Modifier.weight(1f)
-        )
-        KaraokeStat(
-            label = stringResource(CoreCommonR.string.karaoke_stat_buffer),
-            value = if (state.enabled && (speed > 0f || state.runtime.reused)) {
-                stringResource(
-                    CoreCommonR.string.karaoke_stat_buffer_value,
-                    formatKaraokeDecimal(state.runtime.bufferedSeconds)
-                )
-            } else {
-                idle
-            },
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
 private fun KaraokeReuseSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     Row(
@@ -216,18 +188,6 @@ private fun KaraokeReuseSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
             )
         }
         NeriSwitch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun KaraokeStat(label: String, value: String, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 

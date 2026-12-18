@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
@@ -595,6 +596,23 @@ class KaraokeEngineTest {
         val padded = FloatArray(16).also { it.fill(0.5f, 0, 4) }
         assertEquals(0.2f, loudnessGain(padded, validFrames = 2), 1e-6f)
         assertEquals(100f, loudnessGain(padded, validFrames = 0), 1e-3f)
+    }
+
+    @Test
+    fun `moving to another processor keeps the vocals that are ready and loads the model again`() {
+        val onNpu = model.copy(npu = KaraokeNpuSpec(File("m.gguf"), File("npu"), "v81", memoryMb = 470))
+        snapshot = wanted(KaraokeTuning(threads = 4, overlapPercent = 50))
+        stream.setLookahead(4 * layout.windowFrames)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        val ready = stream.progress().bufferedVocalFrames
+
+        snapshot = wanted(KaraokeTuning(threads = 4, overlapPercent = 50), onNpu)
+        assertTrue(engine.step())
+
+        assertTrue(stream.progress().bufferedVocalFrames > ready)
+        assertEquals(listOf(4, 1), factory.created.map { it.threads })
+        assertTrue(factory.created.first().closed)
     }
 
     private fun drainWindows() {

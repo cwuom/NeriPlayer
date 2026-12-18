@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuRuntime
 import moe.ouom.neriplayer.core.player.karaoke.device.hasRoomForModel
 import moe.ouom.neriplayer.core.player.karaoke.engine.ExecuTorchVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngine
@@ -11,12 +13,14 @@ import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeEngineListener
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStream
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.NoVocalResults
+import moe.ouom.neriplayer.core.player.karaoke.engine.NpuVocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparator
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalSeparatorFactory
 import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeSinkHost
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeEngineStatus
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 
 private const val TAG = "NERI-Karaoke"
@@ -58,7 +62,8 @@ internal class KaraokeRuntimeHost(
     /** 有运行库可用的 ABI；null 表示这台设备跑不了 */
     val abi: String?,
     val freeMemoryMb: () -> Int,
-    val results: VocalResultCache
+    val results: VocalResultCache,
+    val npuGuard: KaraokeNpuGuard
 )
 
 /** 推理线程上发生的事情，参数里的模型 id 用来识别换模型之后才到的旧通知 */
@@ -67,6 +72,9 @@ internal interface KaraokeRuntimeEvents {
     fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double, bufferedSeconds: Float = 0f)
     fun onLoadFailed(modelId: String)
     fun onMemoryShort(modelId: String)
+
+    /** 用不了 NPU，同一个模型还可以用 CPU 算 */
+    fun onNpuUnavailable(modelId: String, issue: KaraokeNpuIssue)
 }
 
 /**
@@ -153,15 +161,22 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
                 currentMs = KaraokeRuntimeState.holdTimeoutMs
             )
         }
-        KaraokeRuntimeState.updateStats { stats ->
-            val smoothed = if (stats.speedFactor <= 0f || stats.activeModelId != model.id || stats.threads != threads) {
-                speed
-            } else {
-                stats.speedFactor + SPEED_SMOOTHING * (speed - stats.speedFactor)
-            }
-            stats.copy(speedFactor = smoothed, activeModelId = model.id, threads = threads, reused = false)
-        }
+        KaraokeRuntimeState.updateStats { it.measured(model, threads, speed) }
         events?.onWindowMeasured(model.id, audioSeconds, computeSeconds, KaraokeRuntimeState.stats.value.bufferedSeconds)
+    }
+
+    // 换了模型、线程数或处理器，以前的速度就不再有参考价值
+    private fun KaraokeRuntimeStats.measured(model: KaraokeModelSpec, threads: Int, speed: Float): KaraokeRuntimeStats {
+        val onNpu = model.npu != null
+        val comparable = speedFactor > 0f && activeModelId == model.id && this.threads == threads && this.onNpu == onNpu
+        return copy(
+            speedFactor = if (comparable) speedFactor + SPEED_SMOOTHING * (speed - speedFactor) else speed,
+            activeModelId = model.id,
+            threads = threads,
+            reused = false,
+            onNpu = onNpu,
+            memoryMb = model.workingMemoryMb
+        )
     }
 
     override fun onReused(model: KaraokeModelSpec) = KaraokeRuntimeState.updateStats { it.copy(reused = true) }
@@ -174,18 +189,18 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     }
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
-        NPLogger.e(TAG, "model ${model.id} could not be used", error)
-        events?.onLoadFailed(model.id)
+        NPLogger.e(TAG, "model ${model.id} could not be used, npu=${model.npu != null}", error)
+        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model.id)
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
-        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.memoryMb} MB")
-        events?.onMemoryShort(model.id)
+        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
+        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model.id)
     }
 
     override fun onUnloaded() {
         NPLogger.i(TAG, "model unloaded after idling")
-        KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0) }
+        KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0, memoryMb = 0) }
     }
 
     private fun refreshStats() {
@@ -201,13 +216,21 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     private object Separators : VocalSeparatorFactory {
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
-            val abi = host?.abi ?: return null
+            val current = host ?: return null
+            val npu = model.npu
+            if (npu != null) {
+                // 载入运行库也算在这次尝试里：驱动可能在载入时就让应用退出
+                return NpuVocalSeparator.load(npu, model.layout, current.npuGuard, prepare = {
+                    KaraokeNpuRuntime.ensureLoaded(npu.directory, npu.architecture)
+                })
+            }
+            val abi = current.abi ?: return null
             if (!KaraokeNativeRuntime.ensureLoaded(model.runtimeDirectory, abi)) return null
             return ExecuTorchVocalSeparator.load(model, threads)
         }
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean =
-            hasRoomForModel(model.memoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
+            hasRoomForModel(model.workingMemoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
     }
 }
 

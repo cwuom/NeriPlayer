@@ -58,6 +58,8 @@ internal fun vocalResultKey(
     val digest = MessageDigest.getInstance("SHA-256")
     // 模型的文件名里带有内容的校验值，换了权重就不会再用旧结果
     digest.update(model.file.name.toByteArray())
+    // NPU 版的权重单独发布，算出的结果也和 CPU 版略有不同，各存各的
+    model.npu?.let { digest.update(it.file.name.toByteArray()) }
     // 布局随清单下发，同一个模型文件也可能换布局
     val layout = model.layout.at(format.modelSampleRate)
     val shape = intArrayOf(

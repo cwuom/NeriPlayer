@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.C
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -202,6 +203,7 @@ class VocalResultCacheTest {
         assertNotEquals(key, vocalResultKey(model, format, work(8), pcm.copyOf().also { it[5] = 0 }))
         assertNotEquals(key, vocalResultKey(model, format, work(7), pcm))
         assertNotEquals(key, vocalResultKey(model.copy(file = File("def-m.pte")), format, work(8), pcm))
+        assertNotEquals(key, vocalResultKey(model.copy(npu = KaraokeNpuSpec(File("ef-m.gguf"), File("npu"), "v81")), format, work(8), pcm))
         assertNotEquals(key, vocalResultKey(model.copy(layout = model.layout.copy(fftSize = 8_192)), format, work(8), pcm))
         val faster = checkNotNull(KaraokePcmFormat.of(48_000, 2, C.ENCODING_PCM_16BIT))
         assertNotEquals(key, vocalResultKey(model, faster, work(8), pcm))

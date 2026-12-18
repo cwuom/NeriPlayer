@@ -186,7 +186,7 @@ class KaraokeInstallerTest {
         assertTrue(summary.manifest)
         assertEquals(1, summary.models)
         val manifest = checkNotNull(installer().cachedManifest())
-        assertTrue(store.isModelInstalled(manifest.models.single()))
+        assertTrue(store.isInstalled(manifest.models.single().file))
         assertEquals(files.getValue("rt.zip.size").size.toLong(), installer().pendingBytes(manifest, manifest.models.single()))
         assertTrue(File(root, "downloads").listFiles().orEmpty().isEmpty())
     }
@@ -201,8 +201,8 @@ class KaraokeInstallerTest {
         installer().refreshManifest()
 
         val stored = checkNotNull(installer().cachedManifest())
-        assertEquals(listOf(false, true), stored.models.map(store::isModelInstalled))
-        assertArrayEquals(weights, store.modelFile(stored.models.last()).readBytes())
+        assertEquals(listOf(false, true), stored.models.map { store.isInstalled(it.file) })
+        assertArrayEquals(weights, store.modelFile(stored.models.last().file).readBytes())
     }
 
     @Test
@@ -226,7 +226,7 @@ class KaraokeInstallerTest {
         val model = (parseKaraokeManifest(manifestJson(), KaraokeRuntimeCatalog.RUNTIME_ID) as KaraokeManifestResult.Usable)
             .manifest.models.single()
         // 目标位置被一个非空目录占住，模型放不进去
-        File(store.modelFile(model), "occupied").mkdirs()
+        File(store.modelFile(model.file), "occupied").mkdirs()
 
         val error = assertThrows(KaraokeInstallException::class.java) {
             runBlocking {
@@ -249,7 +249,97 @@ class KaraokeInstallerTest {
         assertEquals(KaraokeInstallFailure.UNRECOGNIZED_FILE, error.failure)
     }
 
-    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, url(""))
+    @Test
+    fun `npu files with the wrong contents are not installed and the cpu version stays`() = runBlocking {
+        importNpuWeights()
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().installNpu(manifest, model) { _, _, _ -> } }
+        }
+
+        assertEquals(KaraokeInstallFailure.CORRUPTED, error.failure)
+        assertTrue(installer().offersNpu(model))
+        assertFalse(installer().isNpuInstalled(model))
+        // 权重已经导入，只差运行库
+        assertEquals(files.getValue("npu.zip").size.toLong(), installer().pendingNpuBytes(manifest, model))
+        assertNull(installer().specOf(model)?.npu)
+        installer().delete(manifest, model)
+        assertFalse(store.isInstalled(checkNotNull(model.npu).file))
+    }
+
+    @Test
+    fun `imported npu weights stay known while the npu runtime is still missing`() = runBlocking {
+        importNpuWeights()
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+
+        installer().refreshManifest()
+
+        assertNotNull(checkNotNull(installer().cachedManifest()).models.single().npu)
+    }
+
+    @Test
+    fun `deleting a model keeps the files another installed model still uses`() = runBlocking {
+        val gguf = ByteArray(9_000) { (it * 7).toByte() }
+        val heavy = ByteArray(800) { (it * 3).toByte() }
+        val npu = """"npu":{${fileEntry("npu.gguf", gguf)},"memoryMb":470}"""
+        val json = manifestJson().replace("\"}]}", "\",$npu},{\"id\":\"p\",\"tier\":\"ultra\",${fileEntry("p.pte", heavy)},$npu}]}")
+        installer().importFiles(listOf(json.toByteArray(), weights, heavy, gguf).map { KaraokeImportSource { it.inputStream() } })
+        val manifest = checkNotNull(installer().cachedManifest())
+        val (light, ultra) = manifest.models
+        val shared = checkNotNull(ultra.npu).file
+
+        installer().delete(manifest, light)
+        assertFalse(store.isInstalled(light.file))
+        assertTrue(store.isInstalled(shared))
+
+        installer().delete(manifest, ultra)
+        assertFalse(store.isInstalled(shared))
+    }
+
+    @Test
+    fun `old npu weights keep running until the ones a release replaces them with are installed`() = runBlocking {
+        importNpuWeights()
+        KaraokeNpuCatalog.librariesFor("v81").orEmpty().forEach {
+            File(store.npuDirectory("v81"), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
+        }
+        val old = checkNotNull(checkNotNull(installer().cachedManifest()).models.single().npu).file
+        val newer = ByteArray(9_500) { (it * 5).toByte() }
+        files["npu2.gguf"] = newer
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu2.gguf", newer).toByteArray()
+
+        val manifest = installer().refreshManifest()
+        val model = manifest.models.single()
+        assertTrue(installer().isNpuInstalled(model))
+        assertEquals(store.modelFile(old), installer().specOf(model, onNpu = true)?.npu?.file)
+        assertEquals(newer.size.toLong(), installer().pendingNpuBytes(manifest, model))
+
+        installer().installNpu(manifest, model) { _, _, _ -> }
+
+        assertEquals(store.modelFile(checkNotNull(model.npu).file), installer().specOf(model, onNpu = true)?.npu?.file)
+        assertFalse(store.isInstalled(old))
+        assertEquals(0L, installer().pendingNpuBytes(manifest, model))
+    }
+
+    /** 导入带 NPU 版的清单和 NPU 权重，运行库的校验值和应用内置的对不上，装不上 */
+    private suspend fun importNpuWeights() {
+        val gguf = ByteArray(9_000) { (it * 7).toByte() }
+        files["npu.zip"] = zipOf("libnvsnpu.so", "libggml-htp-v81.so")
+        files["npu.gguf"] = gguf
+        val json = npuManifest("npu.gguf", gguf)
+        installer().importFiles(listOf(KaraokeImportSource { json.byteInputStream() }, KaraokeImportSource { gguf.inputStream() }))
+    }
+
+    private fun npuManifest(name: String, gguf: ByteArray): String {
+        val weightsEntry = fileEntry(name, gguf) + ""","memoryMb":470}"""
+        return manifestJson().dropLast(3) + ""","npu":{$weightsEntry}],"npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",""" +
+            """"packages":{"v81":{${fileEntry("npu.zip", files.getValue("npu.zip"))}}}}}"""
+    }
+
+    private fun fileEntry(name: String, bytes: ByteArray) = """"file":"$name","size":${bytes.size},"sha256":"${hash(bytes)}""""
+
+    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, "v81", url(""))
 
     private fun url(name: String) = server.url("/release/$name").toString()
 

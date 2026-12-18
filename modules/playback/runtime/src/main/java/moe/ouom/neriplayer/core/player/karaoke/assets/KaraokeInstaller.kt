@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
@@ -31,12 +32,13 @@ internal class KaraokeImportSummary(val manifest: Boolean, val runtime: Boolean,
 
 /**
  * 取清单、下载并安装运行库和模型
- * abi 为 null 表示这台设备没有可用的运行库
+ * abi 为 null 表示这台设备没有可用的运行库，npuArchitecture 为 null 表示用不了 NPU
  */
 internal class KaraokeInstaller(
     private val store: KaraokeAssetStore,
     private val downloader: KaraokeDownloader,
     private val abi: String?,
+    private val npuArchitecture: String? = null,
     private val baseUrl: String = KARAOKE_RELEASE_BASE_URL
 ) {
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
@@ -57,28 +59,75 @@ internal class KaraokeInstaller(
         withInstalledModels(fetched).also { store.writeManifest(it.toJson()) }
 
     private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
-        fetched.keepingInstalled(cachedManifest(), store::isModelInstalled)
+        cachedManifest().let { previous ->
+            // NPU 权重可能先于运行库导入，只要权重还在就记着它
+            fetched.keepingNpu(previous, store::isInstalled)
+                .keepingInstalled(previous) { store.isInstalled(it.file) }
+        }
 
     fun isInstalled(model: KaraokeManifestModel): Boolean =
-        abi != null && store.isRuntimeInstalled(abi) && store.isModelInstalled(model)
+        abi != null && store.isRuntimeInstalled(abi) && store.isInstalled(model.file)
 
-    fun specOf(model: KaraokeManifestModel): KaraokeModelSpec? {
+    val supportsNpu: Boolean get() = npuArchitecture != null
+
+    /** 这台设备能用这个模型的 NPU 版，不论是否已经下载 */
+    fun offersNpu(model: KaraokeManifestModel): Boolean = supportsNpu && model.npu != null
+
+    /** 能用 NPU 计算；发布页换了权重而新的还没下载时，用旧的那份 */
+    fun isNpuInstalled(model: KaraokeManifestModel): Boolean {
+        val weights = model.installedNpu(store::isInstalled) ?: return false
+        return npuArchitecture != null && store.isNpuRuntimeInstalled(npuArchitecture) && store.isInstalled(weights.file)
+    }
+
+    /** onNpu 只应在 [isNpuInstalled] 时传入 true */
+    fun specOf(model: KaraokeManifestModel, onNpu: Boolean = false): KaraokeModelSpec? {
         val targetAbi = abi ?: return null
         return KaraokeModelSpec(
             id = model.id,
-            file = store.modelFile(model),
+            file = store.modelFile(model.file),
             layout = model.layout,
             runtimeDirectory = store.runtimeDirectory(targetAbi),
-            memoryMb = model.memoryMb
+            memoryMb = model.memoryMb,
+            npu = if (onNpu) npuSpecOf(model) else null
         )
     }
 
-    fun delete(model: KaraokeManifestModel) = store.deleteModel(model)
+    private fun npuSpecOf(model: KaraokeManifestModel): KaraokeNpuSpec? {
+        val weights = model.installedNpu(store::isInstalled) ?: return null
+        val architecture = npuArchitecture ?: return null
+        return KaraokeNpuSpec(store.modelFile(weights.file), store.npuDirectory(architecture), architecture, weights.memoryMb)
+    }
+
+    fun delete(manifest: KaraokeManifest, model: KaraokeManifestModel) = deleteFiles(manifest, listOf(model))
+
+    /**
+     * 删掉这些模型的文件；清单里别的模型也用到的文件，只要那个模型还装着就留下
+     * 模型装没装看它自己的 CPU 文件，NPU 权重离开它用不了
+     */
+    private fun deleteFiles(manifest: KaraokeManifest, removed: List<KaraokeManifestModel>) =
+        deleteUnused(manifest, removed.map { it.id }.toSet(), removed.flatMap(::filesOf))
+
+    private fun deleteUnused(manifest: KaraokeManifest, ownerIds: Set<String>, files: List<KaraokeRemoteFile>) {
+        val inUse = manifest.models.filter { it.id !in ownerIds && store.isInstalled(it.file) }
+            .flatMap(::filesOf).map(store::modelFile).toSet()
+        files.filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
+    }
+
+    private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> =
+        listOfNotNull(model.file, model.npu?.file, model.previousNpu?.file)
 
     /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
         val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let { manifest.runtimePackages[it] }
-        val weights = model.file.takeUnless { store.isModelInstalled(model) }
+        val weights = model.file.takeUnless(store::isInstalled)
+        return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
+    }
+
+    /** 装好这个模型的 NPU 版还要下载多少字节；发布页上没有时为 0 */
+    fun pendingNpuBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
+        val architecture = npuArchitecture ?: return 0L
+        val runtime = manifest.npuPackages[architecture].takeUnless { store.isNpuRuntimeInstalled(architecture) }
+        val weights = model.npu?.file?.takeUnless(store::isInstalled)
         return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
     }
 
@@ -87,9 +136,28 @@ internal class KaraokeInstaller(
         manifest: KaraokeManifest,
         model: KaraokeManifestModel,
         onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
-    ) = withContext(Dispatchers.IO) {
+    ) = guardStorage { installMissing(manifest, model, onProgress) }
+
+    /** @throws KaraokeInstallException */
+    suspend fun installNpu(
+        manifest: KaraokeManifest,
+        model: KaraokeManifestModel,
+        onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
+    ) = guardStorage {
+        val architecture = npuArchitecture ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        val weights = model.npu ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        requireSpace(pendingNpuBytes(manifest, model))
+        if (!store.isNpuRuntimeInstalled(architecture)) {
+            installArchive(manifest.npuPackages[architecture], onProgress) { store.installNpuRuntime(it, architecture) }
+        }
+        if (!store.isInstalled(weights.file)) installWeights(weights.file, onProgress)
+        // 新权重装好了，被它换掉的旧权重没有别的模型在用就删掉
+        model.previousNpu?.let { deleteUnused(manifest, setOf(model.id), listOf(it.file)) }
+    }
+
+    private suspend fun guardStorage(block: suspend () -> Unit) = withContext(Dispatchers.IO) {
         try {
-            installMissing(manifest, model, onProgress)
+            block()
         } catch (error: IOException) {
             throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
         }
@@ -101,29 +169,38 @@ internal class KaraokeInstaller(
         onProgress: (KaraokeDownloadStage, Long, Long) -> Unit
     ) {
         val targetAbi = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        if (store.usableBytes < pendingBytes(manifest, model) + STORAGE_MARGIN_BYTES) {
-            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE)
-        }
+        requireSpace(pendingBytes(manifest, model))
         if (!store.isRuntimeInstalled(targetAbi)) {
-            val archive = manifest.runtimePackages[targetAbi]
-                ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-            val part = store.partFile(archive)
-            downloader.download(baseUrl + archive.name, archive, part) {
-                onProgress(KaraokeDownloadStage.RUNTIME, it, archive.sizeBytes)
-            }
-            val installed = store.installRuntime(part, targetAbi)
-            part.delete()
-            if (!installed) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+            installArchive(manifest.runtimePackages[targetAbi], onProgress) { store.installRuntime(it, targetAbi) }
         }
-        if (!store.isModelInstalled(model)) {
-            val part = store.partFile(model.file)
-            downloader.download(baseUrl + model.file.name, model.file, part) {
-                onProgress(KaraokeDownloadStage.MODEL, it, model.file.sizeBytes)
-            }
-            store.installModel(part, model)
-        }
+        if (!store.isInstalled(model.file)) installWeights(model.file, onProgress)
         // 新版已经可用，同一档位的旧版不再需要
-        manifest.models.filter { it.tier == model.tier && it.id != model.id }.forEach(store::deleteModel)
+        deleteFiles(manifest, manifest.models.filter { it.tier == model.tier && it.id != model.id })
+    }
+
+    private fun requireSpace(bytes: Long) {
+        if (store.usableBytes < bytes + STORAGE_MARGIN_BYTES) throw KaraokeInstallException(KaraokeInstallFailure.STORAGE)
+    }
+
+    private suspend fun installArchive(
+        archive: KaraokeRemoteFile?,
+        onProgress: (KaraokeDownloadStage, Long, Long) -> Unit,
+        unpack: (File) -> Boolean
+    ) {
+        if (archive == null) throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        val part = store.partFile(archive)
+        downloader.download(baseUrl + archive.name, archive, part) {
+            onProgress(KaraokeDownloadStage.RUNTIME, it, archive.sizeBytes)
+        }
+        val installed = unpack(part)
+        part.delete()
+        if (!installed) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+    }
+
+    private suspend fun installWeights(file: KaraokeRemoteFile, onProgress: (KaraokeDownloadStage, Long, Long) -> Unit) {
+        val part = store.partFile(file)
+        downloader.download(baseUrl + file.name, file, part) { onProgress(KaraokeDownloadStage.MODEL, it, file.sizeBytes) }
+        store.installModel(part, file)
     }
 
     /**
@@ -162,19 +239,23 @@ internal class KaraokeInstaller(
         var runtime = false
         var models = 0
         copies.forEach { copy ->
-            val model = manifest?.models?.firstOrNull { it.file.sha256 == copy.sha256 }
+            val weights = manifest?.models.orEmpty().flatMap(::filesOf).firstOrNull { it.sha256 == copy.sha256 }
             when {
-                model != null -> {
-                    store.installModel(copy.file, model)
+                weights != null -> {
+                    store.installModel(copy.file, weights)
                     models++
                 }
-                copy.zip && abi != null && store.installRuntime(copy.file, abi) -> runtime = true
+                copy.zip && installAnyRuntime(copy.file) -> runtime = true
             }
         }
         // 清单最后写：中途失败时仍然沿用原来的清单和模型
         if (imported != null && manifest != null) store.writeManifest(manifest.toJson())
         return KaraokeImportSummary(imported != null, runtime, models)
     }
+
+    private fun installAnyRuntime(archive: File): Boolean =
+        (abi != null && store.installRuntime(archive, abi)) ||
+            (npuArchitecture != null && store.installNpuRuntime(archive, npuArchitecture))
 
     private fun copyImport(source: KaraokeImportSource, target: File): ImportedFile? {
         val input = source.open() ?: return null

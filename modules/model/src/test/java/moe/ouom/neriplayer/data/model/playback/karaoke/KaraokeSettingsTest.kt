@@ -30,6 +30,15 @@ class KaraokeSettingsTest {
     }
 
     @Test
+    fun `the processor choice is kept and an unknown one falls back to automatic`() {
+        val encoded = KaraokeSettingsCodec.encode(KaraokeSettings(compute = KaraokeCompute.CPU))
+
+        assertEquals(KaraokeCompute.CPU, KaraokeSettingsCodec.decode(encoded).compute)
+        assertEquals(KaraokeCompute.AUTO, KaraokeSettingsCodec.decode("""{"compute":"GPU"}""").compute)
+        assertEquals(KaraokeCompute.AUTO, KaraokeSettingsCodec.decode("""{"vocalLevel":0.5}""").compute)
+    }
+
+    @Test
     fun `out of range values are brought back into range`() {
         val settings = KaraokeSettingsCodec.decode(
             """{"vocalLevel":9,"accompanimentLevel":-1,"customTuning":{"threads":99,"overlapPercent":90,"cpuBudgetPercent":0}}"""

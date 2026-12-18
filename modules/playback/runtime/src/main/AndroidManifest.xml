@@ -24,6 +24,11 @@
         <package android:name="com.google.android.projection.gearhead" />
     </queries>
     <application>
+        <!-- 卡拉 OK 用 NPU 计算时通过厂商的公开库访问；没有这个库的设备照常安装，改用 CPU -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false"
+            tools:targetApi="31" />
         <meta-data android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <!-- 系统媒体控制器与 Android Auto 使用不同权限，onGetRoot 按真实 UID 和签名校验调用方 -->

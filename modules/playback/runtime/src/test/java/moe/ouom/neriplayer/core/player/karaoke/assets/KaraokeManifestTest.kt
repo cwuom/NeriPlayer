@@ -118,6 +118,51 @@ class KaraokeManifestTest {
 
     private fun parse(text: String) = parseKaraokeManifest(text, "rt")
 
+    @Test
+    fun `the npu version of a model survives saving and is ignored when made for another app version`() {
+        val npu = """"npu":{"file":"l.gguf","size":7,"sha256":"$hash","memoryMb":470}"""
+        val text = manifest(model("m", "standard"), model("l", "ultra").dropLast(1) + ",$npu}")
+        val packages = """"packages":{"v81":{"file":"npu.zip","size":9,"sha256":"$hash"}}"""
+        val current = usable(text.dropLast(1) + ""","npuRuntime":{"id":"${KaraokeNpuCatalog.RUNTIME_ID}",$packages}}""")
+        val future = usable(text.dropLast(1) + ""","npuRuntime":{"id":"nvs-npu-99",$packages}}""")
+
+        assertNull(current.model("m")?.npu)
+        assertEquals(KaraokeNpuWeights(KaraokeRemoteFile("l.gguf", 7L, hash), 470), current.model("l")?.npu)
+        assertEquals(KaraokeRemoteFile("npu.zip", 9L, hash), current.npuPackages["v81"])
+        assertEquals(current, usable(current.toJson()))
+        assertTrue(future.npuPackages.isEmpty())
+        assertEquals(listOf("m", "l"), future.models.map { it.id })
+    }
+
+    @Test
+    fun `an installed npu version stays usable when the release does not mention it`() {
+        val npu = """"npu":{"file":"l.gguf","size":7,"sha256":"$hash"}"""
+        val old = usable(manifest(model("l", "ultra").dropLast(1) + ",$npu}"))
+        val released = usable(manifest(model("l", "ultra")))
+
+        assertEquals(old.models, released.keepingNpu(old) { true }.models)
+        assertEquals(released, released.keepingNpu(old) { false })
+    }
+
+    @Test
+    fun `installed npu weights stay in use until the ones a release replaces them with are installed`() {
+        fun withNpu(file: String) = usable(manifest(model("l", "ultra").dropLast(1) + ""","npu":{"file":"$file","size":7,"sha256":"$hash"}}"""))
+        val installed = mutableSetOf("old.gguf")
+        val released = withNpu("new.gguf")
+
+        val merged = released.keepingNpu(withNpu("old.gguf")) { it.name in installed }
+        val model = checkNotNull(merged.model("l"))
+        assertEquals("new.gguf", model.npu?.file?.name)
+        assertEquals("old.gguf", model.installedNpu { it.name in installed }?.file?.name)
+        assertEquals(merged, usable(merged.toJson()))
+
+        installed += "new.gguf"
+        assertEquals("new.gguf", model.installedNpu { it.name in installed }?.file?.name)
+        assertNull(released.keepingNpu(merged) { it.name in installed }.model("l")?.previousNpu)
+        // 清单自己写的旧权重不算数，只认之前装过的
+        assertNull(merged.keepingNpu(null) { true }.model("l")?.previousNpu)
+    }
+
     private fun usable(text: String) = (parse(text) as KaraokeManifestResult.Usable).manifest
 
     private fun model(id: String, tier: String) =

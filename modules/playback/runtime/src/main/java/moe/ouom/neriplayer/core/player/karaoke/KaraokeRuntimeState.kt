@@ -64,15 +64,30 @@ internal data class KaraokeStftLayout(
     }
 }
 
+/** 同一个模型的 NPU 版：权重、已安装的 NPU 运行库和它的架构 */
+internal data class KaraokeNpuSpec(
+    val file: File,
+    val directory: File,
+    val architecture: String,
+    val memoryMb: Int = 0
+)
+
 /** 已安装并可以载入的模型 */
 internal data class KaraokeModelSpec(
     val id: String,
     val file: File,
     val layout: KaraokeStftLayout,
     val runtimeDirectory: File,
-    /** 运行时额外占用的内存，0 表示未知 */
-    val memoryMb: Int = 0
-)
+    /** 在 CPU 上运行时额外占用的内存，0 表示未知 */
+    val memoryMb: Int = 0,
+    /** 不为空时用 NPU 计算 */
+    val npu: KaraokeNpuSpec? = null
+) {
+    val workingMemoryMb: Int get() = npu?.memoryMb ?: memoryMb
+
+    /** 换处理器不换权重，已经算好的人声可以接着用，不必从头再算 */
+    val weights: KaraokeModelSpec get() = if (npu == null) this else copy(npu = null)
+}
 
 /** 设置侧发布、播放线程和推理线程只读的快照 */
 internal class KaraokeRuntimeSnapshot(
@@ -88,6 +103,9 @@ internal class KaraokeRuntimeSnapshot(
 ) {
     val separates: Boolean
         get() = enabled && model != null && blocker == null && !gains.isUniform
+
+    /** 推理线程数；用 NPU 时 CPU 只做前后处理，一个线程就够 */
+    val threads: Int get() = if (model?.npu != null) 1 else tuning.threads
 
     // 两路等响时不依赖模型，推理受限时也要保留用户选择的整体音量
     val mixGains: MixGains

@@ -76,6 +76,7 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
         onSelect = { id -> controller.updateSettings { it.copy(preferredModelId = id) } },
         onDelete = controller::deleteModel
     )
+    val npuActions = KaraokeNpuActions(controller::installNpu, controller::cancelInstall, controller::retryNpu)
     DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -93,7 +94,7 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
             KaraokeHero(state) { controller.setEnabled(it) }
             if (state.ready) {
                 KaraokeMixer(state, controller::updateSettings)
-                KaraokePerformanceCard(state, controller::updateSettings)
+                KaraokePerformanceCard(state, controller::updateSettings, npuActions)
                 KaraokeModelsCard(state, actions)
             } else {
                 KaraokeSetupCard(state, actions)
