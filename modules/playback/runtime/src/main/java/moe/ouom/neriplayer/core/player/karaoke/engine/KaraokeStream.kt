@@ -313,10 +313,11 @@ internal class KaraokeStream(
     /**
      * 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false
      * [chosen] 为 false 表示算的期间又换了模型：这时不接管，旧模型的人声留给后选的模型来接管
+     * [budgetPercent] 是受温度或省电限制时的占用上限，每算完一段都要按它歇一会
      */
-    fun publish(work: KaraokeWork, output: FloatArray, chosen: Boolean = true): Boolean = synchronized(lock) {
+    fun publish(work: KaraokeWork, output: FloatArray, chosen: Boolean = true, budgetPercent: Int = 100): Boolean = synchronized(lock) {
         if (work.generation != generation) return false
-        successor?.let { return chosen && finishTakeover(it, work.step, output) }
+        successor?.let { return chosen && finishTakeover(it, work.step, output, budgetPercent) }
         val current = assembler ?: return false
         current.stitch(output, work.step, ::appendVocals)
         vocals.trimTo(outFrame)
@@ -429,14 +430,20 @@ internal class KaraokeStream(
     /**
      * 新模型的第一段算好了：从播放位置起换成它的人声
      * 计算期间播放已经走了一段。剩下的不够撑到下一段算好时不接管，免得人声断开，改为接在旧人声后面
+     * 下一段按第一段的用时估计；受限时算完还要先歇一会，按占用上限折算进去
      */
-    private fun finishTakeover(next: VocalStreamAssembler, step: VocalStreamAssembler.Step.Run, output: FloatArray): Boolean {
+    private fun finishTakeover(
+        next: VocalStreamAssembler,
+        step: VocalStreamAssembler.Step.Run,
+        output: FloatArray,
+        budgetPercent: Int
+    ): Boolean {
         takingOver = false
         successor = null
         val from = nextMixedFrame()
         val spent = from - step.start
         val fresh = (if (step.last) step.validFrames else next.hopFrames) - spent
-        val needed = if (step.last) 1L else spent + reserveFrames / ratio
+        val needed = if (step.last) 1L else spent * 100 / budgetPercent + reserveFrames / ratio
         if (fresh < needed) return false
         if (vocals.end < from) vocals.reset(from)
         val fade = (TAKEOVER_FADE_SECONDS * format.modelSampleRate).toInt()

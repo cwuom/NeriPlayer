@@ -215,7 +215,7 @@ internal class KaraokeEngine(
         val hit = store.load(key, windowOut, work.step.validFrames)
         if (stream !== current || !state.stillApplies() || !current.isCurrent(work)) return true
         if (hit) {
-            if (!current.publish(work, windowOut, chosen = snapshot().model == model)) return true
+            if (!current.publish(work, windowOut, chosen = snapshot().model == model, budgetPercent = state.forcedBudget())) return true
             listener.onReused(model)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return true
@@ -247,7 +247,7 @@ internal class KaraokeEngine(
             windowOut
         }
         // 检查之后又换了模型时，这一段不能顶掉已经准备好的人声
-        if (!current.publish(work, output, chosen = snapshot().model == model)) return true
+        if (!current.publish(work, output, chosen = snapshot().model == model, budgetPercent = state.forcedBudget())) return true
         lastWorkNanos = nanoTime()
         val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
         listener.onProgress(current.progress(), current.format.sampleRate)
@@ -320,6 +320,9 @@ internal class KaraokeEngine(
         val latest = snapshot()
         return latest.separates && latest.model == model && latest.tuning == tuning && latest.powerLimited == powerLimited
     }
+
+    // 受温度或省电限制时每算完一段都必须歇够，新模型接管时要留出这段时间的人声
+    private fun KaraokeRuntimeSnapshot.forcedBudget(): Int = if (powerLimited) tuning.cpuBudgetPercent.coerceIn(1, 100) else 100
 
     private fun KaraokeRuntimeSnapshot.budgetDelay(elapsed: Long): Long {
         val percent = tuning.cpuBudgetPercent.coerceIn(1, 100)
