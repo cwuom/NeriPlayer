@@ -11,6 +11,9 @@ internal const val KARAOKE_CHUNK_FRAMES = 1024
 private const val RAMP_SECONDS = 0.12f
 private const val RESERVE_SECONDS = 0.25f
 private const val RESUME_SECONDS = 0.75f
+
+/** 换模型时，旧模型的人声用这么长时间淡出 */
+private const val TAKEOVER_FADE_SECONDS = 0.05f
 private const val TIMESTAMP_TOLERANCE_US = 10_000L
 private const val MICROS_PER_SECOND = 1_000_000L
 private const val HOLD_NOT_STARTED = -1L
@@ -62,7 +65,7 @@ internal class KaraokeStream(
     private val frameBytes = format.frameBytes
     private val ratio = format.modelRatio
 
-    /** 当前模型一个窗口的帧数，只由推理线程通过 [setWindow] 修改 */
+    /** 当前模型一个窗口的帧数，只由推理线程通过 [useModel] 修改 */
     var windowFrames: Int = windowFrames
         private set
     private var windowSourceFrames = windowFrames * ratio
@@ -84,6 +87,13 @@ internal class KaraokeStream(
     private var separating = false
     private var generation = 0
     private var assembler: VocalStreamAssembler? = null
+
+    /** 正在使用的模型，只用来判断有没有换过 */
+    private var model: Any? = null
+
+    /** 刚换了模型，新模型要从播放位置重新分离；它的第一段算好之前继续用旧模型的人声 */
+    private var takingOver = false
+    private var successor: VocalStreamAssembler? = null
     private var partialInput: ByteBuffer? = null
     private var chunkFrames = 0
     private var gains = MixGains.Unity
@@ -121,16 +131,20 @@ internal class KaraokeStream(
     }
 
     /**
-     * 推理线程换用窗口长度不同的模型
-     * 已有的人声照常播放，新模型从它们的末尾接着分离，接缝处淡化，声音不会中断
+     * 推理线程告知接下来用哪个模型，以及它一个窗口的帧数
+     * 中途换模型时，新模型从当前播放位置重新分离，第一段算好就接管，不必等旧模型提前处理的部分播完
      */
-    fun setWindow(frames: Int) {
+    fun useModel(next: Any, frames: Int) {
         synchronized(lock) {
-            if (frames == windowFrames) return
+            val replaced = model != null && model != next
+            model = next
+            if (!replaced && frames == windowFrames) return
             windowFrames = frames
             windowSourceFrames = frames * ratio
-            // 已经取走的窗口作废；拼接器留到下次取窗口时交接
+            // 已经取走的窗口作废；拼接器留着，新模型来不及接管时从它停下的位置继续
             generation++
+            takingOver = replaced
+            successor = null
             fitCapacity()
         }
     }
@@ -148,7 +162,7 @@ internal class KaraokeStream(
             // 不足一帧的尾巴直接丢弃，否则同一块缓冲永远交不完
             if (buffer.remaining() < frameBytes) buffer.position(buffer.limit())
             partialInput = buffer.takeIf { it.hasRemaining() }
-            val available = inFrame - nextWindowStart() * ratio
+            val available = inFrame - pendingWindowStart() * ratio
             workReady = separating && available >= windowSourceFrames && available - frames < windowSourceFrames
             frames > 0
         }
@@ -224,6 +238,8 @@ internal class KaraokeStream(
             ended = false
             generation++
             assembler = null
+            takingOver = false
+            successor = null
             partialInput = null
             chunkFrames = 0
             gains = MixGains.Unity
@@ -279,7 +295,7 @@ internal class KaraokeStream(
 
     private fun nextWindow(hopFrames: Int): VocalStreamAssembler.Step.Run? {
         if (!separating) return null
-        val current = assembler?.takeIf { it.fits(hopFrames) } ?: restartAssembler(hopFrames)
+        val current = startTakeover(hopFrames) ?: assembler?.takeIf { it.fits(hopFrames) } ?: restartAssembler(hopFrames)
         // 流结束时末尾可能凑不满模型的一帧，也要算进去
         val available = if (ended) modelFrameAtOrAfter(inFrame) else inFrame / ratio
         return when (val step = current.next(available, ended)) {
@@ -294,10 +310,15 @@ internal class KaraokeStream(
 
     fun isCurrent(work: KaraokeWork): Boolean = synchronized(lock) { work.generation == generation }
 
-    /** 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false */
-    fun publish(work: KaraokeWork, output: FloatArray): Boolean = synchronized(lock) {
-        val current = assembler
-        if (current == null || work.generation != generation) return false
+    /**
+     * 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false
+     * [chosen] 为 false 表示算的期间又换了模型：这时不接管，旧模型的人声留给后选的模型来接管
+     * [budgetPercent] 是受温度或省电限制时的占用上限，每算完一段都要按它歇一会
+     */
+    fun publish(work: KaraokeWork, output: FloatArray, chosen: Boolean = true, budgetPercent: Int = 100): Boolean = synchronized(lock) {
+        if (work.generation != generation) return false
+        successor?.let { return chosen && finishTakeover(it, work.step, output, budgetPercent) }
+        val current = assembler ?: return false
         current.stitch(output, work.step, ::appendVocals)
         vocals.trimTo(outFrame)
         true
@@ -384,6 +405,9 @@ internal class KaraokeStream(
     // 原声可能停在两个模型帧之间，通知和实际取窗必须从同一帧开始
     private fun nextWindowStart(): Long = maxOf(vocals.end, modelFrameAtOrAfter(outFrame))
 
+    // 接管时新模型从播放位置算起，不等旧模型已经算好的人声
+    private fun pendingWindowStart(): Long = if (takingOver) nextMixedFrame() else nextWindowStart()
+
     private fun restartAssembler(hopFrames: Int): VocalStreamAssembler {
         generation++
         val start = nextWindowStart()
@@ -393,6 +417,45 @@ internal class KaraokeStream(
         assembler = next
         return next
     }
+
+    // 旧模型的人声已经用完时不需要接管，照常从播放位置开始
+    private fun startTakeover(hopFrames: Int): VocalStreamAssembler? {
+        if (!takingOver) return null
+        val origin = nextMixedFrame()
+        successor = if (vocals.end > origin) VocalStreamAssembler(windowFrames, hopFrames, origin) else null
+        takingOver = successor != null
+        return successor
+    }
+
+    /**
+     * 新模型的第一段算好了：从播放位置起换成它的人声
+     * 计算期间播放已经走了一段。剩下的不够撑到下一段算好时不接管，免得人声断开，改为接在旧人声后面
+     * 下一段按第一段的用时估计；受限时算完还要先歇一会，按占用上限折算进去
+     */
+    private fun finishTakeover(
+        next: VocalStreamAssembler,
+        step: VocalStreamAssembler.Step.Run,
+        output: FloatArray,
+        budgetPercent: Int
+    ): Boolean {
+        takingOver = false
+        successor = null
+        val from = nextMixedFrame()
+        val spent = from - step.start
+        val fresh = (if (step.last) step.validFrames else next.hopFrames) - spent
+        val needed = if (step.last) 1L else spent * 100 / budgetPercent + reserveFrames / ratio
+        if (fresh < needed) return false
+        if (vocals.end < from) vocals.reset(from)
+        val fade = (TAKEOVER_FADE_SECONDS * format.modelSampleRate).toInt()
+        next.stitch(output, step) { data, offset, frames ->
+            vocals.replaceFrom(from, data, offset + spent.toInt(), frames - spent.toInt(), fade)
+        }
+        assembler = next
+        return true
+    }
+
+    /** 下一次混音从这里开始，以模型的采样率计；已经混好但还没交出的部分不再改动 */
+    private fun nextMixedFrame(): Long = modelFrameAtOrAfter(outFrame + chunkFrames)
 
     private fun appendVocals(data: FloatArray, offsetFrames: Int, frames: Int) {
         vocals.trimTo(outFrame)

@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 
 class KaraokeEngineTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
+    private val longLayout = layout.copy(frames = 32_769)
     private val model = KaraokeModelSpec("m", File("m.pte"), layout, File("runtime"))
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
     private var signals = 0
@@ -524,19 +525,50 @@ class KaraokeEngineTest {
     }
 
     @Test
-    fun `a model with another window length takes over without losing finished vocals`() {
-        attachWithAudio(frames = 3 * layout.windowFrames)
+    fun `a newly chosen model starts from the playback position at once`() {
+        startWithLongWindows()
         assertTrue(engine.step())
-        val before = stream.progress().bufferedVocalFrames
-        val shorter = layout.copy(frames = 1_025)
+        assertTrue(engine.step())
+        val shorter = longLayout.copy(frames = 16_385)
 
         factory.spectrumFrames = shorter.frames
         snapshot = wanted(spec = model.copy(id = "light", layout = shorter))
         assertTrue(engine.step())
 
-        assertEquals(before + shorter.windowFrames / 2, stream.progress().bufferedVocalFrames)
+        assertEquals(shorter.windowFrames / 2L, stream.progress().bufferedVocalFrames)
         assertTrue(factory.created.first().closed)
         assertEquals(2, factory.created.size)
+    }
+
+    @Test
+    fun `a model replaced while its first window runs leaves the old vocals in place`() {
+        startWithLongWindows()
+        assertTrue(engine.step())
+        assertTrue(engine.step())
+        val ready = stream.progress().bufferedVocalFrames
+        val shorter = longLayout.copy(frames = 16_385)
+        factory.spectrumFrames = shorter.frames
+        factory.onSeparate = { snapshot = wanted(spec = model.copy(id = "other", layout = shorter)) }
+        snapshot = wanted(spec = model.copy(id = "light", layout = shorter))
+
+        assertTrue(engine.step())
+        assertEquals(ready, stream.progress().bufferedVocalFrames)
+
+        assertTrue(engine.step())
+        assertEquals(shorter.windowFrames / 2L, stream.progress().bufferedVocalFrames)
+    }
+
+    @Test(timeout = 10_000)
+    fun `choosing another model ends the rest taken to save power`() {
+        startWithLongWindows(KaraokeTuning(overlapPercent = 50, cpuBudgetPercent = 50))
+        assertTrue(engine.step())
+        factory.created.single().onSeparate = {
+            // 算了一分钟，按上限要再歇一分钟
+            clock += 60_000_000_000L
+            snapshot = wanted(spec = model.copy(id = "light", layout = longLayout))
+        }
+
+        assertTrue(engine.step())
     }
 
     @Test
@@ -584,6 +616,14 @@ class KaraokeEngineTest {
         reuseResults = reuse,
         powerLimited = limited
     )
+
+    /** 窗口约 3 秒，和真实模型同一量级 */
+    private fun startWithLongWindows(tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50)) {
+        factory.spectrumFrames = longLayout.frames
+        snapshot = wanted(tuning, model.copy(layout = longLayout))
+        stream.setLookahead(3 * longLayout.windowFrames)
+        attachWithAudio(frames = 3 * longLayout.windowFrames)
+    }
 
     private fun attachWithAudio(frames: Int) {
         offer(frames)
@@ -678,6 +718,7 @@ class KaraokeEngineTest {
         var spectrumFrames = layout.frames
         var constant: Float? = null
         var hasRoom = true
+        var onSeparate: () -> Unit = {}
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom
 
@@ -686,7 +727,10 @@ class KaraokeEngineTest {
             if (failing) return null
             return FakeSeparator(spectrumFrames, threads).also(created::add).also {
                 it.constant = constant
-                it.onSeparate = { clock += separationNanos }
+                it.onSeparate = {
+                    clock += separationNanos
+                    onSeparate()
+                }
             }
         }
     }

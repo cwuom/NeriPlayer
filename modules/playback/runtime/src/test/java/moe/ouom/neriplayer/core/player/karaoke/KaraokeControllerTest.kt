@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.karaoke.assets.KARAOKE_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
@@ -28,7 +29,12 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +46,8 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
+
+private const val SAVE_WAIT_MS = 5_000L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class KaraokeControllerTest {
@@ -56,6 +64,9 @@ class KaraokeControllerTest {
     private val enabledChanges = ArrayList<Boolean>()
     private var pcmRefreshes = 0
     private lateinit var root: File
+
+    /** 不为空时从这个地址下载，否则用发布页 */
+    private var releaseUrl: String? = null
 
     @Before
     fun setUp() {
@@ -288,6 +299,59 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `the chosen tier is kept when a newer release replaces the model`() = heavyModelTest { controller ->
+        // 新版装好后旧版的文件会被删掉，下一次读到的清单里就没有它了
+        val oldHash = "cd".repeat(32)
+        File(root, "models/${oldHash.take(12)}-p.pte").delete()
+        val next = File(root, "manifest.json").readText().replace("\"id\":\"p\"", "\"id\":\"p2\"").replace(oldHash, "ef".repeat(32))
+
+        // 导入在真实的 IO 线程上复制文件，之后的处理也留在那个线程
+        // 先让选极致档时排下的保存落盘，导入期间测试线程上就没有别的任务和它同时改状态
+        advanceTimeBy(SAVE_WAIT_MS)
+        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
+        controller.state.first { it.models.any { model -> model.id == "p2" } && !it.install.busy }
+        advanceTimeBy(SAVE_WAIT_MS)
+
+        assertEquals("p2", controller.state.value.selectedModelId)
+        assertEquals("p2", KaraokeSettingsCodec.decode(saved.last()).preferredModelId)
+    }
+
+    @Test
+    fun `downloading a chosen model that a newer release replaced fetches the same tier`() {
+        val weights = ByteArray(5) { 7 }
+        val served = HashMap<String, ByteArray>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                served[request.url.pathSegments.last()]?.let { MockResponse.Builder().body(Buffer().write(it)).build() }
+                    ?: MockResponse(code = 404)
+        }
+        server.start()
+        releaseUrl = server.url("/release/").toString()
+        try {
+            controllerTest(installed = true, withHeavy = true) { controller ->
+                // 选了还没下载的极致档，这台设备推荐的是标准档；发布页已经换成新版，面板还没刷新过清单
+                assertEquals(KaraokeModelTier.STANDARD, controller.state.value.advice?.recommendedTier)
+                controller.updateSettings { it.copy(preferredModelId = "p") }
+                File(root, "models/${"cd".repeat(32).take(12)}-p.pte").delete()
+                val hash = MessageDigest.getInstance("SHA-256").digest(weights).joinToString("") { "%02x".format(it) }
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readText()
+                    .replace("\"id\":\"p\"", "\"id\":\"p2\"").replace("\"file\":\"p.pte\"", "\"file\":\"p2.pte\"")
+                    .replace("cd".repeat(32), hash).toByteArray()
+                served["p2.pte"] = weights
+
+                controller.install(thenEnable = false)
+                controller.state.first { !it.install.busy }
+
+                assertEquals("p2", controller.state.value.selectedModelId)
+                assertTrue(controller.state.value.models.single { it.id == "p2" }.installed)
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun `automatic recommendations use manifest memory while explicit selections stay available`() = controllerTest(
         installed = true,
         withHeavy = true,
@@ -442,7 +506,8 @@ class KaraokeControllerTest {
                     ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
-                    installer = KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI),
+                    installer = releaseUrl?.let { KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, it) }
+                        ?: KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI),
                     profile = profile,
                     powerCondition = power,
                     storedSettings = stored,

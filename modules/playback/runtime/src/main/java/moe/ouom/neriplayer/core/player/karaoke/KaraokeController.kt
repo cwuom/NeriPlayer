@@ -157,8 +157,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         startInstall {
             change(reason = null) { it.copy(install = Preparing) }
             val manifest = latestManifest()
-            val model = checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
-            installer.install(manifest, model) { stage, downloaded, total ->
+            installer.install(manifest, installTarget(manifest)) { stage, downloaded, total ->
                 scope.launch { reportProgress(KaraokeInstallState.Downloading(stage, downloaded, total)) }
             }
             finishInstall(manifest)
@@ -229,8 +228,27 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     private suspend fun adoptManifest(manifest: KaraokeManifest) {
+        keepChosenTier(manifest)
         change(reason = null) { it.copy(manifest = manifest) }
         refreshInstalled()
+    }
+
+    // 和装好后 keepChosenTier 改选的是同一个模型，否则装的是推荐档，选中的却是没装的新版
+    private fun installTarget(manifest: KaraokeManifest): KaraokeManifestModel =
+        successorOf(manifest) ?: checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
+
+    // 选过的模型出了新版，旧版已经删掉：改选同一档位的新版，否则会退回设备推荐的档位
+    private fun keepChosenTier(next: KaraokeManifest) {
+        val successor = successorOf(next) ?: return
+        val updated = local.value.settings.copy(preferredModelId = successor.id)
+        change("successor=${successor.id}") { it.copy(settings = updated) }
+        scheduleSave(updated)
+    }
+
+    private fun successorOf(next: KaraokeManifest): KaraokeManifestModel? {
+        val chosen = local.value.manifest?.model(local.value.settings.preferredModelId) ?: return null
+        if (next.model(chosen.id) != null) return null
+        return next.models.firstOrNull { it.tier == chosen.tier }
     }
 
     private suspend fun refreshInstalled() {

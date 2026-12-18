@@ -322,29 +322,120 @@ class KaraokeStreamTest {
     }
 
     @Test
-    fun `a model with another window length continues where the last one stopped`() {
-        val input = pcm(frames = 4 * window)
-        val expected = input.toBytes()
-        stream.setLookahead(4 * window)
-        stream.setSeparating(true)
-        assertTrue(stream.offer(input, 0L))
-        val scratch = ByteArray(window * format.frameBytes)
-        val old = checkNotNull(stream.takeWork(scratch, hop))
-        val samples = FloatArray(window * MODEL_CHANNELS)
-        stream.decodeWindow(ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN), old, samples)
-        assertTrue(stream.publish(old, samples))
-        val stale = checkNotNull(stream.takeWork(scratch, hop))
+    fun `a newly chosen model takes over from the playback position without a jump`() {
+        playWithOldModel()
 
-        stream.setWindow(window / 2)
+        stream.useModel("new", LONG_WINDOW / 2)
+        val scratch = ByteArray(stream.windowBytes)
+        val work = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+        assertEquals(4L * KARAOKE_CHUNK_FRAMES, work.step.start)
+        // 新模型计算期间仍然播放旧模型的人声
+        assertTrue(play(chunks = 1).all { it == level(OLD_VOCAL) })
+        assertTrue(stream.publish(work, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }))
 
-        // 换之前取走的窗口作废，已经交回的人声保留
-        assertFalse(stream.publish(stale, samples))
-        assertEquals(hop.toLong(), stream.progress().bufferedVocalFrames)
-        assertEquals(window / 2 * format.frameBytes, stream.windowBytes)
-        val next = checkNotNull(stream.takeWork(scratch, hop / 2))
-        assertEquals(hop.toLong(), next.step.start)
-        assertEquals(window / 2, next.step.validFrames)
-        assertArrayEquals(expected, drain(dry).bytes)
+        assertEquals(LONG_WINDOW / 4L - KARAOKE_CHUNK_FRAMES, stream.progress().bufferedVocalFrames)
+        val after = play(chunks = 3).map { it.toInt() }
+        assertTrue(after.zipWithNext().all { (before, next) -> before - next in 0..8 })
+        assertEquals(level(NEW_VOCAL).toInt(), after.last())
+        assertFalse(stream.progress().starved)
+    }
+
+    @Test
+    fun `audio already mixed is not touched by a model that takes over`() {
+        playWithOldModel()
+        stream.useModel("new", LONG_WINDOW / 2)
+        val work = checkNotNull(stream.takeWork(ByteArray(stream.windowBytes), LONG_WINDOW / 4))
+        val pending = checkNotNull(stream.nextOutput(accompanimentOnly, 0L))
+
+        assertTrue(stream.publish(work, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }))
+
+        assertTrue(pending.toShorts().all { it == level(OLD_VOCAL) })
+        stream.commitOutput()
+        assertTrue(abs(play(chunks = 1).first() - level(OLD_VOCAL)) <= 8)
+    }
+
+    @Test
+    fun `a model too slow to take over continues after the finished vocals`() {
+        playWithOldModel()
+        val end = stream.progress().bufferedVocalFrames + 4L * KARAOKE_CHUNK_FRAMES
+        stream.useModel("new", LONG_WINDOW / 2)
+        val scratch = ByteArray(stream.windowBytes)
+        val work = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+        // 算一段的时间里播放走了大半段，接管后撑不到下一段算好
+        play(chunks = 12)
+
+        assertFalse(stream.publish(work, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }))
+
+        assertTrue(play(chunks = 1).all { it == level(OLD_VOCAL) })
+        assertEquals(end, checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4)).step.start)
+    }
+
+    @Test
+    fun `a model that must rest after each window needs vocals for the rest before it takes over`() {
+        // 算第一段时播放走了 8 块：不受限时剩下的人声够撑到下一段算好
+        assertTrue(takesOverAfter(chunks = 8, budgetPercent = 100))
+        // 占用上限 50% 时算完还要歇同样久，剩下的就不够了，继续放旧人声
+        assertFalse(takesOverAfter(chunks = 8, budgetPercent = 50))
+    }
+
+    @Test
+    fun `a model replaced during its first window leaves the old vocals for the next one`() {
+        playWithOldModel()
+        val ready = stream.progress().bufferedVocalFrames
+        stream.useModel("new", LONG_WINDOW / 2)
+        val scratch = ByteArray(stream.windowBytes)
+        val first = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+
+        assertFalse(stream.publish(first, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }, chosen = false))
+
+        assertEquals(ready, stream.progress().bufferedVocalFrames)
+        assertTrue(play(chunks = 1).all { it == level(OLD_VOCAL) })
+        // 接管还没完成，下一个模型照样从播放位置开始
+        val next = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 4))
+        assertEquals(first.step.start + KARAOKE_CHUNK_FRAMES, next.step.start)
+        assertTrue(stream.publish(next, FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }))
+    }
+
+    @Test
+    fun `work of the previous model is dropped and the same model keeps its work`() {
+        playWithOldModel()
+        val scratch = ByteArray(stream.windowBytes)
+        val stale = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 2))
+        stream.useModel("new", LONG_WINDOW)
+        assertFalse(stream.publish(stale, FloatArray(LONG_WINDOW * MODEL_CHANNELS)))
+
+        val work = checkNotNull(stream.takeWork(scratch, LONG_WINDOW / 2))
+        stream.useModel("new", LONG_WINDOW)
+
+        assertTrue(stream.publish(work, FloatArray(LONG_WINDOW * MODEL_CHANNELS) { NEW_VOCAL }))
+    }
+
+    @Test
+    fun `a model chosen near the end of a song takes over the rest`() {
+        playWithOldModel(frames = LONG_WINDOW)
+        stream.markEnded()
+        // 旧模型已经分离到结尾，只剩留下的尾部
+        assertNull(stream.takeWork(ByteArray(stream.windowBytes), LONG_WINDOW / 2))
+        stream.useModel("new", LONG_WINDOW)
+
+        separate(NEW_VOCAL)
+
+        assertEquals(LONG_WINDOW - 4L * KARAOKE_CHUNK_FRAMES, stream.progress().bufferedVocalFrames)
+        assertEquals(level(NEW_VOCAL), play(chunks = LONG_WINDOW / KARAOKE_CHUNK_FRAMES - 4).last())
+        assertTrue(stream.isDrained)
+    }
+
+    @Test
+    fun `a model takes over at twice its sample rate`() {
+        val fast = KaraokeStream(checkNotNull(KaraokePcmFormat.of(88_200, 2, C.ENCODING_PCM_16BIT)), LONG_WINDOW, lookaheadFrames = 0)
+        playWithOldModel(frames = 4 * LONG_WINDOW, target = fast)
+
+        fast.useModel("new", LONG_WINDOW / 2)
+        separate(NEW_VOCAL, LONG_WINDOW / 4, fast)
+
+        val after = play(chunks = 8, target = fast).map { it.toInt() }
+        assertTrue(after.zipWithNext().all { (before, next) -> before - next in -8..8 })
+        assertTrue(abs(after.last() - level(NEW_VOCAL)) <= 1)
     }
 
     @Test
@@ -439,6 +530,42 @@ class KaraokeStreamTest {
     }
 
     /** 用“输出等于输入”的假分离器处理完所有可以处理的窗口 */
+    /** 静音的歌，旧模型先分离好一段，再播放 4 块 */
+    private fun playWithOldModel(frames: Int = 3 * LONG_WINDOW, target: KaraokeStream = stream) {
+        target.flush(holdForVocals = true)
+        target.useModel("old", LONG_WINDOW)
+        target.setSeparating(true)
+        val silence = ByteBuffer.allocate(frames * format.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertTrue(target.offer(silence, 0L))
+        separate(OLD_VOCAL, target = target)
+        assertTrue(play(chunks = 4, target = target).takeLast(1).all { abs(it - level(OLD_VOCAL)) <= 1 })
+    }
+
+    private fun takesOverAfter(chunks: Int, budgetPercent: Int): Boolean {
+        val target = KaraokeStream(format, window, lookaheadFrames = 0)
+        playWithOldModel(target = target)
+        target.useModel("new", LONG_WINDOW / 2)
+        val work = checkNotNull(target.takeWork(ByteArray(target.windowBytes), LONG_WINDOW / 4))
+        play(chunks, target)
+        val output = FloatArray(LONG_WINDOW * MODEL_CHANNELS / 2) { NEW_VOCAL }
+        val taken = target.publish(work, output, budgetPercent = budgetPercent)
+        val next = play(chunks = 1, target = target)
+        if (!taken) assertTrue(next.all { it == level(OLD_VOCAL) })
+        return taken
+    }
+
+    private fun separate(vocal: Float, hopFrames: Int = LONG_WINDOW / 2, target: KaraokeStream = stream) {
+        val work = checkNotNull(target.takeWork(ByteArray(target.windowBytes), hopFrames))
+        assertTrue(target.publish(work, FloatArray(target.windowFrames * MODEL_CHANNELS) { vocal }))
+    }
+
+    private fun play(chunks: Int, target: KaraokeStream = stream): List<Short> = (0 until chunks).flatMap {
+        checkNotNull(target.nextOutput(accompanimentOnly, 0L)).toShorts().toList().also { target.commitOutput() }
+    }
+
+    /** 静音的歌减去人声后的采样值 */
+    private fun level(vocal: Float): Short = (-vocal * 32_768f).roundToInt().toShort()
+
     private fun separateEverything() {
         val scratch = ByteArray(window * format.frameBytes)
         val view = ByteBuffer.wrap(scratch).order(ByteOrder.LITTLE_ENDIAN)
@@ -465,4 +592,11 @@ class KaraokeStreamTest {
     }
 
     private fun ByteBuffer.toBytes(): ByteArray = ByteArray(remaining()).also { duplicate().get(it) }
+
+    private companion object {
+        /** 约 3 秒，和真实模型的窗口同一量级，播放的余量判断才会起作用 */
+        const val LONG_WINDOW = 131_072
+        const val OLD_VOCAL = 0.125f
+        const val NEW_VOCAL = 0.25f
+    }
 }

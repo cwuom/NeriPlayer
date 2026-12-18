@@ -101,15 +101,18 @@ internal class KaraokeRuntimeSnapshot(
     val mixEnabled: Boolean get() = !mixGains.isUnity
 }
 
+/** 最慢的情况：载入模型，再用单线程算完极致档 7.7 秒的窗口 */
+internal const val HOLD_MAX_MS = 2_600L
+
 internal object KaraokeRuntimeState {
     private val snapshot = AtomicReference(KaraokeRuntimeSnapshot())
     private val mutableStats = MutableStateFlow(KaraokeRuntimeStats())
 
     val stats: StateFlow<KaraokeRuntimeStats> = mutableStats.asStateFlow()
 
-    /** 开播或跳转后最多等第一段分离结果多久，由推理线程按实测速度更新 */
+    /** 开播或跳转后最多等第一段分离结果多久，由推理线程按实测速度更新；还没有测过时按上限等，准备好就立刻开始 */
     @Volatile
-    var holdTimeoutMs: Long = DEFAULT_HOLD_TIMEOUT_MS
+    var holdTimeoutMs: Long = HOLD_MAX_MS
 
     fun current(): KaraokeRuntimeSnapshot = snapshot.get()
 
@@ -120,6 +123,4 @@ internal object KaraokeRuntimeState {
     fun updateStats(transform: (KaraokeRuntimeStats) -> KaraokeRuntimeStats) {
         mutableStats.update(transform)
     }
-
-    const val DEFAULT_HOLD_TIMEOUT_MS = 1_200L
 }

@@ -66,7 +66,7 @@ class KaraokeAudioSinkTest {
         sink.flush()
         assertTrue(sink.handleBuffer(pcm(layout.windowFrames), 0L, 1))
         val working = checkNotNull(host.attached)
-        working.setWindow(layout.windowFrames)
+        working.useModel(model, layout.windowFrames)
         working.setSeparating(true)
         val late = checkNotNull(working.takeWork(ByteArray(working.windowBytes), layout.windowFrames / 2))
         host.snapshot = mute
@@ -362,7 +362,7 @@ class KaraokeAudioSinkTest {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(1f, 0f), model = model)
         sink.playToEndOfStream()
         val working = checkNotNull(host.attached)
-        working.setWindow(layout.windowFrames)
+        working.useModel(model, layout.windowFrames)
         separateEverything(working)
         delegate.accepting = true
         assertTrue(sink.isEnded)
