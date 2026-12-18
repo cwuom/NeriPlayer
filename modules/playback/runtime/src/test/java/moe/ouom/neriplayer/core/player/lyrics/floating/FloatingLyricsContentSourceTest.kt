@@ -75,6 +75,15 @@ class FloatingLyricsContentSourceTest {
     }
 
     @Test
+    fun `delay applies to a floating line that starts at zero`() {
+        val intro = listOf(LyricEntry("intro", 0L, 1_000L))
+        source.update("song", intro, emptyMap(), 300L, -500L)
+        assertNull(source.content.value.lyric)
+        source.update("song", intro, emptyMap(), 500L, -500L)
+        assertEquals("intro", source.content.value.lyric)
+    }
+
+    @Test
     fun `offset arithmetic saturates at both time limits`() {
         source.update("song", lyrics, emptyMap(), Long.MAX_VALUE, 1000L)
         assertNull(source.content.value.lyric)

@@ -225,6 +225,32 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `floating and status bar lines follow boundaries without route checks`() {
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        assertFalse(owner.isRealtimeCadenceActive())
+        port.floatingLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        port.floatingLyricsEnabled = false
+        port.statusBarLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+    }
+
+    @Test
+    fun `only bluetooth lyrics with loaded lines need a route query`() {
+        port.externalBluetoothLyricsEnabled = true
+        assertFalse(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
+        port.dynamicIslandLyricsEnabled = true
+        assertTrue(owner.isRealtimeCadenceActive())
+        assertEquals(0, port.deviceReads)
+        port.dynamicIslandLyricsEnabled = false
+        assertFalse(owner.isRealtimeCadenceActive())
+        assertEquals(1, port.deviceReads)
+    }
+
+    @Test
     fun `realtime cadence needs a surface, an output and loaded lyrics`() {
         port.externalBluetoothLyricsEnabled = true
         port.audioDeviceType = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
@@ -626,7 +652,11 @@ class ExternalLyricOutputOwnerTest {
         override fun playbackDurationMs(): Long = durationMs
         override fun playbackSpeed(): Float = 1f
         override fun enginePlaybackSpeed(): Float = engineSpeed
-        override fun currentAudioDeviceType(): Int? = audioDeviceType
+        var deviceReads = 0
+        override fun currentAudioDeviceType(): Int? {
+            deviceReads++
+            return audioDeviceType
+        }
         override fun isBiliCcSubtitleLyricsActive(song: SongItem): Boolean = false
         override fun colorOsLockscreenLyricsSetting(): Flow<Boolean> = colorOsSetting
         override fun liveUpdateLyricSetting(): Flow<Boolean> = liveUpdateSetting

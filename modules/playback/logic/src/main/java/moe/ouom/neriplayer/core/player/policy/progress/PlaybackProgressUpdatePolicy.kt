@@ -34,8 +34,8 @@ fun hasPlaybackProgressAdvancedSinceBaseline(
  */
 fun resolveLyricBoundaryProgressIntervalMs(msUntilNextLine: Long?, playbackSpeed: Float): Long {
     val untilLineMs = msUntilNextLine ?: return PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS
-    val speed = if (playbackSpeed > 0f) playbackSpeed else 1f
-    val wallClockMs = (untilLineMs / speed).toLong() + LYRIC_BOUNDARY_PROGRESS_SLACK_MS
+    val speed = if (playbackSpeed.isFinite() && playbackSpeed > 0f) playbackSpeed else 1f
+    val wallClockMs = (untilLineMs / speed.toDouble() + LYRIC_BOUNDARY_PROGRESS_SLACK_MS).toLong()
     return wallClockMs.coerceIn(
         PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS,
         PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS

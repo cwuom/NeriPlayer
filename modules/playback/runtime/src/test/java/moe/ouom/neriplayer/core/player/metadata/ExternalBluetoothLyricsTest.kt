@@ -304,6 +304,23 @@ class ExternalBluetoothLyricsTest {
     }
 
     @Test
+    fun `a delayed zero time line is still ahead before the offset elapses`() {
+        val lyrics = listOf(LyricEntry("first", 0L, 900L), LyricEntry("second", 900L, 1_500L))
+        assertNull(findExternalBluetoothLyricLine(lyrics, 200L, -700L))
+        assertEquals(500L, msUntilNextExternalLyricLine(lyrics, 200L, -700L))
+        assertEquals("first", findExternalBluetoothLyricLine(lyrics, 700L, -700L))
+        assertEquals(900L, msUntilNextExternalLyricLine(lyrics, 700L, -700L))
+    }
+
+    @Test
+    fun `extreme offsets cannot wrap around to the first line`() {
+        val lyrics = listOf(LyricEntry("first", 0L, 900L))
+        assertNull(findExternalBluetoothLyricLine(lyrics, Long.MAX_VALUE, 1L))
+        assertNull(msUntilNextExternalLyricLine(lyrics, Long.MAX_VALUE, 1L))
+        assertEquals(Long.MAX_VALUE, msUntilNextExternalLyricLine(lyrics, Long.MIN_VALUE, -1L))
+    }
+
+    @Test
     fun `time until the next lyric line follows the offset and ends after the last line`() {
         val lyrics = listOf(
             LyricEntry(text = "a", startTimeMs = 1_000L, endTimeMs = 3_000L),
