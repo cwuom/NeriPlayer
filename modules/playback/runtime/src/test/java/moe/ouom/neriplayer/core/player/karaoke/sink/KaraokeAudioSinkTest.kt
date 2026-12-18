@@ -374,6 +374,41 @@ class KaraokeAudioSinkTest {
     }
 
     @Test
+    fun `the old format can end before the first buffer in a new format`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
+        sink.configure(stereo16(), 0, null)
+        delegate.accepting = false
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        sink.configure(stereo16(48_000), 0, null)
+        sink.playToEndOfStream()
+        assertFalse(sink.isEnded)
+        delegate.accepting = true
+        assertTrue(sink.isEnded)
+        assertEquals(1, delegate.endOfStreamCalls)
+        assertEquals(listOf(44_100), delegate.configured)
+        assertTrue(sink.handleBuffer(pcm(16), 1_234L, 1))
+        assertEquals(listOf(44_100, 48_000), delegate.configured)
+        assertEquals(listOf(0L, 0L, 0L, 0L, 1_234L), delegate.times)
+        assertTrue(delegate.buffers.take(4).all { it === delegate.buffers.first() })
+        assertArrayEquals(ByteArray(80 * 4), delegate.bytesAfter(0))
+    }
+
+    @Test
+    fun `a new configuration supersedes a queued format after the old buffer drains`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
+        sink.configure(stereo16(), 0, null)
+        delegate.accepting = false
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        sink.configure(stereo16(48_000), 0, null)
+        delegate.accepting = true
+        assertFalse(sink.hasPendingData())
+        sink.configure(stereo16(96_000), 0, null)
+        assertTrue(sink.handleBuffer(pcm(16), 0L, 1))
+        assertEquals(listOf(44_100, 96_000), delegate.configured)
+        assertArrayEquals(ByteArray(80 * 4), delegate.bytesAfter(0))
+    }
+
+    @Test
     fun `release detaches from the worker`() {
         sink.configure(stereo16(), 0, null)
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
