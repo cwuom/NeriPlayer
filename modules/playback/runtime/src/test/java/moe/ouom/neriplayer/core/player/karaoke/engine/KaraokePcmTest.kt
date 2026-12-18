@@ -15,6 +15,25 @@ import kotlin.math.abs
 
 class KaraokePcmTest {
     @Test
+    fun `non finite vocal predictions cannot crash integer conversion or escape float output`() {
+        for (encoding in Encodings) {
+            val format = checkNotNull(KaraokePcmFormat.of(48_000, 2, encoding))
+            val codec = KaraokePcmCodec(format)
+            val target = ByteBuffer.allocate(format.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+            val gains = MixGains(1f, 0f)
+            val vocals = floatArrayOf(Float.NaN, Float.POSITIVE_INFINITY)
+            codec.mix(encode(format, FloatArray(2)), 0, vocals, 0, 1, gains, gains, target)
+            if (encoding == C.ENCODING_PCM_FLOAT) {
+                assertEquals(0f, target.getFloat(0), 0f)
+                assertEquals(0f, target.getFloat(Float.SIZE_BYTES), 0f)
+            }
+            val decoded = FloatArray(2)
+            codec.decodeStereo(target, 0, 1, decoded, 0)
+            assertArrayEquals(FloatArray(2), decoded, 0f)
+        }
+    }
+
+    @Test
     fun `only stereo or mono PCM at a multiple of the trained sample rates is accepted`() {
         assertNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
         assertNotNull(KaraokePcmFormat.of(48_000, 1, C.ENCODING_PCM_FLOAT))

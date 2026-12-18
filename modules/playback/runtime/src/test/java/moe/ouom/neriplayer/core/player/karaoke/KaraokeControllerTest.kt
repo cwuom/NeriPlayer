@@ -77,7 +77,7 @@ class KaraokeControllerTest {
 
         assertTrue(controller.setEnabled(true))
 
-        assertTrue(port.last.wanted)
+        assertTrue(port.last.separates)
         assertEquals(MixGains(vocal = 0f, accompaniment = 1f), port.last.gains)
         assertEquals("m", port.last.model?.id)
         assertNull(port.last.blocker)
@@ -319,6 +319,12 @@ class KaraokeControllerTest {
         val wet = KaraokeStreamProgress(bufferedVocalFrames = 10, wet = true, holding = false, starved = false)
         val dry = wet.copy(wet = false, starved = true)
 
+        val muted = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), blocker = KaraokeBlocker.THERMAL)
+        assertEquals(KaraokeEngineStatus.ACTIVE, status(muted, dry))
+        assertEquals(
+            KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT,
+            karaokeStatusOf(muted, formatSupported = false, progress = dry, wetSeen = false)
+        )
         assertEquals(KaraokeEngineStatus.OFF, status(KaraokeRuntimeSnapshot(), wet))
         assertEquals(KaraokeEngineStatus.ACTIVE, status(snapshot, wet))
         assertEquals(KaraokeEngineStatus.ACTIVE, status(snapshot, null))

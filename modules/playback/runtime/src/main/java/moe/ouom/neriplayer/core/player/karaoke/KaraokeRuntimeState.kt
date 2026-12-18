@@ -84,20 +84,19 @@ internal class KaraokeRuntimeSnapshot(
     /** 保存算好的人声，重播时直接使用 */
     val reuseResults: Boolean = false
 ) {
-    /** 需要真正做分离；两路响度相同时只是整体调音量，不必计算 */
     val separates: Boolean
-        get() = enabled && model != null && blocker == null && gains.needsVocals
+        get() = enabled && model != null && blocker == null && !gains.isUniform
 
-    /** 现在要输出的响度；暂时不能分离时两路一起调，不会突然回到原曲的音量 */
+    // 两路等响时不依赖模型，推理受限时也要保留用户选择的整体音量
     val mixGains: MixGains
         get() = when {
-            !enabled || model == null -> MixGains.Unity
-            separates -> gains
+            !enabled -> MixGains.Unity
+            gains.isUniform || separates -> gains
+            model == null -> MixGains.Unity
             else -> gains.withoutVocals()
         }
 
-    /** 输出与原曲不同，音频要经过处理级 */
-    val wanted: Boolean get() = !mixGains.isUnity
+    val mixEnabled: Boolean get() = !mixGains.isUnity
 }
 
 internal object KaraokeRuntimeState {

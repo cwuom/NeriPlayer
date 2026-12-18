@@ -35,6 +35,77 @@ class KaraokeAudioSinkTest {
     private val sink = KaraokeAudioSink(delegate, host)
 
     @Test
+    fun `matching levels need no model and never leak the original on seek or retry`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
+        sink.configure(stereo16(), 0, null)
+        delegate.accepting = false
+        assertTrue(sink.handleBuffer(pcm(96), 5_000L, 1))
+        assertTrue(sink.hasPendingData())
+        delegate.accepting = true
+        assertFalse(sink.hasPendingData())
+        assertArrayEquals(ByteArray(96 * 4), delegate.accepted.single())
+        sink.flush()
+        assertTrue(sink.handleBuffer(pcm(64), 2_000_000L, 1))
+        assertArrayEquals(ByteArray(64 * 4), delegate.accepted.last())
+        assertEquals(2_000_000L, delegate.times.last())
+        sink.release()
+        assertNull(host.attached)
+        assertNull(host.detached)
+    }
+
+    @Test
+    fun `the worker follows unequal levels and never overwrites a later uniform mix`() {
+        val mute = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
+        host.snapshot = mute
+        assertFalse(mute.separates)
+        assertTrue(mute.mixEnabled)
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        assertNull(host.attached)
+        host.enable()
+        sink.flush()
+        assertTrue(sink.handleBuffer(pcm(layout.windowFrames), 0L, 1))
+        val working = checkNotNull(host.attached)
+        working.setWindow(layout.windowFrames)
+        working.setSeparating(true)
+        val late = checkNotNull(working.takeWork(ByteArray(working.windowBytes), layout.windowFrames / 2))
+        host.snapshot = mute
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        assertSame(working, host.detached)
+        assertFalse(working.publish(late, FloatArray(layout.windowFrames * MODEL_CHANNELS)))
+        assertArrayEquals(ByteArray((layout.windowFrames + 128) * 4), delegate.bytesAfter(0))
+    }
+
+    @Test
+    fun `raising only one stem after a mute never fades in the original during warmup`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
+        host.enable()
+        repeat(8) { assertTrue(sink.handleBuffer(pcm(1_024), (it + 1) * 24_000L, 1)) }
+        val stream = checkNotNull(host.attached)
+        assertTrue(stream.progress().starved)
+        assertArrayEquals(ByteArray((64 + 8_192) * 4), delegate.bytesAfter(0))
+        host.snapshot = KaraokeRuntimeSnapshot()
+        repeat(7) { assertTrue(sink.handleBuffer(pcm(1_024), (it + 9) * 24_000L, 1)) }
+        assertArrayEquals(pcm(1_024).toBytes(), delegate.accepted.last())
+    }
+
+    @Test
+    fun `leaving a uniform mute ramps back before handing buffers through`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
+        sink.configure(stereo16(), 0, null)
+        assertTrue(sink.handleBuffer(pcm(8), 0L, 1))
+        host.snapshot = KaraokeRuntimeSnapshot()
+        repeat(6) { assertTrue(sink.handleBuffer(pcm(1024), 0L, 1)) }
+        val first = ByteBuffer.wrap(delegate.accepted[1]).order(ByteOrder.LITTLE_ENDIAN)
+        assertTrue(first.short.toInt() in -2..2)
+        val last = pcm(64)
+        assertTrue(sink.handleBuffer(last, 200_000L, 1))
+        assertSame(last, delegate.buffers.last())
+    }
+
+    @Test
     fun `while karaoke is off the decoder buffer goes straight downstream`() {
         sink.configure(stereo16(), 0, null)
         val input = pcm(frames = 64)
@@ -279,6 +350,27 @@ class KaraokeAudioSinkTest {
 
         assertEquals(listOf(44_100, 48_000), delegate.configured)
         assertFalse(next.hasRemaining())
+    }
+
+    @Test
+    fun `the last buffered frames can rejoin separation while waiting for the output`() {
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
+        sink.configure(stereo16(), 0, null)
+        delegate.accepting = false
+        assertTrue(sink.handleBuffer(pcm(3_072), 0L, 1))
+        val pending = delegate.buffers.single()
+        host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(1f, 0f), model = model)
+        sink.playToEndOfStream()
+        val working = checkNotNull(host.attached)
+        working.setWindow(layout.windowFrames)
+        separateEverything(working)
+        delegate.accepting = true
+        assertTrue(sink.isEnded)
+        assertSame(pending, delegate.buffers[2])
+        assertEquals(3_072 * 4, delegate.bytesAfter(0).size)
+        assertArrayEquals(ByteArray(1_024 * 4), delegate.accepted.first())
+        assertTrue(delegate.accepted.last().any { it != 0.toByte() })
+        assertFalse(working.progress().starved)
     }
 
     @Test
