@@ -148,6 +148,39 @@ class TrackInsightRepositoryTest {
     }
 
     @Test
+    fun `a mood upgrade preserves compatible chorus answers and respects the playing recording`() =
+        withRepository { _, repository ->
+            val source = InsightSource.Local
+            val playing = record(source, chorus(50_000, source), mood(MusicMood.Calm, source), 3, 200_000)
+            val updated = record(source, mood = mood(MusicMood.Happy, source), revision = 4, audioMs = 201_000)
+                .copy(chorus = null)
+            repository.save("a", playing)
+            repository.save("a", updated.copy(audioMs = 260_000), overwrite = false)
+            assertEquals(3, repository.find("a", source)?.revision)
+            repository.save("a", updated, overwrite = false)
+            val stored = requireNotNull(repository.find("a", source))
+            assertEquals(4, stored.revision)
+            assertEquals(playing.chorus, stored.chorus)
+            assertEquals(updated.mood, stored.mood)
+            repository.save("a", playing)
+            assertEquals(stored, repository.find("a", source))
+
+            repository.save("b", playing)
+            repository.save("b", updated.copy(audioMs = 260_000))
+            assertNull(repository.find("b", source)?.chorus)
+        }
+
+    @Test
+    fun `updating only the chorus cannot promote an old mood or lose a negative chorus answer`() {
+        val source = InsightSource.Local
+        val old = record(source, mood = mood(MusicMood.Sad, source), revision = 3)
+        val update = record(source, revision = 4)
+        assertNull(update.copy(mood = null).completedBy(old).mood)
+        assertEquals(InsightAnswer(null), update.copy(chorus = null).completedBy(old).chorus)
+        assertNull(update.copy(chorus = null).completedBy(old.copy(revision = 2)).chorus)
+    }
+
+    @Test
     fun `answer taken from another platform track is withheld`() = withRepository { _, repository ->
         repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)).copy(subject = "7"))
         repository.save("a", record(InsightSource.Local, chorus(60_000, InsightSource.Local)))

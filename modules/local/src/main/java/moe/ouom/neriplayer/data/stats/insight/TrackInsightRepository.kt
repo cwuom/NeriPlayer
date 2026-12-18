@@ -37,17 +37,29 @@ data class TrackInsightRecord(
     val revision: Int,
     val updatedAt: Long
 ) {
-    /** 用 [known] 补上这次没有涉及的部分；录音、平台曲目或算法版本变了，旧的就不能沿用。 */
-    fun completedBy(known: TrackInsightRecord?): TrackInsightRecord =
-        if (known == null || !isContinuationOf(known)) this
-        else copy(chorus = chorus ?: known.chorus, mood = mood ?: known.mood)
+    /** 本地第 4 版只改了情绪和节拍，第 3 版的高潮结论仍然有效 */
+    fun reusableAt(targetRevision: Int): TrackInsightRecord? = when {
+        revision == targetRevision -> this
+        source == InsightSource.Local && revision == 3 && targetRevision == 4 ->
+            copy(revision = targetRevision, mood = null)
+        else -> null
+    }
+
+    fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
+        val previous = known?.reusableAt(revision) ?: return this
+        if (!isContinuationOf(previous)) return this
+        return copy(chorus = chorus ?: previous.chorus, mood = mood ?: previous.mood)
+    }
 
     /** 能否写在 [known] 上面而不丢掉另一版录音的结论。 */
-    internal fun keeps(known: TrackInsightRecord?): Boolean =
-        known == null || revision > known.revision || isContinuationOf(known)
+    internal fun keeps(known: TrackInsightRecord?): Boolean {
+        if (known == null) return true
+        val previous = known.reusableAt(revision) ?: return revision > known.revision
+        return isContinuationOf(previous)
+    }
 
     private fun isContinuationOf(known: TrackInsightRecord): Boolean =
-        revision == known.revision && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
+        source == known.source && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
 }
 
 /**
@@ -115,6 +127,9 @@ class TrackInsightRepository internal constructor(
     suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean = true) =
         database().withTransaction {
             val known = find(identityKey, record.source)
+            if (record.source == InsightSource.Local && known != null && known.revision > record.revision) {
+                return@withTransaction
+            }
             if (overwrite || record.keeps(known)) dao.upsert(record.completedBy(known).toEntity(identityKey))
         }
 
