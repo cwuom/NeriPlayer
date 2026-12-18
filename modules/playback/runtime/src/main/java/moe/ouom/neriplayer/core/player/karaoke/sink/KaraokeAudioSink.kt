@@ -42,10 +42,11 @@ internal class KaraokeAudioSink(
 ) : ForwardingAudioSink(delegate) {
     private var format: KaraokePcmFormat? = null
     private var stream: KaraokeStream? = null
+    private var workerAttached = false
     private var passthroughInput: ByteBuffer? = null
     private var pendingOutput: ByteBuffer? = null
     private var pendingTimeUs = 0L
-    private var forwardedSinceFlush = false
+    private var forwardedInFormat = false
     private var endRequested = false
     private var endForwarded = false
     private var pendingConfigure: PendingConfigure? = null
@@ -59,6 +60,7 @@ internal class KaraokeAudioSink(
             pendingConfigure = PendingConfigure(inputFormat, specifiedBufferSize, outputChannels)
             return
         }
+        pendingConfigure = null
         applyConfigure(inputFormat, specifiedBufferSize, outputChannels)
     }
 
@@ -66,15 +68,15 @@ internal class KaraokeAudioSink(
         rethrowDeferred()
         if (passthroughInput === buffer) return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
         if (endRequested && !finishEndedStream()) return false
-        val state = host.snapshot()
-        val current = stream ?: engage(state)
+        val current = stream ?: engage(host.snapshot())
             ?: return passThrough(buffer, presentationTimeUs, encodedAccessUnitCount)
         pump(current)
         if (pendingConfigure != null) {
-            if (!finishPendingConfigure(current)) return false
+            if (!readyToEnd(current)) return false
+            finishPendingConfigure()
             return handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         }
-        if (!keepUsing(current, state)) {
+        if (!keepUsing(current, host.snapshot())) {
             // 已经关闭：不再接收新数据，等缓冲放完再直接转交
             if (current.hasBufferedInput || pendingOutput != null) return false
             releaseStream()
@@ -151,56 +153,66 @@ internal class KaraokeAudioSink(
     private fun applyConfigure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         releaseStream()
         passthroughInput = null
+        forwardedInFormat = false
         format = KaraokePcmFormat.from(inputFormat)
         host.onFormatSupport(format != null)
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
 
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
-        val pcm = format
-        val model = state.model
-        if (!state.wanted || pcm == null || model == null) return null
+        val pcm = format ?: return null
+        if (!state.mixEnabled) return null
+        val model = state.model.takeIf { state.separates }
         val created = KaraokeStream(
             format = pcm,
-            windowFrames = model.layout.at(pcm.modelSampleRate).windowFrames,
-            lookaheadFrames = state.tuning.lookaheadSeconds * pcm.sampleRate,
+            windowFrames = model?.layout?.at(pcm.modelSampleRate)?.windowFrames ?: 0,
+            lookaheadFrames = if (state.separates) state.tuning.lookaheadSeconds * pcm.sampleRate else 0,
             onWorkChanged = host::wake
         )
         // 这一段还没有任何声音播出时，等第一段分离结果再开始，避免开头漏出一小段人声
-        if (!forwardedSinceFlush) created.flush(holdForVocals = true)
+        if (!forwardedInFormat) created.flush(holdForVocals = true)
         stream = created
-        host.attach(created)
         return created
     }
 
     // 提前处理的时长可以原地调整；换模型由推理线程处理，声音都不受影响
     private fun keepUsing(current: KaraokeStream, state: KaraokeRuntimeSnapshot): Boolean {
-        if (!state.wanted) return false
-        current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
-        return true
+        if (state.separates) {
+            current.setLookahead(state.tuning.lookaheadSeconds * current.format.sampleRate)
+            if (!workerAttached) {
+                host.attach(current)
+                workerAttached = true
+            }
+        } else {
+            detachWorker(current)
+        }
+        return state.mixEnabled || current.needsUniformFade
     }
 
     // 下游未完全接收的原始缓冲必须原样重交，所以开关只能在缓冲边界生效
     private fun passThrough(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val handled = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         passthroughInput = if (handled) null else buffer
-        forwardedSinceFlush = true
+        forwardedInFormat = true
         return handled
     }
 
     private fun pump(current: KaraokeStream) {
-        while (true) {
-            val output = pendingOutput ?: nextOutput(current) ?: return
+        while (current.hasBufferedInput) {
+            // 解码器交出最后一块数据后，切换分轨只能由排空路径接入工作线程
+            val state = host.snapshot()
+            if (workerAttached != state.separates) keepUsing(current, state)
+            val output = pendingOutput ?: nextOutput(current, state) ?: return
             if (!super.handleBuffer(output, pendingTimeUs, 1)) return
             pendingOutput = null
             current.commitOutput()
-            forwardedSinceFlush = true
+            forwardedInFormat = true
         }
     }
 
-    private fun nextOutput(current: KaraokeStream): ByteBuffer? {
-        val state = host.snapshot()
-        val target = KaraokeMixTarget(state.wanted, state.mixGains, host.holdTimeoutMs())
+    private fun nextOutput(current: KaraokeStream, state: KaraokeRuntimeSnapshot): ByteBuffer? {
+        val gains = state.mixGains
+        val target = KaraokeMixTarget(!gains.isUnity, gains, host.holdTimeoutMs())
         val output = current.nextOutput(target, host.elapsedRealtimeMs()) ?: return null
         pendingOutput = output
         pendingTimeUs = current.outputTimeUs
@@ -227,10 +239,11 @@ internal class KaraokeAudioSink(
             pump(ending)
             forwardEndIfDrained(ending)
             if (!endForwarded) return false
-            releaseStream()
+            if (pendingConfigure == null) releaseStream() else finishPendingConfigure()
         }
         endRequested = false
         endForwarded = false
+        forwardedInFormat = false
         return true
     }
 
@@ -242,11 +255,10 @@ internal class KaraokeAudioSink(
     }
 
     private fun readyToEnd(current: KaraokeStream): Boolean =
-        pendingConfigure == null && pendingOutput == null && current.isDrained
+        pendingOutput == null && current.isDrained
 
-    private fun finishPendingConfigure(current: KaraokeStream): Boolean {
-        if (!current.isDrained || pendingOutput != null) return false
-        val pending = pendingConfigure ?: return true
+    private fun finishPendingConfigure() {
+        val pending = pendingConfigure ?: return
         pendingConfigure = null
         try {
             applyConfigure(pending.format, pending.bufferSize, pending.outputChannels)
@@ -254,7 +266,6 @@ internal class KaraokeAudioSink(
             // 这里不在 configure 的调用栈里，换成播放器能当作播放错误处理的异常
             throw IllegalStateException("audio output rejected the new format", error)
         }
-        return true
     }
 
     private fun rethrowDeferred() {
@@ -270,14 +281,21 @@ internal class KaraokeAudioSink(
     private fun clearTransient() {
         passthroughInput = null
         pendingOutput = null
-        forwardedSinceFlush = false
+        forwardedInFormat = false
         endRequested = false
         endForwarded = false
         deferredError = null
     }
 
+    private fun detachWorker(current: KaraokeStream) {
+        if (!workerAttached) return
+        host.detach(current)
+        current.setSeparating(false)
+        workerAttached = false
+    }
+
     private fun releaseStream() {
-        stream?.let(host::detach)
+        stream?.let(::detachWorker)
         stream = null
         pendingOutput = null
     }

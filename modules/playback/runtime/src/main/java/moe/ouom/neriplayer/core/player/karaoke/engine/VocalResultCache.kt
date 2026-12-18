@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -85,14 +86,15 @@ internal class VocalResultCache(
     private var totalBytes = 0L
 
     override val hasResults: Boolean
-        @Synchronized get() = entries().isNotEmpty()
+        @Synchronized get() = withStorage(false) { entries().isNotEmpty() }
 
     @Synchronized
-    override fun load(key: String, target: FloatArray, frames: Int): Boolean {
+    override fun load(key: String, target: FloatArray, frames: Int): Boolean = withStorage(false) {
+        if (frames !in 1..target.size / MODEL_CHANNELS) return false
         val size = entries().remove(key) ?: return false
         val file = fileOf(key)
         val usable = try {
-            VocalPacker.unpack(file.readBytes(), target, frames)
+            readWindow(file, size, target, frames)
         } catch (_: IOException) {
             // 系统清理缓存时会直接删掉文件
             false
@@ -104,11 +106,22 @@ internal class VocalResultCache(
             totalBytes -= size
             file.delete()
         }
-        return usable
+        usable
+    }
+
+    private fun readWindow(file: File, size: Long, target: FloatArray, frames: Int): Boolean {
+        if (!VocalPacker.fitsWindow(size, frames, target.size)) return false
+        // 索引建立后文件可能被清理或改写，分配和实际读取都不能超过一窗的上限
+        return file.inputStream().use { input ->
+            if (input.channel.size() != size) return false
+            val packed = ByteArray(size.toInt())
+            DataInputStream(input).readFully(packed)
+            input.read() == -1 && VocalPacker.unpack(packed, target, frames)
+        }
     }
 
     @Synchronized
-    override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) {
+    override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean): Unit = withStorage(Unit) {
         if (!stillWanted()) return
         val packed = VocalPacker.pack(samples, frames) ?: return
         directory.mkdirs()
@@ -116,6 +129,10 @@ internal class VocalResultCache(
         val temporary = File(directory, "$key.tmp")
         try {
             temporary.writeBytes(packed)
+            if (!stillWanted()) {
+                temporary.delete()
+                return
+            }
             if (!temporary.renameTo(fileOf(key))) throw IOException("cannot store result")
         } catch (_: IOException) {
             temporary.delete()
@@ -128,11 +145,22 @@ internal class VocalResultCache(
 
     /** 清空在后台排队，轮到时用户可能又打开了保存；在锁里用 [wantedAgain] 再问一次，免得删掉新存的结果 */
     @Synchronized
-    fun clear(wantedAgain: () -> Boolean = { false }) {
+    fun clear(wantedAgain: () -> Boolean = { false }): Unit = withStorage(Unit) {
         if (wantedAgain()) return
         directory.deleteRecursively()
         index = null
         totalBytes = 0L
+    }
+
+    // 存储暂不可用时下次重建索引，不能把缓存故障当作分离模型故障
+    private inline fun <T> withStorage(fallback: T, block: () -> T): T = try {
+        block()
+    } catch (_: IOException) {
+        index = null
+        fallback
+    } catch (_: SecurityException) {
+        index = null
+        fallback
     }
 
     // 从旧到新排列；第一次用到时才读目录

@@ -29,6 +29,8 @@ internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
 
     override fun playbackPositionMs(): Long = PlayerManager.playbackPositionFlow.value
 
+    override fun requestProgressRefresh() = PlayerManager.playbackProgressTicker.requestRefresh()
+
     override fun playbackDurationMs(): Long = PlayerManager.playbackDurationFlow.value
 
     override fun playbackSpeed(): Float = PlayerManager.playbackSoundStateFlow.value.speed

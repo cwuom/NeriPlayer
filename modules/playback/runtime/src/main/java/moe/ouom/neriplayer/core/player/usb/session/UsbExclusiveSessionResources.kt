@@ -3,12 +3,13 @@ package moe.ouom.neriplayer.core.player.usb.session
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
-import android.hardware.usb.UsbConstants
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.usb.device.hasAudioStreamingInterface
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
+import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
 import moe.ouom.neriplayer.core.player.usb.device.openPermittedUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.sink.ResolvedUsbOutputFormat
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.core.player.usb.transport.allowsAlternativeOutputRetr
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveTransferWindowDurationMs
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 
 internal class UsbExclusiveSessionResources(
     private val ioGate: UsbExclusiveIoGate,
@@ -32,9 +34,7 @@ internal class UsbExclusiveSessionResources(
         ::openPermittedUsbAudioDevice
 ) {
     private val nativeCloseInFlight = AtomicInteger(0)
-    private val activeDeviceId = AtomicInteger(NO_ACTIVE_USB_DEVICE_ID)
-    private val activeDeviceName = AtomicReference<String?>(null)
-    private val activeDeviceKey = AtomicReference<String?>(null)
+    private val activeDevice = AtomicReference<UsbSessionDevice?>(null)
     private val nativeCloseExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "NeriUsbExclusiveClose").apply { isDaemon = true }
     }
@@ -47,11 +47,12 @@ internal class UsbExclusiveSessionResources(
         val reason: String
     )
 
-    data class OpenedDevice(
-        val device: UsbDevice,
+    class OpenedDevice(
+        device: UsbDevice,
         val connection: UsbDeviceConnection
     ) {
-        val displayName: String get() = device.productName ?: device.deviceName
+        val productName: String? = device.productName
+        val displayName: String = productName ?: device.deviceName
     }
 
     data class ToneOpenResult(
@@ -97,13 +98,15 @@ internal class UsbExclusiveSessionResources(
 
     val nativeCloseInFlightCount: Int get() = nativeCloseInFlight.get()
     val hasNativeCloseInFlight: Boolean get() = nativeCloseInFlight.get() > 0
-    val selectedDeviceKey: String? get() = activeDeviceKey.get()
+    val sessionDevice: UsbSessionDevice? get() = activeDevice.get()
+    val selectedDeviceKey: String? get() = sessionDevice?.key
     val hasActiveConnection: Boolean get() = activeConnection != null
 
     fun hasCloseableSession(handle: Long): Boolean = handle != 0L || hasActiveConnection
 
-    fun detachedDeviceDescription(device: UsbDevice?): String =
+    fun detachedDeviceDescription(device: UsbDevice?): String = readUsbDeviceInfo {
         "deviceId=${device?.deviceId} deviceName=${device?.deviceName}"
+    } ?: "unavailable"
 
     fun isCurrentOpenHandle(handle: Long, state: UsbExclusiveNativeState): Boolean {
         return handle != 0L && ioGate.isOpen() && state.handle == handle
@@ -130,22 +133,18 @@ internal class UsbExclusiveSessionResources(
     }
 
     fun matchesActiveDevice(device: UsbDevice?): Boolean {
-        if (!hasActiveDevice()) return false
+        val current = sessionDevice ?: return false
         if (device == null) return true
-        return device.deviceId == activeDeviceId.get() ||
-            device.deviceName == activeDeviceName.get()
+        // 无法确认拔出的设备时和缺少设备信息一样，先阻止继续写入
+        return readUsbDeviceInfo { device.deviceId == current.id || device.deviceName == current.path } ?: true
     }
 
-    fun isAudioStreamingDevice(device: UsbDevice): Boolean {
-        return (0 until device.interfaceCount).any { index ->
-            val usbInterface = device.getInterface(index)
-            usbInterface.interfaceClass == UsbConstants.USB_CLASS_AUDIO &&
-                usbInterface.interfaceSubclass == 0x02
-        }
-    }
+    fun isAudioStreamingDevice(device: UsbDevice): Boolean =
+        readUsbDeviceInfo { device.hasAudioStreamingInterface() } == true
 
     fun matchesPreferredDevice(context: Context, device: UsbDevice): Boolean {
-        return device.matchesUsbExclusiveDeviceKey(preferredDeviceKey(context))
+        val preferred = preferredDeviceKey(context)
+        return readUsbDeviceInfo { device.matchesUsbExclusiveDeviceKey(preferred) } == true
     }
 
     fun preferredDeviceKey(context: Context): String {
@@ -155,18 +154,36 @@ internal class UsbExclusiveSessionResources(
     private fun normalizePreferredDeviceKey(selectedKey: String): String =
         selectedKey.ifBlank { DEFAULT_USB_EXCLUSIVE_DEVICE_KEY }
 
-    private fun hasActiveDevice(): Boolean {
-        return activeDeviceId.get() != NO_ACTIVE_USB_DEVICE_ID || activeDeviceName.get() != null
-    }
-
-    fun openDevice(context: Context, selectedDeviceKey: String): OpenedDevice? {
+    fun openDevice(
+        context: Context,
+        selectedDeviceKey: String,
+        expectedDevice: UsbSessionDevice? = null
+    ): OpenedDevice? {
         val opened = openDeviceConnection(context, selectedDeviceKey) ?: return null
         val (device, connection) = opened
-        activeDeviceName.set(device.deviceName)
-        activeDeviceId.set(device.deviceId)
-        activeDeviceKey.set(device.usbExclusiveDeviceKey())
+        // 授权可能在打开连接后失效，读取身份成功前不移交连接
+        val result = try {
+            val snapshot = OpenedDevice(device, connection)
+            val key = device.usbExclusiveDeviceKey(snapshot.productName)
+            val identity = UsbSessionDevice(device.deviceId, device.deviceName, key)
+            if (!matchesOpenTarget(identity, selectedDeviceKey, expectedDevice)) {
+                closeIdleConnection(connection)
+                return null
+            }
+            activeDevice.set(identity)
+            snapshot
+        } catch (error: RuntimeException) {
+            closeIdleConnection(connection)
+            NPLogger.w(TAG, "USB identity unavailable on open: ${error.javaClass.simpleName}")
+            return null
+        }
         ioGate.open()
-        return OpenedDevice(device, connection)
+        return result
+    }
+
+    private fun matchesOpenTarget(identity: UsbSessionDevice, key: String, expected: UsbSessionDevice?): Boolean {
+        if (expected != null && identity != expected) return false
+        return key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || identity.key == normalizeUsbExclusiveDeviceKey(key)
     }
 
     fun openTone(context: Context, openedDevice: OpenedDevice): ToneOpenResult {
@@ -186,11 +203,7 @@ internal class UsbExclusiveSessionResources(
 
     private fun failedToneOpen(context: Context, openedDevice: OpenedDevice): ToneOpenResult {
         val openError = runCatching { native.lastOpenError() }.getOrDefault("nativeOpen failed")
-        NPLogger.e(
-            TAG,
-            "nativeOpen failed for device=${openedDevice.displayName}, " +
-                "fd=${openedDevice.connection.fileDescriptor}, error=$openError"
-        )
+        NPLogger.e(TAG, "nativeOpen failed, error=$openError")
         runCatching { openedDevice.connection.close() }
         endDeviceSession()
         soundGuard.releaseWhenNativeIdle(context, "tone_open_failed")
@@ -242,6 +255,9 @@ internal class UsbExclusiveSessionResources(
         if (!allowMixedPlayback) {
             soundGuard.activate(context, "player_pcm_open_start")
         }
+        if (outputCandidates.isEmpty()) {
+            return failedPlayerOpen(context, openedDevice, "errorCode=TransportFailed lastError=clock_retry_unavailable")
+        }
         val opened = openFirstPlayerCandidate(openedDevice, outputCandidates)
         if (opened.handle == 0L) {
             return failedPlayerOpen(context, openedDevice, opened.error)
@@ -271,8 +287,7 @@ internal class UsbExclusiveSessionResources(
         for (candidate in outputCandidates) {
             NPLogger.i(
                 TAG,
-                "openPlayerPcm(): opening device=${openedDevice.displayName} " +
-                    "fd=${openedDevice.connection.fileDescriptor} output=${candidate.description}"
+                "openPlayerPcm(): opening output=${candidate.description}"
             )
             val handle = openPlayerCandidate(openedDevice.connection, candidate)
             if (handle != 0L) return CandidateOpen(handle, candidate)
@@ -617,16 +632,14 @@ internal class UsbExclusiveSessionResources(
     }
 
     fun clearActiveDeviceIdentity() {
-        activeDeviceId.set(NO_ACTIVE_USB_DEVICE_ID)
-        activeDeviceName.set(null)
-        activeDeviceKey.set(null)
+        activeDevice.set(null)
     }
 
     fun closeOpeningHandle(handle: Long, connection: UsbDeviceConnection, reason: String) {
         ioGate.close()
         runCatching { native.stop(handle) }
         clearActiveDeviceIdentity()
-        NPLogger.d(TAG, "closeOpeningHandle(): queue handle=$handle fd=${connection.fileDescriptor}")
+        NPLogger.d(TAG, "closeOpeningHandle(): queue handle=$handle")
         scheduleClose(CloseRequest(handle, connection, "opening", reason))
         if (activeConnection === connection) activeConnection = null
     }
@@ -695,7 +708,6 @@ internal class UsbExclusiveSessionResources(
 
     private companion object {
         const val TAG = "NERI-UsbExclusiveNative"
-        const val NO_ACTIVE_USB_DEVICE_ID = -1
         const val EMERGENCY_CLOSE_WAIT_MS = 1_500L
         val NONRETRYABLE_OPEN_ERRORS = listOf(
             "no permitted usb audio streaming device", "permission", "feedback_scheduler",

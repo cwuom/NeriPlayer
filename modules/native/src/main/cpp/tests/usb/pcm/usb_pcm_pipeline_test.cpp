@@ -656,6 +656,27 @@ void verifiesBitPerfectPartialUnderrunKeepsValidFrames() {
         [](uint8_t byte) { return byte == 0U; }));
 }
 
+void honorsPreselectedDigitalGainWhenHardwareAttenuationEnds() {
+    neri::usb::PcmPipeline pipeline;
+    std::string error;
+    assert(pipeline.configure(configFor(48000, 48000), &error));
+    pipeline.setBitPerfect(true);
+    const auto input = fullScale16BitFrames(8U);
+    std::vector<uint8_t> output(input.size());
+    assert(pipeline.write(input.data(), input.size(), &error) == input.size());
+    assert(pipeline.fill(output.data(), output.size(), true) == input.size());
+    pipeline.setTargetGain(0.04f);
+    pipeline.setBitPerfect(false);
+    assert(pipeline.write(input.data(), input.size(), &error) == input.size());
+    assert(pipeline.fill(output.data(), output.size(), true) == input.size());
+    for (size_t i = 0; i < output.size(); i += 2) {
+        int16_t sample = 0;
+        std::memcpy(&sample, output.data() + i, sizeof(sample));
+        const int magnitude = (i % 4 == 0) ? sample : -sample;
+        assert(magnitude >= 1309 && magnitude <= 1311);
+    }
+}
+
 void verifiesBitPerfectLeavingRestoresSmoothGain() {
     neri::usb::PcmPipeline pipeline;
     std::string error;
@@ -1048,6 +1069,7 @@ int main() {
     verifiesBitPerfectMuteIsHardAndUnmuteIsExact();
     verifiesBitPerfectPartialUnderrunKeepsValidFrames();
     verifiesBitPerfectLeavingRestoresSmoothGain();
+    honorsPreselectedDigitalGainWhenHardwareAttenuationEnds();
     verifiesChannelBalanceGainsMatchPlayerFormula();
     verifiesChannelBalanceRampsToOneSide();
     verifiesChannelBalanceSnapsAfterSilence();

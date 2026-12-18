@@ -4,6 +4,20 @@ const val PLAYBACK_PROGRESS_STARTUP_UPDATE_INTERVAL_MS = 80L
 const val PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS = 250L
 const val PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS = 1_500L
 const val PLAYBACK_PROGRESS_STATS_UPDATE_INTERVAL_MS = 1_000L
+private const val STEADY_BACKGROUND_INTERVAL_MS = PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS * 2
+private const val TRACK_EDGE_MARGIN_MS = STEADY_BACKGROUND_INTERVAL_MS * 2
+
+// 曲首和曲尾保留正常采样频率，避免错过短曲和单曲循环的进度回绕
+fun steadyBackgroundProgressIntervalMs(positionMs: Long, durationMs: Long, speed: Float): Long {
+    if (speed != 1f || positionMs < TRACK_EDGE_MARGIN_MS || durationMs <= positionMs) {
+        return PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS
+    }
+    return if (durationMs - positionMs > TRACK_EDGE_MARGIN_MS) {
+        STEADY_BACKGROUND_INTERVAL_MS
+    } else {
+        PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS
+    }
+}
 
 fun shouldRunPlaybackProgressUpdates(
     initialized: Boolean,
@@ -34,8 +48,8 @@ fun hasPlaybackProgressAdvancedSinceBaseline(
  */
 fun resolveLyricBoundaryProgressIntervalMs(msUntilNextLine: Long?, playbackSpeed: Float): Long {
     val untilLineMs = msUntilNextLine ?: return PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS
-    val speed = if (playbackSpeed > 0f) playbackSpeed else 1f
-    val wallClockMs = (untilLineMs / speed).toLong() + LYRIC_BOUNDARY_PROGRESS_SLACK_MS
+    val speed = if (playbackSpeed.isFinite() && playbackSpeed > 0f) playbackSpeed else 1f
+    val wallClockMs = (untilLineMs / speed.toDouble() + LYRIC_BOUNDARY_PROGRESS_SLACK_MS).toLong()
     return wallClockMs.coerceIn(
         PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS,
         PLAYBACK_PROGRESS_BACKGROUND_UPDATE_INTERVAL_MS

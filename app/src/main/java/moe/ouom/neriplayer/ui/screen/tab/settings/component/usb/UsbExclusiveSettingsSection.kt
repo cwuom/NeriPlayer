@@ -54,6 +54,7 @@ import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapshot
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
+import moe.ouom.neriplayer.data.model.playback.usb.UsbHostDeviceDebugInfo
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBitDepthMode
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusiveBufferProfile
@@ -279,7 +280,8 @@ private fun UsbExclusiveRuntimeSummary(
     val bitPerfectStatus = resolveUsbBitPerfectStatus(
         bitPerfect = bitPerfect,
         inputFormat = snapshot.inputFormat,
-        outputFormat = nativeState.outputFormat
+        outputFormat = nativeState.outputFormat,
+        runtimeReport = nativeState.confirmableRuntimeReport()
     ).takeIf { snapshot.effectivePath == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB }
     val bufferSummary = summarizeNativeBuffer(snapshot.nativeExclusiveRuntime, nativeState)
     val rawError = if (snapshot.usbExclusivePlaybackEnabled) {
@@ -288,7 +290,12 @@ private fun UsbExclusiveRuntimeSummary(
     } else {
         null
     }
-    val errorSummary = usbExclusiveIssueLabel(rawError)
+    val volumeIssue = usbVolumeIssue(snapshot.effectivePath, snapshot.hardwareVolumeStatus)
+    val errorSummary = if (volumeIssue != null) {
+        stringResource(volumeIssue)
+    } else {
+        usbExclusiveIssueLabel(rawError)
+    }
 
     if (inputSummary != null) {
         SettingsDivider()
@@ -304,7 +311,7 @@ private fun UsbExclusiveRuntimeSummary(
             value = outputSummary
         )
     }
-    if (bitPerfectStatus != null) {
+    if (bitPerfectStatus != null && volumeIssue == null) {
         SettingsDivider()
         SettingsInfoItem(
             title = stringResource(CoreCommonR.string.settings_usb_exclusive_bit_perfect_status),
@@ -440,7 +447,12 @@ private fun UsbExclusiveDeviceContent(
     val deviceName = device?.productName
         ?.takeIf(String::isNotBlank)
         ?: output?.productName?.takeIf(String::isNotBlank)
-        ?: stringResource(CoreCommonR.string.settings_usb_exclusive_no_device)
+        ?: when {
+            !snapshot.usbHostScanComplete -> stringResource(CoreCommonR.string.settings_usb_exclusive_status_waiting)
+            snapshot.usbHostDevices.any { it.hasAudioStreamingInterface } ->
+                stringResource(CoreCommonR.string.settings_usb_exclusive_choose_device)
+            else -> stringResource(CoreCommonR.string.settings_usb_exclusive_no_device)
+        }
     val selectedDeviceLabel = if (preferences.selectedDeviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) {
         stringResource(CoreCommonR.string.settings_usb_exclusive_device_selection_auto, deviceName)
     } else {
@@ -511,22 +523,17 @@ private fun UsbDeviceSelectionDialog(
         CoreCommonR.string.settings_usb_exclusive_device_selection_auto,
         currentAutoDeviceName
     )
+    val duplicateHint = stringResource(CoreCommonR.string.settings_usb_exclusive_duplicate_device)
+    val incompleteHint = if (snapshot.usbHostScanComplete) null else {
+        stringResource(CoreCommonR.string.settings_usb_exclusive_scan_incomplete)
+    }
     val options = listOf(
         UsbDeviceSelectionOption(
             key = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY,
             title = autoTitle,
             subtitle = autoSubtitle
         )
-    ) + snapshot.usbHostDevices
-        .filter { it.hasAudioInterface }
-        .map { device ->
-            UsbDeviceSelectionOption(
-                key = device.deviceKey,
-                title = device.productName.takeIf(String::isNotBlank)
-                    ?: device.deviceName,
-                subtitle = device.vendorProductId
-            )
-        }
+    ) + usbDeviceOptions(snapshot.usbHostDevices, duplicateHint, incompleteHint)
 
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
@@ -542,7 +549,8 @@ private fun UsbDeviceSelectionDialog(
                     MiuixSettingsChoiceRow(
                         title = option.title,
                         subtitle = option.subtitle,
-                        selected = option.key == selectedDeviceKey,
+                        selected = option.enabled && option.key == selectedDeviceKey,
+                        enabled = option.enabled,
                         onClick = { onSelect(option.key) }
                     )
                 }
@@ -556,11 +564,28 @@ private fun UsbDeviceSelectionDialog(
     )
 }
 
-private data class UsbDeviceSelectionOption(
+internal data class UsbDeviceSelectionOption(
     val key: String,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val enabled: Boolean = true
 )
+
+internal fun usbDeviceOptions(
+    devices: List<UsbHostDeviceDebugInfo>,
+    duplicateHint: String,
+    incompleteHint: String? = null
+): List<UsbDeviceSelectionOption> = devices.filter { it.hasAudioStreamingInterface }
+    .groupBy { it.deviceKey }
+    .map { (key, matches) ->
+        val device = matches.first()
+        UsbDeviceSelectionOption(
+            key = key,
+            title = device.productName.takeIf(String::isNotBlank) ?: device.deviceName,
+            subtitle = incompleteHint ?: if (matches.size == 1) device.vendorProductId else duplicateHint,
+            enabled = incompleteHint == null && matches.size == 1
+        )
+    }
 
 private fun summarizeInputFormat(inputFormat: String): String? {
     val sampleRate = inputFormat.valueAfter("sampleRate")?.toIntOrNull()
@@ -579,7 +604,7 @@ private fun summarizeNativeOutput(
 ): String? {
     val outputFormat = nativeState.outputFormat.takeUnless { it == "none" }
     val sampleRate = outputFormat?.valueAfter("rate")?.toIntOrNull()
-        ?: runtimeReport.valueAfter("negotiatedRate")?.toIntOrNull()
+        ?: runtimeReport.valueAfter("negotiatedRate")?.toIntOrNull()?.takeIf { it > 0 }
         ?: runtimeReport.valueAfter("sampleRate")?.toIntOrNull()
     val channels = outputFormat?.valueAfter("channels")?.toIntOrNull()
         ?: runtimeReport.valueAfter("channels")?.toIntOrNull()

@@ -85,6 +85,39 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `permission revoked between selection and open never falls back to another DAC`() {
+        val first = usbDevice("one", "DAC One", streamingInterface())
+        val second = usbDevice("two", "DAC Two", streamingInterface())
+        attach(first, second)
+        grant(first, second)
+        `when`(usbManager.openDevice(second)).thenThrow(SecurityException("permission revoked"))
+        assertNull(openPermittedUsbAudioDevice(context(usbManager), "usb:4660:22136:dac_two"))
+        verify(usbManager).openDevice(second)
+        verify(usbManager, never()).openDevice(first)
+    }
+
+    @Test
+    fun `a descriptor lost during matching does not make another device unique`() {
+        val first = usbDevice("one", "DAC", streamingInterface())
+        val second = usbDevice("two", "DAC", streamingInterface())
+        attach(first, second)
+        grant(first, second)
+        `when`(first.productName).thenThrow(SecurityException("detached"))
+        assertNull(openPermittedUsbAudioDevice(context(usbManager), "usb:4660:22136:dac"))
+        verify(usbManager, never()).openDevice(any())
+    }
+
+    @Test
+    fun `USB service loss between scans leaves the device closed`() {
+        val unavailable = context(usbManager)
+        `when`(unavailable.getSystemService(Context.USB_SERVICE)).thenThrow(IllegalStateException("unavailable"))
+        assertNull(openPermittedUsbAudioDevice(unavailable))
+        assertEquals(emptyList<Int>(), permittedUsbAudioOutputChannelCounts(unavailable))
+        assertFalse(hasPermittedUsbAudioOutput(unavailable))
+        assertFalse(hasNoUsbAudioDevice(unavailable))
+    }
+
+    @Test
     fun `refused connections and failing device queries open nothing`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)
@@ -148,6 +181,76 @@ class UsbExclusivePermittedDeviceAccessTest {
         )
 
         assertTrue(hasPermittedUsbAudioOutput(context(usbManager, audioManager)))
+    }
+
+    @Test
+    fun `a single permitted host cannot disambiguate two system DAC ports with the same name`() {
+        val dac = usbDevice("one", "DAC", streamingInterface())
+        attach(dac)
+        grant(dac)
+        val audioManager = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC")
+        )
+        val context = context(usbManager, audioManager)
+        assertFalse(hasPermittedUsbAudioOutput(context))
+        assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac"))
+    }
+
+    @Test
+    fun `system ports must belong to the permitted DAC even when it is the only granted device`() {
+        val dac = usbDevice("one", "DAC One", streamingInterface())
+        grant(dac)
+        for (other in listOf("DAC Two", "DAC One", "")) {
+            attach(usbDevice("two", other, streamingInterface()), dac)
+            val audio = audioManager(audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, other))
+            val context = context(usbManager, audio)
+            assertFalse(hasPermittedUsbAudioOutput(context))
+            assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_one"))
+        }
+        attach(usbDevice("two", "DAC Two", streamingInterface()), dac)
+        val audio = audioManager(audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One"))
+        assertTrue(hasPermittedUsbAudioOutput(context(usbManager, audio)))
+    }
+
+    @Test
+    fun onlyTheAlsaShortNameOfTheLongProductIsAcceptedForAnExplicitSelection() {
+        val product = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 DAC"
+        val dac = usbDevice("one", product, streamingInterface())
+        attach(dac)
+        grant(dac)
+        val key = dac.usbExclusiveDeviceKey()
+        fun usable(label: String, selection: String = key): Boolean {
+            val port = audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, label)
+            return hasPermittedUsbAudioOutput(context(usbManager, audioManager(port)), selection)
+        }
+        assertTrue(usable(product.take(31)))
+        assertTrue(usable(product.take(31), "auto"))
+        assertFalse(usable(product.take(30)))
+        assertFalse(usable(product.take(30) + "z"))
+        assertFalse(usable("Other DAC"))
+        val twin = usbDevice("two", product.take(31) + " other", streamingInterface())
+        attach(twin, dac)
+        assertFalse(usable(product.take(31)))
+    }
+
+    @Test
+    fun oneMatchingLabelDoesNotProveOwnershipWhenTheOtherDacIsMislabelled() {
+        val active = usbDevice("one", "耳机甲", streamingInterface())
+        val other = usbDevice("two", "耳机乙", streamingInterface())
+        attach(active, other)
+        grant(active)
+        val key = "usb:4660:22136:耳机甲"
+        val misleading = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "System DAC"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲")
+        )
+        assertFalse(hasPermittedUsbAudioOutput(context(usbManager, misleading), key))
+        val consistent = audioManager(
+            audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机甲"),
+            audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "耳机乙")
+        )
+        assertTrue(hasPermittedUsbAudioOutput(context(usbManager, consistent), key))
     }
 
     @Test
@@ -251,6 +354,8 @@ class UsbExclusivePermittedDeviceAccessTest {
 
         `when`(usbManager.openDevice(dac)).thenReturn(connection)
         `when`(connection.rawDescriptors).thenReturn(uac2PlaybackDescriptors(4))
+        val other = usbDevice("/dev/bus/usb/001/003", "DAC One", streamingInterface(playbackEndpoint()))
+        assertEquals(emptyList<Int>(), permittedUsbAudioOutputChannelCounts(context, expectedDevice = other))
         assertEquals(listOf(4), permittedUsbAudioOutputChannelCounts(context))
         verify(connection).close()
 

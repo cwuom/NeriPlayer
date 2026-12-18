@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.lyrics.floating
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import moe.ouom.neriplayer.core.player.metadata.externalLyricTimeMs
 import moe.ouom.neriplayer.core.player.metadata.findCurrentExternalBluetoothLyricIndex
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 
@@ -31,7 +32,7 @@ internal class FloatingLyricsContentSource {
         positionMs: Long,
         offsetMs: Long
     ) {
-        val targetMs = saturatingTargetTime(positionMs, offsetMs)
+        val targetMs = externalLyricTimeMs(positionMs, offsetMs)
         val index = findCurrentExternalBluetoothLyricIndex(lyrics, targetMs)
         if (cachedLyrics === lyrics && cachedTranslations === translations &&
             cachedIndex == index && cachedSongKey == songKey
@@ -74,10 +75,4 @@ internal class FloatingLyricsContentSource {
     }
 
     private fun String?.visibleText(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
-
-    private fun saturatingTargetTime(positionMs: Long, offsetMs: Long): Long = when {
-        offsetMs > 0 && positionMs > Long.MAX_VALUE - offsetMs -> Long.MAX_VALUE
-        offsetMs < 0 && positionMs < Long.MIN_VALUE - offsetMs -> 0L
-        else -> (positionMs + offsetMs).coerceAtLeast(0L)
-    }
 }

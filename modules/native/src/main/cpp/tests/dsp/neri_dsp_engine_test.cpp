@@ -169,6 +169,56 @@ bool testGraphicBandBoostMatchesRequestedGain() {
     return true;
 }
 
+bool testPartialBlockRecoveryKeepsPreparedFilters() {
+    Params params = neutralParams();
+    params[kGraphicEqEnabled] = 1.0f;
+    params[kGraphicEqGain0 + 5] = 12.0f;
+    params[kLimiterEnabled] = 1.0f;
+    params[kOutputGainDb] = 6.0f;
+    Engine engine;
+    Engine fresh;
+    CHECK(configured(engine, params));
+    CHECK(configured(fresh, params));
+    const std::vector<float> overload(8, std::numeric_limits<float>::max());
+    const auto recovered = processFloat(engine, overload);
+    CHECK(engine.takeStats().recoveries == 1);
+    for (const float sample : recovered) CHECK(std::isfinite(sample));
+    const auto input = stereoSine(1000.0f, 0.05f, 24);
+    const auto expected = processFloat(fresh, input);
+    CHECK(rms(expected, 8) > rms(input, 8) * 1.1);
+    CHECK(processFloat(engine, input) == expected);
+    return true;
+}
+
+bool testFilterTypeChangeWaitsForTheNextBlock() {
+    for (const int block : {32, 64}) {
+        Params params = neutralParams();
+        params[kQualityMode] = block == 32 ? 2.0f : 1.0f;
+        params[kParametricEqEnabled] = 1.0f;
+        params[kParametricBand0 + kBandEnabled] = 1.0f;
+        params[kParametricBand0 + kBandGainDb] = -12.0f;
+        Engine early;
+        Engine boundary;
+        CHECK(configured(early, params));
+        CHECK(configured(boundary, params));
+        const auto head = stereoSine(1000.0f, 0.15f, 13);
+        CHECK(processFloat(early, head) == processFloat(boundary, head));
+        params[kParametricBand0 + kBandType] = static_cast<float>(FilterType::LowPass);
+        params[kParametricBand0 + kBandFrequencyHz] = 250.0f;
+        CHECK(early.setParams(params.data(), kParamCount));
+        const auto remainder = stereoSine(1000.0f, 0.15f, block - 13);
+        const auto expected = processFloat(boundary, remainder);
+        CHECK(expected != remainder);
+        CHECK(processFloat(early, remainder) == expected);
+        CHECK(boundary.setParams(params.data(), kParamCount));
+        const auto next = stereoSine(4000.0f, 0.15f, block * 10);
+        const auto changed = processFloat(early, next);
+        CHECK(changed == processFloat(boundary, next));
+        CHECK(rms(changed, next.size() / 2) < rms(next, next.size() / 2) * 0.05);
+    }
+    return true;
+}
+
 bool testParameterChangeIsSmoothedWithoutJumps() {
     Params params = neutralParams();
     params[kGraphicEqEnabled] = 1.0f;
@@ -185,6 +235,132 @@ bool testParameterChangeIsSmoothedWithoutJumps() {
     }
     // 250 Hz、+12 dB 的正弦相邻样本差不超过约 0.026，平滑失败时会出现明显跳变
     CHECK(largestStep < 0.05f);
+    return true;
+}
+
+bool comparePartitions(
+    Engine& continuous, Engine& fragmented, const std::vector<float>& input, const std::vector<int>& chunks
+) {
+    const auto expected = processFloat(continuous, input);
+    std::vector<float> actual(input.size());
+    size_t part = 0;
+    for (size_t offset = 0; offset < input.size();) {
+        const auto count = std::min(input.size() - offset, 2 * static_cast<size_t>(chunks[part++ % chunks.size()]));
+        const int status = fragmented.process(
+            reinterpret_cast<const uint8_t*>(input.data() + offset),
+            reinterpret_cast<uint8_t*>(actual.data() + offset), count * sizeof(float)
+        );
+        CHECK(status >= 0 && (status & Engine::kStatusRecovered) == 0);
+        offset += count;
+    }
+    for (size_t i = 0; i < expected.size(); ++i) {
+        if (!(std::fabs(expected[i] - actual[i]) <= 2.0e-6f)) {
+            std::fprintf(stderr, "partition mismatch at sample %zu: %f vs %f\n", i, expected[i], actual[i]);
+            return false;
+        }
+    }
+    CHECK(continuous.idle() == fragmented.idle());
+    return true;
+}
+
+bool testPreampTracksElapsedFrames() {
+    for (const int chunk : {1, 16, 32, 48, 64, 1024}) {
+        Engine continuous;
+        Engine fragmented;
+        auto params = neutralParams();
+        CHECK(configured(continuous, params) && configured(fragmented, params));
+        params[kPreampDb] = -12.0f;
+        CHECK(continuous.setParams(params.data(), kParamCount));
+        CHECK(fragmented.setParams(params.data(), kParamCount));
+        const std::vector<float> signal(2399 * 2, 0.25f);
+        CHECK(comparePartitions(continuous, fragmented, signal, {chunk}));
+        const float expected = dbToGain(-12.0f) + (1.0f - dbToGain(-12.0f)) * std::exp(-2.0f);
+        for (Engine* engine : {&continuous, &fragmented}) {
+            const float gain = processFloat(*engine, {0.25f, 0.25f})[0] * 4.0f;
+            CHECK(std::fabs(gain - expected) < 0.0002f);
+        }
+    }
+    return true;
+}
+
+bool testEffectsIgnoreCallbackBoundaries() {
+    for (const float quality : {0.0f, 1.0f, 2.0f}) {
+        Engine continuous;
+        Engine fragmented;
+        auto params = neutralParams();
+        params[kQualityMode] = quality;
+        CHECK(configured(continuous, params) && configured(fragmented, params));
+        params[kGraphicEqEnabled] = 1.0f;
+        params[kGraphicEqGain0 + 5] = 7.0f;
+        params[kParametricEqEnabled] = 1.0f;
+        params[kParametricBand0 + kBandEnabled] = 1.0f;
+        params[kParametricBand0 + kBandGainDb] = -4.0f;
+        params[kParametricBand0 + kBandFrequencyHz] = 640.0f;
+        params[kParametricBand0 + kBandQ] = 2.0f;
+        params[kBassGainDb] = 3.0f;
+        params[kTrebleGainDb] = 5.0f;
+        params[kOutputGainDb] = -3.0f;
+        params[kStereoWidth] = 1.5f;
+        params[kSpeakerEnabled] = 1.0f;
+        for (const auto key : {kWarmthAmount, kVirtualBassAmount, kExciterAmount, kVocalClarityAmount,
+                kVocalRemovalAmount, kReverbAmount, kSurroundAmount, kCrossfeedAmount, kSpeakerStereoExpand,
+                kSpeakerBassHarmonics, kSpeakerClarity, kSpeakerLoudness}) {
+            params[key] = 0.3f;
+        }
+        const std::vector<int> chunks = {1, 13, 97, 48, 32, 4, 63, 80};
+        auto play = [&](int frames) {
+            auto signal = mixedStereo({{93.0f, 0.14f}, {880.0f, 0.08f}, {5400.0f, 0.03f}}, frames);
+            for (size_t i = 1; i < signal.size(); i += 2) signal[i] *= 0.4f;
+            return continuous.setParams(params.data(), kParamCount) &&
+                fragmented.setParams(params.data(), kParamCount) &&
+                comparePartitions(continuous, fragmented, signal, chunks);
+        };
+        CHECK(play(3013));
+        params[kTrebleGainDb] = -7.0f;
+        params[kPreampDb] = -4.0f;
+        CHECK(play(1999));
+        params[kMasterEnabled] = 0.0f;
+        CHECK(play(13001));
+        CHECK(fragmented.idle());
+        params[kMasterEnabled] = 1.0f;
+        CHECK(play(2411));
+        continuous.reset();
+        fragmented.reset();
+        params[kQualityMode] = quality == 2.0f ? 1.0f : 2.0f;
+        CHECK(play(1881));
+    }
+    return true;
+}
+
+bool testFadeToExactBypassAcrossPcmCallbacks() {
+    for (int encoding : {kEncodingPcm16, kEncodingPcm24, kEncodingPcm32}) {
+        Engine continuous;
+        Engine fragmented;
+        auto params = neutralParams();
+        params[kDitherEnabled] = 1.0f;
+        params[kQualityMode] = 2.0f;
+        params[kOutputGainDb] = -6.0f;
+        CHECK(configured(continuous, params, 1, encoding));
+        CHECK(configured(fragmented, params, 1, encoding));
+        params[kMasterEnabled] = 0.0f;
+        CHECK(continuous.setParams(params.data(), kParamCount));
+        CHECK(fragmented.setParams(params.data(), kParamCount));
+        const size_t stride = static_cast<size_t>(continuous.frameBytes());
+        std::vector<uint8_t> input(12345 * stride);
+        for (size_t i = 0; i < input.size(); ++i) input[i] = static_cast<uint8_t>(i * 17 + 7);
+        std::vector<uint8_t> output(input.size());
+        const int status = continuous.process(input.data(), output.data(), input.size());
+        CHECK(status >= 0 && (status & Engine::kStatusIdle) != 0);
+        CHECK(std::equal(input.end() - 1000, input.end(), output.end() - 1000));
+        for (size_t offset = 0; offset < input.size();) {
+            const size_t count = std::min(17 * stride, input.size() - offset);
+            CHECK(fragmented.process(input.data() + offset, input.data() + offset, count) >= 0);
+            offset += count;
+        }
+        CHECK(input == output);
+        CHECK(fragmented.idle());
+        CHECK(continuous.takeStats().processedFrames == fragmented.takeStats().processedFrames);
+    }
     return true;
 }
 
@@ -676,12 +852,17 @@ bool testReleasedEngineHandlesAreInvalid() {
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, std::function<bool()>>, 24> tests = {{
+    const std::array<std::pair<const char*, std::function<bool()>>, 29> tests = {{
         {"released_engine_handles", testReleasedEngineHandlesAreInvalid},
         {"disabled_passthrough", testDisabledEngineIsBitExactPassthrough},
         {"neutral_transparent", testNeutralEnabledChainIsTransparentForFloat},
         {"graphic_band_gain", testGraphicBandBoostMatchesRequestedGain},
+        {"partial_block_recovery", testPartialBlockRecoveryKeepsPreparedFilters},
+        {"filter_type_boundary", testFilterTypeChangeWaitsForTheNextBlock},
         {"smoothed_change", testParameterChangeIsSmoothedWithoutJumps},
+        {"preamp_elapsed_frames", testPreampTracksElapsedFrames},
+        {"effects_callback_boundaries", testEffectsIgnoreCallbackBoundaries},
+        {"fade_to_exact_pcm_bypass", testFadeToExactBypassAcrossPcmCallbacks},
         {"limiter_ceiling", testLimiterKeepsPeaksBelowCeiling},
         {"speaker_high_pass", testSpeakerHighPassRemovesUnplayableBass},
         {"zero_width_mono", testZeroWidthCollapsesToMono},

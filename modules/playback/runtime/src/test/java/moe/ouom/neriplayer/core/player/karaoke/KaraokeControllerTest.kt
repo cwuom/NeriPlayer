@@ -19,7 +19,6 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
-import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.engine.KaraokeStreamProgress
 import moe.ouom.neriplayer.core.player.karaoke.engine.MixGains
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
@@ -100,7 +99,7 @@ class KaraokeControllerTest {
 
         assertTrue(controller.setEnabled(true))
 
-        assertTrue(port.last.wanted)
+        assertTrue(port.last.separates)
         assertEquals(MixGains(vocal = 0f, accompaniment = 1f), port.last.gains)
         assertEquals("m", port.last.model?.id)
         assertNull(port.last.blocker)
@@ -150,6 +149,46 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `a warm device keeps its budget until fully cool even with only one model`() = controllerTest(installed = true) { controller ->
+        controller.setEnabled(true)
+        power.value = KaraokePowerCondition(thermalStatus = 2)
+        runCurrent()
+        repeat(8) { port.listener.onWindowMeasured("m", 3.0, 2.0) }
+        runCurrent()
+        assertEquals(2, port.last.tuning.threads)
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        assertTrue(port.last.powerLimited)
+        power.value = KaraokePowerCondition(thermalStatus = 1)
+        runCurrent()
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        power.value = KaraokePowerCondition()
+        runCurrent()
+        assertEquals(2, port.last.tuning.threads)
+        assertEquals(100, port.last.tuning.cpuBudgetPercent)
+        assertFalse(port.last.powerLimited)
+        assertNull(controller.state.value.fallback)
+    }
+
+    @Test
+    fun `only automatic mode caps a battery saver but severe heat always blocks inference`() = heavyModelTest { controller ->
+        power.value = KaraokePowerCondition(powerSave = true)
+        runCurrent()
+        repeat(10) { port.listener.onWindowMeasured("m", 1.0, 2.0) }
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertTrue(port.last.powerLimited)
+        assertEquals(70, port.last.tuning.cpuBudgetPercent)
+        controller.updateSettings { it.copy(performanceMode = KaraokePerformanceMode.QUALITY) }
+        assertFalse(port.last.powerLimited)
+        assertEquals("p", port.last.model?.id)
+        assertEquals(100, port.last.tuning.cpuBudgetPercent)
+        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 3)
+        runCurrent()
+        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
+        assertFalse(port.last.separates)
+    }
+
+    @Test
     fun `a load failure is shown and cleared when karaoke is turned on again`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
         port.listener.onLoadFailed("m")
@@ -190,6 +229,29 @@ class KaraokeControllerTest {
         runCurrent()
         assertEquals("p", port.last.model?.id)
         assertNull(controller.state.value.fallback)
+    }
+
+    @Test
+    fun `reopening while still cooling cannot restore the heavier model or full budget`() = heavyModelTest { controller ->
+        power.value = KaraokePowerCondition(thermalStatus = 2)
+        runCurrent()
+        power.value = KaraokePowerCondition(thermalStatus = 1)
+        runCurrent()
+        controller.setEnabled(false)
+        runCurrent()
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 1) }
+        controller.setEnabled(true)
+        runCurrent()
+        assertEquals("m", port.last.model?.id)
+        assertTrue(port.last.powerLimited)
+        assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        controller.setEnabled(false)
+        runCurrent()
+        whenEnabled = { power.value = KaraokePowerCondition() }
+        controller.setEnabled(true)
+        runCurrent()
+        assertEquals("p", port.last.model?.id)
+        assertFalse(port.last.powerLimited)
     }
 
     @Test
@@ -254,8 +316,11 @@ class KaraokeControllerTest {
         File(root, "models/${oldHash.take(12)}-p.pte").delete()
         val next = File(root, "manifest.json").readText().replace("\"id\":\"p\"", "\"id\":\"p2\"").replace(oldHash, "ef".repeat(32))
 
+        // 导入在真实的 IO 线程上复制文件，之后的处理也留在那个线程
+        // 先让选极致档时排下的保存落盘，导入期间测试线程上就没有别的任务和它同时改状态
+        advanceTimeBy(SAVE_WAIT_MS)
         controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
-        controller.state.first { !it.install.busy }
+        controller.state.first { it.models.any { model -> model.id == "p2" } && !it.install.busy }
         advanceTimeBy(SAVE_WAIT_MS)
 
         assertEquals("p2", controller.state.value.selectedModelId)
@@ -295,6 +360,20 @@ class KaraokeControllerTest {
         } finally {
             server.close()
         }
+    }
+
+    @Test
+    fun `automatic recommendations use manifest memory while explicit selections stay available`() = controllerTest(
+        installed = true,
+        withHeavy = true,
+        profile = KaraokeDeviceProfile(List(8) { 3_400_000 }, 8, 12_288, "test", ABI, matrixUnit = true)
+    ) { controller ->
+        assertEquals(KaraokeModelTier.STANDARD, controller.state.value.advice?.recommendedTier)
+        assertEquals("m", controller.state.value.selectedModelId)
+        controller.updateSettings { it.copy(preferredModelId = "p") }
+        runCurrent()
+        assertEquals("p", controller.state.value.selectedModelId)
+        assertFalse(controller.state.value.models.single { it.id == "p" }.fitsMemory)
     }
 
     @Test
@@ -392,6 +471,12 @@ class KaraokeControllerTest {
         val wet = KaraokeStreamProgress(bufferedVocalFrames = 10, wet = true, holding = false, starved = false)
         val dry = wet.copy(wet = false, starved = true)
 
+        val muted = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), blocker = KaraokeBlocker.THERMAL)
+        assertEquals(KaraokeEngineStatus.ACTIVE, status(muted, dry))
+        assertEquals(
+            KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT,
+            karaokeStatusOf(muted, formatSupported = false, progress = dry, wetSeen = false)
+        )
         assertEquals(KaraokeEngineStatus.OFF, status(KaraokeRuntimeSnapshot(), wet))
         assertEquals(KaraokeEngineStatus.ACTIVE, status(snapshot, wet))
         assertEquals(KaraokeEngineStatus.ACTIVE, status(snapshot, null))
@@ -559,6 +644,7 @@ class KaraokeControllerTest {
         installed: Boolean = false,
         withHeavy: Boolean = false,
         npu: String? = null,
+        profile: KaraokeDeviceProfile = KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI),
         body: suspend TestScope.(KaraokeController) -> Unit
     ) =
         runTest(UnconfinedTestDispatcher()) {
@@ -571,7 +657,7 @@ class KaraokeControllerTest {
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
                     installer = releaseUrl?.let { KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture, it) }
                         ?: KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
-                    advice = adviseKaraoke(KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI)),
+                    profile = profile,
                     npuGuard = KaraokeNpuGuard(File(root, "npu-attempts")),
                     powerCondition = power,
                     storedSettings = stored,

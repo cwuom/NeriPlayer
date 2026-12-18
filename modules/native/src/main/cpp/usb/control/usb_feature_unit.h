@@ -57,7 +57,12 @@ int16_t quantizeVolumeToResolution(int value, int16_t minimum, int16_t maximum, 
  * 比特完美模式下由音量键驱动的硬件音量：取最靠近输出端子、可调范围足够的那个 Feature Unit，
  * 有主通道就只调主通道，避免主通道和分通道叠加衰减
  */
-std::vector<FeatureUnitVolume> selectHardwareVolumeControls(const std::vector<FeatureUnitVolume>& volumes);
+std::vector<FeatureUnitVolume> selectHardwareVolumeControls(
+    const std::vector<FeatureUnitVolume>& volumes,
+    int channelCount = 2
+);
+
+bool isFixedVolumeDevice(const std::vector<FeatureUnitVolume>& volumes, size_t advertisedControls);
 
 /** 音量比例到硬件音量，曲线与应用数字音量一致（增益 = 比例²），上限 0 dB，并对齐到设备步进 */
 int16_t hardwareVolumeForFraction(float fraction, int16_t minimum, int16_t maximum, uint16_t resolution = 1);

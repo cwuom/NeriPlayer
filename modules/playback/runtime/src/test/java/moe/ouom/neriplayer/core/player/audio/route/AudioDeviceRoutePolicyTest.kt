@@ -98,6 +98,41 @@ class AudioDeviceRoutePolicyTest {
     }
 
     @Test
+    fun `media routing beats a Bluetooth connection and detects mirrored speaker output`() {
+        val usb = output(AudioDeviceInfo.TYPE_USB_DEVICE)
+        val bt = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val connected = arrayOf(speaker, wired, bt, usb)
+        assertEquals(wired, preferredOutputDevice(connected, false, listOf(wired)))
+        assertEquals(bt, preferredOutputDevice(connected, false, listOf(bt)))
+        assertEquals(usb, preferredOutputDevice(connected, true, listOf(wired)))
+        assertNull(preferredOutputDevice(connected, false, listOf(speaker)))
+        assertNull(preferredOutputDevice(connected, false, listOf(bt, speaker)))
+        assertNull(preferredOutputDevice(connected, false, listOf(speaker, wired)))
+        assertNull(preferredOutputDevice(connected, false, listOf(output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))))
+    }
+
+    @Test
+    fun `an external media route is not a speaker unless playback is mirrored`() {
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val sco = output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        for (type in listOf(
+            AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC,
+            AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL, AudioDeviceInfo.TYPE_AUX_LINE,
+            AudioDeviceInfo.TYPE_DOCK
+        )) {
+            val external = output(type)
+            val result = preferredOutputDevice(arrayOf(wired), false, listOf(sco, external))
+            assertEquals(external, result)
+            assertFalse(pausesForImmediateOutputDisconnect(playing, wired.type, result?.type))
+            assertNull(preferredOutputDevice(arrayOf(wired), false, listOf(external, speaker)))
+        }
+        assertNull(preferredOutputDevice(emptyArray(), false, listOf(output(AudioDeviceInfo.TYPE_FM))))
+    }
+
+    @Test
     fun `call audio cannot mask the media route during Bluetooth reconnects`() {
         val sco = output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
         val a2dp = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
@@ -144,6 +179,18 @@ class AudioDeviceRoutePolicyTest {
         assertTrue(shouldReconfigureUsbPolicy(state, true))
         assertFalse(shouldReconfigureUsbPolicy(state, false))
         assertFalse(shouldReconfigureUsbPolicy(playing, true))
+    }
+
+    @Test
+    fun `unreadable devices do not displace remaining outputs or conceal a mirrored speaker`() {
+        val stale = mock(AudioDeviceInfo::class.java)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        val devices = arrayOf(stale, wired)
+        assertEquals(wired, preferredOutputDevice(devices, true))
+        assertEquals(wired, preferredOutputDevice(devices, false, listOf(stale, wired)))
+        assertNull(preferredOutputDevice(devices, false, listOf(stale, wired, speaker)))
     }
 
     private fun output(type: Int): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {

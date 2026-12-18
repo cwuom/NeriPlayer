@@ -45,16 +45,11 @@ internal class LocalInsightAnalysis(
         audio: suspend () -> TrackAudio?
     ) {
         if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return
-        val stored = port.find(key, InsightSource.Local)?.takeIf { it.revision >= REVISION }
-        val sameRecording = stored == null || stored.covers(port.playingDurationMs() ?: song.durationMs)
-        if (background && !sameRecording) return
-        val known = stored.takeIf { sameRecording }
-        val needed = InsightParts(wanted.chorus && known?.chorus == null, wanted.mood && known?.mood == null)
-        if (!needed.any) return
+        if (!wanted.any || pendingParts(key, song, wanted) == null) return
         while (true) {
             val target = audio()?.takeIf { it.identity !in unreadable } ?: return
             try {
-                analyzeAudio(key, song, target, needed, allowNetworkLyrics)
+                analyzeAudio(key, song, target, wanted, allowNetworkLyrics)
                 return
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -68,11 +63,26 @@ internal class LocalInsightAnalysis(
         }
     }
 
+    private suspend fun pendingParts(
+        key: String,
+        song: SongItem,
+        wanted: InsightParts,
+        decodedMs: Long? = null
+    ): InsightParts? {
+        val stored = port.find(key, InsightSource.Local) ?: return wanted
+        if (stored.revision > REVISION) return null
+        val playingMs = port.playingDurationMs() ?: song.durationMs
+        if (!stored.covers(playingMs) || !stored.covers(decodedMs)) return wanted.takeUnless { background }
+        val known = stored.reusableAt(REVISION) ?: return wanted
+        return InsightParts(wanted.chorus && known.chorus == null, wanted.mood && known.mood == null)
+            .takeIf { it.any }
+    }
+
     private suspend fun analyzeAudio(
         key: String,
         song: SongItem,
         target: TrackAudio,
-        needed: InsightParts,
+        wanted: InsightParts,
         allowNetworkLyrics: Boolean
     ) {
         val startedAt = port.nowMs()
@@ -84,8 +94,10 @@ internal class LocalInsightAnalysis(
             return
         }
         val decodedAt = port.nowMs()
+        // 时长容差没有传递性，省略一项前须用入库时的解码时长重新核对最新记录
+        val needed = pendingParts(key, song, wanted, features.durationMs) ?: return
         val found = analyze(features, loadLyrics(song, allowNetworkLyrics), song.name, needed)
-        port.save(key, recordOf(features, needed, found), overwrite = !background)
+        port.save(key, recordOf(features, needed, found), overwrite = !background && needed == wanted)
         NPLogger.i(
             TAG, "本地分析完成: $key, 时长 ${features.durationSeconds.toInt()} 秒, " +
                 "解码 ${decodedAt - startedAt} 毫秒, 分析 ${port.nowMs() - decodedAt} 毫秒"
@@ -116,7 +128,7 @@ internal class LocalInsightAnalysis(
 
     private val TrackFeatures.durationMs: Long get() = (durationSeconds * 1_000).toLong()
 
-    private fun TrackInsightRecord.covers(recordingMs: Long): Boolean = source.coversAudio(audioMs, recordingMs)
+    private fun TrackInsightRecord.covers(recordingMs: Long?): Boolean = source.coversAudio(audioMs, recordingMs)
 
     private suspend fun analyze(
         features: TrackFeatures,
@@ -143,7 +155,7 @@ internal class LocalInsightAnalysis(
 
     internal companion object {
         private const val TAG = "TrackInsight"
-        const val REVISION = 3
+        const val REVISION = 4
     }
 }
 

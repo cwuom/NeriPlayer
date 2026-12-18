@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,19 +14,187 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 class KaraokeEngineTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
     private val longLayout = layout.copy(frames = 32_769)
     private val model = KaraokeModelSpec("m", File("m.pte"), layout, File("runtime"))
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
-    private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0)
+    private var signals = 0
+    private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0) { signals++ }
     private val listener = RecordingListener()
     private val factory = FakeFactory()
     private var snapshot = wanted()
     private var clock = 0L
     private val results = FakeResults()
-    private val engine = KaraokeEngine({ snapshot }, factory, listener, { results }) { clock.also { clock += 1_000_000L } }
+    private val engine = KaraokeEngine({ snapshot }, factory, listener, { results }) { clock }
+
+    @Test
+    fun `window latency includes the cache lookup and vocals are ready before saving`() {
+        snapshot = wanted(reuse = true)
+        results.onLoad = { clock += 20_000_000L }
+        var playable = 0L
+        results.onSave = {
+            playable = stream.progress().bufferedVocalFrames
+            clock += 400_000_000L
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+
+        assertTrue(engine.step())
+
+        assertEquals(layout.windowFrames / 2L, playable)
+        assertEquals(0.021, listener.windows.single().second, 1e-9)
+        assertEquals(1, results.stored.size)
+    }
+
+    @Test
+    fun `a seek during inference discards the stale timing and result`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        factory.created.single().onSeparate = { stream.flush(holdForVocals = true) }
+
+        assertTrue(engine.step())
+        assertEquals(1, listener.windows.size)
+        assertEquals(1, results.stored.size)
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+    }
+
+    @Test
+    fun `a seek while loading a cached window cannot report a cache hit`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        stream.flush(holdForVocals = true)
+        offer(2 * layout.windowFrames)
+        results.onLoad = { stream.flush(holdForVocals = true) }
+        assertTrue(engine.step())
+        assertEquals(0, listener.reused)
+    }
+
+    @Test
+    fun `a seek interrupts budget waiting while ordinary input notifications do not`() {
+        checkBudgetWait { audio, _ -> audio.flush(holdForVocals = true) }
+    }
+
+    @Test
+    fun `interrupting a budget wait leaves the worker able to deliver the next window`() {
+        checkBudgetWait { _, thread -> thread.interrupt() }
+    }
+
+    @Test
+    fun `low buffer and gain changes do not bypass a thermal budget`() {
+        checkBudgetWait(limited = true) { audio, _ -> audio.flush(holdForVocals = true) }
+    }
+
+    @Test
+    fun seekDuringInferenceCannotGiveTheNextWindowAnExtraThermalBudget() = checkSeekBudget(duringCompute = true)
+
+    @Test
+    fun seekDuringThrottlingCannotGiveTheNextWindowAnExtraThermalBudget() = checkSeekBudget(duringCompute = false)
+
+    private fun checkSeekBudget(duringCompute: Boolean) {
+        snapshot = wanted(KaraokeTuning(cpuBudgetPercent = 50), reuse = true, limited = true)
+        engine.attachForTest(stream)
+        assertFalse(engine.step())
+        val separator = factory.created.single()
+        val measured = CountDownLatch(1)
+        listener.measured = measured::countDown
+        separator.onSeparate = {
+            clock += 1_000_000_000L
+            if (duringCompute) stream.flush(holdForVocals = true)
+        }
+        offer(layout.windowFrames)
+        val first = FutureTask { engine.step() }
+        val worker = Thread(first).apply { start() }
+        try {
+            if (!duringCompute) {
+                assertTrue(measured.await(2, TimeUnit.SECONDS))
+                stream.flush(holdForVocals = true)
+                engine.wake()
+            }
+            assertTrue(first.get(2, TimeUnit.SECONDS))
+            assertEquals(if (duringCompute) 0 else 1, listener.windows.size)
+            results.stored.clear()
+            val read = CountDownLatch(1)
+            val computed = CountDownLatch(1)
+            results.onLoad = read::countDown
+            separator.onSeparate = computed::countDown
+            offer(layout.windowFrames)
+            val second = FutureTask { engine.step() }
+            val next = Thread(second).apply { start() }
+            try {
+                assertTrue(read.await(2, TimeUnit.SECONDS))
+                assertFalse(computed.await(80, TimeUnit.MILLISECONDS))
+                next.interrupt()
+                assertFalse(computed.await(80, TimeUnit.MILLISECONDS))
+                clock += 1_000_000_000L
+                engine.wake()
+                assertTrue(computed.await(2, TimeUnit.SECONDS))
+                assertTrue(second.get(2, TimeUnit.SECONDS))
+                assertEquals(0.0, listener.windows.last().second, 1e-9)
+            } finally {
+                engine.detach(stream)
+                next.join(3_000)
+            }
+        } finally {
+            engine.detach(stream)
+            worker.join(3_000)
+        }
+    }
+
+    @Test
+    fun `a thermal block while loading an old cached window prevents fresh inference`() {
+        snapshot = wanted(reuse = true)
+        results.onLoad = {
+            snapshot = KaraokeRuntimeSnapshot(true, MixGains(0f, 1f), model, blocker = KaraokeBlocker.THERMAL)
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertTrue(factory.created.isEmpty())
+        assertTrue(listener.windows.isEmpty())
+        assertEquals(0L, stream.progress().bufferedVocalFrames)
+    }
+
+    private fun checkBudgetWait(limited: Boolean = false, cancel: (KaraokeStream, Thread) -> Unit) {
+        val longer = if (limited) layout else layout.copy(fftSize = 256, hop = 96)
+        val spec = model.copy(layout = longer)
+        val tuning = KaraokeTuning(overlapPercent = 6, cpuBudgetPercent = if (limited) 50 else 25)
+        snapshot = wanted(tuning, spec, limited = limited)
+        val measured = CountDownLatch(1)
+        listener.measured = measured::countDown
+        factory.separationNanos = 1_000_000_000L
+        val worker = KaraokeEngine({ snapshot }, factory, listener, { results }) { System.nanoTime() + clock }
+        val audio = KaraokeStream(format, longer.windowFrames, lookaheadFrames = 0, onWorkChanged = worker::wake)
+        audio.offer(ByteBuffer.allocate(longer.windowFrames * format.frameBytes), 0L)
+        worker.attachForTest(audio)
+        val task = FutureTask {
+            val first = worker.step()
+            snapshot = wanted(spec = model.copy(layout = longer))
+            audio.flush(holdForVocals = true)
+            audio.offer(ByteBuffer.allocate(longer.windowFrames * format.frameBytes), 0L)
+            first && worker.step() && audio.progress().bufferedVocalFrames > 0L
+        }
+        val thread = Thread(task)
+        thread.start()
+        try {
+            assertTrue(measured.await(2, TimeUnit.SECONDS))
+            if (limited) {
+                snapshot = KaraokeRuntimeSnapshot(true, MixGains(0.25f, 1f), spec, tuning, powerLimited = true)
+            }
+            worker.wake()
+            thread.join(50)
+            assertFalse(task.isDone)
+            cancel(audio, thread)
+            assertTrue(task.get(800, TimeUnit.MILLISECONDS))
+        } finally {
+            worker.detach(audio)
+            thread.join(4_000)
+        }
+    }
 
     @Test
     fun `nothing is loaded while karaoke is not wanted`() {
@@ -61,7 +230,7 @@ class KaraokeEngineTest {
         assertEquals(1, listener.windows.size)
         assertEquals(layout.windowFrames / 2.0 / 44_100, listener.windows.single().first, 1e-9)
         assertEquals(0.001, listener.windows.single().second, 1e-9)
-        while (engine.step()) Unit
+        drainWindows()
         assertEquals(1, factory.created.size)
         assertEquals(5 * layout.windowFrames / 2L, stream.progress().bufferedVocalFrames)
     }
@@ -149,7 +318,7 @@ class KaraokeEngineTest {
     @Test
     fun `a model unloaded while idle is loaded again only when there is a window to separate`() {
         attachWithAudio(frames = 2 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
         clock += 60_000_000_000L
         engine.unloadIfIdle()
         assertTrue(factory.created.single().closed)
@@ -163,10 +332,136 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `the idle worker frees its windows until the next input is ready`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+        repeat(90) {
+            clock += 500_000_000L
+            assertFalse(engine.step())
+            engine.unloadIfIdle()
+        }
+
+        assertEquals(0, engine.retainedWindowBytes)
+        assertFalse(engine.step())
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+
+        offer(frames = layout.windowFrames)
+        assertTrue(engine.step())
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+    }
+
+    @Test
+    fun `resuming a parked stream updates its remaining vocals and reports the final drain`() {
+        val frames = 4 * layout.windowFrames + 137
+        attachWithAudio(frames)
+        stream.markEnded()
+        drainWindows()
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0L, engine.idleWaitMs())
+        assertEquals(frames.toLong(), listener.buffered)
+        val target = KaraokeMixTarget(wet = true, gains = snapshot.gains, holdTimeoutMs = 0)
+        signals = 0
+        val updates = mutableListOf<Long>()
+        while (!stream.isDrained) {
+            checkNotNull(stream.nextOutput(target, nowMs = 60_000))
+            stream.commitOutput()
+            if (signals == 0) continue
+            signals = 0
+            assertFalse(engine.step())
+            updates += listener.buffered
+        }
+        assertTrue(updates.size in 2..3)
+        assertTrue(updates.first() in 1L until frames.toLong())
+        assertEquals(0L, updates.last())
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(1, factory.created.size)
+        assertEquals(0L, engine.idleWaitMs())
+    }
+
+    @Test
+    fun `cached playback can free its windows without a loaded model`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        stream.flush(holdForVocals = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(listener.reused > 0)
+        assertEquals(1, factory.created.size)
+        engine.detach(stream)
+        engine.unloadIfIdle()
+        assertTrue(engine.idleWaitMs() > 0)
+
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+    }
+
+    @Test
+    fun `an idle worker wakes for a final window shorter than the model input`() {
+        var signals = 0
+        val short = KaraokeStream(format, layout.windowFrames, 0) { signals++ }
+        engine.attachForTest(short)
+        assertFalse(engine.step())
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0L, engine.idleWaitMs())
+        assertEquals(0, engine.retainedWindowBytes)
+        short.offer(ByteBuffer.allocate(200 * format.frameBytes), 0L)
+        val beforeEnd = signals
+        short.markEnded()
+        assertTrue(signals > beforeEnd)
+        assertTrue(engine.step())
+        assertEquals(200L, short.progress().bufferedVocalFrames)
+    }
+
+    @Test
+    fun `a failed idle release cannot escape or close the same handle twice`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        var releases = 0
+        factory.created.single().onClose = {
+            releases++
+            error("module release failed")
+        }
+        clock += 60_000_000_000L
+
+        engine.unloadIfIdle()
+        engine.unloadIfIdle()
+        assertFalse(engine.step())
+        offer(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertEquals(1, releases)
+        assertEquals(2, factory.created.size)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
+    fun `a missing release symbol does not prevent a thread change`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        factory.created.single().onClose = { throw UnsatisfiedLinkError("release") }
+
+        snapshot = wanted(KaraokeTuning(threads = 3, overlapPercent = 50))
+        assertTrue(engine.step())
+        assertTrue(factory.created.first().closed)
+        assertEquals(3, factory.created.last().threads)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
     fun `a song heard before is replayed without loading the model`() {
         snapshot = wanted(reuse = true)
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
         val computed = listener.windows.size
         assertEquals(computed, results.stored.size)
         clock += 60_000_000_000L
@@ -174,7 +469,7 @@ class KaraokeEngineTest {
 
         stream.flush(holdForVocals = true)
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
 
         assertEquals(1, factory.created.size)
         assertEquals(computed, listener.windows.size)
@@ -183,7 +478,7 @@ class KaraokeEngineTest {
     }
 
     @Test
-    fun `results are stored before neighbouring windows are blended into them`() {
+    fun `stored results do not include the neighbouring window blend`() {
         snapshot = wanted(reuse = true)
         factory.constant = 0.25f
         attachWithAudio(frames = 3 * layout.windowFrames)
@@ -211,7 +506,7 @@ class KaraokeEngineTest {
     @Test
     fun `nothing is stored when the setting is off`() {
         attachWithAudio(frames = 3 * layout.windowFrames)
-        while (engine.step()) Unit
+        drainWindows()
 
         assertTrue(results.stored.isEmpty())
     }
@@ -320,17 +615,24 @@ class KaraokeEngineTest {
         assertTrue(factory.created.first().closed)
     }
 
+    private fun drainWindows() {
+        repeat(32) { if (!engine.step()) return }
+        error("worker did not finish the queued test windows")
+    }
+
     private fun wanted(
         tuning: KaraokeTuning = KaraokeTuning(overlapPercent = 50),
         spec: KaraokeModelSpec = model,
         reuse: Boolean = false,
+        limited: Boolean = false,
         gains: MixGains = MixGains(vocal = 0f, accompaniment = 1f)
     ) = KaraokeRuntimeSnapshot(
         enabled = true,
         gains = gains,
         model = spec,
         tuning = tuning,
-        reuseResults = reuse
+        reuseResults = reuse,
+        powerLimited = limited
     )
 
     /** 窗口约 3 秒，和真实模型同一量级 */
@@ -354,6 +656,7 @@ class KaraokeEngineTest {
     }
 
     private class RecordingListener : KaraokeEngineListener {
+        var measured: () -> Unit = {}
         val windows = ArrayList<Pair<Double, Double>>()
         val failures = ArrayList<KaraokeModelSpec>()
         val memoryShort = ArrayList<KaraokeModelSpec>()
@@ -361,9 +664,14 @@ class KaraokeEngineTest {
 
         override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
             windows += audioSeconds to computeSeconds
+            measured()
         }
 
-        override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) = Unit
+        var buffered = 0L
+
+        override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) {
+            buffered = progress?.bufferedVocalFrames ?: 0L
+        }
         override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
             failures += model
         }
@@ -380,15 +688,19 @@ class KaraokeEngineTest {
     }
 
     private class FakeResults : VocalResultStore {
+        var onLoad: () -> Unit = {}
+        var onSave: () -> Unit = {}
         val stored = LinkedHashMap<String, FloatArray>()
         override val hasResults: Boolean get() = stored.isNotEmpty()
 
         override fun load(key: String, target: FloatArray, frames: Int): Boolean {
+            onLoad()
             stored[key]?.copyInto(target) ?: return false
             return true
         }
 
         override fun save(key: String, samples: FloatArray, frames: Int, stillWanted: () -> Boolean) {
+            onSave()
             if (stillWanted()) stored[key] = samples.copyOf(frames * MODEL_CHANNELS)
         }
     }
@@ -396,6 +708,7 @@ class KaraokeEngineTest {
     private class FakeSeparator(private val spectrumFrames: Int, val threads: Int) : VocalSeparator {
         val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
+        var onClose: () -> Unit = {}
         var constant: Float? = null
         var onSeparate: () -> Unit = {}
 
@@ -411,10 +724,12 @@ class KaraokeEngineTest {
 
         override fun close() {
             closed = true
+            onClose()
         }
     }
 
     private inner class FakeFactory : VocalSeparatorFactory {
+        var separationNanos = 1_000_000L
         val created = ArrayList<FakeSeparator>()
         var attempts = 0
         var failing = false
@@ -430,7 +745,10 @@ class KaraokeEngineTest {
             if (failing) return null
             return FakeSeparator(spectrumFrames, threads).also(created::add).also {
                 it.constant = constant
-                it.onSeparate = onSeparate
+                it.onSeparate = {
+                    clock += separationNanos
+                    onSeparate()
+                }
             }
         }
     }

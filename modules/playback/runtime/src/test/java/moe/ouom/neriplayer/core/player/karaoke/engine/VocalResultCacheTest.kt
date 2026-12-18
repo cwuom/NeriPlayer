@@ -79,6 +79,46 @@ class VocalResultCacheTest {
     }
 
     @Test
+    fun `a file growing after indexing becomes a miss and can be replaced`() {
+        val cache = cache()
+        cache.save("a", noise(1), FRAMES)
+        val file = File(directory, "a.vocal")
+        file.appendBytes(ByteArray(16_384))
+        assertFalse(cache.load("a", target, FRAMES))
+        assertFalse(cache.hasResults)
+        assertFalse(file.exists())
+        cache.save("a", noise(2), FRAMES)
+        assertTrue(cache.load("a", target, FRAMES))
+    }
+
+    @Test
+    fun `unavailable storage cannot fail the separator and later writes still work`() {
+        var denied = true
+        val cache = VocalResultCache(directory, reservedBytes = 0L) {
+            if (denied) throw SecurityException("storage unavailable")
+            1L shl 30
+        }
+        cache.save("a", noise(1), FRAMES)
+        assertFalse(cache.hasResults)
+        denied = false
+        cache.save("a", noise(1), FRAMES)
+        assertTrue(cache.load("a", target, FRAMES))
+    }
+
+    @Test
+    fun `a seek or disabling reuse before the write cancels publication`() {
+        var wanted = true
+        val cache = VocalResultCache(directory, reservedBytes = 0L) {
+            wanted = false
+            1L shl 30
+        }
+        cache.save("a", noise(1), FRAMES) { wanted }
+        assertFalse(cache.hasResults)
+        assertFalse(File(directory, "a.vocal").exists())
+        assertFalse(File(directory, "a.tmp").exists())
+    }
+
+    @Test
     fun `nothing is written when storage is nearly full or the result is invalid`() {
         val full = VocalResultCache(directory, reservedBytes = 1_000L) { 1_000L }
         full.save("a", noise(1), FRAMES)

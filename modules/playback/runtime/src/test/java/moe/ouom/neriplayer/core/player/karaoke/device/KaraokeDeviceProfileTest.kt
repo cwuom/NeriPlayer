@@ -61,6 +61,36 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `adjacent amounts of reserved device memory keep the same recommendation`() {
+        val fast = profile(List(4) { 3_200_000 } + List(4) { 1_700_000 }, memoryMb = 10_499).copy(matrixUnit = true)
+        val before = adviseKaraoke(fast).recommendedTier
+        val after = adviseKaraoke(fast.copy(totalMemoryMb = 10_500)).recommendedTier
+        assertEquals(before, after)
+        assertEquals(KaraokeModelTier.ULTRA, fast.recommendedTier(ultraMemoryMb = 200))
+        assertEquals(KaraokeModelTier.STANDARD, fast.recommendedTier(ultraMemoryMb = 900))
+        assertEquals(KaraokeModelTier.STANDARD, fast.copy(matrixUnit = false).recommendedTier(ultraMemoryMb = 200))
+        assertEquals(KaraokeModelTier.ULTRA, adviseKaraoke(fast.copy(totalMemoryMb = 12_288)).recommendedTier)
+    }
+
+    @Test
+    fun `unknown clocks start conservatively and thread counts respect actual processors`() {
+        val unknown = profile(emptyList(), memoryMb = 12_288).copy(matrixUnit = true)
+        val advice = adviseKaraoke(unknown)
+        assertEquals(2, advice.balanced.threads)
+        assertEquals(4, advice.maxThreads)
+        assertEquals(KaraokeModelTier.STANDARD, advice.recommendedTier)
+        assertEquals(2, adviseKaraoke(midRange.copy(processors = 2)).maxThreads)
+        assertEquals(1, adviseKaraoke(midRange.copy(processors = 0)).maxThreads)
+    }
+
+    @Test
+    fun `matrix instructions must be present on each reported feature line`() {
+        assertFalse(hasMatrixUnit("Features: fp asimd sme\nFeatures: fp asimd"))
+        assertTrue(hasMatrixUnit("  Features : fp sme\nFeatures\t: asimd sme"))
+        assertFalse(hasMatrixUnit("Features available: sme"))
+    }
+
+    @Test
     fun `devices without a runtime or enough memory are not supported`() {
         assertFalse(adviseKaraoke(flagship.copy(abi = null)).supported)
         assertFalse(adviseKaraoke(entry.copy(totalMemoryMb = 1_900)).supported)
@@ -83,6 +113,53 @@ class KaraokeDeviceProfileTest {
         assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition()))
         assertEquals(advice.efficient, tuner.resolve(auto, advice, KaraokePowerCondition(powerSave = true)))
         assertTrue(tuner.resolve(auto, advice, KaraokePowerCondition(thermalStatus = 2)).cpuBudgetPercent <= 50)
+    }
+
+    @Test
+    fun `a persistent one and a half times speed cannot cancel heat or battery limits`() {
+        val advice = adviseKaraoke(profile(List(4) { 2_800_000 } + List(4) { 1_800_000 }, 8_192))
+        for (power in listOf(KaraokePowerCondition(false, 2), KaraokePowerCondition(true, 0), KaraokePowerCondition(true, 2))) {
+            val tuner = KaraokeAutoTuner()
+            val auto = KaraokeSettings()
+            val limited = tuner.resolve(auto, advice, power)
+            assertEquals(2, limited.threads)
+            assertEquals(if (power.warm) 50 else 70, limited.cpuBudgetPercent)
+            repeat(10) {
+                tuner.onWindow(3.0, 2.0)
+                assertEquals("window ${it + 1}", limited, tuner.resolve(auto, advice, power))
+            }
+            assertFalse(tuner.exhausted)
+            assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition()))
+        }
+    }
+
+    @Test
+    fun `heating up clears earlier acceleration and discards slow samples until cool`() {
+        val advice = adviseKaraoke(midRange)
+        val tuner = KaraokeAutoTuner()
+        val auto = KaraokeSettings()
+        repeat(2) { tuner.onWindow(2.0, 3.0) }
+        assertTrue(tuner.resolve(auto, advice, KaraokePowerCondition()).threads > advice.balanced.threads)
+        assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition(thermalStatus = 1)))
+        repeat(8) { assertFalse(tuner.onWindow(2.0, 3.0)) }
+        assertEquals(advice.balanced, tuner.resolve(auto, advice, KaraokePowerCondition()))
+        assertFalse(tuner.onWindow(2.0, 3.0))
+        assertTrue(tuner.onWindow(2.0, 3.0))
+    }
+
+    @Test
+    fun `buffered playback avoids unnecessary boosts and recovers after sustained headroom`() {
+        val advice = adviseKaraoke(midRange)
+        val tuner = KaraokeAutoTuner()
+        fun tuning() = tuner.resolve(KaraokeSettings(), advice, KaraokePowerCondition())
+        repeat(6) { assertFalse(tuner.onWindow(3.0, 2.0, bufferedSeconds = 9f)) }
+        assertEquals(advice.balanced, tuning())
+        assertFalse(tuner.onWindow(3.0, 2.0, bufferedSeconds = 0.5f))
+        assertTrue(tuner.onWindow(3.0, 2.0, bufferedSeconds = 0.5f))
+        assertTrue(tuning().threads > advice.balanced.threads)
+        repeat(3) { assertFalse(tuner.onWindow(3.0, 1.0, bufferedSeconds = 9f)) }
+        assertTrue(tuner.onWindow(3.0, 1.0, bufferedSeconds = 9f))
+        assertEquals(advice.balanced, tuning())
     }
 
     @Test

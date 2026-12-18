@@ -139,7 +139,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 - **YouTube Music 兼容**：保留并轮换有效身份 Cookie；缓存的 `player.js` 或播放候选失效时回退到 EJS / HLS。
 - **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、逐曲响度均衡（记忆每首歌的响度，支持 ReplayGain 标签与分源偏移）与 32-bit 高解析输出，关闭后完全旁路。
 - **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) 下载模型与运行库（标准模型约 30 MB，极致模型约 110 MB，也可从文件导入），之后离线可用，音频不会上传。
-- **USB 独占**：支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，比特完美输出，可单独关闭插入响应。
+- **USB 独占**支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，可单独关闭插入响应。比特完美模式优先匹配解码后的 PCM 格式并绕过软件音量和音效。设置页显示格式转换和采样率回读情况，无法验证端到端的每个样本。
 - **DLNA / UPnP 投送**：在播放页输出设备面板扫描或手动添加局域网渲染器，支持无损 FLAC 直传、WAV 兼容后备与在线音源自适应直传。
 - **后台播放**：切到其他应用或从最近任务划掉后，音乐通过媒体前台服务继续播放。
 - **悬浮窗保活**：可选，用不可见的 1 像素窗口降低后台播放被系统冻结的概率。
@@ -510,7 +510,8 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [libusb](https://github.com/libusb/libusb)：USB 独占输出的设备访问
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型
-- [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 与 [Free Music Archive](https://github.com/mdeff/fma) 数据集：人声分离模型的训练目标与训练音频来源
+- 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
+- 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)
 
 ### 网络、一起听与同步
 

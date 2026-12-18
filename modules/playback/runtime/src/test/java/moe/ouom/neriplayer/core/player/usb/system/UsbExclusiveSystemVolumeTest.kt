@@ -33,6 +33,17 @@ class UsbExclusiveSystemVolumeTest {
     }
 
     @Test
+    fun `zero and invalid gains never become audible in either output mode`() {
+        for (mode in listOf(true, false)) {
+            for (gain in listOf(0f, Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)) {
+                assertEquals(0f, usbExclusiveEffectiveNativeVolume(1f, gain, mode), 0f)
+                assertEquals(0f, usbExclusiveEffectiveNativeVolume(gain, 1f, mode), 0f)
+                assertEquals(0f, usbExclusiveSystemVolumeGain(gain), 0f)
+            }
+        }
+    }
+
+    @Test
     fun `bit perfect still honors an explicit player mute`() {
         assertEquals(0f, usbExclusiveEffectiveNativeVolume(0f, 1f, bitPerfect = true), 0f)
         assertEquals(0f, usbExclusiveEffectiveNativeVolume(-1f, 1f, bitPerfect = true), 0f)

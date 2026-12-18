@@ -22,8 +22,10 @@ import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContentSource
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
+import moe.ouom.neriplayer.core.player.metadata.externalLyricTimeMs
 import moe.ouom.neriplayer.core.player.metadata.findExternalBluetoothLyricLine
 import moe.ouom.neriplayer.core.player.metadata.findFloatingTranslatedLyricLine
+import moe.ouom.neriplayer.core.player.metadata.lastStartedLyricIndex
 import moe.ouom.neriplayer.core.player.metadata.msUntilNextExternalLyricLine
 import moe.ouom.neriplayer.core.player.metadata.resolveExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.policy.progress.PLAYBACK_PROGRESS_INTERACTIVE_UPDATE_INTERVAL_MS
@@ -55,6 +57,7 @@ internal interface ExternalLyricOutputPort {
     val playbackControlPlaying: StateFlow<Boolean>
     fun currentSong(): SongItem?
     fun playbackPositionMs(): Long
+    fun requestProgressRefresh()
     fun playbackDurationMs(): Long
     fun playbackSpeed(): Float
     fun enginePlaybackSpeed(): Float
@@ -188,6 +191,7 @@ internal class ExternalLyricOutputOwner(
                 lyricsFromPreferredResult = fromPreferredResult
                 publishColorOsLyricTimeline(song)
                 updateLine(port.playbackPositionMs())
+                if (isRealtimeCadenceActive()) port.requestProgressRefresh()
                 if (shouldProvideTranslatedLyricLine()) {
                     startTranslationLoad(song, songKey)
                 }
@@ -415,16 +419,8 @@ internal class ExternalLyricOutputOwner(
         }
     }
 
-    private fun shouldProvideLyricLine(): Boolean {
-        return port.externalBluetoothLyricsEnabled ||
-            port.externalBluetoothTranslationEnabled ||
-            port.dynamicIslandLyricsEnabled ||
-            port.colorOsLockscreenLyricsEnabled ||
-            port.xiaomiSuperIslandLyricEnabled ||
-            port.liveUpdateLyricEnabled ||
-            port.statusBarLyricsEnabled ||
-            port.floatingLyricsEnabled
-    }
+    private fun shouldProvideLyricLine(): Boolean =
+        hasBluetoothLyricPayload() || hasOnDeviceLineOutput() || port.colorOsLockscreenLyricsEnabled
 
     private fun shouldProvideTranslatedLyricLine(): Boolean {
         return shouldProvideExternalTranslatedLyricLine(
@@ -447,8 +443,8 @@ internal class ExternalLyricOutputOwner(
     }
 
     fun isRealtimeCadenceActive(): Boolean {
-        val hasBluetoothOutput = hasBluetoothOutputDevice()
-        return hasRealtimeLyricSurface(hasBluetoothOutput) && hasRealtimeLyricPayload() && lyrics.isNotEmpty()
+        if (lyrics.isEmpty()) return false
+        return hasOnDeviceLineOutput() || (hasBluetoothLyricPayload() && hasBluetoothOutputDevice())
     }
 
     private fun hasBluetoothOutputDevice(): Boolean {
@@ -456,13 +452,12 @@ internal class ExternalLyricOutputOwner(
         return deviceType != null && isBluetoothOutputType(deviceType)
     }
 
-    private fun hasRealtimeLyricSurface(hasBluetoothOutput: Boolean): Boolean =
-        port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled ||
-            port.liveUpdateLyricEnabled || hasBluetoothOutput
+    private fun hasBluetoothLyricPayload(): Boolean =
+        port.externalBluetoothLyricsEnabled || port.externalBluetoothTranslationEnabled
 
-    private fun hasRealtimeLyricPayload(): Boolean =
-        port.externalBluetoothLyricsEnabled || port.externalBluetoothTranslationEnabled ||
-            port.dynamicIslandLyricsEnabled || port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
+    private fun hasOnDeviceLineOutput(): Boolean =
+        port.floatingLyricsEnabled || port.statusBarLyricsEnabled || port.dynamicIslandLyricsEnabled ||
+            port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
 
     // 释放期间取消任务与清空歌词必须共用歌词同步的监视器
     fun withReleaseMonitor(action: () -> Unit) = synchronized(monitor, action)
@@ -580,8 +575,8 @@ internal class ExternalLyricOutputOwner(
         if (port.liveUpdateLyricEnabled && !liveUpdateActive) publishLiveUpdateNowPlaying(song, positionMs)
         if (superIsland == null && !liveUpdateActive) return
         // 与歌词页、蓝牙歌词一致：偏移为正表示歌词提前显示
-        val lyricPositionMs = positionMs + lyricOffsetMs
-        val lyricIndex = lyrics.indexOfLast { it.startTimeMs <= lyricPositionMs }
+        val lyricPositionMs = externalLyricTimeMs(positionMs, lyricOffsetMs)
+        val lyricIndex = lastStartedLyricIndex(lyrics, lyricPositionMs)
         val currentEntry = lyrics.getOrNull(lyricIndex)
         if (currentEntry == null) {
             clearLiveSurfaceLyric(superIsland, liveUpdateActive, song, positionMs)

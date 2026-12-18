@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
+import moe.ouom.neriplayer.data.model.sync.forPublication
 import java.io.Closeable
 
 const val SYNC_PLAYBACK_PAGE_RECORDS = 256
@@ -47,7 +48,17 @@ data class SyncDatasetRemoteSnapshot<TVersion>(
     val requiresMigrationUpload: Boolean = false
 )
 
-data class SyncDatasetMergeResult(val dataset: SyncDataset, val syncResult: SyncResult)
+data class SyncDatasetMergeResult(val dataset: SyncDataset, val syncResult: SyncResult) {
+    // 上传和变更检测共用同一视图，播放数据仍由本地应用使用的 dataset 负责释放
+    internal val publication: SyncDataset = publicationView()
+
+    private fun publicationView(): SyncDataset {
+        val data = syncResult.forPublication(dataset.data)
+        if (data === dataset.data) return dataset
+        return SyncDataset(data, dataset.playback,
+            dataset.capturedPlaybackRevision, dataset.playbackMatchesCaptured)
+    }
+}
 
 interface SyncPlaybackDatasetStore {
     fun newSink(): SyncPlaybackSink

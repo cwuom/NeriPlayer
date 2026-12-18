@@ -24,7 +24,9 @@ class TrackFeatures(
     /** 起音强度包络，采样率为 [onsetRate] */
     val onset: FloatArray,
     /** 起音包络采样率，单位 Hz */
-    val onsetRate: Float
+    val onsetRate: Float,
+    /** 随曲内能量调整噪声底的起音包络，仅用于情绪和节拍 */
+    val moodOnset: FloatArray = onset
 ) {
     val cellCount: Int get() = loudness.size
     val durationSeconds: Float get() = cellCount * cellSeconds

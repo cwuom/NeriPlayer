@@ -21,6 +21,8 @@
     "moe/ouom/neriplayer/core/player/usb/sink/AndroidUsbExclusiveSinkVolumePort.kt",
     "moe/ouom/neriplayer/core/player/usb/sink/UsbExclusiveTransportStartPolicy.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionOpenGate.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/PlayerPcmOpenRequest.kt",
+    "moe/ouom/neriplayer/core/player/usb/session/UsbActivationClockRetry.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionResources.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionReusePolicy.kt",
     "moe/ouom/neriplayer/core/player/usb/session/UsbExclusivePlayerPcmProgress.kt",
@@ -199,6 +201,7 @@
         "markUsbExclusiveNativePathActive$runtime",
         "tryRecoverUsbExclusivePlaybackAfterNativeTransferFailure$runtime",
         "stopPlaybackAfterUsbExclusiveNativeFailure$runtime",
+        "updateInteractiveNowPlayingVisible",
         "updateUsbExclusiveForegroundState",
         "recoverUsbExclusivePlaybackOnForeground",
         "recoverUsbExclusivePlaybackIfUnhealthy$runtime",
@@ -320,7 +323,10 @@
         "shouldStartProgressUpdatesNow",
         "isProgressJobRunning",
         "hasProgressMediaItem",
+        "updateInteractiveNowPlayingVisible",
         "progressUpdateIntervalMs",
+        "backgroundIntervalMs",
+        "needsRegularProgress",
         "runProgressUpdateTick",
         "readProgressPosition",
         "logProgressReadFailure",
@@ -442,6 +448,7 @@
         "rejectOpenDuringPlayerTransportCommand",
         "finishPlayerPcmOpenTransition",
         "resolveAndOpenPlayerPcm",
+        "requestClockRetry$runtime",
         "failPlayerPcmResolution",
         "openResolvedPlayerPcmLocked",
         "tryReusePlayerPcmLocked",
@@ -520,13 +527,6 @@
     {
       "source": "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionController.kt",
       "class": "moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController$ToneStartAdmission",
-      "methods": [
-        "<init>"
-      ]
-    },
-    {
-      "source": "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionController.kt",
-      "class": "moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController$PlayerPcmOpenRequest",
       "methods": [
         "<init>"
       ]

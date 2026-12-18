@@ -7,13 +7,6 @@ bool isGainFilter(FilterType type) {
     return type == FilterType::Peak || type == FilterType::LowShelf || type == FilterType::HighShelf;
 }
 
-float rampValue(SmoothedValue& value, float* endValue) {
-    const float start = value.value();
-    value.advance();
-    *endValue = value.value();
-    return start;
-}
-
 } // namespace
 
 void FilterBankStage::configure(const StageContext& context, int bandCount) {
@@ -34,34 +27,31 @@ void FilterBankStage::setBand(int index, const FilterBandTarget& target) {
         return;
     }
     Band& band = bands_[static_cast<size_t>(index)];
-    const bool typeChanged = target.type != band.appliedType;
     band.target = target;
     const float gainTarget = target.enabled ? target.gainDb : 0.0f;
     band.frequency.setTarget(target.frequencyHz);
     band.gain.setTarget(gainTarget);
     band.q.setTarget(target.q);
-    if (typeChanged) {
-        band.appliedType = target.type;
-        band.frequency.snap(target.frequencyHz);
-        band.gain.snap(gainTarget);
-        band.q.snap(target.q);
-        band.running = false;
-    }
+}
+
+void FilterBankStage::Band::snapToTarget() {
+    appliedType = target.type;
+    frequency.snap(frequency.target());
+    gain.snap(gain.target());
+    q.snap(q.target());
+    running = false;
 }
 
 void FilterBankStage::snapToTargets() {
     for (auto& band : bands_) {
-        band.frequency.snap(band.frequency.target());
-        band.gain.snap(band.gain.target());
-        band.q.snap(band.q.target());
-        band.running = false;
+        band.snapToTarget();
     }
 }
 
 void FilterBankStage::reset() {
+    // 块内故障只清空滤波器历史，保留本块已经设计好的系数和启用状态
     for (auto& band : bands_) {
         band.filter.reset();
-        band.running = false;
     }
 }
 
@@ -107,8 +97,10 @@ void FilterBankStage::redesign(Band& band) {
     );
 }
 
-void FilterBankStage::process(float* left, float* right, int frames) {
+void FilterBankStage::prepareBlock() {
     for (auto& band : bands_) {
+        // 同一块可能由多次回调完成，切换类型和重建系数要在同一帧生效
+        if (band.target.type != band.appliedType) band.snapToTarget();
         bool changed = advanceBand(band);
         if (neutral(band)) {
             band.running = false;
@@ -122,6 +114,12 @@ void FilterBankStage::process(float* left, float* right, int frames) {
         if (changed) {
             redesign(band);
         }
+    }
+}
+
+void FilterBankStage::process(float* left, float* right, int frames) {
+    for (auto& band : bands_) {
+        if (!band.running) continue;
         if (right != nullptr) {
             band.filter.processBlock(left, right, frames);
         } else {
@@ -212,7 +210,7 @@ void BassBoostStage::redesign(float subsonicHz) {
     designedFrequencyHz_ = frequency_.value();
 }
 
-void BassBoostStage::processSubsonic(float* left, float* right, int frames) {
+void BassBoostStage::prepareBlock() {
     const bool gainChanged = gainDb_.advance();
     const bool frequencyChanged = frequency_.advance();
     if (!active()) {
@@ -230,6 +228,10 @@ void BassBoostStage::processSubsonic(float* left, float* right, int frames) {
         designedGainDb_ != gainDb_.value() || subsonicHz_ != designedSubsonicHz_) {
         redesign(subsonicHz_);
     }
+}
+
+void BassBoostStage::processSubsonic(float* left, float* right, int frames) {
+    if (!running_) return;
     if (subsonicHz_ > 0.0f) {
         subsonic_.processBlock(left, right, frames);
     } else {
@@ -325,7 +327,7 @@ void HarmonicBassStage::redesign() {
     designedFrequencyHz_ = frequencyHz_;
 }
 
-void HarmonicBassStage::process(float* left, float* right, int frames) {
+void HarmonicBassStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         running_ = false;
         return;
@@ -337,13 +339,10 @@ void HarmonicBassStage::process(float* left, float* right, int frames) {
     if (designedFrequencyHz_ != frequencyHz_) {
         redesign();
     }
-    float endAmount = 0.0f;
-    const float startAmount = rampValue(amount_, &endAmount);
-    const float step = (endAmount - startAmount) / static_cast<float>(std::max(frames, 1));
-    float amount = startAmount;
+    const auto ramp = amount_.ramp(span);
     constexpr float kHarmonicGain = 1.6f;
-    for (int i = 0; i < frames; ++i) {
-        amount += step;
+    for (int i = 0; i < span.frames; ++i) {
+        const float amount = ramp.at(i);
         const float mid = 0.5f * (left[i] + right[i]);
         const float low = extractB_.process(extract_, extractA_.process(extract_, mid));
         const float envelope = envelope_.process(low);
@@ -389,14 +388,13 @@ bool WarmthStage::active() const {
     return amount_.value() > 0.0f || amount_.target() > 0.0f || tilt_.active();
 }
 
-void WarmthStage::process(float* left, float* right, int frames) {
+void WarmthStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         return;
     }
-    tilt_.process(left, right, frames);
-    float endAmount = 0.0f;
-    const float startAmount = rampValue(amount_, &endAmount);
-    const float amount = 0.5f * (startAmount + endAmount);
+    if (span.offset == 0) tilt_.prepareBlock();
+    tilt_.process(left, right, span.frames);
+    const float amount = amount_.ramp(span).midpoint();
     if (amount <= 0.0f) {
         return;
     }
@@ -410,7 +408,7 @@ void WarmthStage::process(float* left, float* right, int frames) {
         float* data = channels[channel];
         float lastInput = dcInput_[static_cast<size_t>(channel)];
         float lastOutput = dcOutput_[static_cast<size_t>(channel)];
-        for (int i = 0; i < frames; ++i) {
+        for (int i = 0; i < span.frames; ++i) {
             const float x = data[i];
             const float shaped = (std::tanh(drive * (x + bias)) - biasTanh) * normalization;
             const float mixed = x + wet * (shaped - x);
@@ -454,7 +452,7 @@ bool ExciterStage::active() const {
     return amount_.value() > 0.0f || amount_.target() > 0.0f;
 }
 
-void ExciterStage::process(float* left, float* right, int frames) {
+void ExciterStage::process(float* left, float* right, ProcessingSpan span) {
     if (!active()) {
         running_ = false;
         return;
@@ -467,16 +465,14 @@ void ExciterStage::process(float* left, float* right, int frames) {
         highPass_ = designBiquad(FilterType::HighPass, context_.sampleRate, frequencyHz_, 0.0, 0.707);
         designedFrequencyHz_ = frequencyHz_;
     }
-    float endAmount = 0.0f;
-    const float startAmount = rampValue(amount_, &endAmount);
-    const float amount = 0.5f * (startAmount + endAmount);
+    const float amount = amount_.ramp(span).midpoint();
     const float drive = 2.0f + 8.0f * amount;
     float* channels[2] = {left, right};
     for (int channel = 0; channel < 2; ++channel) {
         float* data = channels[channel];
         BiquadState& band = bandState_[static_cast<size_t>(channel)];
         BiquadState& harmonic = harmonicState_[static_cast<size_t>(channel)];
-        for (int i = 0; i < frames; ++i) {
+        for (int i = 0; i < span.frames; ++i) {
             const float high = band.process(highPass_, data[i]);
             const float saturated = std::tanh(drive * high);
             const float generated = (saturated + 0.3f * saturated * saturated) / drive - high;

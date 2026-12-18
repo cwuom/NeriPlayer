@@ -10,6 +10,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.core.player.usb.sink.ResolvedUsbOutputFormat
 import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveIoGate
+import moe.ouom.neriplayer.core.player.usb.transport.suppressesSystemFallbackPlayback
+import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,9 +27,18 @@ class UsbExclusiveSessionResourcesTest {
 
     @Test
     fun `native candidate retry keeps the selected physical connection`() {
+        verifyCandidateRetry("sample_rate_negotiation_failed")
+    }
+
+    @Test
+    fun `an incompatible clock retries the next output format on the same DAC`() {
+        verifyCandidateRetry("sample_rate_negotiation_failed:sample_rate_readback_mismatch_requested=96000/actual=48000")
+    }
+
+    private fun verifyCandidateRetry(error: String) {
         val native = RecordingNativePort().apply {
             openHandles.addAll(listOf(0L, 7L))
-            openError = "sample_rate_negotiation_failed"
+            openError = error
         }
         val gate = UsbExclusiveIoGate().apply { open() }
         val resources = resources(gate, native)
@@ -109,6 +120,23 @@ class UsbExclusiveSessionResourcesTest {
     }
 
     @Test
+    fun `a rejected clock retry closes the connection without opening another route`() {
+        val gate = UsbExclusiveIoGate().apply { open() }
+        val native = RecordingNativePort()
+        val resources = resources(gate, native)
+        val opened = openedDevice()
+        val result = resources.openPlayerPcm(
+            mock(Context::class.java), opened, emptyList(), 48_000, 2, 2,
+            appInForeground = true, allowMixedPlayback = false
+        )
+        assertEquals(0L, result.handle)
+        assertTrue(result.error.orEmpty().usbExclusiveErrorCode().suppressesSystemFallbackPlayback)
+        assertTrue(native.events.isEmpty())
+        verify(opened.connection).close()
+        assertFalse(gate.isOpen())
+    }
+
+    @Test
     fun `non retryable open failure closes only the opening connection`() {
         val native = RecordingNativePort().apply {
             openHandles.add(0L)
@@ -171,6 +199,128 @@ class UsbExclusiveSessionResourcesTest {
     }
 
     @Test
+    fun `a lost identity after opening closes the connection before enabling PCM`() {
+        val gate = UsbExclusiveIoGate()
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceName).thenReturn("usb-41")
+        `when`(device.productName).thenThrow(IllegalStateException("removed"))
+        val resources = usbResources(gate, device, connection)
+
+        assertEquals(null, resources.openDevice(mock(Context::class.java), "auto"))
+        verify(connection).close()
+        assertFalse(gate.isOpen())
+        assertFalse(resources.hasActiveConnection)
+        assertEquals(null, resources.sessionDevice)
+    }
+
+    @Test
+    fun `opened device metadata survives permission changes without querying the device again`() {
+        val gate = UsbExclusiveIoGate()
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceName).thenReturn("usb-41")
+        `when`(device.productName).thenReturn("DAC").thenThrow(SecurityException("revoked"))
+        val resources = usbResources(gate, device, connection)
+        val opened = checkNotNull(resources.openDevice(mock(Context::class.java), "auto"))
+        assertEquals("DAC", opened.displayName)
+        assertEquals("usb:0:0:dac", resources.selectedDeviceKey)
+        verify(device).productName
+        resources.closeIdleConnection(opened.connection)
+        resources.endDeviceSession()
+    }
+
+    @Test
+    fun paddedNumericIdsResolveToTheSameDeviceDuringConnectionHandoff() {
+        val gate = UsbExclusiveIoGate()
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceName).thenReturn("usb-41")
+        `when`(device.productName).thenReturn("DAC").thenThrow(SecurityException("revoked"))
+        `when`(device.vendorId).thenReturn(7)
+        `when`(device.productId).thenReturn(8)
+        val resources = usbResources(gate, device, connection)
+        val opened = resources.openDevice(mock(Context::class.java), "usb:0007:0008:dac")
+        assertEquals(connection, opened?.connection)
+        assertTrue(gate.isOpen())
+        assertEquals("usb:7:8:dac", resources.selectedDeviceKey)
+        verify(device).productName
+        resources.closeIdleConnection(connection)
+        resources.endDeviceSession()
+    }
+
+    @Test
+    fun repluggedDacWithTheSameKeyCannotClaimTheResolvedSession() {
+        val context = mock(Context::class.java)
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceId).thenReturn(42)
+        `when`(device.deviceName).thenReturn("usb-42")
+        `when`(device.productName).thenReturn("DAC")
+        val gate = UsbExclusiveIoGate()
+        val resources = usbResources(gate, device, connection)
+        val key = "usb:0:0:dac"
+        assertEquals(null, resources.openDevice(context, "auto", UsbSessionDevice(41, "usb-41", key)))
+        verify(connection).close()
+        assertFalse(gate.isOpen())
+        assertEquals(null, resources.sessionDevice)
+    }
+
+    @Test
+    fun `a different device after selection is closed before the write gate opens`() {
+        val gate = UsbExclusiveIoGate()
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.deviceName).thenReturn("usb-41")
+        `when`(device.productName).thenReturn("Replacement")
+        val resources = usbResources(gate, device, connection)
+        assertEquals(null, resources.openDevice(mock(Context::class.java), "usb:0:0:original"))
+        verify(connection).close()
+        assertFalse(gate.isOpen())
+        assertEquals(null, resources.sessionDevice)
+    }
+
+    @Test
+    fun `a stale attach is ignored and an unreadable detach matches the active session`() {
+        val gate = UsbExclusiveIoGate()
+        val active = mock(UsbDevice::class.java)
+        `when`(active.deviceName).thenReturn("usb-41")
+        val connection = mock(UsbDeviceConnection::class.java)
+        val resources = usbResources(gate, active, connection)
+        val context = mock(Context::class.java)
+        val opened = checkNotNull(resources.openDevice(context, "auto"))
+        val stale = mock(UsbDevice::class.java)
+        `when`(stale.interfaceCount).thenThrow(IllegalStateException("detached"))
+        `when`(stale.deviceId).thenThrow(SecurityException("unavailable"))
+        assertFalse(resources.isAudioStreamingDevice(stale))
+        assertTrue(resources.matchesActiveDevice(stale))
+        assertEquals("unavailable", resources.detachedDeviceDescription(stale))
+        resources.endDeviceSession()
+        resources.closeIdleConnection(opened.connection)
+        assertFalse(resources.matchesActiveDevice(stale))
+    }
+
+    @Test
+    fun `a failure reading the descriptor for diagnostics cannot prevent cleanup`() {
+        val gate = UsbExclusiveIoGate()
+        val native = RecordingNativePort().apply { openHandles.add(0L) }
+        val resources = resources(gate, native)
+        val device = openedDevice()
+        `when`(device.connection.fileDescriptor).thenThrow(IllegalStateException("closed"))
+        gate.open()
+        val result = resources.openTone(mock(Context::class.java), device)
+        assertEquals(0L, result.handle)
+        verify(device.connection).close()
+        assertFalse(gate.isOpen())
+    }
+
+    private fun usbResources(gate: UsbExclusiveIoGate, device: UsbDevice, connection: UsbDeviceConnection) =
+        UsbExclusiveSessionResources(
+            gate, { _, _ -> }, UsbExclusiveSelectedDeviceKeyPort { "auto" },
+            RecordingNativePort(), RecordingSoundGuard(), { _, _ -> device to connection }
+        )
+
+    @Test
     fun `opened device identity follows the owned connection`() {
         val device = mock(UsbDevice::class.java)
         val connection = mock(UsbDeviceConnection::class.java)
@@ -196,9 +346,11 @@ class UsbExclusiveSessionResourcesTest {
         assertFalse(resources.matchesPreferredDevice(context, device))
         selectedKey = ""
         assertEquals("auto", resources.preferredDeviceKey(context))
-        assertEquals(connection, resources.openDevice(context, "selected")?.connection)
+        val expected = UsbSessionDevice(41, "usb-41", "usb:7:8:dac")
+        assertEquals(connection, resources.openDevice(context, expected.key, expected)?.connection)
         assertTrue(gate.isOpen())
         assertEquals("usb:7:8:dac", resources.selectedDeviceKey)
+        assertEquals(UsbSessionDevice(41, "usb-41", "usb:7:8:dac"), resources.sessionDevice)
         assertEquals("deviceId=41 deviceName=usb-41", resources.detachedDeviceDescription(device))
         assertEquals("deviceId=null deviceName=null", resources.detachedDeviceDescription(null))
         assertTrue(resources.matchesActiveDevice(device))
@@ -216,6 +368,7 @@ class UsbExclusiveSessionResourcesTest {
         assertFalse(resources.hasCloseableSession(0L))
         assertTrue(resources.hasCloseableSession(7L))
         resources.endDeviceSession()
+        assertEquals(null, resources.sessionDevice)
         assertFalse(resources.matchesActiveDevice(device))
         assertFalse(resources.matchesActiveDevice(null))
         assertFalse(gate.isOpen())

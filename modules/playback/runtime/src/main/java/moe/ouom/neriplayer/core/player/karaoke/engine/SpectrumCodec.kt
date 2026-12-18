@@ -35,7 +35,7 @@ internal class SpectrumCodec(private val trained: KaraokeStftLayout) {
         handle = created
         layout = next
         scale = trained.fftSize.toFloat() / next.fftSize
-        VocalWindowNativeBridge.release(previous)
+        releaseVocalResource { VocalWindowNativeBridge.release(previous) }
         return true
     }
 

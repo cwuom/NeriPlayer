@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.merge.playlist
 
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.identity.identity
 
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
@@ -19,42 +20,26 @@ internal data class PlaylistMergeResult(
     val isUpdated: Boolean
 )
 
-internal class SyncPlaylistMerger(private val host: SyncMergeHost) {
+internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val baseline: SyncPlaylistBaseline) {
+    private val names = SyncPlaylistNamePolicy(host, baseline)
+
     fun mergePlaylist(
         local: SyncPlaylist,
         remote: SyncPlaylist,
         lastSyncTime: Long,
-        playlistSongDeletions: List<SyncPlaylistSongDeletion>
+        playlistSongDeletions: List<SyncPlaylistSongDeletion>,
+        clearRecorded: Boolean = false
     ): PlaylistMergeResult {
         val systemDescriptor = host.systemPlaylist(local.id, local.name)
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
-        val isFavorites = resolvedPlaylistId == host.favoritesPlaylistId
-        val localChangedAfterSync = local.modifiedAt > lastSyncTime
-        val remoteChangedAfterSync = remote.modifiedAt > lastSyncTime
-
-        val name = SyncPlaylistNamePolicy(host).resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
-        var isUpdated = name.isUpdated
-
-        val songMergeResult = SyncPlaylistSongMergePolicy.mergeSongs(
-            localSongs = local.songs,
-            remoteSongs = remote.songs,
-            localModifiedAt = local.modifiedAt,
-            remoteModifiedAt = remote.modifiedAt,
-            localChangedAfterSync = localChangedAfterSync,
-            remoteChangedAfterSync = remoteChangedAfterSync,
-            lastSyncTime = lastSyncTime,
-            isFavorites = isFavorites
-        )
+        val name = names.resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
+        val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, clearRecorded)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,
             songs = songMergeResult.songs,
             deletions = playlistSongDeletions
         )
-        if (songMergeResult.isUpdated || mergedSongs.size != songMergeResult.songs.size) {
-            isUpdated = true
-        }
-
         val identityChanges = countIdentityChanges(local.songs, mergedSongs)
 
         return PlaylistMergeResult(
@@ -69,8 +54,38 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost) {
             conflict = name.conflict,
             songsAdded = identityChanges.added,
             songsRemoved = identityChanges.removed,
-            isUpdated = isUpdated
+            isUpdated = name.isUpdated || songMergeResult.isUpdated || mergedSongs.size != songMergeResult.songs.size
         )
+    }
+
+    private fun mergeMembers(
+        local: SyncPlaylist,
+        remote: SyncPlaylist,
+        playlistId: Long,
+        lastSyncTime: Long,
+        clearRecorded: Boolean
+    ): SyncPlaylistSongMergePolicy.Result {
+        val changes = baseline.membershipChanges(local, remote)
+        if (changes != null && changes.first != changes.second) {
+            return SyncPlaylistSongMergePolicy.mergeMembershipEdit(local, remote, changes.second, clearRecorded)
+        }
+        return SyncPlaylistSongMergePolicy.mergeSongs(
+            localSongs = local.songs,
+            remoteSongs = remote.songs,
+            localModifiedAt = local.modifiedAt,
+            remoteModifiedAt = remote.modifiedAt,
+            localChangedAfterSync = local.modifiedAt > lastSyncTime,
+            remoteChangedAfterSync = remote.modifiedAt > lastSyncTime,
+            lastSyncTime = lastSyncTime,
+            isFavorites = playlistId == host.favoritesPlaylistId,
+            retainUnmatchedLegacy = changes?.first ?: retainWithoutSnapshot(local, remote, clearRecorded)
+        )
+    }
+
+    private fun retainWithoutSnapshot(local: SyncPlaylist, remote: SyncPlaylist, clearRecorded: Boolean): Boolean {
+        if (baseline.remoteVersionKnown) return false
+        // 旧客户端可能只用空歌单表示清空
+        return clearRecorded || (local.songs.isNotEmpty() && remote.songs.isNotEmpty())
     }
 
     private fun countIdentityChanges(localSongs: List<SyncSong>, mergedSongs: List<SyncSong>): SongIdentityChanges {

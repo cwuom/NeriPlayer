@@ -226,7 +226,8 @@ void SpeakerStage::processLoudness(float* left, float* right, int frames) {
     }
 }
 
-void SpeakerStage::process(float* left, float* right, int frames) {
+void SpeakerStage::process(float* left, float* right, ProcessingSpan span) {
+    const int frames = span.frames;
     if (!active()) {
         return;
     }
@@ -237,16 +238,13 @@ void SpeakerStage::process(float* left, float* right, int frames) {
             highPassB_.processBlock(left, right, frames);
         }
     }
-    harmonics_.process(left, right, frames);
+    harmonics_.process(left, right, span);
+    if (span.offset == 0) clarity_.prepareBlock();
     clarity_.process(left, right, frames);
-    const float expandStart = expand_.value();
-    expand_.advance();
-    const float expandEnd = expand_.value();
-    if (expandStart > 0.0f || expandEnd > 0.0f) {
-        const float step = (expandEnd - expandStart) / static_cast<float>(std::max(frames, 1));
-        float expand = expandStart;
+    const auto width = expand_.ramp(span);
+    if (width.start > 0.0f || width.end > 0.0f) {
         for (int i = 0; i < frames; ++i) {
-            expand += step;
+            const float expand = width.at(i);
             const float mid = 0.5f * (left[i] + right[i]);
             const float side = 0.5f * (left[i] - right[i]) * (1.0f + 0.6f * expand);
             left[i] = mid + side;
@@ -283,12 +281,11 @@ void OutputStage::reset() {
     holdRemaining_ = 0;
 }
 
-void OutputStage::process(float* left, float* right, int frames) {
-    const float gainStart = gain_.value();
-    gain_.advance();
-    const float gainEnd = gain_.value();
-    applyGainRamp(left, frames, gainStart, gainEnd);
-    applyGainRamp(right, frames, gainStart, gainEnd);
+void OutputStage::process(float* left, float* right, ProcessingSpan span) {
+    const int frames = span.frames;
+    const auto gain = gain_.ramp(span);
+    applyGainRamp(left, frames, gain);
+    applyGainRamp(right, frames, gain);
     if (limiterEnabled_) {
         float minimumGain = limiterGain_;
         for (int i = 0; i < frames; ++i) {

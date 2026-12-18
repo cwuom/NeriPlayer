@@ -73,6 +73,8 @@ internal class WebDavSyncBackend(
         metadataGuard { version.lastKnownFingerprint?.let(webDavStorage::saveLastRemoteFingerprint) }
     }
     override fun saveSyncTime(timestamp: Long) { metadataGuard { webDavStorage.saveLastSyncTime(timestamp) } }
+    override fun playlistCheckpoint(): String? = webDavStorage.playlistCheckpoint()
+    override fun savePlaylistCheckpoint(checkpoint: String) { metadataGuard { webDavStorage.savePlaylistCheckpoint(checkpoint) } }
     override fun saveCompletedSyncTime(timestamp: Long): Boolean = metadataGuard { webDavStorage.saveLastCompletedSyncTime(timestamp) }
     override fun scheduleFollowUp() {
         followUp()

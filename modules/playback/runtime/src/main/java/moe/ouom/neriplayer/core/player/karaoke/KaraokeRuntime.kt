@@ -47,11 +47,11 @@ internal fun karaokeStatusOf(
     wetSeen: Boolean
 ): Pair<KaraokeEngineStatus, KaraokeBlocker?> = when {
     !snapshot.enabled -> KaraokeEngineStatus.OFF to null
+    snapshot.gains.isUniform && formatSupported -> KaraokeEngineStatus.ACTIVE to null
+    !formatSupported -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT
     snapshot.blocker != null -> KaraokeEngineStatus.BLOCKED to snapshot.blocker
     snapshot.model == null -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.NOT_INSTALLED
-    !formatSupported -> KaraokeEngineStatus.BLOCKED to KaraokeBlocker.UNSUPPORTED_FORMAT
-    // 两路响度相同，或者还没有音频在播放：没有需要等待的事情
-    !snapshot.separates || progress == null -> KaraokeEngineStatus.ACTIVE to null
+    progress == null -> KaraokeEngineStatus.ACTIVE to null
     progress.wet && !progress.starved -> KaraokeEngineStatus.ACTIVE to null
     wetSeen -> KaraokeEngineStatus.CATCHING_UP to null
     else -> KaraokeEngineStatus.PREPARING to null
@@ -69,7 +69,7 @@ internal class KaraokeRuntimeHost(
 /** 推理线程上发生的事情，参数里的模型 id 用来识别换模型之后才到的旧通知 */
 internal interface KaraokeRuntimeEvents {
     /** 完成一个窗口：前进的音频秒数和计算秒数 */
-    fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double)
+    fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double, bufferedSeconds: Float = 0f)
     fun onLoadFailed(modelId: String)
     fun onMemoryShort(modelId: String)
 
@@ -162,7 +162,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
             )
         }
         KaraokeRuntimeState.updateStats { it.measured(model, threads, speed) }
-        events?.onWindowMeasured(model.id, audioSeconds, computeSeconds)
+        events?.onWindowMeasured(model.id, audioSeconds, computeSeconds, KaraokeRuntimeState.stats.value.bufferedSeconds)
     }
 
     // 换了模型、线程数或处理器，以前的速度就不再有参考价值

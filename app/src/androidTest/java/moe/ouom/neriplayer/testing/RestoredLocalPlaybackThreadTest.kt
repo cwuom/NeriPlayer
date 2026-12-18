@@ -816,27 +816,31 @@ class RestoredLocalPlaybackThreadTest {
                 BundleCompat.getParcelable(it.notification.extras, Notification.EXTRA_MEDIA_SESSION,
                     MediaSession.Token::class.java) == controller.sessionToken
         }?.notification ?: return false
-        val sessionText = currentPlayingSessionText(song) ?: return false
-        if (sessionText.forceLyrics != notificationLyricsEnabled || sessionText.colorOs) return false
+        val source = currentLyricInputs() ?: return false
+        if (source.forceLyrics != notificationLyricsEnabled || source.colorOs) return false
+        // 从测试歌曲推导预期内容，避免用服务自身的格式化结果验证服务
+        val expectedTitle: String
+        val expectedArtist: String
         if (notificationLyricsEnabled) {
-            val expectedLine = lyrics.first().substringAfter("]")
-            val expectedTranslation = lyrics[1].takeIf(String::isNotEmpty)?.substringAfter("]")
-            val expectedArtist = expectedTranslation ?: "$title - $artist"
-            if (sessionText.lyric != expectedLine || sessionText.translation.orEmpty() != expectedTranslation.orEmpty() ||
-                sessionText.title != expectedLine || sessionText.artist != expectedArtist
-            ) return false
-            if (expectedTranslation != null &&
+            expectedTitle = lyrics.first().substringAfter("]")
+            val translation = lyrics[1].takeIf(String::isNotEmpty)?.substringAfter("]")
+            expectedArtist = translation ?: "$title - $artist"
+            if (source.lyric != expectedTitle || source.translation.orEmpty() != translation.orEmpty()) return false
+            if (translation != null &&
                 metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION) != "$title - $artist"
             ) return false
-        } else if (sessionText.title != title || sessionText.artist != artist) return false
+        } else {
+            expectedTitle = title
+            expectedArtist = artist
+        }
         return song.id == songId && song.displayName() == title && song.displayArtist() == artist &&
             listOf(song.matchedLyric, song.matchedTranslatedLyric, song.matchedRomanizedLyric) == lyrics &&
             (hasArtwork || song.coverUrl == null && song.customCoverUrl == null) &&
             PlayerManager.isPlayingFlow.value && controller.playbackState?.state == PlaybackState.STATE_PLAYING &&
-            metadata.getString(MediaMetadata.METADATA_KEY_TITLE) == sessionText.title &&
-            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) == sessionText.artist &&
-            metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) == sessionText.displayTitle &&
-            metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) == sessionText.displaySubtitle &&
+            metadata.getString(MediaMetadata.METADATA_KEY_TITLE) == expectedTitle &&
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) == expectedArtist &&
+            metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) == expectedTitle &&
+            metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) == expectedArtist &&
             (metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) != null) == hasArtwork &&
             (metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON) != null) == hasArtwork &&
             notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title &&
@@ -891,7 +895,7 @@ class RestoredLocalPlaybackThreadTest {
             "playWhenReady" to PlayerManager.playWhenReadyFlow.value,
             "controlPlaying" to PlayerManager.playbackControlPlayingFlow.value,
             "positionMs" to PlayerManager.playbackPositionFlow.value) }
-        capture("source") { currentPlayingSessionText(song) }
+        capture("source") { currentLyricInputs() }
         capture("lyricSwitches") {
             val outputs = checkNotNull((PlayerManager.field("playerPreferences")
                 .field("lyricOutputState") as AtomicReference<*>).get())
@@ -934,33 +938,24 @@ class RestoredLocalPlaybackThreadTest {
         val dynamicIsland: Boolean, val externalLyrics: Boolean, val externalTranslation: Boolean, val colorOs: Boolean
     )
 
-    private data class PlayingSessionText(
-        val title: String, val artist: String, val displayTitle: String, val displaySubtitle: String,
+    private data class LyricInputs(
         val lyric: String?, val translation: String?, val forceLyrics: Boolean, val colorOs: Boolean,
         val audioDeviceType: Int?, val bluetoothMode: String
     )
 
-    private fun currentPlayingSessionText(song: SongItem): PlayingSessionText? {
+    private fun currentLyricInputs(): LyricInputs? {
         val service = activeService() ?: return null
         val owner = checkNotNull((service.field("presentationOwnerDelegate") as Lazy<*>).value)
         val source = owner.field("source")
         val inputs = source.javaClass.getMethod("metadata").invoke(source)
         fun input(name: String): Any? = inputs.javaClass.getMethod(name).invoke(inputs)
         val payload = checkNotNull(input("getPayload"))
-        val forceLyrics = input("getForceSendLyrics") as Boolean
-        val colorOs = input("getColorOsLyricsEnabled") as Boolean
-        val audioDeviceType = input("getAudioDeviceType") as? Int
-        val bluetoothMode = owner.field("bluetoothMode")
-        val method = Class.forName(
-            "moe.ouom.neriplayer.core.player.service.presentation.PlaybackServiceMetadataPresentationKt"
-        ).declaredMethods.single { it.name == "serviceMetadataText" }.apply { isAccessible = true }
-        val projection = checkNotNull(method.invoke(null, song, payload, audioDeviceType, forceLyrics,
-            bluetoothMode, input("getAlbum"), colorOs))
-        fun text(name: String): String = projection.javaClass.getMethod(name).invoke(projection) as String
         fun lyric(name: String): String? = payload.javaClass.getMethod(name).invoke(payload) as? String
-        return PlayingSessionText(text("getTitle"), text("getArtist"), text("getDisplayTitle"),
-            text("getDisplaySubtitle"), lyric("getLyric"), lyric("getTranslation"), forceLyrics, colorOs,
-            audioDeviceType, bluetoothMode.toString())
+        return LyricInputs(
+            lyric("getLyric"), lyric("getTranslation"),
+            input("getForceSendLyrics") as Boolean, input("getColorOsLyricsEnabled") as Boolean,
+            input("getAudioDeviceType") as? Int, owner.field("bluetoothMode").toString()
+        )
     }
 
     private fun assumeNoFixtureSyncTargets() {

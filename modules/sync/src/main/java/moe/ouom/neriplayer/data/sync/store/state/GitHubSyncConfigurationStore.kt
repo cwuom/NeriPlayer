@@ -53,8 +53,7 @@ internal class GitHubSyncConfigurationStore(private val encryptedPrefs: SharedPr
     }
 
     fun saveLastSyncTime(timestamp: Long) {
-        encryptedPrefs.edit { putLong(KEY_LAST_SYNC_TIME, timestamp) }
-        completionTime.notifyChanged()
+        completionTime.saveMergeTime(KEY_LAST_SYNC_TIME, timestamp)
     }
 
     fun getLastSyncTime(): Long {
@@ -62,6 +61,10 @@ internal class GitHubSyncConfigurationStore(private val encryptedPrefs: SharedPr
     }
 
     fun saveLastCompletedSyncTime(timestamp: Long) = completionTime.save(timestamp)
+
+    fun playlistCheckpoint(): String? = completionTime.playlistCheckpoint(::storedRepository)
+
+    fun savePlaylistCheckpoint(checkpoint: String) = completionTime.savePlaylistCheckpoint(checkpoint, ::storedRepository)
 
     fun captureSyncMetadataGuard(): (() -> Unit) -> Boolean = completionTime.captureConfigurationGuard()
 

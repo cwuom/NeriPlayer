@@ -194,7 +194,6 @@ object PlayerManager {
     internal val initializationInProgress: Boolean get() = engine.initializationInProgress
     internal val application: Application get() = engine.application
     internal val player: ExoPlayer get() = engine.player
-    internal val interactiveNowPlayingVisible: Boolean get() = engine.interactiveNowPlayingVisible
     internal val cache: Cache? get() = engine.cache
     internal val playbackMediaCacheOwner: moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner?
         get() = engine.playbackMediaCacheOwner
@@ -1132,9 +1131,7 @@ object PlayerManager {
         playbackTransportOwner.applyWakeModeForUrl(url)
     }
 
-    fun updateInteractiveNowPlayingVisible(visible: Boolean) {
-        engine.updateInteractiveNowPlayingVisible(visible)
-    }
+    fun updateInteractiveNowPlayingVisible(visible: Boolean) = progressUpdates.updateInteractiveNowPlayingVisible(visible)
 
     internal fun cancelVolumeFade(resetToFull: Boolean = false) =
         playbackVolume.cancelVolumeFade(resetToFull)
@@ -1171,7 +1168,10 @@ object PlayerManager {
     internal fun updateAudioOffloadPreferences(reason: String) = audioOffload.updateAudioOffloadPreferences(reason)
     internal fun handleUsbExclusivePlaybackSettingChanged(enabled: Boolean) = audioRouteControl.handleUsbExclusivePlaybackSettingChanged(enabled)
     internal fun cancelUsbExclusiveRecovery(reason: String) = audioRouteControl.cancelUsbExclusiveRecovery(reason)
-    fun updateUsbExclusiveForegroundState(foreground: Boolean, reason: String) = usbExclusiveLivenessOwner.updateForegroundState(foreground, reason)
+    fun updateUsbExclusiveForegroundState(foreground: Boolean, reason: String) {
+        usbExclusiveLivenessOwner.updateForegroundState(foreground, reason)
+        if (foreground) playbackProgressTicker.requestRefresh()
+    }
     fun recoverUsbExclusivePlaybackOnForeground(reason: String) = usbExclusiveLivenessOwner.recoverOnForeground(reason)
     internal fun retryUsbExclusivePlayback(reason: String) = usbPlaybackRouteOwner.retry(reason)
     internal fun scheduleUsbExclusiveTransportRecovery(reason: String) = usbPlaybackRouteOwner.scheduleTransportRecovery(reason)

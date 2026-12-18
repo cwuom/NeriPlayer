@@ -1,13 +1,12 @@
 #include "usb/exclusive/usb_exclusive_session_internal.h"
+#include "usb/exclusive/usb_drain_slots.h"
 
 #include <android/log.h>
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
-#include <new>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -20,22 +19,22 @@
 
 namespace neri::usb::exclusive {
 
-struct ParkedHandleSlot {
-    std::shared_ptr<UsbExclusiveHandle> handle;
-    std::chrono::steady_clock::time_point parkedAt {};
-    int quarantineIndex = 0;
-    bool pumpActive = false;
-};
-
 std::mutex g_handleRegistryLock;
 std::unordered_map<jlong, std::shared_ptr<UsbExclusiveHandle>> g_handleRegistry;
 std::atomic<jlong> g_nextHandleToken { 1 };
 std::atomic<int> g_nextQuarantineIndex { 1 };
-std::atomic<int> g_quarantinedDrainHandles { 0 };
-std::mutex g_parkedHandlesLock;
-std::array<ParkedHandleSlot, kMaximumParkedHandles> g_parkedHandles;
-std::array<std::shared_ptr<UsbExclusiveHandle>, kMaximumHardRetainedHandles>
-    g_hardRetainedHandles;
+UsbDrainSlots<UsbExclusiveHandle, kMaximumParkedHandles> g_drainSlots;
+
+bool reserveDrainSlot(const std::shared_ptr<UsbExclusiveHandle>& handle) {
+    if (g_drainSlots.reserve(handle)) return true;
+    const auto stats = g_drainSlots.stats();
+    LOGE(
+        "USB recovery capacity exhausted: capacity=%zu parked=%zu highWater=%zu longestMs=%lld",
+        kMaximumParkedHandles, stats.parked, stats.highWater,
+        static_cast<long long>(stats.longestDrainMs)
+    );
+    return false;
+}
 
 int parkedExponentialBackoffMs(int consecutiveErrors) {
     const int shift = std::min(std::max(0, consecutiveErrors - 1), 6);
@@ -78,161 +77,6 @@ std::shared_ptr<UsbExclusiveHandle> takeHandle(jlong token) {
     return handle;
 }
 
-size_t parkedHandleCountLocked() {
-    return static_cast<size_t>(std::count_if(
-        g_parkedHandles.begin(),
-        g_parkedHandles.end(),
-        [](const ParkedHandleSlot& slot) {
-            return slot.handle != nullptr;
-        }
-    ));
-}
-
-int parkHandleForRecovery(
-    const std::shared_ptr<UsbExclusiveHandle>& handle,
-    int quarantineIndex,
-    const char* reason
-) noexcept {
-    if (handle == nullptr) {
-        return -1;
-    }
-    try {
-        std::lock_guard<std::mutex> guard(g_parkedHandlesLock);
-        for (size_t slotIndex = 0; slotIndex < g_parkedHandles.size(); ++slotIndex) {
-            ParkedHandleSlot& slot = g_parkedHandles[slotIndex];
-            if (slot.handle != nullptr) {
-                continue;
-            }
-            slot.handle = handle;
-            slot.parkedAt = std::chrono::steady_clock::now();
-            slot.quarantineIndex = quarantineIndex;
-            slot.pumpActive = true;
-            LOGE(
-                "parked USB handle: index=%d slot=%zu reason=%s parkedCount=%zu "
-                "inFlight=%d",
-                quarantineIndex,
-                slotIndex,
-                reason != nullptr ? reason : "unknown",
-                parkedHandleCountLocked(),
-                handle->transfer.inFlightTransfers.load()
-            );
-            return static_cast<int>(slotIndex);
-        }
-        LOGE(
-            "USB parked handle registry full: capacity=%zu index=%d inFlight=%d",
-            g_parkedHandles.size(),
-            quarantineIndex,
-            handle->transfer.inFlightTransfers.load()
-        );
-    } catch (const std::exception& error) {
-        LOGE("failed to park USB handle: index=%d error=%s", quarantineIndex, error.what());
-    } catch (...) {
-        LOGE("failed to park USB handle: index=%d error=unknown", quarantineIndex);
-    }
-    return -1;
-}
-
-void hardRetainHandle(
-    const std::shared_ptr<UsbExclusiveHandle>& handle,
-    int quarantineIndex,
-    const char* reason
-) noexcept {
-    if (handle == nullptr) {
-        return;
-    }
-    try {
-        std::lock_guard<std::mutex> guard(g_parkedHandlesLock);
-        for (size_t slotIndex = 0; slotIndex < g_hardRetainedHandles.size(); ++slotIndex) {
-            if (g_hardRetainedHandles[slotIndex] != nullptr) {
-                continue;
-            }
-            g_hardRetainedHandles[slotIndex] = handle;
-            LOGE(
-                "hard-retained USB handle: index=%d slot=%zu reason=%s inFlight=%d",
-                quarantineIndex,
-                slotIndex,
-                reason != nullptr ? reason : "unknown",
-                handle->transfer.inFlightTransfers.load()
-            );
-            return;
-        }
-    } catch (...) {
-    }
-
-    auto* leakedHandle = new (std::nothrow) std::shared_ptr<UsbExclusiveHandle>(handle);
-    static_cast<void>(leakedHandle);
-    LOGE(
-        "hard-retained USB handle outside fixed registry: index=%d reason=%s "
-        "retained=%d inFlight=%d",
-        quarantineIndex,
-        reason != nullptr ? reason : "unknown",
-        leakedHandle != nullptr ? 1 : 0,
-        handle->transfer.inFlightTransfers.load()
-    );
-}
-
-bool setParkedPumpActive(
-    size_t slotIndex,
-    const UsbExclusiveHandle* expectedHandle,
-    bool active
-) noexcept {
-    try {
-        std::lock_guard<std::mutex> guard(g_parkedHandlesLock);
-        if (slotIndex >= g_parkedHandles.size()) {
-            return false;
-        }
-        ParkedHandleSlot& slot = g_parkedHandles[slotIndex];
-        if (slot.handle.get() != expectedHandle) {
-            return false;
-        }
-        slot.pumpActive = active;
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
-
-void releaseParkedHandle(
-    size_t slotIndex,
-    const UsbExclusiveHandle* expectedHandle,
-    const char* source
-) noexcept {
-    try {
-        size_t parkedCount = 0;
-        int quarantineIndex = 0;
-        {
-            std::lock_guard<std::mutex> guard(g_parkedHandlesLock);
-            if (slotIndex >= g_parkedHandles.size()) {
-                return;
-            }
-            ParkedHandleSlot& slot = g_parkedHandles[slotIndex];
-            if (slot.handle.get() != expectedHandle) {
-                return;
-            }
-            quarantineIndex = slot.quarantineIndex;
-            slot.handle.reset();
-            slot.parkedAt = {};
-            slot.quarantineIndex = 0;
-            slot.pumpActive = false;
-            parkedCount = parkedHandleCountLocked();
-        }
-        const int activeQuarantines = g_quarantinedDrainHandles.fetch_sub(1) - 1;
-        LOGI(
-            "reclaimed parked USB handle: index=%d slot=%zu source=%s parkedCount=%zu "
-            "activeQuarantines=%d",
-            quarantineIndex,
-            slotIndex,
-            source != nullptr ? source : "unknown",
-            parkedCount,
-            activeQuarantines
-        );
-    } catch (const std::exception& error) {
-        LOGE("failed to release parked USB handle slot=%zu error=%s", slotIndex, error.what());
-    } catch (...) {
-        LOGE("failed to release parked USB handle slot=%zu error=unknown", slotIndex);
-    }
-}
-
 void finishParkedHandle(
     const std::shared_ptr<UsbExclusiveHandle>& handle,
     size_t slotIndex,
@@ -240,7 +84,7 @@ void finishParkedHandle(
 ) noexcept {
     if (handle == nullptr || streamTransfersOutstanding(handle.get())) {
         if (handle != nullptr) {
-            setParkedPumpActive(slotIndex, handle.get(), false);
+            g_drainSlots.defer(slotIndex, handle.get());
         }
         return;
     }
@@ -251,12 +95,19 @@ void finishParkedHandle(
             finishClosedUsbResources(handle.get());
             markInterfaceTransitionLocked();
         }
-        releaseParkedHandle(slotIndex, handle.get(), source);
+        if (g_drainSlots.reclaim(slotIndex, handle.get())) {
+            const auto stats = g_drainSlots.stats();
+            LOGI(
+                "reclaimed USB handle: slot=%zu source=%s parked=%zu highWater=%zu longestMs=%lld",
+                slotIndex, source, stats.parked, stats.highWater,
+                static_cast<long long>(stats.longestDrainMs)
+            );
+        }
     } catch (const std::exception& error) {
-        setParkedPumpActive(slotIndex, handle.get(), false);
+        g_drainSlots.defer(slotIndex, handle.get());
         LOGE("failed to finalize parked USB handle slot=%zu error=%s", slotIndex, error.what());
     } catch (...) {
-        setParkedPumpActive(slotIndex, handle.get(), false);
+        g_drainSlots.defer(slotIndex, handle.get());
         LOGE("failed to finalize parked USB handle slot=%zu error=unknown", slotIndex);
     }
 }
@@ -349,23 +200,51 @@ void pumpParkedHandleUntilReclaimed(
     finishParkedHandle(handle, slotIndex, "quarantine_thread");
 }
 
-void serviceParkedHandlesOnce() noexcept {
-    for (size_t slotIndex = 0; slotIndex < g_parkedHandles.size(); ++slotIndex) {
-        std::shared_ptr<UsbExclusiveHandle> handle;
-        int quarantineIndex = 0;
-        try {
-            std::lock_guard<std::mutex> guard(g_parkedHandlesLock);
-            ParkedHandleSlot& slot = g_parkedHandles[slotIndex];
-            if (slot.handle == nullptr || slot.pumpActive) {
-                continue;
-            }
-            slot.pumpActive = true;
-            handle = slot.handle;
-            quarantineIndex = slot.quarantineIndex;
-        } catch (...) {
-            continue;
-        }
+void startDrainPump(
+    const std::shared_ptr<UsbExclusiveHandle>& handle,
+    size_t parkedSlot,
+    int quarantineIndex
+) noexcept {
+    try {
+        std::thread([handle, quarantineIndex, parkedSlot]() {
+            LOGW(
+                "USB close quarantined for cancel drain: index=%d slot=%zu inFlight=%d",
+                quarantineIndex,
+                parkedSlot,
+                handle->transfer.inFlightTransfers.load()
+            );
+            pumpParkedHandleUntilReclaimed(
+                handle,
+                parkedSlot,
+                quarantineIndex
+            );
+        }).detach();
+    } catch (const std::system_error& error) {
+        g_drainSlots.defer(parkedSlot, handle.get());
+        LOGE(
+            "USB close quarantine thread failed, registry will retain handle: %s "
+            "slot=%zu activeQuarantines=%zu",
+            error.what(),
+            parkedSlot,
+            g_drainSlots.stats().parked
+        );
+    } catch (...) {
+        g_drainSlots.defer(parkedSlot, handle.get());
+        LOGE(
+            "USB close quarantine thread failed, registry will retain handle: unknown "
+            "slot=%zu activeQuarantines=%zu",
+            parkedSlot,
+            g_drainSlots.stats().parked
+        );
+    }
+}
 
+void serviceParkedHandlesOnce() noexcept {
+    for (size_t slotIndex = 0; slotIndex < kMaximumParkedHandles; ++slotIndex) {
+        const auto work = g_drainSlots.claim(slotIndex);
+        if (!work) continue;
+        const auto& handle = work.handle;
+        const int quarantineIndex = work.index;
         timeval timeout = timeoutFromMilliseconds(0);
         const int rc = handle->device.ctx != nullptr &&
                 streamTransfersOutstanding(handle.get())
@@ -386,7 +265,7 @@ void serviceParkedHandlesOnce() noexcept {
         if (!streamTransfersOutstanding(handle.get())) {
             finishParkedHandle(handle, slotIndex, "native_open");
         } else {
-            setParkedPumpActive(slotIndex, handle.get(), false);
+            startDrainPump(handle, slotIndex, quarantineIndex);
         }
     }
 }
@@ -397,49 +276,12 @@ void quarantineCloseHandle(const std::shared_ptr<UsbExclusiveHandle>& handle) no
     }
 
     const int quarantineIndex = g_nextQuarantineIndex.fetch_add(1);
-    g_quarantinedDrainHandles.fetch_add(1);
-    const int parkedSlot = parkHandleForRecovery(
-        handle,
-        quarantineIndex,
-        "cancel_drain_timeout"
-    );
+    const int parkedSlot = g_drainSlots.park(handle.get(), quarantineIndex);
     if (parkedSlot < 0) {
-        hardRetainHandle(handle, quarantineIndex, "parked_registry_full");
-        g_quarantinedDrainHandles.fetch_sub(1);
+        LOGE("USB close has no active drain reservation: index=%d", quarantineIndex);
         return;
     }
-    try {
-        std::thread([handle, quarantineIndex, parkedSlot]() {
-            LOGW(
-                "USB close quarantined for cancel drain: index=%d slot=%d inFlight=%d",
-                quarantineIndex,
-                parkedSlot,
-                handle->transfer.inFlightTransfers.load()
-            );
-            pumpParkedHandleUntilReclaimed(
-                handle,
-                static_cast<size_t>(parkedSlot),
-                quarantineIndex
-            );
-        }).detach();
-    } catch (const std::system_error& error) {
-        setParkedPumpActive(static_cast<size_t>(parkedSlot), handle.get(), false);
-        LOGE(
-            "USB close quarantine thread failed, registry will retain handle: %s "
-            "slot=%d activeQuarantines=%d",
-            error.what(),
-            parkedSlot,
-            g_quarantinedDrainHandles.load()
-        );
-    } catch (...) {
-        setParkedPumpActive(static_cast<size_t>(parkedSlot), handle.get(), false);
-        LOGE(
-            "USB close quarantine thread failed, registry will retain handle: unknown "
-            "slot=%d activeQuarantines=%d",
-            parkedSlot,
-            g_quarantinedDrainHandles.load()
-        );
-    }
+    startDrainPump(handle, static_cast<size_t>(parkedSlot), quarantineIndex);
 }
 
 bool closeHandleInternal(const std::shared_ptr<UsbExclusiveHandle>& handle) {
@@ -468,7 +310,14 @@ bool closeHandleInternal(const std::shared_ptr<UsbExclusiveHandle>& handle) {
         return false;
     }
 
-    finishClosedUsbResources(handle.get());
+    try {
+        finishClosedUsbResources(handle.get());
+    } catch (...) {
+        LOGE("USB resource cleanup deferred after a close failure");
+        quarantineCloseHandle(handle);
+        return false;
+    }
+    g_drainSlots.releaseActive(handle.get());
     return true;
 }
 

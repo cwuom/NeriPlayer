@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerMonitor
-import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.device.readFreeMemoryMb
 import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
@@ -75,7 +74,7 @@ object Karaoke {
                 runtime = LiveKaraokeRuntimePort,
                 runtimeStats = KaraokeRuntimeState.stats,
                 installer = installer,
-                advice = adviseKaraoke(profile),
+                profile = profile,
                 npuGuard = npuGuard,
                 powerCondition = power.condition,
                 storedSettings = repositories.settingsRepo.settingFlow(setting),

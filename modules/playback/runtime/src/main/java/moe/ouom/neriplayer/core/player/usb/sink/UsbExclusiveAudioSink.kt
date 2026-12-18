@@ -31,6 +31,9 @@ import kotlin.math.max
 import kotlin.math.min
 import moe.ouom.neriplayer.core.player.audio.HIGH_RATE_PCM_SAMPLE_RATE_HZ
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
+import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
+import moe.ouom.neriplayer.core.player.audio.output.blocksPassthrough
+import moe.ouom.neriplayer.core.player.audio.output.watchSystemWrite
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveAudioQualityRecoveryPolicy
@@ -50,6 +53,7 @@ import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
+import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
@@ -68,6 +72,7 @@ internal class UsbExclusiveAudioSink(
     private val observeSystemVolume: Boolean = true,
     private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort,
     pcmWritePort: UsbExclusivePcmWritePort = AndroidUsbExclusivePcmWritePort,
+    private val systemOffload: SystemAudioOffload? = null,
     private val nativeUsbAudioDeviceAvailable: () -> Boolean = {
         hasPermittedUsbAudioOutput(
             context = context,
@@ -145,6 +150,7 @@ internal class UsbExclusiveAudioSink(
 
     private var fallbackConfigured = false
     private var configuredFormat: Format? = null
+    private var compressedOutput: SystemAudioOffload? = null
     private var configuredBufferSize = 0
     private var configuredOutputChannels: IntArray? = null
     private var sampleRate = 0
@@ -205,13 +211,13 @@ internal class UsbExclusiveAudioSink(
     }
 
     override fun supportsFormat(format: Format): Boolean {
-        if (format.requiresPcmDecoding()) return false
+        if (format.blocksPassthrough()) return false
         if (requiresNativePcmOutput(format)) return nativeUsbAudioDeviceAvailable()
         return fallbackSink.supportsFormat(format)
     }
 
     override fun getFormatSupport(format: Format): Int {
-        if (format.requiresPcmDecoding()) return AudioSink.SINK_FORMAT_UNSUPPORTED
+        if (format.blocksPassthrough()) return AudioSink.SINK_FORMAT_UNSUPPORTED
         if (!requiresNativePcmOutput(format)) return fallbackSink.getFormatSupport(format)
         if (!nativeUsbAudioDeviceAvailable()) return AudioSink.SINK_FORMAT_UNSUPPORTED
         return AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
@@ -231,13 +237,12 @@ internal class UsbExclusiveAudioSink(
     }
 
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport {
-        if (format.requiresPcmDecoding()) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
-        return fallbackSink.getFormatOffloadSupport(format)
+        if (host.usbExclusivePlaybackEnabled || usingNative || suppressSystemFallbackPlayback || host.systemAudioReleaseInProgress) {
+            return AudioOffloadSupport.DEFAULT_UNSUPPORTED
+        }
+        if (!format.blocksPassthrough()) return fallbackSink.getFormatOffloadSupport(format)
+        return systemOffload?.supportFor(format, fallbackSink) ?: AudioOffloadSupport.DEFAULT_UNSUPPORTED
     }
-
-    // 部分设备宣称支持 AAC 和 MP3 压缩输出, 实际写入会失效, 让解码器先输出 PCM
-    private fun Format.requiresPcmDecoding(): Boolean =
-        sampleMimeType == MimeTypes.AUDIO_AAC || sampleMimeType == MimeTypes.AUDIO_MPEG
 
     override fun configure(
         inputFormat: Format,
@@ -343,7 +348,7 @@ internal class UsbExclusiveAudioSink(
                 requestStopAfterSuppressedFallback()
                 return false
             }
-            return fallbackSink.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            return compressedOutput.watchSystemWrite { fallbackSink.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount) }
         }
         if (!buffer.hasRemaining()) {
             return true
@@ -534,7 +539,7 @@ internal class UsbExclusiveAudioSink(
 
     override fun playToEndOfStream() {
         if (!usingNative) {
-            fallbackSink.playToEndOfStream()
+            compressedOutput.watchSystemWrite { fallbackSink.playToEndOfStream() }
             return
         }
         if (!inputEnded) {
@@ -652,6 +657,7 @@ internal class UsbExclusiveAudioSink(
         }
         fallbackConfigured = false
         configuredFormat = null
+        compressedOutput = null
         configuredOutputChannels = null
         configuredBufferSize = 0
         resetPlaybackCounters(keepPlayState = false)
@@ -803,11 +809,10 @@ internal class UsbExclusiveAudioSink(
         }
         closeNative()
         compatibility.applyToFallback(volume)
-        fallbackSink.configure(
-            inputFormat,
-            configuredBufferSize,
-            configuredOutputChannels
-        )
+        compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
+        compressedOutput.watchSystemWrite {
+            fallbackSink.configure(inputFormat, configuredBufferSize, configuredOutputChannels)
+        }
         fallbackConfigured = true
         resetPlaybackCounters(keepPlayState = true)
         if (playing) {
@@ -1057,7 +1062,13 @@ internal class UsbExclusiveAudioSink(
         )
         return when (decision.routeAction) {
             UsbExclusiveRecoveryRouteAction.FreshOpen -> {
-                requestImmediateNativeRecoveryAfterTransferFailure(actionReason, runtimeReport)
+                if (metrics.lastError.isUsbActivationClockRejection() &&
+                    !UsbExclusiveSessionController.requestClockRetry(nativeHandle)
+                ) {
+                    stopNativePlaybackAfterRecoveryAction("clock_retry_unavailable", runtimeReport)
+                } else {
+                    requestImmediateNativeRecoveryAfterTransferFailure(actionReason, runtimeReport)
+                }
                 true
             }
             UsbExclusiveRecoveryRouteAction.StopPreserveIntent -> {

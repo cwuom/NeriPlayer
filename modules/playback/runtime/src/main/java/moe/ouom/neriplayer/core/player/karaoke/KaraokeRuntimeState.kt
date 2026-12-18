@@ -97,25 +97,26 @@ internal class KaraokeRuntimeSnapshot(
     val tuning: KaraokeTuning = KaraokeTuning(),
     val blocker: KaraokeBlocker? = null,
     /** 保存算好的人声，重播时直接使用 */
-    val reuseResults: Boolean = false
+    val reuseResults: Boolean = false,
+    /** 自动档受温度或省电限制时，缓冲不足也不能取消节流 */
+    val powerLimited: Boolean = false
 ) {
-    /** 需要真正做分离；两路响度相同时只是整体调音量，不必计算 */
     val separates: Boolean
-        get() = enabled && model != null && blocker == null && gains.needsVocals
+        get() = enabled && model != null && blocker == null && !gains.isUniform
 
     /** 推理线程数；用 NPU 时 CPU 只做前后处理，一个线程就够 */
     val threads: Int get() = if (model?.npu != null) 1 else tuning.threads
 
-    /** 现在要输出的响度；暂时不能分离时两路一起调，不会突然回到原曲的音量 */
+    // 两路等响时不依赖模型，推理受限时也要保留用户选择的整体音量
     val mixGains: MixGains
         get() = when {
-            !enabled || model == null -> MixGains.Unity
-            separates -> gains
+            !enabled -> MixGains.Unity
+            gains.isUniform || separates -> gains
+            model == null -> MixGains.Unity
             else -> gains.withoutVocals()
         }
 
-    /** 输出与原曲不同，音频要经过处理级 */
-    val wanted: Boolean get() = !mixGains.isUnity
+    val mixEnabled: Boolean get() = !mixGains.isUnity
 }
 
 /** 最慢的情况：载入模型，再用单线程算完极致档 7.7 秒的窗口 */

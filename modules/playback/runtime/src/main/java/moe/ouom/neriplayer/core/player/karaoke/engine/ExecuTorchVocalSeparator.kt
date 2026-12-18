@@ -80,7 +80,7 @@ internal class ExecuTorchVocalSeparator private constructor(
                 ready = separator.useLayout(layout)
                 return if (ready) separator else null
             } finally {
-                if (!ready) module.destroy()
+                if (!ready) releaseVocalResource { module.destroy() }
             }
         }
     }

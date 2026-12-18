@@ -37,17 +37,40 @@ data class TrackInsightRecord(
     val revision: Int,
     val updatedAt: Long
 ) {
-    /** 用 [known] 补上这次没有涉及的部分；录音、平台曲目或算法版本变了，旧的就不能沿用。 */
-    fun completedBy(known: TrackInsightRecord?): TrackInsightRecord =
-        if (known == null || !isContinuationOf(known)) this
-        else copy(chorus = chorus ?: known.chorus, mood = mood ?: known.mood)
+    /** 本地第 4 版只改了情绪和节拍，第 3 版的高潮结论仍然有效 */
+    fun reusableAt(targetRevision: Int): TrackInsightRecord? = when {
+        revision == targetRevision -> this
+        source == InsightSource.Local && revision == 3 && targetRevision == 4 ->
+            copy(revision = targetRevision, mood = null)
+        else -> null
+    }
 
-    /** 能否写在 [known] 上面而不丢掉另一版录音的结论。 */
-    internal fun keeps(known: TrackInsightRecord?): Boolean =
-        known == null || revision > known.revision || isContinuationOf(known)
+    fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
+        val previous = known?.reusableAt(revision) ?: return this
+        if (!isContinuationOf(previous)) return this
+        // 只有高潮按时长过滤，补算情绪时沿用定位高潮的录音时长，避免容差逐次漂移
+        val keepingChorus = source == InsightSource.Local && chorus == null && previous.chorus != null
+        return copy(
+            chorus = chorus ?: previous.chorus,
+            mood = mood ?: previous.mood,
+            audioMs = if (keepingChorus) previous.audioMs ?: audioMs else audioMs
+        )
+    }
+
+    /** 分析期间可能已有新答案写入，后台只补事务开始时仍缺的部分 */
+    internal fun asSupplementTo(known: TrackInsightRecord?): TrackInsightRecord? {
+        if (known == null) return this
+        val previous = known.reusableAt(revision) ?: return takeIf { revision > known.revision }
+        if (!isContinuationOf(previous)) return null
+        if (source != InsightSource.Local) return this
+        val newChorus = chorus.takeIf { previous.chorus == null }
+        val newMood = mood.takeIf { previous.mood == null }
+        if (newChorus == null && newMood == null) return null
+        return copy(chorus = newChorus, mood = newMood)
+    }
 
     private fun isContinuationOf(known: TrackInsightRecord): Boolean =
-        revision == known.revision && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
+        source == known.source && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
 }
 
 /**
@@ -115,7 +138,11 @@ class TrackInsightRepository internal constructor(
     suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean = true) =
         database().withTransaction {
             val known = find(identityKey, record.source)
-            if (overwrite || record.keeps(known)) dao.upsert(record.completedBy(known).toEntity(identityKey))
+            if (record.source == InsightSource.Local && known != null && known.revision > record.revision) {
+                return@withTransaction
+            }
+            val update = if (overwrite) record else record.asSupplementTo(known) ?: return@withTransaction
+            dao.upsert(update.completedBy(known).toEntity(identityKey))
         }
 
     private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(

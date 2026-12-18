@@ -69,6 +69,7 @@
     <string name="device_wired_headset">Wired</string>
     <string name="device_bluetooth_headset">Bluetooth</string>
     <string name="device_usb_audio">USB audio</string>
+    <string name="device_external_audio">External audio</string>
     <string name="sleep_timer_finish_current">Stop after current song</string>
     <string name="sleep_timer_finish_playlist">Stop after playlist</string>
     <string name="sleep_timer_start_countdown">Start Countdown</string>

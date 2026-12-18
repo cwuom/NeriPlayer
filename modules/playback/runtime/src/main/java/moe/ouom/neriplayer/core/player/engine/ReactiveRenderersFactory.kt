@@ -49,6 +49,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
+import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
 import moe.ouom.neriplayer.core.player.karaoke.sink.KaraokeAudioSink
@@ -71,6 +72,11 @@ class ReactiveRenderersFactory(
 ) : DefaultRenderersFactory(context) {
     private var forceFfmpegPcm16Output = true
     private lateinit var usbExclusiveAudioSink: UsbExclusiveAudioSink
+    private var systemOffload: SystemAudioOffload? = null
+
+    internal fun setSystemAudioOffload(policy: SystemAudioOffload) = apply {
+        systemOffload = policy
+    }
 
     init {
         val ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.filterTo(linkedSetOf()) { mimeType ->
@@ -151,6 +157,11 @@ class ReactiveRenderersFactory(
         }
     }
 
+    private fun reportTrackPlayback(track: AudioTrack, playing: Boolean) {
+        systemOffload?.onTrackPlayback(track, playing)
+        onTrackPlayback?.invoke(track, playing)
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -164,7 +175,7 @@ class ReactiveRenderersFactory(
             .setAudioTrackBufferSizeProvider(SystemAudioTrackBufferSizeProvider)
             .build()
         val fallbackSink = DefaultAudioSink.Builder(context)
-            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, onTrackPlayback))
+            .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, ::reportTrackPlayback))
             .setAudioProcessors(arrayOf<AudioProcessor>(volumeNormalization, balance, tee))
             .setEnableFloatOutput(enableFloatOutput)
             // 优先使用 Media3 的音频处理链, 避免部分设备在极低倍速下
@@ -175,7 +186,12 @@ class ReactiveRenderersFactory(
             // Media3 只从未包装的 AudioTrack provider 查询路由能力
             override fun getAudioCapabilities() = outputProvider.audioCapabilities
         }
-        val usbSink = UsbExclusiveAudioSink(context.applicationContext, systemSink, host = PlayerManagerUsbExclusiveHostPort)
+        val usbSink = UsbExclusiveAudioSink(
+            context.applicationContext,
+            systemSink,
+            host = PlayerManagerUsbExclusiveHostPort,
+            systemOffload = systemOffload
+        )
         usbExclusiveAudioSink = usbSink
         val effectsSink = AudioEffectsAudioSink(usbSink, usbNativeOutputActive = usbSink::isNativeOutputActive)
         return ReplayGainTagAudioSink(KaraokeAudioSink(effectsSink, KaraokeRuntime))

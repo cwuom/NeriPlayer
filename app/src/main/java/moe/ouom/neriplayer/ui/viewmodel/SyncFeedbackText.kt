@@ -8,7 +8,13 @@ import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
 
-internal fun syncResultText(result: SyncResult, webDav: Boolean): UiText = when (result.messageKind) {
+internal fun syncResultText(result: SyncResult, webDav: Boolean): UiText {
+    val pending = result.pendingRenames
+    val first = pending.firstOrNull() ?: return completedSyncText(result, webDav)
+    return feedbackText(CoreCommonR.string.sync_playlist_rename_pending, pending.size, first.playlistName, first.remotePlaylistName)
+}
+
+private fun completedSyncText(result: SyncResult, webDav: Boolean): UiText = when (result.messageKind) {
     SyncResultMessage.MERGED -> feedbackText(if (webDav) CoreCommonR.string.webdav_sync_success_detail
         else CoreCommonR.string.github_sync_success_detail)
     SyncResultMessage.INITIAL_UPLOADED -> feedbackText(CoreCommonR.string.sync_initial_uploaded)
