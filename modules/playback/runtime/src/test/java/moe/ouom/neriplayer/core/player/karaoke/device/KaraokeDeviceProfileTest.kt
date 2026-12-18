@@ -61,6 +61,36 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `adjacent amounts of reserved device memory keep the same recommendation`() {
+        val fast = profile(List(4) { 3_200_000 } + List(4) { 1_700_000 }, memoryMb = 10_499).copy(matrixUnit = true)
+        val before = adviseKaraoke(fast).recommendedTier
+        val after = adviseKaraoke(fast.copy(totalMemoryMb = 10_500)).recommendedTier
+        assertEquals(before, after)
+        assertEquals(KaraokeModelTier.ULTRA, fast.recommendedTier(ultraMemoryMb = 200))
+        assertEquals(KaraokeModelTier.STANDARD, fast.recommendedTier(ultraMemoryMb = 900))
+        assertEquals(KaraokeModelTier.STANDARD, fast.copy(matrixUnit = false).recommendedTier(ultraMemoryMb = 200))
+        assertEquals(KaraokeModelTier.ULTRA, adviseKaraoke(fast.copy(totalMemoryMb = 12_288)).recommendedTier)
+    }
+
+    @Test
+    fun `unknown clocks start conservatively and thread counts respect actual processors`() {
+        val unknown = profile(emptyList(), memoryMb = 12_288).copy(matrixUnit = true)
+        val advice = adviseKaraoke(unknown)
+        assertEquals(2, advice.balanced.threads)
+        assertEquals(4, advice.maxThreads)
+        assertEquals(KaraokeModelTier.STANDARD, advice.recommendedTier)
+        assertEquals(2, adviseKaraoke(midRange.copy(processors = 2)).maxThreads)
+        assertEquals(1, adviseKaraoke(midRange.copy(processors = 0)).maxThreads)
+    }
+
+    @Test
+    fun `matrix instructions must be present on each reported feature line`() {
+        assertFalse(hasMatrixUnit("Features: fp asimd sme\nFeatures: fp asimd"))
+        assertTrue(hasMatrixUnit("  Features : fp sme\nFeatures\t: asimd sme"))
+        assertFalse(hasMatrixUnit("Features available: sme"))
+    }
+
+    @Test
     fun `devices without a runtime or enough memory are not supported`() {
         assertFalse(adviseKaraoke(flagship.copy(abi = null)).supported)
         assertFalse(adviseKaraoke(entry.copy(totalMemoryMb = 1_900)).supported)

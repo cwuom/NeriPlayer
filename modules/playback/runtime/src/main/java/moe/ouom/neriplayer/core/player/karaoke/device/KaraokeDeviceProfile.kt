@@ -13,7 +13,8 @@ import java.io.IOException
 
 private const val BYTES_PER_MB = 1024L * 1024L
 private const val MIN_MEMORY_MB = 2_800
-private const val ULTRA_MEMORY_MB = 10_500
+// 尚未读取清单时，沿用 nvs-p-v1 声明的运行内存
+private const val REFERENCE_ULTRA_MB = 290
 private const val ULTRA_KHZ = 3_200_000
 private const val FLAGSHIP_KHZ = 3_000_000
 private const val UPPER_MID_KHZ = 2_600_000
@@ -53,10 +54,16 @@ internal fun readKaraokeDeviceProfile(context: Context): KaraokeDeviceProfile {
     )
 }
 
-/** cpuinfo 的 Features 一行列出了 CPU 支持的指令 */
-internal fun hasMatrixUnit(cpuInfo: String): Boolean = cpuInfo.lineSequence()
-    .filter { it.startsWith("Features") }
-    .any { line -> "sme" in line.substringAfter(':').split(' ', '\t') }
+/** 工作线程可能在核心间迁移，不能用单个核心的扩展代表整机 */
+internal fun hasMatrixUnit(cpuInfo: String): Boolean {
+    var found = false
+    for (line in cpuInfo.lineSequence()) {
+        if (line.substringBefore(':').trim() != "Features") continue
+        if ("sme" !in line.substringAfter(':').split(' ', '\t')) return false
+        found = true
+    }
+    return found
+}
 
 private fun readCpuInfo(): String = try {
     File("/proc/cpuinfo").readText()
@@ -80,7 +87,17 @@ internal fun readFreeMemoryMb(context: Context): Int {
 
 /** 现在载入这个模型会不会让系统内存吃紧；模型没写明占用时不限制 */
 internal fun hasRoomForModel(modelMb: Int, freeMb: Int): Boolean =
-    modelMb <= 0 || freeMb >= modelMb * LOAD_HEADROOM + RESERVED_MEMORY_MB
+    modelMb <= 0 || freeMb >= peakMemoryMb(modelMb)
+
+private fun peakMemoryMb(modelMb: Int): Double = modelMb * LOAD_HEADROOM + RESERVED_MEMORY_MB
+
+/** 默认推荐按载入峰值留余量，真正载入时还会单独检查当时的可用内存 */
+internal fun KaraokeDeviceProfile.recommendedTier(ultraMemoryMb: Int = 0): KaraokeModelTier {
+    val workingSet = ultraMemoryMb.takeIf { it > 0 } ?: REFERENCE_ULTRA_MB
+    val fastEnough = matrixUnit && (coreMaxKhz.maxOrNull() ?: 0) >= ULTRA_KHZ
+    val fits = peakMemoryMb(workingSet) <= totalMemoryMb.toDouble() / MODEL_MEMORY_SHARE
+    return if (fastEnough && fits) KaraokeModelTier.ULTRA else KaraokeModelTier.STANDARD
+}
 
 /** 按总内存看，这台设备适不适合长期使用这个模型 */
 internal fun modelFitsDevice(modelMb: Int, totalMemoryMb: Int): Boolean =
@@ -112,7 +129,7 @@ internal fun adviseKaraoke(profile: KaraokeDeviceProfile): KaraokeDeviceAdvice {
         // 读不到频率时按一半是性能核心估计
         profile.processors / 2
     }.coerceAtLeast(1)
-    val maxThreads = bigCores.coerceAtMost(MAX_RECOMMENDED_THREADS)
+    val maxThreads = minOf(bigCores, MAX_RECOMMENDED_THREADS, profile.processors.coerceAtLeast(1))
     val many = maxThreads
     val two = minOf(2, maxThreads)
     val (efficient, balanced, quality) = when {
@@ -128,14 +145,14 @@ internal fun adviseKaraoke(profile: KaraokeDeviceProfile): KaraokeDeviceAdvice {
         )
         else -> Triple(
             KaraokeTuning(threads = two, overlapPercent = 6, lookaheadSeconds = 20, cpuBudgetPercent = 100),
-            KaraokeTuning(threads = many, overlapPercent = 6, lookaheadSeconds = 20, cpuBudgetPercent = 100),
+            // 频率未知时从少量线程开始，只有实测跟不上才逐步增加
+            KaraokeTuning(threads = if (top > 0) many else two, overlapPercent = 6, lookaheadSeconds = 20, cpuBudgetPercent = 100),
             KaraokeTuning(threads = many, overlapPercent = 25, lookaheadSeconds = 20, cpuBudgetPercent = 100)
         )
     }
-    val ultra = profile.matrixUnit && top >= ULTRA_KHZ && profile.totalMemoryMb >= ULTRA_MEMORY_MB
     return KaraokeDeviceAdvice(
         supported = profile.abi != null && profile.totalMemoryMb >= MIN_MEMORY_MB,
-        recommendedTier = if (ultra) KaraokeModelTier.ULTRA else KaraokeModelTier.STANDARD,
+        recommendedTier = profile.recommendedTier(),
         efficient = efficient,
         balanced = balanced,
         quality = quality,
