@@ -84,7 +84,8 @@ class TrackFeatureExtractor(inputRate: Int) {
         centerRatio = centerRatios(),
         harmonicity = output.harmonicity.toArray(),
         onset = onsetDetector.toArray(),
-        onsetRate = rate / SHORT_HOP
+        onsetRate = rate / SHORT_HOP,
+        moodOnset = onsetDetector.relativeOnsets()
     )
 
     private fun centerRatios(): FloatArray {
@@ -273,24 +274,49 @@ internal class OnsetEnvelope(rate: Float) {
     }
     private val previous = FloatArray(BANDS)
     private val buffer = FloatBuffer(16_384)
+    private val previousPower = FloatArray(BANDS)
+    private val powerByBand = FloatArray(BANDS)
+    private val relative = FloatBuffer(16_384)
+    private val decay = exp(-TrackFeatureExtractor.SHORT_HOP / (rate * PEAK_SECONDS))
+    private var peak = 0f
     private var started = false
 
     fun push(power: FloatArray) {
         var flux = 0f
+        peak *= decay
         for (band in 0 until BANDS) {
             var sum = 0f
             val end = max(edges[band] + 1, edges[band + 1]).coerceAtMost(power.size)
             for (bin in edges[band] until end) sum += power[bin]
+            powerByBand[band] = sum
+            peak = max(peak, sum)
             val level = ln(1f + 1e6f * sum)
             if (started) flux += max(0f, level - previous[band])
             previous[band] = level
         }
+        relative.add(if (started) relativeFlux() else 0f)
+        powerByBand.copyInto(previousPower)
         started = true
         buffer.add(flux / BANDS)
     }
 
-    fun toArray(): FloatArray {
-        val raw = buffer.toArray()
+    // 前后两帧共用一个相对噪声底，整体增益在比值中抵消，副歌定位仍用原包络
+    private fun relativeFlux(): Float {
+        val floor = max(peak * NOISE_FRACTION, java.lang.Float.MIN_NORMAL)
+        var sum = 0f
+        for (band in 0 until BANDS) {
+            val current = powerByBand[band]
+            val previous = previousPower[band]
+            if (current > previous) sum += ln((current + floor) / (previous + floor))
+        }
+        return sum / BANDS
+    }
+
+    fun toArray(): FloatArray = centered(buffer.toArray())
+
+    fun relativeOnsets(): FloatArray = centered(relative.toArray())
+
+    private fun centered(raw: FloatArray): FloatArray {
         if (raw.isEmpty()) return raw
         val result = FloatArray(raw.size)
         val radius = LOCAL_MEAN_RADIUS
@@ -309,5 +335,7 @@ internal class OnsetEnvelope(rate: Float) {
     private companion object {
         const val BANDS = 12
         const val LOCAL_MEAN_RADIUS = 21
+        const val PEAK_SECONDS = 2f
+        const val NOISE_FRACTION = 0.0001f
     }
 }

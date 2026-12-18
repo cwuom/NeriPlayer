@@ -253,6 +253,64 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
+    fun inputGainKeepsTheMoodRankingWeightsAndBeat() {
+        val song = pop(verse(), chorus())
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun at(gain: Float) = requireNotNull(
+            TrackInsightAnalyzer.analyze(song.features(gain = gain), emptyList(), "", wanted)?.mood
+        )
+        val original = at(1f)
+        for (gain in listOf(0.5011872f, 0.2511886f, 0.0630957f)) {
+            val quieter = at(gain)
+            assertEquals(original.bpm, quieter.bpm)
+            assertEquals(original.moods.map { it.mood }, quieter.moods.map { it.mood })
+            original.moods.zip(quieter.moods).forEach { (expected, actual) ->
+                assertEquals(expected.weight, actual.weight, 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun invalidHarmonicityOrChromaCannotEmitNonFiniteMoodCoordinates() {
+        val track = pop(verse(), chorus()).features()
+        assertNotNull(MoodCueReader.read(track))
+        val saved = track.harmonicity.copyOf()
+        track.harmonicity.fill(Float.NaN)
+        assertNull(MoodCueReader.read(track))
+        saved.copyInto(track.harmonicity)
+        track.fineChroma.fill(Float.NaN)
+        assertNull(MoodCueReader.read(track))
+    }
+
+    @Test
+    fun triadSupportIsNeutralWithoutNotesAndChangesSignWithTheThird() {
+        val track = pop(verse()).features()
+        track.fineChroma.fill(0f)
+        assertEquals(0f, Tonality.triadBalance(track, intArrayOf()), 0f)
+        assertEquals(0f, Tonality.triadBalance(track, intArrayOf(0)), 0f)
+        for (pitch in listOf(0, 4, 7)) track.fineChroma[pitch * 3] = 1f
+        assertTrue(Tonality.triadBalance(track, intArrayOf(0)) > 0f)
+        track.fineChroma[4 * 3] = 0f
+        track.fineChroma[3 * 3] = 1f
+        assertTrue(Tonality.triadBalance(track, intArrayOf(0)) < 0f)
+    }
+
+    @Test
+    fun aSlowMinorProgressionCanLeadWithMelancholyWithoutLyrics() {
+        val roots = listOf(0, 8, 5, 7)
+        val song = SyntheticSong(
+            62f,
+            listOf(
+                SongSection(8, roots, listOf(0, 3, 2, 0), 0.08f, drums = false, minor = true),
+                SongSection(8, roots, listOf(7, 5, 3, 2), 0.40f, drums = false, minor = true)
+            )
+        )
+        val mood = moodOf(song)
+        assertEquals(MusicMood.Melancholy, mood.moods.first().mood)
+        assertTrue(mood.moods.all { it.weight.isFinite() && it.weight > 0f })
+    }
+
+    @Test
     fun moodsSeparateFastBrightFromSlowDark() {
         val bright = moodOf(SyntheticSong(128f, listOf(verse(), chorus(), verse(), chorus())))
         val dark = moodOf(
