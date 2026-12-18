@@ -157,8 +157,7 @@ object UsbExclusiveSessionController {
         requestPlayerPcmReopenAfterClose("usb_device_attached")
         NPLogger.i(
             TAG,
-            "handled USB audio attach deviceId=${attachedDevice.deviceId} " +
-                "deviceName=${attachedDevice.deviceName} closeInFlight=${resources.nativeCloseInFlightCount}"
+            "handled USB audio attach closeInFlight=${resources.nativeCloseInFlightCount}"
         )
         return true
     }
@@ -430,7 +429,7 @@ object UsbExclusiveSessionController {
         _state.value = _state.value.copy(
             available = UsbExclusiveNativeBridge.ensureLoaded(),
             transitioning = false,
-            selectedDeviceName = openedDevice.device.productName,
+            selectedDeviceName = openedDevice.productName,
             runtimeReport = openError,
             lastError = openError
         )
@@ -868,7 +867,7 @@ object UsbExclusiveSessionController {
         _state.value = _state.value.copy(
             available = UsbExclusiveNativeBridge.ensureLoaded(),
             source = "idle",
-            selectedDeviceName = openedDevice.device.productName,
+            selectedDeviceName = openedDevice.productName,
             runtimeReport = error,
             lastError = error
         )
@@ -903,8 +902,7 @@ object UsbExclusiveSessionController {
         focusMute.reapply(handle)
         NPLogger.i(
             TAG,
-            "openPlayerPcm(): opened handle=$handle device=${openedDevice.displayName} " +
-                "runtime=${_state.value.runtimeReport}"
+            "openPlayerPcm(): opened handle=$handle runtime=${_state.value.runtimeReport}"
         )
         return handle
     }
