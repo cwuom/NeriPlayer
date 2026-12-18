@@ -42,6 +42,7 @@ object UsbExclusiveSessionController {
     private val transitionInFlight = AtomicBoolean(false)
     private val playerTransportCommandGate = UsbExclusiveTransportCommandGate()
     private val openGate = UsbExclusiveSessionOpenGate()
+    private val clockRetry = UsbActivationClockRetry()
     private val ioGate = UsbExclusiveIoGate()
     private val focusMute = UsbPlayerFocusMute(UsbExclusiveNativeBridge::setPlayerFocusMuted)
     private val resources = UsbExclusiveSessionResources(
@@ -545,20 +546,6 @@ object UsbExclusiveSessionController {
         if (current.transitioning) _state.value = current.copy(transitioning = false)
     }
 
-    private class PlayerPcmOpenRequest(
-        val context: Context,
-        val inputSampleRate: Int,
-        val inputChannelCount: Int,
-        val inputEncoding: Int,
-        val inputFormat: String,
-        val preferredOutput: ResolvedUsbOutputFormat,
-        val outputCandidates: List<ResolvedUsbOutputFormat>
-    ) {
-        val candidateDescriptions: Set<String> = outputCandidates
-            .map(ResolvedUsbOutputFormat::description)
-            .toSet()
-    }
-
     private fun resolveAndOpenPlayerPcm(
         context: Context,
         inputSampleRate: Int,
@@ -581,15 +568,23 @@ object UsbExclusiveSessionController {
             inputChannelCount,
             inputEncoding,
             inputFormat,
-            preferred,
-            UsbExclusiveOutputFormatResolver.openCandidates(preferred)
+            preferred
         )
         NPLogger.d(
             TAG,
             "openPlayerPcm(): resolved output=${preferred.description} " +
                 "candidates=${request.candidateDescriptions.joinToString()}"
         )
-        return sessionLock.withLock { openResolvedPlayerPcmLocked(request) }
+        return sessionLock.withLock {
+            val handle = openResolvedPlayerPcmLocked(request)
+            clockRetry.opened(handle, request.outputCandidates)
+            handle
+        }
+    }
+
+    internal fun requestClockRetry(handle: Long): Boolean = sessionLock.withLock {
+        if (!ioGate.isOpen()) return false
+        clockRetry.request(handle, _state.value, resources.sessionDevice, SystemClock.elapsedRealtime())
     }
 
     private fun failPlayerPcmResolution(inputFormat: String, error: String?): Long {
@@ -852,7 +847,9 @@ object UsbExclusiveSessionController {
         val result = resources.openPlayerPcm(
             context = request.context,
             openedDevice = openedDevice,
-            outputCandidates = request.outputCandidates,
+            outputCandidates = clockRetry.select(
+                resources.sessionDevice, request.inputFormat, request.outputCandidates, SystemClock.elapsedRealtime()
+            ),
             inputSampleRate = request.inputSampleRate,
             inputChannelCount = request.inputChannelCount,
             inputEncoding = request.inputEncoding,

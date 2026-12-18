@@ -9,9 +9,9 @@ constexpr int kSettleAttempts = static_cast<int>(sizeof(kSettleDelaysMs) / sizeo
 } // namespace
 
 SampleRateReadback classifySampleRateReadback(int requestedRate, int reportedRate, int attempt) {
-    if (reportedRate == requestedRate) return SampleRateReadback::Verified;
     if (reportedRate <= 0) return SampleRateReadback::AcceptUnverified;
-    return attempt < kSettleAttempts ? SampleRateReadback::Settle : SampleRateReadback::AcceptUnverified;
+    if (reportedRate == requestedRate) return SampleRateReadback::Verified;
+    return attempt < kSettleAttempts ? SampleRateReadback::Settle : SampleRateReadback::RejectMismatch;
 }
 
 int sampleRateSettleDelayMs(int attempt) {

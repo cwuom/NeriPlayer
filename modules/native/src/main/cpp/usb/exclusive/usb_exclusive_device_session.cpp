@@ -58,18 +58,19 @@ namespace {
 
 using neri::usb::control::SampleRateReadback;
 
-void acceptSampleRateReadback(
+bool finishSampleRateReadback(
     SampleRateReadback readback,
     int requestedRate,
     int reportedRate,
     int attempt,
     int* negotiatedSampleRate,
-    std::string* status
+    std::string* status,
+    std::string* error
 ) {
     if (readback == SampleRateReadback::Verified) {
         *negotiatedSampleRate = reportedRate;
         *status = attempt == 0 ? "set_cur_verified" : "set_cur_verified_after_settle";
-        return;
+        return true;
     }
     LOGW(
         "sample rate readback differs: requested=%d reported=%d attempts=%d",
@@ -77,8 +78,16 @@ void acceptSampleRateReadback(
         reportedRate,
         attempt + 1
     );
-    *negotiatedSampleRate = requestedRate;
-    *status = "set_cur_unverified_readback=" + std::to_string(reportedRate);
+    *negotiatedSampleRate = 0;
+    if (readback == SampleRateReadback::AcceptUnverified) {
+        *status = "set_cur_unverified_readback=" + std::to_string(reportedRate);
+        return true;
+    }
+    if (error != nullptr) {
+        *error = "sample_rate_readback_mismatch_requested=" + std::to_string(requestedRate) +
+            "/actual=" + std::to_string(reportedRate);
+    }
+    return false;
 }
 
 void waitForClockSettle(int attempt) {
@@ -189,11 +198,12 @@ bool negotiateUac1SampleRate(
             waitForClockSettle(attempt);
             continue;
         }
-        acceptSampleRateReadback(readback, sampleRate, verifiedRate, attempt, negotiatedSampleRate, status);
-        return true;
+        return finishSampleRateReadback(
+            readback, sampleRate, verifiedRate, attempt, negotiatedSampleRate, status, error
+        );
     }
 
-    *negotiatedSampleRate = sampleRate;
+    *negotiatedSampleRate = 0;
     *status = getResult < 0
         ? std::string("set_cur_unverified:") + libusbErrName(getResult)
         : "set_cur_unverified_short_get";
@@ -416,8 +426,9 @@ bool negotiateUac2SampleRate(
             waitForClockSettle(attempt);
             continue;
         }
-        acceptSampleRateReadback(readback, sampleRate, verifiedRate, attempt, negotiatedSampleRate, status);
-        return true;
+        return finishSampleRateReadback(
+            readback, sampleRate, verifiedRate, attempt, negotiatedSampleRate, status, error
+        );
     }
 
     if (getStatus.find("LIBUSB_ERROR_NO_DEVICE") != std::string::npos) {
@@ -426,7 +437,7 @@ bool negotiateUac2SampleRate(
         }
         return false;
     }
-    *negotiatedSampleRate = sampleRate;
+    *negotiatedSampleRate = 0;
     *status = "set_cur_unverified:" + getStatus;
     return true;
 }
@@ -600,6 +611,9 @@ bool activateStreamingAlternate(
     }
 
     std::lock_guard<std::mutex> transitionGuard(g_usbInterfaceTransitionLock);
+    // 重新激活可能改变时钟，上次打开时的回读不能作为本次传输的依据
+    handle->device.negotiatedSampleRate = 0;
+    handle->device.sampleRateControlStatus = "activation_unverified";
     if (handle->device.streamingAlternateActive) {
         const int idleRc = setStreamingAlternateLocked(
             handle,
@@ -740,6 +754,8 @@ bool reconfigureOpenedPlayerPcmOutput(
         }
     }
 
+    handle->device.negotiatedSampleRate = 0;
+    handle->device.sampleRateControlStatus = "reconfigure_unverified";
     int negotiatedSampleRate = 0;
     std::string negotiationStatus;
     std::string negotiationError;
