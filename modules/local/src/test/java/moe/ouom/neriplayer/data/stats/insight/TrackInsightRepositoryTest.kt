@@ -171,6 +171,40 @@ class TrackInsightRepositoryTest {
         }
 
     @Test
+    fun `a mood refresh cannot move the chorus to a different playback duration`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val original = record(local, chorus(12_000, local), mood(MusicMood.Calm, local), 3, 60_000)
+        val analysis = record(local, mood = mood(MusicMood.Happy, local), revision = 4, audioMs = 65_000)
+            .copy(chorus = null)
+        val playing = repository.observe("a", local, playingMs = 55_000)
+        repository.save("a", original)
+        assertEquals(original.chorus?.value, playing.first().chorus)
+        repository.save("a", analysis, overwrite = false)
+        val refreshed = playing.first()
+        assertEquals(original.chorus?.value, refreshed.chorus)
+        assertEquals(analysis.mood?.value, refreshed.mood)
+        assertEquals(60_000L, repository.find("a", local)?.audioMs)
+        assertNull(repository.observe("a", local, playingMs = 70_000).first().chorus)
+        repository.save("a", analysis.copy(audioMs = 70_000), overwrite = false)
+        assertEquals(60_000L, repository.find("a", local)?.audioMs)
+    }
+
+    @Test
+    fun `late full analysis only fills missing parts after a foreground write`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val playing = record(local, chorus(12_000, local), revision = 4, audioMs = 60_000).copy(mood = null)
+        val queued = record(local, chorus(18_000, local), mood(MusicMood.Happy, local), 4, 65_000)
+        repository.save("a", playing)
+        repository.save("a", queued, overwrite = false)
+        val expected = playing.copy(mood = queued.mood)
+        assertEquals(expected, repository.find("a", local))
+        repository.save("a", queued.copy(mood = InsightAnswer(null), updatedAt = 2_000), overwrite = false)
+        assertEquals(expected, repository.find("a", local))
+        repository.save("a", queued)
+        assertEquals(queued, repository.find("a", local))
+    }
+
+    @Test
     fun `updating only the chorus cannot promote an old mood or lose a negative chorus answer`() {
         val source = InsightSource.Local
         val old = record(source, mood = mood(MusicMood.Sad, source), revision = 3)
