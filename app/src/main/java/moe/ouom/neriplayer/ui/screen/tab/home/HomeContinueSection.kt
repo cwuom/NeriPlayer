@@ -309,13 +309,17 @@ private fun rememberContinueLocalCover(
 ): String? {
     if (!shouldValidateHomeContinueCoverReference(entry.picUrl)) return null
     return rememberPlaylistDisplayCoverUrl(
-        playlist = if (localPlaylist.id == LocalFilesPlaylist.SYSTEM_ID) {
-            remember(localPlaylist, localFilesCoverCandidates) { localPlaylist.showingSongs(localFilesCoverCandidates) }
-        } else {
-            localPlaylist
-        },
+        playlist = continueCoverPlaylist(localPlaylist, localFilesCoverCandidates),
         preferredCoverUrl = entry.picUrl
     )
+}
+
+internal fun continueCoverPlaylist(
+    localPlaylist: LocalPlaylist,
+    localFilesCoverCandidates: List<SongItem>
+): LocalPlaylist {
+    if (localPlaylist.id != LocalFilesPlaylist.SYSTEM_ID) return localPlaylist
+    return localPlaylist.showingSongs(localFilesCoverCandidates)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

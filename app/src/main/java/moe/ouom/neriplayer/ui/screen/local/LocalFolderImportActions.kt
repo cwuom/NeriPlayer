@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.R as AppR
@@ -41,6 +42,9 @@ internal fun rememberLocalFolderImportActions(
 ): LocalFolderImportActions {
     val context = LocalContext.current
     val browser = LocalLocalLibraryBrowser.current
+    val persistFailedMessage = stringResource(AppR.string.media_folder_persist_permission_failed)
+    val permissionRequiredMessage = stringResource(CoreCommonR.string.download_scan_permission_required)
+    val folderUnavailableMessage = stringResource(CoreCommonR.string.local_playlist_scan_folder_unavailable)
     LaunchedEffect(viewModel) { viewModel.onFolderPageOpened() }
 
     fun startScan(folderUri: Uri?) {
@@ -51,7 +55,7 @@ internal fun rememberLocalFolderImportActions(
     val folderLauncher = rememberLauncherForActivityResult(remember { OpenPersistableTree() }) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         if (!persistFolderAccess(context, uri)) {
-            AppFeedback.show(context, context.getString(AppR.string.media_folder_persist_permission_failed))
+            AppFeedback.show(context, persistFailedMessage)
         }
         startScan(uri)
     }
@@ -60,13 +64,13 @@ internal fun rememberLocalFolderImportActions(
             startScan(folderUri = null)
         } else {
             NPLogger.w(TAG, "Device scan blocked: audio permission denied")
-            AppFeedback.show(context, context.getString(CoreCommonR.string.download_scan_permission_required))
+            AppFeedback.show(context, permissionRequiredMessage)
         }
     }
     return LocalFolderImportActions(
         addFolder = {
             if (!folderLauncher.tryLaunch(null)) {
-                AppFeedback.show(context, context.getString(CoreCommonR.string.local_playlist_scan_folder_unavailable))
+                AppFeedback.show(context, folderUnavailableMessage)
             }
         },
         scanDevice = {

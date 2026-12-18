@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.resolveHomeContinuePlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.buildHomeSongInfo
+import moe.ouom.neriplayer.ui.screen.tab.home.continueCoverPlaylist
 import moe.ouom.neriplayer.ui.screen.tab.home.homeGridSpec
 import moe.ouom.neriplayer.ui.screen.tab.home.homeLocalFilesCoverCandidates
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
@@ -84,6 +85,18 @@ class HomeScreenMappingTest {
         assertEquals(24, candidates.size)
         assertEquals("https://example.com/cover-0.jpg", candidates.first().coverUrl)
         assertEquals("https://example.com/cover-23.jpg", candidates.last().coverUrl)
+    }
+
+    @Test
+    fun `continue cover shows downloads only for the local files playlist`() {
+        val stored = SongItem(1L, "stored", "artist", "album", 0L, 0L, coverUrl = null)
+        val downloaded = stored.copy(id = 2L, name = "downloaded", coverUrl = "/music/cover.jpg")
+        val localFiles = LocalPlaylist(LocalFilesPlaylist.SYSTEM_ID, "本地文件", mutableListOf(stored))
+        val other = LocalPlaylist(7L, "local", mutableListOf(stored))
+
+        assertEquals(listOf(downloaded), continueCoverPlaylist(localFiles, listOf(downloaded)).songs)
+        assertEquals(localFiles.id, continueCoverPlaylist(localFiles, listOf(downloaded)).id)
+        assertTrue(other === continueCoverPlaylist(other, listOf(downloaded)))
     }
 
     @Test
