@@ -57,6 +57,7 @@ internal interface ExternalLyricOutputPort {
     val playbackControlPlaying: StateFlow<Boolean>
     fun currentSong(): SongItem?
     fun playbackPositionMs(): Long
+    fun requestProgressRefresh()
     fun playbackDurationMs(): Long
     fun playbackSpeed(): Float
     fun enginePlaybackSpeed(): Float
@@ -190,6 +191,7 @@ internal class ExternalLyricOutputOwner(
                 lyricsFromPreferredResult = fromPreferredResult
                 publishColorOsLyricTimeline(song)
                 updateLine(port.playbackPositionMs())
+                if (isRealtimeCadenceActive()) port.requestProgressRefresh()
                 if (shouldProvideTranslatedLyricLine()) {
                     startTranslationLoad(song, songKey)
                 }

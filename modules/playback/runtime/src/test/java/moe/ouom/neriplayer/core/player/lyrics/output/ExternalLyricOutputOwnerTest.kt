@@ -95,6 +95,21 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `fresh floating lyrics interrupt an existing background delay`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        port.lyricsResult = lyrics
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+
+        assertEquals(1, port.refreshes)
+        port.lyricsResult = emptyList()
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals(1, port.refreshes)
+    }
+
+    @Test
     fun `a preferred source result replaces the fallback lookup and keeps its translations`() {
         port.song = song
         port.externalBluetoothTranslationEnabled = true
@@ -160,6 +175,7 @@ class ExternalLyricOutputOwnerTest {
         scheduler.advanceUntilIdle()
 
         assertTrue("lyrics=${owner.lyrics}", owner.lyrics.isEmpty())
+        assertEquals(0, port.refreshes)
         assertNull(owner.lyricLine.value)
     }
 
@@ -649,6 +665,10 @@ class ExternalLyricOutputOwnerTest {
 
         override fun currentSong(): SongItem? = song
         override fun playbackPositionMs(): Long = positionMs
+        var refreshes = 0
+        override fun requestProgressRefresh() {
+            refreshes++
+        }
         override fun playbackDurationMs(): Long = durationMs
         override fun playbackSpeed(): Float = 1f
         override fun enginePlaybackSpeed(): Float = engineSpeed
