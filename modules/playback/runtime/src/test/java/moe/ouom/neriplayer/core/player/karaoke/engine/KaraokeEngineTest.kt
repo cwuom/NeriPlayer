@@ -273,6 +273,40 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `a failed idle release cannot escape or close the same handle twice`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        var releases = 0
+        factory.created.single().onClose = {
+            releases++
+            error("module release failed")
+        }
+        clock += 60_000_000_000L
+
+        engine.unloadIfIdle()
+        engine.unloadIfIdle()
+        assertFalse(engine.step())
+        offer(frames = 2 * layout.windowFrames)
+        assertTrue(engine.step())
+        assertEquals(1, releases)
+        assertEquals(2, factory.created.size)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
+    fun `a missing release symbol does not prevent a thread change`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.step())
+        factory.created.single().onClose = { throw UnsatisfiedLinkError("release") }
+
+        snapshot = wanted(KaraokeTuning(threads = 3, overlapPercent = 50))
+        assertTrue(engine.step())
+        assertTrue(factory.created.first().closed)
+        assertEquals(3, factory.created.last().threads)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
     fun `a song heard before is replayed without loading the model`() {
         snapshot = wanted(reuse = true)
         attachWithAudio(frames = 3 * layout.windowFrames)
@@ -463,6 +497,7 @@ class KaraokeEngineTest {
     private class FakeSeparator(private val spectrumFrames: Int, val threads: Int) : VocalSeparator {
         val layouts = ArrayList<KaraokeStftLayout>()
         var closed = false
+        var onClose: () -> Unit = {}
         var constant: Float? = null
         var onSeparate: () -> Unit = {}
 
@@ -478,6 +513,7 @@ class KaraokeEngineTest {
 
         override fun close() {
             closed = true
+            onClose()
         }
     }
 

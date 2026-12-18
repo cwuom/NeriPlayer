@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.karaoke.engine
 
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.util.UnstableApi
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
@@ -331,9 +332,21 @@ internal class KaraokeEngine(
     }
 
     private fun closeSeparator() {
-        separator?.close()
+        val previous = separator ?: return
         separator = null
         loadedModel = null
         loadedThreads = 0
+        releaseVocalResource { previous.close() }
+    }
+}
+
+// 卸载也可能在处理推理失败时发生，清理异常不能盖过最初的故障
+internal inline fun releaseVocalResource(release: () -> Unit) {
+    try {
+        release()
+    } catch (error: RuntimeException) {
+        NPLogger.w("NERI-Karaoke", "resource release failed", error)
+    } catch (error: LinkageError) {
+        NPLogger.w("NERI-Karaoke", "native release unavailable", error)
     }
 }

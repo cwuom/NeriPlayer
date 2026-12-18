@@ -53,10 +53,11 @@ internal class ExecuTorchVocalSeparator private constructor(
         if (layout.bins != trained.bins || layout.frames != trained.frames) return false
         val next = VocalWindowNativeBridge.create(layout)
         if (next == 0L) return false
-        VocalWindowNativeBridge.release(codec)
+        val previous = codec
         codec = next
         this.layout = layout
         spectrumScale = trained.fftSize.toFloat() / layout.fftSize
+        releaseVocalResource { VocalWindowNativeBridge.release(previous) }
         return true
     }
 
@@ -73,9 +74,14 @@ internal class ExecuTorchVocalSeparator private constructor(
     }
 
     override fun close() {
-        VocalWindowNativeBridge.release(codec)
+        val previous = codec
         codec = 0L
-        module.destroy()
+        layout = null
+        try {
+            VocalWindowNativeBridge.release(previous)
+        } finally {
+            module.destroy()
+        }
     }
 
     // 正常情况下输出张量直接指向运行库的内存，只有拿不到地址时才多拷一次
@@ -90,18 +96,22 @@ internal class ExecuTorchVocalSeparator private constructor(
         fun load(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? {
             val layout = model.layout
             val module = Module.load(model.file.absolutePath, Module.LOAD_MODE_MMAP, threads)
-            module.loadMethod(FORWARD_METHOD)
-            val spectrum = directFloats(layout)
-            val shape = longArrayOf(1L, SPECTRUM_PLANES.toLong(), layout.bins.toLong(), layout.frames.toLong())
-            val separator = ExecuTorchVocalSeparator(
-                module = module,
-                spectrum = spectrum,
-                input = Tensor.fromBlob(spectrum, shape),
-                trained = layout
-            )
-            if (separator.useLayout(layout)) return separator
-            separator.close()
-            return null
+            var ready = false
+            try {
+                module.loadMethod(FORWARD_METHOD)
+                val spectrum = directFloats(layout)
+                val shape = longArrayOf(1L, SPECTRUM_PLANES.toLong(), layout.bins.toLong(), layout.frames.toLong())
+                val separator = ExecuTorchVocalSeparator(
+                    module = module,
+                    spectrum = spectrum,
+                    input = Tensor.fromBlob(spectrum, shape),
+                    trained = layout
+                )
+                ready = separator.useLayout(layout)
+                return if (ready) separator else null
+            } finally {
+                if (!ready) releaseVocalResource { module.destroy() }
+            }
         }
 
         private fun directFloats(layout: KaraokeStftLayout): FloatBuffer {
