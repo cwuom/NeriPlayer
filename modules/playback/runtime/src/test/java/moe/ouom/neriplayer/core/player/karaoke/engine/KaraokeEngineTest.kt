@@ -21,7 +21,8 @@ class KaraokeEngineTest {
     private val layout = KaraokeStftLayout(fftSize = 16, hop = 4, bins = 8, frames = 2_049)
     private val model = KaraokeModelSpec("m", File("m.pte"), layout, File("runtime"))
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
-    private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0)
+    private var signals = 0
+    private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0) { signals++ }
     private val listener = RecordingListener()
     private val factory = FakeFactory()
     private var snapshot = wanted()
@@ -273,6 +274,98 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `the idle worker frees its windows until the next input is ready`() {
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+        repeat(90) {
+            clock += 500_000_000L
+            assertFalse(engine.step())
+            engine.unloadIfIdle()
+        }
+
+        assertEquals(0, engine.retainedWindowBytes)
+        assertFalse(engine.step())
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+
+        offer(frames = layout.windowFrames)
+        assertTrue(engine.step())
+        assertTrue(engine.retainedWindowBytes > 0)
+        assertTrue(engine.idleWaitMs() > 0)
+    }
+
+    @Test
+    fun `resuming a parked stream updates its remaining vocals and reports the final drain`() {
+        val frames = 4 * layout.windowFrames + 137
+        attachWithAudio(frames)
+        stream.markEnded()
+        drainWindows()
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0L, engine.idleWaitMs())
+        assertEquals(frames.toLong(), listener.buffered)
+        val target = KaraokeMixTarget(wet = true, gains = snapshot.gains, holdTimeoutMs = 0)
+        signals = 0
+        val updates = mutableListOf<Long>()
+        while (!stream.isDrained) {
+            checkNotNull(stream.nextOutput(target, nowMs = 60_000))
+            stream.commitOutput()
+            if (signals == 0) continue
+            signals = 0
+            assertFalse(engine.step())
+            updates += listener.buffered
+        }
+        assertTrue(updates.size in 2..3)
+        assertTrue(updates.first() in 1L until frames.toLong())
+        assertEquals(0L, updates.last())
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(1, factory.created.size)
+        assertEquals(0L, engine.idleWaitMs())
+    }
+
+    @Test
+    fun `cached playback can free its windows without a loaded model`() {
+        snapshot = wanted(reuse = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        stream.flush(holdForVocals = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        drainWindows()
+        assertTrue(listener.reused > 0)
+        assertEquals(1, factory.created.size)
+        engine.detach(stream)
+        engine.unloadIfIdle()
+        assertTrue(engine.idleWaitMs() > 0)
+
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0, engine.retainedWindowBytes)
+        assertEquals(0L, engine.idleWaitMs())
+    }
+
+    @Test
+    fun `an idle worker wakes for a final window shorter than the model input`() {
+        var signals = 0
+        val short = KaraokeStream(format, layout.windowFrames, 0) { signals++ }
+        engine.attachForTest(short)
+        assertFalse(engine.step())
+        clock += 60_000_000_000L
+        engine.unloadIfIdle()
+        assertEquals(0L, engine.idleWaitMs())
+        assertEquals(0, engine.retainedWindowBytes)
+        short.offer(ByteBuffer.allocate(200 * format.frameBytes), 0L)
+        val beforeEnd = signals
+        short.markEnded()
+        assertTrue(signals > beforeEnd)
+        assertTrue(engine.step())
+        assertEquals(200L, short.progress().bufferedVocalFrames)
+    }
+
+    @Test
     fun `a failed idle release cannot escape or close the same handle twice`() {
         attachWithAudio(frames = 2 * layout.windowFrames)
         drainWindows()
@@ -460,7 +553,11 @@ class KaraokeEngineTest {
             measured()
         }
 
-        override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) = Unit
+        var buffered = 0L
+
+        override fun onProgress(progress: KaraokeStreamProgress?, sampleRate: Int) {
+            buffered = progress?.bufferedVocalFrames ?: 0L
+        }
         override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
             failures += model
         }

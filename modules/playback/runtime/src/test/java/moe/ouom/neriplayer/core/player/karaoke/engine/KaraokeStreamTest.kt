@@ -22,6 +22,23 @@ class KaraokeStreamTest {
     private val stream = KaraokeStream(format, window, lookaheadFrames = 0) { wakeUps++ }
 
     @Test
+    fun `a seek during window allocation discards the old work and signals new input`() {
+        stream.setSeparating(true)
+        stream.offer(ByteBuffer.allocate(stream.windowBytes), 0L)
+        assertTrue(stream.prepareWork(hop))
+
+        stream.flush(holdForVocals = true)
+        val scratch = ByteArray(stream.windowBytes)
+        assertNull(stream.takeWork(scratch, hop))
+        val signals = wakeUps
+        stream.offer(ByteBuffer.wrap(ByteArray(stream.windowBytes) { 1 }), 0L)
+        assertTrue(wakeUps > signals)
+        assertTrue(stream.prepareWork(hop))
+        assertTrue(stream.takeWork(scratch, hop) != null)
+        assertTrue(scratch.all { it == 1.toByte() })
+    }
+
+    @Test
     fun `common gain is immediate after a seek whether or not vocals arrived`() {
         for (level in listOf(0f, 0.5f, 1.5f)) {
             for (ready in listOf(false, true)) {

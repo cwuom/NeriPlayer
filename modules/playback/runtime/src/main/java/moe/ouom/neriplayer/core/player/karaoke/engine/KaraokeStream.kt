@@ -78,6 +78,7 @@ internal class KaraokeStream(
     private val anchors = ArrayDeque<TimeAnchor>()
 
     private var outFrame = 0L
+    private var progressWakeFrame = Long.MAX_VALUE
     private var inFrame = 0L
     private var ended = false
     private var separating = false
@@ -193,12 +194,17 @@ internal class KaraokeStream(
     }
 
     /** 下游已经收下 [nextOutput] 返回的全部数据 */
-    fun commitOutput() = synchronized(lock) {
-        input.drop(chunkFrames * frameBytes)
-        outFrame += chunkFrames
-        chunkFrames = 0
-        vocals.trimTo(outFrame)
-        while (anchors.size >= 2 && anchors[1].frame <= outFrame) anchors.removeFirst()
+    fun commitOutput() {
+        synchronized(lock) {
+            input.drop(chunkFrames * frameBytes)
+            outFrame += chunkFrames
+            chunkFrames = 0
+            vocals.trimTo(outFrame)
+            while (anchors.size >= 2 && anchors[1].frame <= outFrame) anchors.removeFirst()
+            if (outFrame < progressWakeFrame) return
+            progressWakeFrame = Long.MAX_VALUE
+        }
+        onWorkChanged()
     }
 
     fun markEnded() {
@@ -213,6 +219,7 @@ internal class KaraokeStream(
             vocals.reset(origin = 0L)
             anchors.clear()
             outFrame = 0L
+            progressWakeFrame = Long.MAX_VALUE
             inFrame = 0L
             ended = false
             generation++
@@ -235,6 +242,7 @@ internal class KaraokeStream(
             if (separating == enabled) return
             separating = enabled
             if (!enabled) {
+                progressWakeFrame = Long.MAX_VALUE
                 generation++
                 assembler = null
             }
@@ -242,36 +250,45 @@ internal class KaraokeStream(
         onWorkChanged()
     }
 
-    fun progress(): KaraokeStreamProgress = synchronized(lock) {
+    fun progress(wakeAfterMs: Long = 0L): KaraokeStreamProgress = synchronized(lock) {
+        val remaining = vocalFramesAhead()
+        // 休眠前把下次进度通知和当前读数绑定，最后不足一个周期的人声也要通知排空
+        if (wakeAfterMs > 0L && remaining > 0L) {
+            val interval = format.sampleRate * wakeAfterMs / 1_000L
+            progressWakeFrame = outFrame + minOf(remaining, interval)
+        }
         KaraokeStreamProgress(
-            bufferedVocalFrames = vocalFramesAhead(),
+            bufferedVocalFrames = remaining,
             wet = !gains.isUniform,
             holding = holding,
             starved = starved
         )
     }
 
-    /**
-     * 推理线程取下一个窗口：把窗口内的原始 PCM 拷到 scratch 开头，scratch 至少要有 [windowBytes] 字节
-     * 暂时没有可做的工作时返回 null
-     */
+    // 只在需要分配工作区时预检，分配期间不占用播放线程也要用的锁
+    fun prepareWork(hopFrames: Int): Boolean = synchronized(lock) { nextWindow(hopFrames) != null }
+
+    /** 分配工作区后重新检查，避免中途跳转时拷贝旧窗口 */
     fun takeWork(scratch: ByteArray, hopFrames: Int): KaraokeWork? = synchronized(lock) {
+        val step = nextWindow(hopFrames) ?: return null
+        val first = step.start * ratio
+        val frames = minOf(step.validFrames.toLong() * ratio, inFrame - first).toInt()
+        input.copyTo(((first - outFrame) * frameBytes).toInt(), scratch, 0, frames * frameBytes)
+        KaraokeWork(generation, step, frames)
+    }
+
+    private fun nextWindow(hopFrames: Int): VocalStreamAssembler.Step.Run? {
         if (!separating) return null
         val current = assembler?.takeIf { it.fits(hopFrames) } ?: restartAssembler(hopFrames)
         // 流结束时末尾可能凑不满模型的一帧，也要算进去
         val available = if (ended) modelFrameAtOrAfter(inFrame) else inFrame / ratio
-        when (val step = current.next(available, ended)) {
+        return when (val step = current.next(available, ended)) {
             VocalStreamAssembler.Step.Wait, VocalStreamAssembler.Step.Done -> null
             VocalStreamAssembler.Step.FlushTail -> {
                 current.flushTail(::appendVocals)
                 null
             }
-            is VocalStreamAssembler.Step.Run -> {
-                val first = step.start * ratio
-                val frames = minOf(step.validFrames.toLong() * ratio, inFrame - first).toInt()
-                input.copyTo(((first - outFrame) * frameBytes).toInt(), scratch, 0, frames * frameBytes)
-                KaraokeWork(generation, step, frames)
-            }
+            is VocalStreamAssembler.Step.Run -> step
         }
     }
 
