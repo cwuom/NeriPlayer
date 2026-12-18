@@ -150,6 +150,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 ### 🎤 歌词
 
 - **逐行与逐字**：支持 LRC / YRC / TTML，含高亮、翻译、音译、偏移、点击跳转与全屏歌词。
+- **自动生成逐词歌词**：只有逐行时间甚至没有时间戳的中文、英文和日文歌词，可以在本机听一遍歌曲后补上每个字的时间，默认关闭。首次开启需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) 下载约 7 MB 的模型，没有装过卡拉 OK 时还要下载约 4 MB 的运行库；之后离线可用，音频不会上传。
 - **CC 字幕歌词**：Bilibili 歌曲可使用视频 CC 字幕，可选字幕轨道，也可回退到自动字幕。
 - **来源与编辑**：按偏好自动选择网易云音乐 / 酷狗 / QQ 音乐 / LRCLIB / AMLL，支持手动匹配与编辑。
 - **外部输出**：悬浮歌词、状态栏歌词、SuperLyric、Lyricon、蓝牙歌词与车载显示。
@@ -428,6 +429,7 @@ NeriPlayer 可把本地元数据同步到**你自己的** GitHub 仓库或 WebDA
 
 - 开启 32-bit 高解析输出后，响度均衡、声道平衡、音频可视化与应用内倍速会被旁路，需要这些功能时请关闭该开关。
 - 卡拉 OK 需要 arm64 处理器和约 3 GB 以上内存，支持 44.1 / 48 / 88.2 / 96 / 176.4 / 192 kHz 的单声道或立体声，其他格式播放原声；伴奏中可能残留少量人声，效果因歌曲而异。
+- 自动生成逐词歌词需要 64 位处理器，在线歌曲要等缓存完整；只处理 15 分钟以内的歌。粤语歌词按普通话读音对齐，准确度会低一些。对不上的行保持整行显示。
 - DLNA / UPnP 投送需手机与渲染器处于同一局域网且允许组播或直连访问；投送期间由远端设备解码，本机 DSP 音效、卡拉 OK 与倍速不作用于远端输出。
 
 ### 蓝牙车载
@@ -511,9 +513,10 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg)：通过 Media3 扩展优先解码 FLAC 与 ALAC
 - [libusb](https://github.com/libusb/libusb)：USB 独占输出的设备访问
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
-- [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型
+- [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型
 - 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
 - 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)
+- 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer) 和 Free Music Archive 的音乐训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成；权重采用 CC BY-NC-SA 4.0，不可商用
 
 ### 网络、一起听与同步
 
