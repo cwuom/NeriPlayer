@@ -147,10 +147,11 @@ internal class KaraokeStream(
             // 不足一帧的尾巴直接丢弃，否则同一块缓冲永远交不完
             if (buffer.remaining() < frameBytes) buffer.position(buffer.limit())
             partialInput = buffer.takeIf { it.hasRemaining() }
-            workReady = separating && inFrame - maxOf((assembler?.frontier ?: 0L) * ratio, outFrame) >= windowSourceFrames
+            val available = inFrame - maxOf((assembler?.frontier ?: 0L) * ratio, outFrame)
+            workReady = separating && available >= windowSourceFrames && available - frames < windowSourceFrames
             frames > 0
         }
-        // 只在凑够一个窗口时才叫醒推理线程，平时每次进数据都叫醒会白白耗电
+        // 只在从不足一窗变为可处理时唤醒，避免每块输入都打断节流
         if (accepted && workReady) onWorkChanged()
         return accepted
     }
@@ -273,6 +274,8 @@ internal class KaraokeStream(
             }
         }
     }
+
+    fun isCurrent(work: KaraokeWork): Boolean = synchronized(lock) { work.generation == generation }
 
     /** 交回一个窗口的人声；期间流被清空或重新开始时结果作废，返回 false */
     fun publish(work: KaraokeWork, output: FloatArray): Boolean = synchronized(lock) {

@@ -5,10 +5,11 @@ import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
-import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.locks.LockSupport
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.roundToInt
 
 private const val UNLOAD_IDLE_NANOS = 45_000_000_000L
@@ -40,7 +41,7 @@ internal fun interface VocalSeparatorFactory {
 }
 
 internal interface KaraokeEngineListener {
-    /** 完成一个窗口：前进了多少秒音频、推理用了多少秒 */
+    /** 交付一个窗口，报告前进的音频秒数和从取窗到可播放的耗时 */
     fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double)
 
     /** 这个窗口以前算过，直接用了保存的结果 */
@@ -71,7 +72,8 @@ internal class KaraokeEngine(
     private val results: () -> VocalResultStore = { NoVocalResults },
     private val nanoTime: () -> Long = System::nanoTime
 ) {
-    private val monitor = Object()
+    private val monitor = ReentrantLock()
+    private val signal = monitor.newCondition()
     private var signalled = false
     private var thread: Thread? = null
 
@@ -94,7 +96,7 @@ internal class KaraokeEngine(
 
     fun attach(target: KaraokeStream) {
         connect(target)
-        synchronized(monitor) {
+        monitor.withLock {
             if (thread == null) {
                 thread = Thread(::loop, "NeriKaraoke").apply {
                     isDaemon = true
@@ -121,15 +123,15 @@ internal class KaraokeEngine(
 
     /** 设置变化或有新数据时唤醒推理线程 */
     fun wake() {
-        synchronized(monitor) {
+        monitor.withLock {
             signalled = true
-            monitor.notifyAll()
+            signal.signal()
         }
     }
 
     /** 模型文件被删除或替换后调用，让下一次工作重新载入 */
     fun forgetFailure() {
-        synchronized(monitor) { failedModel = null }
+        monitor.withLock { failedModel = null }
         wake()
     }
 
@@ -146,11 +148,23 @@ internal class KaraokeEngine(
             }
             if (worked) continue
             unloadIfIdle()
-            synchronized(monitor) {
-                if (!signalled) monitor.wait(idleWaitMs())
+            monitor.withLock {
+                if (!signalled) awaitChange(TimeUnit.MILLISECONDS.toNanos(idleWaitMs()))
                 signalled = false
             }
         }
+    }
+
+    private fun awaitChange(nanos: Long): Long = try {
+        if (nanos > 0) {
+            signal.awaitNanos(nanos)
+        } else {
+            signal.await()
+            0L
+        }
+    } catch (_: InterruptedException) {
+        // 常驻线程被打断时重新检查当前流，不能让后续播放永远等不到工作线程
+        0L
     }
 
     // 正在分离时定期醒来刷新状态；只剩模型还占着内存时偶尔醒来看是否该卸载；否则一直睡到被叫醒
@@ -181,6 +195,7 @@ internal class KaraokeEngine(
         fitWindowBuffers(current.windowFrames)
         val hop = hopFramesFor(current.windowFrames, state.tuning.overlapPercent)
         val store = if (state.reuseResults) results() else NoVocalResults
+        val started = nanoTime()
         val work = current.takeWork(scratchFor(current), hop)
         if (work == null) {
             // 刚接入时不等窗口凑满就载入模型，与缓冲同时进行，开播更快
@@ -191,7 +206,7 @@ internal class KaraokeEngine(
         }
         val key = if (state.reuseResults) vocalResultKey(model, current.format, work, scratch) else ""
         if (store.load(key, windowOut, work.step.validFrames)) {
-            current.publish(work, windowOut)
+            if (stream !== current || !current.publish(work, windowOut)) return true
             listener.onReused(model)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return true
@@ -201,37 +216,30 @@ internal class KaraokeEngine(
             current.setSeparating(false)
             return false
         }
-        separate(current, work, active, model, state.tuning, hop) {
-            store.save(key, windowOut, work.step.validFrames) { snapshot().reuseResults }
+        if (stream !== current || !current.isCurrent(work)) return true
+        current.decodeWindow(scratchView, work, windowIn)
+        active.separate(windowIn, work.step.validFrames, windowOut)
+        if (stream !== current) return true
+        // 拼接会改写开头的重叠段，复用空闲的输入缓冲拼接，原始输出留给缓存
+        val cacheable = state.reuseResults && snapshot().reuseResults
+        val output = if (cacheable) {
+            windowOut.copyInto(windowIn, endIndex = work.step.validFrames * MODEL_CHANNELS)
+        } else {
+            windowOut
         }
+        if (!current.publish(work, output)) return true
+        lastWorkNanos = nanoTime()
+        val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
+        listener.onProgress(current.progress(), current.format.sampleRate)
+        listener.onWindow(model, state.tuning.threads, advanced, (lastWorkNanos - started) / NANOS_PER_SECOND)
+        if (cacheable) {
+            store.save(key, windowOut, work.step.validFrames) { snapshot().reuseResults && current.isCurrent(work) }
+        }
+        throttle(current, work, state, started)
         return true
     }
 
-    private inline fun separate(
-        current: KaraokeStream,
-        work: KaraokeWork,
-        active: VocalSeparator,
-        model: KaraokeModelSpec,
-        tuning: KaraokeTuning,
-        hop: Int,
-        saveResult: () -> Unit
-    ) {
-        current.decodeWindow(scratchView, work, windowIn)
-        val started = nanoTime()
-        active.separate(windowIn, work.step.validFrames, windowOut)
-        val elapsed = nanoTime() - started
-        lastWorkNanos = nanoTime()
-        // 拼接时会原地改动数据，所以要先保存
-        saveResult()
-        current.publish(work, windowOut)
-        val advanced = (if (work.step.last) work.step.validFrames else hop).toDouble() / current.format.modelSampleRate
-        listener.onWindow(model, tuning.threads, advanced, elapsed / NANOS_PER_SECOND)
-        val progress = current.progress()
-        listener.onProgress(progress, current.format.sampleRate)
-        throttle(elapsed, tuning.cpuBudgetPercent, progress, current.format.sampleRate)
-    }
-
-    private fun hasFailed(model: KaraokeModelSpec): Boolean = synchronized(monitor) { failedModel } == model
+    private fun hasFailed(model: KaraokeModelSpec): Boolean = monitor.withLock { failedModel } == model
 
     private fun separatorFor(model: KaraokeModelSpec, layout: KaraokeStftLayout, threads: Int): VocalSeparator? {
         val active = separator?.takeIf { loadedModel == model && loadedThreads == threads } ?: load(model, threads) ?: return null
@@ -244,7 +252,7 @@ internal class KaraokeEngine(
     private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         closeSeparator()
         if (!separators.hasRoomFor(model)) {
-            synchronized(monitor) { failedModel = model }
+            monitor.withLock { failedModel = model }
             listener.onMemoryShort(model)
             return null
         }
@@ -277,11 +285,22 @@ internal class KaraokeEngine(
         return scratch
     }
 
-    // 按占用上限让出时间；处理好的音频快用完时不让，优先保证不断流
-    private fun throttle(elapsedNanos: Long, budgetPercent: Int, progress: KaraokeStreamProgress, sampleRate: Int) {
+    private fun throttle(current: KaraokeStream, work: KaraokeWork, state: KaraokeRuntimeSnapshot, started: Long) {
+        val budgetPercent = state.tuning.cpuBudgetPercent.coerceIn(1, 100)
         if (budgetPercent >= 100) return
-        if (progress.bufferedVocalFrames < URGENT_SECONDS.toLong() * sampleRate) return
-        LockSupport.parkNanos(elapsedNanos * (100 - budgetPercent) / budgetPercent.coerceAtLeast(1))
+        val rate = current.format.sampleRate
+        val spare = current.progress().bufferedVocalFrames - URGENT_SECONDS.toLong() * rate
+        if (spare <= 0) return
+        val now = nanoTime()
+        val budgetDelay = (now - started) * (100.0 - budgetPercent) / budgetPercent
+        val pause = minOf(budgetDelay, spare * NANOS_PER_SECOND / rate).toLong()
+        // 跳转和换模型会让当前等待失效，普通进数据信号只需重查剩余时间
+        monitor.withLock {
+            var remaining = pause
+            while (remaining > 0L && stream === current && snapshot() === state && current.isCurrent(work)) {
+                remaining = awaitChange(remaining)
+            }
+        }
     }
 
     @VisibleForTesting
@@ -299,7 +318,7 @@ internal class KaraokeEngine(
     }
 
     private fun markFailed(model: KaraokeModelSpec, error: Throwable?) {
-        synchronized(monitor) { failedModel = model }
+        monitor.withLock { failedModel = model }
         listener.onLoadFailed(model, error)
     }
 
