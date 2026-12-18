@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
 import kotlin.math.abs
 
-private const val MAGIC = 0x4E565231
+private const val LEGACY_MAGIC = 0x4E565231
+private const val MAGIC = 0x4E565232
 private const val HEADER_BYTES = 8
+private const val CHECKSUM_BYTES = Int.SIZE_BYTES
 
 /** 量化步长是满幅的 1/4096，误差约 -83 dBFS，叠在伴奏上听不出来 */
 private const val SCALE = 4096f
@@ -21,8 +25,24 @@ private const val RAW_BITS = 24
  * 思路与 FLAC 相同。没有人声的段落几乎不占空间
  */
 internal object VocalPacker {
+    private val maxSample = (MAX_LEVEL * SCALE).toInt()
+    private val maxDifference = maxSample * 2
+    // 零阶预测始终可选，最优残差的平均绝对值不会超过两声道最大差值
+    private val maxParameter = Int.SIZE_BITS - 1 - (2 * maxDifference).countLeadingZeroBits()
+
+    fun fitsWindow(size: Long, frames: Int, sampleCount: Int): Boolean {
+        if (frames !in 1..sampleCount / MODEL_CHANNELS) return false
+        val blocks = (frames.toLong() + BLOCK_FRAMES - 1) / BLOCK_FRAMES
+        val headers = blocks * (ORDER_BITS + PARAMETER_BITS)
+        val bitsPerSample = ESCAPE_ZEROS + maxOf(RAW_BITS, maxParameter)
+        val bits = MODEL_CHANNELS * (headers + frames.toLong() * bitsPerSample)
+        val maximum = HEADER_BYTES + CHECKSUM_BYTES + (bits + Byte.SIZE_BITS - 1) / Byte.SIZE_BITS
+        return size in HEADER_BYTES.toLong()..minOf(maximum, Int.MAX_VALUE.toLong())
+    }
+
     /** 含有无效数值时返回 null */
     fun pack(samples: FloatArray, frames: Int): ByteArray? {
+        if (frames !in 1..samples.size / MODEL_CHANNELS) return null
         for (index in 0 until frames * MODEL_CHANNELS) if (!samples[index].isFinite()) return null
         val writer = BitWriter(HEADER_BYTES + frames)
         writer.write(MAGIC, Int.SIZE_BITS)
@@ -40,18 +60,28 @@ internal object VocalPacker {
 
     /** 数据不完整或长度对不上时返回 false，target 的内容不可用 */
     fun unpack(data: ByteArray, target: FloatArray, frames: Int): Boolean {
-        val reader = BitReader(data)
-        if (reader.read(Int.SIZE_BITS) != MAGIC || reader.read(Int.SIZE_BITS) != frames) return false
+        if (!fitsWindow(data.size.toLong(), frames, target.size)) return false
+        val header = ByteBuffer.wrap(data)
+        if (header.getInt(Int.SIZE_BYTES) != frames) return false
+        val end = when (header.getInt(0)) {
+            LEGACY_MAGIC -> data.size
+            MAGIC -> {
+                val offset = data.size - CHECKSUM_BYTES
+                if (offset < HEADER_BYTES || checksum(data, offset) != header.getInt(offset)) return false
+                offset
+            }
+            else -> return false
+        }
+        val reader = BitReader(data, end)
         val channels = Array(MODEL_CHANNELS) { IntArray(HISTORY + BLOCK_FRAMES) }
         var start = 0
         while (start < frames) {
             val count = minOf(BLOCK_FRAMES, frames - start)
-            channels.forEach { unpackBlock(it, count, reader) }
-            if (reader.overrun) return false
-            restore(channels, start, count, target)
+            for (channel in channels) if (!unpackBlock(channel, count, reader)) return false
+            if (!restore(channels, start, count, target)) return false
             start += count
         }
-        return true
+        return reader.atEnd()
     }
 
     private fun quantize(samples: FloatArray, start: Int, count: Int, channels: Array<IntArray>) {
@@ -67,17 +97,21 @@ internal object VocalPacker {
 
     private fun level(sample: Float): Int = Math.round(sample.coerceIn(-MAX_LEVEL, MAX_LEVEL) * SCALE)
 
-    private fun restore(channels: Array<IntArray>, start: Int, count: Int, target: FloatArray) {
+    private fun restore(channels: Array<IntArray>, start: Int, count: Int, target: FloatArray): Boolean {
         val (middle, side) = channels
         for (frame in 0 until count) {
             val difference = side[HISTORY + frame]
             // 求平均时丢掉的最低位和差值的奇偶相同，可以还原
             val sum = (middle[HISTORY + frame] shl 1) or (difference and 1)
+            val left = (sum + difference) shr 1
+            val right = (sum - difference) shr 1
+            if (left !in -maxSample..maxSample || right !in -maxSample..maxSample) return false
             val index = (start + frame) * MODEL_CHANNELS
-            target[index] = ((sum + difference) shr 1) / SCALE
-            target[index + 1] = ((sum - difference) shr 1) / SCALE
+            target[index] = left / SCALE
+            target[index + 1] = right / SCALE
         }
         channels.forEach { keepHistory(it, count) }
+        return true
     }
 
     private fun packBlock(values: IntArray, count: Int, writer: BitWriter) {
@@ -97,13 +131,18 @@ internal object VocalPacker {
         keepHistory(values, count)
     }
 
-    private fun unpackBlock(values: IntArray, count: Int, reader: BitReader) {
+    private fun unpackBlock(values: IntArray, count: Int, reader: BitReader): Boolean {
         val order = reader.read(ORDER_BITS)
         val parameter = reader.read(PARAMETER_BITS)
+        if (parameter > maxParameter && parameter != SILENT_BLOCK) return false
         for (index in HISTORY until HISTORY + count) {
             val residual = if (parameter == SILENT_BLOCK) 0 else unzigzag(reader.readRice(parameter))
-            values[index] = residual + predict(values, index, order)
+            // 无效值参与下一帧预测会放大误差，必须在写入历史之前拦截
+            val value = residual + predict(values, index, order)
+            if (reader.overrun || value !in -maxDifference..maxDifference) return false
+            values[index] = value
         }
+        return true
     }
 
     private fun bestOrder(values: IntArray, count: Int): Pair<Int, Long> {
@@ -135,6 +174,9 @@ internal object VocalPacker {
     private fun unzigzag(value: Int): Int = (value ushr 1) xor -(value and 1)
 }
 
+private fun checksum(data: ByteArray, length: Int): Int =
+    CRC32().apply { update(data, 0, length) }.value.toInt()
+
 private class BitWriter(expectedBytes: Int) {
     private var bytes = ByteArray(expectedBytes)
     private var size = 0
@@ -163,7 +205,9 @@ private class BitWriter(expectedBytes: Int) {
 
     fun finish(): ByteArray {
         if (pendingBits > 0) write(0, Byte.SIZE_BITS - pendingBits)
-        return bytes.copyOf(size)
+        val data = bytes.copyOf(size + CHECKSUM_BYTES)
+        ByteBuffer.wrap(data).putInt(size, checksum(data, size))
+        return data
     }
 
     private fun append(value: Byte) {
@@ -172,14 +216,16 @@ private class BitWriter(expectedBytes: Int) {
     }
 }
 
-private class BitReader(private val bytes: ByteArray) {
-    private var position = 0
+private class BitReader(private val bytes: ByteArray, private val end: Int) {
+    private var position = HEADER_BYTES
     private var pending = 0L
     private var pendingBits = 0
 
     /** 读过了头；之后读到的都是 0 */
     var overrun = false
         private set
+
+    fun atEnd(): Boolean = position == end && pending and ((1L shl pendingBits) - 1) == 0L
 
     fun read(bits: Int): Int {
         fill(bits)
@@ -195,8 +241,8 @@ private class BitReader(private val bytes: ByteArray) {
 
     private fun fill(bits: Int) {
         while (pendingBits < bits) {
-            val next = if (position < bytes.size) bytes[position].toLong() and 0xFF else 0L
-            if (position++ >= bytes.size) overrun = true
+            val next = if (position < end) bytes[position].toLong() and 0xFF else 0L
+            if (position++ >= end) overrun = true
             pending = (pending shl Byte.SIZE_BITS) or next
             pendingBits += Byte.SIZE_BITS
         }

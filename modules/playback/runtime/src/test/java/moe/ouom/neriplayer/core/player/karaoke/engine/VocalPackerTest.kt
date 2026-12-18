@@ -67,6 +67,77 @@ class VocalPackerTest {
     }
 
     @Test
+    fun `invalid frame counts and incomplete destinations are rejected without writing`() {
+        val samples = floatArrayOf(0.5f, 0.5f)
+        val packed = checkNotNull(VocalPacker.pack(samples, 1))
+        val short = floatArrayOf(0.25f)
+        assertFalse(VocalPacker.unpack(packed, short, 1))
+        assertEquals(0.25f, short.single(), 0f)
+        assertNull(VocalPacker.pack(short, 1))
+        assertNull(VocalPacker.pack(samples, -1))
+        assertNull(VocalPacker.pack(samples, 0))
+    }
+
+    @Test
+    fun `the packed size stays bounded across predictor blocks and extreme stereo values`() {
+        val random = Random(73)
+        for (frames in listOf(1, 2, 3, 2_047, 2_048, 2_049, 4_098, 16_385)) {
+            val extreme = FloatArray(frames * MODEL_CHANNELS) { if (it % 2 == 0) -8f else 8f }
+            val noise = FloatArray(extreme.size) { random.nextFloat() * 16f - 8f }
+            for (samples in listOf(extreme, noise)) {
+                val packed = checkNotNull(VocalPacker.pack(samples, frames))
+                val target = FloatArray(samples.size)
+                assertTrue(VocalPacker.fitsWindow(packed.size.toLong(), frames, target.size))
+                assertFalse(VocalPacker.fitsWindow(Long.MAX_VALUE, frames, target.size))
+                assertTrue(VocalPacker.unpack(packed, target, frames))
+                assertTrue(samples.indices.all { abs(samples[it] - target[it]) <= HALF_STEP })
+                val legacy = packed.copyOf(packed.size - Int.SIZE_BYTES).also { it[3] = 0x31 }
+                assertTrue(VocalPacker.unpack(legacy, target, frames))
+                assertTrue(samples.indices.all { abs(samples[it] - target[it]) <= HALF_STEP })
+            }
+        }
+    }
+
+    @Test
+    fun `valid old entries remain readable but invalid padding and trailing bytes are rejected`() {
+        val silence = legacyWindow("00111110011111")
+        val target = FloatArray(2)
+        assertTrue(VocalPacker.unpack(silence, target, 1))
+        assertFalse(VocalPacker.unpack(silence + 0, target, 1))
+        assertFalse(VocalPacker.unpack(silence.also { it[it.lastIndex] = 0x7d }, target, 1))
+    }
+
+    @Test
+    fun `legacy residuals cannot produce out of range stereo or invalid predictor state`() {
+        val target = FloatArray(2)
+        val side = "0011111"
+        for (value in listOf(65_538, 131_072, 16_777_215)) {
+            val middle = "0000000" + "0".repeat(24) + value.toString(2).padStart(24, '0')
+            assertFalse(VocalPacker.unpack(legacyWindow(middle + side), target, 1))
+        }
+        assertFalse(VocalPacker.unpack(legacyWindow("0011110" + "1" + "0".repeat(30) + side), target, 1))
+    }
+
+    @Test
+    fun `single bit damage in new entries is detected even for a valid looking residual`() {
+        val samples = floatArrayOf(0.25f, -0.25f, 8f, -8f, -8f, 8f)
+        val target = FloatArray(samples.size)
+        val packed = checkNotNull(VocalPacker.pack(samples, 3))
+        assertTrue(VocalPacker.unpack(packed, target, 3))
+        assertTrue(samples.contentEquals(target))
+        for (index in packed.indices) {
+            val broken = packed.copyOf()
+            broken[index] = (broken[index].toInt() xor 1).toByte()
+            assertFalse("byte $index", VocalPacker.unpack(broken, target, 3))
+        }
+    }
+
+    private fun legacyWindow(bits: String): ByteArray {
+        val header = byteArrayOf(0x4e, 0x56, 0x52, 0x31, 0, 0, 0, 1)
+        return header + bits.chunked(8).map { it.padEnd(8, '0').toInt(2).toByte() }.toByteArray()
+    }
+
+    @Test
     fun `damaged data is rejected`() {
         val packed = checkNotNull(VocalPacker.pack(voice(3_000), 3_000))
         val target = FloatArray(6_000)
