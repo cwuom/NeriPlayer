@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -18,11 +17,18 @@ class KaraokeNpuRuntimeTest {
     val folder = TemporaryFolder()
 
     @Test
-    fun `only chips that were checked on a real device use the npu`() {
-        val architecture = KaraokeNpuCatalog.architectureFor(profile("SM8850"), ANDROID_12)
+    fun `each snapdragon generation downloads the npu library built for it`() {
+        val chips = mapOf("SM8550" to "v73", "SM8650" to "v75", "SM8750" to "v79", "SM8850" to "v81")
 
-        assertEquals("v81", architecture)
-        assertNotNull(KaraokeNpuCatalog.librariesFor(checkNotNull(architecture)))
+        chips.forEach { (chip, expected) ->
+            val architecture = KaraokeNpuCatalog.architectureFor(profile(chip), ANDROID_12)
+            assertEquals(expected, architecture)
+            val names = checkNotNull(KaraokeNpuCatalog.librariesFor(expected)).map { it.fileName }
+            // 处理器这边的库要排第一个，载入时只载入它
+            assertEquals(listOf("libnvsnpu.so", "libggml-htp-$expected.so"), names)
+        }
+        assertNull(KaraokeNpuCatalog.librariesFor("v85"))
+        assertNull(KaraokeNpuCatalog.architectureFor(profile("SM8450"), ANDROID_12))
         assertNull(KaraokeNpuCatalog.architectureFor(profile("MT6991"), ANDROID_12))
         assertNull(KaraokeNpuCatalog.architectureFor(profile("SM8850"), ANDROID_12 - 1))
         assertNull(KaraokeNpuCatalog.architectureFor(profile("SM8850", abi = null), ANDROID_12))

@@ -19,12 +19,17 @@ private const val MAX_UNFINISHED_ATTEMPTS = 2
 internal object KaraokeNpuCatalog {
     const val RUNTIME_ID = "nvs-npu-2"
 
-    private val architectures = mapOf("SM8850" to "v81")
+    /**
+     * 芯片对应的 NPU 代数，每一代下载自己的那个包
+     * 骁龙 8 Gen 3 和 8 Elite Gen 5 在真机上跑过；8 Gen 2 和 8 Elite 还没有，出错时会改用处理器
+     */
+    private val architectures = mapOf("SM8550" to "v73", "SM8650" to "v75", "SM8750" to "v79", "SM8850" to "v81")
+    private val runtime = KaraokeRuntimeLibrary("libnvsnpu.so", "db60f1d167a8ad8c7d58e0f86be760acaf2f6268728b46a05515322354c0f714")
     private val libraries = mapOf(
-        "v81" to listOf(
-            KaraokeRuntimeLibrary("libnvsnpu.so", "db60f1d167a8ad8c7d58e0f86be760acaf2f6268728b46a05515322354c0f714"),
-            KaraokeRuntimeLibrary("libggml-htp-v81.so", "f84fae5338eea5c188263162541470ca89aa5b86240b96594b86e95daa82043d")
-        )
+        "v73" to htp("v73", "ef6caef37064a0dad205d349cadb4859fc62ed6596f497ba24e71d171c0d951b"),
+        "v75" to htp("v75", "2f60b68cf9c8e9ebae3a04085752e460a79b2ca4c242ff99dca9cf14a7c59af9"),
+        "v79" to htp("v79", "795a9d1f9fe77735faa9d408c60fc134d4f86822916e89a29b46fe59bff65194"),
+        "v81" to htp("v81", "f84fae5338eea5c188263162541470ca89aa5b86240b96594b86e95daa82043d")
     )
 
     /** 从 Android 12 起，应用声明之后才能访问厂商的 NPU 接口，更早的系统不支持 */
@@ -32,6 +37,9 @@ internal object KaraokeNpuCatalog {
         architectures[profile.chipset].takeIf { profile.abi == NPU_ABI && sdk >= Build.VERSION_CODES.S }
 
     fun librariesFor(architecture: String): List<KaraokeRuntimeLibrary>? = libraries[architecture]
+
+    private fun htp(architecture: String, sha256: String) =
+        listOf(runtime, KaraokeRuntimeLibrary("libggml-htp-$architecture.so", sha256))
 }
 
 /** 把 NPU 运行库载入当前进程。只载入处理器这边的库，NPU 上的那个由它自己从同一目录取用 */
