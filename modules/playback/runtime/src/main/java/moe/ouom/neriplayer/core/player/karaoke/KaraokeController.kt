@@ -142,7 +142,11 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val modelChanged = next.preferredModelId != before.preferredModelId
         if (modelChanged || next.performanceMode != before.performanceMode || next.compute != before.compute) {
             // 用户重新选过，之前测出的限制不再适用，按新的选择重新试；NPU 出过错时，只有改选处理器才算要求再试 NPU
-            retryChoice(retryNpu = next.compute != before.compute && next.compute != KaraokeCompute.CPU) { it.copy(settings = next) }
+            // 载入失败只记了模型，换了处理器载入的就是另一份文件，同一个模型也要重新试
+            val computeChanged = next.compute != before.compute
+            retryChoice(retryNpu = computeChanged && next.compute != KaraokeCompute.CPU) {
+                it.copy(settings = next, failedModelId = it.failedModelId.takeUnless { computeChanged })
+            }
         } else {
             change(reason = null) { it.copy(settings = next) }
         }

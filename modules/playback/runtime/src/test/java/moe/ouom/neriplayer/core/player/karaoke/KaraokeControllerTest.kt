@@ -42,6 +42,7 @@ import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -505,6 +506,19 @@ class KaraokeControllerTest {
         controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
         assertTrue(controller.state.value.npu.active)
         assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `a model that failed to load on the cpu is tried again on the npu`() = npuTest { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+        port.listener.onLoadFailed("m")
+        runCurrent()
+        assertEquals(KaraokeBlocker.LOAD_FAILED, port.last.blocker)
+
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+
+        assertNull(port.last.blocker)
+        assertNotNull(port.last.model?.npu)
     }
 
     @Test
