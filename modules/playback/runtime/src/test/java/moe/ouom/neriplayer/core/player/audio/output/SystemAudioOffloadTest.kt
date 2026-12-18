@@ -2,6 +2,8 @@
 
 package moe.ouom.neriplayer.core.player.audio.output
 
+import android.media.AudioDeviceInfo
+import android.media.AudioTrack
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -102,6 +104,93 @@ class SystemAudioOffloadTest {
             assertTrue(owner.supportFor(aac, output).isFormatSupported)
             current = AudioOutputRoute.SPEAKER
         }
+    }
+
+    @Test
+    fun `a confirmed stall stays local when the renderer already reported the same failure`() {
+        val owner = policy()
+        val failure = AudioSink.WriteException(-6, aac, true)
+        assertSame(failure, runCatching { owner.watchSystemWrite { throw failure } }.exceptionOrNull())
+
+        assertTrue(owner.disable(aac))
+        assertFalse(owner.disable(raw))
+        assertFalse(owner.retryAsPcm(error(failure), FakeExoPlayer().player))
+        assertFalse(owner.supportFor(aac, output).isFormatSupported)
+        assertTrue(owner.supportFor(mp3, output).isFormatSupported)
+        current = AudioOutputRoute.BLUETOOTH
+        assertTrue(owner.supportFor(aac, output).isFormatSupported)
+    }
+
+    @Test
+    fun `late callbacks cannot move a terminal failure onto a newly connected output`() {
+        for (failure in listOf(
+            AudioSink.ConfigurationException("configure", mp3),
+            AudioSink.InitializationException("init", 0, mp3, false, null),
+            AudioSink.WriteException(-3, mp3, false)
+        )) {
+            val owner = policy()
+            current = AudioOutputRoute.SPEAKER
+            assertSame(failure, runCatching { owner.watchSystemWrite { throw failure } }.exceptionOrNull())
+            current = AudioOutputRoute.BLUETOOTH
+            val fake = FakeExoPlayer()
+            assertTrue(owner.retryAsPcm(error(failure), fake.player))
+            assertTrue(owner.supportFor(mp3, output).isFormatSupported)
+            current = AudioOutputRoute.SPEAKER
+            assertFalse(owner.supportFor(mp3, output).isFormatSupported)
+            assertTrue(owner.supportFor(aac, output).isFormatSupported)
+            assertFalse(owner.retryAsPcm(error(failure), fake.player))
+            assertEquals(listOf("prepare"), fake.commands)
+        }
+    }
+
+    @Test
+    fun `a recoverable failure during a route change stays on the original output`() {
+        val owner = policy()
+        val failure = AudioSink.WriteException(-6, aac, true)
+        val thrown = runCatching {
+            owner.watchSystemWrite {
+                current = AudioOutputRoute.WIRED
+                throw failure
+            }
+        }.exceptionOrNull()
+        assertSame(failure, thrown)
+        assertTrue(owner.supportFor(aac, output).isFormatSupported)
+        assertFalse(owner.retryAsPcm(error(failure), FakeExoPlayer().player))
+        current = AudioOutputRoute.SPEAKER
+        assertFalse(owner.supportFor(aac, output).isFormatSupported)
+    }
+
+    @Test
+    fun `the failing track wins over a stale route and cannot be cleared by an older release`() {
+        val owner = policy()
+        val track = mock(AudioTrack::class.java)
+        val previous = mock(AudioTrack::class.java)
+        val device = mock(AudioDeviceInfo::class.java)
+        `when`(device.type).thenReturn(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        `when`(track.routedDevice).thenReturn(device)
+        owner.onTrackPlayback(previous, true)
+        owner.onTrackPlayback(track, true)
+        owner.onTrackPlayback(previous, false)
+        val failure = AudioSink.WriteException(-6, aac, false)
+        assertSame(failure, runCatching { owner.watchSystemWrite { throw failure } }.exceptionOrNull())
+        owner.onTrackPlayback(track, false)
+        assertTrue(owner.retryAsPcm(error(failure), FakeExoPlayer().player))
+        assertTrue(owner.supportFor(aac, output).isFormatSupported)
+        current = AudioOutputRoute.WIRED
+        assertFalse(owner.supportFor(aac, output).isFormatSupported)
+    }
+
+    @Test
+    fun `a detached track cannot mask the original exception or a later route change`() {
+        val owner = policy()
+        val track = mock(AudioTrack::class.java)
+        `when`(track.routedDevice).thenThrow(IllegalStateException("removed"))
+        owner.onTrackPlayback(track, true)
+        val failure = AudioSink.WriteException(-6, aac, true)
+        assertSame(failure, runCatching { owner.watchSystemWrite { throw failure } }.exceptionOrNull())
+        assertFalse(owner.supportFor(aac, output).isFormatSupported)
+        current = AudioOutputRoute.BLUETOOTH
+        assertTrue(owner.supportFor(aac, output).isFormatSupported)
     }
 
     @Test
