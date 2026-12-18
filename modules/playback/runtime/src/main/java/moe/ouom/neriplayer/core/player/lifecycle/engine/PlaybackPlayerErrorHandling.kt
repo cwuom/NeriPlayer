@@ -55,7 +55,7 @@ internal class PlaybackPlayerErrorHandling(
     private val events: PlaybackUrlEventsPort,
     private val port: PlaybackPlayerErrorPort
 ) {
-    /** 按顺序尝试：丢弃过期回调、当作曲目结束、服务端恢复、切换候选地址、刷新地址，最后计入失败并提示 */
+    /** 按顺序尝试：丢弃过期回调、卸载回退、当作曲目结束、服务端恢复、切换候选地址、刷新地址，最后计入失败并提示 */
     internal fun handlePlayerError(error: PlaybackException) {
         NPLogger.e(
             "NERI-Player",
@@ -69,6 +69,10 @@ internal class PlaybackPlayerErrorHandling(
         playbackStartupWatchdog.cancel(reason = "player_error")
         playbackRuntimeWatchdog.reset(reason = "player_error")
 
+        if (engine.isPlayerInitialized() && engine.systemAudioOffload.retryAsPcm(error, engine.player)) {
+            if (engine.player.playWhenReady) playbackStartupWatchdog.schedule("offload_error_fallback")
+            return
+        }
         if (handlePlayerErrorAsTrackEnd(error)) return
         if (serverPlayback.handleServerPlaybackError(error)) return
         val failure = capturePlayerErrorContext(error)

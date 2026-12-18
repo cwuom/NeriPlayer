@@ -105,6 +105,7 @@ internal class PlaybackEngineFactory(
             playerPreferences.output.usbExclusivePlaybackEnabled
         )
         val renderersFactory = ReactiveRenderersFactory(app, routeMonitor::onTrackPlayback)
+            .setSystemAudioOffload(engine.systemAudioOffload)
             .setEnableAudioFloatOutput(enableFloatOutput)
             // 硬解初始化失败时允许 Media3 尝试低优先级的兼容解码器
             .setEnableDecoderFallback(true)
