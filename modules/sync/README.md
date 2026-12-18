@@ -16,6 +16,12 @@
 - `data/sync/codec`、`sanitize`、`change`、`merge`：编解码、清洗、变化检测与合并
 - `data/sync/remote`、`retry`、`store`、`schedule`：远端版本、重试、凭据与调度
 
+### 歌单成员合并
+
+- 歌单修改时间决定哪一端的排序和元数据优先。远端版本首次出现或冲突重读取得新版本时，离线新增的歌曲即使早于本地检查点也要参与合并。
+- 有成员标记的歌曲只移除删除记录中明确列出的标记。没有标记的旧数据沿用时间判定。已确认版本上的旧式成员替换和旧客户端的整单清空仍按原兼容规则处理。空歌单所在快照中，上次同步后且不晚于歌单修改时间的删除记录可指示显式清空，允许清空后改名。
+- 两份旧记录相遇时保留旧元数据版本，避免把缺失的字段误作用户主动清空。
+
 ### 📦 归档协议
 
 #### 发布与版本
@@ -297,6 +303,12 @@ Sources are in `src/main/java/moe/ouom/neriplayer`:
 - `data/sync/runtime/SyncSession.kt`: session entry point, accessing data through `SyncLocalDataStore` and `SyncBackend`
 - `data/sync/codec`, `sanitize`, `change`, `merge`: codecs, sanitization, change detection, and merging
 - `data/sync/remote`, `retry`, `store`, `schedule`: remote versions, retries, credentials, and scheduling
+
+### Playlist membership
+
+- Playlist timestamps select the preferred order and metadata. A previously unseen remote version, including a version fetched after a write conflict, can contain offline additions older than the local checkpoint.
+- Deletions remove only the membership tokens they observed. Unmarked legacy songs use deletion timestamps. Legacy replacements against an acknowledged version and whole-list clears retain their existing behavior. An empty playlist may have been renamed after a clear. Removals on its own snapshot after the checkpoint and through its last edit count as evidence of an explicit clear.
+- Merging two legacy copies preserves their metadata version so a missing field cannot become an intentional reset.
 
 ### 📦 Archive protocol
 

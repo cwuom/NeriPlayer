@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.sync.merge.playlist
 
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.model.sync.SyncConflict
+import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 
@@ -28,41 +29,58 @@ internal class SyncPlaylistCollectionResult(
     val conflicts: List<SyncConflict> get() = entries.mapNotNull { it.conflict }
 }
 
-internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost) {
-    private val playlistMerger = SyncPlaylistMerger(host)
+internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, remoteVersionKnown: Boolean) {
+    private val playlistMerger = SyncPlaylistMerger(host, remoteVersionKnown)
 
     fun merge(
-        local: List<SyncPlaylist>,
-        remote: List<SyncPlaylist>,
+        local: SyncData,
+        remote: SyncData,
         lastSyncTime: Long,
         deletions: List<SyncPlaylistSongDeletion>
     ): SyncPlaylistCollectionResult {
-        val localById = local.associateBy { it.id }
-        val remoteById = remote.associateBy { it.id }
+        val localById = local.playlists.associateBy { it.id }
+        val remoteById = remote.playlists.associateBy { it.id }
+        val recordedClears = recordedClears(localById, local.playlistSongDeletions, lastSyncTime) +
+            recordedClears(remoteById, remote.playlistSongDeletions, lastSyncTime)
         val deletionsByPlaylist = deletions.groupBy(SyncPlaylistSongDeletion::playlistId)
         val entries = (localById.keys + remoteById.keys).mapNotNull { id ->
             val left = localById[id]
             val right = remoteById[id]
             val descriptor = left?.let { host.systemPlaylist(it.id, it.name) }
                 ?: right?.let { host.systemPlaylist(it.id, it.name) }
-            mergePair(left, right, lastSyncTime, deletionsByPlaylist[descriptor?.id ?: id].orEmpty())
+            val playlistId = descriptor?.id ?: id
+            mergePair(left, right, lastSyncTime, deletionsByPlaylist[playlistId].orEmpty(), playlistId in recordedClears)
         }
         val mergedById = entries.associateBy({ it.mapKey }, { it.playlist })
         return SyncPlaylistCollectionResult(
-            SyncPlaylistOrder.orderMergedPlaylists(local, remote, mergedById, lastSyncTime), entries
+            SyncPlaylistOrder.orderMergedPlaylists(local.playlists, remote.playlists, mergedById, lastSyncTime), entries
         )
+    }
+
+    // 清空后再改名会推进歌单时间，逐歌删除时间仍停在清空那一刻
+    private fun recordedClears(
+        playlists: Map<Long, SyncPlaylist>,
+        deletions: List<SyncPlaylistSongDeletion>,
+        lastSyncTime: Long
+    ): Set<Long> = buildSet {
+        for (deletion in deletions) {
+            val playlist = playlists[deletion.playlistId] ?: continue
+            if (playlist.songs.isNotEmpty()) continue
+            if (deletion.deletedAt > lastSyncTime && deletion.deletedAt <= playlist.modifiedAt) add(playlist.id)
+        }
     }
 
     private fun mergePair(
         local: SyncPlaylist?,
         remote: SyncPlaylist?,
         lastSyncTime: Long,
-        deletions: List<SyncPlaylistSongDeletion>
+        deletions: List<SyncPlaylistSongDeletion>,
+        clearRecorded: Boolean
     ): SyncPlaylistMergeEntry? = when {
         local == null -> remote?.let { unpaired(it, deletions) }
         remote == null -> unpaired(local, deletions)
         local.isDeleted || remote.isDeleted -> mergeDeletedPair(local, remote, lastSyncTime, deletions)
-        else -> mergedEntry(playlistMerger.mergePlaylist(local, remote, lastSyncTime, deletions))
+        else -> mergedEntry(playlistMerger.mergePlaylist(local, remote, lastSyncTime, deletions, clearRecorded))
     }
 
     private fun unpaired(playlist: SyncPlaylist, deletions: List<SyncPlaylistSongDeletion>): SyncPlaylistMergeEntry {

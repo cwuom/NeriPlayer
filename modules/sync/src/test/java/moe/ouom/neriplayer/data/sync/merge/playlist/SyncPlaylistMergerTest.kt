@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SyncPlaylistMergerTest {
-    private val merger = SyncPlaylistMerger(TestSyncMergeHost())
+    private val merger = SyncPlaylistMerger(TestSyncMergeHost(), remoteVersionKnown = true)
 
     @Test
     fun `remote replacement counts unique identities rather than duplicate rows`() {

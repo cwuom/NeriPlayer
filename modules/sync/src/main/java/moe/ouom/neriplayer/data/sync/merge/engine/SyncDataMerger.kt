@@ -23,7 +23,8 @@ class SyncDataMerger(
     fun merge(
         local: SyncData,
         remote: SyncData,
-        lastSyncTime: Long
+        lastSyncTime: Long,
+        remoteVersionKnown: Boolean = false
     ): SyncMergeResult {
         // 先保留输入中的歌词版本，容器删除和历史窗口不能丢掉编辑或恢复记录
         val mergedLyricOverrides = SyncSongLyricMergePolicy.mergeOverrides(
@@ -32,8 +33,8 @@ class SyncDataMerger(
         val mergedPlaylistSongDeletions = SyncPlaylistDeletionPolicy.mergeDeletions(
             local.playlistSongDeletions, remote.playlistSongDeletions
         )
-        val collection = SyncPlaylistCollectionMerger(host).merge(
-            local.playlists, remote.playlists, lastSyncTime, mergedPlaylistSongDeletions
+        val collection = SyncPlaylistCollectionMerger(host, remoteVersionKnown).merge(
+            local, remote, lastSyncTime, mergedPlaylistSongDeletions
         )
 
         val mergedFavoritePlaylists = (local.favoritePlaylists + remote.favoritePlaylists)
