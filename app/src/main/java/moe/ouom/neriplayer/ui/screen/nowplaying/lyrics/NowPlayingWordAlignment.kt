@@ -1,0 +1,133 @@
+package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
+
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
+import moe.ouom.neriplayer.ui.component.common.NeriSwitch
+import moe.ouom.neriplayer.ui.component.lyrics.SongWordAlignment
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusContent
+import moe.ouom.neriplayer.ui.component.lyrics.perform
+import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
+import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
+import moe.ouom.neriplayer.common.R as CoreCommonR
+
+internal val LocalNowPlayingWordAlignment = compositionLocalOf<NowPlayingWordAlignment?> { null }
+
+/** 正在运行的应用所用的对齐；播放器没有启动时没有 */
+internal val RunningLyricAligner: () -> LyricAligner? = LyricWordAlignment::alignerOrNull
+
+/**
+ * 播放页当前这份歌词的逐词对齐
+ *
+ * 播放页只读 [aligned]，它在算完时变一次；[update] 里的进度一直在变，只给歌词设置面板看
+ */
+@Stable
+internal class NowPlayingWordAlignment(
+    private val song: SongItem?,
+    val lyrics: List<LyricEntry>,
+    private val lyricOffsetMs: () -> Long,
+    private val findAligner: () -> LyricAligner?
+) {
+    var update by mutableStateOf<LyricAlignUpdate>(LyricAlignUpdate.Idle)
+        private set
+
+    val aligned: AlignedLyrics? by derivedStateOf { (update as? LyricAlignUpdate.Aligned)?.lyrics }
+
+    /** 页面看得见时才对齐，看不见就停下 */
+    fun following(lifecycle: Lifecycle): suspend CoroutineScope.() -> Unit = { follow(lifecycle) }
+
+    private suspend fun follow(lifecycle: Lifecycle) {
+        val song = song ?: return
+        val aligner = withContext(Dispatchers.IO) { findAligner() } ?: return
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            aligner.align(song, lyrics, lyricOffsetMs).collect { update = it }
+        }
+    }
+}
+
+/** 换歌或换歌词后立刻回到没有结果的状态，不会把上一份套到新歌词上 */
+@Composable
+internal fun rememberNowPlayingWordAlignment(
+    song: SongItem?,
+    lyrics: List<LyricEntry>,
+    lyricOffsetMs: Long,
+    findAligner: () -> LyricAligner?
+): NowPlayingWordAlignment {
+    val offset = rememberUpdatedState(lyricOffsetMs)
+    val alignment = remember(song?.stableKey(), lyrics) {
+        NowPlayingWordAlignment(song, lyrics, offset::value, findAligner)
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(alignment, lifecycle, alignment.following(lifecycle))
+    return alignment
+}
+
+/** 算出逐词时间以后换上，否则原样返回 */
+@Composable
+internal fun rememberWordTimedLyrics(source: LoadedLyricsState, alignment: NowPlayingWordAlignment): LoadedLyricsState {
+    val aligned = alignment.aligned
+    return remember(source, aligned) { if (aligned == null) source else source.withWordTimes(aligned) }
+}
+
+/** 歌词设置面板里的一行：开关，以及这首歌对到哪一步 */
+@Composable
+internal fun LyricWordAlignmentToggle() {
+    val controller by rememberLyricAlignController()
+    controller?.let { active ->
+        val setup by active.state.collectAsStateWithLifecycle()
+        val alignment = LocalNowPlayingWordAlignment.current
+        LyricWordAlignmentItem(
+            setup = setup,
+            song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
+            onEnabledChange = active::setEnabled,
+            onAction = active::perform
+        )
+    }
+}
+
+@Composable
+internal fun LyricWordAlignmentItem(
+    setup: LyricAlignSetup,
+    song: SongWordAlignment?,
+    onEnabledChange: (Boolean) -> Unit,
+    onAction: (WordAlignmentAction) -> Unit
+) {
+    ListItem(
+        headlineContent = { Text(stringResource(CoreCommonR.string.settings_lyric_word_alignment)) },
+        supportingContent = { WordAlignmentStatusContent(wordAlignmentStatus(setup, song), onAction) },
+        trailingContent = {
+            NeriSwitch(checked = setup.enabled, onCheckedChange = onEnabledChange, enabled = setup.supported)
+        },
+        modifier = Modifier.lyricToggleModifier(setup.supported, setup.enabled, onEnabledChange),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
+}

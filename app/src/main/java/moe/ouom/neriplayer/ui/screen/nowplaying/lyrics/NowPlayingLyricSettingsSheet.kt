@@ -167,7 +167,7 @@ internal fun booleanToggleClick(checked: Boolean, onCheckedChange: (Boolean) -> 
     { onCheckedChange(!checked) }
 
 @Composable
-private fun Modifier.lyricToggleModifier(
+internal fun Modifier.lyricToggleModifier(
     enabled: Boolean,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -346,7 +346,8 @@ private fun LyricBehaviorActionLayer(
             // 直接点「完成」时也要落库，不能只依赖松手回调
             actions.commitOffset()
             onDismiss()
-        }
+        },
+        wordAlignment = { LyricWordAlignmentToggle() }
     )
 }
 
@@ -361,7 +362,8 @@ internal fun LyricBehaviorContent(
     onTranslationChange: (Boolean) -> Unit,
     onPhoneticChange: (Boolean) -> Unit,
     onOffsetCommit: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    wordAlignment: @Composable () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -394,6 +396,7 @@ internal fun LyricBehaviorContent(
                 checked = phoneticSwitchChecked,
                 onCheckedChange = onPhoneticChange
             )
+            wordAlignment()
         }
         LyricOffsetControls(
             state = offsetState,

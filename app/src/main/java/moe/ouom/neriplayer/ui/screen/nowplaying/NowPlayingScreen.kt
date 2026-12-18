@@ -201,6 +201,11 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverRequ
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.shouldShowNowPlayingEmbeddedLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricsLoadOwner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOffset
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalNowPlayingWordAlignment
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.effectivePhoneticLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
@@ -724,7 +729,12 @@ fun NowPlayingScreen(
             downloadPresenceVersion, downloadedLyricsRefreshVersion),
         stages = playbackSource.lyricsStages
     )
-    val loadedLyricsState = lyricsLoadOwner.state
+    val sourceLyrics = lyricsLoadOwner.state
+    // 歌词偏移 (平台 + 用户自定义)
+    val totalOffset = rememberNowPlayingLyricOffset(settingsRepo, currentSong, sourceLyrics.preferredSource,
+        isBiliCcSubtitleLyrics = playbackSource.isBiliCcSubtitleLyricsActive(currentSong))
+    val wordAlignment = rememberNowPlayingWordAlignment(currentSong, sourceLyrics.lyrics, totalOffset, RunningLyricAligner)
+    val loadedLyricsState = rememberWordTimedLyrics(sourceLyrics, wordAlignment)
     val secondaryLyricsResolved = lyricsLoadOwner.secondaryResolved
     LaunchedEffect(lyricsLoadOwner, lyricsLoadOwner.errorMessage) {
         val message = lyricsLoadOwner.errorMessage ?: return@LaunchedEffect
@@ -744,7 +754,6 @@ fun NowPlayingScreen(
     val plainLyrics = loadedLyricsState.plainLyrics
     val plainTranslatedLyrics = loadedLyricsState.plainTranslatedLyrics
     val embeddedPhoneticLyrics = loadedLyricsState.embeddedPhoneticLyrics
-    val loadedPreferredLyricSource = loadedLyricsState.preferredSource
     val nowPlayingViewModel: NowPlayingViewModel = viewModel()
     var artistPickerCandidates by remember { mutableStateOf<List<NeteaseArtistSummary>>(emptyList()) }
     var youtubeCreatorPickerCandidates by remember {
@@ -1019,13 +1028,6 @@ fun NowPlayingScreen(
     )
     val lowPowerLyricsRendering = rememberSystemPowerPressure().reduceOptionalEffects
 
-    // 歌词偏移 (平台 + 用户自定义)
-    val totalOffset = rememberNowPlayingLyricOffset(
-        repository = settingsRepo,
-        song = currentSong,
-        preferredSource = loadedPreferredLyricSource,
-        isBiliCcSubtitleLyrics = playbackSource.isBiliCcSubtitleLyricsActive(currentSong)
-    )
     val progressInfoPresentation = remember(
         currentPlaybackAudioInfo,
         showProgressQualitySwitch,
@@ -1076,7 +1078,8 @@ fun NowPlayingScreen(
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
-            LocalNowPlayingFavorite provides favorite, LocalTrackInsight provides rememberTrackInsight(currentSong, durationMs)
+            LocalNowPlayingFavorite provides favorite, LocalNowPlayingWordAlignment provides wordAlignment,
+            LocalTrackInsight provides rememberTrackInsight(currentSong, durationMs)
         ) {
             // 歌词页和宽屏歌词共用一个可拖动的转场，返回手势按进度淡回播放页
             val lyricsTransition = rememberHostPredictiveBackTransition(
@@ -1734,9 +1737,10 @@ fun NowPlayingScreen(
                                     originalSong = currentSong!!,
                                     queue = displayedQueue,
                                     lyricContent = MoreOptionsLyricContent(
-                                        lyrics = lyrics,
-                                        translatedLyrics = translatedLyrics,
-                                        romanizedLyrics = phoneticLyrics,
+                                        // 编辑信息会保存这里的歌词，算出来的时间不能混进去
+                                        lyrics = sourceLyrics.lyrics,
+                                        translatedLyrics = sourceLyrics.translatedLyrics,
+                                        romanizedLyrics = sourceLyrics.effectivePhoneticLyrics(),
                                         hasTranslation = hasTranslation,
                                         hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
                                     ),

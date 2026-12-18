@@ -11,6 +11,8 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
+import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
@@ -39,8 +41,28 @@ internal data class LoadedLyricsState(
     val confirmedLyricsKey: NowPlayingConfirmedLyricsKey? = null
 ) {
     // 高级歌词与完整显示快照共用寿命，重开可复用结果，内容 copy 则建立新准备状态
-    val advancedLyricsPreparation = AdvancedLyricsPreparationCache()
+    var advancedLyricsPreparation = AdvancedLyricsPreparationCache()
+        private set
+
+    /** 换上逐词时间。新歌词排好版之前继续显示原来的，同一份歌词不能闪成空白 */
+    fun withWordTimes(aligned: AlignedLyrics): LoadedLyricsState {
+        // 单独给了翻译或者清空过翻译时，原文里自带的那份一直不显示
+        val timed = if (rawTranslatedLyrics == null) aligned.lyrics else aligned.lyrics.map { it.copy(translation = null) }
+        return copy(
+            lyrics = timed,
+            // 翻译原文里还是旧的行时间，重新解析会配错行，只用已经跟着原文走的那一份；空白表示用户清空过
+            rawTranslatedLyrics = rawTranslatedLyrics?.takeIf(String::isBlank),
+            translatedLyrics = aligned.follow(translatedLyrics),
+            phoneticLyrics = aligned.follow(phoneticLyrics),
+            plainLyrics = timed.flattenWordTimedEntries(),
+            plainTranslatedLyrics = aligned.follow(plainTranslatedLyrics),
+            embeddedPhoneticLyrics = aligned.follow(embeddedPhoneticLyrics)
+        ).also { it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) }
+    }
 }
+
+internal fun LoadedLyricsState.effectivePhoneticLyrics(): List<LyricEntry> =
+    resolveEffectivePhoneticLyrics(rawPhoneticLyrics, phoneticLyrics, embeddedPhoneticLyrics)
 
 internal enum class ManagedLyricVariant(
     val localText: (LocalLyricsScanMetadata) -> String?,

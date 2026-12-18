@@ -88,6 +88,8 @@
     "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsBackgroundStage.kt",
     "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingLyricsResolution.kt",
     "moe/ouom/neriplayer/ui/component/lyrics/AdvancedLyricsPreparation.kt",
+    "moe/ouom/neriplayer/ui/component/lyrics/WordAlignmentStatus.kt",
+    "moe/ouom/neriplayer/ui/screen/nowplaying/lyrics/NowPlayingWordAlignment.kt",
     "moe/ouom/neriplayer/ui/settings/route/AppSettingsRoute.kt",
     "moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteOwners.kt",
     "moe/ouom/neriplayer/ui/settings/route/AppSettingsRouteActions.kt",

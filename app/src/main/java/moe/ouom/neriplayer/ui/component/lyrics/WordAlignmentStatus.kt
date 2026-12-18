@@ -1,0 +1,184 @@
+package moe.ouom.neriplayer.ui.component.lyrics
+
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.State
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.format.formatFileSize
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import kotlin.math.roundToInt
+import moe.ouom.neriplayer.common.R as CoreCommonR
+
+/** 状态文字下面可以点的那个操作 */
+internal enum class WordAlignmentAction(@param:StringRes val label: Int) {
+    DOWNLOAD(CoreCommonR.string.karaoke_download),
+    RETRY(CoreCommonR.string.karaoke_download_retry),
+    DELETE(CoreCommonR.string.karaoke_model_delete)
+}
+
+/** 开关下面的一行说明；[progress] 为空时没有进度条，小于 0 表示还不知道进度 */
+internal data class WordAlignmentStatus(
+    @param:StringRes val text: Int,
+    val arguments: List<Any> = emptyList(),
+    val progress: Float? = null,
+    val action: WordAlignmentAction? = null
+)
+
+internal const val UNKNOWN_PROGRESS = -1f
+
+/** 这首歌的原始歌词和对齐进度 */
+internal class SongWordAlignment(val lyrics: List<LyricEntry>, val update: LyricAlignUpdate)
+
+/** [song] 为空时只说明功能本身，用在设置页 */
+internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment? = null): WordAlignmentStatus = when {
+    !setup.supported -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_device)
+    !setup.enabled && setup.install == KaraokeInstallState.Installed && song == null -> WordAlignmentStatus(
+        CoreCommonR.string.lyric_word_alignment_installed, action = WordAlignmentAction.DELETE
+    )
+    !setup.enabled -> introduction()
+    setup.install != KaraokeInstallState.Installed -> installStatus(setup.install)
+    song == null -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
+    else -> songStatus(song)
+}
+
+private fun introduction(action: WordAlignmentAction? = null) =
+    WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, action = action)
+
+private fun installStatus(install: KaraokeInstallState): WordAlignmentStatus = when (install) {
+    is KaraokeInstallState.Downloading -> downloadStatus(install)
+    is KaraokeInstallState.Failed -> WordAlignmentStatus(failureText(install.reason), action = WordAlignmentAction.RETRY)
+    // 设置是从别的设备恢复来的，流量由用户决定什么时候用
+    KaraokeInstallState.NotInstalled -> introduction(WordAlignmentAction.DOWNLOAD)
+    else -> introduction()
+}
+
+private fun downloadStatus(download: KaraokeInstallState.Downloading): WordAlignmentStatus {
+    if (download.totalBytes <= 0L) {
+        return WordAlignmentStatus(CoreCommonR.string.karaoke_downloading_connecting, progress = UNKNOWN_PROGRESS)
+    }
+    return WordAlignmentStatus(
+        text = CoreCommonR.string.karaoke_downloading_model,
+        arguments = listOf(formatFileSize(download.downloadedBytes), formatFileSize(download.totalBytes)),
+        progress = download.fraction
+    )
+}
+
+// 通用的失败原因沿用卡拉 OK 的文案；那边提到的“从文件导入”这里没有，要换一种说法
+@StringRes
+private fun failureText(failure: KaraokeInstallFailure): Int = when (failure) {
+    KaraokeInstallFailure.NETWORK -> CoreCommonR.string.lyric_word_alignment_network
+    KaraokeInstallFailure.NOT_PUBLISHED -> CoreCommonR.string.lyric_word_alignment_not_published
+    KaraokeInstallFailure.APP_TOO_OLD -> CoreCommonR.string.karaoke_install_failed_app_too_old
+    KaraokeInstallFailure.STORAGE -> CoreCommonR.string.karaoke_install_failed_storage
+    KaraokeInstallFailure.CORRUPTED,
+    KaraokeInstallFailure.UNRECOGNIZED_FILE -> CoreCommonR.string.karaoke_install_failed_corrupted
+}
+
+private fun songStatus(song: SongWordAlignment): WordAlignmentStatus = when (val update = song.update) {
+    LyricAlignUpdate.Idle -> idleStatus(song.lyrics)
+    LyricAlignUpdate.WaitingForAudio -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_waiting)
+    is LyricAlignUpdate.Listening -> listeningStatus(update.progress)
+    is LyricAlignUpdate.Aligned -> WordAlignmentStatus(
+        CoreCommonR.string.lyric_word_alignment_done, listOf(update.alignedLines, update.totalLines)
+    )
+    LyricAlignUpdate.NoMatch -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_no_match)
+    LyricAlignUpdate.UnsupportedLyrics -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_language)
+    LyricAlignUpdate.Failed -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_failed)
+}
+
+private fun idleStatus(lyrics: List<LyricEntry>): WordAlignmentStatus = when {
+    lyrics.isEmpty() -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_no_lyrics)
+    lyrics.any { !it.words.isNullOrEmpty() } -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_native)
+    else -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
+}
+
+private fun listeningStatus(progress: Float): WordAlignmentStatus =
+    if (progress <= 0f) {
+        WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_reading, progress = UNKNOWN_PROGRESS)
+    } else {
+        WordAlignmentStatus(
+            CoreCommonR.string.lyric_word_alignment_listening, listOf((progress * 100).roundToInt()), progress
+        )
+    }
+
+/** 建立总控要读几个系统文件，放到后台；准备好之前和不可用时都是 null */
+@Composable
+internal fun rememberLyricAlignController(): State<LyricAlignController?> =
+    produceState<LyricAlignController?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { LyricWordAlignment.controllerOrNull() }
+    }
+
+internal fun LyricAlignController.perform(action: WordAlignmentAction) = when (action) {
+    WordAlignmentAction.DOWNLOAD, WordAlignmentAction.RETRY -> download()
+    WordAlignmentAction.DELETE -> delete()
+}
+
+private val ActionEndPadding = 12.dp
+
+/** 放在列表项的说明位置：一行字，需要时多一条细进度条和一个文字按钮 */
+@Composable
+internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (WordAlignmentAction) -> Unit) {
+    Column {
+        Text(stringResource(status.text, *status.arguments.toTypedArray()))
+        AnimatedVisibility(visible = status.progress != null) {
+            WordAlignmentProgress(status.progress ?: UNKNOWN_PROGRESS)
+        }
+        status.action?.let { action ->
+            HapticTextButton(
+                onClick = { onAction(action) },
+                contentPadding = PaddingValues(end = ActionEndPadding)
+            ) {
+                // 和上面的说明左对齐；字少时撑满按钮的最小宽度，否则会被居中
+                Text(stringResource(action.label), Modifier.widthIn(min = ButtonDefaults.MinWidth - ActionEndPadding))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordAlignmentProgress(progress: Float) {
+    val modifier = Modifier
+        .fillMaxWidth()
+        .padding(top = 8.dp, bottom = 2.dp)
+        .height(2.dp)
+        .clip(neriRoundedShape(1.dp))
+        .testTag("wordAlignmentProgress")
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    if (progress < 0f) {
+        LinearProgressIndicator(modifier = modifier, trackColor = track)
+        return
+    }
+    // 一次算 16 秒的音频，进度是一格一格到的，中间用动画补上
+    val shown by animateFloatAsState(progress, label = "wordAlignmentProgress")
+    LinearProgressIndicator(
+        progress = { shown }, modifier = modifier, trackColor = track, gapSize = 0.dp, drawStopIndicator = {}
+    )
+}
