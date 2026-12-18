@@ -93,7 +93,7 @@ internal class AudioDeviceRouteOwner(
 
     private fun logCallbackDevices(reason: String, devices: Array<out AudioDeviceInfo>?) {
         val received = devices?.asList().orEmpty()
-        val description = received.joinToString { "${it.type}:${it.productName}" }
+        val description = received.joinToString { it.type.toString() }
         NPLogger.d("NERI-PlayerManager", "$reason(): count=${received.size}, devices=$description")
     }
 
@@ -180,6 +180,23 @@ internal class AudioDeviceRouteOwner(
         if (!shouldPauseForBluetoothDisconnect(state, device, null)) return false
         schedulePauseForBluetoothDisconnect(device, "becoming_noisy")
         return true
+    }
+
+    /** 首条音轨校准连接列表的推断，之后重建音轨也要检查断连 */
+    fun onPlaybackRouteChanged(initial: Boolean) {
+        if (callback == null || bluetoothDisconnectPauseJob != null) return
+        val state = port.snapshot()
+        if (state.usbExclusiveEnabled) return
+        val previous = currentDevice
+        val next = port.readCurrentDevice()
+        if (!routeChanged(previous, next)) return
+        publish(next)
+        if (initial) return
+        if (listenerDisconnected(state, previous, next, outputDeviceRemoved = false, routeChanged = true)) {
+            muteDisconnectedListener()
+        } else {
+            reconcilePlaybackAfterRouteChange(state, previous, next)
+        }
     }
 
     fun onDeviceChange(usbTopologyChanged: Boolean, outputDeviceRemoved: Boolean = false) {

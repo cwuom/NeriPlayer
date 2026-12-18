@@ -2,6 +2,13 @@ package moe.ouom.neriplayer.core.player.audio
 
 import android.media.AudioDeviceInfo
 
+// 设备在回调送达前就可能被拔掉，产品名还可能受蓝牙权限限制
+internal fun AudioDeviceInfo.mediaProductName(): String? = try {
+    productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+} catch (_: RuntimeException) {
+    null
+}
+
 internal fun isBluetoothOutputType(type: Int): Boolean {
     return type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
         type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||

@@ -133,7 +133,7 @@ internal class PlayerRuntimeSession(
 
     fun startAudioOutputRouteMonitor(monitor: AudioOutputRouteMonitor) {
         audioOutputRouteMonitor?.stop()
-        audioOutputRouteMonitor = monitor.also { it.start() }
+        audioOutputRouteMonitor = monitor.also { it.start(audioDeviceRouteOwner::onPlaybackRouteChanged) }
     }
 
     fun stopAudioOutputRouteMonitor() {

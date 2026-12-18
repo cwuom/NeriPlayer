@@ -98,6 +98,22 @@ class AudioDeviceRoutePolicyTest {
     }
 
     @Test
+    fun `media routing beats a Bluetooth connection and detects mirrored speaker output`() {
+        val usb = output(AudioDeviceInfo.TYPE_USB_DEVICE)
+        val bt = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        val wired = output(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val speaker = output(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val connected = arrayOf(speaker, wired, bt, usb)
+        assertEquals(wired, preferredOutputDevice(connected, false, listOf(wired)))
+        assertEquals(bt, preferredOutputDevice(connected, false, listOf(bt)))
+        assertEquals(usb, preferredOutputDevice(connected, true, listOf(wired)))
+        assertNull(preferredOutputDevice(connected, false, listOf(speaker)))
+        assertNull(preferredOutputDevice(connected, false, listOf(bt, speaker)))
+        assertNull(preferredOutputDevice(connected, false, listOf(speaker, wired)))
+        assertNull(preferredOutputDevice(connected, false, listOf(output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))))
+    }
+
+    @Test
     fun `call audio cannot mask the media route during Bluetooth reconnects`() {
         val sco = output(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
         val a2dp = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)

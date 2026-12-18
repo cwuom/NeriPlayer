@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.core.player.audio.route
 
 import android.media.AudioDeviceInfo
+import moe.ouom.neriplayer.core.player.audio.effects.fromDeviceType
 import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
 import moe.ouom.neriplayer.core.player.audio.isWiredOutputType
 import moe.ouom.neriplayer.core.player.audio.requiresDisconnectConfirmation
 import moe.ouom.neriplayer.data.model.playback.AudioDevice
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 
 internal fun pausesForImmediateOutputDisconnect(
@@ -19,11 +21,23 @@ internal fun pausesForImmediateOutputDisconnect(
     return nextType == null || nextType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 }
 
-internal fun preferredOutputDevice(devices: Array<AudioDeviceInfo>, usbEnabled: Boolean): AudioDeviceInfo? {
+internal fun preferredOutputDevice(
+    devices: Array<AudioDeviceInfo>,
+    usbEnabled: Boolean,
+    routed: List<AudioDeviceInfo> = emptyList()
+): AudioDeviceInfo? {
     if (usbEnabled) devices.firstOrNull { isUsbOutputType(it.type) }?.let { return it }
+    if (routed.isNotEmpty()) return routedHeadset(routed)
     // 通话用的 SCO 可能先于 A2DP 出现，不能据此认定音乐已经回到耳机
     return devices.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
         ?: devices.firstOrNull { isWiredOutputType(it.type) }
+}
+
+private fun routedHeadset(routed: List<AudioDeviceInfo>): AudioDeviceInfo? {
+    // 多路同时出声时，内置扬声器仍有可能外放
+    if (routed.any { AudioOutputRoute.fromDeviceType(it.type) == AudioOutputRoute.SPEAKER }) return null
+    return routed.firstOrNull { isWiredOutputType(it.type) }
+        ?: routed.firstOrNull { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isBluetoothOutputType(it.type) }
 }
 
 internal fun treatsAsUsbRouteJitter(
