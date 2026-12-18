@@ -198,6 +198,22 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `system ports must belong to the permitted DAC even when it is the only granted device`() {
+        val dac = usbDevice("one", "DAC One", streamingInterface())
+        grant(dac)
+        for (other in listOf("DAC Two", "DAC One", "")) {
+            attach(usbDevice("two", other, streamingInterface()), dac)
+            val audio = audioManager(audioOutput(1, AudioDeviceInfo.TYPE_USB_DEVICE, other))
+            val context = context(usbManager, audio)
+            assertFalse(hasPermittedUsbAudioOutput(context))
+            assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_one"))
+        }
+        attach(usbDevice("two", "DAC Two", streamingInterface()), dac)
+        val audio = audioManager(audioOutput(2, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC One"))
+        assertTrue(hasPermittedUsbAudioOutput(context(usbManager, audio)))
+    }
+
+    @Test
     fun `sinks of two different dacs need an explicit key`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)

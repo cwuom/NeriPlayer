@@ -4,14 +4,8 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveDiagnosticsSnapsh
 import moe.ouom.neriplayer.data.model.playback.usb.UsbAudioOutputDebugInfo
 import moe.ouom.neriplayer.data.model.playback.usb.UsbHostDeviceDebugInfo
 import moe.ouom.neriplayer.data.model.playback.usb.UsbInterfaceDebugInfo
-import moe.ouom.neriplayer.data.model.playback.usb.UsbPermissionDebugEvent
 
-import android.annotation.SuppressLint
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbInterface
@@ -19,7 +13,6 @@ import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import androidx.core.content.ContextCompat
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
@@ -27,39 +20,36 @@ import moe.ouom.neriplayer.core.player.audio.isUsbOutputType
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveWakeLock
+import moe.ouom.neriplayer.core.player.usb.device.UsbOutputHost
+import moe.ouom.neriplayer.core.player.usb.device.UsbSystemAudioOutput
+import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
+import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
+import moe.ouom.neriplayer.core.player.usb.device.selectSystemUsbOutput
+import moe.ouom.neriplayer.core.player.usb.device.usbServiceOrNull
 import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKey
-import moe.ouom.neriplayer.core.player.usb.device.usbExclusiveDeviceKeyMatchesLabel
-import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshotSync
 import moe.ouom.neriplayer.data.settings.usb.toUsbExclusivePreferences
 import moe.ouom.neriplayer.common.logging.NPLogger
-import java.util.concurrent.atomic.AtomicBoolean
 
 object UsbExclusiveDiagnostics {
     private const val TAG = "NERI-UsbExclusive"
-    private const val ACTION_USB_PERMISSION =
-        "moe.ouom.neriplayer.action.USB_EXCLUSIVE_PERMISSION"
     private const val USB_SUBCLASS_AUDIO_STREAMING = 0x02
-    private const val PERMISSION_REQUEST_COOLDOWN_MS = 3_000L
-
     private val host: UsbExclusivePlayerHost = PlayerManagerUsbExclusiveHostPort
-    private val receiverRegistered = AtomicBoolean(false)
-    @Volatile
-    private var lastPermissionEvent: UsbPermissionDebugEvent? = null
-    @Volatile
-    private var lastPermissionRequestKey: String? = null
-    @Volatile
-    private var lastPermissionRequestAtMs: Long = 0L
+    private val permissions = UsbPermissionRequests(
+        selectedKey = { context ->
+            if (host.isPlayerInitialized()) host.usbExclusivePreferences.selectedDeviceKey
+            else readPlaybackPreferenceSnapshotSync(context).toUsbExclusivePreferences().selectedDeviceKey
+        },
+        onGranted = { host.retryUsbExclusivePlayback("usb_permission_granted") }
+    )
 
     fun snapshot(context: Context): UsbExclusiveDiagnosticsSnapshot {
-        val appContext = context.applicationContext
-        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val appContext = context.applicationContext ?: context
         val settings = readPlaybackPreferenceSnapshotSync(appContext)
-        val audioOutputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .map { it.toDebugInfo() }
-        val usbHostDevices = queryUsbHostDevices(appContext)
+        val audioScan = queryAudioOutputs(appContext)
+        val hostScan = queryUsbHostDevices(appContext)
         val currentDevice = host.currentAudioDeviceFlow.value
         val nativeState = UsbExclusiveSessionController.state.value
         val pathState = UsbExclusiveAudioPathTracker.state.value
@@ -79,15 +69,13 @@ object UsbExclusiveDiagnostics {
             settings.allowMixedPlayback
         }
         val selectedDeviceKey = usbPreferences.selectedDeviceKey
-        val usbAudioOutputs = audioOutputs.filter { it.isUsbOutput }
-        val selectedUsbOutput = usbAudioOutputs.firstOrNull {
-            it.isUsbOutput && usbExclusiveDeviceKeyMatchesLabel(selectedDeviceKey, it.productName)
-        } ?: usbAudioOutputs.singleOrNull()
-        val selectedUsbHostDevice = usbHostDevices.firstOrNull {
-            it.hasAudioInterface &&
-                (selectedDeviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || it.deviceKey == selectedDeviceKey)
+        val selectedUsbHostDevice = selectHost(hostScan, selectedDeviceKey)
+        val selectedUsbOutput = selectedUsbHostDevice?.let { device ->
+            val keys = hostScan.devices.filter { it.hasAudioStreamingInterface }.map { it.deviceKey }
+            selectOutput(audioScan, selectedDeviceKey, UsbOutputHost(device.deviceKey, keys))
         }
-        val systemUsbAudioRoutingAbsent = usbAudioOutputs.isEmpty() &&
+        val systemUsbAudioRoutingAbsent = selectedUsbHostDevice?.hasPermission == true && audioScan.complete &&
+            audioScan.devices.none { it.isUsbOutput } &&
             isSystemUsbAudioRoutingAbsent(appContext, selectedDeviceKey)
         val systemRouteSummary = usbExclusiveSystemRouteSummary(
             usbExclusiveEnabled = usbExclusiveEnabled,
@@ -119,11 +107,12 @@ object UsbExclusiveDiagnostics {
             playerPlaying = host.isPlayingFlow.value,
             currentPlayerDeviceName = currentDevice?.name,
             currentPlayerDeviceType = currentDevice?.type,
-            audioOutputs = audioOutputs,
-            usbHostDevices = usbHostDevices,
+            audioOutputs = audioScan.devices,
+            usbHostDevices = hostScan.devices,
+            usbHostScanComplete = hostScan.complete,
             selectedUsbOutput = selectedUsbOutput,
             selectedUsbHostDevice = selectedUsbHostDevice,
-            lastPermissionEvent = lastPermissionEvent,
+            lastPermissionEvent = permissions.lastEvent,
             systemRouteSummary = systemRouteSummary,
             systemRouteLimitation = "system route only; this does not prove mixer bypass",
             nativeExclusiveSummary = nativeExclusiveSummary,
@@ -166,142 +155,84 @@ object UsbExclusiveDiagnostics {
         )
     }
 
-    fun ensureUsbPermissionIfNeeded(
-        context: Context,
-        reason: String
-    ): Boolean {
-        val appContext = context.applicationContext
-        val usbManager = appContext.getSystemService(Context.USB_SERVICE) as? UsbManager
-        if (usbManager == null) {
-            NPLogger.w(TAG, "ensureUsbPermissionIfNeeded($reason): UsbManager unavailable")
-            return false
-        }
-        ensurePermissionReceiverRegistered(appContext)
+    fun ensureUsbPermissionIfNeeded(context: Context, reason: String): Boolean = permissions.ensure(context, reason)
 
-        val selectedDeviceKey = if (host.isPlayerInitialized()) {
-            host.usbExclusivePreferences.selectedDeviceKey
-        } else {
-            readPlaybackPreferenceSnapshotSync(appContext)
-                .toUsbExclusivePreferences()
-                .selectedDeviceKey
-        }
-        val device = usbManager.deviceList.values
-            .filter { it.hasAudioInterface() }
-            .sortedWith(compareByDescending<UsbDevice> { it.hasAudioStreamingInterface() }.thenBy { it.deviceName })
-            .firstOrNull { it.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }
-        if (device == null) {
-            NPLogger.d(TAG, "ensureUsbPermissionIfNeeded($reason): no USB audio host device")
-            return false
-        }
-        if (usbManager.hasPermission(device)) {
-            lastPermissionEvent = device.toPermissionEvent(granted = true, reason = "$reason:already_granted")
-            lastPermissionRequestKey = null
-            lastPermissionRequestAtMs = 0L
-            NPLogger.d(TAG, "ensureUsbPermissionIfNeeded($reason): already granted for ${device.describeForLog()}")
-            return true
-        }
-
-        val requestKey = device.permissionRequestKey()
-        val now = android.os.SystemClock.elapsedRealtime()
-        val coolingDown = requestKey == lastPermissionRequestKey &&
-            now - lastPermissionRequestAtMs < PERMISSION_REQUEST_COOLDOWN_MS
-        if (coolingDown) {
-            NPLogger.d(
-                TAG,
-                "ensureUsbPermissionIfNeeded($reason): cooldown active for ${device.describeForLog()}"
-            )
-            return false
-        }
-        lastPermissionRequestKey = requestKey
-        lastPermissionRequestAtMs = now
-
-        val intent = Intent(ACTION_USB_PERMISSION).setPackage(appContext.packageName)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        val pendingIntent = PendingIntent.getBroadcast(appContext, 0, intent, flags)
-        NPLogger.i(TAG, "ensureUsbPermissionIfNeeded($reason): requesting permission for ${device.describeForLog()}")
-        usbManager.requestPermission(device, pendingIntent)
-        return false
-    }
-
-    fun logSnapshot(
-        context: Context,
-        reason: String
-    ) {
+    fun logSnapshot(context: Context, reason: String) {
         val snapshot = snapshot(context)
-        NPLogger.d(TAG, "diagnostics($reason):\n${snapshot.toReport()}")
-    }
-
-    private fun ensurePermissionReceiverRegistered(context: Context) {
-        if (!receiverRegistered.compareAndSet(false, true)) return
-        val filter = IntentFilter(ACTION_USB_PERMISSION)
-        ContextCompat.registerReceiver(
-            context,
-            permissionReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
+        NPLogger.d(
+            TAG,
+            "diagnostics($reason): system=${snapshot.systemRouteSummary}, native=${snapshot.nativeExclusiveSummary}, " +
+                "outputs=${snapshot.audioOutputs.size}, hosts=${snapshot.usbHostDevices.size}, " +
+                "permission=${snapshot.hasUsbPermission}"
         )
-        NPLogger.d(TAG, "USB permission receiver registered")
     }
 
-    private val permissionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION_USB_PERMISSION) return
-            val device = intent.getUsbDeviceExtra()
-            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-            if (granted) {
-                lastPermissionRequestKey = null
-                lastPermissionRequestAtMs = 0L
-            }
-            lastPermissionEvent = device?.toPermissionEvent(granted, "permission_result")
-                ?: UsbPermissionDebugEvent(
-                    deviceName = null,
-                    vendorProductId = null,
-                    granted = granted,
-                    atElapsedMs = android.os.SystemClock.elapsedRealtime(),
-                    reason = "permission_result_missing_device"
-                )
-            NPLogger.i(
-                TAG,
-                "USB permission result: granted=$granted, device=${device?.describeForLog() ?: "none"}"
-            )
-            if (granted) {
-                host.retryUsbExclusivePlayback("usb_permission_granted")
-            }
-            logSnapshot(context, "permission_result")
+    private data class DeviceScan<T>(val devices: List<T> = emptyList(), val complete: Boolean = false)
+
+    private fun <T, R> scan(devices: List<T>, describe: (T) -> R): DeviceScan<R> {
+        val readable = devices.mapNotNull { device -> readUsbDeviceInfo { describe(device) } }
+        return DeviceScan(readable, readable.size == devices.size)
+    }
+
+    private fun queryUsbHostDevices(context: Context): DeviceScan<UsbHostDeviceDebugInfo> {
+        val manager = context.usbServiceOrNull() ?: return DeviceScan()
+        val devices = readUsbDeviceInfo { manager.deviceList.values.toList() } ?: return DeviceScan()
+        val result = scan(devices) { it.toDebugInfo(manager) }
+        return result.copy(devices = result.devices.sortedBy { it.deviceName })
+    }
+
+    private fun queryAudioOutputs(context: Context): DeviceScan<UsbAudioOutputDebugInfo> {
+        val manager = context.audioServiceOrNull() ?: return DeviceScan()
+        val devices = readUsbDeviceInfo { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList() }
+            ?: return DeviceScan()
+        return scan(devices) { it.toDebugInfo() }
+    }
+
+    private fun selectHost(scan: DeviceScan<UsbHostDeviceDebugInfo>, key: String): UsbHostDeviceDebugInfo? {
+        if (!scan.complete) return null
+        val candidates = scan.devices.filter {
+            it.hasAudioStreamingInterface && (key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || it.deviceKey == key)
         }
+        return selectUsbPermissionTarget(candidates) { it.hasPermission }
     }
 
-    private fun queryUsbHostDevices(context: Context): List<UsbHostDeviceDebugInfo> {
-        val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return emptyList()
-        return usbManager.deviceList.values
-            .sortedBy { it.deviceName }
-            .map { device -> device.toDebugInfo(usbManager) }
+    private fun selectOutput(
+        scan: DeviceScan<UsbAudioOutputDebugInfo>,
+        key: String,
+        host: UsbOutputHost
+    ): UsbAudioOutputDebugInfo? {
+        if (!scan.complete) return null
+        val candidates = scan.devices.filter { it.isUsbOutput && it.isSink }.map {
+            UsbSystemAudioOutput(it.id, it.type, it.productName, it.address, it)
+        }
+        return selectSystemUsbOutput(candidates, key, host).device
     }
 
-    @SuppressLint("MissingPermission")
     private fun AudioDeviceInfo.toDebugInfo(): UsbAudioOutputDebugInfo {
+        val usb = isUsbOutputType(type)
         return UsbAudioOutputDebugInfo(
             id = id,
             type = type,
             typeName = audioDeviceTypeName(type),
-            productName = productName?.toString().orEmpty().ifBlank { "blank" },
-            address = address.ifBlank { "blank" },
+            productName = if (usb) productName?.toString().orEmpty() else "",
+            address = if (usb) address.orEmpty() else "",
             isSink = isSink,
             isSource = isSource,
             sampleRates = sampleRates.toList(),
             channelCounts = channelCounts.toList(),
             encodings = encodings.toList(),
-            isUsbOutput = isUsbOutputType(type)
+            isUsbOutput = usb
         )
     }
 
     private fun UsbDevice.toDebugInfo(usbManager: UsbManager): UsbHostDeviceDebugInfo {
         val interfaces = (0 until interfaceCount)
             .map { index -> getInterface(index).toDebugInfo() }
+        val product = productName
         return UsbHostDeviceDebugInfo(
-            deviceKey = usbExclusiveDeviceKey(),
+            deviceKey = usbExclusiveDeviceKey(product),
             deviceName = deviceName,
-            productName = productName ?: "unknown",
+            productName = product ?: "unknown",
             manufacturerName = manufacturerName ?: "unknown",
             vendorId = vendorId,
             productId = productId,
@@ -310,9 +241,12 @@ object UsbExclusiveDiagnostics {
             deviceSubclass = deviceSubclass,
             deviceProtocol = deviceProtocol,
             interfaceCount = interfaceCount,
-            hasAudioInterface = hasAudioInterface(),
-            hasAudioStreamingInterface = hasAudioStreamingInterface(),
-            hasPermission = runCatching { usbManager.hasPermission(this) }.getOrDefault(false),
+            hasAudioInterface = deviceClass == UsbConstants.USB_CLASS_AUDIO ||
+                interfaces.any { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO },
+            hasAudioStreamingInterface = interfaces.any {
+                it.interfaceClass == UsbConstants.USB_CLASS_AUDIO && it.interfaceSubclass == USB_SUBCLASS_AUDIO_STREAMING
+            },
+            hasPermission = usbManager.hasPermission(this),
             interfaces = interfaces
         )
     }
@@ -326,54 +260,6 @@ object UsbExclusiveDiagnostics {
             interfaceProtocol = interfaceProtocol,
             endpointCount = endpointCount
         )
-    }
-
-    private fun UsbDevice.hasAudioInterface(): Boolean {
-        if (deviceClass == UsbConstants.USB_CLASS_AUDIO) return true
-        return (0 until interfaceCount)
-            .map { getInterface(it) }
-            .any { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO }
-    }
-
-    private fun UsbDevice.hasAudioStreamingInterface(): Boolean {
-        return (0 until interfaceCount)
-            .map { getInterface(it) }
-            .any {
-                it.interfaceClass == UsbConstants.USB_CLASS_AUDIO &&
-                    it.interfaceSubclass == USB_SUBCLASS_AUDIO_STREAMING
-            }
-    }
-
-    private fun UsbDevice.toPermissionEvent(
-        granted: Boolean,
-        reason: String
-    ): UsbPermissionDebugEvent {
-        return UsbPermissionDebugEvent(
-            deviceName = deviceName,
-            vendorProductId = "0x${vendorId.toString(16).uppercase()}:0x${productId.toString(16).uppercase()}",
-            granted = granted,
-            atElapsedMs = android.os.SystemClock.elapsedRealtime(),
-            reason = reason
-        )
-    }
-
-    private fun UsbDevice.describeForLog(): String {
-        return "name=$deviceName,product=${productName ?: "unknown"}," +
-            "vid=0x${vendorId.toString(16)},pid=0x${productId.toString(16)}," +
-            "class=${usbClassName(deviceClass)}($deviceClass),interfaces=$interfaceCount"
-    }
-
-    private fun UsbDevice.permissionRequestKey(): String {
-        return "$vendorId:$productId:$deviceName"
-    }
-
-    private fun Intent.getUsbDeviceExtra(): UsbDevice? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            getParcelableExtra(UsbManager.EXTRA_DEVICE)
-        }
     }
 
     private fun audioDeviceTypeName(type: Int): String {

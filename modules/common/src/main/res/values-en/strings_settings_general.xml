@@ -189,6 +189,9 @@
     <string name="settings_usb_exclusive_device_selection_auto">Automatic: %1$s</string>
     <string name="settings_usb_exclusive_device_auto">Automatic</string>
     <string name="settings_usb_exclusive_choose_device">Choose USB Audio Device</string>
+    <string name="settings_usb_exclusive_select_device_desc">Choose a connected audio device. If the devices are identical, connect just one.</string>
+    <string name="settings_usb_exclusive_duplicate_device">Identical devices detected. Connect just one.</string>
+    <string name="settings_usb_exclusive_scan_incomplete">Some USB devices could not be read. Try again in a moment.</string>
     <string name="settings_usb_exclusive_device_id">Device VID/PID</string>
     <string name="settings_usb_exclusive_system_output">System Audio Output</string>
     <string name="settings_usb_exclusive_no_device">No USB audio device connected</string>

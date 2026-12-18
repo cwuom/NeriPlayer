@@ -19,6 +19,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
     val currentPlayerDeviceType: Int?,
     val audioOutputs: List<UsbAudioOutputDebugInfo>,
     val usbHostDevices: List<UsbHostDeviceDebugInfo>,
+    val usbHostScanComplete: Boolean,
     val selectedUsbOutput: UsbAudioOutputDebugInfo?,
     val selectedUsbHostDevice: UsbHostDeviceDebugInfo?,
     val lastPermissionEvent: UsbPermissionDebugEvent?,
@@ -66,8 +67,8 @@ data class UsbExclusiveDiagnosticsSnapshot(
 ) {
     val hasUsbAudioOutput: Boolean get() = audioOutputs.any { it.isUsbOutput }
     val hasUsbHostAudioDevice: Boolean get() = usbHostDevices.any { it.hasAudioInterface }
-    val hasUsbPermission: Boolean get() = usbHostDevices.any { it.hasPermission }
-    val canRequestPermission: Boolean get() = usbHostDevices.any { it.hasAudioInterface && !it.hasPermission }
+    val hasUsbPermission: Boolean get() = selectedUsbHostDevice?.hasPermission == true
+    val canRequestPermission: Boolean get() = selectedUsbHostDevice?.hasPermission == false
 
     fun toReport(): String = buildString {
         appendLine("USB Exclusive Diagnostics")
@@ -129,6 +130,7 @@ data class UsbExclusiveDiagnosticsSnapshot(
             audioOutputs.forEach { appendLine("  ${it.compactLine()}") }
         }
         appendLine()
+        appendLine("usbHostScanComplete=$usbHostScanComplete")
         appendLine("USB host devices:")
         if (usbHostDevices.isEmpty()) {
             appendLine("  none")

@@ -73,6 +73,29 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun `a different named system DAC cannot supply capabilities for an opened host`() {
+        val system = contextWith(output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "Other DAC"))
+        assertEquals("no_selected_system_usb_audio_output", resolve(system, "usb:1:2:dac").error)
+    }
+
+    @Test
+    fun `a nameless port requires a unique known host and a complete scan`() {
+        val context = routingDisabledContext()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val unknown = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, null)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(unknown))
+        val key = "usb:4660:22136:dac_one"
+        assertEquals(2, resolve(context, key).format?.channelCount)
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, "usb:7:8:other").error)
+        val same = usb.deviceList.values.single()
+        `when`(usb.deviceList).thenReturn(hashMapOf("a" to same, "b" to same))
+        assertEquals("no_selected_system_usb_audio_output", resolve(context, key).error)
+        `when`(usb.deviceList).thenThrow(SecurityException("detached"))
+        assertEquals("usb_manager_unavailable", resolve(context, key).error)
+    }
+
+    @Test
     fun `a failed system query does not count as a disabled USB route`() {
         val context = routingDisabledContext()
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
