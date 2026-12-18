@@ -58,7 +58,8 @@ class AudioEffectsPresentationTest {
             AudioEffectsInactiveReason.NEUTRAL to AppR.string.audio_effects_status_neutral,
             AudioEffectsInactiveReason.USB_EXCLUSIVE to AppR.string.audio_effects_status_usb,
             AudioEffectsInactiveReason.UNSUPPORTED_FORMAT to AppR.string.audio_effects_status_unsupported,
-            AudioEffectsInactiveReason.NATIVE_UNAVAILABLE to AppR.string.audio_effects_status_native_unavailable
+            AudioEffectsInactiveReason.NATIVE_UNAVAILABLE to AppR.string.audio_effects_status_native_unavailable,
+            AudioEffectsInactiveReason.PROCESSING_FAILED to AppR.string.audio_effects_status_processing_failed
         )
         expected.forEach { (reason, res) ->
             assertEquals(
