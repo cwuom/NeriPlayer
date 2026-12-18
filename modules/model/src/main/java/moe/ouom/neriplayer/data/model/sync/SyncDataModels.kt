@@ -189,7 +189,12 @@ data class SyncResult(
     val songsRemoved: Int = 0,
     val conflicts: List<SyncConflict> = emptyList(),
     val messageKind: SyncResultMessage = SyncResultMessage.CUSTOM
-)
+) {
+    val pendingRenames: List<SyncConflict>
+        get() = conflicts.filter {
+            it.type == ConflictType.PLAYLIST_RENAMED_BOTH_SIDES && it.resolution == ConflictResolution.MANUAL_REQUIRED
+        }
+}
 
 enum class SyncResultMessage {
     CUSTOM,
@@ -204,7 +209,8 @@ data class SyncConflict(
     val playlistId: Long,
     val playlistName: String,
     val description: String,
-    val resolution: ConflictResolution
+    val resolution: ConflictResolution,
+    val remotePlaylistName: String
 )
 
 @Suppress("unused")

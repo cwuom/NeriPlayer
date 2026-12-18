@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncUploadResolution
 import moe.ouom.neriplayer.data.sync.SyncCoordinator
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.retry.LocalSyncMutationConflictException
 import moe.ouom.neriplayer.data.sync.retry.SyncUploadRetryExecutor
 import java.io.IOException
@@ -26,6 +27,21 @@ class SyncSession(
     private val deferredMessage: String
 ) {
     private val merger = SyncDatasetMerger(merger, datasetStore)
+
+    // 拉取可能耗时，合并和冲突重试都沿用开始拉取时的目标检查点
+    private class Checkpoint(private val backend: SyncBackend<*>) {
+        val firstSync = backend.isFirstSync
+        val time = backend.lastSyncTime
+        val playlists = backend.playlistCheckpoint()
+
+        fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
+            if (!resolution.uploadPerformed) return
+            val published = resolution.merged.publication.data.playlists
+            SyncPlaylistBaseline(checkpoint = playlists).afterPublication(local.data.playlists, published)
+                ?.let(backend::savePlaylistCheckpoint)
+        }
+    }
+
     suspend fun <TVersion> execute(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
         if (!local.awaitInitialized()) {
             return Result.failure(IllegalStateException("Local playlist initialization failed"))
@@ -45,17 +61,19 @@ class SyncSession(
     private suspend fun <TVersion> sync(backend: SyncBackend<TVersion>): Result<SyncResult> {
         val mutationVersion = local.mutationVersion()
         local.snapshot().use { localData ->
+            val checkpoint = Checkpoint(backend)
             // 合并检查点只能代表已观察到的远端，拉取之后其他设备的修改必须在下次被视为远端变更
             val observedAt = nowMs()
             val fetched = backend.fetch()
             if (fetched.isFailure) return failure(backend, fetched.exceptionOrNull())
             val remote = fetched.getOrThrow()
             val initialRemoteMissing = remote.dataset == null
-            val firstSync = backend.isFirstSync
-            val resolved = resolveUpload(backend, localData, remote, mutationVersion, firstSync)
+            val firstSync = checkpoint.firstSync
+            val resolved = resolveUpload(backend, localData, remote, mutationVersion, checkpoint)
             if (resolved.isFailure) return uploadFailure(backend, resolved.exceptionOrNull())
             val resolution = resolved.getOrThrow()
             resolution.merged.dataset.use {
+                checkpoint.recordPublication(localData, resolution)
                 val committer = SyncSessionCommitter(local, nowMs)
                 if (!committer.commit(backend, resolution, firstSync, mutationVersion, observedAt)) {
                     return Result.success(SyncResult(success = false, message = deferredMessage,
@@ -73,26 +91,25 @@ class SyncSession(
         localData: SyncDataset,
         remote: SyncDatasetRemoteSnapshot<TVersion>,
         mutationVersion: Long,
-        firstSync: Boolean
+        checkpoint: Checkpoint
     ): Result<SyncUploadResolution<SyncDatasetMergeResult, TVersion>> {
-        val lastSyncTime = backend.lastSyncTime
         val remoteChanged = backend.remoteChanged(remote.version)
-        val acknowledged = !firstSync && !remoteChanged
+        val acknowledged = !checkpoint.firstSync && !remoteChanged
         return SyncUploadRetryExecutor.execute(
             initialRemote = remote,
             initialVersion = remote.version,
             initialRemoteChangedDuringSync = remoteChanged,
             merge = { snapshot ->
                 // 冲突重读可能拿到早已离线编辑、刚刚发布的新版本
-                merger.merge(localData, snapshot.dataset, lastSyncTime,
-                    remoteVersionKnown = acknowledged && snapshot.version == remote.version)
+                val baseline = SyncPlaylistBaseline(acknowledged && snapshot.version == remote.version, checkpoint.playlists)
+                merger.merge(localData, snapshot.dataset, checkpoint.time, baseline)
             },
-            hasMeaningfulChange = { snapshot, merged -> merger.changed(snapshot.dataset, merged.dataset, snapshot.requiresMigrationUpload) },
+            hasMeaningfulChange = { snapshot, merged -> merger.changed(snapshot.dataset, merged.publication, snapshot.requiresMigrationUpload) },
             upload = { merged, version ->
                 if (local.mutationVersion() != mutationVersion) {
                     Result.failure(LocalSyncMutationConflictException(backend.mutationConflictMessage))
                 } else {
-                    backend.upload(merged.dataset, version)
+                    backend.upload(merged.publication, version)
                 }
             },
             refetch = { version -> backend.refetch(version).map { it to it.version } },

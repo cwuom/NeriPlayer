@@ -14,6 +14,8 @@ interface SyncBackend<TVersion> {
     fun isConflict(error: Throwable?): Boolean
     fun saveRemoteVersion(version: TVersion)
     fun saveSyncTime(timestamp: Long)
+    fun playlistCheckpoint(): String? = null
+    fun savePlaylistCheckpoint(checkpoint: String) = Unit
     fun saveCompletedSyncTime(timestamp: Long): Boolean
     fun scheduleFollowUp()
     fun onFailure(error: Throwable)

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.merge.playlist
 
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.model.sync.SyncConflict
 import moe.ouom.neriplayer.data.model.sync.SyncData
@@ -29,8 +30,8 @@ internal class SyncPlaylistCollectionResult(
     val conflicts: List<SyncConflict> get() = entries.mapNotNull { it.conflict }
 }
 
-internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, remoteVersionKnown: Boolean) {
-    private val playlistMerger = SyncPlaylistMerger(host, remoteVersionKnown)
+internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, baseline: SyncPlaylistBaseline) {
+    private val playlistMerger = SyncPlaylistMerger(host, baseline)
 
     fun merge(
         local: SyncData,

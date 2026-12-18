@@ -144,10 +144,18 @@ internal class AndroidSyncLocalDataStore(
         pendingDislikeSnapshot = dislikedSongRepo.syncSnapshot()
     }
 
-    override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean {
+    override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean =
+        applyWithPlaylistCheckpoint(dataset, remoteChanged, expectedMutationVersion) {}
+
+    override suspend fun applyWithPlaylistCheckpoint(
+        dataset: SyncDataset,
+        remoteChanged: Boolean,
+        expectedMutationVersion: Long,
+        onPlaylistsApplied: () -> Unit
+    ): Boolean {
         val started = System.nanoTime()
         try {
-            return applyLocalDataset(dataset, remoteChanged, expectedMutationVersion).also { applied ->
+            return applyLocalDataset(dataset, remoteChanged, expectedMutationVersion, onPlaylistsApplied).also { applied ->
                 NPLogger.i("SyncLocalDataStore", "Sync apply: applied=$applied, remoteChanged=$remoteChanged, ${syncDataSummary(dataset.data)}")
             }
         } finally {
@@ -155,10 +163,15 @@ internal class AndroidSyncLocalDataStore(
         }
     }
 
-    private suspend fun applyLocalDataset(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean {
+    private suspend fun applyLocalDataset(
+        dataset: SyncDataset,
+        remoteChanged: Boolean,
+        expectedMutationVersion: Long,
+        onPlaylistsApplied: () -> Unit
+    ): Boolean {
         if (!awaitInitialized()) return false
         val revision = checkNotNull(dataset.capturedPlaybackRevision) { "Playback snapshot revision is missing" }
-        return applier.apply(sanitizer.sanitize(dataset.data), remoteChanged, expectedMutationVersion) {
+        return applier.apply(sanitizer.sanitize(dataset.data), remoteChanged, expectedMutationVersion, onPlaylistsApplied) {
             if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
             else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
         }
