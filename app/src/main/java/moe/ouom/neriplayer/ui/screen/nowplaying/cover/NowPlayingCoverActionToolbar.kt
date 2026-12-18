@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.BorderStroke
@@ -42,14 +39,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTabletopGrid
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackActionToolbarLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarTint
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
@@ -293,7 +290,7 @@ private fun NowPlayingCoverToolbarRow(
         )
         HapticIconButton(
             onClick = actions.onVolume,
-            modifier = buttonModifier.coverToolbarBounds("btn_volume", sharedTransitionScope, animatedVisibilityScope)
+            modifier = buttonModifier.nowPlayingToolbarElement("btn_volume", sharedTransitionScope, animatedVisibilityScope)
         ) {
             val isDlnaActive = moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
                 .collectAsStateWithLifecycle().value.isCastingActive
@@ -308,7 +305,7 @@ private fun NowPlayingCoverToolbarRow(
             iconSize = layout.iconSize,
             activeColor = status.activeColor,
             normalColor = LocalContentColor.current,
-            modifier = buttonModifier.coverToolbarBounds("btn_karaoke", sharedTransitionScope, animatedVisibilityScope),
+            modifier = buttonModifier.nowPlayingToolbarElement("btn_karaoke", sharedTransitionScope, animatedVisibilityScope),
             enabled = status.karaokeEnabled
         )
         NowPlayingCoverLyricsButton(
@@ -321,22 +318,6 @@ private fun NowPlayingCoverToolbarRow(
             actions.onAddToPlaylist, LocalContentColor.current
         )
     }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun Modifier.coverToolbarBounds(
-    sharedKey: String,
-    scope: SharedTransitionScope,
-    visibility: AnimatedVisibilityScope
-): Modifier = with(scope) {
-    this@coverToolbarBounds.sharedBounds(
-        rememberSharedContentState(key = sharedKey),
-        boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-        animatedVisibilityScope = visibility,
-        enter = EnterTransition.None,
-        exit = ExitTransition.None
-    ).zIndex(1f)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -354,7 +335,7 @@ private fun NowPlayingCoverToolbarButton(
 ) {
     HapticIconButton(
         onClick = onClick,
-        modifier = modifier.coverToolbarBounds(sharedKey, sharedTransitionScope, animatedVisibilityScope)
+        modifier = modifier.nowPlayingToolbarElement(sharedKey, sharedTransitionScope, animatedVisibilityScope)
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
     }
@@ -371,28 +352,24 @@ private fun NowPlayingCoverLyricsButton(
     onClick: () -> Unit,
     lyricsAdjustBehavior: Boolean
 ) {
-    with(sharedTransitionScope) {
-        HapticIconButton(
-            onClick = onClick,
-            enabled = status.lyricsAvailable,
-            modifier = modifier.testTag("nowPlayingLyricsAction").sharedBounds(
-                rememberSharedContentState(key = "btn_lyrics"),
-                boundsTransform = LocalNowPlayingLyricsBoundsTransform.current,
-                animatedVisibilityScope = animatedVisibilityScope,
-                enter = EnterTransition.None,
-                exit = ExitTransition.None
-            ).zIndex(1f)
-        ) {
-            AnimatedContent(targetState = status.lyricsShowing, label = "lyrics_icon") { showing ->
-                Icon(
-                    imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
-                    contentDescription = stringResource(nowPlayingLyricsToolbarDescription(lyricsAdjustBehavior)),
-                    tint = toolbarLyricsTint(
-                        status.lyricsAvailable, showing, status.activeColor, LocalContentColor.current
-                    ),
-                    modifier = Modifier.size(iconSize)
-                )
-            }
-        }
+    val normalColor = LocalContentColor.current
+    val tintOf = { showing: Boolean ->
+        toolbarLyricsTint(status.lyricsAvailable, showing, status.activeColor, normalColor)
+    }
+    HapticIconButton(
+        onClick = onClick,
+        enabled = status.lyricsAvailable,
+        modifier = modifier
+            .testTag("nowPlayingLyricsAction")
+            .nowPlayingToolbarElement("btn_lyrics", sharedTransitionScope, animatedVisibilityScope)
+    ) {
+        Icon(
+            imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
+            contentDescription = stringResource(nowPlayingLyricsToolbarDescription(lyricsAdjustBehavior)),
+            tint = nowPlayingToolbarTint(
+                animatedVisibilityScope, tintOf(status.lyricsShowing), tintOf(!status.lyricsShowing)
+            ),
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
