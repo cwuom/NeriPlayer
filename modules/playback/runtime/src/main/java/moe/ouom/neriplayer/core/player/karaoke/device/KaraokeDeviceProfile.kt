@@ -41,13 +41,12 @@ internal data class KaraokeDeviceProfile(
 
 internal fun readKaraokeDeviceProfile(context: Context): KaraokeDeviceProfile {
     val processors = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-    val memory = ActivityManager.MemoryInfo()
-    (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(memory)
+    val memory = memoryInfo(context)
     val chipset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
     return KaraokeDeviceProfile(
         coreMaxKhz = (0 until processors).mapNotNull(::readCoreMaxKhz),
         processors = processors,
-        totalMemoryMb = (memory.totalMem / BYTES_PER_MB).toInt(),
+        totalMemoryMb = ((memory?.totalMem ?: 0L) / BYTES_PER_MB).toInt(),
         chipset = chipset.orEmpty(),
         abi = KaraokeRuntimeCatalog.selectAbi(Build.SUPPORTED_ABIS.toList(), Process.is64Bit()),
         matrixUnit = hasMatrixUnit(readCpuInfo())
@@ -67,11 +66,16 @@ private fun readCpuInfo(): String = try {
     ""
 }
 
+private fun memoryInfo(context: Context): ActivityManager.MemoryInfo? = deviceSignal("memory") {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    manager?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo) }
+}
+
 /** 系统开始清理后台应用之前，还能再用多少内存 */
 internal fun readFreeMemoryMb(context: Context): Int {
-    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return Int.MAX_VALUE
-    val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-    return if (memory.lowMemory) 0 else ((memory.availMem - memory.threshold) / BYTES_PER_MB).toInt()
+    val memory = memoryInfo(context) ?: return 0
+    if (memory.lowMemory || memory.availMem <= memory.threshold) return 0
+    return ((memory.availMem - memory.threshold) / BYTES_PER_MB).toInt()
 }
 
 /** 现在载入这个模型会不会让系统内存吃紧；模型没写明占用时不限制 */
