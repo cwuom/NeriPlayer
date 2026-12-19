@@ -31,11 +31,15 @@ private fun agreedShifts(shifts: List<Long>): List<Long>? {
     val sorted = shifts.sorted()
     val agreed = densestRun(sorted)
     val others = sorted.take(agreed.first) + sorted.drop(agreed.last + 1)
-    val apart = if (others.isEmpty()) 0 else densestRun(others).count()
-    // 剩下的行也聚在一起，说明歌词从中间断开过，两段各错各的；单独一行错得远不算
-    val broken = apart > 1 && apart >= shifts.size * MIN_APART_SHARE
-    if (broken || agreed.count() < shifts.size * MIN_AGREED_SHARE) return null
+    if (agreed.count() < shifts.size * MIN_AGREED_SHARE || agreeApart(others, shifts.size)) return null
     return shifts.filter { it in sorted[agreed.first]..sorted[agreed.last] }
+}
+
+/** 剩下的行也聚在一起，说明歌词从中间断开过，两段各错各的；单独一行错得远不算 */
+private fun agreeApart(others: List<Long>, total: Int): Boolean {
+    if (others.isEmpty()) return false
+    val apart = densestRun(others).count()
+    return apart > 1 && apart >= total * MIN_APART_SHARE
 }
 
 /** 中间断开过一小段，或者越来越偏：从某一行分开，前后各自一致，彼此却明显差着一截 */

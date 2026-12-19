@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lyrics.parser
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +49,12 @@ class PlainLyricsTest {
         assertTrue(entries(12_340L, 16_900L, 20_150L, 24_810L, 29_000L).hasRealLineTimes())
         assertTrue(entries(1_000L, 1_000L, 5_000L, 5_000L, 9_000L).hasRealLineTimes())
         assertTrue(entries(9_000L, 5_000L, 1_000L, 13_000L).hasRealLineTimes())
+    }
+
+    @Test
+    fun `lines that carry word times are timed however even they look`() {
+        val spread = convertPlainLyricsToEntries("a\nb\nc\nd\ne", 20_000L)
+        assertFalse(spread.map { it.copy(words = emptyList()) }.hasRealLineTimes())
+        assertTrue(spread.map { it.copy(words = listOf(WordTiming(it.startTimeMs, it.endTimeMs, 1))) }.hasRealLineTimes())
     }
 }

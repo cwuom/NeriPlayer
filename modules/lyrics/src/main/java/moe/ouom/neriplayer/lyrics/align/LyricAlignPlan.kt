@@ -83,7 +83,7 @@ private class ReadLine(val unitEnds: IntArray, val symbols: List<IntArray>, val 
 private fun readLine(text: String, language: LyricAlignLanguage, pronouncer: LyricPronouncer): ReadLine? {
     val units = splitLyricUnits(text)
     val read = pronouncer.pronounce(pronounceableText(text), units, language)
-    val readable = units.indices.filter { read.getOrNull(it)?.isNotEmpty() == true }
+    val readable = units.indices.filter { read.canRead(it) }
     if (readable.isEmpty()) return null
     val ends = IntArray(readable.size) { index ->
         if (index == readable.lastIndex) text.length else units[readable[index + 1] - 1]
@@ -92,6 +92,8 @@ private fun readLine(text: String, language: LyricAlignLanguage, pronouncer: Lyr
     // 整行都在括号里时，这一行就是它们
     return ReadLine(ends, readable.map(read::get), if (asides.all { it }) asides.map { false } else asides)
 }
+
+private fun List<IntArray>.canRead(unit: Int): Boolean = unit < size && this[unit].isNotEmpty()
 
 /** 同样的文字和行时间得到同样的值，用来认出以前对齐过的歌词 */
 fun lyricFingerprint(entries: List<LyricEntry>): String {

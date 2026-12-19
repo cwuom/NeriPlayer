@@ -83,6 +83,14 @@ class LyricShiftTest {
     }
 
     @Test
+    fun `a few lines that are wrong in the same way do not count as a break`() {
+        fun shiftOf(wrong: Int) = shift(List(20) { written(it, earlyMs = if (it in 8 until 8 + wrong) 3_000L else 100L) }, List(20, ::aligned))
+
+        assertEquals(100L, shiftOf(wrong = 2))
+        assertNull(shiftOf(wrong = 3))
+    }
+
+    @Test
     fun `a small break or a slow drift is not averaged away`() {
         fun shiftOf(early: (Int) -> Long) = shift(List(20) { written(it, early(it)) }, List(20, ::aligned))
 
