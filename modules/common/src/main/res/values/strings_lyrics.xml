@@ -9,10 +9,10 @@
     <string name="lyrics_blur_amount">模糊强度</string>
     <string name="lyrics_blur_current">当前模糊度: %.2f</string>
     <string name="lyrics_font_size">歌词字体大小</string>
-    <string name="lyrics_adjust_offset">调整歌词偏移</string>
+    <string name="lyrics_adjust_offset">歌词偏移</string>
     <string name="lyrics_adjust_behavior">调整歌词行为</string>
     <string name="lyrics_translation_use_phonetic">音译显示</string>
-    <string name="lyrics_translation_use_phonetic_desc">开启后用音译替代歌词翻译显示在第二行</string>
+    <string name="lyrics_translation_use_phonetic_desc">代替翻译显示在第二行</string>
     <string name="lyrics_translation_use_phonetic_unavailable">当前歌词没有音译，无法开启</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">需要先开启歌词翻译</string>
     <string name="lyrics_translation_short">译</string>
@@ -21,7 +21,9 @@
     <string name="lyrics_secondary_mode_phonetic">显示音译</string>
     <string name="lyrics_secondary_mode_none">不显示翻译和音译</string>
     <string name="lyrics_phonetic_only_desc">当前歌曲只有音译，可在此控制显示</string>
-    <string name="lyrics_offset_hint">向右滑动歌词快进，向左滑动歌词延后</string>
+    <string name="lyrics_offset_hint">拖动刻度调整，每格 50 毫秒</string>
+    <string name="lyrics_offset_ahead">歌词提前显示</string>
+    <string name="lyrics_offset_behind">歌词延后显示</string>
     <string name="lyrics_unknown_song">未知歌曲</string>
     <string name="lyrics_unknown_artist">未知艺术家</string>
     <string name="lyrics_favorited">已收藏</string>

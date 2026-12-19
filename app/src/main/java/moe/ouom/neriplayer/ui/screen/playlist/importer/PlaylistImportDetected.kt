@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportDraft
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportFormat
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportOrder
+import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportUiState
 
@@ -86,7 +87,7 @@ private fun DetectedSongs(draft: PlaylistImportDraft) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(modifier = Modifier.padding(horizontal = ImportTextInset), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            ImportRollingText(text = title, style = MaterialTheme.typography.titleMedium)
+            RollingText(text = title, style = MaterialTheme.typography.titleMedium)
             notes.forEach { note ->
                 Text(
                     text = note,

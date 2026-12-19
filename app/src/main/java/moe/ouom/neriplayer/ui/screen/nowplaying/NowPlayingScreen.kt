@@ -201,7 +201,8 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverRequ
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.shouldShowNowPlayingEmbeddedLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricsLoadOwner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOffset
-import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalNowPlayingWordAlignment
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalShownLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.effectivePhoneticLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
@@ -1076,9 +1077,9 @@ fun NowPlayingScreen(
     var lyricsPredictiveBackPreviewActive by remember { mutableStateOf(false) }
     NowPlayingLyricsSharedMotion(lyricsPredictiveBackPreviewActive) {
         CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface, LocalNowPlayingFavorite provides favorite,
             LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
-            LocalNowPlayingFavorite provides favorite, LocalNowPlayingWordAlignment provides wordAlignment,
+            LocalShownLyrics provides ShownLyrics(loadedLyricsState, totalOffset, wordAlignment),
             LocalTrackInsight provides rememberTrackInsight(currentSong, durationMs)
         ) {
             // 歌词页和宽屏歌词共用一个可拖动的转场，返回手势按进度淡回播放页

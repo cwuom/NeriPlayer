@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportOrder
+import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportUiState
@@ -118,7 +119,7 @@ private fun ImportTextEditor(text: String, onTextChange: (String) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(start = ImportTextInset, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ImportRollingText(
+                RollingText(
                     text = pluralStringResource(AppR.plurals.playlist_import_line_count, lineCount, lineCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant

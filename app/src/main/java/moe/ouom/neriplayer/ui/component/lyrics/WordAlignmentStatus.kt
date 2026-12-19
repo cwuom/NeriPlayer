@@ -1,8 +1,14 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,16 +17,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,6 +43,8 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.ui.component.common.RollingText
+import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import kotlin.math.roundToInt
@@ -147,27 +160,73 @@ private val ActionEndPadding = 12.dp
 @Composable
 internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (WordAlignmentAction) -> Unit) {
     Column {
-        Text(stringResource(status.text, *status.arguments.toTypedArray()))
-        AnimatedVisibility(visible = status.progress != null) {
-            WordAlignmentProgress(status.progress ?: UNKNOWN_PROGRESS)
-        }
-        status.action?.let { action ->
-            HapticTextButton(
-                onClick = { onAction(action) },
-                contentPadding = PaddingValues(end = ActionEndPadding)
-            ) {
-                // 和上面的说明左对齐；字少时撑满按钮的最小宽度，否则会被居中
-                Text(stringResource(action.label), Modifier.widthIn(min = ButtonDefaults.MinWidth - ActionEndPadding))
-            }
-        }
+        WordAlignmentStatusText(status)
+        WordAlignmentProgress(status.progress, Modifier.padding(top = 8.dp, bottom = 2.dp), keepsPlace = false)
+        WordAlignmentActionButton(status.action, onAction)
+    }
+}
+
+/** 换一种状态时切换文字；同一种状态里只有数字在滚 */
+@Composable
+internal fun WordAlignmentStatusText(
+    status: WordAlignmentStatus,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = LocalContentColor.current
+) {
+    AnimatedContent(
+        targetState = status,
+        contentKey = { it.text },
+        transitionSpec = { swapText() },
+        label = "wordAlignmentStatus"
+    ) { shown ->
+        val text = stringResource(shown.text, *shown.arguments.toTypedArray())
+        if (shown.progress == null) Text(text, style = style, color = color) else RollingText(text, style, color = color)
     }
 }
 
 @Composable
-private fun WordAlignmentProgress(progress: Float) {
+internal fun WordAlignmentActionButton(action: WordAlignmentAction?, onAction: (WordAlignmentAction) -> Unit) {
+    if (action == null) return
+    HapticTextButton(
+        onClick = { onAction(action) },
+        contentPadding = PaddingValues(end = ActionEndPadding)
+    ) {
+        // 和上面的说明左对齐；字少时撑满按钮的最小宽度，否则会被居中
+        Text(stringResource(action.label), Modifier.widthIn(min = ButtonDefaults.MinWidth - ActionEndPadding))
+    }
+}
+
+/**
+ * [progress] 为空时收起来，小于 0 表示还不知道进度
+ *
+ * [keepsPlace] 为真时只淡入淡出，用在本来就留了位置的地方
+ */
+@Composable
+internal fun WordAlignmentProgress(progress: Float?, modifier: Modifier = Modifier, keepsPlace: Boolean = true) {
+    val shown = lastProgress(progress)
+    AnimatedVisibility(
+        visible = progress != null,
+        modifier = modifier,
+        enter = if (keepsPlace) fadeIn(tween(160)) else fadeIn(tween(160)) + expandVertically(),
+        // 先让它走满再消失
+        exit = if (keepsPlace) fadeOut(tween(220, delayMillis = 180)) else fadeOut(tween(160)) + shrinkVertically()
+    ) {
+        ProgressLine(shown)
+    }
+}
+
+/** 没有进度以后仍按最后的样子画，算完的那一下走满 */
+@Composable
+private fun lastProgress(progress: Float?): Float {
+    val last = remember { floatArrayOf(UNKNOWN_PROGRESS) }
+    if (progress != null) last[0] = progress
+    return if (progress == null && last[0] >= 0f) 1f else last[0]
+}
+
+@Composable
+private fun ProgressLine(progress: Float) {
     val modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 8.dp, bottom = 2.dp)
         .height(2.dp)
         .clip(neriRoundedShape(1.dp))
         .testTag("wordAlignmentProgress")

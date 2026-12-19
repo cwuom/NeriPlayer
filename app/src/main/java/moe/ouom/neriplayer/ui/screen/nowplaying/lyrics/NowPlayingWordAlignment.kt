@@ -1,21 +1,21 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,16 +31,15 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
-import moe.ouom.neriplayer.ui.component.common.NeriSwitch
 import moe.ouom.neriplayer.ui.component.lyrics.SongWordAlignment
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
-import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusContent
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActionButton
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentProgress
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusText
 import moe.ouom.neriplayer.ui.component.lyrics.perform
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
 import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
 import moe.ouom.neriplayer.common.R as CoreCommonR
-
-internal val LocalNowPlayingWordAlignment = compositionLocalOf<NowPlayingWordAlignment?> { null }
 
 /** 正在运行的应用所用的对齐；播放器没有启动时没有 */
 internal val RunningLyricAligner: () -> LyricAligner? = LyricWordAlignment::alignerOrNull
@@ -104,7 +103,7 @@ internal fun LyricWordAlignmentToggle() {
     val controller by rememberLyricAlignController()
     controller?.let { active ->
         val setup by active.state.collectAsStateWithLifecycle()
-        val alignment = LocalNowPlayingWordAlignment.current
+        val alignment = LocalShownLyrics.current?.wordAlignment
         LyricWordAlignmentItem(
             setup = setup,
             song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
@@ -121,13 +120,24 @@ internal fun LyricWordAlignmentItem(
     onEnabledChange: (Boolean) -> Unit,
     onAction: (WordAlignmentAction) -> Unit
 ) {
-    ListItem(
-        headlineContent = { Text(stringResource(CoreCommonR.string.settings_lyric_word_alignment)) },
-        supportingContent = { WordAlignmentStatusContent(wordAlignmentStatus(setup, song), onAction) },
-        trailingContent = {
-            NeriSwitch(checked = setup.enabled, onCheckedChange = onEnabledChange, enabled = setup.supported)
-        },
-        modifier = Modifier.lyricToggleModifier(setup.supported, setup.enabled, onEnabledChange),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
+    val status = wordAlignmentStatus(setup, song)
+    Box {
+        LyricSettingRow(
+            title = stringResource(CoreCommonR.string.settings_lyric_word_alignment),
+            checked = setup.enabled,
+            onCheckedChange = onEnabledChange,
+            enabled = setup.supported
+        ) {
+            WordAlignmentStatusText(status, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
+            WordAlignmentActionButton(status.action, onAction)
+        }
+        // 贴着这一行的下边，出现和消失都不改变高度
+        WordAlignmentProgress(
+            progress = status.progress,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = LyricRowPadding)
+                .padding(bottom = 6.dp)
+        )
+    }
 }
