@@ -161,6 +161,20 @@ class LyricAlignPlanTest {
     }
 
     @Test
+    fun `a chinese line that lost its pair translates the line before it`() {
+        val pairs = arrayOf(
+            1_000L to "君の名は", 1_000L to "你的名字", 5_200L to "声がする", 5_200L to "听见声音",
+            9_700L to "hello", 9_700L to "你好", 12_000L to "空を見る", 12_000L to "望着天空"
+        )
+        val stray = timed(*pairs, 15_600L to "昨日のこと", 18_850L to "昨天的事", 25_270L to "さよなら", 25_270L to "再见")
+        assertEquals(listOf(0, 2, 4, 6, 8, 10), assignLineRoles(stray, timed = true).sung)
+        assertEquals(8, assignLineRoles(stray, timed = true).translationOf[9])
+        // 前一行已经有译文，这一行汉字就是唱的
+        val sung = timed(*pairs, 15_600L to "永遠", 18_000L to "さよなら", 18_000L to "再见")
+        assertEquals(listOf(0, 2, 4, 6, 8, 9), assignLineRoles(sung, timed = true).sung)
+    }
+
+    @Test
     fun `lines sharing a time in the same script are all sung`() {
         val entries = timed(1_000L to "你唱", 1_000L to "我和", 5_000L to "一起", 5_000L to "唱吧", 9_000L to "再来")
         assertEquals(listOf(0, 1, 2, 3, 4), assignLineRoles(entries, timed = true).sung)
