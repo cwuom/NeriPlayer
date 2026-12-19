@@ -17,7 +17,8 @@ internal class FloatingLyricsWrappedLayout(
     text: String,
     widthPx: Int,
     sourcePaint: Paint,
-    alignmentFactor: Float
+    alignmentFactor: Float,
+    lineSpacingAdjustmentPx: Float = 0f
 ) {
     private val paint = TextPaint(sourcePaint)
     private val revealPath = Path()
@@ -27,6 +28,7 @@ internal class FloatingLyricsWrappedLayout(
         .setAlignment(Layout.Alignment.ALIGN_CENTER)
         .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
         .setIncludePad(false)
+        .setLineSpacing(lineSpacingAdjustmentPx, 1f)
         .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
         .setMaxLines(MAX_LINES)
         .setEllipsize(TextUtils.TruncateAt.END)

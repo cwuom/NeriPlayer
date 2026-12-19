@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.core.player.lyrics.resolveFloatingLyricsEffectAlpha
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_LEFT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_RIGHT
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_TRANSLATION_STYLE_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_LONG_LINE_WRAP
@@ -176,7 +177,8 @@ internal fun FloatingLyricsLines(
     val usesOutline = preferences.renderStyle == FLOATING_LYRICS_RENDER_STYLE_OUTLINE
     val alignment = preferences.toPreviewAlignment()
     val upcomingAlpha = preferences.lyricAlpha * FLOATING_LYRICS_PREVIEW_ALPHA_SCALE
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val lineSpacingScale = preferences.lineSpacingScale
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy((2f * lineSpacingScale).dp)) {
         // 行序、字重和滚动规则与悬浮窗一致：当前句加粗可滚动，后续句同字号淡化且不滚动
         FloatingPreviewText(
             text = stringResource(CoreCommonR.string.settings_floating_lyrics_preview_line),
@@ -189,6 +191,7 @@ internal fun FloatingLyricsLines(
             usesOutline = usesOutline,
             alignment = alignment,
             wrapLines = wrapLines,
+            lineSpacingScale = lineSpacingScale,
             bold = true,
             scrolls = true
         )
@@ -204,6 +207,7 @@ internal fun FloatingLyricsLines(
                 usesOutline = usesOutline,
                 alignment = alignment,
                 wrapLines = wrapLines,
+                lineSpacingScale = lineSpacingScale,
                 bold = false,
                 scrolls = true
             )
@@ -224,6 +228,7 @@ internal fun FloatingLyricsLines(
                 usesOutline = usesOutline,
                 alignment = alignment,
                 wrapLines = wrapLines,
+                lineSpacingScale = lineSpacingScale,
                 bold = false,
                 scrolls = false
             )
@@ -264,11 +269,14 @@ private fun FloatingPreviewText(
     usesOutline: Boolean,
     alignment: PreviewAlignment,
     wrapLines: Boolean,
+    lineSpacingScale: Float,
     bold: Boolean,
     scrolls: Boolean
 ) {
     val effectWidthPx = with(LocalDensity.current) { effectWidthDp.dp.toPx() }
     val maxLines = if (wrapLines) 3 else 1
+    val lineSpacing = 4f * if (wrapLines) lineSpacingScale else DEFAULT_LYRIC_LINE_SPACING_SCALE
+    val lineHeight = (fontSizeSp + lineSpacing).sp
     val baseStyle = MaterialTheme.typography.bodyLarge.copy(
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
     )
@@ -279,7 +287,7 @@ private fun FloatingPreviewText(
                 modifier = textModifier,
                 color = effectColor,
                 fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp + 4f).sp,
+                lineHeight = lineHeight,
                 textAlign = alignment.textAlign,
                 maxLines = maxLines,
                 softWrap = wrapLines,
@@ -292,7 +300,7 @@ private fun FloatingPreviewText(
             modifier = textModifier,
             color = textColor,
             fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp + 4f).sp,
+            lineHeight = lineHeight,
             textAlign = alignment.textAlign,
             maxLines = maxLines,
             softWrap = wrapLines,

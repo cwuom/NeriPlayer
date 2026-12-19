@@ -404,6 +404,7 @@ private val LyricAppearanceSettingKeys = setOf(
     "show_lyric_translation",
     "lyric_translation_use_phonetic",
     "lyric_font_scale",
+    "lyric_line_spacing_scale",
     "nowplaying_cover_lyric_font_scale",
     "nowplaying_cover_translation_font_scale",
     "lyrics_page_lyric_font_scale",
@@ -412,6 +413,7 @@ private val LyricAppearanceSettingKeys = setOf(
 
 private val LyricAppearanceSearchTargets = setOf(
     "setting:lyric_font_scale",
+    "setting:lyric_line_spacing_scale",
     "setting:nowplaying_cover_lyric_font_scale",
     "setting:nowplaying_cover_translation_font_scale",
     "setting:lyrics_page_lyric_font_scale",

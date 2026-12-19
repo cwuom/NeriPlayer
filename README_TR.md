@@ -188,7 +188,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 ### 🎨 Arayüz ve kişiselleştirme
 
 - **İki arayüz stili**: Material You ve sıvı cam (liquid glass) efektini destekleyen önizleme **Clean** stili.
-- **Tema ve görünüm**: Dinamik renk, özel arka plan, şarkı sözü yazı tipi boyutu ve arayüz ölçeklendirmesi (telefonlarda 0.6–1.2x, araç modunda 0.6–1.5x).
+- **Tema ve görünüm**: Dinamik renk, özel arka plan, şarkı sözü yazı tipi boyutu ve arayüz ölçeklendirmesi (telefonlarda 0.6–1.2x, araç modunda 0.6–1.5x). Kapak sayfası, tam ekran ve kayan şarkı sözleri için satır aralığı (%50–%200) şarkı sözü görünüm ayarlarından değiştirilebilir.
 - **Akışkan arka plan**: Oynatıcı sayfasında sese tepki veren, kapak renkli bir `RuntimeShader` arka planı (Android 13+).
 - **Masaüstü ve araç**: Üç widget boyutu, başlatıcı kısayolları ve Bluetooth araç meta verileri.
 - **Büyük ekranlar**: Tablet yatay modunda tam bir şarkı sözü sütunu sabitlenir; telefon yatay modunda kapak ve şarkı sözleri arasında geçiş yapılır.

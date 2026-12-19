@@ -259,10 +259,11 @@ class AutoSettingsGeneratedTest {
             "nowplaying_cover_lyric_font_scale",
             "nowplaying_cover_translation_font_scale",
             "lyrics_page_lyric_font_scale",
-            "lyrics_page_translation_font_scale"
+            "lyrics_page_translation_font_scale",
+            "lyric_line_spacing_scale"
         ).forEach { keyName ->
             assertTrue(
-                "lyric font scale should be exportable: $keyName",
+                "lyric scale should be exportable: $keyName",
                 keyName in floatKeyNames
             )
         }
@@ -738,12 +739,13 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
-    fun splitLyricFontScaleSettingsUseCustomDisplayRows() {
+    fun lyricScaleSettingsUseCustomDisplayRows() {
         val expectedIcons = mapOf(
             "nowplaying_cover_lyric_font_scale" to AutoSettingIcon.FormatSize,
             "nowplaying_cover_translation_font_scale" to AutoSettingIcon.Translate,
             "lyrics_page_lyric_font_scale" to AutoSettingIcon.FormatSize,
-            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate
+            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate,
+            "lyric_line_spacing_scale" to AutoSettingIcon.FormatSize
         )
 
         expectedIcons.forEach { (key, icon) ->

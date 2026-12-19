@@ -737,8 +737,8 @@ internal fun SettingsScreen(
                                             SettingsLyricsAppearanceContent(
                                                 autoSettingsRepository = autoSettingsRepository,
                                                 scope = scope,
-                                                lyricFontScales = lyricsState.lyricPresentation.lyricFontScales,
-                                                onLyricFontScaleChange = lyricsActions.onLyricFontScaleChange,
+                                                lyricPresentation = lyricsState.lyricPresentation,
+                                                lyricActions = lyricsActions,
                                                 highlightTargetId = settingsHighlightTargetId,
                                                 highlightPulse = settingsHighlightPulse,
                                                 onHighlightFinished = onSettingsHighlightFinished
@@ -790,8 +790,8 @@ internal fun SettingsScreen(
                                             SettingsLyricsAppearanceContent(
                                                 autoSettingsRepository = autoSettingsRepository,
                                                 scope = scope,
-                                                lyricFontScales = lyricsState.lyricPresentation.lyricFontScales,
-                                                onLyricFontScaleChange = lyricsActions.onLyricFontScaleChange,
+                                                lyricPresentation = lyricsState.lyricPresentation,
+                                                lyricActions = lyricsActions,
                                                 highlightTargetId = settingsHighlightTargetId,
                                                 highlightPulse = settingsHighlightPulse,
                                                 onHighlightFinished = onSettingsHighlightFinished

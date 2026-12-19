@@ -15,6 +15,7 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import androidx.core.graphics.withSave
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_OUTLINE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsWrappedLayout
@@ -58,6 +59,7 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
     private var edgeMaskWidthPx = 0f
     private var edgeMaskFadeWidthPx = 0f
     private var wrapLongLines = false
+    private var lineSpacingScale = DEFAULT_LYRIC_LINE_SPACING_SCALE
     private var wrappedLayout: FloatingLyricsWrappedLayout? = null
     private var wrappedContentWidth = 0
 
@@ -226,6 +228,22 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         if (!enabled) restartScrollAfterLayout()
     }
 
+    fun setLineSpacingScale(scale: Float) {
+        if (lineSpacingScale == scale) return
+        lineSpacingScale = scale
+        wrappedLayout = null
+        requestLayout()
+        invalidate()
+    }
+
+    val lineSpacingAdjustmentPx: Float
+        get() {
+            // 缩小行距时只压缩字体行高超出字号的部分，避免直接压缩整行高度。
+            val metrics = lyricFontMetrics()
+            val naturalSpacing = (metrics.descent - metrics.ascent - fillPaint.textSize).coerceAtLeast(0f)
+            return naturalSpacing * (lineSpacingScale - DEFAULT_LYRIC_LINE_SPACING_SCALE)
+        }
+
     fun setPlaybackActive(active: Boolean) {
         if (playbackActive == active) {
             return
@@ -350,7 +368,9 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         val contentWidth = (measuredWidth - effectPadding).coerceAtLeast(1)
         if (wrappedLayout == null || wrappedContentWidth != contentWidth) {
             wrappedContentWidth = contentWidth
-            wrappedLayout = FloatingLyricsWrappedLayout(lyricText, contentWidth, baseFillPaint, targetAlignmentFactor)
+            wrappedLayout = FloatingLyricsWrappedLayout(
+                lyricText, contentWidth, baseFillPaint, targetAlignmentFactor, lineSpacingAdjustmentPx
+            )
         }
         val desiredHeight = wrappedLayout!!.heightPx + paddingTop + paddingBottom
         setMeasuredDimension(measuredWidth, resolveSize(desiredHeight, heightMeasureSpec))

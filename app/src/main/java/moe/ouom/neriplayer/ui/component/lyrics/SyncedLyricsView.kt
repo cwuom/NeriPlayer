@@ -404,7 +404,8 @@ fun SyncedLyricsView(
         contentAlignment = Alignment.Center
     ) {
         val density = LocalDensity.current
-        val centerPad = density.syncedLyricCenterPadding(maxHeight, centerPadding, fontSize)
+        val effectiveCenterPadding = centerPadding * LocalLyricLineSpacingScale.current
+        val centerPad = density.syncedLyricCenterPadding(maxHeight, effectiveCenterPadding, fontSize)
         val maxTextWidth = (maxWidth - 48.dp).coerceAtLeast(0.dp)
         val embeddedOverflowPadding = resolveEmbeddedLyricHorizontalOverflowPadding(
             maxTextWidth = maxTextWidth,
@@ -414,8 +415,7 @@ fun SyncedLyricsView(
                 resolveEmbeddedLyricScale(isActive = true)
             }
         )
-        val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2)
-            .coerceAtLeast(0.dp)
+        val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2).coerceAtLeast(0.dp)
         // 歌词行不能用 animateItem：在共享转场的预测量中它会直接落到译文收起后的位置，盖住仍在收起的译文
         LazyColumn(
             state = listState,
@@ -435,7 +435,7 @@ fun SyncedLyricsView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = centerPadding / 2, horizontal = 24.dp)
+                        .padding(vertical = effectiveCenterPadding / 2, horizontal = 24.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .combinedClickable(
                             enabled = handleLyricClick != null || handleLyricLongClick != null,

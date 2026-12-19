@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
+
+internal val LocalLyricLineSpacingScale = compositionLocalOf { DEFAULT_LYRIC_LINE_SPACING_SCALE }
 
 // 空间不足时先让出上一行的区域，再收窄当前行两侧的垂直留白
 internal fun fitFocusedLyricOffset(

@@ -48,6 +48,7 @@ class AppSettingsRouteStateTest {
             theme, playback, AdvancedBlurQuality.Default, fontScales.copy(coverTranslation = 0.9f)
         )
 
+        assertEquals(1f, initial.lyrics.lyricPresentation.lyricLineSpacingScale, 0f)
         assertEquals(initial.copy(appearance = initial.appearance.copy(
             theme = initial.appearance.theme.copy(dynamicColorEnabled = false)
         )), changedTheme)
@@ -62,6 +63,22 @@ class AppSettingsRouteStateTest {
                 lyricFontScales = fontScales.copy(coverTranslation = 0.9f)
             )
         )), changedFonts)
+    }
+
+    @Test
+    fun lyricLineSpacingPreferenceReachesSettingsDomainState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val repository = SettingsRepository(context)
+        val original = context.dataStore.data.first()
+        try {
+            withTimeout(10_000) {
+                repository.setLyricLineSpacingScale(1.6f)
+                val updated = appSettingsRouteStateFlow(repository).first()
+                assertEquals(1.6f, updated.lyrics.lyricPresentation.lyricLineSpacingScale, 0f)
+            }
+        } finally {
+            context.dataStore.updateData { original }
+        }
     }
 
     @Test

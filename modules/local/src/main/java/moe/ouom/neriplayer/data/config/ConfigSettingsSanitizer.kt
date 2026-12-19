@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsLon
 import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsLandscapeWidthDp
 import moe.ouom.neriplayer.lyrics.offset.normalizeLyricDefaultOffsetMs
 import moe.ouom.neriplayer.data.settings.lyrics.normalizeLyricFontScale
+import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeLyricLineSpacingScale
 import java.util.Locale
 import moe.ouom.neriplayer.data.settings.playback.TrackInsightSourcePolicy
 
@@ -462,6 +463,7 @@ private val FLOAT_SETTING_NORMALIZERS: Map<String, (Float) -> Float> = buildMap 
         SettingsKeys.LYRICS_PAGE_LYRIC_FONT_SCALE,
         SettingsKeys.LYRICS_PAGE_TRANSLATION_FONT_SCALE
     ).forEach { key -> put(key.name) { normalizeLyricFontScale(it) } }
+    put(SettingsKeys.LYRIC_LINE_SPACING_SCALE.name) { normalizeLyricLineSpacingScale(it) }
     listOf(
         SettingsKeys.FLOATING_LYRICS_POSITION_X,
         SettingsKeys.FLOATING_LYRICS_POSITION_Y,
