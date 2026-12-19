@@ -123,6 +123,24 @@ class WebDavArchiveGcHttpTest {
     }
 
     @Test
+    fun `a legacy backup written while the objects upload stops the first publication`() = runTest {
+        for (existing in listOf("first".toByteArray(), null)) {
+            val fixture = Fixture()
+            existing?.let { fixture.files["backup"] = it }
+            val observed = WebDavSyncBackend.Version(null, true, existing?.let(WebDavApiClient::calculateFingerprint))
+            fixture.storedBytes = { name, bytes ->
+                if (name.endsWith(".zst")) fixture.files["backup"] = "written by an older app".toByteArray()
+                bytes
+            }
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+                assertTrue(fixture.backend.isConflict(fixture.backend.upload(data, observed).exceptionOrNull()!!))
+            }
+            assertTrue(fixture.objectCount() > 0)
+            assertFalse(SyncArchiveRepository.MANIFEST_FILE_NAME in fixture.files)
+        }
+    }
+
+    @Test
     fun `without receipts or a usable listing every object is downloaded and verified as before`() = runTest {
         val fixture = Fixture()
         fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->

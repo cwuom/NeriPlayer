@@ -289,6 +289,8 @@ internal class WebDavSyncBackend(
             uploadedObjects++
         }
         currentCoroutineContext().ensureActive()
+        // 上传对象可能要很久，清单建好后就不再读旧文件，写清单前再确认一次它没被旧版应用改写
+        if (version.createOnly) requireUnchangedLegacyFile(version, lease)
         val publishedContent = SyncArchiveRepository.webDavPublicationContent(prepared.content)
         return publishManifest(publishedContent, version, lease).mapCatching { written ->
             currentProtocolObserved(prepared.protocol)
