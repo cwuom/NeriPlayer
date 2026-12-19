@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
@@ -33,10 +34,10 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.SongWordAlignment
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
-import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActionButton
+import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActions
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentProgress
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusText
-import moe.ouom.neriplayer.ui.component.lyrics.perform
+import moe.ouom.neriplayer.ui.component.lyrics.rememberWordAlignmentActions
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
 import moe.ouom.neriplayer.ui.component.lyrics.wordAlignmentStatus
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -101,16 +102,18 @@ internal fun rememberWordTimedLyrics(source: LoadedLyricsState, alignment: NowPl
 @Composable
 internal fun LyricWordAlignmentToggle() {
     val controller by rememberLyricAlignController()
-    controller?.let { active ->
-        val setup by active.state.collectAsStateWithLifecycle()
-        val alignment = LocalShownLyrics.current?.wordAlignment
-        LyricWordAlignmentItem(
-            setup = setup,
-            song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
-            onEnabledChange = active::setEnabled,
-            onAction = active::perform
-        )
-    }
+    controller?.let { LyricWordAlignmentToggle(it) }
+}
+
+@Composable
+internal fun LyricWordAlignmentToggle(controller: LyricAlignController) {
+    val setup by controller.state.collectAsStateWithLifecycle()
+    LyricWordAlignmentItem(
+        setup = setup,
+        song = LocalShownLyrics.current?.let { SongWordAlignment(it.wordAlignment.lyrics, it.wordAlignment.update) },
+        onEnabledChange = controller::setEnabled,
+        onAction = rememberWordAlignmentActions(controller)
+    )
 }
 
 @Composable
@@ -129,7 +132,7 @@ internal fun LyricWordAlignmentItem(
             enabled = setup.supported
         ) {
             WordAlignmentStatusText(status, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
-            WordAlignmentActionButton(status.action, onAction)
+            WordAlignmentActions(status.actions, onAction)
         }
         // 贴着这一行的下边，出现和消失都不改变高度
         WordAlignmentProgress(

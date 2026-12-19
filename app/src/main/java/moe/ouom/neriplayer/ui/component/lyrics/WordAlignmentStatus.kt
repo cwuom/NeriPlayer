@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -10,12 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -29,6 +31,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -54,6 +57,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 internal enum class WordAlignmentAction(@param:StringRes val label: Int) {
     DOWNLOAD(CoreCommonR.string.karaoke_download),
     RETRY(CoreCommonR.string.karaoke_download_retry),
+    IMPORT(CoreCommonR.string.karaoke_import),
     DELETE(CoreCommonR.string.karaoke_model_delete)
 }
 
@@ -62,7 +66,7 @@ internal data class WordAlignmentStatus(
     @param:StringRes val text: Int,
     val arguments: List<Any> = emptyList(),
     val progress: Float? = null,
-    val action: WordAlignmentAction? = null
+    val actions: List<WordAlignmentAction> = emptyList()
 )
 
 internal const val UNKNOWN_PROGRESS = -1f
@@ -74,22 +78,24 @@ internal class SongWordAlignment(val lyrics: List<LyricEntry>, val update: Lyric
 internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment? = null): WordAlignmentStatus = when {
     !setup.supported -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_device)
     !setup.enabled && setup.install == KaraokeInstallState.Installed && song == null -> WordAlignmentStatus(
-        CoreCommonR.string.lyric_word_alignment_installed, action = WordAlignmentAction.DELETE
+        CoreCommonR.string.lyric_word_alignment_installed, actions = listOf(WordAlignmentAction.DELETE)
     )
-    !setup.enabled -> introduction()
+    // 打开开关会直接下载；连不上 GitHub 的设备在这里选文件
+    !setup.enabled -> if (song == null) introduction(WordAlignmentAction.IMPORT) else introduction()
     setup.install != KaraokeInstallState.Installed -> installStatus(setup.install)
     song == null -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
     else -> songStatus(song)
 }
 
-private fun introduction(action: WordAlignmentAction? = null) =
-    WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, action = action)
+private fun introduction(vararg actions: WordAlignmentAction) =
+    WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, actions = actions.asList())
 
 private fun installStatus(install: KaraokeInstallState): WordAlignmentStatus = when (install) {
     is KaraokeInstallState.Downloading -> downloadStatus(install)
-    is KaraokeInstallState.Failed -> WordAlignmentStatus(failureText(install.reason), action = WordAlignmentAction.RETRY)
+    is KaraokeInstallState.Failed -> WordAlignmentStatus(failureText(install.reason), actions = failureActions(install.reason))
+    KaraokeInstallState.Importing -> WordAlignmentStatus(CoreCommonR.string.karaoke_importing, progress = UNKNOWN_PROGRESS)
     // 设置是从别的设备恢复来的，流量由用户决定什么时候用
-    KaraokeInstallState.NotInstalled -> introduction(WordAlignmentAction.DOWNLOAD)
+    KaraokeInstallState.NotInstalled -> introduction(WordAlignmentAction.DOWNLOAD, WordAlignmentAction.IMPORT)
     else -> introduction()
 }
 
@@ -104,15 +110,23 @@ private fun downloadStatus(download: KaraokeInstallState.Downloading): WordAlign
     )
 }
 
-// 通用的失败原因沿用卡拉 OK 的文案；那边提到的“从文件导入”这里没有，要换一种说法
+// 通用的失败原因沿用卡拉 OK 的文案；那边把导入放在“模型”里，没有发布时要换一种说法
 @StringRes
 private fun failureText(failure: KaraokeInstallFailure): Int = when (failure) {
-    KaraokeInstallFailure.NETWORK -> CoreCommonR.string.lyric_word_alignment_network
+    KaraokeInstallFailure.NETWORK -> CoreCommonR.string.karaoke_install_failed_network
     KaraokeInstallFailure.NOT_PUBLISHED -> CoreCommonR.string.lyric_word_alignment_not_published
     KaraokeInstallFailure.APP_TOO_OLD -> CoreCommonR.string.karaoke_install_failed_app_too_old
     KaraokeInstallFailure.STORAGE -> CoreCommonR.string.karaoke_install_failed_storage
-    KaraokeInstallFailure.CORRUPTED,
-    KaraokeInstallFailure.UNRECOGNIZED_FILE -> CoreCommonR.string.karaoke_install_failed_corrupted
+    KaraokeInstallFailure.CORRUPTED -> CoreCommonR.string.karaoke_install_failed_corrupted
+    KaraokeInstallFailure.UNRECOGNIZED_FILE -> CoreCommonR.string.karaoke_install_failed_unrecognized
+    KaraokeInstallFailure.INCOMPLETE_FILES -> CoreCommonR.string.karaoke_install_failed_incomplete
+}
+
+/** 选错文件时先让用户重选；这时写“重试”会让人以为是重新导入 */
+private fun failureActions(failure: KaraokeInstallFailure): List<WordAlignmentAction> = when (failure) {
+    KaraokeInstallFailure.UNRECOGNIZED_FILE,
+    KaraokeInstallFailure.INCOMPLETE_FILES -> listOf(WordAlignmentAction.IMPORT, WordAlignmentAction.DOWNLOAD)
+    else -> listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT)
 }
 
 private fun songStatus(song: SongWordAlignment): WordAlignmentStatus = when (val update = song.update) {
@@ -149,20 +163,34 @@ internal fun rememberLyricAlignController(): State<LyricAlignController?> =
         value = withContext(Dispatchers.IO) { LyricWordAlignment.controllerOrNull() }
     }
 
-internal fun LyricAlignController.perform(action: WordAlignmentAction) = when (action) {
+private val AnyFile = arrayOf("*/*")
+
+/** 状态文字下面的按钮要做的事；导入先打开系统的文件选择器 */
+@Composable
+internal fun rememberWordAlignmentActions(controller: LyricAlignController?): (WordAlignmentAction) -> Unit {
+    val resolver = LocalContext.current.applicationContext.contentResolver
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        controller?.importFrom(resolver, uris)
+    }
+    return { action -> controller?.perform(action) { importer.launch(AnyFile) } }
+}
+
+internal fun LyricAlignController.perform(action: WordAlignmentAction, chooseFiles: () -> Unit) = when (action) {
     WordAlignmentAction.DOWNLOAD, WordAlignmentAction.RETRY -> download()
+    WordAlignmentAction.IMPORT -> chooseFiles()
     WordAlignmentAction.DELETE -> delete()
 }
 
-private val ActionEndPadding = 12.dp
+/** 也是两个按钮之间的距离 */
+private val ActionEndPadding = 20.dp
 
-/** 放在列表项的说明位置：一行字，需要时多一条细进度条和一个文字按钮 */
+/** 放在列表项的说明位置：一行字，需要时多一条细进度条和几个文字按钮 */
 @Composable
 internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (WordAlignmentAction) -> Unit) {
     Column {
         WordAlignmentStatusText(status)
         WordAlignmentProgress(status.progress, Modifier.padding(top = 8.dp, bottom = 2.dp), keepsPlace = false)
-        WordAlignmentActionButton(status.action, onAction)
+        WordAlignmentActions(status.actions, onAction)
     }
 }
 
@@ -185,14 +213,19 @@ internal fun WordAlignmentStatusText(
 }
 
 @Composable
-internal fun WordAlignmentActionButton(action: WordAlignmentAction?, onAction: (WordAlignmentAction) -> Unit) {
-    if (action == null) return
-    HapticTextButton(
-        onClick = { onAction(action) },
-        contentPadding = PaddingValues(end = ActionEndPadding)
-    ) {
-        // 和上面的说明左对齐；字少时撑满按钮的最小宽度，否则会被居中
-        Text(stringResource(action.label), Modifier.widthIn(min = ButtonDefaults.MinWidth - ActionEndPadding))
+internal fun WordAlignmentActions(actions: List<WordAlignmentAction>, onAction: (WordAlignmentAction) -> Unit) {
+    if (actions.isEmpty()) return
+    FlowRow {
+        actions.forEach { action ->
+            HapticTextButton(
+                onClick = { onAction(action) },
+                // 按钮自带最小宽度，字少时文字会被居中；自己给一个，文字才能和上面的说明左对齐，间距也一致
+                modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+                contentPadding = PaddingValues(end = ActionEndPadding)
+            ) {
+                Text(stringResource(action.label))
+            }
+        }
     }
 }
 

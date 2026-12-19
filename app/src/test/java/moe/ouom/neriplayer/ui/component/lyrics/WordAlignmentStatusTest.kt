@@ -13,7 +13,7 @@ import moe.ouom.neriplayer.lyrics.align.LyricAlignment
 import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
@@ -26,13 +26,12 @@ class WordAlignmentStatusTest {
 
     @Test
     fun `before it is turned on the row explains what it does`() {
-        listOf(
-            LyricAlignSetup(),
-            LyricAlignSetup(install = KaraokeInstallState.NotInstalled),
-            LyricAlignSetup(enabled = true)
-        ).forEach { setup ->
-            assertEquals(WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc), wordAlignmentStatus(setup))
-        }
+        val text = CoreCommonR.string.settings_lyric_word_alignment_desc
+        val off = LyricAlignSetup(install = KaraokeInstallState.NotInstalled)
+
+        assertEquals(WordAlignmentStatus(text, actions = listOf(WordAlignmentAction.IMPORT)), wordAlignmentStatus(off))
+        assertEquals(WordAlignmentStatus(text), wordAlignmentStatus(off, song(LyricAlignUpdate.Idle)))
+        assertEquals(WordAlignmentStatus(text), wordAlignmentStatus(LyricAlignSetup(enabled = true)))
     }
 
     @Test
@@ -51,15 +50,15 @@ class WordAlignmentStatusTest {
     fun `the model can be deleted from settings while it is off`() {
         val off = ready.copy(enabled = false)
 
-        assertEquals(WordAlignmentAction.DELETE, wordAlignmentStatus(off).action)
-        assertNull(wordAlignmentStatus(off, song(LyricAlignUpdate.Idle)).action)
+        assertEquals(listOf(WordAlignmentAction.DELETE), wordAlignmentStatus(off).actions)
+        assertTrue(wordAlignmentStatus(off, song(LyricAlignUpdate.Idle)).actions.isEmpty())
     }
 
     @Test
     fun `a restored setting offers the download instead of starting it`() {
         val status = wordAlignmentStatus(LyricAlignSetup(enabled = true, install = KaraokeInstallState.NotInstalled))
 
-        assertEquals(WordAlignmentAction.DOWNLOAD, status.action)
+        assertEquals(listOf(WordAlignmentAction.DOWNLOAD, WordAlignmentAction.IMPORT), status.actions)
     }
 
     @Test
@@ -78,15 +77,28 @@ class WordAlignmentStatusTest {
     fun `every failure has its own words and can be tried again`() {
         val texts = KaraokeInstallFailure.entries.associateWith { failure ->
             val status = installing(KaraokeInstallState.Failed(failure))
-            assertEquals(WordAlignmentAction.RETRY, status.action)
+            assertTrue(WordAlignmentAction.IMPORT in status.actions)
             status.text
         }
 
         assertEquals(CoreCommonR.string.lyric_word_alignment_not_published, texts[KaraokeInstallFailure.NOT_PUBLISHED])
-        assertEquals(CoreCommonR.string.lyric_word_alignment_network, texts[KaraokeInstallFailure.NETWORK])
-        // 这里没有“从文件导入”，不能让用户去找
-        assertFalse(CoreCommonR.string.karaoke_install_failed_network in texts.values)
-        assertEquals(5, texts.values.toSet().size)
+        // 那边的说法会让用户去“模型”里找导入，这里没有那个地方
+        assertFalse(CoreCommonR.string.karaoke_install_failed_not_published in texts.values)
+        assertEquals(KaraokeInstallFailure.entries.size, texts.values.toSet().size)
+    }
+
+    @Test
+    fun `after choosing the wrong files the first button chooses again`() {
+        fun actions(failure: KaraokeInstallFailure) = installing(KaraokeInstallState.Failed(failure)).actions
+
+        val again = listOf(WordAlignmentAction.IMPORT, WordAlignmentAction.DOWNLOAD)
+        assertEquals(again, actions(KaraokeInstallFailure.UNRECOGNIZED_FILE))
+        assertEquals(again, actions(KaraokeInstallFailure.INCOMPLETE_FILES))
+        assertEquals(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT), actions(KaraokeInstallFailure.NETWORK))
+        assertEquals(
+            WordAlignmentStatus(CoreCommonR.string.karaoke_importing, progress = UNKNOWN_PROGRESS),
+            installing(KaraokeInstallState.Importing)
+        )
     }
 
     @Test
@@ -133,10 +145,13 @@ class WordAlignmentStatusTest {
     fun `actions reach the controller`() {
         val controller = mock(LyricAlignController::class.java)
 
-        WordAlignmentAction.entries.forEach(controller::perform)
+        var chosen = 0
+
+        WordAlignmentAction.entries.forEach { controller.perform(it) { chosen++ } }
 
         verify(controller, times(2)).download()
         verify(controller).delete()
+        assertEquals(1, chosen)
     }
 
     private fun installing(install: KaraokeInstallState) =

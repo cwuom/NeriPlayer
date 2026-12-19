@@ -71,7 +71,9 @@ enum class KaraokeInstallFailure {
     /** 存储空间不足或写入失败 */
     STORAGE,
     /** 选中的文件不是可用的模型或运行库 */
-    UNRECOGNIZED_FILE
+    UNRECOGNIZED_FILE,
+    /** 选中的文件是对的，但还缺几个才能用 */
+    INCOMPLETE_FILES
 }
 
 enum class KaraokeEngineStatus {

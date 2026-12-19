@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
 import moe.ouom.neriplayer.data.model.SongItem
@@ -47,6 +49,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
@@ -228,6 +232,26 @@ class NowPlayingWordAlignmentTest {
 
         setup = setup.copy(install = KaraokeInstallState.Installed)
         composeRule.onNodeWithText(application.getString(CoreCommonR.string.lyric_word_alignment_done, 2, 2)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the row in the player shows the current song and reaches the controller`() {
+        val controller = mock(LyricAlignController::class.java)
+        `when`(controller.state).thenReturn(
+            MutableStateFlow(LyricAlignSetup(enabled = true, install = KaraokeInstallState.Installed))
+        )
+        val noLyrics = NowPlayingWordAlignment(song, emptyList(), { 0L }) { null }
+        var shown by mutableStateOf<ShownLyrics?>(null)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalShownLyrics provides shown) { LyricWordAlignmentToggle(controller) }
+        }
+        composeRule.onNodeWithText(application.getString(CoreCommonR.string.lyric_word_alignment_ready)).assertIsDisplayed()
+
+        shown = ShownLyrics(source, 0L, noLyrics)
+        composeRule.onNodeWithText(application.getString(CoreCommonR.string.lyric_word_alignment_no_lyrics)).assertIsDisplayed()
+
+        composeRule.onNode(isToggleable()).assertIsOn().performClick()
+        composeRule.runOnIdle { verify(controller).setEnabled(false) }
     }
 
     @Test

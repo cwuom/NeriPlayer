@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import android.content.ContentResolver
+import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.LYRIC_ALIGN_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignReleaseServer
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
@@ -23,6 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 
 class LyricAlignControllerTest {
     @get:Rule
@@ -69,6 +74,37 @@ class LyricAlignControllerTest {
         release.publish()
         release.installRuntime()
         controller.download()
+
+        controller.awaitInstall { it == KaraokeInstallState.Installed }
+    }
+
+    @Test
+    fun `importing files turns it on without any download`() = controllerTest { controller ->
+        release.publish()
+        release.installRuntime()
+        controller.importFiles(emptyList())
+        assertFalse(enabled.value)
+
+        controller.importFiles(release.picked(LYRIC_ALIGN_MANIFEST_NAME, "t.pte"))
+        val failed = controller.awaitInstall { it is KaraokeInstallState.Failed }
+        assertEquals(KaraokeInstallState.Failed(KaraokeInstallFailure.INCOMPLETE_FILES), failed.install)
+        assertTrue(controller.state.first { it.enabled }.enabled)
+
+        controller.importFiles(release.picked("pron.bin"))
+        controller.awaitInstall { it == KaraokeInstallState.Installed }
+        assertNotNull(controller.assets.first { it != null })
+        assertTrue(release.requested.isEmpty())
+    }
+
+    @Test
+    fun `chosen files are opened through the system`() = controllerTest { controller ->
+        release.publish()
+        release.installRuntime()
+        val uri = mock(Uri::class.java)
+        val resolver = mock(ContentResolver::class.java)
+        `when`(resolver.openInputStream(uri)).thenReturn(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin").open())
+
+        controller.importFrom(resolver, listOf(uri))
 
         controller.awaitInstall { it == KaraokeInstallState.Installed }
     }

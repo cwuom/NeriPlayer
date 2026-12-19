@@ -38,6 +38,7 @@
     <string name="karaoke_install_failed_app_too_old">This model needs a newer version of the app.</string>
     <string name="karaoke_install_failed_storage">Not enough storage, or the file could not be written. Free up space and try again.</string>
     <string name="karaoke_install_failed_unrecognized">The chosen files are not a usable model, manifest or runtime.</string>
+    <string name="karaoke_install_failed_incomplete">Some files are still missing. Add the rest, or download them instead.</string>
     <string name="karaoke_performance">Performance</string>
     <string name="karaoke_mode_auto">Auto</string>
     <string name="karaoke_mode_efficient">Saver</string>

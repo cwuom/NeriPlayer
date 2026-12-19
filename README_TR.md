@@ -149,7 +149,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 ### 🎤 Şarkı Sözleri
 
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
-- **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince, İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) üzerinden yaklaşık 7 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
+- **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince, İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) üzerinden yaklaşık 7 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.

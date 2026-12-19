@@ -13,7 +13,6 @@
     <string name="lyric_word_alignment_language">Only Chinese, English and Japanese lyrics are supported</string>
     <string name="lyric_word_alignment_failed">The audio could not be read, so the lyrics stay as they are</string>
     <string name="lyric_word_alignment_device">Not supported on this device</string>
-    <string name="lyric_word_alignment_not_published">The model has not been published yet</string>
-    <string name="lyric_word_alignment_network">Could not reach GitHub. Check your network or proxy and try again</string>
-    <string name="lyric_word_alignment_installed">The downloaded model still takes up space</string>
+    <string name="lyric_word_alignment_not_published">The model has not been published yet. You can import it from files</string>
+    <string name="lyric_word_alignment_installed">The installed model still takes up space</string>
 </resources>

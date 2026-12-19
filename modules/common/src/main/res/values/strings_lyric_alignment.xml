@@ -13,7 +13,6 @@
     <string name="lyric_word_alignment_language">只支持中文、英文和日文歌词</string>
     <string name="lyric_word_alignment_failed">这首歌的音频读取失败，保持原样</string>
     <string name="lyric_word_alignment_device">这台设备不支持</string>
-    <string name="lyric_word_alignment_not_published">模型还没有发布</string>
-    <string name="lyric_word_alignment_network">连不上 GitHub，请检查网络或代理后重试</string>
-    <string name="lyric_word_alignment_installed">已下载的模型仍占用空间</string>
+    <string name="lyric_word_alignment_not_published">模型还没有发布，可以从文件导入</string>
+    <string name="lyric_word_alignment_installed">已安装的模型仍占用空间</string>
 </resources>

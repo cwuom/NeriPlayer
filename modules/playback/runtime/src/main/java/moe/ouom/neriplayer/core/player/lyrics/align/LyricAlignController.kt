@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align
 
+import android.content.ContentResolver
+import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignInstaller
@@ -25,7 +28,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 
 /**
- * 逐字对齐的开关，以及模型的下载和删除
+ * 逐字对齐的开关，以及模型的下载、导入和删除
  *
  * 开没开只以设置里存的为准；公开方法都在主线程调用
  */
@@ -65,14 +68,31 @@ class LyricAlignController internal constructor(
     fun download() {
         val idle = install.value == KaraokeInstallState.NotInstalled || install.value is KaraokeInstallState.Failed
         if (!idle || !installer.supported) return
-        install.value = downloading(0L, 0L)
+        installWith(downloading(0L, 0L)) {
+            installer.install { done, total ->
+                install.update { if (it is KaraokeInstallState.Downloading) downloading(done, total) else it }
+            }
+        }
+    }
+
+    /** 从系统文件选择器选中的文件安装，用在连不上 GitHub 的时候 */
+    fun importFrom(resolver: ContentResolver, uris: List<Uri>) =
+        importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } })
+
+    /** 选了文件就是想用，顺便打开开关；失败时也留着打开的状态，原因和重试才看得到 */
+    internal fun importFiles(sources: List<KaraokeImportSource>) {
+        if (sources.isEmpty() || install.value.busy || !installer.supported) return
+        scope.launch { saveEnabled(true) }
+        installWith(KaraokeInstallState.Importing) { installer.importFiles(sources) }
+    }
+
+    private fun installWith(shown: KaraokeInstallState, block: suspend () -> LyricAlignAssets) {
+        install.value = shown
         replaceJob {
             try {
-                settle(installer.install { done, total ->
-                    install.update { if (it is KaraokeInstallState.Downloading) downloading(done, total) else it }
-                })
+                settle(block())
             } catch (error: KaraokeInstallException) {
-                NPLogger.w(TAG, "lyric alignment download failed: ${error.failure} cause=${error.cause}")
+                NPLogger.w(TAG, "lyric alignment install failed: ${error.failure} cause=${error.cause}")
                 install.value = KaraokeInstallState.Failed(error.failure)
             }
         }

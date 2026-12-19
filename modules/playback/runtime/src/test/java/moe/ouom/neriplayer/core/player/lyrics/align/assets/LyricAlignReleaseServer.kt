@@ -7,11 +7,15 @@ import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import okhttp3.OkHttpClient
 import okio.Buffer
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** 假的发布页和安装目录 */
 internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
@@ -44,6 +48,23 @@ internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
                 """"models":{"light":${entry("t.pte", model)}},"pronunciation":${entry("pron.bin", PRONUNCIATION)},"symbols":127}"""
             ).toByteArray()
     }
+
+    /** 用户从发布页上存下来的文件 */
+    fun picked(vararg names: String) = names.map { name -> source(files.getValue(name)) }
+
+    /** 把这些文件装进一个压缩包 */
+    fun pack(vararg names: String, folder: String = ""): KaraokeImportSource {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            names.forEach { name ->
+                zip.putNextEntry(ZipEntry(folder + name))
+                zip.write(files.getValue(name))
+            }
+        }
+        return source(bytes.toByteArray())
+    }
+
+    fun source(bytes: ByteArray) = KaraokeImportSource { bytes.inputStream() }
 
     /** 卡拉 OK 已经装好了同一份运行库 */
     fun installRuntime() {
