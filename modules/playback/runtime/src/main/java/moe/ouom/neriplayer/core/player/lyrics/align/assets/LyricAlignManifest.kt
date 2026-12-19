@@ -9,7 +9,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** 应用能读懂的清单版本；更高的版本需要更新应用 */
-internal const val LYRIC_ALIGN_MANIFEST_SCHEMA = 1
+internal const val LYRIC_ALIGN_MANIFEST_SCHEMA = 2
 
 /** 符号编号在原生层用一个字节存 */
 private const val MAX_SYMBOLS = 256
@@ -29,13 +29,21 @@ internal fun KaraokeDeviceProfile.lyricAlignTier(): LyricAlignTier {
     return if (fast) LyricAlignTier.STANDARD else LyricAlignTier.LIGHT
 }
 
+/** 模型每一刻输出的数：先是各个读音符号的得分，[voiced] 时后面还有一个，说的是有没有人在唱 */
+internal data class ScoreLayout(
+    /** 包括空白 */
+    val symbols: Int,
+    val voiced: Boolean
+) {
+    val columns: Int get() = if (voiced) symbols + 1 else symbols
+}
+
 /** 发布页上的清单；模型和读音表的符号编号必须对得上，所以总是一起更新 */
 internal data class LyricAlignManifest(
     val runtimePackages: Map<String, KaraokeRemoteFile>,
     val models: Map<LyricAlignTier, KaraokeRemoteFile>,
     val pronunciation: KaraokeRemoteFile,
-    /** 模型输出的符号种类，包括空白 */
-    val symbols: Int
+    val scores: ScoreLayout
 ) {
     /** 没有这一档时用另一档 */
     fun modelFor(tier: LyricAlignTier): KaraokeRemoteFile = models[tier] ?: models.values.first()
@@ -76,5 +84,7 @@ private fun readManifest(root: JSONObject, runtime: JSONObject): LyricAlignManif
     val pronunciation = parseFile(root.getJSONObject("pronunciation"), MAX_MODEL_BYTES) ?: return null
     val symbols = root.getInt("symbols")
     if (models.isEmpty() || symbols !in 2..MAX_SYMBOLS) return null
-    return LyricAlignManifest(parsePackages(runtime.getJSONObject("packages")), models, pronunciation, symbols)
+    // 第 1 版清单的模型不分辨有没有人在唱
+    val scores = ScoreLayout(symbols, voiced = root.optBoolean("voicing"))
+    return LyricAlignManifest(parsePackages(runtime.getJSONObject("packages")), models, pronunciation, scores)
 }

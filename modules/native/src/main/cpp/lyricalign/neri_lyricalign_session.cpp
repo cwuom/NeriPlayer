@@ -29,19 +29,23 @@ bool SongSession::readWindow(int index, float* out) const {
     return true;
 }
 
-bool SongSession::storeScores(int index, const float* values, int symbols) {
+bool SongSession::storeScores(int index, const float* values, int symbols, bool voiced) {
     if (index != stored_ || index >= windows_ || symbols < 2 || (symbols_ != 0 && symbols != symbols_)) {
         return false;
     }
     symbols_ = symbols;
+    const int stride = symbols + (voiced ? 1 : 0);
     const int count = std::clamp(frames_ - index * kCoreScoreFrames, 0, kCoreScoreFrames);
-    const float* core = values + static_cast<std::size_t>(kContextScoreFrames) * symbols;
+    const float* core = values + static_cast<std::size_t>(kContextScoreFrames) * stride;
     if (index == 0) {
         scores_.reserve(static_cast<std::size_t>(frames_) * symbols);
     }
     const std::size_t start = scores_.size();
     scores_.resize(start + static_cast<std::size_t>(count) * symbols);
-    packScores(core, count, symbols, scores_.data() + start);
+    packScores(core, count, symbols, stride, scores_.data() + start);
+    for (int frame = 0; voiced && frame < count; ++frame) {
+        voicing_.push_back(core[static_cast<std::size_t>(frame) * stride + symbols]);
+    }
     ++stored_;
     if (ready()) {
         recorder_.reset();
@@ -52,7 +56,11 @@ bool SongSession::storeScores(int index, const float* values, int symbols) {
 }
 
 FrameScores SongSession::scores() const {
-    return ready() ? FrameScores{scores_.data(), frames_, symbols_} : FrameScores{};
+    if (!ready()) {
+        return {};
+    }
+    const bool voiced = static_cast<int>(voicing_.size()) == frames_;
+    return {scores_.data(), frames_, symbols_, voiced ? voicing_.data() : nullptr};
 }
 
 } // namespace neri::lyricalign

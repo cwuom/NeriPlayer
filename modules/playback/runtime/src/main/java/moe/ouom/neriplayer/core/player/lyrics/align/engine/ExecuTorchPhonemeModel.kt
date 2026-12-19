@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align.engine
 
 import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
 import org.pytorch.executorch.DType
 import org.pytorch.executorch.EValue
 import org.pytorch.executorch.Module
@@ -23,18 +24,18 @@ private fun directFloats(count: Int): FloatBuffer =
 /** 听一个窗口的声音，给出每一刻各个音的得分；调用前必须先载入运行库 */
 internal class ExecuTorchPhonemeModel private constructor(
     private val module: Module,
-    private val symbols: Int
+    private val layout: ScoreLayout
 ) : AutoCloseable {
     private val input = directFloats(MEL_BANDS * MEL_FRAMES)
     private val tensor = Tensor.fromBlob(input, longArrayOf(1L, MEL_BANDS.toLong(), MEL_FRAMES.toLong()))
-    private val output by lazy { directFloats(SCORE_FRAMES * symbols) }
+    private val output by lazy { directFloats(SCORE_FRAMES * layout.columns) }
 
     fun listen(song: HeardSong, window: Int) {
         song.readWindow(window, input)
         val scores = module.forward(EValue.from(tensor)).firstOrNull()?.toTensor() ?: error("model returned no tensor")
         check(scores.dtype() == DType.FLOAT) { "model output is not float32" }
-        check(scores.numel() == SCORE_FRAMES.toLong() * symbols) { "unexpected model output size" }
-        song.storeScores(window, scores.directData(), symbols)
+        check(scores.numel() == SCORE_FRAMES.toLong() * layout.columns) { "unexpected model output size" }
+        song.storeScores(window, scores.directData(), layout)
     }
 
     // 正常情况下输出张量直接指向运行库的内存，只有拿不到地址时才多拷一次
@@ -56,14 +57,14 @@ internal class ExecuTorchPhonemeModel private constructor(
 
     companion object {
         /** 可能要等播放侧先载入；等到时已经取消的，由 [checkActive] 抛出异常，不再载入 */
-        fun load(file: File, symbols: Int, preferredThreads: Int, checkActive: () -> Unit): ExecuTorchPhonemeModel? =
+        fun load(file: File, layout: ScoreLayout, preferredThreads: Int, checkActive: () -> Unit): ExecuTorchPhonemeModel? =
             InferenceThreadPoolGate.shared.loadForBackground(preferredThreads) { threads ->
                 checkActive()
                 val module = Module.load(file.absolutePath, Module.LOAD_MODE_MMAP, threads)
                 var ready = false
                 try {
                     module.loadMethod(FORWARD_METHOD)
-                    ExecuTorchPhonemeModel(module, symbols).also { ready = true }
+                    ExecuTorchPhonemeModel(module, layout).also { ready = true }
                 } finally {
                     if (!ready) module.destroy()
                 }

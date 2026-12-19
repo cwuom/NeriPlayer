@@ -59,8 +59,13 @@ constexpr int kOpeningFrames = 7 * kScoreFramesPerSecond / 10;
 constexpr float kOpeningPreference = 0.2f;
 constexpr float kMinOpeningConfidence = 0.005f;
 
-/** 尾音拖长时模型给的是空白，最后一个符号之后再亮这么久 */
+/** 模型不给有没有人唱时，尾音拖长的那一段只能猜，最后一个符号之后再亮这么久 */
 constexpr int kReleaseMs = 300;
+
+/** 没人唱比有人唱的把握一共多出这么多，这个字就唱完了，后面的声音是别的 */
+constexpr float kQuiet = 20.0f;
+/** 离下一个字这么近的空隙看不出来，直接连上 */
+constexpr int kSeamlessFrames = kScoreFramesPerSecond / 10;
 
 struct Draft {
     std::vector<Span> spans;
@@ -380,37 +385,75 @@ void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, int 
     }
 }
 
+/**
+ * 从字头往后听，返回唱完的那一帧，不超过 nextFrame
+ *
+ * 取停唱之前都有人唱、之后都没人唱最说得通的时刻，所以短暂的起伏不会截断长音。
+ * 最后一个符号有时会对到几秒以后别的声音上：走到它跟前已经安静过，就不算数；还没有安静过，就至少唱到它
+ */
+int lastVoicedFrame(const float* voicing, const Span& span, int nextFrame) {
+    float total = 0.0f;
+    float best = 0.0f;
+    int end = span.first;
+    for (int frame = span.first; frame < nextFrame && best - total <= kQuiet; ++frame) {
+        total += voicing[frame];
+        if (total > best || frame == span.last) {
+            best = total;
+            end = frame + 1;
+        }
+    }
+    return nextFrame - end < kSeamlessFrames ? nextFrame : end;
+}
+
+int endFrame(const FrameScores& scores, const Span& span, int nextFrame) {
+    const int end = scores.voicing != nullptr ?
+        lastVoicedFrame(scores.voicing, span, nextFrame) :
+        std::min(span.last + 1 + kReleaseMs / kFrameMs, nextFrame);
+    return std::max(end, span.first + 1);
+}
+
+/** 下一行只要真的在后面，准不准都不能再往后唱；前后颠倒的行不作数 */
+int lineLimit(const Lyrics& lyrics, const Draft& draft, int line, int trustedStartMs, int followingStartMs) {
+    const auto units = draft.spans.begin();
+    const auto last = std::max_element(units + lyrics.firstUnit(line), units + lyrics.lineEnds[line], [](const Span& a, const Span& b) {
+        return a.first < b.first;
+    });
+    return followingStartMs > last->first * kFrameMs ? std::min(trustedStartMs, followingStartMs) : trustedStartMs;
+}
+
 void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& draft, SongTiming& timing) {
-    int limit = scores.frames * kFrameMs;
+    int trustedStart = scores.frames * kFrameMs;
+    int followingStart = trustedStart;
     for (int line = lyrics.lines() - 1; line >= 0; --line) {
         if (firstFrame(lyrics, draft, line) < 0) {
             continue;
         }
         const int first = lyrics.firstUnit(line);
+        const int limit = lineLimit(lyrics, draft, line, trustedStart, followingStart);
         int next = limit;
         for (int unit = lyrics.lineEnds[line] - 1; unit >= first; --unit) {
             const Span& span = draft.spans[unit];
             if (span.first < 0) {
                 continue;
             }
-            const int release = (span.last + 1) * kFrameMs + kReleaseMs;
             timing.startMs[unit] = span.first * kFrameMs;
-            timing.endMs[unit] = std::max(std::min(release, next), timing.startMs[unit] + kFrameMs);
+            timing.endMs[unit] = endFrame(scores, span, next / kFrameMs) * kFrameMs;
             next = timing.startMs[unit];
         }
         placeSkippedAsides(lyrics, draft, line, limit, timing);
+        followingStart = timing.startMs[first];
         if (timing.trusted[line]) {
-            limit = timing.startMs[first];
+            trustedStart = followingStart;
         }
     }
 }
 
 } // namespace
 
-void packScores(const float* scores, int frames, int symbols, uint16_t* packed) {
+void packScores(const float* scores, int frames, int symbols, int stride, uint16_t* packed) {
     constexpr float kLargest = 65535.0f;
     for (int frame = 0; frame < frames; ++frame) {
-        const float* row = scores + static_cast<std::size_t>(frame) * symbols;
+        const float* row = scores + static_cast<std::size_t>(frame) * stride;
         uint16_t* out = packed + static_cast<std::size_t>(frame) * symbols;
         const float top = *std::max_element(row, row + symbols);
         float sum = 0.0f;

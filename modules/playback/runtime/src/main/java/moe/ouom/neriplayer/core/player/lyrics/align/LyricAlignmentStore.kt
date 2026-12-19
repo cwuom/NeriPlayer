@@ -26,7 +26,7 @@ internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, model
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
 /** 对齐的规则改了就加一，以前存的结果不再使用 */
-private const val ALIGNER_REVISION = 4
+private const val ALIGNER_REVISION = 5
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
 private const val FORMAT = 2

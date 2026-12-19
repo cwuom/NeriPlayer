@@ -159,7 +159,7 @@ class LyricAlignDeviceTest {
         return LyricAlignAssets(
             model = File(source, manifest.modelFor(LyricAlignTier.LIGHT).name),
             pronunciation = File(source, manifest.pronunciation.name),
-            symbols = manifest.symbols,
+            scores = manifest.scores,
             runtimeDirectory = store.runtimeDirectory(abi),
             abi = abi
         )

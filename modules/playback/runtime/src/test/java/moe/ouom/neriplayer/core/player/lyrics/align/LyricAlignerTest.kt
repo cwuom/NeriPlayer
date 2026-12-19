@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
 import moe.ouom.neriplayer.core.player.lyrics.align.engine.AlignableSong
 import moe.ouom.neriplayer.core.player.lyrics.align.engine.LyricAlignEngine
 import moe.ouom.neriplayer.data.model.SongItem
@@ -657,6 +658,6 @@ class LyricAlignerTest {
     }
 
     private companion object {
-        fun assetsOf(model: String) = LyricAlignAssets(File("/$model.pte"), File("/pron.bin"), 127, File("/rt"), "arm64-v8a")
+        fun assetsOf(model: String) = LyricAlignAssets(File("/$model.pte"), File("/pron.bin"), ScoreLayout(127, voiced = true), File("/rt"), "arm64-v8a")
     }
 }

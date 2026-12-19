@@ -29,7 +29,7 @@ private const val MAX_MANIFEST_BYTES = 64L * 1024
 internal data class LyricAlignAssets(
     val model: File,
     val pronunciation: File,
-    val symbols: Int,
+    val scores: ScoreLayout,
     val runtimeDirectory: File,
     val abi: String
 ) {
@@ -60,7 +60,7 @@ internal class LyricAlignInstaller(
         return LyricAlignAssets(
             model = files.modelFile(manifest.modelFor(tier)),
             pronunciation = files.modelFile(manifest.pronunciation),
-            symbols = manifest.symbols,
+            scores = manifest.scores,
             runtimeDirectory = runtimes.runtimeDirectory(target),
             abi = target
         )

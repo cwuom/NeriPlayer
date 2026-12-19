@@ -178,7 +178,7 @@ bool brokenSamplesAreSilence() {
 bool packedScoresAreLogProbabilities() {
     const float scores[] = {0.0f, 0.0f, 3.0f, 3.0f - std::log(3.0f), -200.0f, 5.0f, std::nanf(""), 0.0f};
     std::vector<uint16_t> packed(8);
-    packScores(scores, 4, 2, packed.data());
+    packScores(scores, 4, 2, 2, packed.data());
     const FrameScores result{packed.data(), 4, 2};
     CHECK(std::fabs(result.at(0, 0) - std::log(0.5f)) < 1e-3f);
     CHECK(std::fabs(result.at(1, 0) - std::log(0.75f)) < 1e-3f && std::fabs(result.at(1, 1) - std::log(0.25f)) < 1e-3f);
@@ -246,12 +246,20 @@ struct FakeSong {
 
     FrameScores scores() {
         packed.resize(values.size());
-        packScores(values.data(), frames, kSymbols, packed.data());
-        return {packed.data(), frames, kSymbols};
+        packScores(values.data(), frames, kSymbols, kSymbols, packed.data());
+        return {packed.data(), frames, kSymbols, voicing.empty() ? nullptr : voicing.data()};
+    }
+
+    /** 这一段一直有人唱；第一次调用时，别处都变成没人唱 */
+    void hold(double from, double to) {
+        voicing.resize(static_cast<std::size_t>(frames), -4.0f);
+        const auto frame = [&](double seconds) { return voicing.begin() + std::lround(seconds * kScoreFramesPerSecond); };
+        std::fill(frame(from), frame(to), 4.0f);
     }
 
     int frames;
     std::vector<float> values;
+    std::vector<float> voicing;
     std::vector<uint16_t> packed;
     Lyrics lyrics;
     std::vector<int> onsets;
@@ -486,6 +494,66 @@ bool endTimesFollowTheSinging() {
     return true;
 }
 
+/** 每行的四个字从 3、3.3、3.6、3.9 秒开始唱 */
+bool heldNotesLastUntilTheVoiceStops() {
+    FakeSong song = ordinarySong(6);
+    for (int line = 0; line < 6; ++line) {
+        const double start = 3.0 + line * 4.0;
+        // 第二个字唱完停一下；最后一个字拖 2 秒，中间弱了一下；之后有一声和声
+        song.hold(start, start + 0.42);
+        song.hold(start + 0.6, start + 1.5);
+        song.hold(start + 1.54, start + 2.9);
+        song.hold(start + 3.3, start + 3.6);
+    }
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(worstOnsetWithin(timing, song, 20));
+    for (int line = 0; line < 6; ++line) {
+        const int first = song.lyrics.firstUnit(line);
+        const int start = song.onsets[first];
+        CHECK(timing.endMs[first] == timing.startMs[first + 1]);
+        CHECK(std::abs(timing.endMs[first + 1] - (start + 420)) <= 20);
+        CHECK(timing.endMs[first + 2] == timing.startMs[first + 3]);
+        CHECK(std::abs(timing.endMs[first + 3] - (start + 2900)) <= 20);
+    }
+    return true;
+}
+
+/** 行末的字有两个音，第二个音没唱清楚，对到了间奏里的另一声上 */
+bool strayLastSymbolDoesNotStretchTheWord() {
+    FakeSong song(30.0);
+    song.lyrics = {{1, 2, 3, 4, 5}, {1, 3, 4, 5}, {2, 4}, {}};
+    song.sing(1, 3.0);
+    song.sing(2, 3.5);
+    song.sing(3, 12.0);
+    song.sing(4, 20.0);
+    song.sing(5, 20.4);
+    song.hold(3.0, 4.2);
+    song.hold(12.0, 12.4);
+    song.hold(20.0, 21.0);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(timing.startMs == std::vector<int>({3000, 3500, 20000, 20400}));
+    CHECK(timing.endMs == std::vector<int>({3500, 4200, 20400, 21000}));
+    song.voicing.clear();
+    CHECK(timeSong(song.scores(), song.lyrics, {}).endMs[1] > 12000);
+    return true;
+}
+
+/** 没听清的行也会占住自己的位置，前一行的尾音不能盖过去 */
+bool heldNoteStopsAtALineThatIsNotTrusted() {
+    FakeSong song = faintSong(9.0f, 4);
+    for (int unit = song.lyrics.firstUnit(4); unit < song.lyrics.lineEnds[4]; ++unit) {
+        song.sing(song.lyrics.symbols[unit], song.onsets[unit] / 1000.0, 2.2f);
+    }
+    song.hold(3.0, 44.0);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(timing.trusted[4] == 0);
+    for (int line = 0; line < 9; ++line) {
+        const int next = song.lyrics.firstUnit(line + 1);
+        CHECK(timing.endMs[next - 1] == timing.startMs[next]);
+    }
+    return true;
+}
+
 bool repeatedSymbolsNeedSeparateNotes() {
     FakeSong song(6.0);
     song.lyrics = {{3, 3, 3}, {1, 2, 3}, {3}, {}};
@@ -664,8 +732,10 @@ bool malformedLyricsAreRejected() {
     return true;
 }
 
-bool sessionJoinsWindowsInOrder() {
+/** voiced 时每帧多一个数，是有没有人唱 */
+bool sessionJoinsWindows(bool voiced) {
     constexpr int kSymbols = 5;
+    const int stride = kSymbols + (voiced ? 1 : 0);
     SongSession session(kSampleRate);
     const std::vector<float> input = noise(kSampleRate * 37);
     session.push(input.data(), static_cast<int>(input.size()));
@@ -675,29 +745,37 @@ bool sessionJoinsWindowsInOrder() {
     std::vector<float> mel(static_cast<std::size_t>(kMelBands) * kWindowMelFrames);
     CHECK(session.readWindow(2, mel.data()) && !session.readWindow(3, mel.data()) && !session.readWindow(-1, mel.data()));
     for (int window = 0; window < windows; ++window) {
-        std::vector<float> output(static_cast<std::size_t>(kWindowScoreFrames) * kSymbols, 0.0f);
+        std::vector<float> output(static_cast<std::size_t>(kWindowScoreFrames) * stride, 0.0f);
         for (int frame = 0; frame < kWindowScoreFrames; ++frame) {
             // 用帧号当内容，拼接错一帧都看得出来
-            output[static_cast<std::size_t>(frame) * kSymbols + 1] =
-                static_cast<float>(window * kCoreScoreFrames + frame - kContextScoreFrames) / 1000.0f;
+            const float position = static_cast<float>(window * kCoreScoreFrames + frame - kContextScoreFrames) / 1000.0f;
+            output[static_cast<std::size_t>(frame) * stride + 1] = position;
+            output[static_cast<std::size_t>(frame) * stride + stride - 1] = position + (voiced ? 7.0f : 0.0f);
         }
-        CHECK(!session.storeScores(window + 1, output.data(), kSymbols));
-        CHECK(window == 0 || !session.storeScores(window, output.data(), kSymbols + 1));
+        CHECK(!session.storeScores(window + 1, output.data(), kSymbols, voiced));
+        CHECK(window == 0 || !session.storeScores(window, output.data(), kSymbols + 1, voiced));
         CHECK(!session.ready());
-        CHECK(session.storeScores(window, output.data(), kSymbols));
+        CHECK(session.storeScores(window, output.data(), kSymbols, voiced));
         // 后面的窗口不受释放影响，前面的不能再取
         std::vector<float> later(mel.size());
         CHECK(!session.readWindow(window, later.data()));
         CHECK(window == 2 || (session.readWindow(2, later.data()) && later == mel));
     }
-    CHECK(session.ready() && !session.storeScores(windows, mel.data(), kSymbols));
+    CHECK(session.ready() && !session.storeScores(windows, mel.data(), kSymbols, voiced));
     CHECK(!session.readWindow(0, mel.data()));
     const FrameScores scores = session.scores();
     CHECK(scores.frames == 37 * kScoreFramesPerSecond && scores.symbols == kSymbols);
     for (int frame = 0; frame < scores.frames; ++frame) {
-        CHECK(std::fabs(scores.at(frame, 1) - scores.at(frame, 0) - static_cast<float>(frame) / 1000.0f) <= kScoreStep);
+        const float position = static_cast<float>(frame) / 1000.0f;
+        CHECK(std::fabs(scores.at(frame, 1) - scores.at(frame, 0) - position) <= kScoreStep);
+        CHECK(!voiced || std::fabs(scores.voicing[frame] - position - 7.0f) < 1e-4f);
     }
+    CHECK(voiced == (scores.voicing != nullptr));
     return true;
+}
+
+bool sessionJoinsWindowsInOrder() {
+    return sessionJoinsWindows(false) && sessionJoinsWindows(true);
 }
 
 /** 按数据文件的格式拼一张很小的读音表 */
@@ -853,6 +931,9 @@ int main() {
         {"fainterLineNeedsMoreProofAgainstItsLineTime", fainterLineNeedsMoreProofAgainstItsLineTime},
         {"openingDoesNotStrayIntoTheIntro", openingDoesNotStrayIntoTheIntro},
         {"endTimesFollowTheSinging", endTimesFollowTheSinging},
+        {"heldNotesLastUntilTheVoiceStops", heldNotesLastUntilTheVoiceStops},
+        {"strayLastSymbolDoesNotStretchTheWord", strayLastSymbolDoesNotStretchTheWord},
+        {"heldNoteStopsAtALineThatIsNotTrusted", heldNoteStopsAtALineThatIsNotTrusted},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},
         {"oneNoteCannotVouchForTwoSymbols", oneNoteCannotVouchForTwoSymbols},
         {"audibleAsidesAreTimed", audibleAsidesAreTimed},

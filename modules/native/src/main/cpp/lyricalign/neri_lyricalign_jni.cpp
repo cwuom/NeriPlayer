@@ -217,16 +217,18 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     jlong handle,
     jint index,
     jobject scores,
-    jint symbols
+    jint symbols,
+    jboolean voiced
 ) {
     Session* session = sessionFrom(handle);
     if (session == nullptr || symbols <= 0) {
         return JNI_FALSE;
     }
-    const jlong needed = static_cast<jlong>(neri::lyricalign::kWindowScoreFrames) * symbols;
+    const jlong needed = static_cast<jlong>(neri::lyricalign::kWindowScoreFrames) * (symbols + (voiced ? 1 : 0));
     const float* values = floatAddress(env, scores, needed);
     try {
-        return values != nullptr && session->song.storeScores(index, values, symbols) ? JNI_TRUE : JNI_FALSE;
+        const bool stored = values != nullptr && session->song.storeScores(index, values, symbols, voiced != JNI_FALSE);
+        return stored ? JNI_TRUE : JNI_FALSE;
     } catch (const std::bad_alloc&) {
         return JNI_FALSE;
     }

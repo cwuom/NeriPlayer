@@ -33,8 +33,11 @@ public:
     /** 写出 kMelBands * kWindowMelFrames 个数；已经交回输出的窗口不能再取 */
     bool readWindow(int index, float* out) const;
 
-    /** 收下一个窗口的模型输出，必须从 0 开始按顺序交；values 是 kWindowScoreFrames * symbols 个数 */
-    bool storeScores(int index, const float* values, int symbols);
+    /**
+     * 收下一个窗口的模型输出，必须从 0 开始按顺序交
+     * values 是 kWindowScoreFrames 帧，每帧 symbols 个符号的得分；voiced 时后面还有一个数，是有没有人唱
+     */
+    bool storeScores(int index, const float* values, int symbols, bool voiced);
 
     /** 已经收齐所有窗口 */
     bool ready() const { return windows_ > 0 && stored_ == windows_; }
@@ -44,6 +47,7 @@ public:
 private:
     std::unique_ptr<MelRecorder> recorder_;
     std::vector<uint16_t> scores_;
+    std::vector<float> voicing_;
     int symbols_ = 0;
     int windows_ = 0;
     int stored_ = 0;

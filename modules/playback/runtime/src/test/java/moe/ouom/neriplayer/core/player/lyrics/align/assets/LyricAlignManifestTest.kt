@@ -14,7 +14,7 @@ class LyricAlignManifestTest {
         assertEquals("s.pte", manifest.modelFor(LyricAlignTier.STANDARD).name)
         assertEquals("t.pte", manifest.modelFor(LyricAlignTier.LIGHT).name)
         assertEquals("pron.bin", manifest.pronunciation.name)
-        assertEquals(127, manifest.symbols)
+        assertEquals(ScoreLayout(127, voiced = false), manifest.scores)
         assertEquals("rt.zip", manifest.runtimePackages["arm64-v8a"]?.name)
     }
 
@@ -26,9 +26,18 @@ class LyricAlignManifestTest {
     }
 
     @Test
+    fun `models that hear whether anyone is singing say so`() {
+        val scores = usable(manifest(schema = 2, voicing = true)).scores
+
+        assertEquals(ScoreLayout(127, voiced = true), scores)
+        assertEquals(128, scores.columns)
+        assertEquals(127, usable(manifest(schema = 2)).scores.columns)
+    }
+
+    @Test
     fun `a manifest for a newer app is told apart from a broken one`() {
-        assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse(manifest(schema = 2)))
-        assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse("""{"schema":2}"""))
+        assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse(manifest(schema = 3)))
+        assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse("""{"schema":3}"""))
         assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse(manifest(runtime = "other")))
         listOf(
             "not json", "{}", """{"schema":1}""", manifest(schema = 0), manifest(models = ""), manifest(symbols = 1), manifest(symbols = 300),
@@ -59,7 +68,8 @@ class LyricAlignManifestTest {
         runtime: String = "rt",
         models: String = """"light":${file("t.pte")}""",
         pronunciation: String = file("pron.bin"),
-        symbols: Int = 127
+        symbols: Int = 127,
+        voicing: Boolean? = null
     ) = """{"schema":$schema,"runtime":{"id":"$runtime","packages":{"arm64-v8a":${file("rt.zip")}}},""" +
-        """"models":{$models},"pronunciation":$pronunciation,"symbols":$symbols}"""
+        """"models":{$models},"pronunciation":$pronunciation,"symbols":$symbols${voicing?.let { ""","voicing":$it""" }.orEmpty()}}"""
 }

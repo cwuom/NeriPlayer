@@ -16,6 +16,8 @@ struct FrameScores {
     const uint16_t* values = nullptr;
     int frames = 0;
     int symbols = 0;
+    /** 每帧有人唱对没人唱的对数几率，大于 0 是有人唱；旧模型没有这一列 */
+    const float* voicing = nullptr;
 
     const uint16_t* row(int frame) const { return values + static_cast<std::size_t>(frame) * symbols; }
     float at(int frame, int symbol) const { return -kScoreStep * static_cast<float>(row(frame)[symbol]); }

@@ -22,8 +22,8 @@ struct SongTiming {
     std::optional<int> offsetMs;
 };
 
-/** 把模型的原始输出变成 FrameScores 用的格式，packed 和 scores 一样多个数 */
-void packScores(const float* scores, int frames, int symbols, uint16_t* packed);
+/** 把模型的原始输出变成 FrameScores 用的格式；scores 每隔 stride 个数是一帧，前 symbols 个是读音符号 */
+void packScores(const float* scores, int frames, int symbols, int stride, uint16_t* packed);
 
 /**
  * 给整首歌的每个字定时间

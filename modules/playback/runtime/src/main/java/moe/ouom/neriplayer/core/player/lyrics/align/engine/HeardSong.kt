@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lyrics.align.engine
 
 import moe.ouom.neriplayer.core.player.insight.PcmConsumer
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
 import java.io.IOException
@@ -34,8 +35,10 @@ internal class HeardSong(sampleRate: Int) : PcmConsumer<HeardSong>, AlignableSon
     fun readWindow(index: Int, target: FloatBuffer) =
         check(LyricAlignNativeBridge.readWindow(handle, index, target)) { "window $index is not available" }
 
-    fun storeScores(index: Int, scores: FloatBuffer, symbols: Int) =
-        check(LyricAlignNativeBridge.storeScores(handle, index, scores, symbols)) { "scores of window $index were not accepted" }
+    fun storeScores(index: Int, scores: FloatBuffer, layout: ScoreLayout) =
+        check(LyricAlignNativeBridge.storeScores(handle, index, scores, layout.symbols, layout.voiced)) {
+            "scores of window $index were not accepted"
+        }
 
     override fun align(plan: LyricAlignPlan): LyricAlignment? {
         val times = IntArray(plan.unitEnds.size * 2)

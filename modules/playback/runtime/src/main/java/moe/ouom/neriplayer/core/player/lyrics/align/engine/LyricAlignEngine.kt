@@ -87,7 +87,7 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
         val job = currentCoroutineContext()
         var next = 0
         while (next < song.windows) {
-            val model = ExecuTorchPhonemeModel.load(assets.model, assets.symbols, threads) { job.ensureActive() }
+            val model = ExecuTorchPhonemeModel.load(assets.model, assets.scores, threads) { job.ensureActive() }
                 ?: throw IOException("Lyric alignment model could not be loaded")
             model.use {
                 do {

@@ -39,7 +39,7 @@ class LyricAlignInstallerTest {
 
         assertArrayEquals(LyricAlignReleaseServer.MODEL, assets.model.readBytes())
         assertArrayEquals(LyricAlignReleaseServer.PRONUNCIATION, assets.pronunciation.readBytes())
-        assertEquals(127, assets.symbols)
+        assertEquals(ScoreLayout(127, voiced = false), assets.scores)
         assertEquals(750_000L to 750_000L, progress.last())
         assertEquals(progress.sortedBy { it.first }, progress)
         assertFalse("rt.zip" in release.requested)
@@ -101,7 +101,7 @@ class LyricAlignInstallerTest {
         release.publish(runtime = ByteArray(100) { 1 })
         assertEquals(KaraokeInstallFailure.CORRUPTED, installFailure())
 
-        release.publish(schema = 2)
+        release.publish(schema = LYRIC_ALIGN_MANIFEST_SCHEMA + 1)
         assertEquals(KaraokeInstallFailure.APP_TOO_OLD, installFailure())
 
         release.files[LYRIC_ALIGN_MANIFEST_NAME] = "{}".toByteArray()
@@ -230,7 +230,7 @@ class LyricAlignInstallerTest {
         assertEquals(KaraokeInstallFailure.UNRECOGNIZED_FILE, importFailure(listOf(release.pack("t.pte"))))
         assertEquals(KaraokeInstallFailure.STORAGE, importFailure(listOf(KaraokeImportSource { throw IOException() })))
 
-        release.publish(schema = 2)
+        release.publish(schema = LYRIC_ALIGN_MANIFEST_SCHEMA + 1)
         assertEquals(KaraokeInstallFailure.APP_TOO_OLD, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
     }
 

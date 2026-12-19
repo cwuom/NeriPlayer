@@ -41,8 +41,9 @@ internal object LyricAlignNativeBridge {
 
     fun readWindow(handle: Long, index: Int, target: FloatBuffer): Boolean = nativeReadWindow(handle, index, target)
 
-    fun storeScores(handle: Long, index: Int, scores: FloatBuffer, symbols: Int): Boolean =
-        nativeStoreScores(handle, index, scores, symbols)
+    /** [voiced] 时每一刻的 [symbols] 个得分后面还有一个数，说的是有没有人在唱 */
+    fun storeScores(handle: Long, index: Int, scores: FloatBuffer, symbols: Int, voiced: Boolean): Boolean =
+        nativeStoreScores(handle, index, scores, symbols, voiced)
 
     /** 返回歌词自带时间的整体偏移，或者 [NO_OFFSET]、[FAILED] */
     fun align(
@@ -82,7 +83,13 @@ internal object LyricAlignNativeBridge {
     private external fun nativeReadWindow(handle: Long, index: Int, target: FloatBuffer): Boolean
 
     @JvmStatic
-    private external fun nativeStoreScores(handle: Long, index: Int, scores: FloatBuffer, symbols: Int): Boolean
+    private external fun nativeStoreScores(
+        handle: Long,
+        index: Int,
+        scores: FloatBuffer,
+        symbols: Int,
+        voiced: Boolean
+    ): Boolean
 
     @JvmStatic
     private external fun nativeAlign(
