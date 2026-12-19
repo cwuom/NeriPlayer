@@ -113,6 +113,7 @@ internal fun karaokeComputeNote(state: KaraokeUiState): Int {
     val compute = state.settings.compute
     val npu = state.npu
     return when {
+        compute == KaraokeCompute.CPU && npu.active -> CoreCommonR.string.karaoke_compute_cpu_missing
         compute == KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
         npu.issue == KaraokeNpuIssue.FAILED -> CoreCommonR.string.karaoke_compute_npu_failed
         npu.issue == KaraokeNpuIssue.LOW_MEMORY -> CoreCommonR.string.karaoke_compute_npu_memory
@@ -129,8 +130,18 @@ private fun KaraokeNpuState.waitsForDownload(): Boolean = offered && install != 
 internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
     state.settings.compute != KaraokeCompute.CPU && state.npu.issue != null
 
+/** 选中的模型还没装时，“模型”里的下载按钮下载的就是 NPU 版，这里不再放第二个 */
 internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
-    state.settings.compute != KaraokeCompute.CPU && state.npu.offered && state.npu.install != KaraokeInstallState.Installed
+    state.settings.compute != KaraokeCompute.CPU && state.npu.offered &&
+        state.install == KaraokeInstallState.Installed && state.npu.install != KaraokeInstallState.Installed
+
+/** 还没有可用模型时的说明 */
+@StringRes
+internal fun karaokeSetupText(state: KaraokeUiState): Int = when {
+    state.advice?.supported == false -> CoreCommonR.string.karaoke_blocked_device
+    karaokeNpuIssueShown(state) -> CoreCommonR.string.karaoke_setup_npu_failed
+    else -> CoreCommonR.string.karaoke_setup_description
+}
 
 @StringRes
 internal fun karaokePresetLabel(preset: KaraokeMixPreset): Int = when (preset) {

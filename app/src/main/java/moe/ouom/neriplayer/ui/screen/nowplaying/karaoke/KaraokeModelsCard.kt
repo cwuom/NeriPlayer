@@ -45,7 +45,7 @@ internal class KaraokeModelActions(
 
 /** 还没有可用模型时显示，代替混音区 */
 @Composable
-internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelActions) {
+internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelActions, onRetryNpu: () -> Unit) {
     val supported = state.advice?.supported != false
     KaraokeCard {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -55,15 +55,16 @@ internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelAction
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = stringResource(
-                    if (supported) CoreCommonR.string.karaoke_setup_description else CoreCommonR.string.karaoke_blocked_device
-                ),
+                text = stringResource(karaokeSetupText(state)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (supported) {
                 if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
                 KaraokeInstallControls(state, actions)
+                if (karaokeNpuIssueShown(state) && !state.install.busy) {
+                    TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }
+                }
             }
         }
     }
