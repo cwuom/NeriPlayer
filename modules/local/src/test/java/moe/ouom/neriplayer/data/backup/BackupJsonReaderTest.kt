@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.transfer.TransferFailure
+import moe.ouom.neriplayer.data.model.transfer.TransferFailureKind
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,9 +28,9 @@ class BackupJsonReaderTest {
     @Test fun disabledMetadataSizeBudgetPreservesLyricsAndKeepsTokenLimitsActive() = runBlocking {
         val lyric = "原词🎵".repeat(64)
         val json = """{"version":"2.3","legacyLyricCandidates":[{"id":7,"originalLyric":"$lyric"}]}"""
-        val limited = BackupJsonLimits(maxMetadataBytes = 16)
+        val limited = BackupJsonLimits(maxRetainedTextBytes = 16)
         assertRejectedMetadata(json, limited)
-        val unlimited = limited.copy(maxMetadataBytes = null)
+        val unlimited = limited.copy(maxRetainedTextBytes = null)
         val output = StringWriter()
         output.withBackupJsonBudget(unlimited) { }.use { it.write(json) }
         assertEquals(json, output.toString())
@@ -40,35 +42,31 @@ class BackupJsonReaderTest {
         assertTrue(directory.walkTopDown().none { it.isFile })
     }
 
-    @Test fun metadataUtf8ByteBudgetPreservesExactBoundariesAcrossReadAndWriteChunks() = runBlocking {
+    @Test fun repeatedTextIsSharedAndCountedOnceUpToTheExactLimit() = runBlocking {
         val names = listOf("中é" to "中é", "🎵🎵中aé" to "🎵🎵中aé", "\\u4e2d\\ud83c\\udfb5" to "中🎵")
         for ((rawName, expectedName) in names) {
-            val records = """[{"id":7,"name":"$rawName"}]"""
-            val bytes = 5L + records.toByteArray(Charsets.UTF_8).size + 4L
-            val limits = BackupJsonLimits(maxMetadataBytes = bytes)
+            val song = """{"id":7,"name":"$rawName","originalLyric":"$rawName"}"""
+            val limits = BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3") + textBytes(expectedName))
             for (field in listOf("legacyLyricCandidates", "legacyLyricCandid\\u0061tes")) {
-                val json = """{"version":"2.3","$field":$records,"recentPlays":null}"""
+                val json = """{"version":"2.3","$field":[$song,$song],"recentPlays":[{"song":$song}],""" +
+                    """"playlists":[{"id":9,"name":"$rawName","songs":[$song,$song]}]}"""
                 val directory = temporary.newFolder()
                 val input = object : FilterReader(StringReader(json)) {
                     override fun read(buffer: CharArray, offset: Int, length: Int): Int =
                         super.read(buffer, offset, minOf(length, 1))
                 }
                 BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = limits).read(input).use { content ->
-                    assertEquals(expectedName, content.data.legacyLyricCandidates.orEmpty().single().name)
-                    assertEquals(null, content.data.recentPlays)
+                    val playlist = content.data.playlists.orEmpty().single()
+                    val songs = content.data.legacyLyricCandidates.orEmpty() + playlist.songs +
+                        content.data.recentPlays.orEmpty().map { it.song }
+                    assertEquals(List(5) { expectedName }, songs.map { it.originalLyric })
+                    songs.forEach {
+                        assertSame(playlist.name, it.name)
+                        assertSame(playlist.name, it.originalLyric)
+                    }
                 }
-                val output = StringWriter()
-                output.withBackupJsonBudget(limits) { }.use { writer -> json.forEach { writer.write(it.code) } }
-                assertEquals(json, output.toString())
-                val tooSmall = limits.copy(maxMetadataBytes = bytes - 1)
-                assertRejectedMetadata(json, tooSmall)
-                val rejected = StringWriter()
-                val failure = runCatching {
-                    rejected.withBackupJsonBudget(tooSmall) { }.use { it.write(json) }
-                }.exceptionOrNull()
-                assertTrue("Expected the same UTF-8 byte boundary on export, got $failure", failure is IOException)
-                assertEquals("Backup metadata byte budget exceeded", failure?.message)
-                assertEquals("", rejected.toString())
+                val failure = rejectedMetadata(json, limits.copy(maxRetainedTextBytes = limits.maxRetainedTextBytes!! - 1))
+                assertEquals(TransferFailureKind.BACKUP_EXCEEDS_MEMORY, (failure as? TransferFailure)?.kind)
                 assertTrue(directory.walkTopDown().none { it.isFile })
             }
         }
@@ -82,14 +80,9 @@ class BackupJsonReaderTest {
         val name = "\uDC00中é🎵\uD800a\uD800🎵\\ud800Z\\udc00\uDC00"
         val record = """{"identityKey":"netease:7","id":7,"name":"$name"}"""
         val recordBytes = encode(record).size.toLong()
-        val metadataBytes = recordBytes + 2L
-        val cases = listOf(
-            Triple("legacyLyricCandidates", BackupJsonLimits(maxMetadataBytes = metadataBytes),
-                BackupJsonLimits(maxMetadataBytes = metadataBytes - 1)),
-            Triple("playbackStats", BackupJsonLimits(maxStatisticsRecordBytes = recordBytes),
-                BackupJsonLimits(maxStatisticsRecordBytes = recordBytes - 1))
-        )
-        for ((field, exact, tooSmall) in cases) {
+        val exact = BackupJsonLimits(maxStatisticsRecordBytes = recordBytes)
+        val tooSmall = BackupJsonLimits(maxStatisticsRecordBytes = recordBytes - 1)
+        for (field in listOf("playbackStats", "playbackStatBuckets")) {
             val json = """{"$field":[$record]}"""
             val expected = encode(json)
             val output = ByteArrayOutputStream()
@@ -107,7 +100,7 @@ class BackupJsonReaderTest {
 
     @Test fun nonPositiveBudgetsAreRejectedByName() {
         val failures = listOf(
-            { BackupJsonLimits(maxMetadataBytes = 0) },
+            { BackupJsonLimits(maxRetainedTextBytes = 0) },
             { BackupJsonLimits(maxMetadataObjects = -1) },
             { BackupJsonLimits(maxTokenCharacters = 0) },
             { BackupJsonLimits(maxStatisticsRecordCharacters = 0) },
@@ -115,7 +108,7 @@ class BackupJsonReaderTest {
             { BackupJsonLimits(maxStatisticsRecordBytes = 0) }
         ).map { create -> runCatching(create).exceptionOrNull()?.let { it::class to it.message } }
         val expected = listOf(
-            "metadata byte", "metadata object", "token character",
+            "retained text byte", "metadata object", "token character",
             "statistics record character", "statistics record object", "statistics record byte"
         ).map { IllegalArgumentException::class to "Backup $it budget must be positive" }
         assertEquals(expected, failures)
@@ -396,6 +389,36 @@ class BackupJsonReaderTest {
             yield("],\"recentPlays\":[" to 1)
             repeat(80) { index ->
                 if (index != 0) yield("," to 1)
+                yield("{\"songId\":$index,\"song\":{\"id\":$index,\"originalLyric\":\"$index" to 1)
+                yield("l" to (1024 * 1024))
+                yield("\"},\"playedAt\":$index}" to 1)
+            }
+            yield("]}" to 1)
+        }.iterator()
+        val input = RepeatedPiecesReader(pieces)
+        val limits = BackupJsonLimits(maxRetainedTextBytes = 64L * 1024 * 1024)
+        val failure = runCatching {
+            BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = limits).read(input).use { }
+        }.exceptionOrNull()
+        assertTrue("Expected metadata budget rejection, got $failure", failure is IOException)
+        assertEquals("Backup text budget exceeded", failure?.message)
+        assertTrue("The accepted prefix must have reached the real disk sink", stagedPrefix)
+        assertTrue("The oversized metadata was fully consumed", input.consumed < 80L * 1024 * 1024)
+        assertTrue(directory.walkTopDown().none { it.isFile })
+    }
+
+    @Test fun aDislikeEntryThatExceedsTheTextBudgetFailsTheRestoreInsteadOfBeingSkipped() = runBlocking {
+        val json = """{"version":"2.3","playlists":[],"dislikeEntries":[{"key":"netease:1","kind":"SONG","title":"${"标题".repeat(64)}"}]}"""
+        val failure = rejectedMetadata(json, BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3") + textBytes("netease:1") + textBytes("SONG")))
+        assertEquals(TransferFailureKind.BACKUP_EXCEEDS_MEMORY, (failure as? TransferFailure)?.kind)
+    }
+
+    @Test fun repeatedLyricsFarLargerThanTheTextBudgetStayRestorable() = runBlocking {
+        val directory = temporary.newFolder()
+        val pieces = sequence {
+            yield("{\"version\":\"2.3\",\"recentPlays\":[" to 1)
+            repeat(80) { index ->
+                if (index != 0) yield("," to 1)
                 yield("{\"songId\":$index,\"song\":{\"id\":$index,\"originalLyric\":\"" to 1)
                 yield("l" to (1024 * 1024))
                 yield("\"},\"playedAt\":$index}" to 1)
@@ -403,15 +426,13 @@ class BackupJsonReaderTest {
             yield("]}" to 1)
         }.iterator()
         val input = RepeatedPiecesReader(pieces)
-        val limits = BackupJsonLimits(maxMetadataBytes = 64L * 1024 * 1024)
-        val failure = runCatching {
-            BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = limits).read(input).use { }
-        }.exceptionOrNull()
-        assertTrue("Expected metadata budget rejection, got $failure", failure is IOException)
-        assertEquals("Backup metadata byte budget exceeded", failure?.message)
-        assertTrue("The accepted prefix must have reached the real disk sink", stagedPrefix)
-        assertTrue("The oversized metadata was fully consumed", input.consumed < 80L * 1024 * 1024)
-        assertTrue(directory.walkTopDown().none { it.isFile })
+        val limits = BackupJsonLimits(maxRetainedTextBytes = 3L * 1024 * 1024)
+        BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = limits).read(input).use { content ->
+            assertTrue(input.consumed > 80L * 1024 * 1024)
+            val songs = content.data.recentPlays.orEmpty().map { it.song }
+            assertEquals((0L until 80L).toList(), songs.map { it.id })
+            songs.forEach { assertSame(songs.first().originalLyric, it.originalLyric) }
+        }
     }
 
     @Test fun allLegacyVersionsKeepNullableCollectionsAndEveryLyricRepresentation() = runBlocking {
@@ -441,7 +462,7 @@ class BackupJsonReaderTest {
               "recentPlays" : null
             }
         """.trimIndent()
-        BackupJsonReader(FileSyncPlaybackDatasetStore(temporary.newFolder()), limits = BackupJsonLimits(maxMetadataBytes = 11))
+        BackupJsonReader(FileSyncPlaybackDatasetStore(temporary.newFolder()), limits = BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3")))
             .read(StringReader(json)).use {
                 assertEquals("2.3", it.data.version)
                 assertEquals(emptyList<Any>(), it.data.playlists)
@@ -450,7 +471,7 @@ class BackupJsonReaderTest {
     }
 
     @Test fun guardedIoEntriesCountOnlyWrittenSlicesAndRejectBeforePublishingAnOversizedChunk() {
-        val limits = BackupJsonLimits(maxMetadataBytes = 5)
+        val limits = BackupJsonLimits(maxTokenCharacters = 9)
         val expected = """{"version":"2.3"}"""
         val output = StringWriter()
         output.withBackupJsonBudget(limits) { }.use { writer ->
@@ -470,21 +491,21 @@ class BackupJsonReaderTest {
         }
         val rejected = StringWriter()
         val failure = runCatching {
-            rejected.withBackupJsonBudget(BackupJsonLimits(maxMetadataBytes = 4)) { }.use { it.write(expected) }
+            rejected.withBackupJsonBudget(BackupJsonLimits(maxTokenCharacters = 8)) { }.use { it.write(expected) }
         }.exceptionOrNull()
         assertTrue(failure is IOException)
         assertEquals("", rejected.toString())
     }
 
-    @Test fun retainedMetadataByteBudgetRejectsAfterStagedStatisticsWithoutPublishing() = runBlocking {
+    @Test fun retainedTextBudgetRejectsAfterStagedStatisticsWithoutPublishing() = runBlocking {
         val tracks = (1..300).joinToString(",") { "{\"identityKey\":\"netease:$it\",\"id\":$it}" }
         val json = "{\"version\":\"2.3\",\"playbackStats\":[$tracks],\"recentPlays\":[{\"song\":{\"name\":\"${"x".repeat(128)}\"}}]}"
-        assertRejectedMetadata(json, BackupJsonLimits(maxMetadataBytes = 64))
+        assertRejectedMetadata(json, BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3") + textBytes("x".repeat(128)) - 1))
     }
 
-    @Test fun escapedRootMetadataNamesCannotBypassTheByteBudget() = runBlocking {
+    @Test fun escapedRootMetadataNamesCannotBypassTheTextBudget() = runBlocking {
         val json = "{\"version\":\"2.3\",\"recent\\u0050lays\":[{\"song\":{\"name\":\"${"x".repeat(128)}\"}}]}"
-        assertRejectedMetadata(json, BackupJsonLimits(maxMetadataBytes = 64))
+        assertRejectedMetadata(json, BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3") + textBytes("x".repeat(128)) - 1))
     }
 
     @Test fun metadataObjectBudgetIncludesSongsNestedInsideAPlaylist() = runBlocking {
@@ -495,15 +516,15 @@ class BackupJsonReaderTest {
         assertRejectedMetadata(json, BackupJsonLimits(maxMetadataObjects = 2))
     }
 
-    @Test fun nullableMetadataValuesUseTheirExactByteBoundaryAndUnknownValuesStaySkipped() = runBlocking {
+    @Test fun nullableMetadataValuesCostNothingAndUnknownValuesStaySkipped() = runBlocking {
         val json = """{"unknown":{"large":"${"ignored".repeat(100)}"},"version":"2.3","playlists":[],"recentPlays":null}"""
         val directory = temporary.newFolder()
-        BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = BackupJsonLimits(maxMetadataBytes = 11))
+        BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3")))
             .read(StringReader(json)).use {
                 assertEquals("2.3", it.data.version)
                 assertEquals(null, it.data.recentPlays)
             }
-        assertRejectedMetadata(json, BackupJsonLimits(maxMetadataBytes = 10))
+        assertRejectedMetadata(json, BackupJsonLimits(maxRetainedTextBytes = textBytes("2.3") - 1))
     }
 
     @Test fun oversizedNamesStringsAndScalarsStopInputBeforeTheEntireTokenIsRead() = runBlocking {
@@ -621,13 +642,20 @@ class BackupJsonReaderTest {
         assertTrue(directory.walkTopDown().filter { it.isFile }.none())
     }
 
+    private fun textBytes(text: String): Long = 96L + text.length * 2L
+
     private suspend fun assertRejectedMetadata(json: String, limits: BackupJsonLimits) {
+        rejectedMetadata(json, limits)
+    }
+
+    private suspend fun rejectedMetadata(json: String, limits: BackupJsonLimits): Throwable? {
         val directory = temporary.newFolder()
         val failure = runCatching {
             BackupJsonReader(FileSyncPlaybackDatasetStore(directory), limits = limits).read(StringReader(json)).use { }
         }.exceptionOrNull()
         assertTrue("Expected a budget IOException, got $failure", failure is IOException)
         assertTrue(directory.walkTopDown().none { it.isFile })
+        return failure
     }
 
     private class RepeatedPiecesReader(private val pieces: Iterator<Pair<String, Int>>) : Reader() {

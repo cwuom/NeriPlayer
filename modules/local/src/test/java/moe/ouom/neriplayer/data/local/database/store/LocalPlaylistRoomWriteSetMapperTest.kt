@@ -224,6 +224,32 @@ class LocalPlaylistRoomWriteSetMapperTest {
         assertTrue(changes.removedTokens.isEmpty())
     }
 
+    @Test
+    fun `pending rows are built one at a time when they are read`() {
+        val built = mutableListOf<Int>()
+        val rows = LocalPlaylistPendingRows<Int>()
+        repeat(5) { index -> rows.add { index.also(built::add) } }
+
+        assertEquals(5, rows.size)
+        assertTrue(built.isEmpty())
+        assertEquals(listOf(0, 1), rows.asSequence().take(2).toList())
+        assertEquals(listOf(0, 1), built)
+    }
+
+    @Test
+    fun `payload batches stop at either the row limit or the character limit`() {
+        val limit = 1_048_576
+        val built = mutableListOf<Int>()
+        val sizes = listOf(limit * 2, 10, limit - 10, 1, limit / 2)
+        val batches = sizes.asSequence().onEach(built::add).payloadBatches { it }.iterator()
+
+        assertEquals(listOf(limit * 2), batches.next())
+        assertEquals(2, built.size)
+        assertEquals(listOf(listOf(10, limit - 10), listOf(1, limit / 2)), batches.asSequence().toList())
+        assertEquals(listOf(64, 64, 2), List(130) { 1 }.asSequence().payloadBatches { it }.map { it.size }.toList())
+        assertTrue(emptySequence<Int>().payloadBatches { it }.none())
+    }
+
     private fun decode(payload: String): SongItem = Gson().fromJson(payload, SongItem::class.java)
 
     private fun playlist(id: Long, vararg songs: SongItem) = LocalPlaylist(

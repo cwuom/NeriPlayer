@@ -11,8 +11,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.LocalPlaylistDao
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxStatus
+import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationOutbox
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
@@ -141,7 +143,7 @@ internal class LocalPlaylistRoomStore(
         }
         if (changes.playlists.isNotEmpty()) dao.insertPlaylists(changes.playlists)
         writeChangedTracks(dao, changes)
-        changes.members.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.insertMembers(it) }
+        changes.members.asSequence().payloadBatches { it.memberPayloadJson.length }.forEach { dao.insertMembers(it) }
         changes.positions.forEach { dao.updateMemberPosition(it.playlistId, it.identityKey, it.displayPosition) }
         changes.removedTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.deleteMemberTokenRows(it) }
         changes.memberTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.insertMemberTokens(it) }
@@ -151,7 +153,7 @@ internal class LocalPlaylistRoomStore(
     }
 
     private suspend fun writeChangedTracks(dao: LocalPlaylistDao, changes: LocalPlaylistRoomWriteSet) {
-        changes.tracks.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { candidates ->
+        changes.tracks.asSequence().payloadBatches { it.durablePayloadJson.length }.forEach { candidates ->
             val existing = dao.getTracksByIdentityKeys(candidates.map { it.identityKey }).associateBy { it.identityKey }
             val changed = candidates.filter { existing[it.identityKey] != it }
             if (changed.isNotEmpty()) dao.insertTracks(changed)
@@ -160,13 +162,25 @@ internal class LocalPlaylistRoomStore(
 
     suspend fun readPlaylists(): List<LocalPlaylist> {
         return database.withTransaction {
-            mapper.toDomain(
-                playlists = database.localPlaylistDao().getPlaylists(),
-                tracks = database.localPlaylistDao().getTracks(),
-                members = database.localPlaylistDao().getMembers(),
-                memberTokens = database.localPlaylistDao().getMemberTokens()
-            )
+            val dao = database.localPlaylistDao()
+            dao.getPlaylists().map { readPlaylist(dao, it) }
         }
+    }
+
+    /** 一次只读一个歌单；成员行自带整首歌，读不懂的那几行才去查歌曲表 */
+    private suspend fun readPlaylist(dao: LocalPlaylistDao, playlist: LocalPlaylistEntity): LocalPlaylist {
+        val members = dao.getMembersForPlaylist(playlist.playlistId)
+        val songs = mapper.decodeMembers(members)
+        val tracks = members.map { it.identityKey }.filterNot(songs::containsKey)
+            .chunked(PLAYLIST_WRITE_BATCH_SIZE)
+            .flatMap { dao.getTracksByIdentityKeys(it) }
+        return mapper.toDomain(
+            playlist = playlist,
+            members = members,
+            songs = songs,
+            tracks = tracks.associateBy(TrackEntity::identityKey),
+            memberTokens = dao.getMemberTokensForPlaylist(playlist.playlistId)
+        )
     }
 
     suspend fun readPlaylistIfRoomPrimary(playlistId: Long): LocalPlaylist? {
@@ -182,20 +196,7 @@ internal class LocalPlaylistRoomStore(
             val dao = database.localPlaylistDao()
             val playlist = dao.getPlaylist(playlistId)
                 ?: return@withTransaction LocalPlaylistPreviewAuthority.RoomPrimary(null)
-            val members = dao.getMembersForPlaylist(playlistId)
-            val identityKeys = members.mapTo(linkedSetOf()) { it.identityKey }
-            val tracks = identityKeys
-                .chunked(500)
-                .flatMap { keys ->
-                    if (keys.isEmpty()) emptyList() else dao.getTracksByIdentityKeys(keys)
-                }
-            val resolved = mapper.toDomain(
-                playlists = listOf(playlist),
-                tracks = tracks,
-                members = members,
-                memberTokens = dao.getMemberTokensForPlaylist(playlistId)
-            ).firstOrNull()
-            LocalPlaylistPreviewAuthority.RoomPrimary(resolved)
+            LocalPlaylistPreviewAuthority.RoomPrimary(readPlaylist(dao, playlist))
         }
     }
 

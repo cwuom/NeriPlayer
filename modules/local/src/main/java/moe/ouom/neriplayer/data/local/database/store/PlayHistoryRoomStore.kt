@@ -58,9 +58,7 @@ internal class PlayHistoryRoomStore(
         }
         val removedKeys = previousByKey.keys - nextByKey.keys
         database.withTransaction {
-            if (changedEntries.isNotEmpty()) {
-                database.playHistoryDao().upsert(mapper.toEntities(changedEntries))
-            }
+            mapper.toEntityBatches(changedEntries).forEach { database.playHistoryDao().upsert(it) }
             removedKeys.toList().chunked(500).forEach { chunk ->
                 if (chunk.isNotEmpty()) {
                     database.playHistoryDao().deleteByIdentityKeys(chunk)
