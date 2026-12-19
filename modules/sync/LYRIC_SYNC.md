@@ -31,12 +31,21 @@
 - 兼容记录包含全部 6 个歌词与基线字段
 - 自动投影至歌单、收藏、历史与正常播放，无需手动恢复
 
+#### 账本整理
+
+- 每次导入、应用和同步前整理一次，内容没有变化时直接跳过
+- 同一首歌的候选按歌词内容键比较：6 个歌词字段、歌词来源和匹配 ID 全部相同才视为重复，保留最早的一条
+- 已经以兼容版本 `1` 写入永久记录的内容不再重复保存
+- 永久记录被更新版本覆盖时，原文在同一次提交里写回账本
+- 整理前后能恢复出的歌词完全一致，去掉的只是歌名、封面等展示字段不同的重复记录
+
 #### V4 迁移与升级提示
 
 - V4 迁移自动启用可逆压缩
 - 保留网易云、YouTube 和 B 站全部存在歧义的旧歌词候选
 - 历史有损偏好已停用，不参与筛选、捕获或恢复，常驻压缩选项已移除
 - 升级提示用于确认所有设备已完成更新，目标地址升至 V4 后自动消失
+- 曲库和歌词超出 V4 容量时升级到 V5，每段歌词只存一份，归档格式见 [README](README.md)
 
 ### 🔀 版本与合并
 
@@ -150,12 +159,21 @@ Legacy data lacks reliable provenance, so automatic matching and manual selectio
 - Compatibility records carry all 6 lyric and baseline fields
 - They project automatically into playlists, favorites, history, and playback, with no manual recovery
 
+#### Ledger tidying
+
+- Runs on every import and apply, and before each sync. It is skipped when nothing has changed
+- Candidates of one song are compared by lyric payload. All 6 lyric fields, the lyric source, and the matched ID must be equal, and the earliest entry is kept
+- Content already stored as compatibility revision `1` in the durable registry is not kept twice
+- When a newer revision replaces a registry entry, its text returns to the ledger in the same commit
+- The recoverable lyrics are identical before and after. Only duplicates that differ in display fields such as title or cover are removed
+
 #### V4 migration and upgrade prompt
 
 - V4 migration enables reversible compression automatically
 - All ambiguous NetEase, YouTube, and Bilibili legacy lyric candidates are preserved
 - The historical lossy preference is retired and takes no part in filtering, capture, or restoration, and the permanent compression option is removed
 - The upgrade prompt confirms that all devices are updated, and disappears once the target reaches V4
+- A library that outgrows V4 moves to V5, which stores each lyric once. See the [README](README.md) for the archive format
 
 ### 🔀 Revisions and merging
 

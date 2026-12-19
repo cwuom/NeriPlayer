@@ -11,7 +11,7 @@
 源码位于 `src/main/java/moe/ouom/neriplayer`：
 
 - `api/sync`：GitHub/WebDAV 请求与响应
-- `data/sync/archive`：V4 可逆记录压缩、ZSTD、Merkle 校验与块缓存
+- `data/sync/archive`：V4/V5 可逆记录压缩、ZSTD、Merkle 校验与块缓存
 - `data/sync/runtime/SyncSession.kt`：会话入口，通过 `SyncLocalDataStore` 与 `SyncBackend` 读写
 - `data/sync/codec`、`sanitize`、`change`、`merge`：编解码、清洗、变化检测与合并
 - `data/sync/remote`、`retry`、`store`、`schedule`：远端版本、重试、凭据与调度
@@ -31,23 +31,39 @@
 #### 发布与版本
 
 - 发布文件名：`neriplayer-sync-v3.manifest`，是唯一的发布入口
-- 内容封装标识：`NPSYNC04`
-- 数据对象前缀：`neriplayer-sync-v4-`
+- 内容封装标识：V4 为 `NPSYNC04`，V5 为 `NPSYNC05`
+- 数据对象前缀：`neriplayer-sync-v4-`，V5 沿用同一种对象
 - 显式记录协议与 record schema 版本
-- 缺失 V4 版本字段或遇到未知未来版本，立即中止读取与发布
+- 缺失版本字段或遇到未知未来版本，立即中止读取与发布
 - 传统 JSON/GZIP 与 V3 格式仅供只读迁移
 - 旧客户端无法写入 V4，迁移前须升级共用同一同步目标的所有设备
+
+#### V5 归档
+
+V4 传输时每段歌词只存一份，读取时却要还原成每条记录都带全文的原始流，再按展开后的大小计算容量。曲库和歌词多了以后，实际只有几兆的数据也会超限。另外，V4 的记录按大块编码，播放一首歌或加一段歌词都可能让整批记录重新上传。V5 同时解决这两点。
+
+- 主记录由基线和一个补丁组成。平时基线不动，每次只重传补丁，补丁总是直接作用在基线上，不会越叠越长
+- 补丁只有三种操作：照抄基线、跳过基线、插入新记录。它必须恰好用完基线，重建后还要核对条数、字节数与 SHA-256
+- 补丁压缩后超过 8 KiB 与 √(2 KiB × 基线压缩大小) 中较大的一个，就写入新基线并清空补丁，550 KiB 的基线对应约 33 KiB
+- 记录里只留歌词正文的引用：空文本原样保留，其余为 `#` 加正文的 SHA-256，超过 1 MiB 的正文以 `=` 开头内联
+- 每段正文在正文池中只存一份，读取后所有引用它的歌曲共享同一个字符串
+- 正文池按组存放，新歌词写进新组，旧组原样保留。无用正文超过一半的组才重写，小组逐步合并，每组最多 1 MiB
+- 旧歌词来源发布后不再改写，后续发布逐字节沿用，各设备据此只接收一次
+- 清单记录每个流的条数、字节数与哈希，正文池另记正文数量和总字节数，下载前先按这些数字检查容量
+- 歌单、收藏和历史中的歌曲不允许携带歌词正文，歌词只来自 registry 和旧歌词来源
+- 记录编码与桌面端逐字节一致，两端交替同步时不会互相重写基线
 
 #### 编码与内容复用
 
 - 元数据按有界块组织
 - 歌词全文按内容寻址复用
+- V4 的分块边界由记录内容决定，改动只影响所在的块：记录块从 64 KiB 起，歌词组从 128 KiB 起
 - 数字、时间戳与文本编码均精确可逆
 - 保留同曲不同内容的旧歌词候选、可空字段、原词基线与历史日桶元数据
 
 #### Merkle 树与块大小上限
 
-- 主记录、旧歌词候选与正文池分别构建独立 Merkle 树
+- 主记录、旧歌词候选与正文池分别构建独立 Merkle 树，V5 的补丁单独一棵
 - 数据块解压上限 4 MiB，索引上限 128 KiB
 - 网络对象上限 2 MiB，不可压缩块继续拆分
 
@@ -66,7 +82,7 @@
 
 ### 📥 读取与缓存
 
-#### V4 读取流程
+#### 读取流程
 
 - 先按顺序验证索引、叶子数量和字节预算
 - 每批最多并发下载 4 个数据对象
@@ -140,6 +156,7 @@
 #### WebDAV 条件发布与无引号 ETag
 
 - 每次发布前重读清单并核对内容指纹
+- 首次发布清单前重读旧备份文件，读取之后被其他设备改写时按冲突重新合并
 - 有强 ETag 时同时核对，并提交 `If-Match`
 - 坚果云等无锁服务端返回无引号 ETag，原样填入 `If-Match`，由服务端拦截并发
 - 返回 `412` 按冲突处理，不退回无条件写入
@@ -178,6 +195,8 @@
 
 - 生产读取强制验证完整远端对象闭包
 - 本地缓存命中不能证明远端对象存在
+- 完整读回并核对过的对象，按同步地址记下它的 ETag；上传成功本身不算核对。之后用一次目录列表核对，ETag 未变且本地缓存通过哈希校验的对象不再下载
+- 列表缺少该对象、没有 ETag 或 ETag 有变化时，照常下载并完整校验
 
 #### WebDAV 租期上限与释放
 
@@ -219,11 +238,16 @@
 
 #### 升级流程
 
-- 新安装和空远端使用 V4
+- 新安装和空远端使用 V4，数据放不进 V4 时直接写 V5
 - 已有同步地址首次升级时显示一次升级确认
 - 新增地址读取到合法传统载荷或 V3 时提示
 - 迁移许可绑定地址、实际内容指纹和来源/目标版本，其一变更即重新确认
 - 观察到该地址已使用 V4，才完成升级并移除提示
+- 数据放得进 V4 就一直写 V4，只更新应用不会触发升级
+- 已有远端且数据超出 V4 时，先整理旧歌词来源再试一次，仍放不下才请求升级到 V5，获准前远端保持原样
+- V5 许可绑定同步地址，不绑定远端内容，其他设备在确认期间继续同步不会让许可失效
+- 远端已是 V5 时一直写 V5
+- 数据放得进 V4 时也可以主动升级：点按设置里的「同步数据库版本」，确认所有设备都已更新后，下一次同步改写为 V5。不点按则保持 V4
 - 失败或取消后可重试
 - 升级完整保留旧歌词
 - 历史有损开关已停用，不参与快照、迁移和投影，常驻压缩选项已移除
@@ -235,10 +259,12 @@
 - 首次全库体积与压缩比取决于实际数据
 - 播放统计采用磁盘暂存与分页处理
 - 歌单、历史与歌词 registry 仍有列表开销
-- 读写共用对称的留存记录上限：主元数据与旧歌词候选合计最多 32 MiB 原始载荷、131,072 个已知解码对象
+- V4 写入上限：主元数据与旧歌词来源合计 32 MiB 展开后的载荷、131,072 个已知解码对象、131,072 段不重复的歌词正文，保证旧版应用和桌面端都能读取
+- V4 读取只计算归档自身，本机旧歌词账本不再占用这份额度
+- V5 分开计算留存的元数据和去重后的歌词正文，各为可用堆上限的四分之一，限制在 48 到 128 MiB，对象上限 1,048,576
 - 真正分页处理的统计不计入该聚合总额，单条记录仍有独立上限
 - 物化为 `SyncData` 列表的统计共享该聚合预算
-- 超出预算时直接报错中止，不截断历史或歌词，不应用部分数据
+- 超出预算时直接中止并说明原因，不截断历史或歌词，不应用部分数据
 - 完整 Android 合并流程在低堆内存设备上的表现需独立验证
 
 歌词同步说明见 [歌词同步](LYRIC_SYNC.md)。
@@ -303,7 +329,7 @@ NERIPLAYER_WEBDAV_COMPAT_URLS='http://127.0.0.1:38091/,http://127.0.0.1:38090/,h
 Sources are in `src/main/java/moe/ouom/neriplayer`:
 
 - `api/sync`: GitHub/WebDAV requests and responses
-- `data/sync/archive`: V4 reversible record packing, ZSTD, Merkle validation, and chunk cache
+- `data/sync/archive`: V4/V5 reversible record packing, ZSTD, Merkle validation, and chunk cache
 - `data/sync/runtime/SyncSession.kt`: session entry point, accessing data through `SyncLocalDataStore` and `SyncBackend`
 - `data/sync/codec`, `sanitize`, `change`, `merge`: codecs, sanitization, change detection, and merging
 - `data/sync/remote`, `retry`, `store`, `schedule`: remote versions, retries, credentials, and scheduling
@@ -323,23 +349,39 @@ After an upload, the device records published titles that match its original sna
 #### Publication and versions
 
 - Publication filename: `neriplayer-sync-v3.manifest`, the sole publication entry
-- Envelope identifier: `NPSYNC04`
-- Data object prefix: `neriplayer-sync-v4-`
+- Envelope identifier: `NPSYNC04` for V4 and `NPSYNC05` for V5
+- Data object prefix: `neriplayer-sync-v4-`, shared by V5
 - Protocol and record schema versions are recorded explicitly
-- A missing V4 version field or an unknown future version aborts both reads and publication
+- A missing version field or an unknown future version aborts both reads and publication
 - Legacy JSON/GZIP and V3 formats are read-only, for migration
 - Older clients cannot write V4, so upgrade every device sharing a target before migrating
+
+#### V5 archives
+
+V4 transfers each lyric once, but reading rebuilds a raw stream in which every record carries its full text, and capacity is charged on that expanded size. With a large library, a few megabytes of real data can exceed the limit. V4 also encodes records in large blocks, so playing one song or adding one lyric can re-upload a whole batch. V5 removes both problems.
+
+- Main records consist of a base and one patch. The base normally stays put and only the patch is uploaded again. The patch always applies directly to the base, so patches never pile up
+- A patch has three operations: copy from the base, skip in the base, and insert new records. It must consume the base exactly, and the rebuilt stream is checked by count, size, and SHA-256
+- When the compressed patch exceeds the larger of 8 KiB and √(2 KiB × compressed base), a new base is written and the patch is emptied. A 550 KiB base allows about 33 KiB
+- Records hold references to lyric bodies: empty text stays empty, other text becomes `#` plus the SHA-256 of the body, and bodies above 1 MiB are kept inline after `=`
+- Each body is stored once in the pool, and every song that references it shares the same string after reading
+- The pool is stored in groups. New lyrics go into new groups and old groups are kept as they are. A group is rewritten only when more than half of it is unused, small groups are merged gradually, and a group holds at most 1 MiB
+- The legacy lyric source is never rewritten once published. Later publications reuse it byte for byte, so each device imports it once
+- The manifest records the count, size, and hash of each stream plus the number and total size of bodies, so capacity is checked before anything is downloaded
+- Songs inside playlists, favorites, and history may not carry lyric bodies. Lyrics come only from the registry and the legacy source
+- Record encoding matches the desktop client byte for byte, so alternating between the two does not rewrite the base
 
 #### Encoding and content reuse
 
 - Metadata is organized into bounded blocks
 - Lyric text is deduplicated by content address
+- V4 block boundaries depend on record content, so an edit only affects the block it falls in. Record blocks start at 64 KiB and lyric groups at 128 KiB
 - Numeric, timestamp, and text encodings are exactly reversible
 - Legacy lyric variants for the same song, nullable fields, original baselines, and historical daily-bucket metadata are retained
 
 #### Merkle trees and block limits
 
-- Main records, legacy candidates, and the text pool each get a separate Merkle tree
+- Main records, legacy candidates, and the text pool each get a separate Merkle tree, and so does the V5 patch
 - Decoded data blocks are capped at 4 MiB and indexes at 128 KiB
 - Wire objects are capped at 2 MiB, and incompressible blocks are split further
 
@@ -358,7 +400,7 @@ After an upload, the device records published titles that match its original sna
 
 ### 📥 Reads and caching
 
-#### V4 read flow
+#### Read flow
 
 - Validates indexes, leaf counts, and byte budgets in order
 - Downloads at most 4 data objects concurrently per batch
@@ -432,6 +474,7 @@ After an upload, the device records published titles that match its original sna
 #### WebDAV conditional publication and unquoted ETags
 
 - Rereads the manifest before every publication and verifies its content fingerprint
+- Rereads the legacy backup file before the first manifest is published, and merges again if another device rewrote it in the meantime
 - When a strong ETag exists, verifies it too and submits `If-Match`
 - Unlocked servers such as Nutstore return unquoted ETags, which are placed verbatim in `If-Match` so the server rejects concurrent writes
 - A `412` response is treated as a conflict and never falls back to an unconditional write
@@ -470,6 +513,8 @@ After an upload, the device records published titles that match its original sna
 
 - Production reads verify the complete remote object closure
 - A local cache hit does not prove remote availability
+- The ETag of an object is recorded per target once it has been read back and verified; a successful upload alone does not count. Later reads check it with one directory listing, and objects with an unchanged ETag and a cached copy that passes its hash are not downloaded again
+- Objects that are missing from the listing, have no ETag, or have a different one are downloaded and fully verified as before
 
 #### WebDAV lease cap and release
 
@@ -511,11 +556,16 @@ After an upload, the device records published titles that match its original sna
 
 #### Upgrade flow
 
-- New installations and empty targets use V4
+- New installations and empty targets use V4, or V5 directly when the data does not fit V4
 - Existing sync targets show a one-time upgrade prompt on first update
 - Newly configured targets prompt when validated legacy payloads or V3 data are found
 - Approval binds the target, the actual content fingerprint, and the source/destination versions, and any change requires renewed approval
 - The upgrade completes and the prompt disappears only after V4 is observed for that target
+- Data that fits V4 stays on V4, so updating the app never triggers an upgrade by itself
+- When an existing target outgrows V4, the legacy source is tidied and tried once more. Only then is an upgrade to V5 requested, and the remote stays untouched until it is approved
+- V5 approval binds the sync target rather than the remote content, so other devices syncing in the meantime do not invalidate it
+- A target already on V5 stays on V5
+- Data that fits V4 can also be upgraded by choice: tap "Sync database version" in settings and confirm that every device is updated, and the next sync writes V5. Otherwise the target stays on V4
 - Failures and cancellations can be retried
 - The upgrade preserves legacy lyrics completely
 - The historical lossy preference is retired, takes no part in snapshots, migration, or projection, and the permanent compression option is removed
@@ -527,10 +577,12 @@ After an upload, the device records published titles that match its original sna
 - Initial archive size and compression ratio depend on the dataset
 - Playback statistics use disk staging and pagination
 - Playlists, history, and the lyric registry still carry in-memory list costs
-- Reads and writes share a symmetric retained-record budget: main metadata and legacy lyric candidates combined are capped at 32 MiB of raw payloads and 131,072 decoded objects
+- V4 writes: main metadata and the legacy source combined are capped at 32 MiB of expanded payloads, 131,072 decoded objects and 131,072 distinct lyric bodies, which older app versions and the desktop client can read
+- V4 reads charge only the archive itself. The local legacy ledger no longer uses this allowance
+- V5 budgets retained metadata and deduplicated lyric bodies separately. Each gets a quarter of the maximum heap, bounded to 48 to 128 MiB, with up to 1,048,576 objects
 - Truly paged statistics are excluded from this aggregate total, with per-record limits still applied
 - Statistics materialized into `SyncData` lists share the aggregate budget
-- Exceeding the budget fails explicitly, without truncating history or lyrics or applying partial data
+- Exceeding the budget stops with an explanation, without truncating history or lyrics or applying partial data
 - Low-heap behavior across the full Android merge workflow needs separate verification
 
 For lyric sync details, see [Lyric synchronization](LYRIC_SYNC.md).
