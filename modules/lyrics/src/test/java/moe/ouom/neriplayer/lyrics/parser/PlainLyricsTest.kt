@@ -43,6 +43,20 @@ class PlainLyricsTest {
     }
 
     @Test
+    fun `two or three evenly spread lines are recognized too`() {
+        assertFalse(convertPlainLyricsToEntries("a\nb\nc", 60_000L).hasRealLineTimes())
+        assertFalse(convertPlainLyricsToEntries("a\nb", 59_999L).hasRealLineTimes())
+        // 间隔碰巧一样，最后一行却不是
+        assertTrue(listOf(0L to 5_000L, 5_000L to 10_000L, 10_000L to 12_500L).map { (start, end) -> LyricEntry("line", start, end) }.hasRealLineTimes())
+    }
+
+    @Test
+    fun `lines of equal length that do not start on the beat of the song are real`() {
+        val starts = List(8) { 1_000L + it * 4_000L }
+        assertTrue(starts.map { LyricEntry("line", it, it + 4_000) }.hasRealLineTimes())
+    }
+
+    @Test
     fun `ordinary timestamps are kept`() {
         fun entries(vararg starts: Long) = starts.map { LyricEntry("line", it, it + 1) }
         assertTrue(entries(1_000L, 5_000L).hasRealLineTimes())

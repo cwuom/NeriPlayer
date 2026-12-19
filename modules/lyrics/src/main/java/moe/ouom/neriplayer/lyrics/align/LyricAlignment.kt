@@ -72,14 +72,15 @@ fun applyLyricAlignment(
 ): AlignedLyrics {
     val placed = alignment.placedLines
     val shift = (alignment.offsetMs ?: 0).toLong()
-    val expected = if (alignment.timed) shiftOnsets(entries, placed, shift) else estimateOnsets(entries, placed)
+    val expected = if (alignment.timed) shiftOnsets(entries, placed, alignment.offsetMs) else estimateOnsets(entries, placed)
     val onsets = inOrder(expected, placed)
     val lead = minOf(lyricOffsetMs, lyricOffsetMs + shift).coerceIn(0L, MAX_LEAD_MS)
-    val starts = showTimes(onsets, placed, lead)
+    val moved = moveWords(entries, expected, onsets)
+    val starts = showTimes(onsets, releases(moved, placed), lead)
     val retimed = entries.mapIndexed { index, entry ->
         val nextStart = starts.getOrNull(index + 1) ?: maxOf(starts[index], entry.endTimeMs)
         placed[index]?.takeIf { it.trusted }?.let { entry.withWords(it, starts[index], lyricOffsetMs) }
-            ?: entry.shiftedWords(expected[index] - entry.startTimeMs, onsets.around(index)).movedTo(starts[index], nextStart, lyricOffsetMs)
+            ?: moved[index].movedTo(starts[index], nextStart, lyricOffsetMs)
     }
     val translations = assignLineRoles(entries, alignment.timed).translationOf
     return AlignedLyrics(foldTranslations(retimed, translations), entries, retimed)
@@ -94,15 +95,34 @@ private val AlignedLyricLine.release: Long get() = endMs.last().toLong()
 /**
  * 没对上的行按歌词自带的时间，加上整体偏移
  *
- * 自带逐字时间的歌词，行和字的时间一样准，跟着最近的那行对上的走；从中间断开过的歌词，前后两段才都对得上
+ * 自带逐字时间的歌词，行和字的时间一样准，跟着最近的那行对上的走；从中间断开过的歌词，前后两段才都对得上。
+ * 只有行时间时，单独一行可能写错，附近几行都和整体偏移差得远，才说明这里是另一段
  */
-private fun shiftOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>, shift: Long): List<Long> =
-    entries.mapIndexed { index, entry ->
-        placed[index]?.onset ?: (entry.startTimeMs + if (entry.words.isNullOrEmpty()) shift else nearestShift(entries, placed, index) ?: shift)
+private fun shiftOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>, offsetMs: Int?): List<Long> {
+    val known = placed.mapValues { (index, line) -> line.shiftFrom(entries[index]) }
+    val shiftAt: (Int) -> Long = { index ->
+        if (entries[index].words.isNullOrEmpty()) lineShift(known, index, offsetMs) else wordShift(known, index, offsetMs)
     }
+    return entries.mapIndexed { index, entry -> placed[index]?.onset ?: (entry.startTimeMs + shiftAt(index)) }
+}
 
-private fun nearestShift(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>, index: Int): Long? =
-    placed.keys.minByOrNull { abs(it - index) }?.let { placed.getValue(it).shiftFrom(entries[it]) }
+private fun wordShift(known: Map<Int, Long>, index: Int, offsetMs: Int?): Long =
+    known.nearest(index, 1).singleOrNull() ?: (offsetMs ?: 0).toLong()
+
+private fun lineShift(known: Map<Int, Long>, index: Int, offsetMs: Int?): Long {
+    val song = (offsetMs ?: return 0L).toLong()
+    val nearby = known.nearest(index, PASSAGE_LINES).sorted()
+    if (nearby.size < PASSAGE_LINES) return song
+    return nearby[PASSAGE_LINES / 2].takeIf { abs(it - song) >= MIN_PASSAGE_GAP_MS } ?: song
+}
+
+/** 键离 [index] 最近的几个值 */
+private fun Map<Int, Long>.nearest(index: Int, count: Int): List<Long> = keys.sortedBy { abs(it - index) }.take(count).map(::getValue)
+
+private const val PASSAGE_LINES = 3
+
+/** 和原生层判断音频剪过一段的门槛相同 */
+private const val MIN_PASSAGE_GAP_MS = 2_000L
 
 /** 没有时间戳、又没对上的行（作者、段落名之类），在前后两个对上的行之间均匀分布 */
 private fun estimateOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>): List<Long> {
@@ -139,13 +159,20 @@ private fun inOrder(onsets: List<Long>, placed: Map<Int, AlignedLyricLine>): Lis
 
 private fun List<Long>.around(index: Int): LongRange = (getOrNull(index - 1) ?: 0L)..(getOrNull(index + 1) ?: Long.MAX_VALUE)
 
-/** 每一行开始显示的时间，按音频的时间轴；没对上的行夹在前后两个对上的行之间 */
-private fun showTimes(onsets: List<Long>, placed: Map<Int, AlignedLyricLine>, lead: Long): List<Long> {
+/** 歌词自带的逐字时间挪到唱的时间上，对不上的去掉；行时间还没有动 */
+private fun moveWords(entries: List<LyricEntry>, expected: List<Long>, onsets: List<Long>): List<LyricEntry> =
+    entries.mapIndexed { index, entry -> entry.shiftedWords(expected[index] - entry.startTimeMs, onsets.around(index)) }
+
+private fun releases(moved: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>): List<Long?> =
+    moved.mapIndexed { index, entry -> placed[index]?.release ?: entry.words?.last()?.endTimeMs }
+
+/** 每一行开始显示的时间，按音频的时间轴；[releases] 是每一行唱完的时间，只按行显示的行不知道 */
+private fun showTimes(onsets: List<Long>, releases: List<Long?>, lead: Long): List<Long> {
     var previousStart = 0L
     var previousRelease = 0L
     return onsets.mapIndexed { index, onset ->
         previousStart = maxOf(previousStart, minOf(onset, maxOf(onset - lead, previousRelease)))
-        previousRelease = maxOf(previousRelease, placed[index]?.release ?: previousStart)
+        previousRelease = maxOf(previousRelease, releases[index] ?: previousStart)
         previousStart
     }
 }
@@ -163,9 +190,10 @@ private fun LyricEntry.withWords(line: AlignedLyricLine, showAt: Long, lyricOffs
     return copy(startTimeMs = start, endTimeMs = maxOf(words.last().endTimeMs, start), words = words)
 }
 
-/** 没对上的行自带的逐字时间跟着一起挪；挪完和前后两行的先后对不上（有字不在 [between] 里），就只按行显示 */
-private fun LyricEntry.shiftedWords(shift: Long, between: LongRange): LyricEntry =
-    copy(words = words?.map { it.movedBy(shift) }?.takeIf { it.startWithin(between) })
+/** 没对上的行自带的逐字时间跟着一起挪；挪完和前后两行的先后对不上（有字不在 [between] 里），就只按行显示。尾音不拖进后一行 */
+private fun LyricEntry.shiftedWords(shift: Long, between: LongRange): LyricEntry = copy(
+    words = words?.map { it.movedBy(shift) }?.takeIf { it.startWithin(between) }?.map { it.copy(endTimeMs = minOf(it.endTimeMs, between.last)) }
+)
 
 private fun List<WordTiming>.startWithin(range: LongRange): Boolean =
     isNotEmpty() && range.holds(first()) && range.holds(last())

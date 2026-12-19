@@ -111,6 +111,38 @@ class LyricAlignmentTest {
         assertEquals(17_000L, fits.startTimeMs)
     }
 
+    @Test
+    fun `kept words end before the next line is sung`() {
+        val words = listOf(WordTiming(12_000, 12_400, 1), WordTiming(12_400, 16_000, 2))
+        val entries = timed(8_000L to "你", 12_000L to "听不清", 20_000L to "我").map { it.copy(words = words.map { word -> word.at(it.startTimeMs) }) }
+
+        val (_, kept, next) = applyLyricAlignment(
+            entries,
+            LyricAlignment(listOf(sung(0, "你", 8_000), sung(2, "我", 14_000)), offsetMs = 0, timed = true),
+            lyricOffsetMs = 200
+        ).lyrics
+
+        assertEquals(listOf(12_200L, 12_600L), kept.words?.map { it.startTimeMs })
+        assertEquals(listOf(12_600L, 14_200L), kept.words?.map { it.endTimeMs })
+        assertEquals(14_200L, kept.endTimeMs)
+        // 后一行本来可以提前 200 毫秒出现，但前一行还没唱完
+        assertEquals(14_200L, next.startTimeMs)
+    }
+
+    @Test
+    fun `an unmatched line moves with its part of the song when the recording was cut`() {
+        // 前六行偏移是零，后四行早了二十秒；最后一行没听清
+        val entries = timed(*Array(10) { (it + 1) * 10_000L to "词" })
+        fun alignment(matched: List<Int>) = LyricAlignment(
+            matched.map { sung(it, "词", ((it + 1) * 10_000L - if (it < 6) 0 else 20_000).toInt()) }, offsetMs = 0, timed = true
+        )
+
+        assertEquals(80_000L, applyLyricAlignment(entries, alignment((0..8).toList()), 0).lyrics[9].startTimeMs)
+        // 只有一行这样，多半是那一行自己写错了
+        assertEquals(100_000L, applyLyricAlignment(entries, alignment(listOf(0, 1, 2, 3, 4, 5, 8)), 0).lyrics[9].startTimeMs)
+        assertEquals(30_000L, applyLyricAlignment(entries, alignment(listOf(0, 1, 3, 4)), 0).lyrics[2].startTimeMs)
+    }
+
     private fun WordTiming.at(lineStartMs: Long) =
         copy(startTimeMs = startTimeMs - 12_000 + lineStartMs, endTimeMs = endTimeMs - 12_000 + lineStartMs)
 

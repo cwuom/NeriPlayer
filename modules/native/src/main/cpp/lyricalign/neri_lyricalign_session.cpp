@@ -15,8 +15,9 @@ void SongSession::push(const float* mono, int count) {
 int SongSession::finishAudio() {
     if (windows_ == 0 && valid()) {
         recorder_->finish();
-        windows_ = recorder_->windowCount();
         frames_ = static_cast<int>(recorder_->samples() * kScoreFramesPerSecond / kSampleRate);
+        // 末尾不到一帧的零头没有结果可留，不值得为它多跑一个窗口
+        windows_ = std::min(recorder_->windowCount(), std::max((frames_ + kCoreScoreFrames - 1) / kCoreScoreFrames, 1));
     }
     return windows_;
 }

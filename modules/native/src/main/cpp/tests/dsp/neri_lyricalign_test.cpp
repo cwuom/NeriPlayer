@@ -717,6 +717,43 @@ bool lineTimeSettlesATie() {
     return true;
 }
 
+/** 行首的垫词没唱：同样的词连唱两遍时，仍然是歌词写的时间说了算 */
+bool lineTimeSettlesATieBehindSilentAsides() {
+    constexpr int kAsides = 3;
+    for (const double written : {0.0, 1.9}) {
+        FakeSong song = ordinarySong(12);
+        const int first = song.lyrics.firstUnit(6);
+        const int line = song.onsets[first];
+        for (int i = 0; i < 4; ++i) {
+            song.sing(song.lyrics.symbols[first + i], line / 1000.0 + 1.9 + i * 0.3);
+        }
+        std::vector<int> starts = song.lineStarts;
+        starts[6] += static_cast<int>(written * 1000);
+        // 垫词用前后几行都没有唱过的音
+        song.lyrics.symbols.insert(song.lyrics.symbols.begin() + first, kAsides, FakeSong::kSymbols);
+        for (int i = 0; i < kAsides; ++i) {
+            song.lyrics.unitEnds.push_back(song.lyrics.units() + 1);
+        }
+        for (int later = 6; later < 12; ++later) {
+            song.lyrics.lineEnds[later] += kAsides;
+        }
+        song.lyrics.asides.assign(song.lyrics.units(), 0);
+        std::fill_n(song.lyrics.asides.begin() + first, kAsides, 1);
+        // 多一个谁都没唱过的符号
+        std::vector<float> values;
+        for (int frame = 0; frame < song.frames; ++frame) {
+            values.insert(values.end(), &song.at(frame, 0), &song.at(frame, 0) + FakeSong::kSymbols);
+            values.push_back(0.0f);
+        }
+        std::vector<uint16_t> packed(values.size());
+        packScores(values.data(), song.frames, FakeSong::kSymbols + 1, FakeSong::kSymbols + 1, packed.data());
+        const SongTiming timing = timeSong({packed.data(), song.frames, FakeSong::kSymbols + 1}, song.lyrics, starts);
+        CHECK(std::abs(timing.startMs[first + kAsides] - starts[6]) <= 20);
+        CHECK(timing.startMs[first] == timing.startMs[first + kAsides]);
+    }
+    return true;
+}
+
 bool malformedLyricsAreRejected() {
     CHECK((Lyrics{{1, 2}, {1, 2}, {2}, {}}.valid(3)));
     CHECK(!(Lyrics{{}, {}, {}, {}}.valid(3)));
@@ -771,6 +808,21 @@ bool sessionJoinsWindows(bool voiced) {
         CHECK(!voiced || std::fabs(scores.voicing[frame] - position - 7.0f) < 1e-4f);
     }
     CHECK(voiced == (scores.voicing != nullptr));
+    return true;
+}
+
+/** 多出来的声音不到一帧时，不用再跑一个窗口 */
+bool sessionRunsNoWindowWithoutFrames() {
+    constexpr int kFrameSamples = kSampleRate / kScoreFramesPerSecond;
+    constexpr int kCoreSamples = kCoreScoreFrames * kFrameSamples;
+    const std::pair<int, int> expected[] = {
+        {0, 0}, {1, 1}, {kCoreSamples, 1}, {kCoreSamples + kFrameSamples - 1, 1}, {kCoreSamples + kFrameSamples, 2}};
+    for (const auto& [samples, windows] : expected) {
+        SongSession session(kSampleRate);
+        const std::vector<float> input = noise(samples);
+        session.push(input.data(), samples);
+        CHECK(session.finishAudio() == windows);
+    }
     return true;
 }
 
@@ -983,8 +1035,10 @@ int main() {
         {"unsungLineMayEndWithAnAside", unsungLineMayEndWithAnAside},
         {"wrongLineTimeDoesNotOutweighTheVoice", wrongLineTimeDoesNotOutweighTheVoice},
         {"lineTimeSettlesATie", lineTimeSettlesATie},
+        {"lineTimeSettlesATieBehindSilentAsides", lineTimeSettlesATieBehindSilentAsides},
         {"malformedLyricsAreRejected", malformedLyricsAreRejected},
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},
+        {"sessionRunsNoWindowWithoutFrames", sessionRunsNoWindowWithoutFrames},
         {"pronunciationsFollowTheLanguage", pronunciationsFollowTheLanguage},
         {"kanjiSplitsByReading", kanjiSplitsByReading},
         {"cantoneseWordsChangeTheReading", cantoneseWordsChangeTheReading},

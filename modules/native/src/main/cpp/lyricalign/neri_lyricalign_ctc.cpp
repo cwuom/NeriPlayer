@@ -35,13 +35,6 @@ struct StateChain {
     std::vector<int> unit;
     /** 可以省略前一个状态时是 0，否则是负无穷 */
     std::vector<float> skipCost;
-    /** 越过一整组垫词或者一整行的近路。每个状态最多一条进来 */
-    struct Detour {
-        int from;
-        int to;
-        float cost;
-    };
-    std::vector<Detour> detours;
     /** 有行时间可以参考时，每一行的第一个符号 */
     struct Entrance {
         int state;
@@ -53,6 +46,15 @@ struct StateChain {
         }
     };
     std::vector<Entrance> entrances;
+    /** 越过一整组垫词或者一整行的近路。每个状态最多一条进来 */
+    struct Detour {
+        int from;
+        int to;
+        float cost;
+        /** 一行从这里开始唱时，是 entrances 里的哪一个 */
+        int entrance = -1;
+    };
+    std::vector<Detour> detours;
 
     void add(int source, bool previousOptional, int owner) {
         column.push_back(source);
@@ -96,7 +98,12 @@ StateChain buildChain(const Lyrics& lyrics, const LineRules& rules, int foreignV
                 chain.add(symbol, symbol != previous, unit);
                 previous = symbol;
                 if (beforeAsides >= 0 && !lyrics.aside(unit)) {
-                    landAfterAsides(beforeAsides);
+                    if (beforeAsides == beforeLine && !rules.hints.empty()) {
+                        // 行首的垫词没唱，这一行就从这个符号开始。在垫词前的空白里等，进来时才知道离歌词写的时间多远
+                        chain.detours.push_back({beforeLine + 1, chain.size() - 1, kSkippedAsideCost, line});
+                    } else {
+                        landAfterAsides(beforeAsides);
+                    }
                     beforeAsides = -1;
                 }
             }
@@ -206,7 +213,8 @@ public:
             steps_[s] = arrival.step;
         }
         for (const auto& way : chain_.detours) {
-            const float score = totals()[way.from] - way.cost + emission_[way.to];
+            const float late = way.entrance < 0 ? 0.0f : chain_.entrances[way.entrance].cost(firstFrame_ + frame);
+            const float score = totals()[way.from] - way.cost - late + emission_[way.to];
             if (score > current[way.to]) {
                 current[way.to] = score;
                 steps_[way.to] = kDetour;

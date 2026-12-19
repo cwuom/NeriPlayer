@@ -45,8 +45,8 @@ class LyricAlignPlan internal constructor(
 }
 
 private const val MIN_SUNG_LINES = 2
-/** 超过这个数多半不是歌词，对齐要的内存也会很大 */
-private const val MAX_SYMBOLS = 20_000
+/** 超过这个数多半不是歌词；配上最长的 15 分钟音频，原生层也还算得下 */
+private const val MAX_SYMBOLS = 10_000
 /** 写坏的时间可以大到放不进 Int，原生层相减时还会溢出；一天以后的都当成一天 */
 private const val LATEST_LINE_MS = 24L * 60 * 60 * 1_000
 
