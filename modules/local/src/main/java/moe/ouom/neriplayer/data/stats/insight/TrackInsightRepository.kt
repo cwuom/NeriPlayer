@@ -49,8 +49,12 @@ data class TrackInsightRecord(
     fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
         val previous = known?.reusableAt(revision) ?: return this
         if (!isContinuationOf(previous)) return this
+        // 第 5 版只写高潮时保留旧情绪及其版本，即使后台刚补过高潮也要等情绪重算再升级
+        if (source == InsightSource.Local && revision == 5 && chorus != null && mood == null && known.mood != null) {
+            return copy(mood = known.mood, revision = known.revision)
+        }
         // 只有高潮按时长过滤，补算情绪时沿用定位高潮的录音时长，避免容差逐次漂移
-        val keepingChorus = source == InsightSource.Local && chorus == null && previous.chorus != null
+        val keepingChorus = chorus == null && previous.chorus != null
         return copy(
             chorus = chorus ?: previous.chorus,
             mood = mood ?: previous.mood,

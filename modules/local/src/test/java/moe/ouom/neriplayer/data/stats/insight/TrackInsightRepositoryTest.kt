@@ -195,6 +195,42 @@ class TrackInsightRepositoryTest {
     }
 
     @Test
+    fun `filling a missing chorus keeps the previous local mood until it can be refreshed`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val previous = record(local, mood = mood(MusicMood.Sad, local), revision = 4, audioMs = 60_000).copy(chorus = null)
+        val chorusOnly = record(local, chorus(12_000, local), revision = 5, audioMs = 61_000).copy(mood = null)
+        val moodOnly = record(local, mood = mood(MusicMood.Happy, local), revision = 5, audioMs = 62_000).copy(chorus = null)
+        for (overwrite in listOf(true, false)) {
+            val key = overwrite.toString()
+            repository.save(key, previous)
+            repository.save(key, chorusOnly, overwrite)
+            repository.save(key, chorusOnly)
+            val stored = requireNotNull(repository.find(key, local))
+            assertEquals(chorusOnly.copy(mood = previous.mood, revision = 4), stored)
+            assertEquals(chorusOnly, stored.reusableAt(5))
+            repository.save(key, moodOnly, overwrite = false)
+            repository.save(key, chorusOnly, overwrite = false)
+            assertEquals(chorusOnly.copy(mood = moodOnly.mood), repository.find(key, local))
+        }
+        repository.save("different", previous)
+        repository.save("different", chorusOnly.copy(audioMs = 90_000))
+        assertNull(repository.find("different", local)?.mood)
+    }
+
+    @Test
+    fun `refreshing platform tags keeps the duration used to locate the chorus`() = withRepository { _, repository ->
+        val source = InsightSource.Netease
+        val previous = record(source, chorus(12_000, source), mood(null, source, "心碎"), 1, 60_000).copy(subject = "7")
+        val refresh = record(source, mood = mood(MusicMood.Heartbroken, source), revision = 2, audioMs = 61_400)
+            .copy(subject = "7", chorus = null)
+        repository.save("a", previous)
+        repository.save("a", refresh)
+        assertEquals(previous.copy(mood = refresh.mood, revision = 2), repository.find("a", source))
+        assertEquals(previous.chorus?.value, repository.observe("a", source, "7", 59_000).first().chorus)
+        assertNull(repository.observe("a", source, "7", 62_000).first().chorus)
+    }
+
+    @Test
     fun `a mood refresh cannot move the chorus to a different playback duration`() = withRepository { _, repository ->
         val local = InsightSource.Local
         val original = record(local, chorus(12_000, local), mood(MusicMood.Calm, local), 3, 60_000)
