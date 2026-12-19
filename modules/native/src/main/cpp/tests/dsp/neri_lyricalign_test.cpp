@@ -301,19 +301,47 @@ bool lyricsOfAnotherSongAreNotTrusted() {
     return true;
 }
 
-bool lineTimesVouchForFaintSinging() {
+/** 每个音都只有这么响，[missing] 那一行没有唱 */
+FakeSong faintSong(float loudness, int missing = -1) {
     FakeSong song(45.0);
     for (int line = 0; line < 10; ++line) {
         song.addLine(3.0 + line * 4.0, line, false);
-        for (int unit = song.lyrics.firstUnit(line); unit < song.lyrics.lineEnds[line]; ++unit) {
-            song.sing(song.lyrics.symbols[unit], song.onsets[unit] / 1000.0, 3.0f);
+        for (int unit = song.lyrics.firstUnit(line); line != missing && unit < song.lyrics.lineEnds[line]; ++unit) {
+            song.sing(song.lyrics.symbols[unit], song.onsets[unit] / 1000.0, loudness);
         }
     }
+    return song;
+}
+
+bool lineTimesVouchForFaintSinging() {
+    FakeSong song = faintSong(2.4f);
     const FrameScores scores = song.scores();
     const SongTiming untimed = timeSong(scores, song.lyrics, {});
     CHECK(worstOnsetWithin(untimed, song, 40));
     CHECK(untimed.trusted == std::vector<uint8_t>(10, 0));
     CHECK(timeSong(scores, song.lyrics, song.lineStarts).trusted == std::vector<uint8_t>(10, 1));
+    return true;
+}
+
+bool mumbledSongIsJudgedByItsOwnLevel() {
+    FakeSong song = faintSong(3.0f);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(*std::max_element(timing.confidence.begin(), timing.confidence.end()) < 0.08f);
+    CHECK(worstOnsetWithin(timing, song, 40));
+    CHECK(timing.trusted == std::vector<uint8_t>(10, 1));
+    return true;
+}
+
+bool unsungLineOfMumbledSongIsNotTrusted() {
+    FakeSong song = faintSong(3.0f, 4);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(timing.trusted[4] == 0);
+    // 没唱的行会从旁边借一个音，邻行因此可以不显示，别的行不受影响
+    CHECK(std::count(timing.trusted.begin(), timing.trusted.end(), 1) >= 8);
+    for (int line = 0; line < 10; ++line) {
+        const int unit = song.lyrics.firstUnit(line);
+        CHECK(timing.trusted[line] == 0 || std::abs(timing.startMs[unit] - song.onsets[unit]) <= 40);
+    }
     return true;
 }
 
@@ -626,6 +654,8 @@ int main() {
         {"unsungLineIsNotTrusted", unsungLineIsNotTrusted},
         {"lyricsOfAnotherSongAreNotTrusted", lyricsOfAnotherSongAreNotTrusted},
         {"lineTimesVouchForFaintSinging", lineTimesVouchForFaintSinging},
+        {"mumbledSongIsJudgedByItsOwnLevel", mumbledSongIsJudgedByItsOwnLevel},
+        {"unsungLineOfMumbledSongIsNotTrusted", unsungLineOfMumbledSongIsNotTrusted},
         {"openingDoesNotStrayIntoTheIntro", openingDoesNotStrayIntoTheIntro},
         {"endTimesFollowTheSinging", endTimesFollowTheSinging},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},

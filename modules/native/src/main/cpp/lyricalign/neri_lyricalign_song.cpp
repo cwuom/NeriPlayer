@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 
 namespace neri::lyricalign {
@@ -14,6 +15,16 @@ constexpr float kTrusted = 0.08f;
 /** 连续几行分数偏低但不太差，前后又都可信时，位置也不会错 */
 constexpr float kPlausible = 0.03f;
 constexpr int kMaxPlausibleRun = 3;
+
+/**
+ * 口齿不清的歌，放对的行分数也普遍低，所以再和这首歌自己的水平比一次。
+ * 放错的行多半被前后两行夹紧，或者快慢和别的行差很多
+ */
+constexpr float kMumbledShare = 0.6f;
+constexpr float kMinMumbled = 0.02f;
+constexpr float kMinPace = 0.65f;
+constexpr float kMaxPace = 2.0f;
+constexpr int kTouchingFrames = kScoreFramesPerSecond / 10;
 
 /** 同意同一个偏移的行要挤在这么宽的范围里。随便两首歌凑不出四成的行，所以不用先挑可信的行 */
 constexpr int kOffsetSpreadMs = 500;
@@ -80,6 +91,54 @@ std::vector<uint8_t> trustedLines(const std::vector<float>& confidence) {
         i = std::max(end, i + 1);
     }
     return trusted;
+}
+
+float median(std::vector<float> values) {
+    const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
+    std::nth_element(values.begin(), middle, values.end());
+    return *middle;
+}
+
+/** 一行唱的第一帧、最后一帧，和平均每个符号几帧 */
+struct LineShape {
+    int first;
+    int last;
+    float pace;
+};
+
+std::vector<LineShape> lineShapes(const Lyrics& lyrics, const Draft& draft) {
+    std::vector<LineShape> shapes;
+    for (int line = 0; line < lyrics.lines(); ++line) {
+        const int first = firstFrame(lyrics, draft, line);
+        int last = first;
+        for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
+            last = std::max(last, draft.spans[unit].last);
+        }
+        shapes.push_back({first, last, static_cast<float>(last - first + 1) / static_cast<float>(lyrics.symbolCount(line))});
+    }
+    return shapes;
+}
+
+/** 没有行时间可以核对时，把分数不高但是放得合理的行也算可信 */
+void trustMumbledLines(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_t>& trusted) {
+    const float usual = median(draft.confidence);
+    const float enough = std::max(kMinMumbled, kMumbledShare * usual);
+    const std::vector<LineShape> shapes = lineShapes(lyrics, draft);
+    std::vector<float> paces;
+    for (int line = 0; line < lyrics.lines(); ++line) {
+        if (draft.confidence[line] >= usual) {
+            paces.push_back(shapes[line].pace);
+        }
+    }
+    const float pace = median(paces);
+    const auto touches = [&](int line) {
+        return line > 0 && line < lyrics.lines() && shapes[line].first - shapes[line - 1].last <= kTouchingFrames;
+    };
+    for (int line = 0; line < lyrics.lines(); ++line) {
+        const bool steady = shapes[line].pace >= kMinPace * pace && shapes[line].pace <= kMaxPace * pace;
+        const bool squeezed = touches(line) && touches(line + 1);
+        trusted[line] = trusted[line] || (draft.confidence[line] >= enough && steady && !squeezed);
+    }
 }
 
 /** 行首的字离后面太远时，试着把它挪回第二个字跟前 */
@@ -393,6 +452,9 @@ SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::
         refineByLine(scores, lyrics, lineStartMs, offsets.lineMs, agreed, draft);
     }
     timing.trusted = trustedLines(draft.confidence);
+    if (!timing.offsetMs.has_value()) {
+        trustMumbledLines(lyrics, draft, timing.trusted);
+    }
     for (int line = 0; line < lyrics.lines(); ++line) {
         timing.trusted[line] = genuine && (timing.trusted[line] || agreed[line]);
     }
