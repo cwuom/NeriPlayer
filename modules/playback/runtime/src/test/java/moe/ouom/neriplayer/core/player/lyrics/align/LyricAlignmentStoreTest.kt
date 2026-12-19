@@ -57,6 +57,17 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `everything can be forgotten at once`() {
+        store.clear()
+        store.write("song", stored(lyricOffsetMs = 0L))
+
+        store.clear()
+
+        assertNull(store.read("song"))
+        assertEquals(0, directory.listFiles()!!.size)
+    }
+
+    @Test
     fun `a damaged file is ignored and removed`() {
         store.write("song", stored())
         val file = directory.listFiles()!!.single()

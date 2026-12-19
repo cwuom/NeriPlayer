@@ -85,6 +85,7 @@ class LyricAlignDeviceTest {
                         .append("words=${found.size}/${song.wordCount()} median=${found.median()} ")
                         .append("within300ms=${found.share(0.3)}% ")
                         .append("linesWithin1s=${aligned?.let { lineErrorsOf(it, song) }.orEmpty().share(1.0)}%\n")
+                    if (found.isEmpty()) mistaken += "no words on ${song.getString("audio")} timed=$timed"
                     errors += found
                 }
                 val late = song.lateWordEntries()
@@ -95,7 +96,7 @@ class LyricAlignDeviceTest {
                 aligner.recalibrate(Song, late)
                 val retimed = aligner.align(Song, late) { 0L }.filterIsInstance<LyricAlignUpdate.Aligned>().first().lyrics
                 val recalibrated = errorsOf(retimed, song)
-                if (before != null || recalibrated.median() >= 0.15) mistaken += "recalibrated ${song.getString("audio")}"
+                if (before != null || recalibrated.isEmpty() || recalibrated.median() >= 0.15) mistaken += "recalibrated ${song.getString("audio")}"
                 report.append("${song.getString("audio")} late=$LATE_MS measured=$offset ")
                     .append("recalibrated median=${recalibrated.median()} within300ms=${recalibrated.share(0.3)}%\n")
                 val other = all[(index + 1) % all.size]

@@ -66,6 +66,11 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         }
     }
 
+    @Synchronized
+    fun clear() {
+        directory.listFiles()?.forEach(File::delete)
+    }
+
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
     private fun trim() {

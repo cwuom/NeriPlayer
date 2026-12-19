@@ -5,7 +5,6 @@ import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +16,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
@@ -42,6 +43,7 @@ class LyricAlignController internal constructor(
     private val installed = MutableStateFlow<LyricAlignAssets?>(null)
     private val install = MutableStateFlow<KaraokeInstallState>(KaraokeInstallState.Unknown)
     private var job: Job? = null
+    private val working = Mutex()
 
     val state: StateFlow<LyricAlignSetup> = combine(storedEnabled, install) { enabled, install ->
         LyricAlignSetup(installer.supported, enabled, install)
@@ -58,7 +60,7 @@ class LyricAlignController internal constructor(
     internal val installedAssets: Flow<LyricAlignAssets?> = settled.map { (_, files) -> files }.distinctUntilChanged()
 
     internal fun start() {
-        job = scope.launch { settle(withContext(ioDispatcher) { installer.installed() }) }
+        replaceJob { settle(readInstalled()) }
     }
 
     /** 第一次打开时顺便下载；下载途中关掉就取消，已经下载的部分留着下次接着用 */
@@ -97,6 +99,7 @@ class LyricAlignController internal constructor(
                 settle(block())
             } catch (error: KaraokeInstallException) {
                 NPLogger.w(TAG, "lyric alignment install failed: ${error.failure} cause=${error.cause}")
+                installed.value = readInstalled()
                 install.value = KaraokeInstallState.Failed(error.failure)
             }
         }
@@ -110,22 +113,22 @@ class LyricAlignController internal constructor(
 
     private fun cancelDownload() {
         if (!install.value.busy) return
-        job?.cancel()
         settle(installed.value)
+        // 取消时可能刚好装完，旧文件已经删掉，等它收尾以后以存下来的为准
+        replaceJob { settle(readInstalled()) }
     }
+
+    private suspend fun readInstalled(): LyricAlignAssets? = withContext(ioDispatcher) { installer.installed() }
 
     private fun settle(files: LyricAlignAssets?) {
         installed.value = files
         install.value = if (files == null) KaraokeInstallState.NotInstalled else KaraokeInstallState.Installed
     }
 
-    // 上一个任务取消后可能还在收尾，用的是同一批临时文件，等它退出再开始
+    // 取消的任务可能还在收尾，用的是同一批临时文件，真正退出以后下一个才能开始
     private fun replaceJob(block: suspend () -> Unit) {
-        val previous = job
-        job = scope.launch {
-            previous?.cancelAndJoin()
-            block()
-        }
+        job?.cancel()
+        job = scope.launch { working.withLock { block() } }
     }
 
     private fun downloading(done: Long, total: Long) =

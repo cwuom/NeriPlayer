@@ -28,9 +28,10 @@ class LyricAlignManifestTest {
     @Test
     fun `a manifest for a newer app is told apart from a broken one`() {
         assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse(manifest(schema = 2)))
+        assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse("""{"schema":2}"""))
         assertEquals(LyricAlignManifestResult.NeedsNewerApp, parse(manifest(runtime = "other")))
         listOf(
-            "not json", "{}", manifest(schema = 0), manifest(models = ""), manifest(symbols = 1), manifest(symbols = 300),
+            "not json", "{}", """{"schema":1}""", manifest(schema = 0), manifest(models = ""), manifest(symbols = 1), manifest(symbols = 300),
             manifest(pronunciation = """{"file":"../pron.bin","size":5,"sha256":"$hash"}"""),
             manifest(models = """"light":{"file":"t.pte","size":0,"sha256":"$hash"}""")
         ).forEach { assertEquals(it, LyricAlignManifestResult.Invalid, parse(it)) }

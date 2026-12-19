@@ -55,8 +55,10 @@ internal class ExecuTorchPhonemeModel private constructor(
     }
 
     companion object {
-        fun load(file: File, symbols: Int, preferredThreads: Int): ExecuTorchPhonemeModel? =
+        /** 可能要等播放侧先载入；等到时已经取消的，由 [checkActive] 抛出异常，不再载入 */
+        fun load(file: File, symbols: Int, preferredThreads: Int, checkActive: () -> Unit): ExecuTorchPhonemeModel? =
             InferenceThreadPoolGate.shared.loadForBackground(preferredThreads) { threads ->
+                checkActive()
                 val module = Module.load(file.absolutePath, Module.LOAD_MODE_MMAP, threads)
                 var ready = false
                 try {

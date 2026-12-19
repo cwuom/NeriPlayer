@@ -84,13 +84,14 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
 
     /** 人声分离要换线程数时，算完手上的窗口就把模型让出来，等它载入后再接着算 */
     private suspend fun listen(song: HeardSong, assets: LyricAlignAssets, onProgress: suspend (Float) -> Unit) {
+        val job = currentCoroutineContext()
         var next = 0
         while (next < song.windows) {
-            val model = ExecuTorchPhonemeModel.load(assets.model, assets.symbols, threads)
+            val model = ExecuTorchPhonemeModel.load(assets.model, assets.symbols, threads) { job.ensureActive() }
                 ?: throw IOException("Lyric alignment model could not be loaded")
             model.use {
                 do {
-                    currentCoroutineContext().ensureActive()
+                    job.ensureActive()
                     it.listen(song, next++)
                     onProgress(next.toFloat() / song.windows)
                 } while (next < song.windows && !InferenceThreadPoolGate.shared.backgroundShouldYield)

@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 private const val MANIFEST_FILE = "manifest.json"
+private const val PENDING_MANIFEST_FILE = "manifest.pending.json"
 private const val IMPORT_PREFIX = "import-"
 private const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 1 shl 16
@@ -49,17 +50,34 @@ internal class KaraokeAssetStore(private val root: File) {
         return File(downloadsDirectory, "$IMPORT_PREFIX$index.tmp")
     }
 
-    fun readManifest(): String? = try {
-        File(root, MANIFEST_FILE).takeIf(File::isFile)?.readText()
+    fun readManifest(): String? = readText(MANIFEST_FILE)
+
+    /** 换上新的清单，等着补齐的那份随之作废 */
+    fun writeManifest(text: String) {
+        writeText(MANIFEST_FILE, text)
+        clearPendingManifest()
+    }
+
+    /** 导入了一部分的新版本；旧的还能用时先不换，等其余文件补齐 */
+    fun readPendingManifest(): String? = readText(PENDING_MANIFEST_FILE)
+
+    fun writePendingManifest(text: String) = writeText(PENDING_MANIFEST_FILE, text)
+
+    fun clearPendingManifest() {
+        File(root, PENDING_MANIFEST_FILE).delete()
+    }
+
+    private fun readText(name: String): String? = try {
+        File(root, name).takeIf(File::isFile)?.readText()
     } catch (_: IOException) {
         null
     }
 
-    fun writeManifest(text: String) {
+    private fun writeText(name: String, text: String) {
         root.mkdirs()
-        val temporary = File(root, "$MANIFEST_FILE.tmp")
+        val temporary = File(root, "$name.tmp")
         temporary.writeText(text)
-        if (!temporary.renameTo(File(root, MANIFEST_FILE))) throw IOException("cannot store manifest")
+        if (!temporary.renameTo(File(root, name))) throw IOException("cannot store manifest")
     }
 
     /** 安装时已经校验过内容，这里只看文件是否完整存在 */

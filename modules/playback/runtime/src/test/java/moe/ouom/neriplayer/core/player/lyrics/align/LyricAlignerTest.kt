@@ -310,6 +310,17 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `audio that could not be read is given another chance later`() = alignerTest { aligner ->
+        engine.error = IOException("evicted")
+        assertNull(aligner.await(song, entries) { 0L })
+        engine.error = null
+
+        advanceTimeBy(LyricAligner.KEEP_HEARD_MS + 1)
+
+        assertTrue(aligner.await(song, entries) { 0L } != null)
+    }
+
+    @Test
     fun `errors from the native side are reported instead of crashing the player`() = alignerTest { aligner ->
         listOf(IllegalStateException("state"), UnsatisfiedLinkError("link")).forEachIndexed { index, error ->
             engine.error = error
@@ -474,6 +485,24 @@ class LyricAlignerTest {
         runCurrent()
         assertEquals(3, refreshes)
         assertNull(aligner.await(song, entries) { 0L })
+    }
+
+    @Test
+    fun `tuning the original lyrics while the model is gone is not counted again either`() = alignerTest { aligner ->
+        aligner.followAvailability()
+        runCurrent()
+        aligner.await(song, entries) { 0L }
+
+        port.assets.value = null
+        port.installedAssets.value = null
+        runCurrent()
+        aligner.forgetOffset(song, entries)
+        port.installedAssets.value = assets("m1")
+        port.assets.value = assets("m1")
+        runCurrent()
+        val again = checkNotNull(aligner.await(song, entries) { 500L })
+
+        assertEquals(1_500L, again.lyrics.first().words?.first()?.startTimeMs)
     }
 
     @Test

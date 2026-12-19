@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -139,10 +140,17 @@ class LyricAligner internal constructor(
         return (result as? LyricAlignUpdate.Aligned)?.lyrics
     }
 
-    /** 播放途中打开或关掉、装好或换了模型，用 [await] 取歌词的地方也要跟上；启动后只调用一次 */
+    /**
+     * 播放途中打开或关掉、装好或换了模型，用 [await] 取歌词的地方也要跟上；启动后只调用一次
+     *
+     * 没有模型时算不出 [forgetOffset] 要改的是哪一份，所以删掉模型时结果也一起删掉
+     */
     internal fun followAvailability() {
         scope.launch {
             port.assets.map { it?.version }.distinctUntilChanged().drop(1).collect { onTimesChanged() }
+        }
+        scope.launch(dispatcher) {
+            port.installedAssets.map { it != null }.distinctUntilChanged().drop(1).filterNot { it }.collect { turn.withLock { store.clear() } }
         }
     }
 
@@ -354,6 +362,8 @@ class LyricAligner internal constructor(
     }
 
     private fun forget() {
+        // 也许只是缓存刚好被清掉，以后再打开这首歌时值得重试
+        unreadable = null
         releaseHeard()
         dropFetched()
         engine.rest()

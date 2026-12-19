@@ -11,7 +11,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LYRIC_ALIGN_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignReleaseServer
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
@@ -28,6 +30,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 
 class LyricAlignControllerTest {
     @get:Rule
@@ -137,6 +141,68 @@ class LyricAlignControllerTest {
         release.stalled = null
         controller.setEnabled(true)
         controller.awaitInstall { it == KaraokeInstallState.Installed }
+    }
+
+    @Test
+    fun `nothing starts while a cancelled import is still finishing`() = controllerTest { controller ->
+        release.publish()
+        release.installRuntime()
+        val reading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val events = Collections.synchronizedList(ArrayList<String>())
+        controller.importFiles(
+            listOf(KaraokeImportSource {
+                reading.countDown()
+                finish.await()
+                events += "first finished"
+                release.source(ByteArray(8)).open()
+            })
+        )
+        withContext(Dispatchers.IO) { reading.await() }
+        controller.setEnabled(false)
+
+        // 排着队的这个也被取消，后面的仍然要等第一个真正退出
+        controller.importFiles(release.picked("t.pte"))
+        controller.setEnabled(false)
+        controller.importFiles(listOf(KaraokeImportSource {
+            events += "third started"
+            release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin").open()
+        }))
+        delay(50)
+        assertTrue(events.isEmpty())
+        finish.countDown()
+
+        controller.awaitInstall { it == KaraokeInstallState.Installed }
+        assertEquals(listOf("first finished", "third started"), events)
+    }
+
+    @Test
+    fun `an import that was already done when it was cancelled is found again`() = controllerTest { controller ->
+        release.publish()
+        release.installRuntime()
+        controller.importFiles(release.picked(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"))
+        controller.awaitInstall { it == KaraokeInstallState.Installed }
+        val old = checkNotNull(controller.installedAssets.first())
+        release.publish(model = ByteArray(1_000) { 3 })
+        val reading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        controller.importFiles(
+            listOf(KaraokeImportSource {
+                reading.countDown()
+                finish.await()
+                // 取消之前已经换上了新的
+                runBlocking { release.installer().install { _, _ -> } }
+                null
+            })
+        )
+        withContext(Dispatchers.IO) { reading.await() }
+
+        controller.setEnabled(false)
+        finish.countDown()
+
+        val new = checkNotNull(controller.installedAssets.first { it != old })
+        assertTrue(new.model.exists())
+        assertFalse(old.model.exists())
     }
 
     @Test

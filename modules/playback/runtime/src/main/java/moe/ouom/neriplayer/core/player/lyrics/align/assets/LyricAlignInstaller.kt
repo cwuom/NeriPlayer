@@ -24,7 +24,6 @@ internal const val LYRIC_ALIGN_MANIFEST_NAME = "nla-manifest.json"
 
 private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
 private const val MAX_MANIFEST_BYTES = 64L * 1024
-private const val MAX_PACK_FILES = 16
 
 /** 已经装好、可以直接载入的全部文件 */
 internal data class LyricAlignAssets(
@@ -97,34 +96,44 @@ internal class LyricAlignInstaller(
     private fun ImportCopies.unpack(picked: ImportedFile): List<ImportedFile>? {
         if (!picked.zip) return null
         return try {
-            ZipFile(picked.file).use { zip ->
-                val entries = zip.entries().asSequence().filterNot { it.isDirectory }.take(MAX_PACK_FILES).toList()
-                if (entries.none { it.name.substringAfterLast('/') == LYRIC_ALIGN_MANIFEST_NAME }) return null
-                entries.mapNotNull { entry -> zip.getInputStream(entry).use { add(it) } }
-            }
+            ZipFile(picked.file).use { openPack(it) }
         } catch (_: ZipException) {
             null
         }
     }
 
+    /** 只解开这台设备用得上的，其余的不占地方 */
+    private fun ImportCopies.openPack(zip: ZipFile): List<ImportedFile>? {
+        val entries = zip.entries().asSequence().filterNot { it.isDirectory }.associateBy { it.name.substringAfterLast('/') }
+        fun extract(name: String): ImportedFile? = entries[name]?.let { entry -> zip.getInputStream(entry).use { add(it) } }
+        val manifest = extract(LYRIC_ALIGN_MANIFEST_NAME) ?: return null
+        return listOf(manifest) + neededFrom(manifest).mapNotNull { extract(it) }
+    }
+
+    private fun neededFrom(manifest: ImportedFile): List<String> {
+        val usable = manifestText(manifest)?.let(::parse) as? LyricAlignManifestResult.Usable ?: return emptyList()
+        return (wanted(usable.manifest) + listOfNotNull(usable.manifest.runtimePackages[abi])).map { it.name }
+    }
+
     private fun installImports(picked: List<ImportedFile>): LyricAlignAssets {
         val target = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        val text = picked.firstNotNullOfOrNull(::manifestText)
-        val manifest = manifestForImport(text)
+        val chosen = picked.firstNotNullOfOrNull(::manifestText)
+        val text = chosen ?: knownManifest()
+        val manifest = parseOrThrow(text)
         val placed = picked.count { place(it, manifest, target) }
-        if (text == null && placed == 0) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
+        if (chosen == null && placed == 0) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
         return finishImport(text, manifest, target)
     }
 
-    /** 模型要对照清单里的校验值才能确认身份；没有一起选清单时，用上次导入或下载的那份 */
-    private fun manifestForImport(text: String?): LyricAlignManifest =
-        text?.let(::parseOrThrow) ?: storedManifest()
+    /** 模型要对照清单里的校验值才能确认身份；没有一起选清单时，用等着补齐的或者装好的那份 */
+    private fun knownManifest(): String =
+        listOfNotNull(files.readPendingManifest(), files.readManifest()).firstOrNull { parse(it) is LyricAlignManifestResult.Usable }
             ?: throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
 
-    private fun finishImport(text: String?, manifest: LyricAlignManifest, target: String): LyricAlignAssets {
+    private fun finishImport(text: String, manifest: LyricAlignManifest, target: String): LyricAlignAssets {
         val complete = runtimes.isRuntimeInstalled(target) && wanted(manifest).all(files::isInstalled)
         // 清单决定用哪份模型：新的还没齐、旧的还能用时，不能先换掉
-        if (text != null && (complete || installed() == null)) files.writeManifest(text)
+        if (complete || installed() == null) files.writeManifest(text) else files.writePendingManifest(text)
         if (!complete) throw KaraokeInstallException(KaraokeInstallFailure.INCOMPLETE_FILES)
         files.keepOnly(wanted(manifest))
         return installed() ?: throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
@@ -133,7 +142,7 @@ internal class LyricAlignInstaller(
     private fun manifestText(picked: ImportedFile): String? {
         if (picked.zip || picked.file.length() > MAX_MANIFEST_BYTES) return null
         return picked.file.readText().takeIf {
-            parseLyricAlignManifest(it, KaraokeRuntimeCatalog.RUNTIME_ID) != LyricAlignManifestResult.Invalid
+            parse(it) != LyricAlignManifestResult.Invalid
         }
     }
 
@@ -146,7 +155,10 @@ internal class LyricAlignInstaller(
     }
 
     /** 运行库可能正被卡拉 OK 使用，不在这里删 */
-    fun delete() = files.keepOnly(emptyList())
+    fun delete() {
+        files.clearPendingManifest()
+        files.keepOnly(emptyList())
+    }
 
     private suspend fun download(manifest: LyricAlignManifest, onProgress: (Long, Long) -> Unit) {
         val target = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
@@ -185,12 +197,13 @@ internal class LyricAlignInstaller(
     private fun wanted(manifest: LyricAlignManifest): List<KaraokeRemoteFile> =
         listOf(manifest.modelFor(tier), manifest.pronunciation)
 
-    private fun storedManifest(): LyricAlignManifest? = files.readManifest()?.let {
-        (parseLyricAlignManifest(it, KaraokeRuntimeCatalog.RUNTIME_ID) as? LyricAlignManifestResult.Usable)?.manifest
-    }
+    private fun storedManifest(): LyricAlignManifest? =
+        (files.readManifest()?.let(::parse) as? LyricAlignManifestResult.Usable)?.manifest
+
+    private fun parse(text: String): LyricAlignManifestResult = parseLyricAlignManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID)
 
     private fun parseOrThrow(text: String): LyricAlignManifest =
-        when (val result = parseLyricAlignManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID)) {
+        when (val result = parse(text)) {
             is LyricAlignManifestResult.Usable -> result.manifest
             LyricAlignManifestResult.NeedsNewerApp -> throw KaraokeInstallException(KaraokeInstallFailure.APP_TOO_OLD)
             LyricAlignManifestResult.Invalid -> throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)

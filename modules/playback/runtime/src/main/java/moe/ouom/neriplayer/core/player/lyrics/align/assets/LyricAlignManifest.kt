@@ -52,15 +52,20 @@ internal sealed interface LyricAlignManifestResult {
 internal fun parseLyricAlignManifest(text: String, supportedRuntimeId: String): LyricAlignManifestResult = try {
     val root = JSONObject(text)
     val schema = root.getInt("schema")
-    val runtime = root.getJSONObject("runtime")
     when {
         schema <= 0 -> LyricAlignManifestResult.Invalid
+        // 以后的清单里有哪些字段还不知道，不能先去读
         schema > LYRIC_ALIGN_MANIFEST_SCHEMA -> LyricAlignManifestResult.NeedsNewerApp
-        runtime.getString("id") != supportedRuntimeId -> LyricAlignManifestResult.NeedsNewerApp
-        else -> readManifest(root, runtime)?.let(LyricAlignManifestResult::Usable) ?: LyricAlignManifestResult.Invalid
+        else -> readSupported(root, supportedRuntimeId)
     }
 } catch (_: JSONException) {
     LyricAlignManifestResult.Invalid
+}
+
+private fun readSupported(root: JSONObject, supportedRuntimeId: String): LyricAlignManifestResult {
+    val runtime = root.getJSONObject("runtime")
+    if (runtime.getString("id") != supportedRuntimeId) return LyricAlignManifestResult.NeedsNewerApp
+    return readManifest(root, runtime)?.let(LyricAlignManifestResult::Usable) ?: LyricAlignManifestResult.Invalid
 }
 
 private fun readManifest(root: JSONObject, runtime: JSONObject): LyricAlignManifest? {

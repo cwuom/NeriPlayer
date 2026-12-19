@@ -18,24 +18,33 @@ internal class KaraokeImportSource(val open: () -> InputStream?)
 /** 选中文件的临时副本 */
 internal class ImportedFile(val file: File, val sha256: String, val zip: Boolean)
 
-/** 存副本时顺便算好校验值；关闭时把副本全部删掉 */
-internal class ImportCopies(private val store: KaraokeAssetStore) : AutoCloseable {
+/** 存副本时顺便算好校验值；关闭时把副本全部删掉。[checkActive] 在已经取消时抛出异常 */
+internal class ImportCopies(
+    private val store: KaraokeAssetStore,
+    private val maxBytes: Long = MAX_IMPORT_BYTES,
+    private val checkActive: () -> Unit = {}
+) : AutoCloseable {
     private var count = 0
 
-    /** 大得不像模型的文件返回 null */
+    /** 大得不像模型的文件返回 null，已经写下的部分马上删掉，给后面的文件腾出地方 */
     fun add(input: InputStream): ImportedFile? {
         val target = store.newImportFile(count++)
+        return copy(input, target).also { if (it == null) target.delete() }
+    }
+
+    private fun copy(input: InputStream, target: File): ImportedFile? {
         val digest = MessageDigest.getInstance("SHA-256")
         var head = ByteArray(0)
         var total = 0L
         target.outputStream().use { output ->
             val buffer = ByteArray(COPY_BUFFER_BYTES)
             while (true) {
+                checkActive()
                 val read = input.read(buffer)
                 if (read < 0) break
                 if (total == 0L) head = buffer.copyOf(minOf(read, ZipMagic.size))
                 total += read
-                if (total > MAX_IMPORT_BYTES) return null
+                if (total > maxBytes) return null
                 digest.update(buffer, 0, read)
                 output.write(buffer, 0, read)
             }
@@ -54,14 +63,13 @@ internal class ImportCopies(private val store: KaraokeAssetStore) : AutoCloseabl
 internal suspend fun <T> KaraokeAssetStore.withImports(
     sources: List<KaraokeImportSource>,
     install: ImportCopies.(List<ImportedFile>) -> T
-): T = ImportCopies(this).use { copies ->
-    try {
-        val picked = sources.mapNotNull { source ->
-            currentCoroutineContext().ensureActive()
-            source.open()?.use(copies::add)
+): T {
+    val context = currentCoroutineContext()
+    return ImportCopies(this, checkActive = { context.ensureActive() }).use { copies ->
+        try {
+            copies.install(sources.mapNotNull { source -> source.open()?.use(copies::add) })
+        } catch (error: IOException) {
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
         }
-        copies.install(picked)
-    } catch (error: IOException) {
-        throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
     }
 }

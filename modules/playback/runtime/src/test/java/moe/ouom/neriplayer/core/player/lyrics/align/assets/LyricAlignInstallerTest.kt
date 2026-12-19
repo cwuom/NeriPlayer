@@ -179,6 +179,44 @@ class LyricAlignInstallerTest {
     }
 
     @Test
+    fun `a newer version can also be imported bit by bit`() {
+        release.publish()
+        release.installRuntime()
+        val old = import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"))
+        release.publish(model = ByteArray(1_000) { 3 })
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        // 换了一个安装器，相当于重启过应用
+        assertEquals(old, release.installer().installed())
+
+        val new = import(*release.picked("t.pte").toTypedArray())
+
+        assertNotEquals(old.version, new.version)
+        assertEquals(new, release.installer().installed())
+        assertNull(release.store.readPendingManifest())
+
+        release.publish(model = ByteArray(1_000) { 4 })
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        release.installer().delete()
+        assertNull(release.store.readPendingManifest())
+    }
+
+    @Test
+    fun `only the files this device needs are taken out of a package`() {
+        release.publish()
+        release.installRuntime()
+        release.files["other.pte"] = ByteArray(5_000_000)
+        val sizes = ArrayList<Long>()
+        val downloads = folder.root.resolve("lyric-align/downloads")
+        val pack = release.pack("other.pte", "pron.bin", LYRIC_ALIGN_MANIFEST_NAME, "t.pte")
+        val last = KaraokeImportSource { release.source(ByteArray(1)).open().also { sizes += downloads.listFiles()!!.map { it.length() } } }
+
+        import(pack, last)
+
+        // 压缩包本身有一份副本；没用的那个不在清单里，不会解开
+        assertTrue(sizes.toString(), sizes.none { it >= 5_000_000 })
+    }
+
+    @Test
     fun `files that do not belong here are refused`() {
         release.publish()
         release.installRuntime()
