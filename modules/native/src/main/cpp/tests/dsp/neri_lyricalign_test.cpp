@@ -894,14 +894,14 @@ public:
         block(kana);
         block({60, 61, 62});
         block({70, 71, 72});
-        // 汉字：今日 キャク，木 ク，木（不在开头）ワ
-        number(3);
-        block({0x20, 0x10, 0x11});
-        block({0xCA, 0x4E, 0xE5, 0x65, 0x28, 0x67, 0x28, 0x67});
-        block({0});
-        block({3, 1, 1});
-        block({0xAD, 0xE3, 0xAF, 0xAF, 0xEF});
-        block({8, 8, 8});
+        // 汉字：今日 キャク，木 ク，木（不在开头）ワ，木はも キ
+        number(4);
+        block({0x20, 0x10, 0x11, 0x12});
+        block({0xCA, 0x4E, 0xE5, 0x65, 0x28, 0x67, 0x28, 0x67, 0x28, 0x67});
+        block({0, 0x6F, 0x82});
+        block({3, 1, 1, 1});
+        block({0xAD, 0xE3, 0xAF, 0xAF, 0xEF, 0xAD});
+        block({8, 8, 8, 8});
     }
 
     /** 粤语："好" 读 [9]，"行" 读 [10, 11]，但 "行好" 里读 [12]，"好行好" 里的 "行" 读 [13] */
@@ -973,6 +973,10 @@ bool kanjiSplitsByReading() {
     // 同一个字在词头和复合词后半读法不同
     CHECK(table.read(u"木今日木", {1, 3, 4}, Language::kJapanese) ==
         Symbols({{52, 61}, {51, 70, 62, 52, 61}, {53, 62}}));
+    // 复合词后面接助词时，后半截还是用复合词里的读法；后面两个假名都对得上的是动词
+    CHECK(table.read(u"今日木は", {2, 3, 4}, Language::kJapanese) ==
+        Symbols({{51, 70, 62, 52, 61}, {53, 62}, {53, 62}}));
+    CHECK(table.read(u"今日木はも", {2, 3, 5}, Language::kJapanese)[1] == std::vector<int>({51, 60}));
     // は 在汉字后面是助词，读 ワ；在词头读 ハ
     CHECK(table.read(u"木は", {1, 2}, Language::kJapanese) == Symbols({{52, 61}, {53, 62}}));
     CHECK(table.read(u"はな", {1, 2}, Language::kJapanese) == Symbols({{54, 62}, {}}));

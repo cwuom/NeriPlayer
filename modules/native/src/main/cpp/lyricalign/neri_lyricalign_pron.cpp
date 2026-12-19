@@ -72,6 +72,12 @@ char16_t particleSound(char16_t c, char16_t previous, char16_t next) {
     return isHiragana(c) ? static_cast<char16_t>(c + kHiraganaToKatakana) : c;
 }
 
+/** 名词后面常见的助词；[kana] 是平假名编码的低 8 位 */
+bool isNounParticle(uint8_t kana) {
+    constexpr std::u16string_view kParticles = u"のをにはでもがへとだ";
+    return std::any_of(kParticles.begin(), kParticles.end(), [kana](char16_t c) { return (c & 255) == kana; });
+}
+
 /** 顺序读取数据文件，越界之后 ok 变成 false，再读什么都是空的 */
 struct Reader {
     const uint8_t* cursor;
@@ -552,7 +558,12 @@ int PronunciationTable::findKanji(std::u16string_view kanji, const uint8_t* afte
     return low < count && compareKanji(low, kanji, after, afterCount) == 0 ? low : -1;
 }
 
-/** 先按后面两个假名找，找不到再放宽；不在一串汉字开头时，优先用复合词后半的读音 */
+/**
+ * 先按后面两个假名找，找不到再放宽
+ *
+ * 不在一串汉字开头、后面又没有假名或者接着助词时，是复合词的后半截，优先用后缀读音：冷蔵庫の 的 庫 读 コ。
+ * 后面两个假名都对得上的是动词，比如 百円落とせ 的 落，不算
+ */
 int PronunciationTable::bestKanji(
     std::u16string_view kanji,
     const uint8_t* after,
@@ -560,7 +571,8 @@ int PronunciationTable::bestKanji(
     bool insideRun
 ) const {
     constexpr uint8_t kInsideRun = 0;
-    if (insideRun && afterCount == 0) {
+    const bool isVerb = afterCount == kMaxInflection && findKanji(kanji, after, kMaxInflection) >= 0;
+    if (insideRun && (afterCount == 0 || (isNounParticle(after[0]) && !isVerb))) {
         if (const int found = findKanji(kanji, &kInsideRun, 1); found >= 0) {
             return found;
         }
