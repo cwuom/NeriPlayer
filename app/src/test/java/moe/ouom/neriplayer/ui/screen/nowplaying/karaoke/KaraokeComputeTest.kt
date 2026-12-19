@@ -39,13 +39,35 @@ class KaraokeComputeTest {
 
     @Test
     fun `choosing the cpu hides everything about the npu`() {
-        val broken = installed.copy(install = KaraokeInstallState.NotInstalled, issue = KaraokeNpuIssue.FAILED)
+        val broken = installed.copy(install = KaraokeInstallState.NotInstalled, active = false, issue = KaraokeNpuIssue.FAILED)
         val onCpu = stateOf(KaraokeCompute.CPU, broken)
 
         assertEquals(CoreCommonR.string.karaoke_compute_cpu_desc, karaokeComputeNote(onCpu))
         assertFalse(karaokeNpuIssueShown(onCpu))
         assertFalse(karaokeOffersNpuDownload(onCpu))
         assertTrue(karaokeOffersNpuDownload(stateOf(KaraokeCompute.AUTO, broken)))
+    }
+
+    @Test
+    fun `choosing the cpu before its files are there says the npu is still used`() {
+        assertEquals(CoreCommonR.string.karaoke_compute_cpu_missing, note(KaraokeCompute.CPU, installed))
+        assertEquals(CoreCommonR.string.karaoke_compute_cpu_desc, note(KaraokeCompute.CPU, installed.copy(active = false)))
+    }
+
+    @Test
+    fun `a model that is not installed yet has only one download button`() {
+        val missing = stateOf(KaraokeCompute.AUTO, installed.copy(install = KaraokeInstallState.NotInstalled, active = false))
+
+        assertTrue(karaokeOffersNpuDownload(missing))
+        assertFalse(karaokeOffersNpuDownload(missing.copy(install = KaraokeInstallState.NotInstalled)))
+    }
+
+    @Test
+    fun `setup explains an npu failure that left no usable model`() {
+        val failed = stateOf(KaraokeCompute.AUTO, installed.copy(active = false, issue = KaraokeNpuIssue.FAILED))
+
+        assertEquals(CoreCommonR.string.karaoke_setup_npu_failed, karaokeSetupText(failed))
+        assertEquals(CoreCommonR.string.karaoke_setup_description, karaokeSetupText(stateOf(KaraokeCompute.AUTO, KaraokeNpuState())))
     }
 
     @Test
@@ -70,5 +92,5 @@ class KaraokeComputeTest {
     private fun note(compute: KaraokeCompute, npu: KaraokeNpuState) = karaokeComputeNote(stateOf(compute, npu))
 
     private fun stateOf(compute: KaraokeCompute, npu: KaraokeNpuState) =
-        KaraokeUiState(settings = KaraokeSettings(compute = compute), npu = npu)
+        KaraokeUiState(settings = KaraokeSettings(compute = compute), install = KaraokeInstallState.Installed, npu = npu)
 }

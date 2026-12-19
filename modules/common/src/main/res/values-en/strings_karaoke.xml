@@ -23,6 +23,7 @@
     <string name="karaoke_preset_original">Original</string>
     <string name="karaoke_setup_title">Download the vocal separation model</string>
     <string name="karaoke_setup_description">Separation runs on this device and no audio is uploaded. The model and runtime are downloaded once and then work offline.</string>
+    <string name="karaoke_setup_npu_failed">The NPU didn\'t work properly. Try it again, or download the CPU version to continue.</string>
     <string name="karaoke_download">Download</string>
     <string name="karaoke_download_size">Download (%1$s)</string>
     <string name="karaoke_download_retry">Try again</string>
@@ -65,6 +66,7 @@
     <string name="karaoke_compute_auto_desc">Uses the NPU when available, otherwise the CPU.</string>
     <string name="karaoke_compute_npu_desc">Runs on the phone\'s AI processor and falls back to the CPU if that fails.</string>
     <string name="karaoke_compute_cpu_desc">Runs on the CPU only.</string>
+    <string name="karaoke_compute_cpu_missing">The CPU version isn\'t downloaded yet, so the NPU is still used. You can download it under Models below.</string>
     <string name="karaoke_compute_npu_missing">The NPU version isn\'t downloaded yet, so the CPU is used for now.</string>
     <string name="karaoke_compute_npu_not_offered">The selected model has no NPU version, so the CPU is used.</string>
     <string name="karaoke_compute_npu_failed">The NPU didn\'t work properly, so the CPU is used instead.</string>
