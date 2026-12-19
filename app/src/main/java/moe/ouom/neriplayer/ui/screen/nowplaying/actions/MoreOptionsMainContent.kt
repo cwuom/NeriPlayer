@@ -111,7 +111,6 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.isLocalSong
@@ -156,7 +155,6 @@ internal fun MoreOptionsMainContent(
     currentPlaybackAudioInfo: PlaybackAudioInfo?,
     isDismissing: Boolean,
     snackbarHostState: SnackbarHostState,
-    onOpenSearch: () -> Unit,
     onOpenEditInfo: () -> Unit,
     onOpenLyricBehavior: () -> Unit,
     onOpenFontSize: () -> Unit,
@@ -222,8 +220,6 @@ internal fun MoreOptionsMainContent(
         MoreOptionsGroup {
             MetadataAndPlaybackActions(
                 audioInfo = currentPlaybackAudioInfo,
-                isDismissing = isDismissing,
-                onOpenSearch = onOpenSearch,
                 onOpenEditInfo = onOpenEditInfo,
                 onShowQualitySwitch = onShowQualitySwitch
             )
@@ -312,18 +308,9 @@ internal fun NeteasePlaylistCollectionAction(
 @Composable
 private fun MetadataAndPlaybackActions(
     audioInfo: PlaybackAudioInfo?,
-    isDismissing: Boolean,
-    onOpenSearch: () -> Unit,
     onOpenEditInfo: () -> Unit,
     onShowQualitySwitch: () -> Unit
 ) {
-    MoreOptionsItem(
-        title = stringResource(CoreCommonR.string.music_get_info),
-        icon = Icons.Outlined.Info,
-        hue = MoreHueBlue,
-        enabled = !isDismissing,
-        onClick = onOpenSearch
-    )
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.music_edit_info),
         icon = Icons.Outlined.Edit,

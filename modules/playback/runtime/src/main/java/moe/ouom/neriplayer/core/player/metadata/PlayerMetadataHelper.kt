@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.core.player.metadata
 
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
-import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.data.model.music.SongDetails
-import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.sync.nextLyricSyncRevision
 
@@ -45,19 +42,6 @@ internal fun SongItem.withUpdatedLyricsPreservingOriginal(
         originalRomanizedLyric = originalRomanizedLyric
             ?: matchedRomanizedLyric.takeIf { canCaptureMatchedLyrics }
     )
-}
-
-internal fun shouldAutoMatchExternalLyrics(
-    song: SongItem,
-    isYouTubeMusicTrack: Boolean
-): Boolean {
-    if (!isYouTubeMusicTrack) return false
-    if (song.matchedSongId != null || !song.matchedLyric.isNullOrEmpty()) return false
-    if (song.customName != null || song.customArtist != null || song.customCoverUrl != null) {
-        return false
-    }
-    // YouTube lyrics are resolved through LRCLIB instead of cross-platform metadata replacement
-    return false
 }
 
 internal fun normalizeCustomMetadataValue(
@@ -161,118 +145,4 @@ internal fun resolveLocalMetadataWritePlaybackAction(
     !isCurrentSong || !hasActiveMedia -> LocalMetadataWritePlaybackAction.NONE
     shouldResumePlayback -> LocalMetadataWritePlaybackAction.RELEASE_AND_RESUME
     else -> LocalMetadataWritePlaybackAction.RELEASE_ONLY
-}
-
-internal fun SongSearchInfo.toBasicSongDetails(): SongDetails {
-    return SongDetails(
-        id = id,
-        songName = songName,
-        singer = singer,
-        album = albumName.orEmpty(),
-        coverUrl = coverUrl,
-        lyric = null,
-        translatedLyric = null
-    )
-}
-
-internal fun SongDetails.hasUsableLyrics(): Boolean {
-    return !lyric.isNullOrBlank() || !translatedLyric.isNullOrBlank()
-}
-
-/** 首次手动换歌词前记下原歌词，之后可以还原；用户亲手编辑过的歌词不当作原歌词 */
-internal fun SongItem.withLyricOriginalsCaptured(captureMatchedOriginals: Boolean): SongItem {
-    val canCapture = captureMatchedOriginals && lyricSyncEdited != true
-    return copy(
-        originalLyric = originalLyric ?: matchedLyric.takeIf { canCapture },
-        originalTranslatedLyric = originalTranslatedLyric ?: matchedTranslatedLyric.takeIf { canCapture },
-        originalRomanizedLyric = originalRomanizedLyric ?: matchedRomanizedLyric.takeIf { canCapture }
-    )
-}
-
-internal fun applyManualSearchMetadata(
-    originalSong: SongItem,
-    songName: String,
-    singer: String,
-    coverUrl: String?,
-    lyric: String?,
-    translatedLyric: String?,
-    matchedSource: MusicPlatform,
-    matchedSongId: String,
-    useCustomOverride: Boolean,
-    preserveExistingMatchedLyrics: Boolean = false,
-    lyricRevision: Long = nextLyricSyncRevision(originalSong.lyricSyncRevision, System.currentTimeMillis()),
-    captureMatchedOriginals: Boolean = true
-): SongItem {
-    val originalName = originalSong.originalName ?: originalSong.name
-    val originalArtist = originalSong.originalArtist ?: originalSong.artist
-    val originalCoverUrl = originalSong.originalCoverUrl ?: originalSong.coverUrl
-    val lyricOriginals = originalSong.withLyricOriginalsCaptured(captureMatchedOriginals)
-    val originalLyric = lyricOriginals.originalLyric
-    val originalTranslatedLyric = lyricOriginals.originalTranslatedLyric
-    val originalRomanizedLyric = lyricOriginals.originalRomanizedLyric
-    val hasExistingMatchedLyrics = originalSong.matchedLyric != null ||
-        originalSong.matchedTranslatedLyric != null
-    val keepExistingMatch = preserveExistingMatchedLyrics && hasExistingMatchedLyrics
-    val resolvedLyric = if (keepExistingMatch) originalSong.matchedLyric else lyric
-    val resolvedTranslatedLyric = if (keepExistingMatch) {
-        originalSong.matchedTranslatedLyric
-    } else {
-        translatedLyric
-    }
-    val resolvedRomanizedLyric = if (keepExistingMatch) originalSong.matchedRomanizedLyric else ""
-    val resolvedMatchedSource = if (keepExistingMatch) {
-        originalSong.matchedLyricSource ?: matchedSource
-    } else {
-        matchedSource
-    }
-    val resolvedMatchedSongId = if (keepExistingMatch) {
-        originalSong.matchedSongId ?: matchedSongId
-    } else {
-        matchedSongId
-    }
-
-    val resolvedLyricRevision = if (keepExistingMatch) originalSong.lyricSyncRevision else lyricRevision
-    val lyricEdited = if (keepExistingMatch) originalSong.lyricSyncEdited else true
-    return if (useCustomOverride) {
-        originalSong.copy(
-            matchedLyric = resolvedLyric,
-            matchedTranslatedLyric = resolvedTranslatedLyric,
-            matchedRomanizedLyric = resolvedRomanizedLyric,
-            lyricSyncEdited = lyricEdited,
-            lyricSyncRevision = resolvedLyricRevision,
-            matchedLyricSource = resolvedMatchedSource,
-            matchedSongId = resolvedMatchedSongId,
-            customCoverUrl = normalizeCustomMetadataValue(coverUrl, originalSong.coverUrl),
-            customName = normalizeCustomMetadataValue(songName, originalSong.name),
-            customArtist = normalizeCustomMetadataValue(singer, originalSong.artist),
-            originalName = originalName,
-            originalArtist = originalArtist,
-            originalCoverUrl = originalCoverUrl,
-            originalLyric = originalLyric,
-            originalTranslatedLyric = originalTranslatedLyric,
-            originalRomanizedLyric = originalRomanizedLyric
-        )
-    } else {
-        originalSong.copy(
-            name = songName,
-            artist = singer,
-            coverUrl = coverUrl,
-            matchedLyric = resolvedLyric,
-            matchedTranslatedLyric = resolvedTranslatedLyric,
-            matchedRomanizedLyric = resolvedRomanizedLyric,
-            lyricSyncEdited = lyricEdited,
-            lyricSyncRevision = resolvedLyricRevision,
-            matchedLyricSource = resolvedMatchedSource,
-            matchedSongId = resolvedMatchedSongId,
-            customCoverUrl = null,
-            customName = null,
-            customArtist = null,
-            originalName = originalName,
-            originalArtist = originalArtist,
-            originalCoverUrl = originalCoverUrl,
-            originalLyric = originalLyric,
-            originalTranslatedLyric = originalTranslatedLyric,
-            originalRomanizedLyric = originalRomanizedLyric
-        )
-    }
 }

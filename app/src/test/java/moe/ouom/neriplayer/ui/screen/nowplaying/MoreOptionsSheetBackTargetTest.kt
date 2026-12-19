@@ -27,7 +27,7 @@ class MoreOptionsSheetBackTargetTest {
     @Test
     fun `sub pages go back to the main page`() {
         val owner = owner()
-        owner.open(MoreOptionsPage.SEARCH)
+        owner.open(MoreOptionsPage.ENCYCLOPEDIA)
 
         assertTrue(owner.canGoBackToMainPage)
         owner.back()
@@ -82,26 +82,6 @@ class MoreOptionsSheetBackTargetTest {
         owner.setEditSaving(true)
 
         assertFalse(owner.canPredictiveDismiss)
-    }
-
-    @Test
-    fun `metadata application keeps the search visible until completion`() {
-        val owner = owner()
-        owner.open(MoreOptionsPage.SEARCH)
-        owner.setMetadataApplying(true)
-
-        owner.back()
-        owner.dismiss()
-
-        assertEquals(MoreOptionsPage.SEARCH, owner.page)
-        assertFalse(owner.isDismissing)
-        assertFalse(owner.canGoBackToMainPage)
-        assertFalse(owner.canPredictiveDismiss)
-        assertFalse(owner.sheetGesturesEnabled)
-
-        owner.setMetadataApplying(false)
-        assertTrue(owner.canGoBackToMainPage)
-        assertTrue(owner.sheetGesturesEnabled)
     }
 
     @Test

@@ -9,7 +9,6 @@
     <string name="error_no_play_url">Cannot get play URL</string>
     <string name="toast_cache_clear_error">Clear error: %s</string>
     <string name="toast_playback_stopped">Multiple songs failed, playback stopped</string>
-    <string name="toast_match_failed">Match failed: %s</string>
     <string name="toast_save_failed">Save failed: %s</string>
     <string name="snackbar_cookie_empty">No Cookie found, please confirm login</string>
     <string name="snackbar_read_failed">Read failed: %s</string>

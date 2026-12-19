@@ -117,7 +117,6 @@ class LocalMediaWriteAccessPlanTest {
             LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
             LocalMediaWriteAccess.plan(context, listOf(song))
         )
-        assertTrue(LocalMediaWriteAccess.requiresDocumentFolderGrant(context, Uri.parse(checkNotNull(song.mediaUri))))
     }
 
     @Test

@@ -2,7 +2,6 @@
 <resources>
     <!-- Music Info -->
     <string name="music_unknown_artist">Unknown Artist</string>
-    <string name="music_get_info">Get Song Info</string>
     <string name="music_get_detail_failed">Failed to get details</string>
     <string name="music_edit_info">Edit Song Info</string>
     <string name="music_edit_cover">Edit Cover</string>
