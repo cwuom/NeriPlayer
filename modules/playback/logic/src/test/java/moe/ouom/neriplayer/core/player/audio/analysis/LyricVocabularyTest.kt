@@ -107,4 +107,47 @@ class LyricVocabularyTest {
         assertEquals(evidence("dance"), evidence("dance tonight"))
         assertEquals(evidence("goodbye"), evidence("goodbye forever"))
     }
+
+    @Test
+    fun recurringExpressionsInEachLanguageAddTheIntendedMood() {
+        for ((cue, examples) in mapOf(
+            "喜悦" to listOf("露出笑臉", "みんなの喜び", "작은 기쁨", "we smiled"),
+            "思念" to listOf("心里依然牵挂", "あの頃のこと", "오래된 그리움", "come back to me"),
+            "孤单" to listOf("只剩自己", "今夜は一人きり", "이 외로움", "no one cares"),
+            "悲伤" to listOf("一阵心酸", "ひと晩泣いた", "눈물이 나", "I cried"),
+            "治愈" to listOf("给你安慰", "ぬくもりを感じる", "따뜻한 손", "better days ahead")
+        )) {
+            for (line in examples) assertEquals(line, evidence(cue), evidence(line))
+        }
+    }
+
+    @Test
+    fun comfortingPhrasesDoNotAlsoVoteForFearSadnessOrLoneliness() {
+        val comfort = evidence("温暖")
+        for (line in listOf("别害怕", "別難過", "不要伤心", "别哭了", "don't be afraid", "you’re not alone")) {
+            assertEquals(line, comfort, evidence(line))
+        }
+        assertEquals(evidence("勇敢"), evidence("don't give up"))
+        assertEquals(evidence("狂欢"), evidence("we were excited"))
+        assertEquals(evidence("害怕"), evidence("不再开心，仍然害怕"))
+    }
+
+    @Test
+    fun expandedVocabularyStillRespectsNearbyNegationAndPhraseBoundaries() {
+        for (line in listOf(
+            "我并不害怕", "沒有勇氣", "不再牵挂", "并没有失望", "幸せじゃない", "勇気がない", "안 행복한",
+            "I am not excited", "never really smiled", "unknown winner99", "think of yourself", "hopeful123"
+        )) assertTrue(line, evidence(line).isEmpty())
+    }
+
+    @Test
+    fun quotesCanWrapWordsAndPhrasesWithoutBreakingNegationOrContractions() {
+        assertEquals(evidence("浪漫"), evidence("'in love'"))
+        assertEquals(evidence("治愈"), evidence("‘don’t worry’"))
+        assertEquals(evidence("孤独"), evidence("'no one cares'"))
+        for (line in listOf(
+            "'not happy'", "not 'very' happy", "not 'in love'", "I don't 'love you'", "isn't ‘happy’", "in love's shadow",
+            "不必害怕", "无需担心", "無需害怕", "无烦恼", "無煩惱"
+        )) assertTrue(line, evidence(line).isEmpty())
+    }
 }
