@@ -13,8 +13,10 @@ constexpr float kImpossible = -std::numeric_limits<float>::infinity();
 constexpr float kForeignVoiceCost = 1.0f;
 /** 跳过一组垫词的代价；不要代价时，唱得轻的垫词也会被跳过 */
 constexpr float kSkippedAsideCost = 16.0f;
-/** 回溯表的上限，正常的歌用不到十分之一 */
-constexpr std::size_t kMaxBacktrackBytes = 96u * 1024 * 1024;
+/** 回溯表最多占这么多，装得下普通的一首歌；更长的从后往前一段一段重算 */
+constexpr std::size_t kMaxBacktrackBytes = 12u * 1024 * 1024;
+/** 状态数乘帧数的上限，再大就要算好几秒。正常的歌用不到十分之一 */
+constexpr std::size_t kMaxCells = std::size_t{1} << 30;
 
 /**
  * 把要对齐的几行展开成一条状态链：符号之间隔着空白，每行前后各有一个"歌词里没有的人声"
@@ -106,8 +108,9 @@ public:
         return bits_[stride_ * frame + (state >> 2)] >> ((state & 3) * 2) & 3;
     }
 
-    static std::size_t bytesFor(int frames, int states) {
-        return (static_cast<std::size_t>(states) + 3) / 4 * frames;
+    /** 上限以内放得下几帧，至少一帧 */
+    static int framesThatFit(int states) {
+        return static_cast<int>(std::max<std::size_t>(kMaxBacktrackBytes / ((static_cast<std::size_t>(states) + 3) / 4), 1));
     }
 
 private:
@@ -133,6 +136,134 @@ void advance(
         steps[s] = skip > better ? 2 : (next > stay ? 1 : 0);
     }
 }
+
+/** 从前往后逐帧算每个状态的最高得分，随时可以从存下来的某一帧重新开始 */
+class Search {
+public:
+    Search(const FrameScores& scores, const StateChain& chain, int firstFrame)
+        : scores_(scores), chain_(chain), firstFrame_(firstFrame), states_(chain.size()),
+          // 前面垫两格负无穷，往回看一个或两个状态时不用判断边界
+          bufferA_(states_ + 2, kImpossible), bufferB_(states_ + 2, kImpossible),
+          emission_(states_), row_(scores.symbols + 1), steps_((static_cast<std::size_t>(states_) + 3) / 4 * 4, 0) {}
+
+    void start() {
+        std::fill(bufferA_.begin(), bufferA_.end(), kImpossible);
+        loadEmission(0);
+        std::copy(emission_.begin(), emission_.begin() + 3, totals());
+    }
+
+    std::vector<float> save() { return {totals(), totals() + states_}; }
+
+    void restore(const std::vector<float>& saved) { std::copy(saved.begin(), saved.end(), totals()); }
+
+    /** 算第 frame 帧，返回每个状态从哪里来的 */
+    const std::vector<uint8_t>& advanceTo(int frame) {
+        loadEmission(frame);
+        float* current = bufferB_.data() + 2;
+        advance(totals(), emission_.data(), chain_.skipCost.data(), current, steps_.data(), states_);
+        for (const auto& way : chain_.detours) {
+            const float score = totals()[way.from] - kSkippedAsideCost + emission_[way.to];
+            if (score > current[way.to]) {
+                current[way.to] = score;
+                steps_[way.to] = kDetour;
+            }
+        }
+        std::swap(bufferA_, bufferB_);
+        return steps_;
+    }
+
+    /** 最后一个符号、它后面的空白、歌词以外的人声，都可以是结尾；走不到结尾时是 -1 */
+    int finalState() {
+        const float* end = totals() + states_;
+        const float* best = std::max_element(end - 3, end);
+        return std::isfinite(*best) ? static_cast<int>(best - totals()) : -1;
+    }
+
+private:
+    float* totals() { return bufferA_.data() + 2; }
+
+    void loadEmission(int frame) {
+        const uint16_t* values = scores_.row(firstFrame_ + frame);
+        // 每帧减去同一个数不影响路径，累加值保持很小，单精度就够
+        const int best = *std::min_element(values, values + scores_.symbols);
+        for (int symbol = 0; symbol < scores_.symbols; ++symbol) {
+            row_[symbol] = kScoreStep * static_cast<float>(best - values[symbol]);
+        }
+        row_[scores_.symbols] = -kForeignVoiceCost;
+        for (int state = 0; state < states_; ++state) {
+            emission_[state] = row_[chain_.column[state]];
+        }
+    }
+
+    const FrameScores& scores_;
+    const StateChain& chain_;
+    int firstFrame_;
+    int states_;
+    std::vector<float> bufferA_;
+    std::vector<float> bufferB_;
+    std::vector<float> emission_;
+    std::vector<float> row_;
+    std::vector<uint8_t> steps_;
+};
+
+/**
+ * 整段里得分最高的路径，从最后一帧往前一步一步给出
+ *
+ * 回溯表只留一段。算到每一段开头时存下得分，往回走到更早的一段时从那里重算一遍
+ */
+class BestPath {
+public:
+    BestPath(const FrameScores& scores, const StateChain& chain, int firstFrame, int frames)
+        : chain_(chain), search_(scores, chain, firstFrame),
+          blockFrames_(std::min(Backtrack::framesThatFit(chain.size()), frames)), backtrack_(blockFrames_, chain.size()) {
+        search_.start();
+        for (int frame = 1; frame < frames; ++frame) {
+            if (frame % blockFrames_ == 0) {
+                saved_.push_back(search_.save());
+            }
+            backtrack_.store(frame % blockFrames_, search_.advanceTo(frame));
+        }
+        state = search_.finalState();
+        blockStart_ = (frames - 1) / blockFrames_ * blockFrames_;
+    }
+
+    /** 现在这一帧的状态；一条路都走不通时是 -1 */
+    int state = -1;
+
+    /** 从第 frame 帧退到前一帧，返回退了几个状态 */
+    int stepBack(int frame) {
+        if (frame < blockStart_) {
+            replay(blockStart_ - blockFrames_);
+        }
+        int back = backtrack_.step(frame - blockStart_, state);
+        if (back == kDetour) {
+            back = state - chain_.detourInto(state);
+        }
+        state -= back;
+        return back;
+    }
+
+private:
+    void replay(int start) {
+        if (start == 0) {
+            search_.start();
+        } else {
+            search_.restore(saved_[static_cast<std::size_t>(start / blockFrames_ - 1)]);
+        }
+        for (int frame = std::max(start, 1); frame < start + blockFrames_; ++frame) {
+            backtrack_.store(frame - start, search_.advanceTo(frame));
+        }
+        blockStart_ = start;
+    }
+
+    const StateChain& chain_;
+    Search search_;
+    int blockFrames_;
+    Backtrack backtrack_;
+    /** 第二段起，每一段开头之前那一帧的得分 */
+    std::vector<std::vector<float>> saved_;
+    int blockStart_ = 0;
+};
 
 } // namespace
 
@@ -173,52 +304,12 @@ bool alignLines(
     std::vector<Span>& spans
 ) {
     const StateChain chain = buildChain(lyrics, firstLine, endLine, scores.symbols);
-    const int states = chain.size();
     const int frames = endFrame - firstFrame;
-    if (frames <= 0 || states < 3 || Backtrack::bytesFor(frames, states) > kMaxBacktrackBytes) {
+    if (frames <= 0 || chain.size() < 3 || static_cast<std::size_t>(frames) * chain.size() > kMaxCells) {
         return false;
     }
-
-    // 前面垫两格负无穷，往回看一个或两个状态时不用判断边界
-    std::vector<float> bufferA(states + 2, kImpossible);
-    std::vector<float> bufferB(states + 2, kImpossible);
-    float* previous = bufferA.data() + 2;
-    float* current = bufferB.data() + 2;
-    std::vector<float> emission(states);
-    std::vector<float> row(scores.symbols + 1);
-    std::vector<uint8_t> steps((static_cast<std::size_t>(states) + 3) / 4 * 4, 0);
-    Backtrack backtrack(frames, states);
-
-    for (int t = 0; t < frames; ++t) {
-        const float* frame = scores.at(firstFrame + t);
-        // 每帧减去同一个数不影响路径，累加值保持很小，单精度就够
-        const float best = *std::max_element(frame, frame + scores.symbols);
-        for (int symbol = 0; symbol < scores.symbols; ++symbol) {
-            row[symbol] = frame[symbol] - best;
-        }
-        row[scores.symbols] = -kForeignVoiceCost;
-        for (int s = 0; s < states; ++s) {
-            emission[s] = row[chain.column[s]];
-        }
-        if (t == 0) {
-            std::copy(emission.begin(), emission.begin() + 3, previous);
-            continue;
-        }
-        advance(previous, emission.data(), chain.skipCost.data(), current, steps.data(), states);
-        for (const auto& way : chain.detours) {
-            const float score = previous[way.from] - kSkippedAsideCost + emission[way.to];
-            if (score > current[way.to]) {
-                current[way.to] = score;
-                steps[way.to] = kDetour;
-            }
-        }
-        backtrack.store(t, steps);
-        std::swap(previous, current);
-    }
-
-    // 最后一个符号、它后面的空白、歌词以外的人声，都可以是结尾
-    int state = static_cast<int>(std::max_element(previous + states - 3, previous + states) - previous);
-    if (!std::isfinite(previous[state])) {
+    BestPath path(scores, chain, firstFrame, frames);
+    if (path.state < 0) {
         return false;
     }
     for (int unit = lyrics.firstUnit(firstLine); unit < lyrics.lineEnds[endLine - 1]; ++unit) {
@@ -226,21 +317,18 @@ bool alignLines(
     }
     float heard = kLowestLogProbability;
     for (int t = frames - 1; t >= 0; --t) {
-        int back = t > 0 ? backtrack.step(t, state) : 0;
-        if (back == kDetour) {
-            back = state - chain.detourInto(state);
-        }
+        const int state = path.state;
+        const int back = t > 0 ? path.stepBack(t) : 0;
         if (const int unit = chain.unit[state]; unit >= 0) {
             Span& span = spans[unit];
             span.first = firstFrame + t;
             span.last = std::max(span.last, firstFrame + t);
-            heard = std::max(heard, scores.at(firstFrame + t)[chain.column[state]]);
+            heard = std::max(heard, scores.at(firstFrame + t, chain.column[state]));
             if (back > 0 || t == 0) {
                 span.evidence += heard;
                 heard = kLowestLogProbability;
             }
         }
-        state -= back;
     }
     return true;
 }

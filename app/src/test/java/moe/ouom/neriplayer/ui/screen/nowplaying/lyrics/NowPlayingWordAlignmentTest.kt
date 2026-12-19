@@ -21,11 +21,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricOffsetUpdate
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -49,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
@@ -109,6 +113,43 @@ class NowPlayingWordAlignmentTest {
         assertEquals("", source.copy(rawTranslatedLyrics = "").withWordTimes(embedded).rawTranslatedLyrics)
         val only = source.copy(rawTranslatedLyrics = null).withWordTimes(embedded)
         assertEquals(listOf<String?>("inside", "inside"), only.lyrics.map { it.translation })
+    }
+
+    @Test
+    fun `the raw word timed text is dropped so the page cannot parse the old times again`() {
+        val yrc = "[1000,2000](1000,500,0)晴(1500,500,0)天"
+
+        assertNull(source.copy(rawLyrics = yrc).withWordTimes(aligned).rawLyrics)
+        assertEquals(source.rawLyrics, source.withWordTimes(aligned).rawLyrics)
+    }
+
+    @Test
+    fun `recalibrating measuring and tuning reach the aligner with the current offset`() {
+        val aligner = alignerOf { flowOf(LyricAlignUpdate.Idle) }
+        val measured = flowOf(LyricOffsetUpdate.Measured(5L))
+        lateinit var alignment: NowPlayingWordAlignment
+        var offset by mutableLongStateOf(0L)
+        val early = NowPlayingWordAlignment(song, source.lyrics, { 0L }) { aligner }
+        early.recalibrate(true)
+        early.onOffsetCommitted()
+        assertTrue(early.hasOffset)
+        runBlocking { assertNull(early.measureOffset().firstOrNull()) }
+
+        composeRule.setContent { alignment = rememberNowPlayingWordAlignment(song, source.lyrics, offset) { aligner } }
+        composeRule.runOnIdle { offset = 250L }
+        composeRule.waitUntil(TIMEOUT_MS) { mockingDetails(aligner).invocations.isNotEmpty() }
+        composeRule.runOnIdle {
+            alignment.recalibrate(true)
+            alignment.recalibrate(false)
+            alignment.onOffsetCommitted()
+        }
+
+        verify(aligner).recalibrate(song, source.lyrics)
+        verify(aligner).restore(source.lyrics)
+        verify(aligner).forgetOffset(song, source.lyrics)
+        assertTrue(mockingDetails(aligner).invocations.none { it.method.name == "measureOffset" })
+        assertNotSame(measured, alignment.measureOffset())
+        assertTrue(mockingDetails(aligner).invocations.any { it.method.name == "measureOffset" })
     }
 
     @Test
@@ -264,7 +305,7 @@ class NowPlayingWordAlignmentTest {
     private fun alignerOf(updates: (() -> Long) -> Flow<LyricAlignUpdate>): LyricAligner =
         mock(LyricAligner::class.java) { invocation ->
             @Suppress("UNCHECKED_CAST")
-            updates(invocation.getArgument<Any>(2) as () -> Long)
+            (invocation.arguments.getOrNull(2) as? () -> Long)?.let(updates)
         }
 
     private companion object {

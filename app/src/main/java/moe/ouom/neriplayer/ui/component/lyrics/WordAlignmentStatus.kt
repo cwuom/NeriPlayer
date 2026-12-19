@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignProgress
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
@@ -58,7 +59,9 @@ internal enum class WordAlignmentAction(@param:StringRes val label: Int) {
     DOWNLOAD(CoreCommonR.string.karaoke_download),
     RETRY(CoreCommonR.string.karaoke_download_retry),
     IMPORT(CoreCommonR.string.karaoke_import),
-    DELETE(CoreCommonR.string.karaoke_model_delete)
+    DELETE(CoreCommonR.string.karaoke_model_delete),
+    RECALIBRATE(CoreCommonR.string.lyric_word_alignment_recalibrate),
+    RESTORE(CoreCommonR.string.lyric_word_alignment_restore)
 }
 
 /** 开关下面的一行说明；[progress] 为空时没有进度条，小于 0 表示还不知道进度 */
@@ -72,7 +75,10 @@ internal data class WordAlignmentStatus(
 internal const val UNKNOWN_PROGRESS = -1f
 
 /** 这首歌的原始歌词和对齐进度 */
-internal class SongWordAlignment(val lyrics: List<LyricEntry>, val update: LyricAlignUpdate)
+internal class SongWordAlignment(val lyrics: List<LyricEntry>, val update: LyricAlignUpdate) {
+    /** 歌词自带逐词时间，用户选了才换成听出来的 */
+    val hasWords: Boolean = lyrics.any { !it.words.isNullOrEmpty() }
+}
 
 /** [song] 为空时只说明功能本身，用在设置页 */
 internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment? = null): WordAlignmentStatus = when {
@@ -82,7 +88,7 @@ internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment
     )
     // 打开开关会直接下载；连不上 GitHub 的设备在这里选文件
     !setup.enabled -> if (song == null) introduction(WordAlignmentAction.IMPORT) else introduction()
-    setup.install != KaraokeInstallState.Installed -> installStatus(setup.install)
+    setup.install != KaraokeInstallState.Installed -> installStatus(setup.install, CoreCommonR.string.settings_lyric_word_alignment_desc)
     song == null -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
     else -> songStatus(song)
 }
@@ -90,13 +96,15 @@ internal fun wordAlignmentStatus(setup: LyricAlignSetup, song: SongWordAlignment
 private fun introduction(vararg actions: WordAlignmentAction) =
     WordAlignmentStatus(CoreCommonR.string.settings_lyric_word_alignment_desc, actions = actions.asList())
 
-private fun installStatus(install: KaraokeInstallState): WordAlignmentStatus = when (install) {
+/** [introduction] 是还没有开始下载时的说明 */
+internal fun installStatus(install: KaraokeInstallState, @StringRes introduction: Int): WordAlignmentStatus = when (install) {
     is KaraokeInstallState.Downloading -> downloadStatus(install)
     is KaraokeInstallState.Failed -> WordAlignmentStatus(failureText(install.reason), actions = failureActions(install.reason))
     KaraokeInstallState.Importing -> WordAlignmentStatus(CoreCommonR.string.karaoke_importing, progress = UNKNOWN_PROGRESS)
     // 设置是从别的设备恢复来的，流量由用户决定什么时候用
-    KaraokeInstallState.NotInstalled -> introduction(WordAlignmentAction.DOWNLOAD, WordAlignmentAction.IMPORT)
-    else -> introduction()
+    KaraokeInstallState.NotInstalled ->
+        WordAlignmentStatus(introduction, actions = listOf(WordAlignmentAction.DOWNLOAD, WordAlignmentAction.IMPORT))
+    else -> WordAlignmentStatus(introduction)
 }
 
 private fun downloadStatus(download: KaraokeInstallState.Downloading): WordAlignmentStatus {
@@ -129,22 +137,35 @@ private fun failureActions(failure: KaraokeInstallFailure): List<WordAlignmentAc
     else -> listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT)
 }
 
+/** 自带逐词时间的歌词，换到哪一步都能换回去 */
 private fun songStatus(song: SongWordAlignment): WordAlignmentStatus = when (val update = song.update) {
-    LyricAlignUpdate.Idle -> idleStatus(song.lyrics)
+    LyricAlignUpdate.Idle -> idleStatus(song)
+    is LyricAlignUpdate.Aligned -> WordAlignmentStatus(
+        if (song.hasWords) CoreCommonR.string.lyric_word_alignment_recalibrated else CoreCommonR.string.lyric_word_alignment_done,
+        listOf(update.alignedLines, update.totalLines)
+    ).restorable(song)
+    is LyricAlignProgress -> progressStatus(update).restorable(song)
+}
+
+private fun WordAlignmentStatus.restorable(song: SongWordAlignment): WordAlignmentStatus =
+    if (song.hasWords) copy(actions = listOf(WordAlignmentAction.RESTORE)) else this
+
+private fun idleStatus(song: SongWordAlignment): WordAlignmentStatus = when {
+    song.lyrics.isEmpty() -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_no_lyrics)
+    song.hasWords -> WordAlignmentStatus(
+        CoreCommonR.string.lyric_word_alignment_native, actions = listOf(WordAlignmentAction.RECALIBRATE)
+    )
+    else -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
+}
+
+/** 生成逐词时间和校准偏移都会经过的状态 */
+internal fun progressStatus(update: LyricAlignProgress): WordAlignmentStatus = when (update) {
+    LyricAlignUpdate.Idle -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
     LyricAlignUpdate.WaitingForAudio -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_waiting)
     is LyricAlignUpdate.Listening -> listeningStatus(update.progress)
-    is LyricAlignUpdate.Aligned -> WordAlignmentStatus(
-        CoreCommonR.string.lyric_word_alignment_done, listOf(update.alignedLines, update.totalLines)
-    )
     LyricAlignUpdate.NoMatch -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_no_match)
     LyricAlignUpdate.UnsupportedLyrics -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_language)
     LyricAlignUpdate.Failed -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_failed)
-}
-
-private fun idleStatus(lyrics: List<LyricEntry>): WordAlignmentStatus = when {
-    lyrics.isEmpty() -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_no_lyrics)
-    lyrics.any { !it.words.isNullOrEmpty() } -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_native)
-    else -> WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_ready)
 }
 
 private fun listeningStatus(progress: Float): WordAlignmentStatus =
@@ -165,20 +186,34 @@ internal fun rememberLyricAlignController(): State<LyricAlignController?> =
 
 private val AnyFile = arrayOf("*/*")
 
-/** 状态文字下面的按钮要做的事；导入先打开系统的文件选择器 */
+/**
+ * 状态文字下面的按钮要做的事；导入先打开系统的文件选择器
+ *
+ * [enableOnImport] 为假时导入完不打开自动生成；[onRecalibrate] 收到的是换成听出来的，还是换回原来的
+ */
 @Composable
-internal fun rememberWordAlignmentActions(controller: LyricAlignController?): (WordAlignmentAction) -> Unit {
+internal fun rememberWordAlignmentActions(
+    controller: LyricAlignController?,
+    enableOnImport: Boolean = true,
+    onRecalibrate: (Boolean) -> Unit = {}
+): (WordAlignmentAction) -> Unit {
     val resolver = LocalContext.current.applicationContext.contentResolver
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        controller?.importFrom(resolver, uris)
+        controller?.importFrom(resolver, uris, enableOnImport)
     }
-    return { action -> controller?.perform(action) { importer.launch(AnyFile) } }
+    return { action -> controller?.perform(action, onRecalibrate) { importer.launch(AnyFile) } }
 }
 
-internal fun LyricAlignController.perform(action: WordAlignmentAction, chooseFiles: () -> Unit) = when (action) {
+internal fun LyricAlignController.perform(
+    action: WordAlignmentAction,
+    onRecalibrate: (Boolean) -> Unit,
+    chooseFiles: () -> Unit
+) = when (action) {
     WordAlignmentAction.DOWNLOAD, WordAlignmentAction.RETRY -> download()
     WordAlignmentAction.IMPORT -> chooseFiles()
     WordAlignmentAction.DELETE -> delete()
+    WordAlignmentAction.RECALIBRATE -> onRecalibrate(true)
+    WordAlignmentAction.RESTORE -> onRecalibrate(false)
 }
 
 /** 也是两个按钮之间的距离 */

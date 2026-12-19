@@ -32,6 +32,9 @@ internal interface LyricAlignEngine {
      * @throws IOException 这份音频读不了，或者模型文件有问题
      */
     suspend fun hear(audio: TrackAudio, assets: LyricAlignAssets, onProgress: suspend (Float) -> Unit): AlignableSong?
+
+    /** 一时用不到了，释放能重新载入的东西 */
+    fun rest()
 }
 
 internal class OnDeviceLyricAlignEngine(context: Context, private val threads: Int) : LyricAlignEngine {
@@ -44,11 +47,15 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     private fun pronunciationOf(file: File): PronunciationTable {
         pronunciation?.let { (opened, table) ->
             if (opened == file) return table
-            table.close()
-            pronunciation = null
+            rest()
         }
         if (!LyricAlignNativeBridge.available) throw IOException("Native library is unavailable")
         return PronunciationTable.open(file).also { pronunciation = file to it }
+    }
+
+    override fun rest() {
+        pronunciation?.second?.close()
+        pronunciation = null
     }
 
     override suspend fun hear(

@@ -90,14 +90,14 @@ internal fun rememberNowPlayingLyricOffset(
     )
 }
 
-internal data class LyricOffsetSliderRange(val min: Long, val max: Long, val steps: Int)
+internal data class LyricOffsetSliderRange(val min: Long, val max: Long) {
+    val steps: Int get() = (((max - min) / LYRIC_DEFAULT_OFFSET_STEP_MS).toInt() - 1).coerceAtLeast(0)
 
-internal fun resolveLyricOffsetSliderRange(currentOffset: Long): LyricOffsetSliderRange {
-    val min = minOf(MIN_LYRIC_DEFAULT_OFFSET_MS, currentOffset)
-    val max = maxOf(MAX_LYRIC_DEFAULT_OFFSET_MS, currentOffset)
-    val steps = (((max - min) / LYRIC_DEFAULT_OFFSET_STEP_MS).toInt() - 1).coerceAtLeast(0)
-    return LyricOffsetSliderRange(min, max, steps)
+    fun reaching(offset: Long) = LyricOffsetSliderRange(minOf(min, offset), maxOf(max, offset))
 }
+
+internal fun resolveLyricOffsetSliderRange(currentOffset: Long): LyricOffsetSliderRange =
+    LyricOffsetSliderRange(MIN_LYRIC_DEFAULT_OFFSET_MS, MAX_LYRIC_DEFAULT_OFFSET_MS).reaching(currentOffset)
 
 internal fun snapLyricOffset(value: Float): Long =
     (value / LyricOffsetStepMsFloat).roundToInt() * LYRIC_DEFAULT_OFFSET_STEP_MS
@@ -179,7 +179,8 @@ internal class LyricBehaviorActionOwner(
     private val scope: CoroutineScope,
     private val settingsRepo: SettingsRepository,
     private val song: SongItem,
-    private val offsetState: LyricBehaviorSheetState
+    private val offsetState: LyricBehaviorSheetState,
+    private val onOffsetCommitted: () -> Unit
 ) {
     fun setTranslation(enabled: Boolean) {
         scope.launch { settingsRepo.setShowLyricTranslation(enabled) }
@@ -198,6 +199,7 @@ internal class LyricBehaviorActionOwner(
         AppContainer.launchBackgroundIo {
             PlayerManager.updateUserLyricOffset(song, offset)
         }
+        onOffsetCommitted()
     }
 }
 
@@ -305,8 +307,9 @@ private fun LyricBehaviorActionLayer(
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val actions = remember(song, offsetState) {
-        LyricBehaviorActionOwner(scope, AppContainer.settingsRepo, song, offsetState)
+    val alignment = LocalShownLyrics.current?.wordAlignment
+    val actions = remember(song, offsetState, alignment) {
+        LyricBehaviorActionOwner(scope, AppContainer.settingsRepo, song, offsetState) { alignment?.onOffsetCommitted() }
     }
     // 尺子还在滑的时候面板就关了，也要记住停下的位置
     DisposableEffect(actions) { onDispose(actions::commitOffset) }
@@ -333,6 +336,7 @@ private fun LyricBehaviorActionLayer(
             onDismiss()
         },
         wordAlignment = { LyricWordAlignmentToggle() },
+        calibration = { onCalibrated -> LyricOffsetCalibration(song, offsetState, onCalibrated) },
         preview = {
             LyricBehaviorLivePreview(
                 song = song,
@@ -369,6 +373,7 @@ internal fun LyricBehaviorContent(
     onOffsetCommit: () -> Unit,
     onDismiss: () -> Unit,
     wordAlignment: @Composable () -> Unit = {},
+    calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit = {},
     preview: @Composable () -> Unit = {}
 ) {
     LyricSettingsPanel(CoreCommonR.string.lyrics_adjust_behavior, onDismiss) {
@@ -389,7 +394,7 @@ internal fun LyricBehaviorContent(
             )
             wordAlignment()
         }
-        LyricOffsetControls(offsetState, onOffsetCommit)
+        LyricOffsetControls(offsetState, onOffsetCommit, calibration)
     }
 }
 

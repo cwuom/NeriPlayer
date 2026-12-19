@@ -47,11 +47,15 @@ class LyricAlignController internal constructor(
         LyricAlignSetup(installer.supported, enabled, install)
     }.stateIn(scope, SharingStarted.Eagerly, LyricAlignSetup(installer.supported))
 
-    /** 没有开启或没有装好时为 null；刚启动、还没查清楚时先不给结果 */
-    internal val assets: Flow<LyricAlignAssets?> = combine(state, installed) { setup, files -> setup to files }
+    private val settled = combine(state, installed) { setup, files -> setup to files }
         .filter { (setup, _) -> setup.install != KaraokeInstallState.Unknown }
-        .map { (setup, files) -> files.takeIf { setup.enabled } }
-        .distinctUntilChanged()
+
+    /** 没有开启或没有装好时为 null；刚启动、还没查清楚时先不给结果 */
+    internal val assets: Flow<LyricAlignAssets?> =
+        settled.map { (setup, files) -> files.takeIf { setup.enabled } }.distinctUntilChanged()
+
+    /** 装好了就有，不管有没有开启 */
+    internal val installedAssets: Flow<LyricAlignAssets?> = settled.map { (_, files) -> files }.distinctUntilChanged()
 
     internal fun start() {
         job = scope.launch { settle(withContext(ioDispatcher) { installer.installed() }) }
@@ -75,14 +79,14 @@ class LyricAlignController internal constructor(
         }
     }
 
-    /** 从系统文件选择器选中的文件安装，用在连不上 GitHub 的时候 */
-    fun importFrom(resolver: ContentResolver, uris: List<Uri>) =
-        importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } })
+    /** 从系统文件选择器选中的文件安装，用在连不上 GitHub 的时候；只想校准偏移时 [enable] 为假，不动开关 */
+    fun importFrom(resolver: ContentResolver, uris: List<Uri>, enable: Boolean = true) =
+        importFiles(uris.map { uri -> KaraokeImportSource { resolver.openInputStream(uri) } }, enable)
 
     /** 选了文件就是想用，顺便打开开关；失败时也留着打开的状态，原因和重试才看得到 */
-    internal fun importFiles(sources: List<KaraokeImportSource>) {
+    internal fun importFiles(sources: List<KaraokeImportSource>, enable: Boolean = true) {
         if (sources.isEmpty() || install.value.busy || !installer.supported) return
-        scope.launch { saveEnabled(true) }
+        if (enable) scope.launch { saveEnabled(true) }
         installWith(KaraokeInstallState.Importing) { installer.importFiles(sources) }
     }
 

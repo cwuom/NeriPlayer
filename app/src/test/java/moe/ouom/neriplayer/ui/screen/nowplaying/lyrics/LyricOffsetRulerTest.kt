@@ -234,7 +234,7 @@ class LyricOffsetRulerTest {
                 uiStyle = UiStyle.Clean, animateColors = false
             ) {
                 view = LocalView.current
-                LyricOffsetControls(offset) { commits += offset.currentOffset }
+                LyricOffsetControls(offset, onCommit = { commits += offset.currentOffset })
             }
         }
     }

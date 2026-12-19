@@ -19,8 +19,8 @@ constexpr int kCoreMelFrames = kWindowMelFrames - 2 * kContextMelFrames;
 /**
  * 边收音频边算梅尔谱，收完后按窗口取出模型的输入
  *
- * 只保存每帧 80 个频带的能量，不保存波形。响度要按整首歌归一化，收完才知道；
- * 波形乘一个系数等于能量乘它的平方，所以留到取窗口时再乘
+ * 只保存每帧 80 个频带的对数能量，不保存波形。响度要按整首歌归一化，收完才知道；
+ * 波形乘一个系数，对数能量就是加一个数，所以留到取窗口时再加
  */
 class MelRecorder {
 public:
@@ -38,6 +38,9 @@ public:
     /** 写出 kMelBands * kWindowMelFrames 个数，按 [频带][帧] 排列；歌曲范围以外当作静音 */
     void window(int index, float* out) const;
 
+    /** 释放只有第 index 个窗口以前才用得到的内容 */
+    void releaseBefore(int index);
+
 private:
     static constexpr int kFftSize = 512;
     static constexpr int kHop = kSampleRate / kMelFramesPerSecond;
@@ -52,7 +55,7 @@ private:
 
     void absorb(const float* resampled, size_t count);
     void analyzeFrame(const float* samples);
-    const float* frame(int64_t index) const;
+    const uint16_t* frame(int64_t index) const;
 
     Resampler resampler_;
     vocalsep::RealFft fft_;
@@ -61,7 +64,8 @@ private:
     std::vector<float> weights_;
     std::vector<float> resampled_;
     std::vector<float> pending_;
-    std::vector<std::vector<float>> blocks_;
+    /** 一块装 kBlockFrames 帧；释放了的是空的 */
+    std::vector<std::vector<uint16_t>> blocks_;
     int64_t frames_ = 0;
     int64_t samples_ = 0;
     double energy_ = 0.0;

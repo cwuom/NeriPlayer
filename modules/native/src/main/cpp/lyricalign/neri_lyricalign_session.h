@@ -16,8 +16,8 @@ constexpr int kCoreScoreFrames = kWindowScoreFrames - 2 * kContextScoreFrames;
 /**
  * 一首歌从音频到逐帧读音概率的全过程，同一时刻只能有一个线程使用
  *
- * 先按顺序送完音频，再逐个窗口取输入、交回模型输出。全部交齐后不再需要音频，
- * 只留下概率；同一首歌换了歌词，可以直接再对齐一次
+ * 先按顺序送完音频，再逐个窗口取输入、交回模型输出。用过的音频随时释放，
+ * 最后只留下概率；同一首歌换了歌词，可以直接再对齐一次
  */
 class SongSession {
 public:
@@ -30,7 +30,7 @@ public:
     /** 音频送完，返回一共要跑几个窗口 */
     int finishAudio();
 
-    /** 写出 kMelBands * kWindowMelFrames 个数 */
+    /** 写出 kMelBands * kWindowMelFrames 个数；已经交回输出的窗口不能再取 */
     bool readWindow(int index, float* out) const;
 
     /** 收下一个窗口的模型输出，必须从 0 开始按顺序交；values 是 kWindowScoreFrames * symbols 个数 */
@@ -43,7 +43,7 @@ public:
 
 private:
     std::unique_ptr<MelRecorder> recorder_;
-    std::vector<float> scores_;
+    std::vector<uint16_t> scores_;
     int symbols_ = 0;
     int windows_ = 0;
     int stored_ = 0;

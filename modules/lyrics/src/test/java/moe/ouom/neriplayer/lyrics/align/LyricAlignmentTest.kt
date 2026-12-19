@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lyrics.align
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -66,6 +67,49 @@ class LyricAlignmentTest {
         assertEquals(13_500L, aligned[1].startTimeMs)
         assertEquals(listOf(10_000L, 13_500L, 13_500L, 26_000L), aligned.map { it.startTimeMs })
     }
+
+    @Test
+    fun `an unmatched line keeps its own words and moves with the closest matched one`() {
+        val words = listOf(WordTiming(12_000, 12_400, 1), WordTiming(12_400, 13_000, 2))
+        val entries = timed(8_000L to "你", 12_000L to "听不清", 20_000L to "我").map { it.copy(words = words.map { word -> word.at(it.startTimeMs) }) }
+        val alignment = LyricAlignment(
+            // 中间断开过，前面晚半秒，后面晚五秒
+            listOf(sung(0, "你", 8_500), sung(1, "听不清", 3_000, trusted = false), sung(2, "我", 25_000)),
+            offsetMs = 5_000,
+            timed = true
+        )
+
+        val aligned = applyLyricAlignment(entries, alignment, lyricOffsetMs = 100).lyrics
+
+        assertEquals(listOf(12_600L, 13_000L), aligned[1].words?.map { it.startTimeMs })
+        assertEquals(13_600L, aligned[1].endTimeMs)
+        assertEquals(listOf(1, 2), aligned[1].words?.map { it.charCount })
+        assertEquals(12_500L, aligned[1].startTimeMs)
+        assertEquals(listOf(25_100L), aligned[2].words?.map { it.startTimeMs })
+    }
+
+    @Test
+    fun `words that would contradict the matched lines around them are not shown`() {
+        val words = listOf(WordTiming(12_000, 12_400, 1), WordTiming(12_400, 13_000, 2))
+        val entries = timed(8_000L to "你", 12_000L to "听不清", 20_000L to "我").map { it.copy(words = words.map { word -> word.at(it.startTimeMs) }) }
+        fun unmatched(before: Int, after: Int) = applyLyricAlignment(
+            entries,
+            LyricAlignment(listOf(sung(0, "你", before), sung(2, "我", after)), offsetMs = 0, timed = true),
+            lyricOffsetMs = 0
+        ).lyrics.let { it[1] }
+
+        // 跟着前一行挪到 17000，后一行 14000 就唱了
+        val late = unmatched(before = 13_000, after = 14_000)
+        assertNull(late.words)
+        assertEquals(14_000L, late.startTimeMs)
+
+        val fits = unmatched(before = 13_000, after = 24_000)
+        assertEquals(listOf(17_000L, 17_400L), fits.words?.map { it.startTimeMs })
+        assertEquals(17_000L, fits.startTimeMs)
+    }
+
+    private fun WordTiming.at(lineStartMs: Long) =
+        copy(startTimeMs = startTimeMs - 12_000 + lineStartMs, endTimeMs = endTimeMs - 12_000 + lineStartMs)
 
     @Test
     fun `untimed lines spread between the ones that were found`() {

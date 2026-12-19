@@ -14,7 +14,7 @@ constexpr int kMaxPhases = 512;
 constexpr int kZeroCrossings = 32;
 constexpr double kPassband = 0.95;
 /** 点积分成几路同时累加，滤波器长度是它的倍数 */
-constexpr int kLanes = 8;
+constexpr int kLanes = 16;
 constexpr double kKaiserBeta = 8.0;
 constexpr double kPi = 3.14159265358979323846;
 
@@ -32,7 +32,10 @@ double sinc(double x) {
     return std::fabs(x) < 1e-9 ? 1.0 : std::sin(kPi * x) / (kPi * x);
 }
 
-/** 浮点加法换了顺序结果就不同，编译器不会自己把它向量化，所以写明分几路 */
+/**
+ * 浮点加法换了顺序结果就不同，编译器不会自己把它向量化，所以写明分几路。
+ * 乘加要几个周期才出结果，路数少了处理器只能干等
+ */
 float dot(const float* __restrict a, const float* __restrict b, int count) {
     float lanes[kLanes] = {};
     for (int i = 0; i < count; i += kLanes) {
@@ -40,11 +43,12 @@ float dot(const float* __restrict a, const float* __restrict b, int count) {
             lanes[lane] += a[i + lane] * b[i + lane];
         }
     }
-    float sum = 0.0f;
-    for (const float lane : lanes) {
-        sum += lane;
+    for (int half = kLanes / 2; half > 0; half /= 2) {
+        for (int lane = 0; lane < half; ++lane) {
+            lanes[lane] += lanes[lane + half];
+        }
     }
-    return sum;
+    return lanes[0];
 }
 
 } // namespace
@@ -61,7 +65,8 @@ Resampler::Resampler(int sourceRate) {
     }
     phases_ = std::min(up_, kMaxPhases);
     const double cutoff = kPassband * std::min(1.0, static_cast<double>(kSampleRate) / sourceRate);
-    const int half = (static_cast<int>(std::ceil(kZeroCrossings / cutoff)) + kLanes - 1) / kLanes * kLanes;
+    constexpr int kStep = kLanes / 2;
+    const int half = (static_cast<int>(std::ceil(kZeroCrossings / cutoff)) + kStep - 1) / kStep * kStep;
     taps_ = 2 * half;
     table_.resize(static_cast<size_t>(phases_) * taps_);
     for (int phase = 0; phase < phases_; ++phase) {
@@ -108,20 +113,23 @@ void Resampler::flush(std::vector<float>& out) {
 void Resampler::drain(std::vector<float>& out, int64_t limit) {
     const int64_t available = base_ + static_cast<int64_t>(pending_.size());
     const int before = taps_ / 2 - 1;
-    while (produced_ < limit) {
-        const int64_t scaled = produced_ * down_;
-        const int64_t first = scaled / up_ - before;
-        if (first + taps_ > available) {
-            break;
-        }
-        const int phase = static_cast<int>(scaled % up_ * phases_ / up_);
-        const float* row = table_.data() + static_cast<size_t>(phase) * taps_;
-        const float* source = pending_.data() + (first - base_);
-        out.push_back(dot(row, source, taps_));
+    // 输出第 n 个样本落在输入的第 n * down / up 个，逐个累加，不用每次都做除法
+    int64_t whole = produced_ * down_ / up_;
+    int part = static_cast<int>(produced_ * down_ % up_);
+    const int wholeStep = down_ / up_;
+    const int partStep = down_ % up_;
+    while (produced_ < limit && whole - before + taps_ <= available) {
+        const int phase = phases_ == up_ ? part : static_cast<int>(static_cast<int64_t>(part) * phases_ / up_);
+        out.push_back(dot(table_.data() + static_cast<size_t>(phase) * taps_, pending_.data() + (whole - before - base_), taps_));
         ++produced_;
+        whole += wholeStep;
+        part += partStep;
+        if (part >= up_) {
+            part -= up_;
+            ++whole;
+        }
     }
-    const int64_t next = produced_ * down_ / up_ - before;
-    const int64_t used = std::clamp<int64_t>(next - base_, 0, static_cast<int64_t>(pending_.size()));
+    const int64_t used = std::clamp<int64_t>(whole - before - base_, 0, static_cast<int64_t>(pending_.size()));
     pending_.erase(pending_.begin(), pending_.begin() + used);
     base_ += used;
 }

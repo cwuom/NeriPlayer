@@ -22,8 +22,8 @@ struct SongTiming {
     std::optional<int> offsetMs;
 };
 
-/** 把模型的原始输出变成对数概率，就地修改 */
-void normalizeScores(float* scores, int frames, int symbols);
+/** 把模型的原始输出变成 FrameScores 用的格式，packed 和 scores 一样多个数 */
+void packScores(const float* scores, int frames, int symbols, uint16_t* packed);
 
 /**
  * 给整首歌的每个字定时间

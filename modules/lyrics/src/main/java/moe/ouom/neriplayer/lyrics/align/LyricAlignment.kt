@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.lyrics.align
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
+import kotlin.math.abs
 
 /** 一行里每个字唱的时间，按音频的时间轴，单位毫秒；[unitEnds] 是各个字在原文里的终点 */
 class AlignedLyricLine(
@@ -71,16 +72,14 @@ fun applyLyricAlignment(
 ): AlignedLyrics {
     val placed = alignment.placedLines
     val shift = (alignment.offsetMs ?: 0).toLong()
-    val onsets = if (alignment.timed) shiftOnsets(entries, placed, shift) else estimateOnsets(entries, placed)
+    val expected = if (alignment.timed) shiftOnsets(entries, placed, shift) else estimateOnsets(entries, placed)
+    val onsets = inOrder(expected, placed)
     val lead = minOf(lyricOffsetMs, lyricOffsetMs + shift).coerceIn(0L, MAX_LEAD_MS)
     val starts = showTimes(onsets, placed, lead)
     val retimed = entries.mapIndexed { index, entry ->
         val nextStart = starts.getOrNull(index + 1) ?: maxOf(starts[index], entry.endTimeMs)
         placed[index]?.takeIf { it.trusted }?.let { entry.withWords(it, starts[index], lyricOffsetMs) }
-            ?: entry.copy(
-                startTimeMs = (starts[index] + lyricOffsetMs).coerceAtLeast(0L),
-                endTimeMs = (nextStart + lyricOffsetMs).coerceAtLeast(0L)
-            )
+            ?: entry.shiftedWords(expected[index] - entry.startTimeMs, onsets.around(index)).movedTo(starts[index], nextStart, lyricOffsetMs)
     }
     val translations = assignLineRoles(entries, alignment.timed).translationOf
     return AlignedLyrics(foldTranslations(retimed, translations), entries, retimed)
@@ -92,9 +91,18 @@ private const val MAX_LEAD_MS = 1_500L
 private val AlignedLyricLine.onset: Long get() = startMs.first().toLong()
 private val AlignedLyricLine.release: Long get() = endMs.last().toLong()
 
-/** 没对上的行按歌词自带的时间，加上整体偏移 */
+/**
+ * 没对上的行按歌词自带的时间，加上整体偏移
+ *
+ * 自带逐字时间的歌词，行和字的时间一样准，跟着最近的那行对上的走；从中间断开过的歌词，前后两段才都对得上
+ */
 private fun shiftOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>, shift: Long): List<Long> =
-    entries.mapIndexed { index, entry -> placed[index]?.onset ?: (entry.startTimeMs + shift) }
+    entries.mapIndexed { index, entry ->
+        placed[index]?.onset ?: (entry.startTimeMs + if (entry.words.isNullOrEmpty()) shift else nearestShift(entries, placed, index) ?: shift)
+    }
+
+private fun nearestShift(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>, index: Int): Long? =
+    placed.keys.minByOrNull { abs(it - index) }?.let { placed.getValue(it).shiftFrom(entries[it]) }
 
 /** 没有时间戳、又没对上的行（作者、段落名之类），在前后两个对上的行之间均匀分布 */
 private fun estimateOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLyricLine>): List<Long> {
@@ -117,17 +125,25 @@ private fun estimateOnsets(entries: List<LyricEntry>, placed: Map<Int, AlignedLy
     return onsets.asList()
 }
 
-/** 每一行开始显示的时间，按音频的时间轴；没对上的行夹在前后两个对上的行之间 */
-private fun showTimes(onsets: List<Long>, placed: Map<Int, AlignedLyricLine>, lead: Long): List<Long> {
+/** 没对上的行夹在前后两个对上的行之间 */
+private fun inOrder(onsets: List<Long>, placed: Map<Int, AlignedLyricLine>): List<Long> {
     val latest = LongArray(onsets.size)
     var nextKnown = Long.MAX_VALUE
     for (index in onsets.indices.reversed()) {
         nextKnown = placed[index]?.onset ?: nextKnown
         latest[index] = minOf(onsets[index], nextKnown)
     }
+    var earliest = 0L
+    return latest.mapIndexed { index, onset -> (placed[index]?.onset ?: maxOf(onset, earliest)).also { earliest = it } }
+}
+
+private fun List<Long>.around(index: Int): LongRange = (getOrNull(index - 1) ?: 0L)..(getOrNull(index + 1) ?: Long.MAX_VALUE)
+
+/** 每一行开始显示的时间，按音频的时间轴；没对上的行夹在前后两个对上的行之间 */
+private fun showTimes(onsets: List<Long>, placed: Map<Int, AlignedLyricLine>, lead: Long): List<Long> {
     var previousStart = 0L
     var previousRelease = 0L
-    return latest.mapIndexed { index, onset ->
+    return onsets.mapIndexed { index, onset ->
         previousStart = maxOf(previousStart, minOf(onset, maxOf(onset - lead, previousRelease)))
         previousRelease = maxOf(previousRelease, placed[index]?.release ?: previousStart)
         previousStart
@@ -145,6 +161,22 @@ private fun LyricEntry.withWords(line: AlignedLyricLine, showAt: Long, lyricOffs
     }
     val start = (showAt + lyricOffsetMs).coerceAtLeast(0L)
     return copy(startTimeMs = start, endTimeMs = maxOf(words.last().endTimeMs, start), words = words)
+}
+
+/** 没对上的行自带的逐字时间跟着一起挪；挪完和前后两行的先后对不上（不在 [between] 里），就只按行显示 */
+private fun LyricEntry.shiftedWords(shift: Long, between: LongRange): LyricEntry =
+    copy(words = words?.map { it.movedBy(shift) }?.takeIf { it.firstOrNull()?.startTimeMs in between })
+
+private fun WordTiming.movedBy(shift: Long) = copy(startTimeMs = startTimeMs + shift, endTimeMs = endTimeMs + shift)
+
+private fun LyricEntry.movedTo(showAt: Long, nextShowAt: Long, lyricOffsetMs: Long): LyricEntry {
+    val words = words?.map {
+        val moved = it.movedBy(lyricOffsetMs)
+        moved.copy(startTimeMs = moved.startTimeMs.coerceAtLeast(0L), endTimeMs = moved.endTimeMs.coerceAtLeast(0L))
+    }
+    val start = minOf((showAt + lyricOffsetMs).coerceAtLeast(0L), words?.first()?.startTimeMs ?: Long.MAX_VALUE)
+    val end = words?.last()?.endTimeMs?.coerceAtLeast(start) ?: (nextShowAt + lyricOffsetMs).coerceAtLeast(0L)
+    return copy(startTimeMs = start, endTimeMs = end, words = words)
 }
 
 /** 译文并进逐字的那一行，和带逐字时间的歌词文件一样显示；原文没有逐字时间时保持两行，由界面合并 */

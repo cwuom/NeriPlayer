@@ -44,6 +44,7 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -110,8 +111,9 @@ private const val MIN_HAPTIC_INTERVAL_MS = 28L
  */
 @Stable
 internal class LyricOffsetRulerState(private val offset: LyricBehaviorSheetState) {
-    // 打开时定下来；原来存的值可能在常用范围之外，滑走以后还要能滑回去
-    val range: LyricOffsetSliderRange = offset.sliderRange
+    // 只会变长；原来存的值可能在常用范围之外，滑走以后还要能滑回去
+    var range: LyricOffsetSliderRange by mutableStateOf(offset.sliderRange)
+        private set
     var positionMs by mutableFloatStateOf(offset.currentOffset.toFloat())
         private set
     private var gliding: Job? = null
@@ -135,6 +137,13 @@ internal class LyricOffsetRulerState(private val offset: LyricBehaviorSheetState
     fun select(offsetMs: Float) {
         gliding?.cancel()
         offset.setSliderValue(inRange(offsetMs))
+    }
+
+    /** 歌词整体错开很多时，校准的结果在常用范围之外，尺子跟着变长 */
+    fun calibrate(offsetMs: Long) {
+        gliding?.cancel()
+        offset.setSliderValue(offsetMs.toFloat())
+        range = range.reaching(offset.currentOffset)
     }
 
     suspend fun catchUp() = glideTo(offset.currentOffset.toFloat(), NeriMotion.smooth(), 0f) {}
@@ -180,16 +189,23 @@ internal class LyricOffsetHaptics(
     }
 }
 
-/** 歌词偏移：左边说明方向，右边是数值，下面是尺子 */
+/** 歌词偏移：左边说明方向，右边是数值，下面是尺子；[calibration] 在最下面，算出来的偏移交给它的参数 */
 @Composable
-internal fun LyricOffsetControls(state: LyricBehaviorSheetState, onCommit: () -> Unit) {
+internal fun LyricOffsetControls(
+    state: LyricBehaviorSheetState,
+    onCommit: () -> Unit,
+    calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit = {}
+) {
     val ruler = remember(state) { LyricOffsetRulerState(state) }
     val scope = rememberCoroutineScope()
     val commit by rememberUpdatedState(onCommit)
-    val select: (Float) -> Unit = { target ->
-        ruler.select(target)
+    val settle: () -> Unit = {
         commit()
         scope.launch { ruler.catchUp() }
+    }
+    val select: (Float) -> Unit = { target ->
+        ruler.select(target)
+        settle()
     }
     LyricSettingsCard {
         Row(
@@ -208,6 +224,10 @@ internal fun LyricOffsetControls(state: LyricBehaviorSheetState, onCommit: () ->
             LyricOffsetValue(state.currentOffset)
         }
         LyricOffsetRuler(ruler, state, select, onSettled = { commit() })
+        calibration { target ->
+            ruler.calibrate(target)
+            settle()
+        }
     }
 }
 

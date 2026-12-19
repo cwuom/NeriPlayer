@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -122,7 +121,7 @@ internal fun LyricSettingRow(
     Row(
         modifier = modifier
             .lyricToggleModifier(enabled, checked, onCheckedChange)
-            .rowDivider(if (divider) colors.onSurface.copy(alpha = DIVIDER_ALPHA) else Color.Transparent)
+            .rowDivider(visible = divider)
             .heightIn(min = RowMinHeight)
             .padding(horizontal = LyricRowPadding, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -137,9 +136,13 @@ internal fun LyricSettingRow(
 }
 
 /** 画在行的上边，不占高度，两行之间没有缝 */
-private fun Modifier.rowDivider(color: Color): Modifier = drawBehind {
-    val inset = LyricRowPadding.toPx()
-    drawRect(color, Offset(inset, 0f), Size(size.width - inset, 0.5.dp.toPx()))
+@Composable
+internal fun Modifier.rowDivider(visible: Boolean = true): Modifier {
+    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (visible) DIVIDER_ALPHA else 0f)
+    return drawBehind {
+        val inset = LyricRowPadding.toPx()
+        drawRect(color, Offset(inset, 0f), Size(size.width - inset, 0.5.dp.toPx()))
+    }
 }
 
 @Composable

@@ -132,6 +132,38 @@ bool melMatchesTraining() {
     return true;
 }
 
+bool loudnessDoesNotMatter() {
+    const std::vector<float> input = noise(2 * kSampleRate);
+    std::vector<std::vector<float>> windows;
+    for (const float gain : {1.0f, 0.05f, 20.0f}) {
+        std::vector<float> scaled(input);
+        for (float& sample : scaled) {
+            sample *= gain;
+        }
+        MelRecorder recorder(kSampleRate);
+        recorder.push(scaled.data(), static_cast<int>(scaled.size()));
+        recorder.finish();
+        windows.emplace_back(static_cast<std::size_t>(kMelBands) * kWindowMelFrames);
+        recorder.window(0, windows.back().data());
+    }
+    for (std::size_t i = 0; i < windows[0].size(); ++i) {
+        CHECK(std::fabs(windows[1][i] - windows[0][i]) < 2e-3f && std::fabs(windows[2][i] - windows[0][i]) < 2e-3f);
+    }
+    return true;
+}
+
+bool packedScoresAreLogProbabilities() {
+    const float scores[] = {0.0f, 0.0f, 3.0f, 3.0f - std::log(3.0f), -200.0f, 5.0f, std::nanf(""), 0.0f};
+    std::vector<uint16_t> packed(8);
+    packScores(scores, 4, 2, packed.data());
+    const FrameScores result{packed.data(), 4, 2};
+    CHECK(std::fabs(result.at(0, 0) - std::log(0.5f)) < 1e-3f);
+    CHECK(std::fabs(result.at(1, 0) - std::log(0.75f)) < 1e-3f && std::fabs(result.at(1, 1) - std::log(0.25f)) < 1e-3f);
+    CHECK(result.at(2, 0) < -63.0f && result.at(2, 1) == 0.0f);
+    CHECK(std::isfinite(result.at(3, 0)) && std::isfinite(result.at(3, 1)));
+    return true;
+}
+
 bool silenceStaysFinite() {
     MelRecorder recorder(48000);
     const std::vector<float> silence(48000 * 20, 0.0f);
@@ -183,12 +215,14 @@ struct FakeSong {
     }
 
     FrameScores scores() {
-        normalizeScores(values.data(), frames, kSymbols);
-        return {values.data(), frames, kSymbols};
+        packed.resize(values.size());
+        packScores(values.data(), frames, kSymbols, packed.data());
+        return {packed.data(), frames, kSymbols};
     }
 
     int frames;
     std::vector<float> values;
+    std::vector<uint16_t> packed;
     Lyrics lyrics;
     std::vector<int> onsets;
     std::vector<int> lineStarts;
@@ -311,6 +345,32 @@ FakeSong faintSong(float loudness, int missing = -1) {
         }
     }
     return song;
+}
+
+/** 十分钟以上的歌，回溯表一次装不下，要分段重算 */
+bool longSongsAreTimedInPieces() {
+    FakeSong song = ordinarySong(170);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(worstOnsetWithin(timing, song, 40));
+    CHECK(timing.trusted == std::vector<uint8_t>(170, 1));
+    return true;
+}
+
+/** 第三行实际唱在第一行之前，只有它该被去掉：第二行虽然比它更不确定，却和第一行接得上 */
+bool oneMisplacedLineDoesNotTakeOthersWithIt() {
+    FakeSong song(60.0);
+    const double starts[] = {20.0, 24.0, 8.0, 30.0, 34.0, 38.0, 42.0, 46.0};
+    const float loudness[] = {9.0f, 3.4f, 4.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f};
+    for (int line = 0; line < 8; ++line) {
+        song.addLine(starts[line], line, false);
+        for (int unit = song.lyrics.firstUnit(line); unit < song.lyrics.lineEnds[line]; ++unit) {
+            song.sing(song.lyrics.symbols[unit], song.onsets[unit] / 1000.0, loudness[line]);
+        }
+    }
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, song.lineStarts);
+    CHECK(timing.offsetMs == 0);
+    CHECK((timing.trusted == std::vector<uint8_t>{1, 1, 0, 1, 1, 1, 1, 1}));
+    return true;
 }
 
 bool lineTimesVouchForFaintSinging() {
@@ -500,13 +560,17 @@ bool sessionJoinsWindowsInOrder() {
         CHECK(window == 0 || !session.storeScores(window, output.data(), kSymbols + 1));
         CHECK(!session.ready());
         CHECK(session.storeScores(window, output.data(), kSymbols));
+        // 后面的窗口不受释放影响，前面的不能再取
+        std::vector<float> later(mel.size());
+        CHECK(!session.readWindow(window, later.data()));
+        CHECK(window == 2 || (session.readWindow(2, later.data()) && later == mel));
     }
     CHECK(session.ready() && !session.storeScores(windows, mel.data(), kSymbols));
     CHECK(!session.readWindow(0, mel.data()));
     const FrameScores scores = session.scores();
     CHECK(scores.frames == 37 * kScoreFramesPerSecond && scores.symbols == kSymbols);
     for (int frame = 0; frame < scores.frames; ++frame) {
-        CHECK(std::fabs(scores.at(frame)[1] - scores.at(frame)[0] - static_cast<float>(frame) / 1000.0f) < 1e-5f);
+        CHECK(std::fabs(scores.at(frame, 1) - scores.at(frame, 0) - static_cast<float>(frame) / 1000.0f) <= kScoreStep);
     }
     return true;
 }
@@ -646,6 +710,8 @@ int main() {
         {"resamplerRejectsUnusableRates", resamplerRejectsUnusableRates},
         {"melMatchesTraining", melMatchesTraining},
         {"silenceStaysFinite", silenceStaysFinite},
+        {"loudnessDoesNotMatter", loudnessDoesNotMatter},
+        {"packedScoresAreLogProbabilities", packedScoresAreLogProbabilities},
         {"untimedLyricsFindTheirPlace", untimedLyricsFindTheirPlace},
         {"sharedOffsetIsFound", sharedOffsetIsFound},
         {"missingPassageSplitsTheOffset", missingPassageSplitsTheOffset},
@@ -653,6 +719,8 @@ int main() {
         {"randomLineTimesAreIgnored", randomLineTimesAreIgnored},
         {"unsungLineIsNotTrusted", unsungLineIsNotTrusted},
         {"lyricsOfAnotherSongAreNotTrusted", lyricsOfAnotherSongAreNotTrusted},
+        {"longSongsAreTimedInPieces", longSongsAreTimedInPieces},
+        {"oneMisplacedLineDoesNotTakeOthersWithIt", oneMisplacedLineDoesNotTakeOthersWithIt},
         {"lineTimesVouchForFaintSinging", lineTimesVouchForFaintSinging},
         {"mumbledSongIsJudgedByItsOwnLevel", mumbledSongIsJudgedByItsOwnLevel},
         {"unsungLineOfMumbledSongIsNotTrusted", unsungLineOfMumbledSongIsNotTrusted},

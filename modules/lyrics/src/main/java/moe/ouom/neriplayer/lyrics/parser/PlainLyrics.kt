@@ -64,6 +64,7 @@ private const val TIMESTAMP_STEP_MS = 10L
 fun List<LyricEntry>.hasRealLineTimes(): Boolean {
     val gaps = zipWithNext { line, next -> next.startTimeMs - line.startTimeMs }
     if (gaps.all { it == 0L }) return false
+    if (any { !it.words.isNullOrEmpty() }) return true
     if (size < MIN_LINES_TO_JUDGE) return true
     val interval = gaps.min()
     if (interval < MIN_SPREAD_INTERVAL_MS) return true

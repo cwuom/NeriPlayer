@@ -22,7 +22,7 @@ int SongSession::finishAudio() {
 }
 
 bool SongSession::readWindow(int index, float* out) const {
-    if (recorder_ == nullptr || index < 0 || index >= windows_) {
+    if (recorder_ == nullptr || index < stored_ || index >= windows_) {
         return false;
     }
     recorder_->window(index, out);
@@ -40,11 +40,13 @@ bool SongSession::storeScores(int index, const float* values, int symbols) {
         scores_.reserve(static_cast<std::size_t>(frames_) * symbols);
     }
     const std::size_t start = scores_.size();
-    scores_.insert(scores_.end(), core, core + static_cast<std::size_t>(count) * symbols);
-    normalizeScores(scores_.data() + start, count, symbols);
+    scores_.resize(start + static_cast<std::size_t>(count) * symbols);
+    packScores(core, count, symbols, scores_.data() + start);
     ++stored_;
     if (ready()) {
         recorder_.reset();
+    } else {
+        recorder_->releaseBefore(stored_);
     }
     return true;
 }

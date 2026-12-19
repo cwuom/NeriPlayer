@@ -24,6 +24,7 @@ import java.io.File
 private const val FILES_DIRECTORY = "lyric-align"
 private const val RUNTIME_DIRECTORY = "karaoke"
 private const val RESULTS_DIRECTORY = "lyric-alignments"
+private const val RECALIBRATED_FILE = "lyric-recalibrated"
 private const val FETCHED_DIRECTORY = "lyric-align-audio"
 
 /**
@@ -63,7 +64,7 @@ object LyricWordAlignment {
         ).also(LyricAlignController::start)
         val aligner = LyricAligner(
             port = PlayerLyricAlignPort(
-                assets = controller.assets,
+                controller = controller,
                 fetcher = LowestQualityFetcher(
                     directory = File(context.cacheDir, FETCHED_DIRECTORY),
                     calls = repositories.sharedOkHttpClient,
@@ -74,18 +75,31 @@ object LyricWordAlignment {
             // 和人声分离用同样的线程数，两边同时开着时不用重建推理线程池
             engine = OnDeviceLyricAlignEngine(context, adviseKaraoke(profile).balanced.threads),
             store = LyricAlignmentStore(File(context.cacheDir, RESULTS_DIRECTORY)),
+            recalibrated = RecalibratedLyrics(File(context.noBackupFilesDir, RECALIBRATED_FILE)),
             scope = scope,
-            dispatcher = Dispatchers.IO.limitedParallelism(1, "lyric-align")
+            dispatcher = Dispatchers.IO.limitedParallelism(1, "lyric-align"),
+            onRecalibrated = ::reloadExternalLyrics
         )
         return Parts(controller, aligner)
     }
 }
 
+/** 蓝牙、悬浮歌词和词幕各自存着一份歌词 */
+private fun reloadExternalLyrics() {
+    val song = PlayerManager.currentSongFlow.value ?: return
+    PlayerManager.externalLyricOutput.syncLyriconSong(song)
+    PlayerManager.externalLyricOutput.syncLyrics(song)
+}
+
 private class PlayerLyricAlignPort(
-    override val assets: Flow<LyricAlignAssets?>,
+    controller: LyricAlignController,
     private val fetcher: LowestQualityFetcher
 ) : LyricAlignPort {
     private val audio = PlayingAudioLookup(PlayerManagerPlayingMediaPort)
+
+    override val assets: Flow<LyricAlignAssets?> = controller.assets
+
+    override val installedAssets: Flow<LyricAlignAssets?> = controller.installedAssets
 
     override val media: Flow<Any?> get() = PlayerManager.currentMediaUrlFlow
 

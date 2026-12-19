@@ -132,8 +132,10 @@ class WordAlignmentStatusTest {
         val worded = plain.map { it.copy(words = listOf(WordTiming(1_000L, 2_000L, 2))) }
 
         assertEquals(
-            CoreCommonR.string.lyric_word_alignment_native,
-            wordAlignmentStatus(ready, SongWordAlignment(worded, LyricAlignUpdate.Idle)).text
+            WordAlignmentStatus(
+                CoreCommonR.string.lyric_word_alignment_native, actions = listOf(WordAlignmentAction.RECALIBRATE)
+            ),
+            wordAlignmentStatus(ready, SongWordAlignment(worded, LyricAlignUpdate.Idle))
         )
         assertEquals(
             CoreCommonR.string.lyric_word_alignment_no_lyrics,
@@ -142,12 +144,33 @@ class WordAlignmentStatusTest {
     }
 
     @Test
+    fun `a song being recalibrated can go back at any time`() {
+        val worded = plain.map { it.copy(words = listOf(WordTiming(1_000L, 2_000L, 2))) }
+        val aligned = LyricAlignUpdate.Aligned(applyLyricAlignment(worded, LyricAlignment(emptyList(), 0, true), 0L), 1, 2)
+        fun status(update: LyricAlignUpdate) = wordAlignmentStatus(ready, SongWordAlignment(worded, update))
+
+        val restore = listOf(WordAlignmentAction.RESTORE)
+        assertEquals(
+            WordAlignmentStatus(CoreCommonR.string.lyric_word_alignment_recalibrated, listOf(1, 2), actions = restore),
+            status(aligned)
+        )
+        listOf(LyricAlignUpdate.WaitingForAudio, LyricAlignUpdate.Listening(0.5f), LyricAlignUpdate.NoMatch, LyricAlignUpdate.Failed)
+            .forEach { update ->
+                assertEquals(progressStatus(update).copy(actions = restore), status(update))
+                assertTrue(wordAlignmentStatus(ready, song(update)).actions.isEmpty())
+            }
+        assertEquals(CoreCommonR.string.lyric_word_alignment_ready, progressStatus(LyricAlignUpdate.Idle).text)
+    }
+
+    @Test
     fun `actions reach the controller`() {
         val controller = mock(LyricAlignController::class.java)
 
         var chosen = 0
 
-        WordAlignmentAction.entries.forEach { controller.perform(it) { chosen++ } }
+        val recalibrated = ArrayList<Boolean>()
+        WordAlignmentAction.entries.forEach { controller.perform(it, recalibrated::add) { chosen++ } }
+        assertEquals(listOf(true, false), recalibrated)
 
         verify(controller, times(2)).download()
         verify(controller).delete()

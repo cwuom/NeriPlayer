@@ -80,7 +80,7 @@ class WordAlignmentStatusContentTest {
 
         composeRule.runOnIdle {
             assertEquals(1, launched.size)
-            verify(controller).importFrom(ApplicationProvider.getApplicationContext<Application>().contentResolver, picked)
+            verify(controller).importFrom(ApplicationProvider.getApplicationContext<Application>().contentResolver, picked, true)
         }
     }
 

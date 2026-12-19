@@ -15,4 +15,14 @@
     <string name="lyric_word_alignment_device">Not supported on this device</string>
     <string name="lyric_word_alignment_not_published">The model has not been published yet. You can import it from files</string>
     <string name="lyric_word_alignment_installed">The installed model still takes up space</string>
+    <string name="lyric_word_alignment_recalibrate">Recalibrate to the Singing</string>
+    <string name="lyric_word_alignment_restore">Use the Original</string>
+    <string name="lyric_word_alignment_recalibrated">Recalibrated to the singing, %1$d of %2$d lines replaced</string>
+    <string name="lyric_offset_calibrate">Calibrate</string>
+    <string name="lyric_offset_calibrate_desc">Listens to the song and syncs the lyrics to the singing</string>
+    <string name="lyric_offset_calibrate_model">The listening model has to be downloaded first</string>
+    <string name="lyric_offset_calibrated">In sync with the singing</string>
+    <string name="lyric_offset_uneven">The gap changes during the song, so one offset cannot fix it. Word-timed lyrics above can</string>
+    <string name="lyric_offset_no_match">The lyrics do not match this recording, so nothing was changed</string>
+    <string name="lyric_offset_failed">The audio could not be read, so nothing was changed</string>
 </resources>

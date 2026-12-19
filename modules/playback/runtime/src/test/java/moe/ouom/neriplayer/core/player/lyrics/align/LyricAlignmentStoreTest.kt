@@ -46,6 +46,17 @@ class LyricAlignmentStoreTest {
     }
 
     @Test
+    fun `a result nobody has shown yet has no lyric offset and can be completed later`() {
+        store.write("song", stored(lyricOffsetMs = null))
+        assertNull(checkNotNull(store.read("song")).lyricOffsetMs)
+
+        store.write("song", stored(lyricOffsetMs = -300L))
+
+        assertEquals(-300L, checkNotNull(store.read("song")).lyricOffsetMs)
+        assertEquals(1, directory.listFiles()!!.size)
+    }
+
+    @Test
     fun `a damaged file is ignored and removed`() {
         store.write("song", stored())
         val file = directory.listFiles()!!.single()
@@ -105,7 +116,7 @@ class LyricAlignmentStoreTest {
         ).forEach { assertNotEquals(key, it) }
     }
 
-    private fun stored(offsetMs: Int? = 0, lyricOffsetMs: Long = 0L) = StoredAlignment(
+    private fun stored(offsetMs: Int? = 0, lyricOffsetMs: Long? = 0L) = StoredAlignment(
         LyricAlignment(
             lines = listOf(AlignedLyricLine(3, intArrayOf(1, 2), intArrayOf(10, 20), intArrayOf(20, 45), trusted = true)),
             offsetMs = offsetMs,
@@ -115,7 +126,7 @@ class LyricAlignmentStoreTest {
     )
 
     private companion object {
-        /** 格式、歌词偏移、两个标记和行偏移之后就是行数的最高字节 */
-        const val LINE_COUNT_OFFSET = 1 + 8 + 1 + 1 + 4
+        /** 格式、有没有歌词偏移、歌词偏移、两个标记和行偏移之后就是行数的最高字节 */
+        const val LINE_COUNT_OFFSET = 1 + 1 + 8 + 1 + 1 + 4
     }
 }

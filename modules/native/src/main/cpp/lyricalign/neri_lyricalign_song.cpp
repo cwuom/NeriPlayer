@@ -183,7 +183,7 @@ double resemblance(const FrameScores& scores, const Lyrics& lyrics, const std::v
         for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit] && !lyrics.aside(unit); ++i, ++count) {
             float best = kLowestLogProbability;
             for (int frame = std::max(spans[unit].first, 0); frame <= spans[unit].last; ++frame) {
-                best = std::max(best, scores.at(frame)[lyrics.symbols[i]]);
+                best = std::max(best, scores.at(frame, lyrics.symbols[i]));
             }
             sum += best;
         }
@@ -270,7 +270,9 @@ LineOffsets voteOffsets(const Lyrics& lyrics, const Draft& draft, const std::vec
     const int needed = std::max(whole.votes + kMinJumpVotes, static_cast<int>(std::ceil(kMinJumpGain * whole.votes)));
     int bestVotes = needed - 1;
     LineOffsets offsets;
-    for (int cut = kMinOffsetVotes; cut + kMinOffsetVotes <= lines; ++cut) {
+    // 一个偏移已经对上几乎所有行时，分成两段也多不出这么多
+    const int lastCut = needed <= lines ? lines - kMinOffsetVotes : 0;
+    for (int cut = kMinOffsetVotes; cut <= lastCut; ++cut) {
         const OffsetVote before = densest({shifts.begin(), shifts.begin() + cut});
         const OffsetVote after = densest({shifts.begin() + cut, shifts.end()});
         const bool jumped = before.convincing(cut) && after.convincing(lines - cut) &&
@@ -303,11 +305,12 @@ std::vector<uint8_t> corroboratedLines(
     return agreed;
 }
 
-/** 几行同时开始时（对唱、译文），要越过它们找到真正的下一行 */
-int nextLineStart(const std::vector<int>& lineStartMs, int line, int songMs) {
+/** 下一行唱的时间。几行同时开始时（对唱、译文）要越过它们；音频剪掉过一段时，断开处前后两行用的偏移不一样 */
+int nextLineStart(const std::vector<int>& lineStartMs, const std::vector<int>& offsetMs, int line, int songMs) {
+    const int start = lineStartMs[line] + offsetMs[line];
     for (std::size_t next = line + 1; next < lineStartMs.size(); ++next) {
-        if (lineStartMs[next] > lineStartMs[line]) {
-            return lineStartMs[next];
+        if (lineStartMs[next] > lineStartMs[line] && lineStartMs[next] + offsetMs[next] > start) {
+            return lineStartMs[next] + offsetMs[next];
         }
     }
     return songMs;
@@ -329,7 +332,7 @@ void refineByLine(
             continue;
         }
         const int start = lineStartMs[line] + offsetMs[line];
-        const int next = nextLineStart(lineStartMs, line, songMs - offsetMs[line]) + offsetMs[line];
+        const int next = nextLineStart(lineStartMs, offsetMs, line, songMs);
         const int end = std::min(next, start + kMaxLineMs) + kLineMarginMs;
         const int first = std::clamp((start - kLineMarginMs) / kFrameMs, 0, scores.frames - 1);
         const int shortest = first + 2 * lyrics.symbolCount(line) + 3;
@@ -351,29 +354,32 @@ void refineByLine(
     }
 }
 
-/** 可信的行必须一行接一行往后走；次序反了说明其中一行放错了，去掉可信度低的那行 */
+/** 可信的行必须一行接一行往后走；次序反了说明有行放错了，这一行比和它冲突的每一行都可信才留下，否则去掉它 */
 void dropMisordered(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_t>& trusted) {
     std::vector<int> kept;
     for (int line = 0; line < lyrics.lines(); ++line) {
         if (!trusted[line]) {
             continue;
         }
-        while (!kept.empty() && firstFrame(lyrics, draft, kept.back()) > firstFrame(lyrics, draft, line)) {
-            if (draft.confidence[kept.back()] > draft.confidence[line]) {
-                trusted[line] = 0;
-                break;
-            }
-            trusted[kept.back()] = 0;
-            kept.pop_back();
+        const int start = firstFrame(lyrics, draft, line);
+        const auto conflicts = std::find_if(kept.begin(), kept.end(), [&](int other) {
+            return firstFrame(lyrics, draft, other) > start;
+        });
+        const bool convincing = std::all_of(conflicts, kept.end(), [&](int other) {
+            return draft.confidence[other] <= draft.confidence[line];
+        });
+        if (!convincing) {
+            trusted[line] = 0;
+            continue;
         }
-        if (trusted[line]) {
-            kept.push_back(line);
-        }
+        std::for_each(conflicts, kept.end(), [&](int other) { trusted[other] = 0; });
+        kept.erase(conflicts, kept.end());
+        kept.push_back(line);
     }
 }
 
-/** 跳过的垫词接在前一个字后面，行首的和第一个唱出来的字一起亮 */
-void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, SongTiming& timing) {
+/** 跳过的垫词接在前一个字后面，行首的和第一个唱出来的字一起亮；行尾的不能拖到 lineLimit 以后 */
+void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, int lineLimit, SongTiming& timing) {
     const int first = lyrics.firstUnit(line);
     const int end = lyrics.lineEnds[line];
     for (int unit = first; unit < end; ++unit) {
@@ -384,7 +390,7 @@ void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, Song
         while (sung < end && draft.spans[sung].first < 0) {
             ++sung;
         }
-        const int limit = sung < end ? timing.startMs[sung] : timing.endMs[unit - 1] + kReleaseMs;
+        const int limit = sung < end ? timing.startMs[sung] : std::min(timing.endMs[unit - 1] + kReleaseMs, lineLimit);
         const int start = unit > first ? std::min(timing.endMs[unit - 1], limit) : limit;
         timing.startMs[unit] = start;
         timing.endMs[unit] = std::max(std::min(start + kReleaseMs, limit), start + kFrameMs);
@@ -409,7 +415,7 @@ void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& dr
             timing.endMs[unit] = std::max(std::min(release, next), timing.startMs[unit] + kFrameMs);
             next = timing.startMs[unit];
         }
-        placeSkippedAsides(lyrics, draft, line, timing);
+        placeSkippedAsides(lyrics, draft, line, limit, timing);
         if (timing.trusted[line]) {
             limit = timing.startMs[first];
         }
@@ -418,17 +424,21 @@ void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& dr
 
 } // namespace
 
-void normalizeScores(float* scores, int frames, int symbols) {
+void packScores(const float* scores, int frames, int symbols, uint16_t* packed) {
+    constexpr float kLargest = 65535.0f;
     for (int frame = 0; frame < frames; ++frame) {
-        float* row = scores + static_cast<std::size_t>(frame) * symbols;
+        const float* row = scores + static_cast<std::size_t>(frame) * symbols;
+        uint16_t* out = packed + static_cast<std::size_t>(frame) * symbols;
         const float top = *std::max_element(row, row + symbols);
-        double sum = 0.0;
+        float sum = 0.0f;
         for (int symbol = 0; symbol < symbols; ++symbol) {
-            sum += std::exp(static_cast<double>(row[symbol] - top));
+            sum += std::exp(row[symbol] - top);
         }
-        const auto total = static_cast<float>(top + std::log(sum));
+        const float total = top + std::log(sum);
         for (int symbol = 0; symbol < symbols; ++symbol) {
-            row[symbol] -= total;
+            // 不是数的也当成最不可能的
+            const float steps = (total - row[symbol]) / kScoreStep + 0.5f;
+            out[symbol] = static_cast<uint16_t>(steps < kLargest ? std::max(steps, 0.0f) : kLargest);
         }
     }
 }

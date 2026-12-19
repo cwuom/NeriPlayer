@@ -22,16 +22,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignController
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAlignUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricAligner
+import moe.ouom.neriplayer.core.player.lyrics.align.LyricOffsetUpdate
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
+import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
 import moe.ouom.neriplayer.ui.component.lyrics.SongWordAlignment
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActions
@@ -62,15 +66,37 @@ internal class NowPlayingWordAlignment(
 
     val aligned: AlignedLyrics? by derivedStateOf { (update as? LyricAlignUpdate.Aligned)?.lyrics }
 
+    /** 没有时间的歌词，偏移没有东西可以对 */
+    val hasOffset: Boolean = lyrics.hasRealLineTimes()
+
+    private var aligner by mutableStateOf<LyricAligner?>(null)
+
     /** 页面看得见时才对齐，看不见就停下 */
     fun following(lifecycle: Lifecycle): suspend CoroutineScope.() -> Unit = { follow(lifecycle) }
 
     private suspend fun follow(lifecycle: Lifecycle) {
         val song = song ?: return
         val aligner = withContext(Dispatchers.IO) { findAligner() } ?: return
+        this.aligner = aligner
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             aligner.align(song, lyrics, lyricOffsetMs).collect { update = it }
         }
+    }
+
+    /** 歌词自带逐词时间时，换成听出来的，或者换回原来的 */
+    fun recalibrate(enabled: Boolean) {
+        if (song == null) return
+        if (enabled) aligner?.recalibrate(song, lyrics) else aligner?.restore(lyrics)
+    }
+
+    fun measureOffset(): Flow<LyricOffsetUpdate> {
+        val aligner = aligner
+        return if (song == null || aligner == null) emptyFlow() else aligner.measureOffset(song, lyrics, lyricOffsetMs)
+    }
+
+    /** 偏移存下以后调用。正在显示的还是原来的歌词时，这次调的是它的时间，不是听出来的时间 */
+    fun onOffsetCommitted() {
+        if (song != null && aligned == null) aligner?.forgetOffset(song, lyrics)
     }
 }
 
@@ -108,11 +134,12 @@ internal fun LyricWordAlignmentToggle() {
 @Composable
 internal fun LyricWordAlignmentToggle(controller: LyricAlignController) {
     val setup by controller.state.collectAsStateWithLifecycle()
+    val alignment = LocalShownLyrics.current?.wordAlignment
     LyricWordAlignmentItem(
         setup = setup,
-        song = LocalShownLyrics.current?.let { SongWordAlignment(it.wordAlignment.lyrics, it.wordAlignment.update) },
+        song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
         onEnabledChange = controller::setEnabled,
-        onAction = rememberWordAlignmentActions(controller)
+        onAction = rememberWordAlignmentActions(controller) { alignment?.recalibrate(it) }
     )
 }
 

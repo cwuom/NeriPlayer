@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
+import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
@@ -49,6 +50,8 @@ internal data class LoadedLyricsState(
         // 单独给了翻译或者清空过翻译时，原文里自带的那份一直不显示
         val timed = if (rawTranslatedLyrics == null) aligned.lyrics else aligned.lyrics.map { it.copy(translation = null) }
         return copy(
+            // 高级歌词会直接解析网易云的逐词原文，留着它就看不到新的时间
+            rawLyrics = rawLyrics?.takeUnless(::isNeteaseYrc),
             lyrics = timed,
             // 翻译原文里还是旧的行时间，重新解析会配错行，只用已经跟着原文走的那一份；空白表示用户清空过
             rawTranslatedLyrics = rawTranslatedLyrics?.takeIf(String::isBlank),

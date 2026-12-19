@@ -13,6 +13,10 @@ constexpr double kTargetRms = 0.1;
 constexpr double kRmsFloor = 1e-6;
 constexpr float kPowerFloor = 1e-6f;
 
+/** 对数能量存成 16 位，从这个数开始，一格 1/1024。再安静的歌放大以后，低于它的也还在 kPowerFloor 以下 */
+constexpr float kLowestLogPower = -40.0f;
+constexpr float kLogPowerStep = 1.0f / 1024;
+
 /**
  * 第 k 帧的中心在第 160k + 80 个样本，400 点的窗从 160k - 120 开始
  * 第 -1 帧也会碰到开头的声音，所以从它算起，前面垫上静音
@@ -24,8 +28,9 @@ double melOf(double hz) {
     return 2595.0 * std::log10(1.0 + hz / 700.0);
 }
 
-float compress(float power) {
-    return (std::log(std::max(power, kPowerFloor)) + 4.0f) / 4.0f;
+uint16_t packPower(float power) {
+    const float steps = (std::log(power) - kLowestLogPower) / kLogPowerStep + 0.5f;
+    return static_cast<uint16_t>(std::clamp(steps, 0.0f, 65535.0f));
 }
 
 } // namespace
@@ -105,19 +110,19 @@ void MelRecorder::analyzeFrame(const float* samples) {
     if (slot == 0) {
         blocks_.emplace_back(static_cast<size_t>(kBlockFrames) * kMelBands);
     }
-    float* target = blocks_.back().data() + slot * kMelBands;
+    uint16_t* target = blocks_.back().data() + slot * kMelBands;
     for (int band = 0; band < kMelBands; ++band) {
         const Band& shape = bands_[band];
         float sum = 0.0f;
         for (int i = 0; i < shape.count; ++i) {
             sum += re[shape.firstBin + i] * weights_[shape.firstWeight + i];
         }
-        target[band] = sum;
+        target[band] = packPower(sum);
     }
     ++frames_;
 }
 
-const float* MelRecorder::frame(int64_t index) const {
+const uint16_t* MelRecorder::frame(int64_t index) const {
     const int64_t stored = index - kFirstFrame;
     if (stored < 0 || stored >= frames_) {
         return nullptr;
@@ -125,17 +130,26 @@ const float* MelRecorder::frame(int64_t index) const {
     return blocks_[static_cast<size_t>(stored / kBlockFrames)].data() + stored % kBlockFrames * kMelBands;
 }
 
+void MelRecorder::releaseBefore(int index) {
+    const int64_t first = static_cast<int64_t>(index) * kCoreMelFrames - kContextMelFrames - kFirstFrame;
+    const auto unused = std::min<int64_t>(first / kBlockFrames, static_cast<int64_t>(blocks_.size()));
+    for (int64_t block = 0; block < unused; ++block) {
+        std::vector<uint16_t>().swap(blocks_[static_cast<size_t>(block)]);
+    }
+}
+
 void MelRecorder::window(int index, float* out) const {
     const double rms = std::sqrt(energy_ / static_cast<double>(std::max<int64_t>(samples_, 1)));
     const double gain = kTargetRms / (rms + kRmsFloor);
-    const auto powerGain = static_cast<float>(gain * gain);
-    const float silence = compress(0.0f);
+    const float floor = std::log(kPowerFloor);
+    const auto lowest = static_cast<float>(kLowestLogPower + 2.0 * std::log(gain));
+    const auto shown = [floor](float logPower) { return (std::max(logPower, floor) + 4.0f) / 4.0f; };
     const int64_t first = static_cast<int64_t>(index) * kCoreMelFrames - kContextMelFrames;
     for (int t = 0; t < kWindowMelFrames; ++t) {
-        const float* power = frame(first + t);
+        const uint16_t* power = frame(first + t);
         for (int band = 0; band < kMelBands; ++band) {
             out[static_cast<size_t>(band) * kWindowMelFrames + t] =
-                power == nullptr ? silence : compress(power[band] * powerGain);
+                power == nullptr ? shown(floor) : shown(lowest + kLogPowerStep * static_cast<float>(power[band]));
         }
     }
 }

@@ -97,6 +97,18 @@ class LyricAlignControllerTest {
     }
 
     @Test
+    fun `importing only to calibrate leaves the switch alone`() = controllerTest { controller ->
+        release.publish()
+        release.installRuntime()
+        controller.importFiles(release.picked(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"), enable = false)
+        controller.awaitInstall { it == KaraokeInstallState.Installed }
+
+        assertFalse(controller.state.value.enabled)
+        assertNull(controller.assets.first())
+        assertNotNull(controller.installedAssets.first())
+    }
+
+    @Test
     fun `chosen files are opened through the system`() = controllerTest { controller ->
         release.publish()
         release.installRuntime()

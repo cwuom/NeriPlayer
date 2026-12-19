@@ -10,13 +10,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
@@ -28,12 +32,16 @@ import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
 import moe.ouom.neriplayer.lyrics.align.lyricFingerprint
+import moe.ouom.neriplayer.lyrics.align.measureLyricShift
 import java.io.IOException
 
 /** 对齐过程需要从外面读取的状态 */
 internal interface LyricAlignPort {
     /** 没有开启或没有装好时为 null；刚启动、还没查清楚时不给结果 */
     val assets: Flow<LyricAlignAssets?>
+
+    /** 装好了就有，不管有没有开启；用户自己点的校准只看它 */
+    val installedAssets: Flow<LyricAlignAssets?>
 
     /** 播放器换了音频地址就有新值；同一首歌也可能中途换成另一版录音 */
     val media: Flow<Any?>
@@ -46,9 +54,9 @@ internal interface LyricAlignPort {
 }
 
 /**
- * 给正在播放的歌词补上逐字时间
+ * 给正在播放的歌词补上逐字时间，或者校准它的偏移
  *
- * 只有界面或外部歌词正在收集 [align] 时才工作，停止收集就取消。同一时间只算一首，
+ * 只有界面或外部歌词正在收集 [align]、[measureOffset] 时才工作，停止收集就取消。同一时间只算一首，
  * 算过的直接从存储里读；声音只听一遍，换歌词来源后马上就能重新对齐。
  * 歌曲没有缓存完整时另取一份最低音质来听，取不到才等缓存
  */
@@ -56,10 +64,23 @@ class LyricAligner internal constructor(
     private val port: LyricAlignPort,
     private val engine: LyricAlignEngine,
     private val store: LyricAlignmentStore,
+    private val recalibrated: RecalibratedLyrics,
     private val scope: CoroutineScope,
-    private val dispatcher: CoroutineDispatcher
+    private val dispatcher: CoroutineDispatcher,
+    /** 播放页以外显示的歌词要重新取一遍 */
+    private val onRecalibrated: () -> Unit = {}
 ) {
-    private class Request(val song: SongItem, val entries: List<LyricEntry>, val lyricOffsetMs: () -> Long)
+    private class Request(val song: SongItem, val entries: List<LyricEntry>, val lyricOffsetMs: () -> Long) {
+        val fingerprint: String = lyricFingerprint(entries)
+        val hasWords: Boolean = entries.any { !it.words.isNullOrEmpty() }
+    }
+
+    /** 对齐走到的一步 */
+    private sealed interface Step {
+        class Progress(val update: LyricAlignProgress) : Step
+
+        class Done(val key: String, val stored: StoredAlignment) : Step
+    }
 
     private class Heard(val audio: String, val version: String, val song: AlignableSong)
 
@@ -69,6 +90,9 @@ class LyricAligner internal constructor(
     private var unreadable: Pair<String, String>? = null
     private var forgetJob: Job? = null
 
+    /** 另取来的音频，解码器没空时留着，下次不用再下载 */
+    private var fetched: Pair<String, FetchedAudio>? = null
+
     /** 另取音频失败的那份录音，只能等它缓存完整；听成别的歌之后可以再试 */
     @Volatile
     private var unreachable: String? = null
@@ -76,10 +100,30 @@ class LyricAligner internal constructor(
     /** [lyricOffsetMs] 在算完的那一刻才读取，刚打开页面时设置可能还没有加载 */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun align(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): Flow<LyricAlignUpdate> {
-        if (entries.isEmpty() || entries.any { !it.words.isNullOrEmpty() }) return flowOf(LyricAlignUpdate.Idle)
+        if (entries.isEmpty()) return flowOf(LyricAlignUpdate.Idle)
         val request = Request(song, entries, lyricOffsetMs)
-        return combine(port.assets, port.media) { assets, _ -> assets }
-            .transformLatest { assets -> if (assets == null) emit(LyricAlignUpdate.Idle) else follow(request, assets) }
+        return combine(port.assets, port.media, replacing(request)) { assets, _, replacing -> assets to replacing }
+            .transformLatest { (assets, replacing) ->
+                emitAll(steps(request, assets.takeIf { replacing }).map { it.shown(request) })
+            }
+            .distinctUntilChanged()
+            .flowOn(dispatcher)
+    }
+
+    /**
+     * 现在显示的歌词用多少偏移才和歌声同步。没有开启自动生成也能用，只要模型装好了
+     *
+     * 换上了听出来的时间的歌词本来就是同步的，回到刚换上时的偏移就行
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun measureOffset(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): Flow<LyricOffsetUpdate> {
+        if (entries.isEmpty()) return flowOf(LyricAlignUpdate.Idle)
+        val request = Request(song, entries, lyricOffsetMs)
+        val replaced = combine(port.assets, replacing(request)) { assets, replacing -> replacing && assets != null }
+        return combine(port.installedAssets, port.media, replaced) { assets, _, replacing -> assets to replacing }
+            .transformLatest { (assets, replacing) ->
+                emitAll(steps(request, assets).map { it.measured(request, replacing) })
+            }
             .distinctUntilChanged()
             .flowOn(dispatcher)
     }
@@ -90,13 +134,78 @@ class LyricAligner internal constructor(
      * 给不显示进度的外部歌词用，换歌时由调用方取消
      */
     suspend fun await(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): AlignedLyrics? {
-        val result = align(song, entries, lyricOffsetMs)
-            .first { it != LyricAlignUpdate.WaitingForAudio && it !is LyricAlignUpdate.Listening }
+        val result = align(song, entries, lyricOffsetMs).first { it !is LyricAlignProgress || !it.pending }
         return (result as? LyricAlignUpdate.Aligned)?.lyrics
     }
 
-    private suspend fun FlowCollector<LyricAlignUpdate>.follow(request: Request, assets: LyricAlignAssets) {
-        val fingerprint = lyricFingerprint(request.entries)
+    /** 歌词自带逐字时间时，改用听出来的；它们从换上那一刻的偏移算起 */
+    fun recalibrate(song: SongItem, entries: List<LyricEntry>) = changeRecalibrated {
+        clearStartingOffset(song, entries)
+        recalibrated.add(lyricFingerprint(entries))
+    }
+
+    /** 用回歌词自带的逐字时间 */
+    fun restore(entries: List<LyricEntry>) = changeRecalibrated { recalibrated.remove(lyricFingerprint(entries)) }
+
+    private fun changeRecalibrated(change: suspend () -> Unit) {
+        scope.launch {
+            withContext(dispatcher) { change() }
+            onRecalibrated()
+        }
+    }
+
+    /**
+     * 用户给原来的歌词调过偏移
+     *
+     * 以前换上逐字时间时记下的偏移已经不对，下次换上时重新记，否则调过的部分会算两次
+     */
+    fun forgetOffset(song: SongItem, entries: List<LyricEntry>) {
+        scope.launch(dispatcher) { clearStartingOffset(song, entries) }
+    }
+
+    private suspend fun clearStartingOffset(song: SongItem, entries: List<LyricEntry>) {
+        val assets = port.installedAssets.first() ?: return
+        val playing = port.playingAudio(song) ?: return
+        val key = alignmentKey(playing.identity, lyricFingerprint(entries), assets.version)
+        store.read(key)?.let { store.write(key, StoredAlignment(it.alignment)) }
+    }
+
+    /** 没有逐字时间的歌词自动换上；自带的只在用户选了重新校准以后才换 */
+    private fun replacing(request: Request): Flow<Boolean> =
+        if (request.hasWords) recalibrated.fingerprints.map { request.fingerprint in it }.distinctUntilChanged() else flowOf(true)
+
+    private fun steps(request: Request, assets: LyricAlignAssets?): Flow<Step> = flow {
+        if (assets == null) emit(Step.Progress(LyricAlignUpdate.Idle)) else follow(request, assets)
+    }
+
+    private fun Step.shown(request: Request): LyricAlignUpdate = when (this) {
+        is Step.Progress -> update
+        is Step.Done -> if (stored.alignment.usable) {
+            LyricAlignUpdate.Aligned(
+                lyrics = applyLyricAlignment(request.entries, stored.alignment, startingOffset(request)),
+                alignedLines = stored.alignment.trustedLines,
+                totalLines = stored.alignment.lines.size
+            )
+        } else {
+            LyricAlignUpdate.NoMatch
+        }
+    }
+
+    private fun Step.measured(request: Request, replacing: Boolean): LyricOffsetUpdate = when (this) {
+        is Step.Progress -> update
+        is Step.Done -> when {
+            !stored.alignment.usable -> LyricAlignUpdate.NoMatch
+            replacing -> LyricOffsetUpdate.Measured(startingOffset(request))
+            else -> measureLyricShift(request.entries, stored.alignment)?.let { LyricOffsetUpdate.Measured(-it) }
+                ?: LyricOffsetUpdate.Uneven
+        }
+    }
+
+    /** 第一次换上时记下当时的偏移 */
+    private fun Step.Done.startingOffset(request: Request): Long =
+        stored.lyricOffsetMs ?: request.lyricOffsetMs().also { store.write(key, StoredAlignment(stored.alignment, it)) }
+
+    private suspend fun FlowCollector<Step>.follow(request: Request, assets: LyricAlignAssets) {
         var patient = false
         while (true) {
             val playing = port.playingAudio(request.song)
@@ -104,8 +213,8 @@ class LyricAligner internal constructor(
                 waitForAudio()
                 continue
             }
-            val key = alignmentKey(playing.identity, fingerprint, assets.version)
-            store.read(key)?.let { return emit(it.show(request)) }
+            val key = alignmentKey(playing.identity, request.fingerprint, assets.version)
+            store.read(key)?.let { return emit(Step.Done(key, it)) }
             // 刚换歌时先等一轮：很快切走的歌不用下载，播放器也能先把开头缓冲好
             if (playing.ready == null && (!patient || playing.identity == unreachable)) {
                 patient = true
@@ -117,25 +226,25 @@ class LyricAligner internal constructor(
         }
     }
 
-    private suspend fun FlowCollector<LyricAlignUpdate>.waitForAudio() {
-        emit(LyricAlignUpdate.WaitingForAudio)
+    private suspend fun FlowCollector<Step>.waitForAudio() {
+        emit(Step.Progress(LyricAlignUpdate.WaitingForAudio))
         delay(AUDIO_POLL_MS)
     }
 
     /** 返回 null 表示这次听不了：没有轮到解码器，过一会儿再试；或者取不到音频，等缓存完整 */
-    private suspend fun FlowCollector<LyricAlignUpdate>.compute(
+    private suspend fun FlowCollector<Step>.compute(
         request: Request,
         assets: LyricAlignAssets,
         playing: PlayingAudio,
         key: String
-    ): LyricAlignUpdate? = turn.withLock {
+    ): Step? = turn.withLock {
         // 排队时另一个界面可能刚算完同一首
-        store.read(key)?.let { return it.show(request) }
-        if (unreadable == playing.identity to assets.version) return LyricAlignUpdate.Failed
+        store.read(key)?.let { return Step.Done(key, it) }
+        if (unreadable == playing.identity to assets.version) return Step.Progress(LyricAlignUpdate.Failed)
         try {
-            val plan = engine.plan(request.entries, assets) ?: return LyricAlignUpdate.UnsupportedLyrics
+            val plan = engine.plan(request.entries, assets) ?: return Step.Progress(LyricAlignUpdate.UnsupportedLyrics)
             val song = hear(request.song, playing, assets) ?: return null
-            alignNow(song, plan, request, key)
+            alignNow(song, plan, key)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: IOException) {
@@ -144,24 +253,26 @@ class LyricAligner internal constructor(
             fail(playing, assets, error)
         } catch (error: LinkageError) {
             fail(playing, assets, error)
+        } finally {
+            forgetLater()
         }
     }
 
-    private fun fail(playing: PlayingAudio, assets: LyricAlignAssets, error: Throwable): LyricAlignUpdate {
+    private fun fail(playing: PlayingAudio, assets: LyricAlignAssets, error: Throwable): Step {
         NPLogger.w(TAG, "lyrics could not be aligned", error)
         unreadable = playing.identity to assets.version
-        return LyricAlignUpdate.Failed
+        return Step.Progress(LyricAlignUpdate.Failed)
     }
 
-    private suspend fun FlowCollector<LyricAlignUpdate>.hear(
+    private suspend fun FlowCollector<Step>.hear(
         song: SongItem,
         playing: PlayingAudio,
         assets: LyricAlignAssets
     ): AlignableSong? {
         heard?.takeIf { it.audio == playing.identity && it.version == assets.version }?.let { return it.song }
-        forget()
-        emit(LyricAlignUpdate.Listening(0f))
-        val onProgress: suspend (Float) -> Unit = { emit(LyricAlignUpdate.Listening(it)) }
+        releaseHeard()
+        val onProgress: suspend (Float) -> Unit = { emit(Step.Progress(LyricAlignUpdate.Listening(it))) }
+        onProgress(0f)
         val ready = playing.ready
         val heardNow = if (ready == null) {
             hearFetched(song, playing, assets, onProgress)
@@ -171,6 +282,7 @@ class LyricAligner internal constructor(
         val listened = heardNow ?: return null
         heard = Heard(playing.identity, assets.version, listened)
         unreachable = null
+        unreadable = null
         return listened
     }
 
@@ -180,41 +292,46 @@ class LyricAligner internal constructor(
         assets: LyricAlignAssets,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong? {
-        try {
-            port.fetchAudio(song, playing)?.use { return engine.hear(it.audio, assets, onProgress) }
+        if (fetched?.first != playing.identity) {
+            dropFetched()
+            fetched = port.fetchAudio(song, playing)?.let { playing.identity to it }
+        }
+        val copy = fetched?.second
+        if (copy == null) {
+            unreachable = playing.identity
+            return null
+        }
+        var busy = false
+        return try {
+            engine.hear(copy.audio, assets, onProgress).also { busy = it == null }
         } catch (error: IOException) {
             // 另取的这份读不了，正在播放的那份缓存完整后也许能读
             NPLogger.w(TAG, "fetched audio could not be read", error)
+            unreachable = playing.identity
+            null
+        } finally {
+            if (!busy) dropFetched()
         }
-        unreachable = playing.identity
-        return null
     }
 
-    private fun alignNow(song: AlignableSong, plan: LyricAlignPlan, request: Request, key: String): LyricAlignUpdate {
-        forgetLater()
-        val alignment = song.align(plan) ?: return LyricAlignUpdate.NoMatch
-        val stored = StoredAlignment(alignment, request.lyricOffsetMs())
+    private fun dropFetched() {
+        fetched?.second?.close()
+        fetched = null
+    }
+
+    private fun alignNow(song: AlignableSong, plan: LyricAlignPlan, key: String): Step {
+        val alignment = song.align(plan) ?: return Step.Progress(LyricAlignUpdate.NoMatch)
+        val stored = StoredAlignment(alignment)
         store.write(key, stored)
         NPLogger.d(
             TAG,
             "aligned ${alignment.trustedLines}/${alignment.lines.size} lines, " +
                 "timed=${alignment.timed}, offset=${alignment.offsetMs}"
         )
-        return stored.show(request)
+        return Step.Done(key, stored)
     }
 
-    private fun StoredAlignment.show(request: Request): LyricAlignUpdate =
-        if (!alignment.usable) {
-            LyricAlignUpdate.NoMatch
-        } else {
-            LyricAlignUpdate.Aligned(
-                lyrics = applyLyricAlignment(request.entries, alignment, lyricOffsetMs),
-                alignedLines = alignment.trustedLines,
-                totalLines = alignment.lines.size
-            )
-        }
-
-    /** 听过的内容占几 MB 内存，一会儿没人再换歌词就释放 */
+    /** 听过的内容、读音表和另取的音频，一会儿没人再用就释放 */
     private fun forgetLater() {
         forgetJob?.cancel()
         forgetJob = scope.launch(dispatcher) {
@@ -223,9 +340,15 @@ class LyricAligner internal constructor(
         }
     }
 
-    private fun forget() {
+    private fun releaseHeard() {
         heard?.song?.close()
         heard = null
+    }
+
+    private fun forget() {
+        releaseHeard()
+        dropFetched()
+        engine.rest()
     }
 
     internal companion object {

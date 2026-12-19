@@ -7,15 +7,17 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
  * 一次对齐的结果
  *
- * [lyricOffsetMs] 是对齐时这首歌的歌词偏移。对齐已经把歌词放到了唱的那一刻，当时的偏移不用再算；
- * 用户以后再调，就在它的基础上整体移动
+ * [lyricOffsetMs] 是第一次换上它时这首歌的歌词偏移。对齐已经把歌词放到了唱的那一刻，当时的偏移不用再算；
+ * 用户以后再调，就在它的基础上整体移动。还没有换上过时为空
  */
-internal class StoredAlignment(val alignment: LyricAlignment, val lyricOffsetMs: Long)
+internal class StoredAlignment(val alignment: LyricAlignment, val lyricOffsetMs: Long? = null)
 
 /** 音频、歌词、模型和对齐的算法都相同，对齐结果才相同；文件名里看不出是哪首歌 */
 internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, modelVersion: String): String =
@@ -24,10 +26,10 @@ internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, model
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
 /** 对齐的规则改了就加一，以前存的结果不再使用 */
-private const val ALIGNER_REVISION = 2
+private const val ALIGNER_REVISION = 3
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
-private const val FORMAT = 1
+private const val FORMAT = 2
 private const val MAX_LINES = 20_000
 private const val MAX_UNITS = 4_096
 
@@ -52,29 +54,33 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     /** 存不下只影响下次打开的速度 */
     @Synchronized
     fun write(key: String, stored: StoredAlignment) {
+        val temporary = File(directory, "$key.tmp")
         try {
             directory.mkdirs()
-            val temporary = File(directory, "$key.tmp")
             DataOutputStream(temporary.outputStream().buffered()).use { encode(stored, it) }
-            if (!temporary.renameTo(fileOf(key))) throw IOException("cannot move alignment into place")
+            Files.move(temporary.toPath(), fileOf(key).toPath(), StandardCopyOption.REPLACE_EXISTING)
             trim()
         } catch (error: IOException) {
             NPLogger.w(TAG, "alignment was not stored", error)
+            temporary.delete()
         }
     }
 
     private fun fileOf(key: String) = File(directory, key + EXTENSION)
 
     private fun trim() {
-        val files = directory.listFiles { file -> file.name.endsWith(EXTENSION) } ?: return
+        val (files, unfinished) = (directory.listFiles() ?: return).partition { it.name.endsWith(EXTENSION) }
+        unfinished.forEach(File::delete)
         if (files.size <= limit) return
-        files.sortedBy(File::lastModified).take(files.size - limit).forEach(File::delete)
+        // 多删一成，不用每存一首都来排一次；先取出时间，排序时不再反复读文件信息
+        files.map { it to it.lastModified() }.sortedBy { it.second }.take(files.size - limit + limit / 10).forEach { it.first.delete() }
     }
 
     private fun encode(stored: StoredAlignment, output: DataOutputStream) {
         val alignment = stored.alignment
         output.writeByte(FORMAT)
-        output.writeLong(stored.lyricOffsetMs)
+        output.writeBoolean(stored.lyricOffsetMs != null)
+        output.writeLong(stored.lyricOffsetMs ?: 0L)
         output.writeBoolean(alignment.timed)
         output.writeBoolean(alignment.offsetMs != null)
         output.writeInt(alignment.offsetMs ?: 0)
@@ -89,7 +95,8 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
 
     private fun decode(input: DataInputStream): StoredAlignment {
         if (input.readByte().toInt() != FORMAT) throw IOException("Unknown alignment format")
-        val lyricOffsetMs = input.readLong()
+        val started = input.readBoolean()
+        val lyricOffsetMs = input.readLong().takeIf { started }
         val timed = input.readBoolean()
         val hasOffset = input.readBoolean()
         val offsetMs = input.readInt().takeIf { hasOffset }

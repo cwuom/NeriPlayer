@@ -7,6 +7,7 @@ import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TeeDataSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -44,12 +45,22 @@ internal class LowestQualityFetcher(
     private val sources: (Call.Factory) -> DataSource.Factory?
 ) {
     /** 太长、取不到或者中途断开时返回 null */
-    suspend fun fetch(song: SongItem, playingKey: String): FetchedAudio? = withContext(Dispatchers.IO) {
-        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return@withContext null
-        runCatchingNonCancellation { resolve(song, playingKey) }
-            .onFailure { NPLogger.w(TAG, "no lowest quality address: id=${song.id}", it) }
-            .getOrDefault(emptyList())
-            .firstNotNullOfOrNull { download(it) }
+    suspend fun fetch(song: SongItem, playingKey: String): FetchedAudio? {
+        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return null
+        var fetched: FetchedAudio? = null
+        try {
+            withContext(Dispatchers.IO) {
+                fetched = runCatchingNonCancellation { resolve(song, playingKey) }
+                    .onFailure { NPLogger.w(TAG, "no lowest quality address: id=${song.id}", it) }
+                    .getOrDefault(emptyList())
+                    .firstNotNullOfOrNull { download(it) }
+            }
+            return fetched
+        } catch (cancellation: CancellationException) {
+            // 刚下载完就被取消时，调用方拿不到它
+            fetched?.close()
+            throw cancellation
+        }
     }
 
     private suspend fun download(url: String): FetchedAudio? {

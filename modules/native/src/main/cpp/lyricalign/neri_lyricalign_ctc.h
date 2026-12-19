@@ -6,13 +6,17 @@
 
 namespace neri::lyricalign {
 
-/** 模型输出：每 20 毫秒一帧，每帧是各个读音符号的对数概率，编号 0 是空白 */
+/** 对数概率按负数存成 16 位，一格这么大；最低能存到 -64 */
+constexpr float kScoreStep = 1.0f / 1024;
+
+/** 模型输出：每 20 毫秒一帧，每帧是各个读音符号的对数概率，编号 0 是空白。由 packScores 写成 */
 struct FrameScores {
-    const float* values = nullptr;
+    const uint16_t* values = nullptr;
     int frames = 0;
     int symbols = 0;
 
-    const float* at(int frame) const { return values + static_cast<std::size_t>(frame) * symbols; }
+    const uint16_t* row(int frame) const { return values + static_cast<std::size_t>(frame) * symbols; }
+    float at(int frame, int symbol) const { return -kScoreStep * static_cast<float>(row(frame)[symbol]); }
 };
 
 /** 读音符号按顺序平铺；unitEnds[i] 是第 i 个字的符号终点，lineEnds[i] 是第 i 行的字终点 */

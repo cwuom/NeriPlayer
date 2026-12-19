@@ -32,9 +32,10 @@ import java.nio.ByteBuffer
 internal class AudioSampleReader(private val source: DataSource, private val uri: Uri) : Closeable {
     private val track = SampleBuffer()
     private val position = PositionHolder()
-    private var input = open(0L)
+    private var input: ExtractorInput
     private var ended = false
     private val extractor = try {
+        input = open(0L)
         recognize().also { it.init(FirstAudioTrack(track)) }
     } catch (error: IOException) {
         // 构造失败时调用方拿不到对象，打开的文件要在这里关上
