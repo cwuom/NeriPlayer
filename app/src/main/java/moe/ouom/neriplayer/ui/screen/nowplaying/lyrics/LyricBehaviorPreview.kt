@@ -25,7 +25,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -126,13 +125,11 @@ private fun PreviewStage(lines: List<PreviewLine>, offsetMs: Long, mode: LyricsS
 
 /** 位置一直在变，只有换句时才需要重新组合 */
 @Composable
-private fun rememberPreviewLineIndex(lines: List<PreviewLine>, position: State<Long>, offsetMs: Long): State<Int> {
-    val latestOffset = rememberUpdatedState(offsetMs)
-    return remember(lines, position) {
-        val entries = lines.map { it.entry }
-        derivedStateOf { findCurrentLineIndex(entries, (position.value + latestOffset.value).coerceAtLeast(0L)) }
-    }
-}
+private fun rememberPreviewLineIndex(lines: List<PreviewLine>, position: State<Long>, offsetMs: Long): State<Int> =
+    remember(Triple(lines, position, offsetMs)) { previewLineIndex(lines.map { it.entry }, position, offsetMs) }
+
+private fun previewLineIndex(entries: List<LyricEntry>, position: State<Long>, offsetMs: Long): State<Int> =
+    derivedStateOf { findCurrentLineIndex(entries, (position.value + offsetMs).coerceAtLeast(0L)) }
 
 /** 往后唱时新的一句从下面上来，往回调时反过来 */
 private fun AnimatedContentTransitionScope<Int>.changeLine(forward: Boolean): ContentTransform {
