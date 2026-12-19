@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
 
 namespace neri::lyricalign {
 namespace {
@@ -16,6 +17,11 @@ constexpr float kSkippedAsideCost = 16.0f;
 /** 整行跳过的代价，加上每个符号一份。太小时，唱得含糊的行会被跳过；太大时，音频里没有的行会挤进别的行里 */
 constexpr float kMissingLineCost = 30.0f;
 constexpr float kMissingSymbolCost = 4.0f;
+/** 一行唱到一半，前后这么多帧里都听不到人唱时，再停下去每帧扣一点：一句歌词很少跨过间奏。长音也听不出符号，所以扣得很轻 */
+constexpr int kPauseFrames = 35;
+constexpr float kPauseFrameCost = 0.1f;
+/** 空白的概率比这低，就算听到了人唱 */
+constexpr float kHeardBlank = 0.5f;
 /** 行首离歌词写的时间在这么多帧以内不扣分，再远每帧扣一点，扣到上限为止 */
 constexpr int kHintSlackFrames = 15;
 constexpr float kHintFrameCost = 0.5f;
@@ -30,7 +36,7 @@ constexpr std::size_t kMaxCells = std::size_t{1} << 30;
  * 每一帧可以停在原状态、走到下一个，或者跳过一个可以省略的状态
  */
 struct StateChain {
-    /** 取这一帧的哪个概率，等于 symbols 时是歌词里没有的人声 */
+    /** 取这一帧的哪个概率，等于 symbols 时是歌词里没有的人声，再加一是一行中间的停顿 */
     std::vector<int> column;
     std::vector<int> unit;
     /** 可以省略前一个状态时是 0，否则是负无穷 */
@@ -70,6 +76,7 @@ struct StateChain {
 };
 
 StateChain buildChain(const Lyrics& lyrics, const LineRules& rules, int foreignVoice) {
+    const int pause = foreignVoice + 1;
     StateChain chain;
     chain.add(foreignVoice, false, -1);
     // 落在刚加的空白和符号上
@@ -93,7 +100,8 @@ StateChain buildChain(const Lyrics& lyrics, const LineRules& rules, int foreignV
             }
             for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit]; ++i) {
                 const int symbol = lyrics.symbols[i];
-                chain.add(0, false, -1);
+                // 一行还没开始时的空白不算停顿
+                chain.add(previous < 0 ? 0 : pause, false, -1);
                 // 相邻两个符号相同时，中间必须有空白才分得开
                 chain.add(symbol, symbol != previous, unit);
                 previous = symbol;
@@ -182,14 +190,29 @@ void advance(
     }
 }
 
+/** 每一帧是不是前后都听不到人唱 */
+std::vector<uint8_t> quietFrames(const FrameScores& scores, int firstFrame, int frames) {
+    const float limit = -std::log(kHeardBlank) / kScoreStep;
+    std::vector<uint8_t> quiet(frames, 1);
+    int clearedTo = 0;
+    for (int t = 0; t < frames; ++t) {
+        if (static_cast<float>(scores.row(firstFrame + t)[0]) > limit) {
+            const int end = std::min(t + kPauseFrames + 1, frames);
+            std::fill(quiet.begin() + std::max(clearedTo, t - kPauseFrames), quiet.begin() + end, 0);
+            clearedTo = end;
+        }
+    }
+    return quiet;
+}
+
 /** 从前往后逐帧算每个状态的最高得分，随时可以从存下来的某一帧重新开始 */
 class Search {
 public:
-    Search(const FrameScores& scores, const StateChain& chain, int firstFrame)
+    Search(const FrameScores& scores, const StateChain& chain, int firstFrame, std::vector<uint8_t> quiet)
         : scores_(scores), chain_(chain), firstFrame_(firstFrame), states_(chain.size()),
           // 前面垫两格负无穷，往回看一个或两个状态时不用判断边界
           bufferA_(states_ + 2, kImpossible), bufferB_(states_ + 2, kImpossible),
-          emission_(states_), row_(scores.symbols + 1), steps_((static_cast<std::size_t>(states_) + 3) / 4 * 4, 0) {}
+          emission_(states_), row_(scores.symbols + 2), quiet_(std::move(quiet)), steps_((static_cast<std::size_t>(states_) + 3) / 4 * 4, 0) {}
 
     void start() {
         std::fill(bufferA_.begin(), bufferA_.end(), kImpossible);
@@ -242,6 +265,7 @@ private:
             row_[symbol] = kScoreStep * static_cast<float>(best - values[symbol]);
         }
         row_[scores_.symbols] = -kForeignVoiceCost;
+        row_[scores_.symbols + 1] = row_[0] - (quiet_[frame] ? kPauseFrameCost : 0.0f);
         for (int state = 0; state < states_; ++state) {
             emission_[state] = row_[chain_.column[state]];
         }
@@ -255,6 +279,7 @@ private:
     std::vector<float> bufferB_;
     std::vector<float> emission_;
     std::vector<float> row_;
+    std::vector<uint8_t> quiet_;
     std::vector<uint8_t> steps_;
 };
 
@@ -266,7 +291,7 @@ private:
 class BestPath {
 public:
     BestPath(const FrameScores& scores, const StateChain& chain, int firstFrame, int frames)
-        : chain_(chain), search_(scores, chain, firstFrame),
+        : chain_(chain), search_(scores, chain, firstFrame, quietFrames(scores, firstFrame, frames)),
           blockFrames_(std::min(Backtrack::framesThatFit(chain.size()), frames)), backtrack_(blockFrames_, chain.size()) {
         search_.start();
         for (int frame = 1; frame < frames; ++frame) {

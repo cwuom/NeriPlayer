@@ -518,23 +518,23 @@ bool heldNotesLastUntilTheVoiceStops() {
     return true;
 }
 
-/** 行末的字有两个音，第二个音没唱清楚，对到了间奏里的另一声上 */
+/** 行末的字有两个音，第二个音没唱清楚，对到了后面不远的另一声上 */
 bool strayLastSymbolDoesNotStretchTheWord() {
     FakeSong song(30.0);
     song.lyrics = {{1, 2, 3, 4, 5}, {1, 3, 4, 5}, {2, 4}, {}};
     song.sing(1, 3.0);
     song.sing(2, 3.5);
-    song.sing(3, 12.0);
+    song.sing(3, 5.0);
     song.sing(4, 20.0);
     song.sing(5, 20.4);
     song.hold(3.0, 4.2);
-    song.hold(12.0, 12.4);
+    song.hold(5.0, 5.4);
     song.hold(20.0, 21.0);
     const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
     CHECK(timing.startMs == std::vector<int>({3000, 3500, 20000, 20400}));
     CHECK(timing.endMs == std::vector<int>({3500, 4200, 20400, 21000}));
     song.voicing.clear();
-    CHECK(timeSong(song.scores(), song.lyrics, {}).endMs[1] > 12000);
+    CHECK(timeSong(song.scores(), song.lyrics, {}).endMs[1] > 5000);
     return true;
 }
 
@@ -551,6 +551,38 @@ bool heldNoteStopsAtALineThatIsNotTrusted() {
         const int next = song.lyrics.firstUnit(line + 1);
         CHECK(timing.endMs[next - 1] == timing.startMs[next]);
     }
+    return true;
+}
+
+/** 第 3 行的最后一个字唱得很轻，间奏里又有一声很像它的 */
+bool aLineDoesNotReachAcrossAnInterlude() {
+    FakeSong song(60.0);
+    for (int line = 0; line < 10; ++line) {
+        song.addLine(3.0 + line * 4.0 + (line > 3 ? 14.0 : 0.0), line);
+    }
+    const int last = song.lyrics.lineEnds[3] - 1;
+    const int symbol = song.lyrics.symbols[last];
+    song.sing(symbol, song.onsets[last] / 1000.0, 2.2f);
+    song.sing(symbol, 27.0);
+    CHECK(worstOnsetWithin(timeSong(song.scores(), song.lyrics, {}), song, 20));
+    return true;
+}
+
+/** 一行中间真的停了几秒再唱完，后半句要放在唱的地方 */
+bool aLongRestInsideALineIsKept() {
+    FakeSong song = ordinarySong(10);
+    const int last = song.lyrics.lineEnds[9] - 1;
+    const int symbol = song.lyrics.symbols[last];
+    const int frame = song.onsets[last] * kScoreFramesPerSecond / 1000;
+    for (int i = frame; i < frame + 3; ++i) {
+        song.at(i, 0) = 9.0f;
+        song.at(i, symbol) = 0.0f;
+    }
+    song.onsets[last] += 3000;
+    song.sing(symbol, song.onsets[last] / 1000.0);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(worstOnsetWithin(timing, song, 20));
+    CHECK(timing.trusted[9] == 1);
     return true;
 }
 
@@ -1026,6 +1058,8 @@ int main() {
         {"heldNotesLastUntilTheVoiceStops", heldNotesLastUntilTheVoiceStops},
         {"strayLastSymbolDoesNotStretchTheWord", strayLastSymbolDoesNotStretchTheWord},
         {"heldNoteStopsAtALineThatIsNotTrusted", heldNoteStopsAtALineThatIsNotTrusted},
+        {"aLineDoesNotReachAcrossAnInterlude", aLineDoesNotReachAcrossAnInterlude},
+        {"aLongRestInsideALineIsKept", aLongRestInsideALineIsKept},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},
         {"oneNoteCannotVouchForTwoSymbols", oneNoteCannotVouchForTwoSymbols},
         {"audibleAsidesAreTimed", audibleAsidesAreTimed},
