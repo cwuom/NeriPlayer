@@ -110,11 +110,18 @@ internal class LyricAlignInstaller(
     private fun installImports(picked: List<ImportedFile>): LyricAlignAssets {
         val target = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         val text = picked.firstNotNullOfOrNull(::manifestText)
-        // 模型要对照清单里的校验值才能确认身份；没有一起选清单时，用上次导入或下载的那份
-        val manifest = text?.let(::parseOrThrow) ?: storedManifest()
-            ?: throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
+        val manifest = manifestForImport(text)
         val placed = picked.count { place(it, manifest, target) }
         if (text == null && placed == 0) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
+        return finishImport(text, manifest, target)
+    }
+
+    /** 模型要对照清单里的校验值才能确认身份；没有一起选清单时，用上次导入或下载的那份 */
+    private fun manifestForImport(text: String?): LyricAlignManifest =
+        text?.let(::parseOrThrow) ?: storedManifest()
+            ?: throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
+
+    private fun finishImport(text: String?, manifest: LyricAlignManifest, target: String): LyricAlignAssets {
         val complete = runtimes.isRuntimeInstalled(target) && wanted(manifest).all(files::isInstalled)
         // 清单决定用哪份模型：新的还没齐、旧的还能用时，不能先换掉
         if (text != null && (complete || installed() == null)) files.writeManifest(text)

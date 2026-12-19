@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -310,6 +311,7 @@ private fun LyricOffsetRuler(
 
 /** 跟着数值震，拖动、惯性和归零都算 */
 @Composable
+@NonRestartableComposable
 private fun LyricOffsetHapticsEffect(state: LyricBehaviorSheetState) {
     val context = LocalContext.current
     LaunchedEffect(state, context) {

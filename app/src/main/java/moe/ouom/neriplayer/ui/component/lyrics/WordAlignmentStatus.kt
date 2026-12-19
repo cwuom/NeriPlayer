@@ -188,7 +188,7 @@ private val ActionEndPadding = 20.dp
 @Composable
 internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (WordAlignmentAction) -> Unit) {
     Column {
-        WordAlignmentStatusText(status)
+        WordAlignmentStatusText(status, LocalTextStyle.current, LocalContentColor.current)
         WordAlignmentProgress(status.progress, Modifier.padding(top = 8.dp, bottom = 2.dp), keepsPlace = false)
         WordAlignmentActions(status.actions, onAction)
     }
@@ -196,11 +196,7 @@ internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (
 
 /** 换一种状态时切换文字；同一种状态里只有数字在滚 */
 @Composable
-internal fun WordAlignmentStatusText(
-    status: WordAlignmentStatus,
-    style: TextStyle = LocalTextStyle.current,
-    color: Color = LocalContentColor.current
-) {
+internal fun WordAlignmentStatusText(status: WordAlignmentStatus, style: TextStyle, color: Color) {
     AnimatedContent(
         targetState = status,
         contentKey = { it.text },

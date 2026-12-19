@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -105,11 +106,7 @@ internal fun LyricBehaviorPreview(shown: ShownLyrics, extraOffsetMs: Long, mode:
 private fun PreviewStage(lines: List<PreviewLine>, offsetMs: Long, mode: LyricsSecondaryLineMode) {
     val playback = LocalNowPlayingPlaybackSource.current
     val position = playback.playbackPositionFlow.collectAsStateWithLifecycle()
-    val latestOffset = rememberUpdatedState(offsetMs)
-    val entries = remember(lines) { lines.map { it.entry } }
-    val current by remember(entries) {
-        derivedStateOf { findCurrentLineIndex(entries, (position.value + latestOffset.value).coerceAtLeast(0L)) }
-    }
+    val current by rememberPreviewLineIndex(lines, position, offsetMs)
     Box(
         // 读屏用户在播放页已经能读到歌词，这里一直在变，读出来只会打断
         modifier = Modifier.fillMaxWidth().height(PreviewHeight).testTag("lyricBehaviorPreview").clearAndSetSemantics {},
@@ -124,6 +121,16 @@ private fun PreviewStage(lines: List<PreviewLine>, offsetMs: Long, mode: LyricsS
         ) { index ->
             lines.getOrNull(index)?.let { PreviewLineContent(it, position.value, offsetMs, mode) }
         }
+    }
+}
+
+/** 位置一直在变，只有换句时才需要重新组合 */
+@Composable
+private fun rememberPreviewLineIndex(lines: List<PreviewLine>, position: State<Long>, offsetMs: Long): State<Int> {
+    val latestOffset = rememberUpdatedState(offsetMs)
+    return remember(lines, position) {
+        val entries = lines.map { it.entry }
+        derivedStateOf { findCurrentLineIndex(entries, (position.value + latestOffset.value).coerceAtLeast(0L)) }
     }
 }
 
