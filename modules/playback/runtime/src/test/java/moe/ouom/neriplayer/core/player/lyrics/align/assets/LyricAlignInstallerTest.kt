@@ -1,0 +1,255 @@
+package moe.ouom.neriplayer.core.player.lyrics.align.assets
+
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.IOException
+
+class LyricAlignInstallerTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val release by lazy { LyricAlignReleaseServer(folder.root) }
+
+    @After
+    fun tearDown() = release.close()
+
+    @Test
+    fun `everything is downloaded and verified and the runtime of karaoke is shared`() {
+        release.publish()
+        release.installRuntime()
+        val progress = ArrayList<Pair<Long, Long>>()
+        val installer = release.installer()
+        assertNull(installer.installed())
+
+        val assets = runBlocking { installer.install { done, total -> progress += done to total } }
+
+        assertArrayEquals(LyricAlignReleaseServer.MODEL, assets.model.readBytes())
+        assertArrayEquals(LyricAlignReleaseServer.PRONUNCIATION, assets.pronunciation.readBytes())
+        assertEquals(ScoreLayout(127, voiced = false), assets.scores)
+        assertEquals(750_000L to 750_000L, progress.last())
+        assertEquals(progress.sortedBy { it.first }, progress)
+        assertFalse("rt.zip" in release.requested)
+        assertEquals(assets, installer.installed())
+    }
+
+    @Test
+    fun `a newer model replaces the old one and changes the version`() {
+        release.publish()
+        release.installRuntime()
+        val old = runBlocking { release.installer().install { _, _ -> } }
+        release.publish(model = ByteArray(1_000) { 3 })
+        release.requested.clear()
+
+        val new = runBlocking { release.installer().install { _, _ -> } }
+
+        assertNotEquals(old.version, new.version)
+        assertFalse(old.model.exists())
+        assertEquals(old.pronunciation, new.pronunciation)
+        assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "t.pte"), release.requested)
+    }
+
+    @Test
+    fun `deleting removes the model but not the runtime karaoke may be using`() {
+        release.publish()
+        release.installRuntime()
+        val assets = runBlocking { release.installer().install { _, _ -> } }
+
+        release.installer().delete()
+
+        assertNull(release.installer().installed())
+        assertFalse(assets.model.exists())
+        assertTrue(release.runtimes.isRuntimeInstalled(LyricAlignReleaseServer.ABI))
+    }
+
+    @Test
+    fun `nothing is installed while any file is missing`() {
+        release.publish()
+        release.installRuntime()
+        val assets = runBlocking { release.installer().install { _, _ -> } }
+
+        assertTrue(assets.pronunciation.delete())
+        assertNull(release.installer().installed())
+
+        runBlocking { release.installer().install { _, _ -> } }
+        assertTrue(assets.runtimeDirectory.deleteRecursively())
+        assertNull(release.installer().installed())
+    }
+
+    @Test
+    fun `every way an install can fail has its own reason`() {
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, installFailure())
+
+        // 没装过卡拉 OK，清单里又没有这台设备的运行库
+        release.publish()
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, installFailure())
+
+        // 压缩包里不是应用认识的运行库
+        release.publish(runtime = ByteArray(100) { 1 })
+        assertEquals(KaraokeInstallFailure.CORRUPTED, installFailure())
+
+        release.publish(schema = LYRIC_ALIGN_MANIFEST_SCHEMA + 1)
+        assertEquals(KaraokeInstallFailure.APP_TOO_OLD, installFailure())
+
+        release.files[LYRIC_ALIGN_MANIFEST_NAME] = "{}".toByteArray()
+        assertEquals(KaraokeInstallFailure.CORRUPTED, installFailure())
+    }
+
+    @Test
+    fun `a failed update keeps the installed files usable`() {
+        release.publish()
+        release.installRuntime()
+        val assets = runBlocking { release.installer().install { _, _ -> } }
+        release.publish(model = ByteArray(1_000) { 3 })
+        release.files["t.pte"] = ByteArray(1_000) { 4 }
+
+        assertEquals(KaraokeInstallFailure.CORRUPTED, installFailure())
+
+        assertEquals(assets, release.installer().installed())
+        assertTrue(assets.model.exists())
+    }
+
+    @Test
+    fun `one offline package is enough`() {
+        release.publish()
+        release.installRuntime()
+
+        val assets = import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin", folder = "lyric-alignment/"))
+
+        assertArrayEquals(LyricAlignReleaseServer.MODEL, assets.model.readBytes())
+        assertArrayEquals(LyricAlignReleaseServer.PRONUNCIATION, assets.pronunciation.readBytes())
+        assertEquals(assets, release.installer().installed())
+        assertTrue(release.requested.isEmpty())
+        // 临时副本用完就删
+        assertTrue(checkNotNull(folder.root.resolve("lyric-align/downloads").list()).isEmpty())
+    }
+
+    @Test
+    fun `the files can also be chosen one by one in any order`() {
+        release.publish()
+        release.installRuntime()
+
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked("t.pte", LYRIC_ALIGN_MANIFEST_NAME)))
+        assertNull(release.installer().installed())
+
+        val assets = import(*release.picked("pron.bin").toTypedArray())
+        assertEquals(assets, release.installer().installed())
+        assertEquals(assets, import(*release.picked("pron.bin", "t.pte").toTypedArray()))
+    }
+
+    @Test
+    fun `without the runtime the import asks for the rest`() {
+        release.publish(runtime = ByteArray(100) { 1 })
+
+        assertEquals(
+            KaraokeInstallFailure.INCOMPLETE_FILES,
+            importFailure(listOf(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin", "rt.zip")))
+        )
+        // 认出来的已经留下，装好运行库就能用
+        release.installRuntime()
+        assertNotNull(release.installer().installed())
+    }
+
+    @Test
+    fun `an incomplete newer package does not replace what works`() {
+        release.publish()
+        release.installRuntime()
+        val old = import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"))
+        release.publish(model = ByteArray(1_000) { 3 })
+
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        assertEquals(old, release.installer().installed())
+
+        val new = import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte"))
+        assertNotEquals(old.version, new.version)
+        assertFalse(old.model.exists())
+    }
+
+    @Test
+    fun `a newer version can also be imported bit by bit`() {
+        release.publish()
+        release.installRuntime()
+        val old = import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"))
+        release.publish(model = ByteArray(1_000) { 3 })
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        // 换了一个安装器，相当于重启过应用
+        assertEquals(old, release.installer().installed())
+
+        val new = import(*release.picked("t.pte").toTypedArray())
+
+        assertNotEquals(old.version, new.version)
+        assertEquals(new, release.installer().installed())
+        assertNull(release.store.readPendingManifest())
+
+        release.publish(model = ByteArray(1_000) { 4 })
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        release.installer().delete()
+        assertNull(release.store.readPendingManifest())
+    }
+
+    @Test
+    fun `only the files this device needs are taken out of a package`() {
+        release.publish()
+        release.installRuntime()
+        release.files["other.pte"] = ByteArray(5_000_000)
+        val sizes = ArrayList<Long>()
+        val downloads = folder.root.resolve("lyric-align/downloads")
+        val pack = release.pack("other.pte", "pron.bin", LYRIC_ALIGN_MANIFEST_NAME, "t.pte")
+        val last = KaraokeImportSource { release.source(ByteArray(1)).open().also { sizes += downloads.listFiles()!!.map { it.length() } } }
+
+        import(pack, last)
+
+        // 压缩包本身有一份副本；没用的那个不在清单里，不会解开
+        assertTrue(sizes.toString(), sizes.none { it >= 5_000_000 })
+    }
+
+    @Test
+    fun `files that do not belong here are refused`() {
+        release.publish()
+        release.installRuntime()
+        release.files["notes.txt"] = "hello".toByteArray()
+        release.files["broken.zip"] = "PK broken".toByteArray()
+
+        // 没有清单就认不出模型
+        listOf("t.pte", "notes.txt", "broken.zip").forEach {
+            assertEquals(it, KaraokeInstallFailure.UNRECOGNIZED_FILE, importFailure(release.picked(it)))
+        }
+        assertEquals(KaraokeInstallFailure.UNRECOGNIZED_FILE, importFailure(listOf(release.pack("t.pte"))))
+        assertEquals(KaraokeInstallFailure.STORAGE, importFailure(listOf(KaraokeImportSource { throw IOException() })))
+
+        release.publish(schema = LYRIC_ALIGN_MANIFEST_SCHEMA + 1)
+        assertEquals(KaraokeInstallFailure.APP_TOO_OLD, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+    }
+
+    @Test
+    fun `a device without a runtime is not supported`() {
+        release.publish()
+        val installer = release.installer(abi = null)
+
+        assertFalse(installer.supported)
+        assertNull(installer.installed())
+    }
+
+    private fun import(vararg sources: KaraokeImportSource) =
+        runBlocking { release.installer().importFiles(sources.asList()) }
+
+    private fun importFailure(sources: List<KaraokeImportSource>) =
+        assertThrows(KaraokeInstallException::class.java) { import(*sources.toTypedArray()) }.failure
+
+    private fun installFailure(): KaraokeInstallFailure = assertThrows(KaraokeInstallException::class.java) {
+        runBlocking { release.installer().install { _, _ -> } }
+    }.failure
+}

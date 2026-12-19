@@ -42,7 +42,7 @@ internal class AppLocalInsightPort(
 
     override suspend fun decode(audio: TrackAudio): TrackFeatures? {
         val job = currentCoroutineContext()
-        return TrackFeatureDecoder(context()).decode(audio) {
+        return TrackAudioDecoder(context()).decodeFeatures(audio) {
             job.ensureActive()
             !shouldDeferAnalysis()
         }

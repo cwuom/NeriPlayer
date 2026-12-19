@@ -82,6 +82,12 @@ internal fun SettingsLyricSourceSection(
         }
     )
 
+    SettingsLyricWordAlignmentItem(
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished
+    )
+
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.lyricSource.defaultLyricSource,
         supportingContent = {

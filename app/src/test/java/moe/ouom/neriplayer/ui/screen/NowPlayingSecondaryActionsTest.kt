@@ -144,7 +144,7 @@ class NowPlayingSecondaryActionsTest {
         owner.setEditSaving(true)
         assertFalse(owner.sheetGesturesEnabled)
         owner.back()
-        owner.open(MoreOptionsPage.SEARCH)
+        owner.open(MoreOptionsPage.LYRIC_BEHAVIOR)
         owner.dismiss { calls += "after" }
         assertEquals(MoreOptionsPage.EDIT_INFO, owner.page)
         assertFalse(owner.isDismissing)

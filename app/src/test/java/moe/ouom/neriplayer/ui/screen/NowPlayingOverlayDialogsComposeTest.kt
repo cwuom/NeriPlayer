@@ -216,6 +216,7 @@ class NowPlayingOverlayDialogsComposeTest {
                     onPhoneticChange = { phoneticChanges += it; phonetic = it },
                     onOffsetCommit = { committedOffsets += offset.currentOffset },
                     onDismiss = { dismissals++; visible = false },
+                    calibration = {}
                 )
             }
         }

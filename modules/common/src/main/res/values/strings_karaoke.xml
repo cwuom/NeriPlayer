@@ -38,6 +38,7 @@
     <string name="karaoke_install_failed_app_too_old">这个模型需要更新版本的应用。</string>
     <string name="karaoke_install_failed_storage">存储空间不足或文件写入失败，请清理空间后重试。</string>
     <string name="karaoke_install_failed_unrecognized">选中的文件不是可用的模型、清单或运行库。</string>
+    <string name="karaoke_install_failed_incomplete">选中的文件还不全，请补上剩下的文件，或者直接下载。</string>
     <string name="karaoke_performance">性能与占用</string>
     <string name="karaoke_mode_auto">自动</string>
     <string name="karaoke_mode_efficient">省电</string>

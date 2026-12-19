@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke.engine
 
+import moe.ouom.neriplayer.core.player.inference.InferenceThreadPoolGate
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
 import org.pytorch.executorch.DType
@@ -56,6 +57,7 @@ internal class ExecuTorchVocalSeparator private constructor(
             codec.close()
         } finally {
             module.destroy()
+            InferenceThreadPoolGate.shared.releaseForPlayback()
         }
     }
 
@@ -68,7 +70,10 @@ internal class ExecuTorchVocalSeparator private constructor(
     }
 
     companion object {
-        fun load(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? {
+        fun load(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? =
+            InferenceThreadPoolGate.shared.loadForPlayback(threads) { loadModule(model, threads) }
+
+        private fun loadModule(model: KaraokeModelSpec, threads: Int): ExecuTorchVocalSeparator? {
             val layout = model.layout
             val module = Module.load(model.file.absolutePath, Module.LOAD_MODE_MMAP, threads)
             var ready = false

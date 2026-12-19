@@ -12,7 +12,6 @@ import moe.ouom.neriplayer.core.player.lifecycle.settings.OutputSettingsObserver
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerOutputSettingsObserversPort
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
-import moe.ouom.neriplayer.core.player.metadata.PlayerLyricsCaches
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResume
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeController
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
@@ -27,14 +26,12 @@ import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCom
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyricPersistencePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
-import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataSearchPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongCustomMetadata
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongLyricPersistence
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataPublication
-import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataSearch
 import moe.ouom.neriplayer.core.player.persistence.playbackStateGson
 import moe.ouom.neriplayer.core.player.playback.seek.PlaybackSeek
 import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
@@ -290,35 +287,6 @@ internal object PlayerManagerPersistenceWiring {
         localRepo = { PlayerManager.localRepo },
         downloads = { PlayerDependencies.downloads },
         port = PlayerManagerLocalSongAssetWriterPort
-    )
-
-    fun createSongMetadataSearch(
-        engine: PlayerEngineHandles,
-        runtimeSession: PlayerRuntimeSession,
-        nowPlaying: NowPlayingStateOwner,
-        queueStore: PlayerQueueStateStore,
-        publication: SongMetadataPublication,
-        assetWriter: LocalSongAssetWriter,
-        mutations: SongMetadataMutations,
-        localMetadataBaseline: LocalMetadataBaseline,
-        lyricsCaches: PlayerLyricsCaches
-    ): SongMetadataSearch = SongMetadataSearch(
-        engine = engine,
-        runtimeSession = runtimeSession,
-        nowPlaying = nowPlaying,
-        queueStore = queueStore,
-        publication = publication,
-        assetWriter = assetWriter,
-        mutations = mutations,
-        localMetadataBaseline = localMetadataBaseline,
-        lyricsCaches = lyricsCaches,
-        localRepo = { PlayerManager.localRepo },
-        neteaseClient = { PlayerManager.neteaseClient },
-        cloudMusicSearchApi = { PlayerManager.cloudMusicSearchApi },
-        qqMusicSearchApi = { PlayerManager.qqMusicSearchApi },
-        downloads = { PlayerDependencies.downloads },
-        repositories = { PlayerDependencies.repositories },
-        port = PlayerManagerSongMetadataSearchPort
     )
 
     fun createSongCustomMetadata(

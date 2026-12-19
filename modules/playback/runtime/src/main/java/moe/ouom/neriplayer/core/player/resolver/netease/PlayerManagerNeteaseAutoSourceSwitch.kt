@@ -8,11 +8,13 @@ import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.core.player.url.inferBiliQualityKey
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliStoredPlaybackIds
 import kotlin.math.absoluteValue
 
 internal const val NETEASE_AUTO_SOURCE_SEARCH_LIMIT = 6
 internal const val NETEASE_AUTO_SOURCE_MIN_ACCEPT_SCORE = 70
 private const val NETEASE_AUTO_SOURCE_FALLBACK_LIMIT = 2
+private val autoSourceCacheKeyRegex = Regex("bili-auto-(BV[A-Za-z0-9]+)-([0-9]+)-.+")
 private val autoSourceCacheKeyUnsafeRegex = Regex("[^A-Za-z0-9_.-]+")
 private val autoSourceNonTextRegex = Regex("[^\\p{L}\\p{N}]+")
 private val autoSourceWhitespaceRegex = Regex("\\s+")
@@ -101,6 +103,12 @@ internal fun buildNeteaseAutoBiliCacheKey(
             ?.let { "tag-${sanitizeNeteaseAutoBiliCacheKeyPart(it)}" }
         ?: "quality-${inferBiliQualityKey(selectedStream)}-${selectedStream.bitrateKbps}"
     return "bili-auto-$bvidPart-$cid-$streamPart"
+}
+
+/** 换源后实际在放的视频，从 [buildNeteaseAutoBiliCacheKey] 给出的键里读回来；别的键返回 null */
+internal fun neteaseAutoBiliIdsOrNull(cacheKey: String): BiliStoredPlaybackIds? {
+    val (bvid, cid) = autoSourceCacheKeyRegex.matchEntire(cacheKey)?.destructured ?: return null
+    return cid.toLongOrNull()?.let { BiliStoredPlaybackIds(bvid, it) }
 }
 
 private fun sanitizeNeteaseAutoBiliCacheKeyPart(value: String): String {

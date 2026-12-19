@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
+import moe.ouom.neriplayer.core.player.resolver.netease.neteaseAutoBiliIdsOrNull
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
@@ -179,6 +180,22 @@ internal class SongUrlResolver(
             shouldDeferNeteaseAlternateSources = shouldDeferNeteaseAlternateSources,
             retryBudget = retryBudget
         )
+    }
+
+    /**
+     * 正在播放的这份录音的最低音质地址，按顺序试；[playingKey] 是它的缓存键。
+     *
+     * 只给需要另听一遍整首歌的功能用，不碰播放状态、缓存和提示。认不出是哪份录音时为空，
+     * 因为换源或一起听转来的音频可能是另一个版本
+     */
+    internal suspend fun lowestQualityUrls(song: SongItem, playingKey: String): List<String> {
+        neteaseAutoBiliIdsOrNull(playingKey)?.let { return bili.lowestQualityUrls(it) }
+        return when {
+            !PlaybackMediaItemFactory.isOwnPlatformKey(song, playingKey) -> emptyList()
+            PlaybackMediaItemFactory.isYouTubeSource(song) -> youtube.lowestQualityUrls(song)
+            PlaybackMediaItemFactory.isBiliSource(song) -> bili.lowestQualityUrls(song)
+            else -> netease.lowestQualityUrls(song)
+        }
     }
 
     private suspend fun resolveCachedOrRemotePlayback(

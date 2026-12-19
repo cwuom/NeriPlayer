@@ -9,7 +9,6 @@
     <string name="error_no_play_url">无法获取播放地址</string>
     <string name="toast_cache_clear_error">清理出错: %s</string>
     <string name="toast_playback_stopped">多首歌曲无法播放，已停止</string>
-    <string name="toast_match_failed">匹配失败: %s</string>
     <string name="toast_save_failed">保存失败: %s</string>
     <string name="snackbar_cookie_empty">未读取到 Cookie，请确认已完成登录</string>
     <string name="snackbar_read_failed">读取失败：%s</string>

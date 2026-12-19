@@ -4,7 +4,7 @@
 
 ## 中文
 
-最后更新：2026-12-18
+最后更新：2026-12-19
 
 本目录包含 NeriPlayer 的 native 源码，也包含随项目构建使用的第三方 native 源码。
 
@@ -17,6 +17,7 @@
 - `crash/`
 - `dsp/`
 - `vocalsep/`
+- `lyricalign/`
 - `usb/control/`
 - `usb/exclusive/`
 - `usb/feedback/`
@@ -31,6 +32,7 @@
   - `crash/CMakeLists.txt`
   - `dsp/CMakeLists.txt`
   - `vocalsep/CMakeLists.txt`
+  - `lyricalign/CMakeLists.txt`
   - `usb/CMakeLists.txt`
   - `usb/exclusive/CMakeLists.txt`
   - `tests/usb/CMakeLists.txt`
@@ -40,6 +42,8 @@
 本替代授权不会自动扩展到本目录之外的 Kotlin、Java、Android 资源、脚本、工具、生成的构建产物，或其他未列入上述范围的仓库内容。
 
 `vocalsep/` 只包含人声分离的输入输出变换和 JNI。卡拉 OK 模式下载或导入的人声分离模型文件和 NPU 运行库不在本目录中，也不适用本替代授权，按各自发布页上的许可使用。
+
+`lyricalign/` 只包含歌词逐字对齐的算法和 JNI。应用下载或导入的对齐模型和读音表不在本目录中，也不适用本替代授权。对齐模型采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，**不可商用**：本替代授权允许商用的只是这里的源码，用在商业项目里时需要换成自己有权使用的模型。读音表按[发布页](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1)上列出的各来源许可使用。
 
 本替代授权不适用于带有独立版权或独立许可证声明的第三方源码，例如：
 
@@ -108,7 +112,7 @@ Original author: cwuom / ouom
 
 ## English
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 This directory contains NeriPlayer native source code, and also includes third-party native source code used by the build.
 
@@ -121,6 +125,7 @@ All paths below are relative to `modules/native/src/main/cpp/`:
 - `crash/`
 - `dsp/`
 - `vocalsep/`
+- `lyricalign/`
 - `usb/control/`
 - `usb/exclusive/`
 - `usb/feedback/`
@@ -135,6 +140,7 @@ All paths below are relative to `modules/native/src/main/cpp/`:
   - `crash/CMakeLists.txt`
   - `dsp/CMakeLists.txt`
   - `vocalsep/CMakeLists.txt`
+  - `lyricalign/CMakeLists.txt`
   - `usb/CMakeLists.txt`
   - `usb/exclusive/CMakeLists.txt`
   - `tests/usb/CMakeLists.txt`
@@ -144,6 +150,8 @@ All paths below are relative to `modules/native/src/main/cpp/`:
 This alternative license does not automatically apply to Kotlin, Java, Android resources, scripts or tools outside this directory, generated build outputs, or any other repository content not included in the scope above.
 
 `vocalsep/` contains only the input and output transforms and JNI for vocal separation. The vocal separation model files and NPU runtime libraries that karaoke mode downloads or imports are not in this directory and are not covered by this alternative license; they follow the licenses on their own release pages.
+
+`lyricalign/` contains only the word-level lyric alignment algorithm and its JNI. The alignment model and pronunciation table that the app downloads or imports are not in this directory and are not covered by this alternative license. The alignment model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and **may not be used commercially**: this alternative license permits commercial use of the source code here only, so a commercial project has to bring a model it has the right to use. The pronunciation table follows the licenses of its sources, listed on the [release page](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1).
 
 This license does not apply to third-party source code with its own copyright or license notice, for example:
 

@@ -16,6 +16,8 @@
 - `neri_dsp_android`：音效 DSP 的 JNI
 - `neri_vocalsep_core`：可移植的人声分离前后处理（短时傅里叶变换及其逆变换）
 - `neri_vocalsep_android`：人声分离前后处理的 JNI
+- `neri_lyricalign_core`：可移植的歌词逐字对齐（重采样、梅尔谱、读音查表、强制对齐）
+- `neri_lyricalign_android`：歌词逐字对齐的 JNI
 - `neri_crash`：崩溃处理
 - `neri_libusb`：第三方库
 - `neri_native`：组装以上目标，输出 `lib_neri.so`
@@ -27,6 +29,7 @@
 | `crash/` | Native 崩溃处理 |
 | `dsp/` | 零延迟 float 音效引擎、参数表与 JNI |
 | `vocalsep/` | 人声分离模型的输入与输出变换及 JNI |
+| `lyricalign/` | 歌词逐字对齐的算法及 JNI |
 | `usb/uac1/`、`usb/uac2/` | 各协议的格式、描述符和候选模型 |
 | `usb/feedback/`、`usb/iso/` | 反馈时钟、速率估计、包调度和传输健康规则 |
 | `usb/pcm/` | PCM 编解码、缓冲和增益处理 |
@@ -103,6 +106,8 @@ Sources are in [src/main/cpp](src/main/cpp). CMake target roles:
 - `neri_dsp_android`: JNI for the audio effects DSP
 - `neri_vocalsep_core`: portable pre- and post-processing for vocal separation (short-time Fourier transform and its inverse)
 - `neri_vocalsep_android`: JNI for the vocal separation processing
+- `neri_lyricalign_core`: portable word-level lyric alignment (resampling, mel spectrum, pronunciation lookup, forced alignment)
+- `neri_lyricalign_android`: JNI for the lyric alignment
 - `neri_crash`: crash handling
 - `neri_libusb`: third-party library
 - `neri_native`: assembles these targets and produces `lib_neri.so`
@@ -114,6 +119,7 @@ Directory roles:
 | `crash/` | Native crash handling |
 | `dsp/` | Zero-latency float effects engine, parameter table, and JNI |
 | `vocalsep/` | Input and output transforms for the vocal separation model, and JNI |
+| `lyricalign/` | Word-level lyric alignment algorithm, and JNI |
 | `usb/uac1/`, `usb/uac2/` | Protocol-specific formats, descriptors, and candidate models |
 | `usb/feedback/`, `usb/iso/` | Feedback clocks, rate estimation, packet scheduling, and transfer health rules |
 | `usb/pcm/` | PCM codecs, buffering, and gain processing |

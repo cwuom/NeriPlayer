@@ -1252,6 +1252,22 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.settings_bili_cc_subtitle_ai_only_desc,
             icon = AutoSettingIcon.AutoAwesome
         )
+
+        // 要先下载模型，打开时由总控负责下载，所以不用自动生成的开关
+        @AutoSetting(
+            key = "lyric_word_alignment_enabled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 15,
+            ui = SettingUiType.Custom
+        )
+        val wordAlignmentEnabled = autoSwitchSetting(
+            key = "lyric_word_alignment_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_lyric_word_alignment,
+            descriptionRes = CoreCommonR.string.settings_lyric_word_alignment_desc,
+            icon = AutoSettingIcon.Subtitles
+        )
     }
 
     /*
