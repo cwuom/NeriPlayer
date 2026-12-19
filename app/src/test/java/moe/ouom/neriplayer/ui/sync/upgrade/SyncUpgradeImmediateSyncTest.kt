@@ -46,6 +46,16 @@ class SyncUpgradeImmediateSyncTest {
     }
 
     @Test
+    fun `confirming the startup upgrade never approves a later protocol by itself`() = runTest {
+        val expansion = SyncProtocolUpgradeRequiredException("upgrade", challenge.copy(fromVersion = 4, toVersion = 5))
+        val host = Host(Result.failure(expansion))
+
+        assertSame(expansion, host.runner.execute(target, true).exceptionOrNull())
+        assertTrue(host.approvals.isEmpty())
+        assertEquals(1, host.syncTargets.size)
+    }
+
+    @Test
     fun `a final protocol read failure remains a failure rather than a completed upgrade`() = runTest {
         val unavailable = IOException("protocol storage unavailable")
         val host = Host(Result.success(success))

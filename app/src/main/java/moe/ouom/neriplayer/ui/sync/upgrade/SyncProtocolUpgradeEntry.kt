@@ -68,7 +68,7 @@ internal fun rememberSyncProtocolUpgradeViewModel(): SyncProtocolUpgradeViewMode
                     confirmLegacy = repository::confirmAllDevicesUpdated,
                     isTargetActive = { target -> target in activeSyncTargets(appContext) },
                     hasCurrentProtocol = { target ->
-                        repository.versionFlow(target).first() == SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION
+                        SyncProtocolUpgradeRepository.isUpToDate(repository.versionFlow(target).first())
                     }
                 )
                 return checkNotNull(
@@ -155,7 +155,9 @@ internal fun StartupSyncUpgradePrompt(
     }
     if (canShowDialog && isResumed && state.startupRegistrationComplete && state.dialogRequested && state.approved == false) {
         dialogContent(state) {
-            if (viewModel.dismissConfirmation()) deferred = true
+            // 放弃主动升级不影响以后真正需要确认的提示
+            val voluntary = state.voluntary
+            if (viewModel.dismissConfirmation() && !voluntary) deferred = true
         }
     }
     state.syncResult?.takeIf { it.message.isNotBlank() }?.let { result ->
@@ -213,7 +215,7 @@ internal fun SyncProtocolUpgradeSetting(
     val context = LocalContext.current.applicationContext
     val repository = remember(context) { SyncProtocolUpgradeRepository(context) }
     val versionFlow = remember(repository, targetId) {
-        val versions = if (targetId == null) flowOf(SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION)
+        val versions = if (targetId == null) flowOf(SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION)
             else repository.versionFlow(targetId)
         versions.map { Result.success(it) }.catch { emit(Result.failure(it)) }
     }
@@ -222,6 +224,9 @@ internal fun SyncProtocolUpgradeSetting(
         version == null -> stringResource(CoreCommonR.string.sync_upgrade_status_loading)
         version?.isFailure == true -> stringResource(CoreCommonR.string.sync_upgrade_failed)
         version?.getOrNull() == 0 -> stringResource(CoreCommonR.string.sync_database_version_legacy)
+        targetId != null && state.offersVoluntaryUpgrade(version?.getOrNull()) -> stringResource(
+            CoreCommonR.string.sync_database_version_upgradable, checkNotNull(version?.getOrNull()),
+            SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION)
         else -> stringResource(CoreCommonR.string.sync_database_version_number, checkNotNull(version?.getOrNull()))
     }
     ListItem(
@@ -231,10 +236,8 @@ internal fun SyncProtocolUpgradeSetting(
         headlineContent = { Text(stringResource(CoreCommonR.string.sync_database_version_title)) },
         supportingContent = { Text(summary) },
         modifier = Modifier.settingsItemClickable(
-            enabled = version?.getOrNull()?.let {
-                it in 0 until SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION
-            } == true && !state.isSaving,
-            onClick = { viewModel.openConfirmation(targetId) }
+            enabled = state.canOpenUpgrade(targetId, version?.getOrNull()),
+            onClick = { targetId?.let { viewModel.openUpgrade(it, version?.getOrNull()) } ?: viewModel.openConfirmation() }
         ),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )

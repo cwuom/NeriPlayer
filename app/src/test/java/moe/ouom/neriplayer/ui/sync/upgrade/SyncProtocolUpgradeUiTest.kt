@@ -55,10 +55,17 @@ class SyncProtocolUpgradeUiTest {
             }
         }
 
-        composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_message)).assertExists()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.sync_upgrade_message, 4)).assertExists()
         button(CoreCommonR.string.sync_upgrade_confirm).assertIsNotEnabled()
         composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_all_devices_updated)).performClick()
         button(CoreCommonR.string.sync_upgrade_defer).performClick()
+
+        composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_lossless_hint)).assertExists()
+        val expansion = SyncProtocolUpgradeChallenge("a".repeat(64), "a".repeat(64), 4, 5)
+        state = pending.copy(challenge = expansion)
+        composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_capacity_hint)).assertExists()
+        state = pending.copy(challenge = expansion, voluntary = true)
+        composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_incremental_hint)).assertExists()
 
         state = pending.copy(allDevicesUpdated = true)
         button(CoreCommonR.string.sync_upgrade_confirm).assertIsEnabled().performClick()

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.sync.upgrade
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
@@ -42,8 +44,8 @@ internal fun SyncProtocolUpgradeDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(stringResource(CoreCommonR.string.sync_upgrade_message))
-                Text(stringResource(CoreCommonR.string.sync_upgrade_lossless_hint),
+                Text(stringResource(CoreCommonR.string.sync_upgrade_message, state.targetVersion))
+                Text(stringResource(upgradeHint(state)),
                     style = MaterialTheme.typography.bodySmall)
                 SyncUpgradeCheckbox(
                     checked = state.allDevicesUpdated,
@@ -87,6 +89,13 @@ internal fun SyncProtocolUpgradeDialog(
             }
         }
     )
+}
+
+@StringRes
+private fun upgradeHint(state: SyncProtocolUpgradeUiState): Int = when {
+    state.voluntary -> CoreCommonR.string.sync_upgrade_incremental_hint
+    state.targetVersion > SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION -> CoreCommonR.string.sync_upgrade_capacity_hint
+    else -> CoreCommonR.string.sync_upgrade_lossless_hint
 }
 
 private fun deferUnlessSaving(isSaving: Boolean, onDefer: () -> Unit): () -> Unit = {

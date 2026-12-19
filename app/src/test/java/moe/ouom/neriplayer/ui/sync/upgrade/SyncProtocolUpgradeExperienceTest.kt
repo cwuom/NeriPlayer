@@ -133,6 +133,52 @@ class SyncProtocolUpgradeExperienceTest {
         assertFalse(model.uiState.value.dialogRequested)
     }
 
+    @Test fun `a V4 target that outgrew its format asks for V5 and stays reachable from settings`() = runTest {
+        val expansion = challenge.copy(fingerprint = target, fromVersion = 4, toVersion = 5)
+        val model = model(pending = listOf(expansion), save = { _, _ -> }, sync = { _, _ -> Result.success(SyncResult(true, "")) })
+        runCurrent()
+        val state = model.uiState.value
+        assertEquals(5, state.targetVersion)
+        assertTrue(state.canOpenUpgrade(target, 4))
+        assertFalse(state.canOpenUpgrade("f".repeat(64), 5))
+        assertFalse(state.canOpenUpgrade(target, null))
+        assertFalse(state.copy(isSaving = true).canOpenUpgrade(target, 4))
+        assertTrue(SyncProtocolUpgradeUiState().canOpenUpgrade(target, 4))
+        assertFalse(SyncProtocolUpgradeUiState().canOpenUpgrade(null, 4))
+        assertFalse(SyncProtocolUpgradeUiState().canOpenUpgrade(target, 5))
+        assertTrue(SyncProtocolUpgradeUiState().canOpenUpgrade(target, 3))
+        assertEquals(4, SyncProtocolUpgradeUiState(startupTargetId = target).targetVersion)
+    }
+
+    @Test fun `a V4 target can be upgraded from settings although nothing is pending`() = runTest {
+        val saved = mutableListOf<SyncProtocolUpgradeChallenge>()
+        val synced = mutableListOf<String>()
+        val model = model(save = { _, challenge -> saved += challenge },
+            sync = { target, _ -> synced += target; Result.success(SyncResult(true, "")) })
+        runCurrent()
+        model.openUpgrade(target, 5)
+        assertFalse(model.uiState.value.dialogRequested)
+
+        model.openUpgrade(target, 4)
+        assertTrue(model.uiState.value.voluntary && model.uiState.value.dialogRequested)
+        assertEquals(5, model.uiState.value.targetVersion)
+        model.refreshTargets()
+        runCurrent()
+        assertTrue(model.uiState.value.dialogRequested)
+        assertTrue(model.dismissConfirmation())
+        assertEquals(true, model.uiState.value.approved)
+        assertEquals(null, model.uiState.value.challenge)
+        assertTrue(saved.isEmpty() && synced.isEmpty())
+
+        model.openUpgrade(target, 4)
+        model.setAllDevicesUpdated(true)
+        model.confirm()
+        runCurrent()
+        assertEquals(listOf(SyncProtocolUpgradeChallenge(target, target, 4, 5)), saved)
+        assertEquals(listOf(target), synced)
+        assertFalse(model.uiState.value.voluntary || model.uiState.value.dialogRequested)
+    }
+
     @Test fun `cancel discards the declaration without writing or syncing`() = runTest {
         val model = model(startup = MutableStateFlow(setOf(target)), save = { _, _ -> error("cancel wrote") },
             sync = { _, _ -> error("cancel synced") })

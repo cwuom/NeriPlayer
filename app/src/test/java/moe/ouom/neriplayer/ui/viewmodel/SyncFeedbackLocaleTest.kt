@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel
 
 import android.content.res.Resources
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.model.sync.ConflictResolution
 import moe.ouom.neriplayer.data.model.sync.ConflictType
 import moe.ouom.neriplayer.data.model.sync.SyncConflict
@@ -31,6 +32,12 @@ class SyncFeedbackLocaleTest {
         val expected = feedbackText(CoreCommonR.string.sync_playlist_rename_pending, 2, "A", "B")
         assertEquals(expected, syncResultText(result, webDav = false))
         assertEquals(expected, syncResultText(result, webDav = true))
+    }
+
+    @Test
+    fun `a capacity failure explains itself instead of showing the internal error`() {
+        assertEquals(feedbackText(CoreCommonR.string.sync_capacity_exceeded),
+            syncFailureText(SyncArchiveCapacityException("internal"), CoreCommonR.string.github_sync_failed_message))
     }
 
     private fun resources(value: String): Resources = mock(Resources::class.java) { invocation ->
