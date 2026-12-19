@@ -132,7 +132,7 @@ internal fun LyricOffsetCalibration(
         status = offsetCalibrationStatus(setup, calibration.shownFor(state.currentOffset)),
         running = calibration.running,
         onToggle = calibration::toggle,
-        onAction = rememberWordAlignmentActions(controller, enableOnImport = false)
+        onAction = rememberWordAlignmentActions(controller, enableOnImport = false) {}
     )
 }
 

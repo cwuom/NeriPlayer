@@ -139,7 +139,7 @@ internal fun LyricWordAlignmentToggle(controller: LyricAlignController) {
         setup = setup,
         song = alignment?.let { SongWordAlignment(it.lyrics, it.update) },
         onEnabledChange = controller::setEnabled,
-        onAction = rememberWordAlignmentActions(controller) { alignment?.recalibrate(it) }
+        onAction = rememberWordAlignmentActions(controller, enableOnImport = true) { alignment?.recalibrate(it) }
     )
 }
 

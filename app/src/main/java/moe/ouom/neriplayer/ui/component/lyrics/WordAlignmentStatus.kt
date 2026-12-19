@@ -194,8 +194,8 @@ private val AnyFile = arrayOf("*/*")
 @Composable
 internal fun rememberWordAlignmentActions(
     controller: LyricAlignController?,
-    enableOnImport: Boolean = true,
-    onRecalibrate: (Boolean) -> Unit = {}
+    enableOnImport: Boolean,
+    onRecalibrate: (Boolean) -> Unit
 ): (WordAlignmentAction) -> Unit {
     val resolver = LocalContext.current.applicationContext.contentResolver
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->

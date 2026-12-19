@@ -72,7 +72,7 @@ class WordAlignmentStatusContentTest {
         }
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                WordAlignmentStatusContent(wordAlignmentStatus(LyricAlignSetup()), rememberWordAlignmentActions(controller))
+                WordAlignmentStatusContent(wordAlignmentStatus(LyricAlignSetup()), rememberWordAlignmentActions(controller, enableOnImport = true) {})
             }
         }
 

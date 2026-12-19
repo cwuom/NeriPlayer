@@ -372,8 +372,8 @@ internal fun LyricBehaviorContent(
     onPhoneticChange: (Boolean) -> Unit,
     onOffsetCommit: () -> Unit,
     onDismiss: () -> Unit,
+    calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit,
     wordAlignment: @Composable () -> Unit = {},
-    calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit = {},
     preview: @Composable () -> Unit = {}
 ) {
     LyricSettingsPanel(CoreCommonR.string.lyrics_adjust_behavior, onDismiss) {

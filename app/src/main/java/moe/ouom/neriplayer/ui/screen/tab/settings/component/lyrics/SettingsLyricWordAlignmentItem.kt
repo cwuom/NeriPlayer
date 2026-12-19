@@ -27,7 +27,7 @@ internal fun SettingsLyricWordAlignmentItem(
         setting = AutoSettingsSchema.lyricSource.wordAlignmentEnabled,
         enabled = setup.supported,
         supportingContent = {
-            WordAlignmentStatusContent(wordAlignmentStatus(setup), rememberWordAlignmentActions(controller))
+            WordAlignmentStatusContent(wordAlignmentStatus(setup), rememberWordAlignmentActions(controller, enableOnImport = true) {})
         },
         trailingContent = {
             MiuixSettingsSwitch(
