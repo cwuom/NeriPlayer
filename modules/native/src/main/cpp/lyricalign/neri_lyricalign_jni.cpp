@@ -41,6 +41,15 @@ std::vector<int> copyInts(JNIEnv* env, jintArray source) {
     return values;
 }
 
+std::vector<uint8_t> copyFlags(JNIEnv* env, jbooleanArray source) {
+    if (source == nullptr) {
+        return {};
+    }
+    std::vector<uint8_t> values(env->GetArrayLength(source));
+    env->GetBooleanArrayRegion(source, 0, static_cast<jsize>(values.size()), values.data());
+    return values;
+}
+
 // 缓冲由 Java 侧以 float 视图传入，容量按 float 个数计
 float* floatAddress(JNIEnv* env, jobject buffer, jlong needed) {
     if (buffer == nullptr || env->GetDirectBufferCapacity(buffer) < needed) {
@@ -236,6 +245,7 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     jintArray symbols,
     jintArray unitEnds,
     jintArray lineEnds,
+    jbooleanArray asides,
     jintArray lineStartMs,
     jintArray times,
     jfloatArray confidence,
@@ -247,7 +257,12 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     }
     try {
         const FrameScores scores = session->song.scores();
-        const Lyrics lyrics{copyInts(env, symbols), copyInts(env, unitEnds), copyInts(env, lineEnds)};
+        const Lyrics lyrics{
+            copyInts(env, symbols),
+            copyInts(env, unitEnds),
+            copyInts(env, lineEnds),
+            copyFlags(env, asides)
+        };
         const bool fits = lyrics.valid(scores.symbols) && env->GetArrayLength(times) >= 2 * lyrics.units() &&
             env->GetArrayLength(confidence) >= lyrics.lines() && env->GetArrayLength(trusted) >= lyrics.lines();
         if (!fits) {

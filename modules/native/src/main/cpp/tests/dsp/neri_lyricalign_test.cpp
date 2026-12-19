@@ -346,7 +346,7 @@ bool endTimesFollowTheSinging() {
 
 bool repeatedSymbolsNeedSeparateNotes() {
     FakeSong song(6.0);
-    song.lyrics = {{3, 3, 3}, {1, 2, 3}, {3}};
+    song.lyrics = {{3, 3, 3}, {1, 2, 3}, {3}, {}};
     song.sing(3, 1.0);
     song.sing(3, 2.0);
     song.sing(3, 3.0);
@@ -361,12 +361,63 @@ bool oneNoteCannotVouchForTwoSymbols() {
     const FrameScores scores = song.scores();
     std::vector<Span> together(1);
     std::vector<Span> apart(2);
-    const Lyrics word{{3, 3}, {2}, {1}};
-    const Lyrics words{{3, 3}, {1, 2}, {2}};
+    const Lyrics word{{3, 3}, {2}, {1}, {}};
+    const Lyrics words{{3, 3}, {1, 2}, {2}, {}};
     CHECK(alignLines(scores, word, 0, 1, 0, scores.frames, together));
     CHECK(alignLines(scores, words, 0, 1, 0, scores.frames, apart));
     CHECK(std::fabs(lineConfidence(word, 0, together) - lineConfidence(words, 0, apart)) < 1e-4f);
     CHECK(lineConfidence(word, 0, together) < 0.1f);
+    return true;
+}
+
+/** 第 3 行末尾和第 5 行开头各加两个垫词 */
+FakeSong songWithAsides(bool audible) {
+    FakeSong song(45.0);
+    for (int line = 0; line < 10; ++line) {
+        song.addLine(3.0 + line * 4.0, line);
+    }
+    const auto insert = [&](int line, int unit, double seconds) {
+        for (int i = 0; i < 2; ++i) {
+            const int symbol = 1 + (line * 2 + i * 3 + 4) % (FakeSong::kSymbols - 1);
+            song.lyrics.symbols.insert(song.lyrics.symbols.begin() + unit + i, symbol);
+            song.onsets.insert(song.onsets.begin() + unit + i, static_cast<int>(std::lround((seconds + i * 0.3) * 1000)));
+            song.lyrics.unitEnds.push_back(song.lyrics.units() + 1);
+            if (audible) {
+                song.sing(symbol, seconds + i * 0.3);
+            }
+        }
+        for (int later = line; later < 10; ++later) {
+            song.lyrics.lineEnds[later] += 2;
+        }
+    };
+    insert(5, song.lyrics.firstUnit(5), 3.0 + 5 * 4.0 - 0.6);
+    insert(3, song.lyrics.lineEnds[3], 3.0 + 3 * 4.0 + 1.5);
+    song.lyrics.asides.assign(song.lyrics.units(), 0);
+    for (const int unit : {16, 17, 22, 23}) {
+        song.lyrics.asides[unit] = 1;
+    }
+    return song;
+}
+
+bool audibleAsidesAreTimed() {
+    FakeSong song = songWithAsides(true);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(worstOnsetWithin(timing, song, 20));
+    CHECK(timing.trusted == std::vector<uint8_t>(10, 1));
+    return true;
+}
+
+bool silentAsidesDoNotHurtTheirLine() {
+    for (const bool timed : {false, true}) {
+        FakeSong song = songWithAsides(false);
+        const SongTiming timing = timeSong(song.scores(), song.lyrics, timed ? song.lineStarts : std::vector<int>());
+        CHECK(timing.trusted == std::vector<uint8_t>(10, 1));
+        for (int unit = 0; unit < song.lyrics.units(); ++unit) {
+            CHECK(song.lyrics.aside(unit) || std::abs(timing.startMs[unit] - song.onsets[unit]) <= 20);
+            CHECK(timing.endMs[unit] > timing.startMs[unit]);
+            CHECK(unit == 0 || timing.startMs[unit] >= timing.startMs[unit - 1]);
+        }
+    }
     return true;
 }
 
@@ -386,14 +437,17 @@ bool lyricsLongerThanAudioFail() {
 }
 
 bool malformedLyricsAreRejected() {
-    CHECK((Lyrics{{1, 2}, {1, 2}, {2}}.valid(3)));
-    CHECK(!(Lyrics{{}, {}, {}}.valid(3)));
-    CHECK(!(Lyrics{{1, 3}, {1, 2}, {2}}.valid(3)));
-    CHECK(!(Lyrics{{1, 0}, {1, 2}, {2}}.valid(3)));
-    CHECK(!(Lyrics{{1, 2}, {1, 1}, {2}}.valid(3)));
-    CHECK(!(Lyrics{{1, 2}, {2, 1}, {2}}.valid(3)));
-    CHECK(!(Lyrics{{1, 2}, {1, 2}, {1}}.valid(3)));
-    CHECK(!(Lyrics{{1, 2}, {1, 3}, {2}}.valid(3)));
+    CHECK((Lyrics{{1, 2}, {1, 2}, {2}, {}}.valid(3)));
+    CHECK(!(Lyrics{{}, {}, {}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 3}, {1, 2}, {2}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 0}, {1, 2}, {2}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {1, 1}, {2}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {2, 1}, {2}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {1, 2}, {1}, {}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {1, 3}, {2}, {}}.valid(3)));
+    CHECK((Lyrics{{1, 2}, {1, 2}, {2}, {1, 0}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {1, 2}, {2}, {1}}.valid(3)));
+    CHECK(!(Lyrics{{1, 2}, {1, 2}, {1, 2}, {0, 1}}.valid(3)));
     return true;
 }
 
@@ -576,6 +630,8 @@ int main() {
         {"endTimesFollowTheSinging", endTimesFollowTheSinging},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},
         {"oneNoteCannotVouchForTwoSymbols", oneNoteCannotVouchForTwoSymbols},
+        {"audibleAsidesAreTimed", audibleAsidesAreTimed},
+        {"silentAsidesDoNotHurtTheirLine", silentAsidesDoNotHurtTheirLine},
         {"lyricsLongerThanAudioFail", lyricsLongerThanAudioFail},
         {"malformedLyricsAreRejected", malformedLyricsAreRejected},
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},

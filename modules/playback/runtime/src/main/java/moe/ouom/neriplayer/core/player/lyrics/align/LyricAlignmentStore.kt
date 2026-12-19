@@ -17,12 +17,14 @@ import java.security.MessageDigest
  */
 internal class StoredAlignment(val alignment: LyricAlignment, val lyricOffsetMs: Long)
 
-/** 音频、歌词和模型都相同，对齐结果才相同；文件名里看不出是哪首歌 */
+/** 音频、歌词、模型和对齐的算法都相同，对齐结果才相同；文件名里看不出是哪首歌 */
 internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, modelVersion: String): String =
     MessageDigest.getInstance("SHA-256")
-        .digest(listOf(audioIdentity, lyricFingerprint, modelVersion).joinToString("\u0000").toByteArray())
+        .digest(listOf(audioIdentity, lyricFingerprint, modelVersion, ALIGNER_REVISION).joinToString("\u0000").toByteArray())
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
+/** 对齐的规则改了就加一，以前存的结果不再使用 */
+private const val ALIGNER_REVISION = 2
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
 private const val FORMAT = 1

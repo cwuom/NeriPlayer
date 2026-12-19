@@ -54,6 +54,29 @@ class LyricAlignPlanTest {
     }
 
     @Test
+    fun `bracketed words are asides unless the whole line is bracketed`() {
+        val plan = requireNotNull(
+            planLyricAlignment(
+                timed(
+                    1_000L to "money on my mind (yeah, yeah)", 5_200L to "(skr) 我来了（来了）！",
+                    9_900L to "(hey hey)", 13_000L to "half (open", 16_300L to "谜(谜)好"
+                ),
+                pronouncer
+            )
+        )
+        val lines = plan.lineEnds.indices.map { line ->
+            val from = if (line == 0) 0 else plan.lineEnds[line - 1]
+            plan.asides.slice(from until plan.lineEnds[line])
+        }
+        assertEquals(List(4) { false } + List(2) { true }, lines[0])
+        assertEquals(listOf(true, false, false, false, true, true), lines[1])
+        assertEquals(listOf(false, false), lines[2])
+        assertEquals(listOf(false, false), lines[3])
+        assertEquals(listOf(false), lines[4])
+        assertEquals(plan.unitEnds.size, plan.asides.size)
+    }
+
+    @Test
     fun `lyrics without timestamps carry no line times`() {
         val spread = List(8) { LyricEntry("第${it}句歌词", it * 30_000L, (it + 1) * 30_000L) }
         val plan = requireNotNull(planLyricAlignment(spread, pronouncer))

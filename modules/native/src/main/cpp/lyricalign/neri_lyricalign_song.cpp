@@ -53,8 +53,12 @@ struct Draft {
     std::vector<float> confidence;
 };
 
+/** 这一行唱出来的第一个字；整行都没有对齐时是 -1 */
 int firstFrame(const Lyrics& lyrics, const Draft& draft, int line) {
-    return draft.spans[lyrics.firstUnit(line)].first;
+    const auto spans = draft.spans.begin();
+    const auto end = spans + lyrics.lineEnds[line];
+    const auto sung = std::find_if(spans + lyrics.firstUnit(line), end, [](const Span& span) { return span.first >= 0; });
+    return sung == end ? -1 : sung->first;
 }
 
 std::vector<uint8_t> trustedLines(const std::vector<float>& confidence) {
@@ -81,13 +85,14 @@ std::vector<uint8_t> trustedLines(const std::vector<float>& confidence) {
 /** 行首的字离后面太远时，试着把它挪回第二个字跟前 */
 void attachOpening(const FrameScores& scores, const Lyrics& lyrics, int line, std::vector<Span>& spans) {
     const int unit = lyrics.firstUnit(line);
-    if (unit + 1 >= lyrics.lineEnds[line] || spans[unit + 1].first - spans[unit].first < kDetachedFrames) {
+    if (unit + 1 >= lyrics.lineEnds[line] || spans[unit].first < 0 ||
+        spans[unit + 1].first - spans[unit].first < kDetachedFrames) {
         return;
     }
     const auto symbols = lyrics.symbols.begin();
     const std::vector<int> opening(symbols + lyrics.firstSymbol(unit), symbols + lyrics.unitEnds[unit]);
     const int count = static_cast<int>(opening.size());
-    const Lyrics alone{opening, {count}, {1}};
+    const Lyrics alone{opening, {count}, {1}, {}};
     const int end = spans[unit + 1].first;
     std::vector<Span> moved(1);
     if (!alignLines(scores, alone, 0, 1, std::max(end - kOpeningFrames, 0), end, moved)) {
@@ -114,8 +119,9 @@ Draft alignSong(const FrameScores& scores, const Lyrics& lyrics) {
 /** 歌词里的每个符号，在它那个字的范围里最响的一下有多像；取平均，不管先后次序 */
 double resemblance(const FrameScores& scores, const Lyrics& lyrics, const std::vector<Span>& spans) {
     double sum = 0.0;
+    int count = 0;
     for (int unit = 0; unit < lyrics.units(); ++unit) {
-        for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit]; ++i) {
+        for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit] && !lyrics.aside(unit); ++i, ++count) {
             float best = kLowestLogProbability;
             for (int frame = std::max(spans[unit].first, 0); frame <= spans[unit].last; ++frame) {
                 best = std::max(best, scores.at(frame)[lyrics.symbols[i]]);
@@ -123,7 +129,7 @@ double resemblance(const FrameScores& scores, const Lyrics& lyrics, const std::v
             sum += best;
         }
     }
-    return sum / static_cast<double>(lyrics.symbols.size());
+    return sum / count;
 }
 
 Lyrics reversed(const Lyrics& lyrics) {
@@ -135,7 +141,12 @@ Lyrics reversed(const Lyrics& lyrics) {
         flipped.push_back(ends.back());
         return flipped;
     };
-    return {{lyrics.symbols.rbegin(), lyrics.symbols.rend()}, flip(lyrics.unitEnds), flip(lyrics.lineEnds)};
+    return {
+        {lyrics.symbols.rbegin(), lyrics.symbols.rend()},
+        flip(lyrics.unitEnds),
+        flip(lyrics.lineEnds),
+        {lyrics.asides.rbegin(), lyrics.asides.rend()}
+    };
 }
 
 /**
@@ -302,21 +313,44 @@ void dropMisordered(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_
     }
 }
 
+/** 跳过的垫词接在前一个字后面，行首的和第一个唱出来的字一起亮 */
+void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, SongTiming& timing) {
+    const int first = lyrics.firstUnit(line);
+    const int end = lyrics.lineEnds[line];
+    for (int unit = first; unit < end; ++unit) {
+        if (draft.spans[unit].first >= 0) {
+            continue;
+        }
+        int sung = unit;
+        while (sung < end && draft.spans[sung].first < 0) {
+            ++sung;
+        }
+        const int limit = sung < end ? timing.startMs[sung] : timing.endMs[unit - 1] + kReleaseMs;
+        const int start = unit > first ? std::min(timing.endMs[unit - 1], limit) : limit;
+        timing.startMs[unit] = start;
+        timing.endMs[unit] = std::max(std::min(start + kReleaseMs, limit), start + kFrameMs);
+    }
+}
+
 void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& draft, SongTiming& timing) {
     int limit = scores.frames * kFrameMs;
     for (int line = lyrics.lines() - 1; line >= 0; --line) {
-        const int first = lyrics.firstUnit(line);
-        if (draft.spans[first].first < 0) {
+        if (firstFrame(lyrics, draft, line) < 0) {
             continue;
         }
+        const int first = lyrics.firstUnit(line);
+        int next = limit;
         for (int unit = lyrics.lineEnds[line] - 1; unit >= first; --unit) {
             const Span& span = draft.spans[unit];
-            const bool closesLine = unit + 1 == lyrics.lineEnds[line];
-            const int next = closesLine ? limit : timing.startMs[unit + 1];
+            if (span.first < 0) {
+                continue;
+            }
             const int release = (span.last + 1) * kFrameMs + kReleaseMs;
             timing.startMs[unit] = span.first * kFrameMs;
             timing.endMs[unit] = std::max(std::min(release, next), timing.startMs[unit] + kFrameMs);
+            next = timing.startMs[unit];
         }
+        placeSkippedAsides(lyrics, draft, line, timing);
         if (timing.trusted[line]) {
             limit = timing.startMs[first];
         }

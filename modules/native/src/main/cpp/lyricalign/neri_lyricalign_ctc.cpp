@@ -11,6 +11,8 @@ namespace {
 constexpr float kImpossible = -std::numeric_limits<float>::infinity();
 /** 歌词里没有的人声，每帧比最像的那个符号低多少；太小会抢走歌词，太大时和声会把歌词拖过去 */
 constexpr float kForeignVoiceCost = 1.0f;
+/** 跳过一组垫词的代价；不要代价时，唱得轻的垫词也会被跳过 */
+constexpr float kSkippedAsideCost = 16.0f;
 /** 回溯表的上限，正常的歌用不到十分之一 */
 constexpr std::size_t kMaxBacktrackBytes = 96u * 1024 * 1024;
 
@@ -24,6 +26,12 @@ struct StateChain {
     std::vector<int> unit;
     /** 可以省略前一个状态时是 0，否则是负无穷 */
     std::vector<float> skipCost;
+    /** 越过一整组垫词的近路。每个状态最多一条进来 */
+    struct Detour {
+        int from;
+        int to;
+    };
+    std::vector<Detour> detours;
 
     void add(int source, bool previousOptional, int owner) {
         column.push_back(source);
@@ -32,27 +40,53 @@ struct StateChain {
     }
 
     int size() const { return static_cast<int>(column.size()); }
+
+    int detourInto(int state) const {
+        return std::find_if(detours.begin(), detours.end(), [&](const Detour& way) { return way.to == state; })->from;
+    }
 };
 
 StateChain buildChain(const Lyrics& lyrics, int firstLine, int endLine, int foreignVoice) {
     StateChain chain;
     chain.add(foreignVoice, false, -1);
+    const auto landAfterAsides = [&](int before) {
+        // 落在后面的空白，或者再省掉这个空白
+        const int blank = chain.size() - 2;
+        chain.detours.push_back({before, blank});
+        if (chain.column[blank + 1] != chain.column[before]) {
+            chain.detours.push_back({before, blank + 1});
+        }
+    };
     for (int line = firstLine; line < endLine; ++line) {
         int previous = -1;
+        int beforeAsides = -1;
         for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
+            if (lyrics.aside(unit) && beforeAsides < 0) {
+                beforeAsides = chain.size() - 1;
+            }
             for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit]; ++i) {
                 const int symbol = lyrics.symbols[i];
                 chain.add(0, false, -1);
                 // 相邻两个符号相同时，中间必须有空白才分得开
                 chain.add(symbol, symbol != previous, unit);
                 previous = symbol;
+                if (beforeAsides >= 0 && !lyrics.aside(unit)) {
+                    landAfterAsides(beforeAsides);
+                    beforeAsides = -1;
+                }
             }
         }
         chain.add(0, false, -1);
         chain.add(foreignVoice, true, -1);
+        if (beforeAsides >= 0) {
+            landAfterAsides(beforeAsides);
+        }
     }
     return chain;
 }
+
+/** 记在回溯表里：这一步是越过一组垫词来的 */
+constexpr int kDetour = 3;
 
 /** 每格 2 比特，记录这一帧的最优路径往回退几个状态 */
 class Backtrack {
@@ -118,8 +152,15 @@ bool Lyrics::valid(int symbolKinds) const {
         }
         return !ends.empty() && static_cast<std::size_t>(previous) == total;
     };
-    return increasesTo(unitEnds, symbols.size()) && increasesTo(lineEnds, unitEnds.size()) &&
+    const bool wellFormed = increasesTo(unitEnds, symbols.size()) && increasesTo(lineEnds, unitEnds.size()) &&
+        (asides.empty() || asides.size() == unitEnds.size()) &&
         std::all_of(symbols.begin(), symbols.end(), [&](int symbol) { return symbol > 0 && symbol < symbolKinds; });
+    for (int line = 0; wellFormed && !asides.empty() && line < lines(); ++line) {
+        if (std::find(asides.begin() + firstUnit(line), asides.begin() + lineEnds[line], 0) == asides.begin() + lineEnds[line]) {
+            return false;
+        }
+    }
+    return wellFormed;
 }
 
 bool alignLines(
@@ -164,6 +205,13 @@ bool alignLines(
             continue;
         }
         advance(previous, emission.data(), chain.skipCost.data(), current, steps.data(), states);
+        for (const auto& way : chain.detours) {
+            const float score = previous[way.from] - kSkippedAsideCost + emission[way.to];
+            if (score > current[way.to]) {
+                current[way.to] = score;
+                steps[way.to] = kDetour;
+            }
+        }
         backtrack.store(t, steps);
         std::swap(previous, current);
     }
@@ -178,7 +226,10 @@ bool alignLines(
     }
     float heard = kLowestLogProbability;
     for (int t = frames - 1; t >= 0; --t) {
-        const int back = t > 0 ? backtrack.step(t, state) : 0;
+        int back = t > 0 ? backtrack.step(t, state) : 0;
+        if (back == kDetour) {
+            back = state - chain.detourInto(state);
+        }
         if (const int unit = chain.unit[state]; unit >= 0) {
             Span& span = spans[unit];
             span.first = firstFrame + t;
@@ -196,13 +247,18 @@ bool alignLines(
 
 float lineConfidence(const Lyrics& lyrics, int line, const std::vector<Span>& spans) {
     float sum = 0.0f;
+    int count = 0;
     for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
+        if (lyrics.aside(unit)) {
+            continue;
+        }
         if (spans[unit].first < 0) {
             return 0.0f;
         }
         sum += spans[unit].evidence;
+        count += lyrics.unitEnds[unit] - lyrics.firstSymbol(unit);
     }
-    return std::exp(sum / static_cast<float>(lyrics.symbolCount(line)));
+    return count == 0 ? 0.0f : std::exp(sum / static_cast<float>(count));
 }
 
 } // namespace neri::lyricalign

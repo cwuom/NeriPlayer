@@ -50,11 +50,12 @@ internal object LyricAlignNativeBridge {
         symbols: IntArray,
         unitEnds: IntArray,
         lineEnds: IntArray,
+        asides: BooleanArray,
         lineStartMs: IntArray,
         times: IntArray,
         confidence: FloatArray,
         trusted: BooleanArray
-    ): Int = nativeAlign(handle, symbols, unitEnds, lineEnds, lineStartMs, times, confidence, trusted)
+    ): Int = nativeAlign(handle, symbols, unitEnds, lineEnds, asides, lineStartMs, times, confidence, trusted)
 
     @JvmStatic
     private external fun nativeOpenPronunciation(data: ByteBuffer): Long
@@ -89,6 +90,7 @@ internal object LyricAlignNativeBridge {
         symbols: IntArray,
         unitEnds: IntArray,
         lineEnds: IntArray,
+        asides: BooleanArray,
         lineStartMs: IntArray,
         times: IntArray,
         confidence: FloatArray,

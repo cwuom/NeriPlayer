@@ -13,6 +13,20 @@ internal fun splitLyricUnits(text: String): IntArray {
     return (starts.drop(1) + text.length).toIntArray()
 }
 
+private val SilentKinds = setOf(CharacterKind.OPENING, CharacterKind.TRAILING)
+private val BracketRegex = Regex("""[(（][^()（）]*[)）]""")
+
+/** 哪些单位在圆括号里：说唱和电子常把垫词、和声写在括号里，不一定唱得出来 */
+internal fun bracketedUnits(text: String, unitEnds: IntArray): List<Boolean> {
+    val brackets = BracketRegex.findAll(text).map { it.range }.toList()
+    var start = 0
+    return unitEnds.map { end ->
+        val letter = (start until end).firstOrNull { characterKind(text[it]) !in SilentKinds } ?: -1
+        start = end
+        brackets.any { letter in it }
+    }
+}
+
 private fun unitStarts(text: String): List<Int> {
     val starts = ArrayList<Int>()
     var previous: CharacterKind? = null

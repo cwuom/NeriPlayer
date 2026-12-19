@@ -42,7 +42,7 @@ internal class HeardSong(sampleRate: Int) : PcmConsumer<HeardSong>, AlignableSon
         val confidence = FloatArray(plan.lineEnds.size)
         val trusted = BooleanArray(plan.lineEnds.size)
         val offset = LyricAlignNativeBridge.align(
-            handle, plan.symbols, plan.unitEnds, plan.lineEnds, plan.lineStartMs, times, confidence, trusted
+            handle, plan.symbols, plan.unitEnds, plan.lineEnds, plan.asides, plan.lineStartMs, times, confidence, trusted
         )
         if (offset == LyricAlignNativeBridge.FAILED) return null
         return plan.toAlignment(times, trusted, offset.takeIf { it != LyricAlignNativeBridge.NO_OFFSET })

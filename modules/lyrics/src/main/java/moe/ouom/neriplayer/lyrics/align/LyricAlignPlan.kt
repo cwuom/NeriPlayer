@@ -18,7 +18,9 @@ class LyricAlignPlan internal constructor(
     val unitEnds: IntArray,
     val lineEnds: IntArray,
     /** 歌词自带的行时间；歌词没有时间戳时是空的 */
-    val lineStartMs: IntArray
+    val lineStartMs: IntArray,
+    /** 括号里的垫词，听不到时可以跳过；每行至少有一个字不是 */
+    val asides: BooleanArray
 ) {
     val timed: Boolean get() = lineStartMs.isNotEmpty()
 
@@ -53,6 +55,7 @@ fun planLyricAlignment(entries: List<LyricEntry>, pronouncer: LyricPronouncer): 
     val unitEnds = ArrayList<Int>()
     val lineEnds = ArrayList<Int>()
     val lines = ArrayList<PlannedLine>()
+    val asides = ArrayList<Boolean>()
     sung.forEachIndexed { index, entryIndex ->
         val line = readLine(entries[entryIndex].text, languages[index], pronouncer) ?: return@forEachIndexed
         line.symbols.forEach { unit ->
@@ -60,6 +63,7 @@ fun planLyricAlignment(entries: List<LyricEntry>, pronouncer: LyricPronouncer): 
             unitEnds += symbols.size
         }
         lineEnds += unitEnds.size
+        asides += line.asides
         lines += PlannedLine(entryIndex, line.unitEnds)
     }
     if (lines.size < MIN_SUNG_LINES || symbols.size > MAX_SYMBOLS) return null
@@ -68,11 +72,12 @@ fun planLyricAlignment(entries: List<LyricEntry>, pronouncer: LyricPronouncer): 
         symbols = symbols.toIntArray(),
         unitEnds = unitEnds.toIntArray(),
         lineEnds = lineEnds.toIntArray(),
-        lineStartMs = if (timed) IntArray(lines.size) { entries[lines[it].entryIndex].startTimeMs.toInt() } else IntArray(0)
+        lineStartMs = if (timed) IntArray(lines.size) { entries[lines[it].entryIndex].startTimeMs.toInt() } else IntArray(0),
+        asides = asides.toBooleanArray()
     )
 }
 
-private class ReadLine(val unitEnds: IntArray, val symbols: List<IntArray>)
+private class ReadLine(val unitEnds: IntArray, val symbols: List<IntArray>, val asides: List<Boolean>)
 
 /** 读不出的字并进前一个字；整行都读不出时返回 null */
 private fun readLine(text: String, language: LyricAlignLanguage, pronouncer: LyricPronouncer): ReadLine? {
@@ -83,7 +88,9 @@ private fun readLine(text: String, language: LyricAlignLanguage, pronouncer: Lyr
     val ends = IntArray(readable.size) { index ->
         if (index == readable.lastIndex) text.length else units[readable[index + 1] - 1]
     }
-    return ReadLine(ends, readable.map(read::get))
+    val asides = bracketedUnits(text, units).slice(readable)
+    // 整行都在括号里时，这一行就是它们
+    return ReadLine(ends, readable.map(read::get), if (asides.all { it }) asides.map { false } else asides)
 }
 
 /** 同样的文字和行时间得到同样的值，用来认出以前对齐过的歌词 */
