@@ -6,8 +6,10 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -59,29 +61,64 @@ class WordAlignmentStatusContentTest {
     @Test
     fun `choosing files hands them to the controller`() {
         val controller = mock(LyricAlignController::class.java)
-        val picked = listOf(Uri.parse("content://files/pack.zip"))
-        val launched = ArrayList<Any?>()
+        setContentWithPicker {
+            WordAlignmentStatusContent(wordAlignmentStatus(LyricAlignSetup()), rememberWordAlignmentActions(controller, enableOnImport = true) {})
+        }
+
+        composeRule.onNodeWithText(text(CoreCommonR.string.karaoke_import)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, launched)
+            verify(controller).importFrom(resolver, picked, true)
+        }
+    }
+
+    @Test
+    fun `the buttons always act on the latest controller and choices`() {
+        val first = mock(LyricAlignController::class.java)
+        val second = mock(LyricAlignController::class.java)
+        var controller by mutableStateOf<LyricAlignController?>(null)
+        var enableOnImport by mutableStateOf(true)
+        var song by mutableStateOf("a")
+        var recompositions by mutableIntStateOf(0)
+        val recalibrated = ArrayList<String>()
+        lateinit var perform: (WordAlignmentAction) -> Unit
+        setContentWithPicker {
+            val shown = song
+            check(recompositions >= 0)
+            perform = rememberWordAlignmentActions(controller, enableOnImport) { recalibrated += "$shown $it" }
+        }
+
+        composeRule.runOnIdle { perform(WordAlignmentAction.RECALIBRATE) }
+        composeRule.runOnIdle { controller = first }
+        composeRule.runOnIdle { perform(WordAlignmentAction.RECALIBRATE); recompositions++ }
+        composeRule.runOnIdle { song = "b" }
+        composeRule.runOnIdle { perform(WordAlignmentAction.RESTORE); enableOnImport = false }
+        composeRule.runOnIdle { perform(WordAlignmentAction.IMPORT); controller = second }
+        composeRule.runOnIdle { perform(WordAlignmentAction.IMPORT) }
+
+        // 还没有控制器的时候按了没有用
+        assertEquals(listOf("a true", "b false"), recalibrated)
+        verify(first).importFrom(resolver, picked, false)
+        verify(second).importFrom(resolver, picked, false)
+    }
+
+    private val picked = listOf(Uri.parse("content://files/pack.zip"))
+    private val resolver get() = ApplicationProvider.getApplicationContext<Application>().contentResolver
+    private var launched = 0
+
+    /** 打开文件选择器时马上选中 [picked] */
+    private fun setContentWithPicker(content: @Composable () -> Unit) {
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
-                launched += input
+                launched++
                 dispatchResult(requestCode, picked)
             }
         }
         val owner = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
         }
-        composeRule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                WordAlignmentStatusContent(wordAlignmentStatus(LyricAlignSetup()), rememberWordAlignmentActions(controller, enableOnImport = true) {})
-            }
-        }
-
-        composeRule.onNodeWithText(text(CoreCommonR.string.karaoke_import)).performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(1, launched.size)
-            verify(controller).importFrom(ApplicationProvider.getApplicationContext<Application>().contentResolver, picked, true)
-        }
+        composeRule.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner, content = content) }
     }
 
     private fun progress() = composeRule.onNodeWithTag("wordAlignmentProgress")
