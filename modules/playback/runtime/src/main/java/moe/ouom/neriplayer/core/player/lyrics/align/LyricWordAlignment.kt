@@ -24,6 +24,7 @@ import java.io.File
 private const val FILES_DIRECTORY = "lyric-align"
 private const val RUNTIME_DIRECTORY = "karaoke"
 private const val RESULTS_DIRECTORY = "lyric-alignments"
+private const val FETCHED_DIRECTORY = "lyric-align-audio"
 
 /**
  * 界面和外部歌词使用逐字对齐的入口
@@ -61,7 +62,15 @@ object LyricWordAlignment {
             saveEnabled = { repositories.settingsRepo.setSetting(setting, it) }
         ).also(LyricAlignController::start)
         val aligner = LyricAligner(
-            port = PlayerLyricAlignPort(controller.assets),
+            port = PlayerLyricAlignPort(
+                assets = controller.assets,
+                fetcher = LowestQualityFetcher(
+                    directory = File(context.cacheDir, FETCHED_DIRECTORY),
+                    calls = repositories.sharedOkHttpClient,
+                    resolve = { song, key -> PlayerManager.songUrlResolver.lowestQualityUrls(song, key) },
+                    sources = { PlayerManager.conditionalHttpFactory?.forMediaPrefetch(it) }
+                )
+            ),
             // 和人声分离用同样的线程数，两边同时开着时不用重建推理线程池
             engine = OnDeviceLyricAlignEngine(context, adviseKaraoke(profile).balanced.threads),
             store = LyricAlignmentStore(File(context.cacheDir, RESULTS_DIRECTORY)),
@@ -72,10 +81,16 @@ object LyricWordAlignment {
     }
 }
 
-private class PlayerLyricAlignPort(override val assets: Flow<LyricAlignAssets?>) : LyricAlignPort {
+private class PlayerLyricAlignPort(
+    override val assets: Flow<LyricAlignAssets?>,
+    private val fetcher: LowestQualityFetcher
+) : LyricAlignPort {
     private val audio = PlayingAudioLookup(PlayerManagerPlayingMediaPort)
 
     override val media: Flow<Any?> get() = PlayerManager.currentMediaUrlFlow
 
     override suspend fun playingAudio(song: SongItem): PlayingAudio? = audio.find(song)
+
+    override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? =
+        fetcher.fetch(song, playingKey = playing.identity)
 }

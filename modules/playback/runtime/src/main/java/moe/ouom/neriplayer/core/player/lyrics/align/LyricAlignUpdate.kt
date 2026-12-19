@@ -7,10 +7,10 @@ sealed interface LyricAlignUpdate {
     /** 没有开启、没有装好，或者歌词本来就带逐字时间 */
     data object Idle : LyricAlignUpdate
 
-    /** 歌曲还没有缓存完整 */
+    /** 还拿不到歌曲的声音：刚开始播放，或者最低音质也取不到，只能等缓存完整 */
     data object WaitingForAudio : LyricAlignUpdate
 
-    /** [progress] 从 0 到 1；读取音频时一直是 0 */
+    /** [progress] 从 0 到 1；下载和读取音频时一直是 0 */
     data class Listening(val progress: Float) : LyricAlignUpdate
 
     data class Aligned(

@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.playback.BiliPlaybackRepository
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliStoredPlaybackIds
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliStoredPlaybackIdsOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.resolveBiliSong
 import moe.ouom.neriplayer.core.player.url.MAX_LISTEN_TOGETHER_BILI_STREAM_URL_CANDIDATES
@@ -131,6 +132,17 @@ internal class BiliPlaybackUrls(
         }
     }
 
+    /** 最低音质的地址，取不到时为空 */
+    internal suspend fun lowestQualityUrls(song: SongItem): List<String> = withContext(Dispatchers.IO) {
+        val resolved = resolveBiliSong(song, biliClient())?.takeIf { it.cid != 0L }
+        if (resolved == null) emptyList() else lowestQualityUrls(BiliStoredPlaybackIds(resolved.videoInfo.bvid, resolved.cid))
+    }
+
+    internal suspend fun lowestQualityUrls(ids: BiliStoredPlaybackIds): List<String> = withContext(Dispatchers.IO) {
+        val (streams, _) = biliRepo().getAudioWithDecision(ids.bvid, ids.cid, preferredKeyOverride = "low")
+        lowestBitrateStream(streams)?.let { stream -> (listOf(stream.url) + stream.candidateUrls).distinct() }.orEmpty()
+    }
+
     /** 跳过片段只认 view 的解析结果，不认歌曲里保存的可能已失效的 id */
     private fun publishResolvedBiliSkipTargets(
         song: SongItem,
@@ -216,6 +228,11 @@ internal class BiliPlaybackUrls(
         )
     }
 }
+
+/** 杜比和无损不能当最低音质用；码率读不出来的排在最后 */
+internal fun lowestBitrateStream(streams: List<BiliAudioStreamInfo>): BiliAudioStreamInfo? = streams
+    .filter { it.url.isNotBlank() && it.qualityTag.isNullOrBlank() }
+    .minByOrNull { stream -> stream.bitrateKbps.takeIf { it > 0 } ?: Int.MAX_VALUE }
 
 internal fun selectBiliListenTogetherShareableStreams(
     availableStreams: List<BiliAudioStreamInfo>,

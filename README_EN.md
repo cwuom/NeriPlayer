@@ -429,7 +429,7 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 
 - 32-bit high-resolution output bypasses loudness leveling, channel balance, audio visualization, and in-app playback speed. Turn it off when you need those features.
 - Karaoke needs an arm64 processor and about 3 GB of memory or more. It supports mono and stereo audio at 44.1, 48, 88.2, 96, 176.4, and 192 kHz, and plays the original for anything else. Some vocals can remain in the accompaniment, and results vary between songs.
-- Generated word timing needs a 64-bit processor. Online songs have to be fully cached first, and only songs up to 15 minutes are processed. Cantonese lyrics are matched by their Mandarin reading, so they are less accurate. Lines that cannot be matched stay line-synced.
+- Generated word timing needs a 64-bit processor, and only songs up to 15 minutes are processed. Online songs that are not fully cached are loaded once more in the lowest quality, which is deleted after listening; songs from music servers and audio relayed by a listen-together room have to be fully cached first. Cantonese lyrics are matched by their Mandarin reading, so they are less accurate. Lines that cannot be matched stay line-synced.
 - DLNA / UPnP casting requires the phone and renderer on the same LAN; while casting, decoding happens on the remote renderer so local DSP effects, karaoke, and playback speed are bypassed.
 
 ### Bluetooth car

@@ -40,13 +40,17 @@ internal interface LyricAlignPort {
 
     /** [song] 不是当前歌曲时返回 null */
     suspend fun playingAudio(song: SongItem): PlayingAudio?
+
+    /** 联网另取一份最低音质，录音和 [playing] 相同；取不到时返回 null。用完必须关闭 */
+    suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio?
 }
 
 /**
  * 给正在播放的歌词补上逐字时间
  *
  * 只有界面或外部歌词正在收集 [align] 时才工作，停止收集就取消。同一时间只算一首，
- * 算过的直接从存储里读；声音只听一遍，换歌词来源后马上就能重新对齐
+ * 算过的直接从存储里读；声音只听一遍，换歌词来源后马上就能重新对齐。
+ * 歌曲没有缓存完整时另取一份最低音质来听，取不到才等缓存
  */
 class LyricAligner internal constructor(
     private val port: LyricAlignPort,
@@ -64,6 +68,10 @@ class LyricAligner internal constructor(
     private var heard: Heard? = null
     private var unreadable: Pair<String, String>? = null
     private var forgetJob: Job? = null
+
+    /** 另取音频失败的那份录音，只能等它缓存完整；听成别的歌之后可以再试 */
+    @Volatile
+    private var unreachable: String? = null
 
     /** [lyricOffsetMs] 在算完的那一刻才读取，刚打开页面时设置可能还没有加载 */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -89,6 +97,7 @@ class LyricAligner internal constructor(
 
     private suspend fun FlowCollector<LyricAlignUpdate>.follow(request: Request, assets: LyricAlignAssets) {
         val fingerprint = lyricFingerprint(request.entries)
+        var patient = false
         while (true) {
             val playing = port.playingAudio(request.song)
             if (playing == null) {
@@ -97,12 +106,14 @@ class LyricAligner internal constructor(
             }
             val key = alignmentKey(playing.identity, fingerprint, assets.version)
             store.read(key)?.let { return emit(it.show(request)) }
-            if (playing.ready == null) {
+            // 刚换歌时先等一轮：很快切走的歌不用下载，播放器也能先把开头缓冲好
+            if (playing.ready == null && (!patient || playing.identity == unreachable)) {
+                patient = true
                 waitForAudio()
                 continue
             }
             compute(request, assets, playing, key)?.let { return emit(it) }
-            delay(DECODER_RETRY_MS)
+            if (playing.identity != unreachable) delay(DECODER_RETRY_MS)
         }
     }
 
@@ -111,7 +122,7 @@ class LyricAligner internal constructor(
         delay(AUDIO_POLL_MS)
     }
 
-    /** 返回 null 表示这次没有轮到解码器，过一会儿再试 */
+    /** 返回 null 表示这次听不了：没有轮到解码器，过一会儿再试；或者取不到音频，等缓存完整 */
     private suspend fun FlowCollector<LyricAlignUpdate>.compute(
         request: Request,
         assets: LyricAlignAssets,
@@ -123,7 +134,7 @@ class LyricAligner internal constructor(
         if (unreadable == playing.identity to assets.version) return LyricAlignUpdate.Failed
         try {
             val plan = engine.plan(request.entries, assets) ?: return LyricAlignUpdate.UnsupportedLyrics
-            val song = hear(playing, assets) ?: return null
+            val song = hear(request.song, playing, assets) ?: return null
             alignNow(song, plan, request, key)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -142,14 +153,41 @@ class LyricAligner internal constructor(
         return LyricAlignUpdate.Failed
     }
 
-    private suspend fun FlowCollector<LyricAlignUpdate>.hear(playing: PlayingAudio, assets: LyricAlignAssets): AlignableSong? {
+    private suspend fun FlowCollector<LyricAlignUpdate>.hear(
+        song: SongItem,
+        playing: PlayingAudio,
+        assets: LyricAlignAssets
+    ): AlignableSong? {
         heard?.takeIf { it.audio == playing.identity && it.version == assets.version }?.let { return it.song }
         forget()
         emit(LyricAlignUpdate.Listening(0f))
-        val audio = playing.ready ?: return null
-        val song = engine.hear(audio, assets) { emit(LyricAlignUpdate.Listening(it)) } ?: return null
-        heard = Heard(playing.identity, assets.version, song)
-        return song
+        val onProgress: suspend (Float) -> Unit = { emit(LyricAlignUpdate.Listening(it)) }
+        val ready = playing.ready
+        val heardNow = if (ready == null) {
+            hearFetched(song, playing, assets, onProgress)
+        } else {
+            engine.hear(ready, assets, onProgress)
+        }
+        val listened = heardNow ?: return null
+        heard = Heard(playing.identity, assets.version, listened)
+        unreachable = null
+        return listened
+    }
+
+    private suspend fun hearFetched(
+        song: SongItem,
+        playing: PlayingAudio,
+        assets: LyricAlignAssets,
+        onProgress: suspend (Float) -> Unit
+    ): AlignableSong? {
+        try {
+            port.fetchAudio(song, playing)?.use { return engine.hear(it.audio, assets, onProgress) }
+        } catch (error: IOException) {
+            // 另取的这份读不了，正在播放的那份缓存完整后也许能读
+            NPLogger.w(TAG, "fetched audio could not be read", error)
+        }
+        unreachable = playing.identity
+        return null
     }
 
     private fun alignNow(song: AlignableSong, plan: LyricAlignPlan, request: Request, key: String): LyricAlignUpdate {

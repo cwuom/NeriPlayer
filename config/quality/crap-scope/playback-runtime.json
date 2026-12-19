@@ -72,6 +72,7 @@
     "moe/ouom/neriplayer/core/player/lifecycle/runtime/PlayerEngineHandles.kt",
     "moe/ouom/neriplayer/core/player/lifecycle/runtime/PlayerRuntimeSession.kt",
     "moe/ouom/neriplayer/core/player/inference/**/*.kt",
+    "moe/ouom/neriplayer/core/player/lyrics/align/LowestQualityFetcher.kt",
     "moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignController.kt",
     "moe/ouom/neriplayer/core/player/lyrics/align/LyricAligner.kt",
     "moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignmentStore.kt",

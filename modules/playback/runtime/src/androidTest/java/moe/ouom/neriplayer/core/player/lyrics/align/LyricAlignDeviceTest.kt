@@ -135,6 +135,8 @@ class LyricAlignDeviceTest {
         override val media: Flow<Any?> = flowOf(audio)
 
         override suspend fun playingAudio(song: SongItem) = PlayingAudio(audio.name, TrackAudio.Local(audio.path))
+
+        override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? = null
     }
 
     private companion object {

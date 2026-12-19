@@ -93,17 +93,91 @@ class LyricAlignerTest {
     }
 
     @Test
-    fun `it waits until the song is fully cached`() = alignerTest { aligner ->
+    fun `a song that is not cached is listened to from a separate copy`() = alignerTest { aligner ->
         port.playing = PlayingAudio("a", ready = null)
         val updates = collect(aligner)
         runCurrent()
         assertEquals(listOf(LyricAlignUpdate.WaitingForAudio), updates)
-        assertEquals(0, engine.listened)
+        assertEquals(0, port.fetches)
+
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
+
+        assertEquals(LyricAlignUpdate.Listening(0f), updates[1])
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+        assertEquals(listOf("/fetched"), engine.heardAudio.map { it.identity })
+        assertFalse(port.copy.exists())
+    }
+
+    @Test
+    fun `nothing is fetched when the song is cached by the second look`() = alignerTest { aligner ->
+        port.playing = PlayingAudio("a", ready = null)
+        val updates = collect(aligner)
+        runCurrent()
 
         port.playing = cached("a")
         advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
 
         assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+        assertEquals(0, port.fetches)
+    }
+
+    @Test
+    fun `a song that cannot be fetched is asked for once and then waits for its cache`() = alignerTest { aligner ->
+        port.playing = PlayingAudio("a", ready = null)
+        port.fetchable = false
+        val updates = collect(aligner)
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS * 20)
+        assertEquals(LyricAlignUpdate.WaitingForAudio, updates.last())
+        assertEquals(1, port.fetches)
+
+        port.playing = cached("a")
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
+
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+    }
+
+    @Test
+    fun `a fetched copy that cannot be read does not give up on the cached one`() = alignerTest { aligner ->
+        port.playing = PlayingAudio("a", ready = null)
+        engine.error = IOException("not audio")
+        val updates = collect(aligner)
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS * 3)
+        assertEquals(LyricAlignUpdate.WaitingForAudio, updates.last())
+        assertFalse(port.copy.exists())
+
+        engine.error = null
+        port.playing = cached("a")
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
+
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+    }
+
+    @Test
+    fun `a busy decoder is not mistaken for a song that cannot be fetched`() = alignerTest { aligner ->
+        port.playing = PlayingAudio("a", ready = null)
+        engine.busy = 1
+        val updates = collect(aligner)
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
+        assertEquals(LyricAlignUpdate.Listening(0f), updates.last())
+
+        advanceTimeBy(LyricAligner.DECODER_RETRY_MS + 1)
+
+        assertTrue(updates.last() is LyricAlignUpdate.Aligned)
+        assertEquals(2, port.fetches)
+    }
+
+    @Test
+    fun `leaving the page while the copy is being read deletes it`() = alignerTest { aligner ->
+        port.playing = PlayingAudio("a", ready = null)
+        engine.gate = CompletableDeferred()
+        val page = launch { aligner.align(song, entries) { 0L }.collect {} }
+        advanceTimeBy(LyricAligner.AUDIO_POLL_MS + 1)
+        assertTrue(port.copy.exists())
+
+        page.cancel()
+        runCurrent()
+
+        assertFalse(port.copy.exists())
     }
 
     @Test
@@ -289,16 +363,28 @@ class LyricAlignerTest {
 
     private fun assets(model: String) = assetsOf(model)
 
-    private class FakePort : LyricAlignPort {
+    private inner class FakePort : LyricAlignPort {
         override val assets = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
         override val media = MutableSharedFlow<Any?>(replay = 1).apply { tryEmit("a") }
         var playing: PlayingAudio? = PlayingAudio("a", TrackAudio.Local("file:///a"))
 
+        val copy by lazy { File(folder.root, "copy") }
+        var fetchable = true
+        var fetches = 0
+
         override suspend fun playingAudio(song: SongItem): PlayingAudio? = playing
+
+        override suspend fun fetchAudio(song: SongItem, playing: PlayingAudio): FetchedAudio? {
+            fetches++
+            if (!fetchable) return null
+            copy.writeText("audio")
+            return FetchedAudio(TrackAudio.Local("/fetched"), copy)
+        }
     }
 
     private class FakeEngine : LyricAlignEngine {
         val songs = ArrayList<FakeSong>()
+        val heardAudio = ArrayList<TrackAudio>()
         var listened = 0
         var busy = 0
         var gate = CompletableDeferred(Unit)
@@ -317,6 +403,7 @@ class LyricAlignerTest {
         ): AlignableSong? {
             if (busy > 0) return null.also { busy-- }
             listened++
+            heardAudio += audio
             error?.let { throw it }
             onProgress(0.5f)
             gate.await()

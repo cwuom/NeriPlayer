@@ -1,0 +1,103 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
+package moe.ouom.neriplayer.core.player.lyrics.align
+
+import androidx.core.net.toUri
+import androidx.media3.datasource.DataSink
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TeeDataSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.playbackLogReference
+import moe.ouom.neriplayer.core.player.audio.analysis.TrackInsightAnalyzer
+import moe.ouom.neriplayer.core.player.insight.TrackAudio
+import moe.ouom.neriplayer.core.player.prefetch.PrefetchCallFactory
+import moe.ouom.neriplayer.core.player.prefetch.readServerPrefetch
+import moe.ouom.neriplayer.data.model.SongItem
+import okhttp3.Call
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+
+/** 另取来的一份音频，听完关闭就删掉文件 */
+internal class FetchedAudio(val audio: TrackAudio, private val file: File) : AutoCloseable {
+    override fun close() {
+        file.delete()
+    }
+}
+
+/**
+ * 把正在播放的歌另取一份最低音质，存成临时文件
+ *
+ * 不进播放缓存，否则以后会用低音质播放。由调用方保证同一时间只取一份
+ */
+internal class LowestQualityFetcher(
+    private val directory: File,
+    private val calls: Call.Factory,
+    /** 按顺序试的地址，没有合适的就为空 */
+    private val resolve: suspend (song: SongItem, playingKey: String) -> List<String>,
+    /** 播放器还没准备好时返回 null */
+    private val sources: (Call.Factory) -> DataSource.Factory?
+) {
+    /** 太长、取不到或者中途断开时返回 null */
+    suspend fun fetch(song: SongItem, playingKey: String): FetchedAudio? = withContext(Dispatchers.IO) {
+        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return@withContext null
+        runCatchingNonCancellation { resolve(song, playingKey) }
+            .onFailure { NPLogger.w(TAG, "no lowest quality address: id=${song.id}", it) }
+            .getOrDefault(emptyList())
+            .firstNotNullOfOrNull { download(it) }
+    }
+
+    private suspend fun download(url: String): FetchedAudio? {
+        // 上次退出应用时没听完的也在这里清掉
+        directory.deleteRecursively()
+        directory.mkdirs()
+        val file = File(directory, FILE_NAME)
+        var fetched: FetchedAudio? = null
+        try {
+            val bytes = copyTo(file, url)
+            NPLogger.d(TAG, "fetched $bytes bytes of the lowest quality: ${playbackLogReference(url)}")
+            if (bytes in 1 until MAX_BYTES) fetched = FetchedAudio(TrackAudio.Local(file.path), file)
+        } catch (error: IOException) {
+            NPLogger.w(TAG, "lowest quality download failed: ${playbackLogReference(url)}", error)
+        } finally {
+            if (fetched == null) file.delete()
+        }
+        return fetched
+    }
+
+    private suspend fun copyTo(file: File, url: String): Long {
+        val cancellable = PrefetchCallFactory(calls)
+        val upstream = sources(cancellable)?.createDataSource() ?: throw IOException("Player is not ready")
+        return readServerPrefetch(TeeDataSource(upstream, FileSink(file)), DataSpec(url.toUri()), MAX_BYTES, cancellable)
+    }
+
+    private class FileSink(private val file: File) : DataSink {
+        private var output: OutputStream? = null
+
+        override fun open(dataSpec: DataSpec) {
+            output = FileOutputStream(file)
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            checkNotNull(output).write(buffer, offset, length)
+        }
+
+        override fun close() {
+            output?.close()
+            output = null
+        }
+    }
+
+    internal companion object {
+        private const val TAG = "LyricAlign"
+        private const val FILE_NAME = "song"
+
+        /** 最低音质的 15 分钟歌曲也只有十几 MB，超过这个数说明给的不是低音质 */
+        const val MAX_BYTES = 40L * 1024 * 1024
+    }
+}
