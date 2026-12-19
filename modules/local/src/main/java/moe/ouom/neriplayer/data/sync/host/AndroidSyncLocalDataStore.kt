@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCaptureBarrier
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataApplier
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
@@ -125,6 +126,8 @@ internal class AndroidSyncLocalDataStore(
                 snapshotBuilder.build(readLocalizedContext(), captured.state.clearedAt)
             }
             val data = SyncSongLyricMergePolicy.converge(sanitizer.sanitize(core))
+            // 先登记本机歌词，随后读到的远端同文歌词直接共用，不再各占一份内存
+            data.lyricOverrides.forEach(SyncLyricTexts::share)
             logDuration("core snapshot", coreStarted)
             NPLogger.i("SyncLocalDataStore", "Sync local data: ${syncDataSummary(data)}")
             return SyncDataset(data, captured.playback, captured.state.revision)

@@ -65,7 +65,7 @@ class SyncProtocolUpgradeRepository(
         if (storedVersion > CURRENT_PROTOCOL_VERSION) storedVersion
         else migrationForTarget(preferences, targetId)?.fromVersion
             ?: observedVersion(preferences, targetId)
-            ?: if (targetId in startupTargets(preferences)) LEGACY_PROTOCOL_VERSION else CURRENT_PROTOCOL_VERSION
+            ?: if (targetId in startupTargets(preferences)) LEGACY_PROTOCOL_VERSION else BASELINE_PROTOCOL_VERSION
     }.distinctUntilChanged()
 
     suspend fun initializeStartupTargets(targetIds: Set<String>) {
@@ -77,13 +77,13 @@ class SyncProtocolUpgradeRepository(
             currentCoroutineContext().ensureActive()
             ensureSupported(preferences)
             migrateObservedTargets(preferences)
-            if ((preferences[StartupRegistrationVersion] ?: 0) < CURRENT_PROTOCOL_VERSION) {
-                // 每次协议升级登记已有地址，新配置仍等待真实远端检测
+            if ((preferences[StartupRegistrationVersion] ?: 0) < BASELINE_PROTOCOL_VERSION) {
+                // 只为基线协议登记已有地址，更高协议按容量需要单独确认；新配置仍等待真实远端检测
                 preferences[StartupLegacyTargets] = startupTargets(preferences) + targets.filter { target ->
-                    observedVersion(preferences, target) != CURRENT_PROTOCOL_VERSION &&
+                    (observedVersion(preferences, target) ?: LEGACY_PROTOCOL_VERSION) < BASELINE_PROTOCOL_VERSION &&
                         preferences[pendingKey(target)] == null && preferences[approvalKey(target)] == null
                 }
-                preferences[StartupRegistrationVersion] = CURRENT_PROTOCOL_VERSION
+                preferences[StartupRegistrationVersion] = BASELINE_PROTOCOL_VERSION
             }
         }
         ensureSupported(verifiedPreferences())
@@ -109,18 +109,30 @@ class SyncProtocolUpgradeRepository(
             checkReadable(preferences)
             reclaimFromNewerApp(preferences, challenge.targetId)
             preferences[observedKey(challenge.targetId)] = challenge.fromVersion
-            if (preferences[approvalKey(challenge.targetId)] != encodeChallenge(challenge)) {
+            if (!approved(preferences, challenge)) {
                 preferences[pendingKey(challenge.targetId)] = encodeChallenge(challenge)
                 preferences.remove(approvalKey(challenge.targetId))
             }
         }
         val preferences = verifiedPreferences()
         ensureTargetSupported(preferences, challenge.targetId)
-        if (preferences[approvalKey(challenge.targetId)] != encodeChallenge(challenge)) {
+        if (!approved(preferences, challenge)) {
             NPLogger.w(TAG, "Sync paused until the user confirms the remote upgrade from protocol " +
                 "${challenge.fromVersion} to ${challenge.toVersion}")
             throw SyncProtocolUpgradeRequiredException(requiredMessage(), challenge)
         }
+    }
+
+    /**
+     * 基线之上的许可按目标生效：已同意升到更高协议，说明所有设备都读得懂中间版本，途中不必再问一次。
+     *
+     * 升到基线的许可绑定远端内容，只能逐字比较。
+     */
+    private fun approved(preferences: Preferences, challenge: SyncProtocolUpgradeChallenge): Boolean {
+        val stored = preferences[approvalKey(challenge.targetId)] ?: return false
+        if (stored == encodeChallenge(challenge)) return true
+        val granted = decodeChallenge(challenge.targetId, stored).toVersion
+        return granted > BASELINE_PROTOCOL_VERSION && granted >= challenge.toVersion
     }
 
     suspend fun confirmAllDevicesUpdated(allDevicesUpdated: Boolean, challenge: SyncProtocolUpgradeChallenge) {
@@ -131,14 +143,13 @@ class SyncProtocolUpgradeRepository(
         dataStore.edit { preferences ->
             currentCoroutineContext().ensureActive()
             ensureSupported(preferences)
-            val detected = preferences[pendingKey(challenge.targetId)]
-            if (detected?.let { decodeChallenge(challenge.targetId, it) } != challenge) {
-                val current = detected?.let { decodeChallenge(challenge.targetId, it) }
-                throw SyncProtocolUpgradeRequiredException(requiredMessage(), current)
-            }
+            val detected = preferences[pendingKey(challenge.targetId)]?.let { decodeChallenge(challenge.targetId, it) }
+            // 主动升级没有待确认的记录；已有其他待确认的升级时必须先处理那一个
+            val voluntary = detected == null && isVoluntary(preferences, challenge)
+            if (detected != challenge && !voluntary) throw SyncProtocolUpgradeRequiredException(requiredMessage(), detected)
             preferences[approvalKey(challenge.targetId)] = encodeChallenge(challenge)
             preferences.remove(pendingKey(challenge.targetId))
-            preferences[ApprovedProtocolVersion] = CURRENT_PROTOCOL_VERSION
+            preferences[ApprovedProtocolVersion] = challenge.toVersion
         }
         val confirmed = verifiedPreferences()
         ensureSupported(confirmed)
@@ -148,6 +159,17 @@ class SyncProtocolUpgradeRepository(
         NPLogger.i(TAG, "User confirmed the remote upgrade from protocol ${challenge.fromVersion} to ${challenge.toVersion}")
     }
 
+    private fun isVoluntary(preferences: Preferences, challenge: SyncProtocolUpgradeChallenge): Boolean =
+        challenge == expansionChallenge(challenge.targetId, BASELINE_PROTOCOL_VERSION) &&
+            (observedVersion(preferences, challenge.targetId) ?: BASELINE_PROTOCOL_VERSION) == BASELINE_PROTOCOL_VERSION
+
+    /** 用户已确认所有设备都能读取更高协议，即使旧格式仍放得下也应当使用它 */
+    suspend fun expansionApproved(targetId: String): Boolean {
+        val preferences = verifiedPreferences()
+        val approval = preferences[approvalKey(targetId)]?.let { decodeChallenge(targetId, it) } ?: return false
+        return approval.toVersion == CURRENT_PROTOCOL_VERSION
+    }
+
     suspend fun confirmAllDevicesUpdated(allDevicesUpdated: Boolean) {
         require(allDevicesUpdated) { "All sync devices must be updated before upgrading the sync database" }
         val challenge = pendingFlow.first().singleOrNull()
@@ -155,9 +177,13 @@ class SyncProtocolUpgradeRepository(
         confirmAllDevicesUpdated(true, challenge)
     }
 
-    suspend fun markCurrent(targetId: String, version: Int = CURRENT_PROTOCOL_VERSION) {
+    /**
+     * 记录远端当前的协议。读取到的版本只了结不高于它的升级，尚未完成的更高升级继续保留；
+     * [published] 表示本机刚成功发布，说明这个版本已经放得下全部数据，其余升级都不再需要。
+     */
+    suspend fun markCurrent(targetId: String, version: Int = BASELINE_PROTOCOL_VERSION, published: Boolean = false) {
         require(targetId.matches(TargetHash)) { "Invalid sync target" }
-        require(version == 3 || version == CURRENT_PROTOCOL_VERSION) { "Unsupported observed sync protocol" }
+        require(version in 3..CURRENT_PROTOCOL_VERSION) { "Unsupported observed sync protocol" }
         currentCoroutineContext().ensureActive()
         checkReadable(verifiedPreferences())
         dataStore.edit { preferences ->
@@ -165,13 +191,18 @@ class SyncProtocolUpgradeRepository(
             checkReadable(preferences)
             reclaimFromNewerApp(preferences, targetId)
             preferences[observedKey(targetId)] = version
-            if (version == CURRENT_PROTOCOL_VERSION) {
-                preferences.remove(pendingKey(targetId))
-                preferences.remove(approvalKey(targetId))
+            if (version >= BASELINE_PROTOCOL_VERSION) {
+                for (key in listOf(pendingKey(targetId), approvalKey(targetId))) settleUpgrade(preferences, key, targetId, version, published)
                 preferences[StartupLegacyTargets] = startupTargets(preferences) - targetId
             }
         }
         ensureTargetSupported(verifiedPreferences(), targetId)
+    }
+
+    private fun settleUpgrade(preferences: MutablePreferences, key: Preferences.Key<String>, targetId: String, version: Int, published: Boolean) {
+        val record = decodeChallenge(targetId, preferences[key] ?: return)
+        if (published || record.toVersion <= version) preferences.remove(key)
+        else preferences[key] = encodeChallenge(record.copy(fromVersion = version))
     }
 
     suspend fun canSyncTarget(targetId: String): Boolean {
@@ -211,8 +242,8 @@ class SyncProtocolUpgradeRepository(
         storedProtocolVersion(preferences) <= CURRENT_PROTOCOL_VERSION
 
     private fun storedProtocolVersion(preferences: Preferences): Int = maxOf(
-        preferences[ApprovedProtocolVersion] ?: CURRENT_PROTOCOL_VERSION,
-        preferences[StartupRegistrationVersion] ?: CURRENT_PROTOCOL_VERSION,
+        preferences[ApprovedProtocolVersion] ?: BASELINE_PROTOCOL_VERSION,
+        preferences[StartupRegistrationVersion] ?: BASELINE_PROTOCOL_VERSION,
         storedMigrationProtocolVersion(preferences),
         storedObservedProtocolVersion(preferences)
     )
@@ -225,10 +256,10 @@ class SyncProtocolUpgradeRepository(
         // 先完整解析，其他目标的损坏记录也必须拒绝
         checkReadable(preferences)
         return maxOf(
-            preferences[ApprovedProtocolVersion] ?: CURRENT_PROTOCOL_VERSION,
-            preferences[StartupRegistrationVersion] ?: CURRENT_PROTOCOL_VERSION,
-            targetMigrationRecords(preferences, targetId).maxOfOrNull { it.toVersion } ?: CURRENT_PROTOCOL_VERSION,
-            preferences[observedKey(targetId)] ?: CURRENT_PROTOCOL_VERSION
+            preferences[ApprovedProtocolVersion] ?: BASELINE_PROTOCOL_VERSION,
+            preferences[StartupRegistrationVersion] ?: BASELINE_PROTOCOL_VERSION,
+            targetMigrationRecords(preferences, targetId).maxOfOrNull { it.toVersion } ?: BASELINE_PROTOCOL_VERSION,
+            preferences[observedKey(targetId)] ?: BASELINE_PROTOCOL_VERSION
         )
     }
 
@@ -241,7 +272,7 @@ class SyncProtocolUpgradeRepository(
     // 本版本刚读懂了该目标的远端，新版本留下的全局标记和该目标的记录不再代表现状
     private fun reclaimFromNewerApp(preferences: MutablePreferences, targetId: String) {
         for (key in listOf(ApprovedProtocolVersion, StartupRegistrationVersion)) {
-            if ((preferences[key] ?: CURRENT_PROTOCOL_VERSION) > CURRENT_PROTOCOL_VERSION) preferences[key] = CURRENT_PROTOCOL_VERSION
+            if ((preferences[key] ?: BASELINE_PROTOCOL_VERSION) > CURRENT_PROTOCOL_VERSION) preferences[key] = BASELINE_PROTOCOL_VERSION
         }
         for (key in listOf(pendingKey(targetId), approvalKey(targetId))) {
             val record = preferences[key]?.let { decodeChallenge(targetId, it) } ?: continue
@@ -253,15 +284,20 @@ class SyncProtocolUpgradeRepository(
         listOfNotNull(preferences[pendingKey(targetId)], preferences[approvalKey(targetId)]).map { decodeChallenge(targetId, it) }
 
     private fun storedMigrationProtocolVersion(preferences: Preferences): Int =
-        migrationRecords(preferences).maxOfOrNull { it.toVersion } ?: CURRENT_PROTOCOL_VERSION
+        migrationRecords(preferences).maxOfOrNull { it.toVersion } ?: BASELINE_PROTOCOL_VERSION
 
     private fun storedObservedProtocolVersion(preferences: Preferences): Int = preferences.asMap()
         .filterKeys { it.name.startsWith(ObservedProtocolPrefix) }.values
         .map { it as? Int ?: throw IOException("Invalid observed sync protocol") }
-        .maxOrNull() ?: CURRENT_PROTOCOL_VERSION
+        .maxOrNull() ?: BASELINE_PROTOCOL_VERSION
 
     private fun ensureSupportedChallenge(challenge: SyncProtocolUpgradeChallenge) {
-        if (challenge.toVersion != CURRENT_PROTOCOL_VERSION || challenge.fromVersion !in listOf(LEGACY_PROTOCOL_VERSION, 3)) {
+        val sources = when (challenge.toVersion) {
+            BASELINE_PROTOCOL_VERSION -> listOf(LEGACY_PROTOCOL_VERSION, 3)
+            CURRENT_PROTOCOL_VERSION -> listOf(LEGACY_PROTOCOL_VERSION, 3, BASELINE_PROTOCOL_VERSION)
+            else -> emptyList()
+        }
+        if (challenge.fromVersion !in sources) {
             throw SyncProtocolUpgradeRequiredException(requiredMessage(), challenge)
         }
     }
@@ -304,6 +340,8 @@ class SyncProtocolUpgradeRepository(
     private fun startupPromptTargets(preferences: Preferences): Set<String> = startupTargets(preferences) +
         preferences.asMap().keys.filter { it.name.startsWith(ApprovalPrefix) }
             .map { it.name.removePrefix(ApprovalPrefix) }
+            // 基线之上的升级获准后由下一次同步自动完成，不再占用启动提示
+            .filter { target -> targetMigrationRecords(preferences, target).any { it.fromVersion < BASELINE_PROTOCOL_VERSION } }
 
     private fun ensureSupported(preferences: Preferences) {
         if (!supported(preferences)) throw SyncProtocolUpgradeRequiredException(requiredMessage())
@@ -321,7 +359,10 @@ class SyncProtocolUpgradeRepository(
 
     companion object {
         private const val TAG = "SyncProtocolUpgrade"
-        const val CURRENT_PROTOCOL_VERSION = 4
+        /** 数据放得下时使用的协议，旧设备也能读取 */
+        const val BASELINE_PROTOCOL_VERSION = 4
+        /** 本版本能读写的最高协议 */
+        const val CURRENT_PROTOCOL_VERSION = 5
         const val LEGACY_PROTOCOL_VERSION = 0
         private val ApprovedProtocolVersion = intPreferencesKey("approved_protocol_version")
         private val StartupRegistrationVersion = intPreferencesKey("startup_registration_version")
@@ -331,6 +372,16 @@ class SyncProtocolUpgradeRepository(
         private const val PendingPrefix = "pending_legacy_"
         private const val ApprovalPrefix = "approved_legacy_"
         private const val ObservedProtocolPrefix = "observed_protocol_"
+
+        /**
+         * 升到当前协议只取决于其他设备是否都已更新，与远端这一刻的内容无关。
+         *
+         * 指纹用目标自身，其他设备在确认期间继续同步也不会让许可失效、反复弹出确认。
+         */
+        fun expansionChallenge(targetId: String, version: Int): SyncProtocolUpgradeChallenge =
+            SyncProtocolUpgradeChallenge(targetId, targetId, version, CURRENT_PROTOCOL_VERSION)
+
+        fun isUpToDate(version: Int): Boolean = version in BASELINE_PROTOCOL_VERSION..CURRENT_PROTOCOL_VERSION
 
         fun configuredTargetIds(context: Context): Set<String> =
             configuredTargetIds(SecureTokenStorage(context), WebDavStorage(context))

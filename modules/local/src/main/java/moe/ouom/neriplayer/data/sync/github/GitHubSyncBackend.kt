@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.sync.remote.SyncRemoteSnapshotDecoder
 import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
 import moe.ouom.neriplayer.data.sync.host.observeCurrentSyncProtocol
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.host.logRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 
@@ -40,6 +41,9 @@ internal class GitHubSyncBackend(
     private val datasetStore: SyncPlaybackDatasetStore = archive.playbackDatasets,
     private val authorizeLegacyMigration: suspend (ByteArray) -> Unit = {},
     private val currentProtocolObserved: suspend (Int) -> Unit = {},
+    private val authorizeExpansion: suspend (Int) -> Unit = {},
+    private val expansionApproved: suspend () -> Boolean = { false },
+    private val protocolPublished: suspend (Int) -> Unit = currentProtocolObserved,
     private val metadataGuard: (() -> Unit) -> Boolean = storage.captureSyncMetadataGuard()
 ) : SyncBackend<GitHubSyncBackend.Version> {
     private val useDataSaver = storage.isDataSaverMode()
@@ -88,7 +92,9 @@ internal class GitHubSyncBackend(
         val fileName: String,
         val branch: String? = null,
         val knownPaths: Set<String> = emptySet(),
-        val archiveProof: GitHubArchiveProof? = null
+        val archiveProof: GitHubArchiveProof? = null,
+        /** 为空表示远端没有任何备份，首次发布不需要考虑其他设备 */
+        val remoteProtocol: Int? = null
     )
 
     private suspend fun fetchRemoteSnapshot(): Result<SyncDatasetRemoteSnapshot<Version>> {
@@ -130,7 +136,7 @@ internal class GitHubSyncBackend(
             checkActive = { context.ensureActive() }).map { data ->
             SyncDatasetRemoteSnapshot(
                 dataset = datasetStore.fromLegacy(data),
-                version = Version(head.sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch),
+                version = Version(head.sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, remoteProtocol = 0),
                 requiresMigrationUpload = true
             )
         }.onFailure { NPLogger.e(TAG, "Failed to parse remote data, aborting sync without stale fallback", it) }
@@ -147,8 +153,8 @@ internal class GitHubSyncBackend(
         return observeCurrentSyncProtocol(
             SyncDatasetRemoteSnapshot(
                 dataset = sanitizeDataset(loaded.dataset),
-                version = Version(head.sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, archive.lastReferencedPaths, loaded.proof),
-                requiresMigrationUpload = protocol < 4
+                version = Version(head.sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, archive.lastReferencedPaths, loaded.proof, protocol),
+                requiresMigrationUpload = protocol < 4 || awaitsExpansion(protocol)
             ), protocol, currentProtocolObserved
         )
     }
@@ -166,6 +172,10 @@ internal class GitHubSyncBackend(
         }.map { ArchiveRead(it, proof) }
     }
 
+    /** 用户已确认升级时，内容没有变化也要重新发布一次，否则远端会一直停在旧格式 */
+    private suspend fun awaitsExpansion(protocol: Int): Boolean =
+        protocol < SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION && expansionApproved()
+
     private fun sanitizeDataset(dataset: SyncDataset): SyncDataset = try {
         SyncDataset(decoder.sanitize(dataset.data), dataset.playback)
     } catch (error: Exception) {
@@ -179,15 +189,15 @@ internal class GitHubSyncBackend(
     ): Result<Version> {
         val head = resolveUploadHead(version).getOrElse { return Result.failure(it) }
         val prepareStarted = System.nanoTime()
-        return archive.prepareCancellable(data).use { prepared ->
-            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms, " +
+        return archive.prepareAdaptive(data, version.remoteProtocol, expansionApproved()) { authorizeExpansion(version.remoteProtocol ?: 0) }.use { prepared ->
+            NPLogger.i(TAG, "GitHub archive prepare: ${(System.nanoTime() - prepareStarted) / 1_000_000L} ms, protocol=${prepared.protocol}, " +
                 "objects=${prepared.paths.size}, alreadyRemote=${version.knownPaths.size}, dataSaver=$useDataSaver")
             val files = prepared.objects(version.knownPaths)
                 .map { it.path to it.content } + sequenceOf(SyncArchiveRepository.MANIFEST_FILE_NAME to prepared.content)
             val publishStarted = System.nanoTime()
             apiClient.updateFilesContent(owner, repo, files, head, retainedArchivePaths = prepared.paths, archiveProof = version.archiveProof).mapCatching { sha ->
-                currentProtocolObserved(4)
-                Version(sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, prepared.paths)
+                protocolPublished(prepared.protocol)
+                Version(sha, SyncArchiveRepository.MANIFEST_FILE_NAME, head.branch, prepared.paths, remoteProtocol = prepared.protocol)
             }.also { result ->
                 NPLogger.i(TAG, "GitHub archive publish: ${(System.nanoTime() - publishStarted) / 1_000_000L} ms, success=${result.isSuccess}")
             }

@@ -222,11 +222,20 @@ class SyncArchiveMetadataBudgetTest {
         assertNoWorkspace(readerDirectory(writer))
     }
 
-    @Test fun legacyCaptureRejectsCapacityWithoutDroppingAnyCandidateSilently() {
+    @Test fun aLegacySourceBeyondV4IsKeptWholeForV5InsteadOfBeingDropped() = runBlocking {
         val writer = repository(SyncArchiveMetadataLimits(maxObjects = 1))
         val candidates = listOf(SyncSong(id = 1, matchedLyric = "一"), SyncSong(id = 2, matchedLyric = "二"))
-        assertThrows(IOException::class.java) { writer.captureLegacyLyrics(SyncData(lyricOverrides = candidates)) }
+        writer.captureLegacyLyrics(SyncData(lyricOverrides = candidates))
         assertTrue(writer.lastReferencedPaths.isEmpty())
+        FileSyncPlaybackDatasetStore(temporary.newFolder()).fromLegacy(SyncData(lastModified = 1)).use { dataset ->
+            writer.prepareAdaptive(dataset, remoteProtocol = null) { error("an empty remote needs no confirmation") }.use { prepared ->
+                assertEquals(5, prepared.protocol)
+                val objects = prepared.objects.associate { it.path to it.content }
+                val recovery = MemoryRecovery()
+                SyncArchiveRepository(temporary.newFolder(), recovery).read(prepared.content) { Result.success(objects.getValue(it)) }.getOrThrow()
+                assertEquals(candidates, recovery.preservedLyrics())
+            }
+        }
     }
 
     @Test fun firstAndCompletedRecoveryKeepTheSameExactCapacityForTheSameCandidate() = runBlocking {
@@ -249,17 +258,17 @@ class SyncArchiveMetadataBudgetTest {
         }
     }
 
-    @Test fun differentPreservedVariantsAreCheckedBeforeRecoveryIsCommitted() = runBlocking {
+    @Test fun theLocalLedgerNeverMakesAValidRemoteArchiveUnreadable() = runBlocking {
         val legacy = SyncSong(id = 9, matchedLyric = "源中的全文")
-        val earlier = legacy.copy(matchedLyric = "另一份全文")
+        val earlier = (1..50).map { legacy.copy(matchedLyric = "本机保留的第 $it 份全文") }
         fixture(input, 4, legacy).use { archive ->
-            val recovery = MemoryRecovery(listOf(earlier))
+            val recovery = MemoryRecovery(earlier)
             val reader = repository(SyncArchiveMetadataLimits(maxObjects = 3), recovery)
-            val failure = reader.readDataset(archive.content, reader.playbackDatasets, { it }, { it }, archive::fetch)
-            failure.getOrNull()?.close()
-            assertTrue(failure.exceptionOrNull() is IOException)
-            assertEquals(0, recovery.recoveries)
-            assertEquals(listOf(earlier), recovery.preservedLyrics())
+            repeat(2) {
+                reader.readDataset(archive.content, reader.playbackDatasets, { it }, { it }, archive::fetch).getOrThrow().close()
+            }
+            assertEquals(1, recovery.recoveries)
+            assertEquals(earlier + legacy, recovery.preservedLyrics())
         }
     }
 

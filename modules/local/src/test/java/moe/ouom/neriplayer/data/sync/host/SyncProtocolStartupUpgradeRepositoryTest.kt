@@ -153,13 +153,13 @@ class SyncProtocolStartupUpgradeRepositoryTest {
 
     @Test
     fun `future startup registration cannot be downgraded while the remote stays unreadable`() = runTest {
-        val initial = preferencesOf(StartupVersion to 5, StartupTargets to setOf(first))
+        val initial = preferencesOf(StartupVersion to 6, StartupTargets to setOf(first))
         val store = StartupDataStore(initial)
         val repository = SyncProtocolUpgradeRepository(store)
 
         assertFalse(repository.approvedFlow.first())
         assertTrue(repository.canSyncTarget(first))
-        assertEquals(5, repository.versionFlow(first).first())
+        assertEquals(6, repository.versionFlow(first).first())
         assertTrue(repository.executeIfApproved<String> { error("remote is newer") }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
         assertTrue(runCatching { repository.initializeStartupTargets(setOf(first)) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
         assertTrue(runCatching { repository.completeStartupUpgrade(first) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)

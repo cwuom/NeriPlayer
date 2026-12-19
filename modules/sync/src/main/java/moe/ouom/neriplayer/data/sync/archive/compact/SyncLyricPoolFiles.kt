@@ -11,8 +11,11 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.PriorityQueue
+import moe.ouom.neriplayer.data.sync.archive.SyncArchiveLimits
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 
-internal class SyncLyricPoolFiles(private val directory: File, private val checkActive: () -> Unit) : Closeable {
+internal class SyncLyricPoolFiles(private val directory: File,
+    private val maximumBodies: Long = SyncArchiveLimits.MAX_V4_SHARED_BODIES, private val checkActive: () -> Unit) : Closeable {
     data class Ref(val hash: ByteArray, val offset: Long, val length: Int)
     private val bodies = RandomAccessFile(File(directory, "lyric-bodies"), "rw")
     private val occurrencesFile = File(directory, "lyric-occurrences")
@@ -67,8 +70,10 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
         private val parts = ArrayList<File>()
         private val group = ArrayList<ByteArray>()
         private var bytes = 0
+        private var bodies = 0L
 
         fun add(ref: Ref) {
+            if (bodies++ == maximumBodies) throw SyncArchiveCapacityException("Sync lyric bodies exceed the shared V4 capacity")
             if (needsFlush(ref)) flush()
             group += read(ref)
             bytes += ref.length
@@ -79,7 +84,9 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
         private fun needsFlush(ref: Ref): Boolean = group.isNotEmpty() &&
             (bytes.toLong() + ref.length > GROUP_BYTES || group.size >= GROUP_ENTRIES)
 
-        private fun stableBoundary(ref: Ref): Boolean = bytes >= GROUP_BYTES / 2 && ref.hash[0].toInt() and 7 == 0
+        /** 正文按哈希排序，首字节在相邻条目间几乎不变，边界必须取末字节 */
+        private fun stableBoundary(ref: Ref): Boolean =
+            bytes >= STABLE_GROUP_BYTES && ref.hash.last().toInt() and BOUNDARY_MASK == 0
 
         private fun flush() {
             writeGroup(group, parts)
@@ -97,14 +104,16 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
     private fun writeGroup(group: List<ByteArray>, parts: MutableList<File>) {
         val encoded = SyncLyricBodyCodec.encode(group, directory, checkActive)
         val length = groupLength(encoded)
-        val first = File(directory, "pool-group-${parts.size}")
-        first.outputStream().buffered().use { output ->
+        val part = File(directory, "pool-group-${parts.size}")
+        part.outputStream().buffered().use { output ->
             if (parts.isEmpty()) output.write(MAGIC)
             SyncCompactWire.writeNumber(output, length)
-            encoded.first().inputStream().use { it.copyTo(output) }
+            for (file in encoded) {
+                file.inputStream().use { it.copyTo(output) }
+                require(file.delete()) { "Unable to release encoded lyric group" }
+            }
         }
-        parts += first
-        parts += encoded.drop(1)
+        parts += part
     }
 
     private fun groupLength(parts: List<File>): Long {
@@ -209,8 +218,12 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
 
     companion object {
         private val MAGIC = "NPBODY01".toByteArray(Charsets.US_ASCII)
+        fun emptyStream(): InputStream = MAGIC.inputStream()
         private const val GROUP_BYTES = 4 * 1024 * 1024
         private const val GROUP_ENTRIES = 4096
+        /** 改一段歌词只需重传它所在的一组，平均约 300 KB 正文，压缩后约 90 KB */
+        private const val STABLE_GROUP_BYTES = 128 * 1024
+        private const val BOUNDARY_MASK = 63
         private const val SORT_ENTRIES = 16384
         private const val MERGE_FANOUT = 32
         private const val INDEX_BYTES = 44L

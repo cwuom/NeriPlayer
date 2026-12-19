@@ -29,11 +29,15 @@
     <string name="sync_database_version_title">同步数据库版本</string>
     <string name="sync_database_version_legacy">传统</string>
     <string name="sync_database_version_number">V%1$d</string>
+    <string name="sync_database_version_upgradable">V%1$d，点按可升级到 V%2$d，之后每次只上传改动</string>
     <string name="sync_upgrade_title">升级同步数据库</string>
     <string name="sync_upgrade_warning_title">需要升级同步数据库</string>
     <string name="sync_upgrade_warning_message">同步数据库需要升级。请先更新所有参与同步的设备，再点击此处确认升级并同步。</string>
-    <string name="sync_upgrade_message">请先将所有参与同步的设备更新到支持 V4 的版本。确认后会立即同步并升级云端数据；仍有设备未更新，请选择暂不升级。</string>
+    <string name="sync_upgrade_message">请先将所有参与同步的设备更新到支持 V%1$d 的版本。确认后会立即同步并升级云端数据；仍有设备未更新，请选择暂不升级。</string>
     <string name="sync_upgrade_lossless_hint">完整保留旧歌词并自动进行无损压缩，减少重复存储和传输。升级完成后，此提示会消失。</string>
+    <string name="sync_upgrade_capacity_hint">曲库和歌词的总量已超出旧格式的容量。升级后每段歌词只存一份，所有内容完整保留，之后的同步不再受旧容量限制。</string>
+    <string name="sync_upgrade_incremental_hint">升级后每次同步只上传改动的部分，听一首歌或加一段歌词只需几 KB。所有内容完整保留；尚未更新的设备将无法继续同步。</string>
+    <string name="sync_capacity_exceeded">曲库和歌词的总量超出了本机能安全处理的范围。云端和本地数据都没有改动，可以在内存更大的设备或电脑上同步。</string>
     <string name="sync_upgrade_syncing">正在升级并同步，请稍候</string>
     <string name="sync_upgrade_attempt_failed">升级或同步未完成，请检查网络及可用存储空间后重试。</string>
     <string name="sync_secure_storage_unavailable">本地安全存储不可用，无法读取或保存同步配置，请稍后重试。</string>

@@ -1,23 +1,15 @@
 package moe.ouom.neriplayer.data.sync.policy
 
-import androidx.core.net.toUri
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 
-private val localUriSchemes = setOf("content", "file", "android.resource")
+private val localUriPrefixes = listOf("content:", "file:", "android.resource:")
 
 fun isLocalMediaUri(mediaUri: String?): Boolean {
     if (mediaUri.isNullOrBlank()) return false
-    if (mediaUri.startsWith("/")) return true
-    if (mediaUri.startsWith("file:", ignoreCase = true)) return true
-    if (mediaUri.startsWith("content://", ignoreCase = true)) return true
-    if (mediaUri.startsWith("android.resource://", ignoreCase = true)) return true
-
-    return localMediaUriScheme(mediaUri) in localUriSchemes
+    // 每次同步要检查上万个封面地址，直接看协议前缀，不解析整个地址
+    return mediaUri.startsWith("/") || localUriPrefixes.any { mediaUri.startsWith(it, ignoreCase = true) }
 }
-
-private fun localMediaUriScheme(mediaUri: String): String =
-    runCatching { mediaUri.toUri().scheme.orEmpty().lowercase() }.getOrDefault("")
 
 fun sanitizeCoverUrlForSync(coverUrl: String?): String? {
     val remoteUrl = normalizedRemoteCoverUrl(coverUrl) ?: return null

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.archive
 
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.sync.archive.compact.SyncCompactWire
 import moe.ouom.neriplayer.data.sync.archive.compact.SyncLyricPoolFiles
 import org.junit.Assert.assertThrows
@@ -42,6 +43,16 @@ class SyncLyricPoolFilesTest {
             repeat(256) { pool.add("filler-$it".toByteArray()) }
             RandomAccessFile(File(workspace, "lyric-occurrences"), "rw").use { it.seek(84); it.writeInt(0) }
             assertThrows(IllegalArgumentException::class.java) { pool.encode() }
+        }
+    }
+
+    @Test
+    fun `distinct bodies beyond the shared V4 capacity are reported as a capacity problem`() {
+        for ((bodies, fits) in listOf(2 to true, 3 to false)) {
+            SyncLyricPoolFiles(temporaryFolder.newFolder(), maximumBodies = 2) {}.use { pool ->
+                repeat(6) { pool.add(byteArrayOf((it % bodies).toByte())) }
+                if (fits) pool.encode() else assertThrows(SyncArchiveCapacityException::class.java) { pool.encode() }
+            }
         }
     }
 

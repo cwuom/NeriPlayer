@@ -73,6 +73,17 @@ class WebDavArchiveListingTest {
         assertThrows(IOException::class.java) { read("<d:response/>".repeat(100_001)) }
     }
 
+    @Test fun `validators are read entry by entry and unreadable entries are skipped`() {
+        val weak = "neriplayer-sync-v4-${"b".repeat(64)}.zst"
+        val untagged = "neriplayer-sync-v4-${"c".repeat(64)}.zst"
+        val items = item("/dav/$owned") + item("/dav/$weak", etag = "W/\"weak\"") +
+            item("/dav/$untagged").replace("<d:getetag>\"etag\"</d:getetag>", "") + item("/dav/neriplayer-sync-v4-${"d".repeat(64)}.zst", etag = "") +
+            item("/dav/notes.txt") + item("/other/$owned") + item("https://other.test/dav/$owned")
+        val tags = WebDavArchiveListing.readETags(response(207, "<d:multistatus xmlns:d=\"DAV:\">$items</d:multistatus>"), root)
+        assertEquals(mapOf(owned to "\"etag\"", weak to "W/\"weak\""), tags)
+        assertThrows(WebDavApiException::class.java) { WebDavArchiveListing.readETags(response(403, ""), root) }
+    }
+
     private fun read(items: String) = WebDavArchiveListing.read(response(207, "<d:multistatus xmlns:d=\"DAV:\">$items</d:multistatus>"), root)
     private fun item(href: String, collection: Boolean = false, etag: String = "\"etag\""): String =
         "<d:response><d:href>$href</d:href><d:propstat><d:prop><d:resourcetype>${if (collection) "<d:collection/>" else ""}</d:resourcetype>" +

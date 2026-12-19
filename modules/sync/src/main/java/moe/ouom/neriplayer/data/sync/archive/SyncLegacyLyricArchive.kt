@@ -11,7 +11,9 @@ import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataBudget
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
 
@@ -51,7 +53,7 @@ internal class SyncLegacyLyricArchive(private val cache: SyncArchiveCache,
         val chunks = ArrayList<SyncArchiveRef>()
         val objects = LinkedHashMap<String, SyncArchiveRef>()
         val chunker = SyncContentChunker { raw ->
-            require(chunks.size.toLong() < SyncArchiveLimits.MAX_LEGACY_SOURCE_CHUNKS) { "Legacy lyric source contains excessive chunks" }
+            requireCapacity(chunks.size.toLong() < SyncArchiveLimits.MAX_LEGACY_SOURCE_CHUNKS) { "Legacy lyric source contains excessive chunks" }
             val ref = cache.store(raw, index = false)
             chunks += ref
             objects[ref.path] = ref
@@ -61,7 +63,7 @@ internal class SyncLegacyLyricArchive(private val cache: SyncArchiveCache,
             candidates(data, optimize).forEach { candidate ->
                 val bytes = budget.encode(SyncSong.serializer(), candidate) {}
                 require(bytes.size <= SyncArchiveLimits.MAX_RECORD_BYTES) { "Single legacy lyric record exceeds safe budget" }
-                require(bytes.size.toLong() + FRAME_BYTES <= SyncArchiveLimits.MAX_LEGACY_SOURCE_RAW_BYTES - chunker.totalBytes) {
+                requireCapacity(bytes.size.toLong() + FRAME_BYTES <= SyncArchiveLimits.MAX_LEGACY_SOURCE_RAW_BYTES - chunker.totalBytes) {
                     "Legacy lyric source exceeds raw budget"
                 }
                 output.writeByte(LEGACY_RECORD_KIND)
@@ -83,44 +85,44 @@ internal class SyncLegacyLyricArchive(private val cache: SyncArchiveCache,
         return CapturedLegacyLyrics(source, objects.values.toList())
     }
 
+    fun read(source: SyncLoadedLegacy, lyrics: SyncRecordLyrics = SyncRecordLyrics,
+        budget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(metadataLimits), checkActive: () -> Unit): SyncData =
+        source.file.inputStream().use { read(source.records, source.rawBytes, it, lyrics, budget, checkActive) }
+
     fun read(source: SyncLegacyLyricSource, input: InputStream,
-        budget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(metadataLimits), checkActive: () -> Unit): SyncData {
+        budget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(metadataLimits), checkActive: () -> Unit): SyncData =
+        read(source.recordCount, source.rawDataBytes, input, SyncRecordLyrics, budget, checkActive)
+
+    private fun read(records: Long, rawBytes: Long, input: InputStream, lyrics: SyncRecordLyrics,
+        budget: SyncArchiveMetadataBudget, checkActive: () -> Unit): SyncData {
         val candidates = ArrayList<SyncSong>()
-        SyncArchiveRecords.visitRetained(input, source.recordCount, source.rawDataBytes, budget, checkActive) { kind, bytes ->
+        SyncArchiveRecords.visitRetained(input, records, rawBytes, budget, checkActive) { kind, bytes ->
             require(kind == LEGACY_RECORD_KIND) { "Legacy lyric source contains unrelated records" }
-            val candidate = ProtoBuf.decodeFromByteArray<SyncSong>(bytes)
-            require(hasUnknownLyrics(candidate) && candidate.lyricSyncRevision == 0L) { "Invalid legacy lyric candidate" }
+            val candidate = lyrics.override(ProtoBuf.decodeFromByteArray<SyncSong>(bytes))
+            require(hasUnconfirmedLyrics(candidate) && candidate.lyricSyncRevision == 0L) { "Invalid legacy lyric candidate" }
             candidates += candidate
         }
         return SyncData(lyricOverrides = candidates)
     }
 
-    fun verifyBudget(source: SyncLegacyLyricSource, input: InputStream, budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
-        SyncArchiveRecords.visitRetained(input, source.recordCount, source.rawDataBytes, budget, checkActive) { kind, _ ->
+    fun verifyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
+        SyncArchiveRecords.visitRetained(input, records, rawBytes, budget, checkActive) { kind, _ ->
             require(kind == LEGACY_RECORD_KIND) { "Legacy lyric source contains unrelated records" }
         }
     }
 
-    private fun candidates(data: SyncData, optimize: Boolean): Sequence<SyncSong> {
+    fun candidates(data: SyncData, optimize: Boolean = false): Sequence<SyncSong> {
         val songs = data.lyricOverrides.asSequence() + data.playlists.asSequence().flatMap { it.songs.asSequence() } +
             data.favoritePlaylists.asSequence().flatMap { it.songs.asSequence() } + data.recentPlays.asSequence().map { it.song }
-        return songs.filter(::hasUnknownLyrics)
-            .filter { !optimize || SyncSongLyricMergePolicy.prepareLegacy(it, optimize).lyricSyncEdited == true }.map { song ->
-            SyncSong(
-                id = song.id, album = song.album, mediaUri = song.mediaUri,
-                channelId = song.channelId, audioId = song.audioId, subAudioId = song.subAudioId,
-                matchedLyric = song.matchedLyric, matchedTranslatedLyric = song.matchedTranslatedLyric,
-                matchedRomanizedLyric = song.matchedRomanizedLyric, matchedLyricSource = song.matchedLyricSource,
-                matchedSongId = song.matchedSongId, originalLyric = song.originalLyric,
-                originalTranslatedLyric = song.originalTranslatedLyric, originalRomanizedLyric = song.originalRomanizedLyric,
-                lyricSyncEdited = null, lyricSyncRevision = 0L
-            )
-        }.distinct()
+        return SyncSongLyricMergePolicy.distinctCandidates(songs.filter(::hasUnconfirmedLyrics)
+            .filter { !optimize || SyncSongLyricMergePolicy.prepareLegacy(it, optimize).lyricSyncEdited == true }).asSequence()
     }
 
-    private fun hasUnknownLyrics(song: SyncSong): Boolean = song.lyricSyncEdited == null &&
-        (song.matchedLyric != null || song.matchedTranslatedLyric != null || song.matchedRomanizedLyric != null ||
-            song.originalLyric != null || song.originalTranslatedLyric != null || song.originalRomanizedLyric != null)
+    private fun hasUnconfirmedLyrics(song: SyncSong): Boolean = song.lyricSyncEdited == null && song.hasSyncLyricText()
+
+    private inline fun requireCapacity(fits: Boolean, message: () -> String) {
+        if (!fits) throw SyncArchiveCapacityException(message())
+    }
 
     private companion object {
         const val LEGACY_RECORD_KIND = 15

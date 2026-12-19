@@ -51,6 +51,23 @@ class WebDavApiClientTest {
     }
 
     @Test
+    fun `listing object ETags covers the manifest directory and skips query views`() {
+        val name = "neriplayer-sync-v4-${"a".repeat(64)}.zst"
+        val listing = """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/$name</d:href><d:propstat>
+            <d:prop><d:resourcetype/><d:getetag>opaque</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status>
+            </d:propstat></d:response></d:multistatus>""".toByteArray()
+        val fixture = SyncHttpFixture(directoryContent = listing)
+        val manifest = "https://example.test/dav/neriplayer-sync-v3.manifest"
+        assertEquals(mapOf(name to "opaque"), api(fixture).listArchiveETags(manifest, null).getOrThrow())
+        assertEquals("https://example.test/dav/", fixture.requests.single().url.toString())
+        assertEquals("PROPFIND", fixture.requests.single().method)
+        val query = SyncHttpFixture()
+        assertEquals(emptyMap<String, String>(), api(query).listArchiveETags("$manifest?view=1", null).getOrThrow())
+        assertTrue(query.requests.isEmpty())
+        assertTrue(api(SyncHttpFixture(directoryStatus = 500)).listArchiveETags(manifest, null).isFailure)
+    }
+
+    @Test
     fun `validation treats missing target as usable but preserves authentication and server failures`() {
         for (status in listOf(200, 404)) assertTrue(api(SyncHttpFixture(status)).validateConnection("https://example.test", "").isSuccess)
         assertTrue(api(SyncHttpFixture(401)).validateConnection("https://example.test", "").exceptionOrNull() is WebDavAuthException)

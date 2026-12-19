@@ -163,6 +163,7 @@ class BackupManager internal constructor(
                 BackupMetadataMapper.toSyncPlaylist(playlist, context)
             }
             val syncStorage = storageFactory(context)
+            syncStorage.compactLegacyLyrics()
             val lyricOverrides = syncStorage.getLyricOverrides()
             val legacyLyricCandidates = syncStorage.getLegacyLyricCandidates()
             val recentPlays = historyRepo.syncSnapshot()

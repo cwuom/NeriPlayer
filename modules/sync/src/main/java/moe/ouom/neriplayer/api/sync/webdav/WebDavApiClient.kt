@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.api.sync.http.SyncFileTransferLimits
 import moe.ouom.neriplayer.api.sync.http.syncTransportResult
 import moe.ouom.neriplayer.api.sync.http.suspendSyncTransportResult
 import okhttp3.Credentials
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -244,11 +245,21 @@ class WebDavApiClient(
     }
 
     fun listArchiveFiles(lease: WebDavArchiveLease): Result<List<WebDavArchiveEntry>> = syncTransportResult {
-        val request = Request.Builder().url(lease.root).header("Authorization", authorizationHeader).header("Depth", "1")
+        execute(listingRequest(lease.root), lease) { response, _ -> WebDavArchiveListing.read(response, lease.root) }
+    }.onFailure { NPLogger.w(TAG, "List WebDAV archive files failed", it) }
+
+    /** 归档目录里各对象当前的 ETag，不要求服务器支持锁或强 ETag */
+    fun listArchiveETags(manifestUrl: String, lease: WebDavArchiveLease?): Result<Map<String, String>> = syncTransportResult {
+        val root = lease?.root ?: WebDavArchiveLease.collectionRoot(manifestUrl)
+        // query 可能选择其它资源视图，列出来的不一定是同一批对象
+        if (root.encodedQuery != null) emptyMap()
+        else execute(listingRequest(root), lease) { response, _ -> WebDavArchiveListing.readETags(response, root) }
+    }.onFailure { NPLogger.w(TAG, "List WebDAV archive ETags failed, objects will be downloaded for verification", it) }
+
+    private fun listingRequest(root: HttpUrl): Request.Builder =
+        Request.Builder().url(root).header("Authorization", authorizationHeader).header("Depth", "1")
             .method("PROPFIND", "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/><d:getetag/></d:prop></d:propfind>"
                 .toRequestBody("application/xml; charset=utf-8".toMediaType()))
-        execute(request, lease) { response, _ -> WebDavArchiveListing.read(response, lease.root) }
-    }.onFailure { NPLogger.w(TAG, "List WebDAV archive files failed", it) }
 
     fun deleteArchiveObject(entry: WebDavArchiveEntry, lease: WebDavArchiveLease): Result<Unit> = syncTransportResult {
         require(WebDavArchiveListing.isOwnedPath(entry.path) && WebDavArchiveListing.isStrongETag(entry.etag)) { "Invalid WebDAV archive deletion" }

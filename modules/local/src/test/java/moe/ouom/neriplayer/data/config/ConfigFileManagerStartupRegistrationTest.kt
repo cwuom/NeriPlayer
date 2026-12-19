@@ -141,13 +141,13 @@ class ConfigFileManagerStartupRegistrationTest {
     @Test
     fun `future startup registration rejects a combined config before restoration`() = runTest {
         Fixture(this).use { fixture ->
-            fixture.store.state.value = preferencesOf(StartupVersion to 5)
+            fixture.store.state.value = preferencesOf(StartupVersion to 6)
             fixture.includeSettingsAndLanguage()
 
             assertTrue(fixture.manager.importConfig(fixture.uri).exceptionOrNull() is SyncProtocolUpgradeRequiredException)
 
             fixture.assertNoRestore()
-            assertEquals(5, fixture.store.data.first()[StartupVersion])
+            assertEquals(6, fixture.store.data.first()[StartupVersion])
         }
     }
 

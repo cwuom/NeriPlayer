@@ -56,6 +56,9 @@ internal fun createGitHubSyncBackend(
             upgrades.requireLegacyMigration(migrationChallenge(target, content))
         },
         currentProtocolObserved = { version -> upgrades.markCurrent(target, version) },
+        authorizeExpansion = { version -> upgrades.requireLegacyMigration(SyncProtocolUpgradeRepository.expansionChallenge(target, version)) },
+        expansionApproved = { upgrades.expansionApproved(target) },
+        protocolPublished = { version -> upgrades.markCurrent(target, version, published = true) },
         metadataGuard = metadataGuard
     )
 }
@@ -93,6 +96,9 @@ internal fun createWebDavSyncBackend(
             upgrades.requireLegacyMigration(migrationChallenge(target, content))
         },
         currentProtocolObserved = { version -> upgrades.markCurrent(target, version) },
+        authorizeExpansion = { version -> upgrades.requireLegacyMigration(SyncProtocolUpgradeRepository.expansionChallenge(target, version)) },
+        expansionApproved = { upgrades.expansionApproved(target) },
+        protocolPublished = { version -> upgrades.markCurrent(target, version, published = true) },
         metadataGuard = metadataGuard
     )
 }
@@ -138,7 +144,7 @@ private fun syncDecoder(context: Context): SyncRemoteSnapshotDecoder {
 private fun migrationChallenge(targetId: String, content: ByteArray): SyncProtocolUpgradeChallenge {
     val version = if (SyncArchiveRepository.isManifest(content)) SyncArchiveRepository.protocolVersion(content) else 0
     return SyncProtocolUpgradeChallenge(targetId, WebDavApiClient.calculateFingerprint(content), version,
-        SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION)
+        SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION)
 }
 
 private fun invalidBackup(context: Context, @StringRes message: Int): IOException =

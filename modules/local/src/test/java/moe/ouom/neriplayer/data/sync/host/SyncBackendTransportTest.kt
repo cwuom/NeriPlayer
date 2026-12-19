@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDatasetRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
+import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
 import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataStore
 import moe.ouom.neriplayer.data.sync.runtime.SyncSession
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
@@ -104,10 +105,9 @@ class SyncBackendTransportTest {
         val published = fixture.backend.upload(initial.dataset!!, initial.version).getOrThrow()
         fixture.backend.fetch().getOrThrow().tracked()
         fixture.files.clear()
-        fixture.readCode = 404
+        fixture.body = null
         val removed = fixture.backend.refetch(published).getOrThrow().tracked()
         assertNull(removed.dataset)
-        fixture.readCode = 200
         fixture.backend.upload(staged(payload), removed.version).getOrThrow()
         val readable = SyncArchiveRepository(temporary.newFolder()).read(fixture.files.getValue(SyncArchiveRepository.MANIFEST_FILE_NAME)) {
             fixture.files[it]?.let { bytes -> Result.success(bytes) } ?: Result.failure(IOException("removed legacy source"))
@@ -391,7 +391,7 @@ class SyncBackendTransportTest {
 
     @Test
     fun `WebDAV migrates an archive manifest discovered at the configured legacy file`() = runTest {
-        val fixture = WebDavFixture()
+        val fixture = WebDavFixture(body = null)
         fixture.backend.upload(staged(payload), WebDavSyncBackend.Version(null, true)).getOrThrow()
         fixture.body = fixture.files.remove(SyncArchiveRepository.MANIFEST_FILE_NAME)!!
 
@@ -439,7 +439,7 @@ class SyncBackendTransportTest {
 
     @Test
     fun `WebDAV rejects unsafe manifest writes and propagates protected write failures`() = runTest {
-        val fixture = WebDavFixture()
+        val fixture = WebDavFixture(body = null)
         val fingerprint = WebDavApiClient.calculateFingerprint(content)
         val withoutToken = WebDavSyncBackend.Version(WebDavConcurrencyToken(), false)
         for (token in listOf(WebDavConcurrencyToken(), WebDavConcurrencyToken(etag = "W/\"weak\""),
@@ -470,7 +470,7 @@ class SyncBackendTransportTest {
 
     @Test
     fun `WebDAV immutable conflicts verify content before publishing and corruption never falls back`() = runTest {
-        val fixture = WebDavFixture()
+        val fixture = WebDavFixture(body = null)
         val uploaded = fixture.backend.upload(staged(payload), WebDavSyncBackend.Version(null, true)).getOrThrow()
         fixture.writes.clear()
 
@@ -651,7 +651,7 @@ class SyncBackendTransportTest {
     @Test
     fun `WebDAV cached objects cannot conceal missing or corrupt remote archive objects`() = runTest {
         for (remove in listOf(false, true)) {
-            val fixture = WebDavFixture()
+            val fixture = WebDavFixture(body = null)
             val uploaded = fixture.backend.upload(staged(payload), WebDavSyncBackend.Version(null, true)).getOrThrow()
             fixture.backend.fetch().getOrThrow().tracked()
             val path = uploaded.knownPaths.first()
@@ -669,7 +669,7 @@ class SyncBackendTransportTest {
 
     @Test
     fun `WebDAV mismatched immutable content cannot update the manifest`() = runTest {
-        val fixture = WebDavFixture()
+        val fixture = WebDavFixture(body = null)
         val uploaded = fixture.backend.upload(staged(payload), WebDavSyncBackend.Version(null, true)).getOrThrow()
         val path = uploaded.knownPaths.first()
         fixture.files[path] = byteArrayOf(1, 2)
@@ -704,6 +704,65 @@ class SyncBackendTransportTest {
         assertFalse(fixture.backend.isConflict(null))
     }
 
+    @Test
+    fun `a library beyond V4 leaves the remote untouched until the upgrade to V5 is approved`() = runTest {
+        val github = GitHubFixture()
+        assertCapacityUpgrade(github.backend, github.capacity) { github.files.toMap() }
+        val webdav = WebDavFixture(body = null)
+        val initial = webdav.backend.fetch().getOrThrow().tracked().version
+        assertCapacityUpgrade(webdav.backend, webdav.capacity, initial) { webdav.files.toMap() }
+    }
+
+    private suspend fun <V> assertCapacityUpgrade(backend: SyncBackend<V>, capacity: CapacityUpgrade, initial: V? = null, remote: () -> Map<String, ByteArray>) {
+        val lyric = "[00:01.00]" + "词".repeat(7_000)
+        val songs = (1L..2_000L).map { SyncSong(id = it, name = "song", matchedLyric = lyric, lyricSyncRevision = 1, lyricSyncEdited = true) }
+        val large = staged(payload.copy(playlists = listOf(SyncPlaylist(id = 1, name = "playlist", songs = songs))))
+        backend.upload(staged(payload), initial ?: backend.fetch().getOrThrow().tracked().version).getOrThrow()
+        val before = remote()
+        val required = SyncProtocolUpgradeRequiredException("upgrade", SyncProtocolUpgradeChallenge("b".repeat(64), "b".repeat(64), 4, 5))
+        capacity.authorize = { throw required }
+        val fetched = backend.fetch().getOrThrow().tracked()
+        assertSame(required, runCatching { backend.upload(large, fetched.version).getOrThrow() }.exceptionOrNull())
+        assertEquals(before.keys, remote().keys)
+        before.forEach { (path, bytes) -> assertArrayEquals(bytes, remote()[path]) }
+
+        val requested = ArrayList<Int>()
+        capacity.authorize = { requested += it }
+        backend.upload(large, fetched.version).getOrThrow()
+        val upgraded = backend.fetch().getOrThrow().tracked()
+        assertEquals(songs, upgraded.dataset?.data?.playlists?.single()?.songs)
+        backend.upload(staged(payload), upgraded.version).getOrThrow()
+        assertEquals(listOf(4), requested)
+        assertEquals(listOf(4, 5, 5), capacity.published)
+    }
+
+    @Test
+    fun `an approved V5 upgrade republishes unchanged data once on both backends`() = runTest {
+        val github = GitHubFixture()
+        assertVoluntaryUpgrade(github.backend, github.capacity)
+        val webdav = WebDavFixture(body = null)
+        val initial = webdav.backend.fetch().getOrThrow().tracked().version
+        assertVoluntaryUpgrade(webdav.backend, webdav.capacity, initial)
+    }
+
+    private suspend fun <V> assertVoluntaryUpgrade(backend: SyncBackend<V>, capacity: CapacityUpgrade, initial: V? = null) {
+        val version = initial ?: backend.fetch().getOrThrow().version
+        backend.upload(staged(payload), version).getOrThrow()
+        assertFalse(backend.fetch().getOrThrow().tracked().requiresMigrationUpload)
+        capacity.approved = true
+        val waiting = backend.fetch().getOrThrow().tracked()
+        assertTrue(waiting.requiresMigrationUpload)
+        backend.upload(staged(payload), waiting.version).getOrThrow()
+        assertFalse(backend.fetch().getOrThrow().tracked().requiresMigrationUpload)
+        assertEquals(listOf(4, 5), capacity.published)
+    }
+
+    private class CapacityUpgrade {
+        var approved = false
+        var authorize: suspend (Int) -> Unit = { error("capacity upgrade is not expected") }
+        val published = ArrayList<Int>()
+    }
+
     private fun tokenStorage(): SecureTokenStorage =
         SecureTokenStorage.forTest(VolatileSharedPreferences.shared("backend-credentials-${UUID.randomUUID()}"))
 
@@ -728,6 +787,7 @@ class SyncBackendTransportTest {
         var followUps = 0
         var authorizeMigration: suspend (ByteArray) -> Unit = {}
         var currentObservations = 0
+        val capacity = CapacityUpgrade()
         private val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += request
@@ -867,20 +927,21 @@ class SyncBackendTransportTest {
             "owner", repoName, SyncRemoteSnapshotDecoder { it }, { IOException("invalid") }, { followUps++ },
             archive,
             authorizeLegacyMigration = { authorizeMigration(it) },
-            currentProtocolObserved = { currentObservations++ }, metadataGuard = metadataGuard)
+            currentProtocolObserved = { currentObservations++ }, authorizeExpansion = { capacity.authorize(it) }, expansionApproved = { capacity.approved },
+            protocolPublished = { currentObservations++; capacity.published += it }, metadataGuard = metadataGuard)
     }
 
-    private inner class WebDavFixture {
+    private inner class WebDavFixture(var body: ByteArray? = content) {
         val webDavStorage = mock(WebDavStorage::class.java)
         val files = mutableMapOf<String, ByteArray>()
         val reads = CopyOnWriteArrayList<Request>()
         var readCode = 200
         var directoryCode = 207
         var writeCode = 201
-        var body = content
         var followUps = 0
         var authorizeMigration: suspend (ByteArray) -> Unit = {}
         var currentObservations = 0
+        val capacity = CapacityUpgrade()
         val writes = mutableListOf<Request>()
         private val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -924,7 +985,8 @@ class SyncBackendTransportTest {
             "https://sync.test/backup", SyncRemoteSnapshotDecoder { it }, { IOException("invalid") }, { followUps++ },
             SyncArchiveRepository(temporary.newFolder()),
             authorizeLegacyMigration = { authorizeMigration(it) },
-            currentProtocolObserved = { currentObservations++ }, metadataGuard = { write -> write(); true })
+            currentProtocolObserved = { currentObservations++ }, authorizeExpansion = { capacity.authorize(it) }, expansionApproved = { capacity.approved },
+            protocolPublished = { currentObservations++; capacity.published += it }, metadataGuard = { write -> write(); true })
     }
 
     private fun response(request: Request, code: Int, body: ByteArray): Response = Response.Builder()

@@ -81,7 +81,7 @@ class SyncProtocolV4UpgradeRepositoryTest {
             assertEquals(0, repository.versionFlow(target).first())
             assertRequired(repository, challenge.copy(targetId = other))
             assertTrue(runCatching {
-                repository.confirmAllDevicesUpdated(true, challenge.copy(toVersion = 5))
+                repository.confirmAllDevicesUpdated(true, challenge.copy(toVersion = 6))
             }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
         }
     }
@@ -102,7 +102,7 @@ class SyncProtocolV4UpgradeRepositoryTest {
     @Test fun `future and malformed observed versions cannot be published as current`() = runTest {
         withStore(File(temporary.root, "invalid-version.preferences_pb")) { store ->
             val repository = SyncProtocolUpgradeRepository(store)
-            for (version in listOf(-1, 0, 2, 5)) {
+            for (version in listOf(-1, 0, 2, 6)) {
                 assertTrue(runCatching { repository.markCurrent(target, version) }.exceptionOrNull() is IllegalArgumentException)
             }
             assertTrue(store.data.first().asMap().isEmpty())
@@ -112,24 +112,24 @@ class SyncProtocolV4UpgradeRepositoryTest {
     @Test fun `future observed state is kept and reported while the remote stays unreadable after reopening`() = runTest {
         val file = File(temporary.root, "future-observed.preferences_pb")
         withStore(file) { store ->
-            store.edit { it[intPreferencesKey("observed_protocol_$target")] = 5 }
+            store.edit { it[intPreferencesKey("observed_protocol_$target")] = 6 }
         }
         withStore(file) { store ->
             val repository = SyncProtocolUpgradeRepository(store)
-            assertEquals(5, repository.versionFlow(target).first())
+            assertEquals(6, repository.versionFlow(target).first())
             assertTrue(repository.canSyncTarget(target))
             val failure = repository.executeIfApproved<Unit> { Result.failure(IOException("Unsupported sync archive version")) }
             assertTrue(failure.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
             assertTrue(runCatching { repository.initializeStartupTargets(setOf(target)) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
-            assertEquals(5, store.data.first()[intPreferencesKey("observed_protocol_$target")])
+            assertEquals(6, store.data.first()[intPreferencesKey("observed_protocol_$target")])
         }
     }
 
     @Test fun `future startup and migration state is never downgraded by an unreadable remote`() = runTest {
         val states = mapOf<String, (MutablePreferences) -> Unit>(
-            "startup" to { it[intPreferencesKey("startup_registration_version")] = 5 },
-            "pending" to { it[stringPreferencesKey("pending_legacy_$other")] = "3:5:$fingerprint" },
-            "approval" to { it[stringPreferencesKey("approved_legacy_$other")] = "3:5:$fingerprint" }
+            "startup" to { it[intPreferencesKey("startup_registration_version")] = 6 },
+            "pending" to { it[stringPreferencesKey("pending_legacy_$other")] = "3:6:$fingerprint" },
+            "approval" to { it[stringPreferencesKey("approved_legacy_$other")] = "3:6:$fingerprint" }
         )
         for ((name, initialize) in states) {
             val file = File(temporary.root, "future-$name.preferences_pb")
@@ -141,7 +141,7 @@ class SyncProtocolV4UpgradeRepositoryTest {
             repeat(2) {
                 withStore(file) { store ->
                     val repository = SyncProtocolUpgradeRepository(store)
-                    assertEquals(5, repository.versionFlow(other).first())
+                    assertEquals(6, repository.versionFlow(other).first())
                     assertFalse(repository.approvedFlow.first())
                     assertTrue(repository.canSyncTarget(other))
                     val failure = repository.executeIfApproved<Unit> {
