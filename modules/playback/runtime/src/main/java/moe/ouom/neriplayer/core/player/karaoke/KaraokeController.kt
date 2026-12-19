@@ -225,8 +225,14 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     fun cancelInstall() {
         enableWhenInstalled = false
-        installJob?.cancel()
-        scope.launch { refreshInstalled() }
+        val cancelled = installJob
+        cancelled?.cancel()
+        scope.launch {
+            refreshInstalled()
+            // 取消时可能正在换文件：新的已经放好、旧的已经删掉，等它退出后再核对一遍
+            cancelled?.join()
+            refreshInstalled()
+        }
     }
 
     /** 导入用户选中的文件；之前还没有可用模型时，装好后直接开启，与下载一致 */
@@ -296,22 +302,20 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         refreshInstalled(finishing)
     }
 
-    // 和装好后 keepChosenTier 改选的是同一个模型，否则装的是推荐档，选中的却是没装的新版
-    private fun installTarget(manifest: KaraokeManifest): KaraokeManifestModel =
-        successorOf(manifest) ?: checkNotNull(selectedModel(local.value.copy(manifest = manifest)))
+    // 先接管新清单再决定装哪个：中途取消或下载失败时，界面上的状态才和磁盘一致，也才知道有没有 NPU 版可以换成 CPU 版
+    private suspend fun installTarget(manifest: KaraokeManifest): KaraokeManifestModel {
+        adoptManifest(manifest)
+        return checkNotNull(selectedModel(local.value))
+    }
 
     // 选过的模型出了新版，旧版已经删掉：改选同一档位的新版，否则会退回设备推荐的档位
     private fun keepChosenTier(next: KaraokeManifest) {
-        val successor = successorOf(next) ?: return
+        val chosen = local.value.manifest?.model(local.value.settings.preferredModelId) ?: return
+        if (next.model(chosen.id) != null) return
+        val successor = next.models.firstOrNull { it.tier == chosen.tier } ?: return
         val updated = local.value.settings.copy(preferredModelId = successor.id)
         change("successor=${successor.id}") { it.copy(settings = updated) }
         scheduleSave(updated)
-    }
-
-    private fun successorOf(next: KaraokeManifest): KaraokeManifestModel? {
-        val chosen = local.value.manifest?.model(local.value.settings.preferredModelId) ?: return null
-        if (next.model(chosen.id) != null) return null
-        return next.models.firstOrNull { it.tier == chosen.tier }
     }
 
     private suspend fun refreshInstalled(finishing: Boolean = false) {
@@ -425,25 +429,30 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             }
         }
 
-        override fun onLoadFailed(modelId: String) {
-            scope.launch { change("load_failed=$modelId") { it.copy(failedModelId = modelId) } }
+        override fun onLoadFailed(model: KaraokeModelSpec) = whileUsing(model) {
+            change("load_failed=${model.id}") { it.copy(failedModelId = model.id) }
         }
 
-        override fun onMemoryShort(modelId: String) {
-            scope.launch { change("memory=$modelId") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + modelId) } }
+        override fun onMemoryShort(model: KaraokeModelSpec) = whileUsing(model) { markShortOfMemory(model.id) }
+
+        override fun onNpuUnavailable(model: KaraokeModelSpec, issue: KaraokeNpuIssue) = whileUsing(model) {
+            // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型
+            if (issue == KaraokeNpuIssue.LOW_MEMORY && model.id !in local.value.installedIds) markShortOfMemory(model.id)
+            else change("npu=$issue") { it.copy(npu = it.npu.copy(issue = issue)) }
         }
 
-        // 换模型之后才到的旧模型失败不算，否则新模型也会被挡在 NPU 外面
-        override fun onNpuUnavailable(modelId: String, issue: KaraokeNpuIssue) {
+        private fun markShortOfMemory(id: String) = change("memory=$id") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + id) }
+
+        // 换模型、换处理器或换上新权重之后才到的失败不算，否则好的那份也会被停用；新旧权重可能同一个 id，所以比对整份规格
+        private fun whileUsing(model: KaraokeModelSpec, record: () -> Unit) {
             scope.launch {
-                val current = local.value
-                if (activeModel(current)?.id != modelId) return@launch
-                // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型
-                if (issue == KaraokeNpuIssue.LOW_MEMORY && modelId !in current.installedIds) {
-                    onMemoryShort(modelId)
-                    return@launch
+                if (specInUse(local.value) == model) {
+                    record()
+                } else {
+                    // 文件可能刚换掉还没有重新发布，先发布现在该用的；再让推理线程忘掉那次失败，以后换回来时才会重新试
+                    change(reason = null) { it }
+                    environment.runtime.retryLoading()
                 }
-                change("npu=$issue") { it.copy(npu = it.npu.copy(issue = issue)) }
             }
         }
     }
@@ -473,6 +482,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun runsOnNpu(state: ControllerState): Boolean = state.npu.runs(activeModel(state)?.id, state.settings.compute, state.installedIds)
 
+    private fun specInUse(state: ControllerState): KaraokeModelSpec? =
+        activeModel(state)?.let { installer.specOf(it, onNpu = runsOnNpu(state)) }
+
     private fun blockerOf(state: ControllerState): KaraokeBlocker? = when {
         !advice.supported -> KaraokeBlocker.UNSUPPORTED_DEVICE
         activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
@@ -495,7 +507,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             KaraokeRuntimeSnapshot(
                 enabled = next.enabled,
                 gains = MixGains(next.settings.vocalLevel, next.settings.accompanimentLevel),
-                model = activeModel(next)?.let { installer.specOf(it, onNpu) },
+                model = specInUse(next),
                 tuning = next.tuning,
                 blocker = blockerOf(next),
                 reuseResults = next.settings.reuseResults,

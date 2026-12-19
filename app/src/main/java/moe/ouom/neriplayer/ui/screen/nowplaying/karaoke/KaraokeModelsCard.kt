@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.format.formatFileSize
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
@@ -45,7 +46,12 @@ internal class KaraokeModelActions(
 
 /** 还没有可用模型时显示，代替混音区 */
 @Composable
-internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelActions, onRetryNpu: () -> Unit) {
+internal fun KaraokeSetupCard(
+    state: KaraokeUiState,
+    actions: KaraokeModelActions,
+    onSelectCompute: (KaraokeCompute) -> Unit,
+    onRetryNpu: () -> Unit
+) {
     val supported = state.advice?.supported != false
     KaraokeCard {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -61,6 +67,7 @@ internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelAction
             )
             if (supported) {
                 if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
+                if (karaokeSetupOffersCompute(state)) KaraokeComputePicker(state.settings.compute, onSelectCompute)
                 KaraokeInstallControls(state, actions)
                 if (karaokeSetupOffersNpuRetry(state) && !state.install.busy) {
                     TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }

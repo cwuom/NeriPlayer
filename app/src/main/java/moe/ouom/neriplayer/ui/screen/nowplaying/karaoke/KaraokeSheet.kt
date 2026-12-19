@@ -97,7 +97,12 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
                 KaraokePerformanceCard(state, controller::updateSettings, npuActions)
                 KaraokeModelsCard(state, actions)
             } else {
-                KaraokeSetupCard(state, actions, onRetryNpu = controller::retryNpu)
+                KaraokeSetupCard(
+                    state = state,
+                    actions = actions,
+                    onSelectCompute = { compute -> controller.updateSettings { it.copy(compute = compute) } },
+                    onRetryNpu = controller::retryNpu
+                )
             }
         }
     }

@@ -137,6 +137,13 @@ internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
 internal fun karaokeSetupOffersNpuRetry(state: KaraokeUiState): Boolean =
     karaokeNpuIssueShown(state) || (state.npu.issue != null && state.models.any { it.installed })
 
+/**
+ * 还没有可用模型时能不能选处理器：默认只下载 NPU 版，它装不上时要能改为下载 CPU 版
+ * NPU 已经出过错时下载的就是 CPU 版，只需要重试按钮
+ */
+internal fun karaokeSetupOffersCompute(state: KaraokeUiState): Boolean =
+    state.npu.offered && state.npu.issue == null && !state.install.busy
+
 /** 选中的模型还没装时，“模型”里的下载按钮下载的就是 NPU 版，这里不再放第二个 */
 internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
     state.settings.compute != KaraokeCompute.CPU && state.npu.offered &&

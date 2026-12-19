@@ -280,21 +280,34 @@ class KaraokeInstallerTest {
     }
 
     @Test
-    fun `npu weights listed under two tiers belong to the first so deleting it leaves the other alone`() = runBlocking {
+    fun `npu weights shared by two tiers work in both and go only when neither has a version of its own`() = runBlocking {
         val gguf = ByteArray(9_000) { (it * 7).toByte() }
         val heavy = ByteArray(800) { (it * 3).toByte() }
         val npu = """"npu":{${fileEntry("npu.gguf", gguf)},"memoryMb":470}"""
         val json = manifestJson().replace("\"}]}", "\",$npu},{\"id\":\"p\",\"tier\":\"ultra\",${fileEntry("p.pte", heavy)},$npu}]}")
+        stubNpuRuntime()
         installer().importFiles(listOf(json.toByteArray(), weights, heavy, gguf).map { KaraokeImportSource { it.inputStream() } })
         val manifest = checkNotNull(installer().cachedManifest())
         val (light, ultra) = manifest.models
-        assertNull(ultra.npu)
+        val shared = checkNotNull(light.npu).file
+        assertTrue(installer().isNpuInstalled(light))
+        assertTrue(installer().isNpuInstalled(ultra))
 
+        // 另一个档位装了自己的 CPU 版，它的 NPU 版也要照样能用
         installer().delete(manifest, light)
-
         assertFalse(store.isInstalled(light.file))
-        assertFalse(store.isInstalled(checkNotNull(light.npu).file))
         assertTrue(store.isInstalled(ultra.file))
+        assertTrue(installer().isNpuInstalled(ultra))
+
+        installer().delete(manifest, ultra)
+        assertFalse(store.isInstalled(ultra.file))
+        assertFalse(store.isInstalled(shared))
+
+        // 两个档位都只靠这一份时，删哪个都能删掉
+        installer().importFiles(listOf(KaraokeImportSource { gguf.inputStream() }))
+        assertTrue(store.isInstalled(shared))
+        installer().delete(manifest, ultra)
+        assertFalse(store.isInstalled(shared))
     }
 
     @Test
