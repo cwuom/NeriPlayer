@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.abs
@@ -277,18 +278,12 @@ private fun LyricOffsetRuler(
     onSelect: (Float) -> Unit,
     onSettled: () -> Unit
 ) {
-    val context = LocalContext.current
-    LaunchedEffect(ruler, context) {
-        val haptics = LyricOffsetHaptics(context, state.currentOffset)
-        snapshotFlow { state.currentOffset }.collect(haptics::onOffset)
-    }
+    LyricOffsetHapticsEffect(state)
     val msPerPx = LYRIC_DEFAULT_OFFSET_STEP_MS / with(LocalDensity.current) { TickGap.toPx() }
     val interactions = remember { MutableInteractionSource() }
     val dragged by interactions.collectIsDraggedAsState()
     val grip by animateFloatAsState(if (dragged) 1f else 0f, NeriMotion.snappy(), label = "lyric-offset-grip")
     val colors = MaterialTheme.colorScheme
-    val label = stringResource(CoreCommonR.string.lyrics_adjust_offset)
-    val offset = state.currentOffset
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -306,21 +301,36 @@ private fun LyricOffsetRuler(
                     onSettled()
                 }
             )
-            .clearAndSetSemantics {
-                contentDescription = label
-                stateDescription = formatLyricOffset(offset)
-                val range = ruler.range
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    offset.toFloat(), range.min.toFloat()..range.max.toFloat(), range.steps
-                )
-                setProgress {
-                    onSelect(it)
-                    true
-                }
-            }
+            .lyricOffsetSemantics(stringResource(CoreCommonR.string.lyrics_adjust_offset), state.currentOffset, ruler.range, onSelect)
     ) {
         drawTicks(ruler, colors.onSurface, colors.primary)
         drawNeedle(colors.primary, lerp(NeedleHeight.toPx(), PressedNeedleHeight.toPx(), grip))
+    }
+}
+
+/** 跟着数值震，拖动、惯性和归零都算 */
+@Composable
+private fun LyricOffsetHapticsEffect(state: LyricBehaviorSheetState) {
+    val context = LocalContext.current
+    LaunchedEffect(state, context) {
+        val haptics = LyricOffsetHaptics(context, state.currentOffset)
+        snapshotFlow { state.currentOffset }.collect(haptics::onOffset)
+    }
+}
+
+/** 读屏里它是一个可以上下调的滑块 */
+private fun Modifier.lyricOffsetSemantics(
+    label: String,
+    offset: Long,
+    range: LyricOffsetSliderRange,
+    onSelect: (Float) -> Unit
+): Modifier = clearAndSetSemantics {
+    contentDescription = label
+    stateDescription = formatLyricOffset(offset)
+    progressBarRangeInfo = ProgressBarRangeInfo(offset.toFloat(), range.min.toFloat()..range.max.toFloat(), range.steps)
+    setProgress {
+        onSelect(it)
+        true
     }
 }
 
@@ -332,20 +342,22 @@ private fun DrawScope.drawTicks(ruler: LyricOffsetRulerState, idle: Color, passe
     val last = minOf(floor(current + visible).toLong(), ruler.range.max / LYRIC_DEFAULT_OFFSET_STEP_MS)
     for (mark in first..last) {
         val distance = mark - current
-        val major = mark % MAJOR_EVERY == 0L
-        val height = (if (major) MajorTick else MinorTick).toPx() * (1f + LENS_LIFT * lens(distance))
-        val onPath = isBetweenZeroAnd(current, mark)
-        val color = if (onPath) passed else idle
-        val alpha = (if (onPath) 0.9f else if (major) 0.5f else 0.24f) * edgeFade(distance / visible)
-        drawMark(size.width / 2f + distance * gap, height, TickWidth.toPx(), color.copy(alpha = alpha))
-        if (mark == 0L) {
-            drawCircle(
-                color = idle.copy(alpha = 0.7f * edgeFade(distance / visible)),
-                radius = 2.dp.toPx(),
-                center = Offset(size.width / 2f + distance * gap, 3.dp.toPx())
-            )
-        }
+        val x = size.width / 2f + distance * gap
+        val fade = edgeFade(distance / visible)
+        val color = tickColor(current, mark, idle, passed)
+        drawMark(x, tickHeight(mark).toPx() * (1f + LENS_LIFT * lens(distance)), TickWidth.toPx(), color.copy(alpha = color.alpha * fade))
+        if (mark == 0L) drawCircle(idle.copy(alpha = 0.7f * fade), 2.dp.toPx(), Offset(x, 3.dp.toPx()))
     }
+}
+
+private fun isMajor(mark: Long) = mark % MAJOR_EVERY == 0L
+
+private fun tickHeight(mark: Long): Dp = if (isMajor(mark)) MajorTick else MinorTick
+
+private fun tickColor(current: Float, mark: Long, idle: Color, passed: Color): Color = when {
+    isBetweenZeroAnd(current, mark) -> passed.copy(alpha = 0.9f)
+    isMajor(mark) -> idle.copy(alpha = 0.5f)
+    else -> idle.copy(alpha = 0.24f)
 }
 
 /** 从零到指针之间的刻度用强调色，一眼看出偏了多少、往哪边偏 */

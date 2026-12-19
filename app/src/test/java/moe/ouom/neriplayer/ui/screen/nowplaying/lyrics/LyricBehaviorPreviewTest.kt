@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.screen.lyrics.LyricsSecondaryLineMode
@@ -57,6 +58,8 @@ class LyricBehaviorPreviewTest {
         assertEquals(listOf("sunny", "flowers", null), lines.map { it.secondary(LyricsSecondaryLineMode.TRANSLATION) })
         assertEquals(listOf("qing tian", "hua hai", null), lines.map { it.secondary(LyricsSecondaryLineMode.PHONETIC) })
         assertEquals(listOf(null, null, null), lines.map { it.secondary(LyricsSecondaryLineMode.NONE) })
+        val gap = LyricEntry(" ", 2_000L, 2_500L)
+        assertEquals(lines, previewLines(lyrics.copy(lyrics = listOf(lyrics.lyrics[0], gap) + lyrics.lyrics.drop(1))))
         assertTrue(previewLines(lyrics.copy(lyrics = lyrics.lyrics.map { it.copy(startTimeMs = 0L) })).isEmpty())
     }
 

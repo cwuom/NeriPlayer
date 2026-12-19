@@ -1,8 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,16 +34,19 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h800dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LyricOffsetRulerTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     private val offset = LyricBehaviorSheetState(0L)
     private val commits = ArrayList<Long>()
+    private lateinit var view: View
 
     @Test
     fun `dragging the scale left shows the lyrics earlier and stops on a mark`() {
@@ -186,11 +194,35 @@ class LyricOffsetRulerTest {
     }
 
     @Test
+    fun `the way from zero to the needle is drawn in the accent color`() {
+        showControls()
+        assertEquals(listOf(false, false), listOf(-1, 1).map(::markIsAccented))
+
+        ruler().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(true, false), listOf(-1, 1).map(::markIsAccented))
+
+        ruler().performSemanticsAction(SemanticsActions.SetProgress) { it(-150f) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(false, true), listOf(-1, 1).map(::markIsAccented))
+    }
+
+    @Test
     fun `marks between zero and the needle are highlighted on both sides`() {
         assertEquals(listOf(1L, 2L), (-4L..4L).filter { isBetweenZeroAnd(2.4f, it) })
         assertEquals(listOf(-3L, -2L, -1L), (-4L..4L).filter { isBetweenZeroAnd(-3f, it) })
         assertFalse(isBetweenZeroAnd(0f, 0L))
         assertEquals(listOf("+", "\u2212", ""), listOf(50L, -50L, 0L).map(::lyricOffsetSign))
+    }
+
+    /** 指针左边或右边第几格的颜色，一格 9 像素；强调色偏橙，普通刻度是灰的 */
+    private fun markIsAccented(steps: Int): Boolean {
+        val bounds = ruler().fetchSemanticsNode().boundsInRoot
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        composeRule.runOnIdle { view.draw(Canvas(bitmap)) }
+        val pixel = bitmap.getPixel((bounds.center.x + steps * 9).toInt(), bounds.center.y.toInt())
+        assertTrue("no mark: ${Integer.toHexString(pixel)}", Color.red(pixel) > 60)
+        return Color.red(pixel) - Color.blue(pixel) > 60
     }
 
     private fun ruler() = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
@@ -200,7 +232,10 @@ class LyricOffsetRulerTest {
             NeriTheme(
                 followSystemDark = false, forceDark = true, dynamicColor = false, seedColorHex = "885522",
                 uiStyle = UiStyle.Clean, animateColors = false
-            ) { LyricOffsetControls(offset) { commits += offset.currentOffset } }
+            ) {
+                view = LocalView.current
+                LyricOffsetControls(offset) { commits += offset.currentOffset }
+            }
         }
     }
 

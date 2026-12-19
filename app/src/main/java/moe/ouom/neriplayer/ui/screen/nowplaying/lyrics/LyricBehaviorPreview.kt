@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -71,14 +73,16 @@ internal data class PreviewLine(val entry: LyricEntry, val translation: String?,
 
 /** 行时间不是真的就没有预览：跟着唱的位置是猜的，拿它调偏移会越调越错 */
 internal fun previewLines(state: LoadedLyricsState): List<PreviewLine> {
-    val lines = state.lyrics.filter { it.text.isNotBlank() }
+    val lines = state.lyrics.withText()
     if (!lines.hasRealLineTimes()) return emptyList()
-    val translations = matchTranslationsToLineIndices(lines, state.translatedLyrics.filter { it.text.isNotBlank() })
-    val phonetics = matchTranslationsToLineIndices(lines, state.effectivePhoneticLyrics().filter { it.text.isNotBlank() })
+    val translations = matchTranslationsToLineIndices(lines, state.translatedLyrics.withText())
+    val phonetics = matchTranslationsToLineIndices(lines, state.effectivePhoneticLyrics().withText())
     return lines.mapIndexed { index, line ->
         PreviewLine(line, resolveLyricTranslationText(line, translations[index], true), phonetics[index]?.text)
     }
 }
+
+private fun List<LyricEntry>.withText() = filter { it.text.isNotBlank() }
 
 /**
  * 正在唱的这一句，开关和偏移的效果立刻能看到
@@ -115,17 +119,20 @@ private fun PreviewStage(lines: List<PreviewLine>, offsetMs: Long, mode: LyricsS
             targetState = current,
             contentKey = { lines.getOrNull(it)?.entry?.text },
             contentAlignment = Alignment.Center,
-            transitionSpec = {
-                val direction = if (targetState >= initialState) 1 else -1
-                (slideInVertically(NeriMotion.smooth()) { it * direction / 2 } + fadeIn(tween(240, delayMillis = 70)))
-                    .togetherWith(slideOutVertically(NeriMotion.smooth()) { -it * direction / 2 } + fadeOut(tween(110)))
-                    .using(SizeTransform(clip = false))
-            },
+            transitionSpec = { changeLine(forward = targetState >= initialState) },
             label = "lyric-preview-line"
         ) { index ->
             lines.getOrNull(index)?.let { PreviewLineContent(it, position.value, offsetMs, mode) }
         }
     }
+}
+
+/** 往后唱时新的一句从下面上来，往回调时反过来 */
+private fun AnimatedContentTransitionScope<Int>.changeLine(forward: Boolean): ContentTransform {
+    val direction = if (forward) 1 else -1
+    return (slideInVertically(NeriMotion.smooth()) { it * direction / 2 } + fadeIn(tween(240, delayMillis = 70)))
+        .togetherWith(slideOutVertically(NeriMotion.smooth()) { -it * direction / 2 } + fadeOut(tween(110)))
+        .using(SizeTransform(clip = false))
 }
 
 @Composable
