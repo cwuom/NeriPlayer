@@ -253,6 +253,41 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
+    fun theTitleIsAWeakFallbackOnlyWhenLyricsAreMissing() {
+        val track = pop(verse(), chorus()).features()
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun read(title: String, vararg lyrics: String) = requireNotNull(
+            TrackInsightAnalyzer.analyze(track, lyrics.map { line(0f, it) }, title, wanted)?.mood
+        )
+        fun happy(mood: TrackMood) = mood.moods.firstOrNull { it.mood == MusicMood.Happy }?.weight ?: 0f
+        val plain = read("")
+        val title = read("【MV】喜悅 (Sad Remix)")
+        val sung = read("", "喜悅")
+        assertTrue("$plain $title $sung", happy(plain) < happy(title) && happy(title) < happy(sung))
+        assertEquals(title, read("喜悅", "  "))
+        assertEquals(plain, read("Song [Happy Mix]"))
+        assertEquals(plain, read("不開心"))
+        assertEquals(plain, read("喜悅", "並不開心"))
+        assertEquals(sung, read("喜悅", "喜悅"))
+        assertNull(TrackInsightAnalyzer.analyze(tone(22_050, 32, 0), emptyList(), "喜悅", wanted)?.mood)
+    }
+
+    @Test
+    fun fasterEvenPulsesRaiseArousalWithoutMakingTheSameHarmonyHappier() {
+        val track = pop(verse(), chorus()).features()
+        fun withPulse(period: Int): MoodCues {
+            track.moodOnset.fill(0f)
+            for (index in track.moodOnset.indices step period) track.moodOnset[index] = 1f
+            return requireNotNull(MoodCueReader.read(track))
+        }
+        val slow = withPulse(16)
+        val fast = withPulse(12)
+        assertTrue("$slow $fast", requireNotNull(fast.bpm) > requireNotNull(slow.bpm))
+        assertTrue("$slow $fast", fast.arousal > slow.arousal)
+        assertEquals(slow.valence, fast.valence, 1e-4f)
+    }
+
+    @Test
     fun inputGainKeepsTheMoodRankingWeightsAndBeat() {
         val song = pop(verse(), chorus())
         val wanted = InsightParts(chorus = false, mood = true)

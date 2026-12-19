@@ -171,6 +171,30 @@ class TrackInsightRepositoryTest {
         }
 
     @Test
+    fun `upgrading to v5 carries the same chorus through direct and incremental updates`() = withRepository { _, repository ->
+        val local = InsightSource.Local
+        val original = record(local, chorus(12_000, local), mood(MusicMood.Sad, local), 3, 60_000)
+        val intermediate = record(local, mood = mood(MusicMood.Calm, local), revision = 4, audioMs = 61_000).copy(chorus = null)
+        val latest = record(local, mood = mood(MusicMood.Happy, local), revision = 5, audioMs = 62_000).copy(chorus = null)
+        for (key in listOf("direct", "incremental")) {
+            repository.save(key, original)
+            if (key == "incremental") repository.save(key, intermediate)
+            repository.save(key, latest, overwrite = false)
+            repository.save(key, intermediate)
+            assertEquals(original.copy(mood = latest.mood, revision = 5), repository.find(key, local))
+        }
+    }
+
+    @Test
+    fun `chorus reuse is limited to compatible local upgrades`() {
+        val previous = record(InsightSource.Local, mood = mood(MusicMood.Sad, InsightSource.Local), revision = 4)
+        assertEquals(previous.copy(mood = null, revision = 5), previous.reusableAt(5))
+        assertNull(previous.reusableAt(6))
+        assertNull(previous.reusableAt(3))
+        assertNull(previous.copy(source = InsightSource.Netease).reusableAt(5))
+    }
+
+    @Test
     fun `a mood refresh cannot move the chorus to a different playback duration`() = withRepository { _, repository ->
         val local = InsightSource.Local
         val original = record(local, chorus(12_000, local), mood(MusicMood.Calm, local), 3, 60_000)

@@ -87,6 +87,24 @@ class LyricEvidenceTest {
     }
 
     @Test
+    fun severalKindsOfSadLyricsCannotInventTensionInDanceMusic() {
+        val dance = MoodCues(arousal = 0.92f, valence = 0.70f, bpm = 128)
+        val evidence = listOf(
+            MusicMood.Sad, MusicMood.Melancholy, MusicMood.Heartbroken, MusicMood.Lonely, MusicMood.Longing
+        ).associateWith { 0.8f }
+        val moods = MoodClassifier.classify(dance, evidence)
+        assertTrue("$moods", moods.none { it.mood == MusicMood.Tense })
+        assertTrue("$moods", moods.first().mood in setOf(MusicMood.Energetic, MusicMood.Euphoric))
+    }
+
+    @Test
+    fun lyricsAboutFearCanDistinguishTensionFromExcitement() {
+        val fast = MoodCues(arousal = 0.79f, valence = 0.51f, bpm = 132)
+        val evidence = LyricMoodLexicon.evidence(lines("恐惧", "逃离深渊", "危险"))
+        assertEquals(MusicMood.Tense, MoodClassifier.classify(fast, evidence).first().mood)
+    }
+
+    @Test
     fun heartbreakWordsPullAGentleSongTowardsSadness() {
         val gentle = MoodCues(arousal = 0.36f, valence = 0.48f, bpm = 72)
         val plain = MoodClassifier.classify(gentle, emptyMap())

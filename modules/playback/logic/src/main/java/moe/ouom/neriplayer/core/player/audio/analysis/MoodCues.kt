@@ -31,16 +31,25 @@ internal object MoodCueReader {
         if (!hasMusicalVariation(centroid, span, bands.width, features.moodOnset)) return null
         checkpoint()
         val tempo = TempoEstimator.estimate(features.moodOnset, features.onsetRate, checkpoint)
-        val pulse = pulse(tempo, features.moodOnset)
+        val attack = scale(features.moodOnset.quantile(0.90f), 0.30f, 0.30f)
+        val regularity = scale(tempo.clarity, 0.25f, 0.25f)
+        val speed = scale(tempo.bpm, 100f, 45f) * (tempo.clarity / 0.25f).coerceIn(0f, 1f)
+        val density = scale(tempo.onsetsPerSecond, 4f, 2f)
         val bright = scale(centroid.quantile(0.5f), 1_800f, 1_200f)
         val harmonicity = features.harmonicity.atCells(cells).quantile(0.5f)
         val rough = scale(0.91f - harmonicity, 0f, 0.06f)
         val bass = scale(bands.bass, 0.30f, 0.30f)
         // 只比较曲内的强弱落差和每格占用的频带，不使用母带的绝对响度
-        val texture = (scale(bands.width, 9f, 5f) - scale(span, 6f, 6f)) / 2f
+        val width = scale(bands.width, 9f, 5f)
+        val compression = scale(6f - span, 0f, 6f)
         val mode = scale(Tonality.triadBalance(features, cells), 0f, 0.05f)
-        val arousal = 0.5f + 0.18f * bright + 0.14f * texture + 0.09f * rough + 0.07f * bass + 0.06f * pulse
-        val valence = 0.5f + 0.25f * pulse + 0.15f * texture + 0.07f * bright + 0.08f * mode
+        // 快速且密集的起音提高唤醒度，不能单凭速度把激烈的小调推向欢快
+        val drive = 0.05f * speed + 0.05f * density + 0.04f * regularity + 0.02f * attack
+        val arousal = 0.47f + 0.15f * bright + 0.06f * (width + compression + rough) + 0.04f * bass + drive
+        // 节拍不清晰时降低它的权重，避免把听不出拍子当成低落
+        val beat = regularity * (tempo.clarity / MIN_CLARITY).coerceIn(0f, 1f)
+        val valence = 0.46f + 0.13f * attack + 0.09f * beat + 0.09f * width + 0.06f * compression +
+            0.06f * bright + 0.10f * mode
         if (!arousal.isFinite() || !valence.isFinite()) return null
         return MoodCues(
             arousal = arousal.coerceIn(0f, 1f),
@@ -53,13 +62,6 @@ internal object MoodCueReader {
 
     private fun Tempo.reliableBpm(): Int? =
         if (clarity >= MIN_CLARITY && onsetsPerSecond >= MIN_ONSETS_PER_SECOND) bpm.roundToInt() else null
-
-    private fun pulse(tempo: Tempo, onset: FloatArray): Float {
-        val attack = scale(onset.quantile(0.90f), 0.30f, 0.30f)
-        val regularity = scale(tempo.clarity, 0.25f, 0.25f)
-        val speed = scale(tempo.bpm, 100f, 45f) * (tempo.clarity / 0.25f).coerceIn(0f, 1f)
-        return 0.4f * attack + 0.4f * regularity + 0.2f * speed
-    }
 
     private fun activeCells(features: TrackFeatures): IntArray? {
         val audible = IntensityAnalyzer.audibleRange(features)

@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRecord
+import moe.ouom.neriplayer.platform.netease.insight.NeteaseMoodTags
 
 /**
  * 向平台询问高潮与情绪。
@@ -24,10 +25,12 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     /** 补问缺少的部分；没有对应曲目时什么也不做。 */
     suspend fun refresh(key: String, song: SongItem, wanted: InsightParts) {
         val subject = port.platformSubject(song) ?: return
-        val known = port.find(key, InsightSource.Netease)?.takeIf { it.isCurrentFor(song) }
+        val stored = port.find(key, InsightSource.Netease)
+        if (stored != null && stored.revision > REVISION) return
+        val known = stored?.takeIf { it.isCurrentFor(song) }
         val needed = InsightParts(
             chorus = wanted.chorus && needs(known, known?.chorus, known?.chorus?.value == null),
-            mood = wanted.mood && needs(known, known?.mood, known?.mood?.value?.moods.isNullOrEmpty())
+            mood = wanted.mood && needsMood(known)
         )
         if (!needed.any) return
         val resolved = ask(key) { port.resolvePlatformSong(song) } ?: return
@@ -43,7 +46,7 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
                 mood = mood,
                 subject = subject,
                 audioMs = song.durationMs.takeIf { it > 0L },
-                revision = REVISION,
+                revision = if (mood == null && known != null) known.revision else REVISION,
                 updatedAt = port.nowMs()
             )
         )
@@ -51,7 +54,14 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
 
     /** 版本是按歌曲当时的时长核对的，时长变了就要重新核对，之前的“版本不符”不再算数。 */
     private fun TrackInsightRecord.isCurrentFor(song: SongItem): Boolean =
-        revision >= REVISION && source.coversAudio(audioMs, song.durationMs)
+        revision >= 1 && source.coversAudio(audioMs, song.durationMs)
+
+    // 旧记录混存了曲风和场景，且丢失了标签原始顺序，只在新词典命中时重新查询百科
+    private fun needsMood(known: TrackInsightRecord?): Boolean {
+        val value = known?.mood?.value
+        if (known?.revision == 1 && NeteaseMoodTags.containsMood(value?.tags.orEmpty())) return true
+        return needs(known, known?.mood, value?.moods.isNullOrEmpty())
+    }
 
     /** 空答案过了有效期才重新询问，平台可能后来补录。 */
     private fun needs(known: TrackInsightRecord?, answer: InsightAnswer<*>?, empty: Boolean): Boolean =
@@ -68,7 +78,7 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     }
 
     internal companion object {
-        const val REVISION = 1
+        const val REVISION = 2
         const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
     }
 }

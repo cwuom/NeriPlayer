@@ -76,8 +76,10 @@ object InsightFusion {
             val total = shares.sumOf { it.weight.toDouble() }.toFloat()
             for (share in shares) weights.merge(share.mood, share.weight / total * portion, Float::plus)
         }
-        add(platform, 1f - LOCAL_MOOD_SHARE)
-        add(local, LOCAL_MOOD_SHARE)
+        // 冲突项被过滤后，把它们的份额还给平台，避免把仅剩的微弱线索放大成主情绪
+        val localShare = LOCAL_MOOD_SHARE * local.sumOf { it.weight.toDouble() }.toFloat().coerceAtMost(1f)
+        add(platform, 1f - localShare)
+        add(local, localShare)
         val kept = weights.entries.sortedByDescending { it.value }.take(MAX_MOODS)
         val total = kept.sumOf { it.value.toDouble() }.toFloat()
         return kept.map { (mood, weight) -> MoodShare(mood, weight / total) }

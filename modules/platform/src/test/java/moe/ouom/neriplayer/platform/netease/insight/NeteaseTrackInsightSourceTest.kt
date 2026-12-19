@@ -51,6 +51,20 @@ class NeteaseTrackInsightSourceTest {
     }
 
     @Test
+    fun aliasesCoverEveryMoodWithoutCountingSynonymsOrScenesTwice() {
+        val aliases = listOf(
+            "开心", "动感十足", "亢奋", "激昂", "自信满满", "甜美", "温馨浪漫", "暖心", "轻松", "宁静",
+            "空灵", "想念", "孤单", "悲情", "心碎", "忧郁", "焦虑"
+        )
+        val scenes = listOf("伤感情歌", "安静读书", "轻音乐", "KTV", "助眠", "未知标签")
+        val tags = aliases + listOf(" 寂寞 ", "心碎", "憂鬱") + scenes
+        assertEquals(MusicMood.entries, NeteaseMoodTags.moodsOf(tags).map { it.mood })
+        assertEquals(NeteaseMoodTags.moodsOf(aliases), NeteaseMoodTags.moodsOf(tags))
+        assertEquals(scenes, NeteaseMoodTags.nonMoodTags(tags))
+        assertEquals(listOf(MusicMood.Melancholy), NeteaseMoodTags.moodsOf(listOf(" 憂鬱 ")).map { it.mood })
+    }
+
+    @Test
     fun matchedTrackIsOnlyUsedWhenTheRecordingLengthAgrees() = runTest {
         val detail = """{"code":200,"songs":[{"id":99,"name":"a","duration":200000}]}"""
         val song = foreign(durationMs = 200_900L)

@@ -37,10 +37,11 @@ data class TrackInsightRecord(
     val revision: Int,
     val updatedAt: Long
 ) {
-    /** 本地第 4 版只改了情绪和节拍，第 3 版的高潮结论仍然有效 */
+    /** 本地第 3 至 5 版共用高潮算法，升级时只重算情绪和节拍 */
     fun reusableAt(targetRevision: Int): TrackInsightRecord? = when {
         revision == targetRevision -> this
-        source == InsightSource.Local && revision == 3 && targetRevision == 4 ->
+        source == InsightSource.Netease && revision == 1 && targetRevision == 2 -> copy(revision = targetRevision)
+        source == InsightSource.Local && revision in 3 until targetRevision && targetRevision <= 5 ->
             copy(revision = targetRevision, mood = null)
         else -> null
     }

@@ -17,18 +17,28 @@ internal object MoodClassifier {
     private const val SPREAD = 0.2f
     private const val LYRIC_GAIN = 3f
     private const val LYRIC_TONE = 0.44f
+    private const val UNSUPPORTED_THEME = 0.85f
 
     /** 返回按占比降序的情绪，总和为 1；至少一种，至多 [MAX_MOODS] 种。 */
     fun classify(cues: MoodCues, lyricEvidence: Map<MusicMood, Float>): List<MoodShare> {
-        val tone = MusicMood.entries.sumOf { (it.valence - 0.5) * (lyricEvidence[it] ?: 0f) }.toFloat()
+        // 近义的词可能分属多个情绪，共享一次偏移上限，零星的单词仍按原强度参与
+        val strength = lyricEvidence.values.sum().coerceAtLeast(1f)
+        val tone = lyricEvidence.entries.sumOf { (mood, weight) -> (mood.valence - 0.5) * weight }.toFloat() / strength
         val valence = cues.valence + LYRIC_TONE * tone
         val scored = MusicMood.entries
-            .map { it to it.match(valence, cues.arousal) * (1f + LYRIC_GAIN * (lyricEvidence[it] ?: 0f)) }
+            .map { it to it.match(valence, cues.arousal) * it.textWeight(lyricEvidence[it]) }
             .sortedByDescending { it.second }
         val strongest = scored.first().second
         val kept = scored.take(MAX_MOODS).filter { it.second >= strongest * KEEP_RATIO }
         val total = kept.sumOf { it.second.toDouble() }.toFloat()
         return kept.map { (mood, score) -> MoodShare(mood, score / total) }
+    }
+
+    // 浪漫和自信靠近中性区域，单靠音色难以确认主题，给有歌词佐证的邻近情绪留出余地
+    private fun MusicMood.textWeight(evidence: Float?): Float = when {
+        evidence != null -> 1f + LYRIC_GAIN * evidence
+        this == MusicMood.Romantic || this == MusicMood.Confident -> UNSUPPORTED_THEME
+        else -> 1f
     }
 
     /** 距离封顶，平面之外的极端输入也总有最近的情绪可选。 */
