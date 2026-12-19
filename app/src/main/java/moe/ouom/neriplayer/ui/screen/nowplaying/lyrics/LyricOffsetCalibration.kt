@@ -24,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onEach
@@ -125,8 +128,12 @@ internal fun LyricOffsetCalibration(
     // 总的偏移里，除了用户给这首歌调的，其余是歌词来源自带的
     val sourceOffset by rememberUpdatedState(shown.offsetMs - song.userLyricOffsetMs)
     val select by rememberUpdatedState(onCalibrated)
-    LaunchedEffect(calibration, calibration.running) {
-        calibration.follow(shown.wordAlignment.measureOffset(), state::currentOffset) { total -> select(total - sourceOffset) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(calibration, calibration.running, lifecycle) {
+        // 页面看不见时停下，回来接着做
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            calibration.follow(shown.wordAlignment.measureOffset(), state::currentOffset) { total -> select(total - sourceOffset) }
+        }
     }
     LyricOffsetCalibrationRow(
         status = offsetCalibrationStatus(setup, calibration.shownFor(state.currentOffset)),

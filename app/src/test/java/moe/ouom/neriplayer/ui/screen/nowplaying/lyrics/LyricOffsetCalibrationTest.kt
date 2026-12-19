@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +58,10 @@ class LyricOffsetCalibrationTest {
     private val offset = LyricBehaviorSheetState(song.userLyricOffsetMs)
     private val lyrics = buildNowPlayingFastLyricsState("[00:01.00]晴天\n[00:03.00]花海", null, null)
     private var shown by mutableStateOf(true)
+    private val owner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this)
+    }
+    private val page get() = owner.lifecycle
     private val commits = ArrayList<Long>()
 
     @Test
@@ -109,6 +118,24 @@ class LyricOffsetCalibrationTest {
     }
 
     @Test
+    fun `it pauses while the page is in the background and goes on afterwards`() {
+        showControls()
+        button(CoreCommonR.string.lyric_offset_calibrate).performClick()
+        composeRule.runOnIdle { assertEquals(1, updates.subscriptionCount.value) }
+
+        composeRule.runOnIdle { page.currentState = Lifecycle.State.CREATED }
+        composeRule.runOnIdle { assertEquals(0, updates.subscriptionCount.value) }
+        updates.value = LyricOffsetUpdate.Measured(1_000L)
+        composeRule.runOnIdle { assertTrue(commits.isEmpty()) }
+
+        composeRule.runOnIdle { page.currentState = Lifecycle.State.RESUMED }
+        composeRule.waitForIdle()
+
+        assertEquals(0L, offset.currentOffset)
+        button(CoreCommonR.string.lyric_offset_calibrate).assertIsDisplayed()
+    }
+
+    @Test
     fun `without the model it offers the download and goes on once it is there`() {
         setup.value = LyricAlignSetup(install = KaraokeInstallState.NotInstalled)
         updates.value = LyricAlignUpdate.Idle
@@ -158,10 +185,13 @@ class LyricOffsetCalibrationTest {
     }
 
     private fun showControls() {
+        composeRule.runOnUiThread { page.currentState = Lifecycle.State.RESUMED }
         composeRule.setContent {
-            val alignment = rememberNowPlayingWordAlignment(song, lyrics.lyrics, 1_300L) { aligner }
-            LyricOffsetControls(offset, onCommit = { commits += offset.currentOffset }) { onCalibrated ->
-                LyricOffsetCalibration(controller, ShownLyrics(lyrics, 1_300L, alignment).takeIf { shown }, song, offset, onCalibrated)
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                val alignment = rememberNowPlayingWordAlignment(song, lyrics.lyrics, 1_300L) { aligner }
+                LyricOffsetControls(offset, onCommit = { commits += offset.currentOffset }) { onCalibrated ->
+                    LyricOffsetCalibration(controller, ShownLyrics(lyrics, 1_300L, alignment).takeIf { shown }, song, offset, onCalibrated)
+                }
             }
         }
         composeRule.waitUntil(10_000L) { org.mockito.Mockito.mockingDetails(aligner).invocations.isNotEmpty() }
