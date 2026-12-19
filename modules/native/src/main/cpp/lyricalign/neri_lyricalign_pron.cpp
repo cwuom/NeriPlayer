@@ -7,6 +7,8 @@ namespace neri::lyricalign {
 namespace {
 
 constexpr char kMagic[] = {'N', 'P', 'R', '1'};
+/** 粤语接在文件末尾，不认识它的旧版本读到前面就停了 */
+constexpr char kCantoneseMagic[] = {'Y', 'U', 'E', '1'};
 constexpr int kHanziFirst = 0x3400;
 constexpr int kHanziCount = 0xA000 - kHanziFirst;
 constexpr int kKanaFirst = 0x30A0;
@@ -104,6 +106,19 @@ bool readList(Bytes source, std::size_t count, std::vector<Bytes>& out) {
     return reader.ok && out.size() == count;
 }
 
+int shortAt(const uint8_t* values, std::size_t index) {
+    return values[2 * index] | values[2 * index + 1] << 8;
+}
+
+bool allBelow(const uint8_t* values, std::size_t count, uint32_t limit) {
+    for (std::size_t i = 0; i < count; ++i) {
+        if (static_cast<uint32_t>(shortAt(values, i)) >= limit) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /** 每项的长度换成每项的起点，最后多一个总长 */
 std::vector<uint32_t> startsOf(Bytes lengths, int shift = 0, int mask = 255) {
     std::vector<uint32_t> starts(lengths.size + 1);
@@ -123,7 +138,7 @@ PronunciationTable::PronunciationTable(const uint8_t* data, std::size_t size) {
     }
     const uint32_t syllableCount = reader.number();
     const Bytes syllables = reader.block();
-    hanzi_ = reader.take(static_cast<std::size_t>(kHanziCount) * 2).data;
+    mandarin_.index = reader.take(static_cast<std::size_t>(kHanziCount) * 2).data;
 
     const uint32_t wordCount = reader.number();
     const Bytes wordLengths = reader.block();
@@ -161,14 +176,12 @@ PronunciationTable::PronunciationTable(const uint8_t* data, std::size_t size) {
         static_cast<std::size_t>(kanjiAt_.back()) * 2 == kanji.size && afterAt_.back() == after.size &&
         readingsAt_.back() == readings.size;
     std::vector<Bytes> rules;
-    if (!lengthsMatch || !readList(syllables, syllableCount, syllables_) || !readList(kana, kKanaCount, kana_) ||
+    if (!lengthsMatch || !readList(syllables, syllableCount, mandarin_.syllables) || !readList(kana, kKanaCount, kana_) ||
         !readList(spellings, static_cast<std::size_t>(spellingCount) * 2, rules)) {
         return;
     }
-    for (int i = 0; i < kHanziCount; ++i) {
-        if (static_cast<uint32_t>(hanzi_[2 * i] | hanzi_[2 * i + 1] << 8) >= syllableCount) {
-            return;
-        }
+    if (!allBelow(mandarin_.index, kHanziCount, syllableCount) || !loadCantonese({reader.cursor, static_cast<std::size_t>(reader.end - reader.cursor)})) {
+        return;
     }
     for (std::size_t i = 0; i < rules.size(); i += 2) {
         spellings_.push_back({{reinterpret_cast<const char*>(rules[i].data), rules[i].size}, rules[i + 1]});
@@ -183,6 +196,43 @@ PronunciationTable::PronunciationTable(const uint8_t* data, std::size_t size) {
     readings_ = readings.data;
     cost_ = cost.data;
     valid_ = true;
+}
+
+/** 没有粤语的数据文件也是好的；有却读不通就是损坏了 */
+bool PronunciationTable::loadCantonese(Bytes section) {
+    if (section.size == 0) {
+        return true;
+    }
+    Reader reader{section.begin(), section.end()};
+    const Bytes magic = reader.take(sizeof(kCantoneseMagic));
+    if (!reader.ok || std::memcmp(magic.data, kCantoneseMagic, sizeof(kCantoneseMagic)) != 0) {
+        return false;
+    }
+    const uint32_t syllableCount = reader.number();
+    const Bytes syllables = reader.block();
+    const Bytes index = reader.take(static_cast<std::size_t>(kHanziCount) * 2);
+    const Bytes lengths = reader.block();
+    const Bytes words = reader.block();
+    const Bytes readings = reader.block();
+    if (!reader.ok || !readList(syllables, syllableCount, cantonese_.syllables)) {
+        return false;
+    }
+    cantoneseWordAt_ = startsOf(lengths);
+    const std::size_t characters = cantoneseWordAt_.back();
+    if (words.size != characters * 2 || readings.size != characters * 2 ||
+        !allBelow(index.data, kHanziCount, syllableCount) || !allBelow(readings.data, characters, syllableCount)) {
+        return false;
+    }
+    cantonese_.index = index.data;
+    cantoneseWords_ = words.data;
+    cantoneseReadings_ = readings.data;
+    longestCantoneseWord_ = lengths.size == 0 ? 0 : *std::max_element(lengths.begin(), lengths.end());
+    return true;
+}
+
+Bytes PronunciationTable::Hanzi::read(char16_t character) const {
+    const int position = character - kHanziFirst;
+    return index == nullptr || position < 0 || position >= kHanziCount ? Bytes{} : syllables[shortAt(index, position)];
 }
 
 std::vector<std::vector<int>> PronunciationTable::read(
@@ -200,10 +250,12 @@ std::vector<std::vector<int>> PronunciationTable::read(
         return out;
     }
     const std::u16string_view covered = text.substr(0, owner.size());
-    if (language == Language::kChinese) {
+    if (language == Language::kMandarin) {
         readHanzi(covered, owner, out);
     } else if (language == Language::kJapanese) {
         readJapanese(covered, owner, out);
+    } else if (language == Language::kCantonese) {
+        readCantonese(covered, owner, out);
     }
     readWords(covered, owner, out);
     return out;
@@ -215,13 +267,57 @@ void PronunciationTable::readHanzi(
     UnitSymbols& out
 ) const {
     for (std::size_t i = 0; i < text.size(); ++i) {
-        const int index = text[i] - kHanziFirst;
-        if (index < 0 || index >= kHanziCount) {
-            continue;
-        }
-        const Bytes syllable = syllables_[hanzi_[2 * index] | hanzi_[2 * index + 1] << 8];
+        const Bytes syllable = mandarin_.read(text[i]);
         out[owner[i]].insert(out[owner[i]].end(), syllable.begin(), syllable.end());
     }
+}
+
+/** 从左到右，每次取表里最长的词；不在词里的字用默认读音 */
+void PronunciationTable::readCantonese(
+    std::u16string_view text,
+    const std::vector<int>& owner,
+    UnitSymbols& out
+) const {
+    for (std::size_t i = 0; i < text.size();) {
+        int length = static_cast<int>(std::min<std::size_t>(longestCantoneseWord_, text.size() - i));
+        int word = -1;
+        while (length > 1 && (word = findCantoneseWord(text.substr(i, length))) < 0) {
+            --length;
+        }
+        length = std::max(length, 1);
+        for (int k = 0; k < length; ++k, ++i) {
+            const Bytes syllable = word < 0
+                ? cantonese_.read(text[i])
+                : cantonese_.syllables[shortAt(cantoneseReadings_, cantoneseWordAt_[word] + k)];
+            out[owner[i]].insert(out[owner[i]].end(), syllable.begin(), syllable.end());
+        }
+    }
+}
+
+/** 词按文字排序，短的在前 */
+int PronunciationTable::findCantoneseWord(std::u16string_view word) const {
+    const auto compare = [&](int index) {
+        const uint32_t from = cantoneseWordAt_[index];
+        const int length = static_cast<int>(cantoneseWordAt_[index + 1] - from);
+        for (int i = 0; i < std::min(length, static_cast<int>(word.size())); ++i) {
+            if (const int difference = shortAt(cantoneseWords_, from + i) - word[i]; difference != 0) {
+                return difference;
+            }
+        }
+        return length - static_cast<int>(word.size());
+    };
+    const int count = static_cast<int>(cantoneseWordAt_.size()) - 1;
+    int low = 0;
+    int high = count;
+    while (low < high) {
+        const int middle = (low + high) / 2;
+        if (compare(middle) < 0) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low < count && compare(low) == 0 ? low : -1;
 }
 
 void PronunciationTable::readJapanese(

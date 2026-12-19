@@ -820,6 +820,21 @@ public:
         block({8, 8, 8});
     }
 
+    /** 粤语："好" 读 [9]，"行" 读 [10, 11]，但 "行好" 里读 [12]，"好行好" 里的 "行" 读 [13] */
+    TableWriter& withCantonese() {
+        bytes_.insert(bytes_.end(), {'Y', 'U', 'E', '1'});
+        number(5);
+        block({0, 1, 9, 2, 10, 11, 1, 12, 1, 13});
+        std::vector<uint8_t> hanzi((0xA000 - 0x3400) * 2, 0);
+        hanzi[(0x597D - 0x3400) * 2] = 1;
+        hanzi[(0x884C - 0x3400) * 2] = 2;
+        bytes_.insert(bytes_.end(), hanzi.begin(), hanzi.end());
+        block({3, 2});
+        block({0x7D, 0x59, 0x4C, 0x88, 0x7D, 0x59, 0x4C, 0x88, 0x7D, 0x59});
+        block({1, 0, 4, 0, 1, 0, 3, 0, 1, 0});
+        return *this;
+    }
+
     const std::vector<uint8_t>& bytes() const { return bytes_; }
 
 private:
@@ -856,7 +871,7 @@ bool pronunciationsFollowTheLanguage() {
     const std::vector<uint8_t> data = TableWriter().bytes();
     const PronunciationTable table(data.data(), data.size());
     CHECK(table.valid());
-    CHECK(table.read(u"好，one", {1, 2, 5}, Language::kChinese) == Symbols({{7, 8}, {}, {21}}));
+    CHECK(table.read(u"好，one", {1, 2, 5}, Language::kMandarin) == Symbols({{7, 8}, {}, {21}}));
     CHECK(table.read(u"好", {1}, Language::kEnglish) == Symbols({{}}));
     // 词典里的词、省略 g 的写法、逐个读的数字、按拼写猜
     CHECK(table.read(u"Singin’ 12 shs", {8, 11, 14}, Language::kEnglish) ==
@@ -880,8 +895,33 @@ bool kanjiSplitsByReading() {
     return true;
 }
 
+bool cantoneseWordsChangeTheReading() {
+    const std::vector<uint8_t> data = TableWriter().withCantonese().bytes();
+    const PronunciationTable table(data.data(), data.size());
+    CHECK(table.valid());
+    CHECK(table.read(u"行，好one", {2, 3, 6}, Language::kCantonese) == Symbols({{10, 11}, {9}, {21}}));
+    // 取最长的词；词里的字可以分在不同的单位里
+    CHECK(table.read(u"行好", {1, 2}, Language::kCantonese) == Symbols({{12}, {9}}));
+    CHECK(table.read(u"好行好", {1, 2, 3}, Language::kCantonese) == Symbols({{9}, {13}, {9}}));
+    CHECK(table.read(u"好行行好", {2, 4}, Language::kCantonese) == Symbols({{9, 10, 11}, {12, 9}}));
+    // 粤语不影响普通话
+    CHECK(table.read(u"行好", {1, 2}, Language::kMandarin) == Symbols({{}, {7, 8}}));
+    return true;
+}
+
+bool cantoneseIsOptional() {
+    const std::vector<uint8_t> data = TableWriter().bytes();
+    const PronunciationTable table(data.data(), data.size());
+    CHECK(table.read(u"好one", {1, 4}, Language::kCantonese) == Symbols({{}, {21}}));
+    // 有这一段却不完整，就是损坏了
+    std::vector<uint8_t> damaged = TableWriter().withCantonese().bytes();
+    damaged.pop_back();
+    CHECK(!PronunciationTable(damaged.data(), damaged.size()).valid());
+    return true;
+}
+
 bool damagedTablesAreSafe() {
-    const std::vector<uint8_t> original = TableWriter().bytes();
+    const std::vector<uint8_t> original = TableWriter().withCantonese().bytes();
     std::mt19937 random(7);
     for (int round = 0; round < 3000; ++round) {
         std::vector<uint8_t> data = original;
@@ -895,8 +935,8 @@ bool damagedTablesAreSafe() {
             data[at] = static_cast<uint8_t>(random());
         }
         const PronunciationTable table(data.data(), data.size());
-        for (const Language language : {Language::kChinese, Language::kEnglish, Language::kJapanese}) {
-            const Symbols read = table.read(u"木今日木は好ャsinging' 24 shx", {1, 3, 4, 6, 12, 40}, language);
+        for (const Language language : {Language::kMandarin, Language::kEnglish, Language::kJapanese, Language::kCantonese}) {
+            const Symbols read = table.read(u"木今日木は好行好ャsinging' 24 shx", {1, 3, 4, 6, 12, 40}, language);
             CHECK(read.size() == 6);
         }
     }
@@ -947,6 +987,8 @@ int main() {
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},
         {"pronunciationsFollowTheLanguage", pronunciationsFollowTheLanguage},
         {"kanjiSplitsByReading", kanjiSplitsByReading},
+        {"cantoneseWordsChangeTheReading", cantoneseWordsChangeTheReading},
+        {"cantoneseIsOptional", cantoneseIsOptional},
         {"damagedTablesAreSafe", damagedTablesAreSafe},
     };
     int failed = 0;

@@ -9,7 +9,7 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 
-/** 中英日的读音表；文件只映射进内存，用到哪一页才读哪一页 */
+/** 普通话、粤语、英语和日语的读音表；文件只映射进内存，用到哪一页才读哪一页 */
 internal class PronunciationTable private constructor(
     private val handle: Long,
     private val data: MappedByteBuffer

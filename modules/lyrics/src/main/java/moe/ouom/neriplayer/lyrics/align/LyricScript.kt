@@ -2,11 +2,12 @@ package moe.ouom.neriplayer.lyrics.align
 
 import java.text.Normalizer
 
-/** 对齐模型认识的语言；决定汉字按中文还是日文读，编号与原生层一致 */
+/** 对齐模型认识的语言；决定汉字按哪种语言读，编号与原生层一致 */
 enum class LyricAlignLanguage(val nativeId: Int) {
-    CHINESE(0),
+    MANDARIN(0),
     ENGLISH(1),
-    JAPANESE(2)
+    JAPANESE(2),
+    CANTONESE(3)
 }
 
 internal enum class CharacterKind {

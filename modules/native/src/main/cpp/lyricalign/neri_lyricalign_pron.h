@@ -8,7 +8,7 @@
 
 namespace neri::lyricalign {
 
-enum class Language { kChinese = 0, kEnglish = 1, kJapanese = 2 };
+enum class Language { kMandarin = 0, kEnglish = 1, kJapanese = 2, kCantonese = 3 };
 
 /** 数据文件里的一小段，不持有内存 */
 struct Bytes {
@@ -36,7 +36,7 @@ public:
     /**
      * 查一行歌词。unitEnds[i] 是第 i 个字在 text 里的终点，空格算在它前面的字里
      * 返回每个字的符号编号，标点和读不出的字是空的
-     * language 决定汉字按中文还是日文读，英文单词和数字在哪种语言里都能读
+     * language 决定汉字按哪种语言读，英文单词和数字在哪种语言里都能读；数据文件里没有粤语时，按粤语读的汉字都是空的
      */
     std::vector<std::vector<int>> read(
         std::u16string_view text,
@@ -55,9 +55,22 @@ private:
         Bytes symbols;
     };
 
+    /** 每个汉字的默认读音 */
+    struct Hanzi {
+        std::vector<Bytes> syllables;
+        const uint8_t* index = nullptr;
+
+        /** 没有读音的字是空的 */
+        Bytes read(char16_t character) const;
+    };
+
     using UnitSymbols = std::vector<std::vector<int>>;
 
+    bool loadCantonese(Bytes section);
+    int findCantoneseWord(std::u16string_view word) const;
+
     void readHanzi(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
+    void readCantonese(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
     void readJapanese(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
     void readWords(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
 
@@ -79,8 +92,13 @@ private:
     std::vector<Reading> splitKanji(std::u16string_view kanji, const uint8_t* after, int afterCount) const;
 
     bool valid_ = false;
-    std::vector<Bytes> syllables_;
-    const uint8_t* hanzi_ = nullptr;
+    Hanzi mandarin_;
+
+    Hanzi cantonese_;
+    const uint8_t* cantoneseWords_ = nullptr;
+    const uint8_t* cantoneseReadings_ = nullptr;
+    std::vector<uint32_t> cantoneseWordAt_;
+    int longestCantoneseWord_ = 0;
 
     const char* words_ = nullptr;
     const uint8_t* wordSymbols_ = nullptr;

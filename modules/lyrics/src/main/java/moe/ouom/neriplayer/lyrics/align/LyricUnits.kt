@@ -74,14 +74,18 @@ internal class ScriptCount(text: String) {
 private const val MAX_UNREADABLE_RATIO = 5
 private const val JAPANESE_LINE_SHARE = 0.2
 
-/** 逐行判断按哪种语言读；只有汉字的行要看整首歌里有没有足够多的假名 */
+/**
+ * 逐行判断按哪种语言读；只有汉字的行要看整首歌里有没有足够多的假名
+ *
+ * 普通话和粤语的歌词写法一样，从文字分不出来，这里都先当成普通话
+ */
 internal fun lyricLanguages(lines: List<ScriptCount>): List<LyricAlignLanguage> {
     val eastAsian = lines.count { it.han + it.kana > 0 }
     val withKana = lines.count { it.kana > 0 }
     val hanLanguage = if (withKana > 0 && withKana >= eastAsian * JAPANESE_LINE_SHARE) {
         LyricAlignLanguage.JAPANESE
     } else {
-        LyricAlignLanguage.CHINESE
+        LyricAlignLanguage.MANDARIN
     }
     return lines.map { line ->
         when {

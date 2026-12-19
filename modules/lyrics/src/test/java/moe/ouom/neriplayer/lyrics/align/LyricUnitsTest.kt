@@ -72,10 +72,10 @@ class LyricUnitsTest {
             listOf(LyricAlignLanguage.JAPANESE, LyricAlignLanguage.JAPANESE, LyricAlignLanguage.ENGLISH),
             languages("君の名は", "永遠", "forever")
         )
-        assertEquals(listOf(LyricAlignLanguage.CHINESE), languages("永远"))
+        assertEquals(listOf(LyricAlignLanguage.MANDARIN), languages("永远"))
         // 中文歌里夹一句日文，其余仍按中文读
         val mixed = languages("我爱你", "你爱我", "天天", "年年", "月月", "さよなら")
-        assertEquals(5, mixed.count { it == LyricAlignLanguage.CHINESE })
+        assertEquals(5, mixed.count { it == LyricAlignLanguage.MANDARIN })
         assertEquals(LyricAlignLanguage.JAPANESE, mixed.last())
     }
 

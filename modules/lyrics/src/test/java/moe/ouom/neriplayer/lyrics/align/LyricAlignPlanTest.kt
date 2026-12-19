@@ -45,6 +45,47 @@ class LyricAlignPlanTest {
         assertEquals(LyricAlignLanguage.ENGLISH, requests.single { it.first == "big day" }.second)
     }
 
+    /** 粤语每个字两个符号，其他语言一个；[unknown] 是粤语读不出的字 */
+    private fun bilingual(unknown: String = "") = LyricPronouncer { text, unitEnds, language ->
+        var from = 0
+        unitEnds.map { end ->
+            val unit = text.substring(from, end).also { from = end }.filter(Char::isLetter)
+            when {
+                language != LyricAlignLanguage.CANTONESE || unit.all { it < '\u3000' } -> IntArray(unit.length) { 1 }
+                unit.any { it in unknown } -> IntArray(0)
+                else -> IntArray(2 * unit.length) { 2 }
+            }
+        }
+    }
+
+    @Test
+    fun `chinese lyrics can also be read in cantonese`() {
+        val entries = timed(10_000L to "海阔天空", 15_200L to "oh baby", 21_000L to "你共我")
+        val plan = requireNotNull(planLyricAlignment(entries, bilingual()))
+        val cantonese = requireNotNull(plan.cantonese)
+        assertEquals(4 + 6 + 3, plan.symbols.size)
+        assertEquals(8 + 6 + 6, cantonese.symbols.size)
+        // 行、字和时间都一样，哪一种读法胜出都能直接用
+        assertEquals(plan.lines.map { it.unitEnds.toList() }, cantonese.lines.map { it.unitEnds.toList() })
+        assertArrayEquals(plan.lineEnds, cantonese.lineEnds)
+        assertArrayEquals(plan.lineStartMs, cantonese.lineStartMs)
+        assertNull(cantonese.cantonese)
+    }
+
+    @Test
+    fun `cantonese is only tried for chinese lyrics it can read`() {
+        fun cantonese(vararg lines: String, unknown: String = "") =
+            requireNotNull(planLyricAlignment(List(lines.size) { LyricEntry(lines[it], 0L, 0L) }, bilingual(unknown))).cantonese
+
+        assertNull(cantonese("only words", "big day"))
+        assertNull(cantonese("永遠", "君の名は", "さよなら"))
+        // 读音表里没有粤语：整行读不出，或者只剩下夹着的英文
+        assertNull(cantonese("你好", "再见", unknown = "你好再见"))
+        assertNull(cantonese("你好 baby", "再见 baby", unknown = "你好再见"))
+        // 偶尔一个生僻字不要紧
+        assertNotNull(cantonese("一二三四五六七八九十", "再见", unknown = "五"))
+    }
+
     @Test
     fun `unreadable characters join the one before them`() {
         val plan = requireNotNull(planLyricAlignment(timed(1_000L to "谜我谜谜你", 5_300L to "谜谜", 9_000L to "好的"), pronouncer))

@@ -40,7 +40,10 @@ internal class HeardSong(sampleRate: Int) : PcmConsumer<HeardSong>, AlignableSon
             "scores of window $index were not accepted"
         }
 
-    override fun align(plan: LyricAlignPlan): LyricAlignment? {
+    override fun align(plan: LyricAlignPlan): LyricAlignment? =
+        likelierReading(read(plan), plan.cantonese?.let(::read))?.alignment
+
+    private fun read(plan: LyricAlignPlan): LyricReading? {
         val times = IntArray(plan.unitEnds.size * 2)
         val confidence = FloatArray(plan.lineEnds.size)
         val trusted = BooleanArray(plan.lineEnds.size)
@@ -48,7 +51,8 @@ internal class HeardSong(sampleRate: Int) : PcmConsumer<HeardSong>, AlignableSon
             handle, plan.symbols, plan.unitEnds, plan.lineEnds, plan.asides, plan.lineStartMs, times, confidence, trusted
         )
         if (offset == LyricAlignNativeBridge.FAILED) return null
-        return plan.toAlignment(times, trusted, offset.takeIf { it != LyricAlignNativeBridge.NO_OFFSET })
+        val alignment = plan.toAlignment(times, trusted, offset.takeIf { it != LyricAlignNativeBridge.NO_OFFSET })
+        return LyricReading(alignment, confidence)
     }
 
     override fun close() {
