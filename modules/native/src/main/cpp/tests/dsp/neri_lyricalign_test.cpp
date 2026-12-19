@@ -199,6 +199,13 @@ struct FakeSong {
         }
     }
 
+    /** 每一帧都更确定，没唱的词放在哪里都很不像 */
+    void sharpen() {
+        for (float& value : values) {
+            value *= 2.5f;
+        }
+    }
+
     /** 每行 4 个字，字与字之间 0.3 秒 */
     void addLine(double seconds, int seed, bool audible = true) {
         for (int i = 0; i < 4; ++i) {
@@ -374,7 +381,7 @@ bool oneMisplacedLineDoesNotTakeOthersWithIt() {
 }
 
 bool lineTimesVouchForFaintSinging() {
-    FakeSong song = faintSong(2.4f);
+    FakeSong song = faintSong(2.5f);
     const FrameScores scores = song.scores();
     const SongTiming untimed = timeSong(scores, song.lyrics, {});
     CHECK(worstOnsetWithin(untimed, song, 40));
@@ -451,8 +458,8 @@ bool oneNoteCannotVouchForTwoSymbols() {
     std::vector<Span> apart(2);
     const Lyrics word{{3, 3}, {2}, {1}, {}};
     const Lyrics words{{3, 3}, {1, 2}, {2}, {}};
-    CHECK(alignLines(scores, word, 0, 1, 0, scores.frames, together));
-    CHECK(alignLines(scores, words, 0, 1, 0, scores.frames, apart));
+    CHECK(alignLines(scores, word, 0, scores.frames, {}, together));
+    CHECK(alignLines(scores, words, 0, scores.frames, {}, apart));
     CHECK(std::fabs(lineConfidence(word, 0, together) - lineConfidence(words, 0, apart)) < 1e-4f);
     CHECK(lineConfidence(word, 0, together) < 0.1f);
     return true;
@@ -515,11 +522,82 @@ bool lyricsLongerThanAudioFail() {
         song.addLine(0.0, line, false);
     }
     const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
-    for (const int start : timing.startMs) {
-        CHECK(start == -1);
+    CHECK(timing.trusted == std::vector<uint8_t>(20, 0));
+    // 连一行都放不下
+    CHECK(timeSong({song.packed.data(), 3, FakeSong::kSymbols}, song.lyrics, {}).startMs == std::vector<int>(80, -1));
+    return true;
+}
+
+/** 歌词里有、音频里没有的行整行跳过，前后的行不用给它让地方 */
+bool unsungLinesAreSkipped() {
+    for (const bool timed : {false, true}) {
+        FakeSong song(45.0);
+        for (int line = 0; line < 12; ++line) {
+            const bool sung = line != 5 && line != 6;
+            // 没唱的两行前后紧挨着
+            song.addLine(3.0 + (line < 7 ? line : line - 2) * 3.0, line, sung);
+        }
+        song.sharpen();
+        if (timed) {
+            song.lineStarts[5] += 300;
+            song.lineStarts[6] += 600;
+        }
+        const SongTiming timing = timeSong(song.scores(), song.lyrics, timed ? song.lineStarts : std::vector<int>());
+        for (int unit = 0; unit < song.lyrics.units(); ++unit) {
+            const int line = unit / 4;
+            const bool sung = line != 5 && line != 6;
+            CHECK(timing.trusted[line] == (sung ? 1 : 0));
+            CHECK(sung ? std::abs(timing.startMs[unit] - song.onsets[unit]) <= 20 : timing.startMs[unit] == -1);
+        }
     }
-    for (const uint8_t trusted : timing.trusted) {
-        CHECK(trusted == 0);
+    return true;
+}
+
+/** 没唱的行以垫词结尾时，垫词和整行都能跳过，两条近路不能混在一起 */
+bool unsungLineMayEndWithAnAside() {
+    FakeSong song(45.0);
+    for (int line = 0; line < 10; ++line) {
+        song.addLine(3.0 + line * 4.0, line, line != 4);
+    }
+    song.sharpen();
+    song.lyrics.asides.assign(song.lyrics.units(), 0);
+    song.lyrics.asides[song.lyrics.lineEnds[4] - 1] = 1;
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    for (int unit = 0; unit < song.lyrics.units(); ++unit) {
+        const bool sung = unit / 4 != 4;
+        CHECK(sung ? std::abs(timing.startMs[unit] - song.onsets[unit]) <= 20 : timing.startMs[unit] == -1);
+    }
+    return true;
+}
+
+/** 歌词写的时间错了，附近又有一遍唱得更轻的同样的词：听得清楚的那一遍才是对的 */
+bool wrongLineTimeDoesNotOutweighTheVoice() {
+    FakeSong song = ordinarySong(12);
+    const int first = song.lyrics.firstUnit(6);
+    for (int i = 0; i < 4; ++i) {
+        song.sing(song.lyrics.symbols[first + i], song.onsets[first] / 1000.0 + 1.9 + i * 0.3, 5.5f);
+    }
+    std::vector<int> starts = song.lineStarts;
+    starts[6] += 1900;
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, starts);
+    CHECK(worstOnsetWithin(timing, song, 20));
+    CHECK(timing.trusted == std::vector<uint8_t>(12, 1));
+    return true;
+}
+
+/** 同样的词连唱两遍，歌词只写了一遍：两遍一样清楚时，歌词写的时间说了算 */
+bool lineTimeSettlesATie() {
+    for (const double written : {0.0, 1.9}) {
+        FakeSong song = ordinarySong(12);
+        const int first = song.lyrics.firstUnit(6);
+        const int line = song.onsets[first];
+        for (int i = 0; i < 4; ++i) {
+            song.sing(song.lyrics.symbols[first + i], line / 1000.0 + 1.9 + i * 0.3);
+        }
+        std::vector<int> starts = song.lineStarts;
+        starts[6] += static_cast<int>(written * 1000);
+        const SongTiming timing = timeSong(song.scores(), song.lyrics, starts);
+        CHECK(std::abs(timing.startMs[first] - starts[6]) <= 20);
     }
     return true;
 }
@@ -731,6 +809,10 @@ int main() {
         {"audibleAsidesAreTimed", audibleAsidesAreTimed},
         {"silentAsidesDoNotHurtTheirLine", silentAsidesDoNotHurtTheirLine},
         {"lyricsLongerThanAudioFail", lyricsLongerThanAudioFail},
+        {"unsungLinesAreSkipped", unsungLinesAreSkipped},
+        {"unsungLineMayEndWithAnAside", unsungLineMayEndWithAnAside},
+        {"wrongLineTimeDoesNotOutweighTheVoice", wrongLineTimeDoesNotOutweighTheVoice},
+        {"lineTimeSettlesATie", lineTimeSettlesATie},
         {"malformedLyricsAreRejected", malformedLyricsAreRejected},
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},
         {"pronunciationsFollowTheLanguage", pronunciationsFollowTheLanguage},

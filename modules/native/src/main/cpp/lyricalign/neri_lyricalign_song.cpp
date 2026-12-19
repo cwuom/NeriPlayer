@@ -36,9 +36,9 @@ constexpr int kMinJumpMs = 2000;
 constexpr int kMinJumpVotes = 4;
 constexpr double kMinJumpGain = 1.15;
 
-/** 没看行时间也对到了歌词写的那一刻，两边互相印证，可信度只要不是零就行 */
-constexpr int kCorroborationMs = 500;
-constexpr float kCorroborated = 0.01f;
+/** 唱的时间和歌词写的只差这么几帧，两边互相印证，可信度不用太高 */
+constexpr int kCorroboratedFrames = 2 * kScoreFramesPerSecond / 5;
+constexpr float kCorroborated = 0.015f;
 
 /** 真歌词至少比倒放的歌词像这么多倍，才算是这首歌的 */
 constexpr double kSongEvidence = 1.35;
@@ -50,12 +50,6 @@ constexpr int kOpeningFrames = 7 * kScoreFramesPerSecond / 10;
 constexpr float kOpeningPreference = 0.2f;
 constexpr float kMinOpeningConfidence = 0.005f;
 
-/** 逐行对齐时，窗口比歌词给的范围两边各多留一点 */
-constexpr int kLineMarginMs = 300;
-constexpr int kMaxLineMs = 30000;
-/** 歌词给了行时间时，两种结果差不多可信就听歌词的 */
-constexpr float kLineWindowPreference = 2.0f;
-
 /** 尾音拖长时模型给的是空白，最后一个符号之后再亮这么久 */
 constexpr int kReleaseMs = 300;
 
@@ -64,7 +58,7 @@ struct Draft {
     std::vector<float> confidence;
 };
 
-/** 这一行唱出来的第一个字；整行都没有对齐时是 -1 */
+/** 这一行唱出来的第一个字；音频里没有这一行时是 -1 */
 int firstFrame(const Lyrics& lyrics, const Draft& draft, int line) {
     const auto spans = draft.spans.begin();
     const auto end = spans + lyrics.lineEnds[line];
@@ -101,43 +95,53 @@ float median(std::vector<float> values) {
 
 /** 一行唱的第一帧、最后一帧，和平均每个符号几帧 */
 struct LineShape {
+    int line;
     int first;
     int last;
     float pace;
 };
 
-std::vector<LineShape> lineShapes(const Lyrics& lyrics, const Draft& draft) {
-    std::vector<LineShape> shapes;
+/** 音频里有的那些行 */
+std::vector<LineShape> sungLines(const Lyrics& lyrics, const Draft& draft) {
+    std::vector<LineShape> sung;
     for (int line = 0; line < lyrics.lines(); ++line) {
         const int first = firstFrame(lyrics, draft, line);
+        if (first < 0) {
+            continue;
+        }
         int last = first;
         for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
             last = std::max(last, draft.spans[unit].last);
         }
-        shapes.push_back({first, last, static_cast<float>(last - first + 1) / static_cast<float>(lyrics.symbolCount(line))});
+        sung.push_back({line, first, last, static_cast<float>(last - first + 1) / static_cast<float>(lyrics.symbolCount(line))});
     }
-    return shapes;
+    return sung;
 }
 
 /** 没有行时间可以核对时，把分数不高但是放得合理的行也算可信 */
 void trustMumbledLines(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_t>& trusted) {
+    const std::vector<LineShape> sung = sungLines(lyrics, draft);
     const float usual = median(draft.confidence);
     const float enough = std::max(kMinMumbled, kMumbledShare * usual);
-    const std::vector<LineShape> shapes = lineShapes(lyrics, draft);
     std::vector<float> paces;
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        if (draft.confidence[line] >= usual) {
-            paces.push_back(shapes[line].pace);
+    for (const LineShape& shape : sung) {
+        if (draft.confidence[shape.line] >= usual) {
+            paces.push_back(shape.pace);
         }
     }
+    if (paces.empty()) {
+        return;
+    }
     const float pace = median(paces);
-    const auto touches = [&](int line) {
-        return line > 0 && line < lyrics.lines() && shapes[line].first - shapes[line - 1].last <= kTouchingFrames;
+    const auto touches = [&](std::size_t i) {
+        return i > 0 && i < sung.size() && sung[i].first - sung[i - 1].last <= kTouchingFrames;
     };
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        const bool steady = shapes[line].pace >= kMinPace * pace && shapes[line].pace <= kMaxPace * pace;
-        const bool squeezed = touches(line) && touches(line + 1);
-        trusted[line] = trusted[line] || (draft.confidence[line] >= enough && steady && !squeezed);
+    for (std::size_t i = 0; i < sung.size(); ++i) {
+        const bool steady = sung[i].pace >= kMinPace * pace && sung[i].pace <= kMaxPace * pace;
+        const bool squeezed = touches(i) && touches(i + 1);
+        if (draft.confidence[sung[i].line] >= enough && steady && !squeezed) {
+            trusted[sung[i].line] = 1;
+        }
     }
 }
 
@@ -154,7 +158,7 @@ void attachOpening(const FrameScores& scores, const Lyrics& lyrics, int line, st
     const Lyrics alone{opening, {count}, {1}, {}};
     const int end = spans[unit + 1].first;
     std::vector<Span> moved(1);
-    if (!alignLines(scores, alone, 0, 1, std::max(end - kOpeningFrames, 0), end, moved)) {
+    if (!alignLines(scores, alone, std::max(end - kOpeningFrames, 0), end, {}, moved)) {
         return;
     }
     const float there = lineConfidence(alone, 0, moved);
@@ -163,10 +167,10 @@ void attachOpening(const FrameScores& scores, const Lyrics& lyrics, int line, st
     }
 }
 
-/** 不看歌词自带的时间，把整首一次对齐 */
-Draft alignSong(const FrameScores& scores, const Lyrics& lyrics) {
+/** 把整首一次对齐 */
+Draft alignSong(const FrameScores& scores, const Lyrics& lyrics, const LineRules& rules) {
     Draft draft{std::vector<Span>(lyrics.units()), std::vector<float>(lyrics.lines(), 0.0f)};
-    if (alignLines(scores, lyrics, 0, lyrics.lines(), 0, scores.frames, draft.spans)) {
+    if (alignLines(scores, lyrics, 0, scores.frames, rules, draft.spans)) {
         for (int line = 0; line < lyrics.lines(); ++line) {
             attachOpening(scores, lyrics, line, draft.spans);
             draft.confidence[line] = lineConfidence(lyrics, line, draft.spans);
@@ -214,10 +218,11 @@ Lyrics reversed(const Lyrics& lyrics) {
  * 可信度的高低因歌手和录音差很多，单看它分不清"歌词不对"和"这首歌难认"。把同一份歌词倒过来再对齐一次，
  * 音一样多、一样长，却肯定不是唱的内容；真歌词要明显比它更像
  */
-bool belongsToSong(const FrameScores& scores, const Lyrics& lyrics, const Draft& draft) {
+bool belongsToSong(const FrameScores& scores, const Lyrics& lyrics) {
+    // 两边都不许跳过整行：倒放的歌词要是能挑着留下几行，也会显得很像
     const Lyrics backwards = reversed(lyrics);
-    const double evidence = resemblance(scores, lyrics, draft.spans) -
-        resemblance(scores, backwards, alignSong(scores, backwards).spans);
+    const double evidence = resemblance(scores, lyrics, alignSong(scores, lyrics, {}).spans) -
+        resemblance(scores, backwards, alignSong(scores, backwards, {}).spans);
     return evidence >= std::log(kSongEvidence);
 }
 
@@ -228,13 +233,25 @@ struct OffsetVote {
     bool convincing(int lines) const { return votes >= std::max<double>(kMinOffsetVotes, kMinOffsetShare * lines); }
 };
 
-/** 最密集的一段取中位数 */
-OffsetVote densest(std::vector<int> shifts) {
-    std::sort(shifts.begin(), shifts.end());
+/** 一行唱的时间减去歌词写的时间 */
+struct LineShift {
+    int line;
+    int ms;
+};
+
+/** 在 [firstLine, endLine) 里找最密集的一段，取中位数 */
+OffsetVote densest(const std::vector<LineShift>& shifts, int firstLine, int endLine) {
+    std::vector<int> sorted;
+    for (const LineShift& shift : shifts) {
+        if (shift.line >= firstLine && shift.line < endLine) {
+            sorted.push_back(shift.ms);
+        }
+    }
+    std::sort(sorted.begin(), sorted.end());
     std::size_t bestStart = 0;
     std::size_t bestCount = 0;
-    for (std::size_t start = 0, end = 0; start < shifts.size(); ++start) {
-        while (end < shifts.size() && shifts[end] - shifts[start] <= kOffsetSpreadMs) {
+    for (std::size_t start = 0, end = 0; start < sorted.size(); ++start) {
+        while (end < sorted.size() && sorted[end] - sorted[start] <= kOffsetSpreadMs) {
             ++end;
         }
         if (end - start > bestCount) {
@@ -242,115 +259,72 @@ OffsetVote densest(std::vector<int> shifts) {
             bestStart = start;
         }
     }
-    return {shifts[bestStart + bestCount / 2], static_cast<int>(bestCount)};
+    return {bestCount == 0 ? 0 : sorted[bestStart + bestCount / 2], static_cast<int>(bestCount)};
 }
 
-struct LineOffsets {
-    /** 每一行的歌词时间加多少才是唱的时间；看不出规律时是空的 */
-    std::vector<int> lineMs;
+/** 歌词时间加多少才是唱的时间。音频剪掉过一段时，断开处前后不一样 */
+struct SongOffset {
+    int beforeMs;
+    int afterMs;
     /** 大多数行用的那个 */
-    int mainMs = 0;
+    int mainMs;
 };
 
 /**
- * 每一行 (唱的时间 - 歌词时间) 投票选出整体偏移
+ * 每一行 (唱的时间 - 歌词时间) 投票选出整体偏移，看不出规律时是空的
  * 音频比歌词少一段时，一个偏移只对得上一半，再找一处断开的地方，前后各用一个
  */
-LineOffsets voteOffsets(const Lyrics& lyrics, const Draft& draft, const std::vector<int>& lineStartMs) {
+std::optional<SongOffset> voteOffset(const Lyrics& lyrics, const Draft& draft, const std::vector<int>& lineStartMs) {
     const int lines = lyrics.lines();
-    std::vector<int> shifts(lines);
-    for (int line = 0; line < lines; ++line) {
-        const int frame = firstFrame(lyrics, draft, line);
-        if (frame < 0) {
-            return {};
-        }
-        shifts[line] = frame * kFrameMs - lineStartMs[line];
+    std::vector<LineShift> shifts;
+    for (const LineShape& shape : sungLines(lyrics, draft)) {
+        shifts.push_back({shape.line, shape.first * kFrameMs - lineStartMs[shape.line]});
     }
-    const OffsetVote whole = densest(shifts);
+    const OffsetVote whole = densest(shifts, 0, lines);
     const int needed = std::max(whole.votes + kMinJumpVotes, static_cast<int>(std::ceil(kMinJumpGain * whole.votes)));
     int bestVotes = needed - 1;
-    LineOffsets offsets;
+    std::optional<SongOffset> offset;
+    if (whole.convincing(lines)) {
+        offset = {whole.offsetMs, whole.offsetMs, whole.offsetMs};
+    }
     // 一个偏移已经对上几乎所有行时，分成两段也多不出这么多
     const int lastCut = needed <= lines ? lines - kMinOffsetVotes : 0;
     for (int cut = kMinOffsetVotes; cut <= lastCut; ++cut) {
-        const OffsetVote before = densest({shifts.begin(), shifts.begin() + cut});
-        const OffsetVote after = densest({shifts.begin() + cut, shifts.end()});
+        const OffsetVote before = densest(shifts, 0, cut);
+        const OffsetVote after = densest(shifts, cut, lines);
         const bool jumped = before.convincing(cut) && after.convincing(lines - cut) &&
             std::abs(before.offsetMs - after.offsetMs) >= kMinJumpMs;
         if (jumped && before.votes + after.votes > bestVotes) {
             bestVotes = before.votes + after.votes;
-            offsets.lineMs.assign(lines, after.offsetMs);
-            std::fill_n(offsets.lineMs.begin(), cut, before.offsetMs);
-            offsets.mainMs = (before.votes >= after.votes ? before : after).offsetMs;
+            offset = {before.offsetMs, after.offsetMs, (before.votes >= after.votes ? before : after).offsetMs};
         }
     }
-    if (offsets.lineMs.empty() && whole.convincing(lines)) {
-        offsets = {std::vector<int>(lines, whole.offsetMs), whole.offsetMs};
-    }
-    return offsets;
+    return offset;
 }
 
-/** 没看行时间也对到了歌词写的那一刻的行 */
-std::vector<uint8_t> corroboratedLines(
+/**
+ * 修正过的行时间当作提示。断开处附近的行说不准在哪一边，歌词写的时间本来就可能错，
+ * 所以每一行都给前后两个时间，由声音决定
+ */
+std::vector<LineHint> hintsFrom(const std::vector<int>& lineStartMs, const SongOffset& offset) {
+    std::vector<LineHint> hints;
+    for (const int start : lineStartMs) {
+        hints.push_back({(start + offset.beforeMs) / kFrameMs, (start + offset.afterMs) / kFrameMs});
+    }
+    return hints;
+}
+
+/** 和歌词写的时间对得上的行，唱得含糊一点也可信 */
+void trustCorroboratedLines(
     const Lyrics& lyrics,
     const Draft& draft,
-    const std::vector<int>& lineStartMs,
-    const std::vector<int>& offsetMs
+    const std::vector<LineHint>& hints,
+    std::vector<uint8_t>& trusted
 ) {
-    std::vector<uint8_t> agreed(lyrics.lines());
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        const int apart = firstFrame(lyrics, draft, line) * kFrameMs - lineStartMs[line] - offsetMs[line];
-        agreed[line] = draft.confidence[line] >= kCorroborated && std::abs(apart) <= kCorroborationMs;
-    }
-    return agreed;
-}
-
-/** 下一行唱的时间。几行同时开始时（对唱、译文）要越过它们；音频剪掉过一段时，断开处前后两行用的偏移不一样 */
-int nextLineStart(const std::vector<int>& lineStartMs, const std::vector<int>& offsetMs, int line, int songMs) {
-    const int start = lineStartMs[line] + offsetMs[line];
-    for (std::size_t next = line + 1; next < lineStartMs.size(); ++next) {
-        if (lineStartMs[next] > lineStartMs[line] && lineStartMs[next] + offsetMs[next] > start) {
-            return lineStartMs[next] + offsetMs[next];
+    for (const LineShape& shape : sungLines(lyrics, draft)) {
+        if (draft.confidence[shape.line] >= kCorroborated && hints[shape.line].distance(shape.first) <= kCorroboratedFrames) {
+            trusted[shape.line] = 1;
         }
-    }
-    return songMs;
-}
-
-/** 行时间修正以后，在每一行自己的时间段里重新对齐；已经和行时间互相印证的行，整首对齐的结果更准，不用再动 */
-void refineByLine(
-    const FrameScores& scores,
-    const Lyrics& lyrics,
-    const std::vector<int>& lineStartMs,
-    const std::vector<int>& offsetMs,
-    const std::vector<uint8_t>& agreed,
-    Draft& draft
-) {
-    const int songMs = scores.frames * kFrameMs;
-    std::vector<Span> window(draft.spans.size());
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        if (agreed[line]) {
-            continue;
-        }
-        const int start = lineStartMs[line] + offsetMs[line];
-        const int next = nextLineStart(lineStartMs, offsetMs, line, songMs);
-        const int end = std::min(next, start + kMaxLineMs) + kLineMarginMs;
-        const int first = std::clamp((start - kLineMarginMs) / kFrameMs, 0, scores.frames - 1);
-        const int shortest = first + 2 * lyrics.symbolCount(line) + 3;
-        const int last = std::min(std::max(end / kFrameMs, shortest), scores.frames);
-        if (!alignLines(scores, lyrics, line, line + 1, first, last, window)) {
-            continue;
-        }
-        attachOpening(scores, lyrics, line, window);
-        const float confidence = lineConfidence(lyrics, line, window);
-        if (confidence * kLineWindowPreference < draft.confidence[line]) {
-            continue;
-        }
-        draft.confidence[line] = confidence;
-        std::copy(
-            window.begin() + lyrics.firstUnit(line),
-            window.begin() + lyrics.lineEnds[line],
-            draft.spans.begin() + lyrics.firstUnit(line)
-        );
     }
 }
 
@@ -448,25 +422,21 @@ SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::
     timing.startMs.assign(lyrics.units(), -1);
     timing.endMs.assign(lyrics.units(), -1);
 
-    Draft draft = alignSong(scores, lyrics);
+    Draft draft = alignSong(scores, lyrics, {true, {}});
     const bool timed = static_cast<int>(lineStartMs.size()) == lyrics.lines();
-    const LineOffsets offsets = timed ? voteOffsets(lyrics, draft, lineStartMs) : LineOffsets{};
-    if (!offsets.lineMs.empty()) {
-        timing.offsetMs = offsets.mainMs;
-    }
-    // 四成的行对到了歌词写的时间，就不用再怀疑歌词了
-    const bool genuine = timing.offsetMs.has_value() || belongsToSong(scores, lyrics, draft);
-    std::vector<uint8_t> agreed(lyrics.lines(), 0);
-    if (timing.offsetMs.has_value()) {
-        agreed = corroboratedLines(lyrics, draft, lineStartMs, offsets.lineMs);
-        refineByLine(scores, lyrics, lineStartMs, offsets.lineMs, agreed, draft);
-    }
-    timing.trusted = trustedLines(draft.confidence);
-    if (!timing.offsetMs.has_value()) {
+    const std::optional<SongOffset> offset = timed ? voteOffset(lyrics, draft, lineStartMs) : std::nullopt;
+    if (offset.has_value()) {
+        // 四成的行对到了歌词写的时间，就不用再怀疑歌词了
+        timing.offsetMs = offset->mainMs;
+        const LineRules rules{true, hintsFrom(lineStartMs, *offset)};
+        draft = alignSong(scores, lyrics, rules);
+        timing.trusted = trustedLines(draft.confidence);
+        trustCorroboratedLines(lyrics, draft, rules.hints, timing.trusted);
+    } else if (belongsToSong(scores, lyrics)) {
+        timing.trusted = trustedLines(draft.confidence);
         trustMumbledLines(lyrics, draft, timing.trusted);
-    }
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        timing.trusted[line] = genuine && (timing.trusted[line] || agreed[line]);
+    } else {
+        timing.trusted.assign(lyrics.lines(), 0);
     }
     dropMisordered(lyrics, draft, timing.trusted);
     writeTimes(scores, lyrics, draft, timing);

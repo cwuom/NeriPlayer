@@ -11,7 +11,7 @@ namespace neri::lyricalign {
 constexpr int kScoreFramesPerSecond = 50;
 
 struct SongTiming {
-    /** 每个字开始和结束的时间，单位毫秒；所在的行没有对齐时是 -1 */
+    /** 每个字开始和结束的时间，单位毫秒；音频里没有这一行时是 -1 */
     std::vector<int> startMs;
     std::vector<int> endMs;
     /** 每一行的可信度，0 到 1 */
@@ -29,7 +29,8 @@ void packScores(const float* scores, int frames, int symbols, uint16_t* packed);
  * 给整首歌的每个字定时间
  *
  * lineStartMs 是歌词自带的行时间，没有就传空。自带的时间经常整体偏一截，也会有几行是错的，所以先不看它对齐整首，
- * 算出整体偏移；音频剪掉过一段时，前后各算一个。和修正后的行时间对得上的行，两边互相印证，直接采用；其余的行在自己的时间段里再对齐一次，取更可信的。
+ * 算出整体偏移；音频剪掉过一段时，前后各算一个。再把修正后的行时间当提示重新对齐整首，离得远的扣分，扣到上限为止，
+ * 所以写错的时间压不过听得清楚的声音。音频里没有的行整行跳过。
  * 没有行时间作证时，拿倒过来的歌词当对照，确认歌词真是这首歌的
  */
 SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::vector<int>& lineStartMs);

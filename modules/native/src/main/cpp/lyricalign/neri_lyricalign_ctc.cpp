@@ -13,6 +13,13 @@ constexpr float kImpossible = -std::numeric_limits<float>::infinity();
 constexpr float kForeignVoiceCost = 1.0f;
 /** 跳过一组垫词的代价；不要代价时，唱得轻的垫词也会被跳过 */
 constexpr float kSkippedAsideCost = 16.0f;
+/** 整行跳过的代价，加上每个符号一份。太小时，唱得含糊的行会被跳过；太大时，音频里没有的行会挤进别的行里 */
+constexpr float kMissingLineCost = 30.0f;
+constexpr float kMissingSymbolCost = 4.0f;
+/** 行首离歌词写的时间在这么多帧以内不扣分，再远每帧扣一点，扣到上限为止 */
+constexpr int kHintSlackFrames = 15;
+constexpr float kHintFrameCost = 0.5f;
+constexpr float kMaxHintCost = 10.0f;
 /** 回溯表最多占这么多，装得下普通的一首歌；更长的从后往前一段一段重算 */
 constexpr std::size_t kMaxBacktrackBytes = 12u * 1024 * 1024;
 /** 状态数乘帧数的上限，再大就要算好几秒。正常的歌用不到十分之一 */
@@ -28,12 +35,24 @@ struct StateChain {
     std::vector<int> unit;
     /** 可以省略前一个状态时是 0，否则是负无穷 */
     std::vector<float> skipCost;
-    /** 越过一整组垫词的近路。每个状态最多一条进来 */
+    /** 越过一整组垫词或者一整行的近路。每个状态最多一条进来 */
     struct Detour {
         int from;
         int to;
+        float cost;
     };
     std::vector<Detour> detours;
+    /** 有行时间可以参考时，每一行的第一个符号 */
+    struct Entrance {
+        int state;
+        LineHint hint;
+
+        float cost(int frame) const {
+            const int beyond = std::max(hint.distance(frame) - kHintSlackFrames, 0);
+            return std::min(kHintFrameCost * static_cast<float>(beyond), kMaxHintCost);
+        }
+    };
+    std::vector<Entrance> entrances;
 
     void add(int source, bool previousOptional, int owner) {
         column.push_back(source);
@@ -48,20 +67,24 @@ struct StateChain {
     }
 };
 
-StateChain buildChain(const Lyrics& lyrics, int firstLine, int endLine, int foreignVoice) {
+StateChain buildChain(const Lyrics& lyrics, const LineRules& rules, int foreignVoice) {
     StateChain chain;
     chain.add(foreignVoice, false, -1);
+    // 落在刚加的空白和符号上
     const auto landAfterAsides = [&](int before) {
-        // 落在后面的空白，或者再省掉这个空白
         const int blank = chain.size() - 2;
-        chain.detours.push_back({before, blank});
+        chain.detours.push_back({before, blank, kSkippedAsideCost});
         if (chain.column[blank + 1] != chain.column[before]) {
-            chain.detours.push_back({before, blank + 1});
+            chain.detours.push_back({before, blank + 1, kSkippedAsideCost});
         }
     };
-    for (int line = firstLine; line < endLine; ++line) {
+    for (int line = 0; line < lyrics.lines(); ++line) {
         int previous = -1;
         int beforeAsides = -1;
+        const int beforeLine = chain.size() - 1;
+        if (!rules.hints.empty()) {
+            chain.entrances.push_back({beforeLine + 2, rules.hints[line]});
+        }
         for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
             if (lyrics.aside(unit) && beforeAsides < 0) {
                 beforeAsides = chain.size() - 1;
@@ -79,15 +102,19 @@ StateChain buildChain(const Lyrics& lyrics, int firstLine, int endLine, int fore
             }
         }
         chain.add(0, false, -1);
-        chain.add(foreignVoice, true, -1);
         if (beforeAsides >= 0) {
-            landAfterAsides(beforeAsides);
+            chain.detours.push_back({beforeAsides, chain.size() - 1, kSkippedAsideCost});
+        }
+        chain.add(foreignVoice, true, -1);
+        if (rules.mayBeMissing) {
+            const float symbols = static_cast<float>(lyrics.symbolCount(line));
+            chain.detours.push_back({beforeLine, chain.size() - 1, kMissingLineCost + kMissingSymbolCost * symbols});
         }
     }
     return chain;
 }
 
-/** 记在回溯表里：这一步是越过一组垫词来的 */
+/** 记在回溯表里：这一步走的是近路 */
 constexpr int kDetour = 3;
 
 /** 每格 2 比特，记录这一帧的最优路径往回退几个状态 */
@@ -118,6 +145,20 @@ private:
     std::vector<uint8_t> bits_;
 };
 
+/** 到这一格最好的来路：停着不动、走一格，或者跳过一格；entering 是从别的状态进来的代价 */
+struct Arrival {
+    float score;
+    uint8_t step;
+};
+
+inline Arrival bestArrival(const float* previous, int state, float skipCost, float entering) {
+    const float stay = previous[state];
+    const float next = previous[state - 1] - entering;
+    const float skip = previous[state - 2] + skipCost - entering;
+    const float better = next > stay ? next : stay;
+    return {skip > better ? skip : better, static_cast<uint8_t>(skip > better ? 2 : (next > stay ? 1 : 0))};
+}
+
 /** 动态规划的一帧。数组不重叠，循环里没有分支，编译器能向量化 */
 void advance(
     const float* __restrict previous,
@@ -128,12 +169,9 @@ void advance(
     int states
 ) {
     for (int s = 0; s < states; ++s) {
-        const float stay = previous[s];
-        const float next = previous[s - 1];
-        const float skip = previous[s - 2] + skipCost[s];
-        const float better = next > stay ? next : stay;
-        current[s] = (skip > better ? skip : better) + emission[s];
-        steps[s] = skip > better ? 2 : (next > stay ? 1 : 0);
+        const Arrival arrival = bestArrival(previous, s, skipCost[s], 0.0f);
+        current[s] = arrival.score + emission[s];
+        steps[s] = arrival.step;
     }
 }
 
@@ -161,8 +199,14 @@ public:
         loadEmission(frame);
         float* current = bufferB_.data() + 2;
         advance(totals(), emission_.data(), chain_.skipCost.data(), current, steps_.data(), states_);
+        for (const auto& entrance : chain_.entrances) {
+            const int s = entrance.state;
+            const Arrival arrival = bestArrival(totals(), s, chain_.skipCost[s], entrance.cost(firstFrame_ + frame));
+            current[s] = arrival.score + emission_[s];
+            steps_[s] = arrival.step;
+        }
         for (const auto& way : chain_.detours) {
-            const float score = totals()[way.from] - kSkippedAsideCost + emission_[way.to];
+            const float score = totals()[way.from] - way.cost + emission_[way.to];
             if (score > current[way.to]) {
                 current[way.to] = score;
                 steps_[way.to] = kDetour;
@@ -297,13 +341,12 @@ bool Lyrics::valid(int symbolKinds) const {
 bool alignLines(
     const FrameScores& scores,
     const Lyrics& lyrics,
-    int firstLine,
-    int endLine,
     int firstFrame,
     int endFrame,
+    const LineRules& rules,
     std::vector<Span>& spans
 ) {
-    const StateChain chain = buildChain(lyrics, firstLine, endLine, scores.symbols);
+    const StateChain chain = buildChain(lyrics, rules, scores.symbols);
     const int frames = endFrame - firstFrame;
     if (frames <= 0 || chain.size() < 3 || static_cast<std::size_t>(frames) * chain.size() > kMaxCells) {
         return false;
@@ -312,9 +355,7 @@ bool alignLines(
     if (path.state < 0) {
         return false;
     }
-    for (int unit = lyrics.firstUnit(firstLine); unit < lyrics.lineEnds[endLine - 1]; ++unit) {
-        spans[unit] = Span{};
-    }
+    spans.assign(lyrics.units(), Span{});
     float heard = kLowestLogProbability;
     for (int t = frames - 1; t >= 0; --t) {
         const int state = path.state;

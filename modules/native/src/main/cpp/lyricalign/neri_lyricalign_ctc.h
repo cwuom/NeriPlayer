@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 namespace neri::lyricalign {
@@ -49,17 +51,32 @@ struct Span {
     float evidence = 0.0f;
 };
 
+/** 一行大概从哪一帧开始唱。音频剪掉过一段、说不准这一行在断开处的哪一边时，两个可能的时间不一样 */
+struct LineHint {
+    int frame = 0;
+    int otherFrame = 0;
+
+    int distance(int from) const { return std::min(std::abs(from - frame), std::abs(from - otherFrame)); }
+};
+
+/** 默认每一行都必须唱到，也没有时间可以参考 */
+struct LineRules {
+    /** 音频里没有的行可以整行跳过，这一行的每个字都是 -1 */
+    bool mayBeMissing = false;
+    /** 空的，或者每行一个。离得越远越吃亏，但是有上限，所以写错的时间压不过听得清楚的声音 */
+    std::vector<LineHint> hints;
+};
+
 /**
- * 在 [firstFrame, endFrame) 里对齐 [firstLine, endLine) 这几行，结果写进 spans，按整首歌的编号
+ * 在 [firstFrame, endFrame) 里对齐整份歌词，结果写进 spans，每个字一个
  * 行与行之间可以夹着歌词里没有的人声；装不下时返回 false，spans 不变
  */
 bool alignLines(
     const FrameScores& scores,
     const Lyrics& lyrics,
-    int firstLine,
-    int endLine,
     int firstFrame,
     int endFrame,
+    const LineRules& rules,
     std::vector<Span>& spans
 );
 
