@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.insight.PlayingAudio
@@ -22,6 +24,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.assets.parseLyricAlignManife
 import moe.ouom.neriplayer.core.player.lyrics.align.engine.OnDeviceLyricAlignEngine
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,7 +44,8 @@ import kotlin.math.abs
  *     {"audio": "a.mp3", "lines": [{"text": "…", "start": 12.3, "words": [[0, 12.3], [5, 12.6]]}]}
  *
  * words 是标准答案：每个词从第几个字符开始，以及唱到它的时间，单位秒。
- * 每首歌按有行时间和没有时间戳各对齐一次，再换上下一首歌的歌词，应当认出不是同一首
+ * 每首歌按有行时间和没有时间戳各对齐一次。再把逐字时间整体推迟，应当量得出晚了多少，
+ * 重新校准后回到歌声上。最后换上下一首歌的歌词，应当认出不是同一首
  */
 @RunWith(AndroidJUnit4::class)
 class LyricAlignDeviceTest {
@@ -64,7 +68,12 @@ class LyricAlignDeviceTest {
             all.forEachIndexed { index, song ->
                 val port = FilePort(assets, File(source, song.getString("audio")))
                 val aligner = LyricAligner(
-                    port, OnDeviceLyricAlignEngine(context, threads), LyricAlignmentStore(results), scope, Dispatchers.IO
+                    port,
+                    OnDeviceLyricAlignEngine(context, threads),
+                    LyricAlignmentStore(results),
+                    RecalibratedLyrics(File(results, "recalibrated")),
+                    scope,
+                    Dispatchers.IO
                 )
                 for (timed in listOf(true, false)) {
                     val started = SystemClock.elapsedRealtime()
@@ -78,6 +87,17 @@ class LyricAlignDeviceTest {
                         .append("linesWithin1s=${aligned?.let { lineErrorsOf(it, song) }.orEmpty().share(1.0)}%\n")
                     errors += found
                 }
+                val late = song.lateWordEntries()
+                val measured = aligner.measureOffset(Song, late) { 0L }.first { it !is LyricAlignProgress || !it.pending }
+                val offset = (measured as? LyricOffsetUpdate.Measured)?.lyricOffsetMs
+                if (offset == null || abs(offset - LATE_MS) > MAX_OFFSET_ERROR_MS) mistaken += "offset $measured on ${song.getString("audio")}"
+                val before = aligner.await(Song, late) { 0L }
+                aligner.recalibrate(Song, late)
+                val retimed = aligner.align(Song, late) { 0L }.filterIsInstance<LyricAlignUpdate.Aligned>().first().lyrics
+                val recalibrated = errorsOf(retimed, song)
+                if (before != null || recalibrated.median() >= 0.15) mistaken += "recalibrated ${song.getString("audio")}"
+                report.append("${song.getString("audio")} late=$LATE_MS measured=$offset ")
+                    .append("recalibrated median=${recalibrated.median()} within300ms=${recalibrated.share(0.3)}%\n")
                 val other = all[(index + 1) % all.size]
                 val rejected = all.size == 1 || aligner.await(Song, other.entries(timed = false)) { 0L } == null
                 if (!rejected) mistaken += "${other.getString("audio")} on ${song.getString("audio")}"
@@ -97,6 +117,20 @@ class LyricAlignDeviceTest {
             val next = lines.getOrNull(index + 1)?.getDouble("start") ?: (line.getDouble("start") + 5.0)
             LyricEntry(line.getString("text"), start, if (timed) (next * 1_000).toLong() else 0L)
         }
+    }
+
+    /** 自带逐字时间、但整首晚了 [LATE_MS] 的歌词 */
+    private fun JSONObject.lateWordEntries(): List<LyricEntry> = entries(timed = true).zip(lines()) { entry, line ->
+        val starts = line.words()
+        val words = starts.mapIndexed { index, (at, start) ->
+            val next = starts.getOrNull(index + 1)
+            WordTiming(
+                startTimeMs = (start * 1_000).toLong() + LATE_MS,
+                endTimeMs = (next?.let { (it.second * 1_000).toLong() } ?: entry.endTimeMs) + LATE_MS,
+                charCount = (next?.first ?: entry.text.length) - at
+            )
+        }
+        LyricEntry(entry.text, entry.startTimeMs + LATE_MS, entry.endTimeMs + LATE_MS, words)
     }
 
     /** 对上的每个词与标准答案差多少秒；只比较从同一个字符开始的 */
@@ -132,6 +166,7 @@ class LyricAlignDeviceTest {
 
     private class FilePort(assets: LyricAlignAssets, private val audio: File) : LyricAlignPort {
         override val assets: Flow<LyricAlignAssets?> = flowOf(assets)
+        override val installedAssets: Flow<LyricAlignAssets?> = this.assets
         override val media: Flow<Any?> = flowOf(audio)
 
         override suspend fun playingAudio(song: SongItem) = PlayingAudio(audio.name, TrackAudio.Local(audio.path))
@@ -140,6 +175,8 @@ class LyricAlignDeviceTest {
     }
 
     private companion object {
+        const val LATE_MS = 700L
+        const val MAX_OFFSET_ERROR_MS = 100L
         val Song = SongItem(1L, "song", "artist", "album", 1L, 0L, null)
 
         fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
