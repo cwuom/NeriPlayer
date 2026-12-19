@@ -152,6 +152,29 @@ bool loudnessDoesNotMatter() {
     return true;
 }
 
+bool brokenSamplesAreSilence() {
+    const std::vector<float> input = noise(2 * kSampleRate);
+    for (const int rate : {kSampleRate, 48000}) {
+        std::vector<std::vector<float>> windows;
+        for (const float broken : {0.0f, std::nanf(""), INFINITY, -INFINITY}) {
+            std::vector<float> samples(input);
+            samples[100] = broken;
+            MelRecorder recorder(rate);
+            recorder.push(samples.data(), static_cast<int>(samples.size()));
+            recorder.finish();
+            windows.emplace_back(static_cast<std::size_t>(kMelBands) * kWindowMelFrames);
+            recorder.window(0, windows.back().data());
+        }
+        // 坏的样本只影响它旁边的几帧
+        for (std::size_t i = 0; i < windows[0].size(); ++i) {
+            const bool near = i % kWindowMelFrames < kContextMelFrames + 5;
+            CHECK(std::isfinite(windows[1][i]) && windows[1][i] == windows[2][i] && windows[1][i] == windows[3][i]);
+            CHECK(near || std::fabs(windows[1][i] - windows[0][i]) < 5e-3f);
+        }
+    }
+    return true;
+}
+
 bool packedScoresAreLogProbabilities() {
     const float scores[] = {0.0f, 0.0f, 3.0f, 3.0f - std::log(3.0f), -200.0f, 5.0f, std::nanf(""), 0.0f};
     std::vector<uint16_t> packed(8);
@@ -813,6 +836,7 @@ int main() {
         {"melMatchesTraining", melMatchesTraining},
         {"silenceStaysFinite", silenceStaysFinite},
         {"loudnessDoesNotMatter", loudnessDoesNotMatter},
+        {"brokenSamplesAreSilence", brokenSamplesAreSilence},
         {"packedScoresAreLogProbabilities", packedScoresAreLogProbabilities},
         {"untimedLyricsFindTheirPlace", untimedLyricsFindTheirPlace},
         {"sharedOffsetIsFound", sharedOffsetIsFound},

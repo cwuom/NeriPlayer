@@ -64,6 +64,8 @@ MelRecorder::MelRecorder(int sourceRate)
 void MelRecorder::push(const float* mono, int count) {
     resampled_.clear();
     resampler_.push(mono, count, resampled_);
+    // 解码器给出的浮点声音里偶尔有坏的样本，一个就会毁掉整首的响度
+    std::replace_if(resampled_.begin(), resampled_.end(), [](float sample) { return !std::isfinite(sample); }, 0.0f);
     samples_ += static_cast<int64_t>(resampled_.size());
     absorb(resampled_.data(), resampled_.size());
 }
