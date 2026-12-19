@@ -168,7 +168,9 @@ private fun LyricEntry.shiftedWords(shift: Long, between: LongRange): LyricEntry
     copy(words = words?.map { it.movedBy(shift) }?.takeIf { it.startWithin(between) })
 
 private fun List<WordTiming>.startWithin(range: LongRange): Boolean =
-    isNotEmpty() && first().startTimeMs in range && last().startTimeMs in range
+    isNotEmpty() && range.holds(first()) && range.holds(last())
+
+private fun LongRange.holds(word: WordTiming): Boolean = word.startTimeMs in this
 
 private fun WordTiming.movedBy(shift: Long) = copy(startTimeMs = startTimeMs + shift, endTimeMs = endTimeMs + shift)
 

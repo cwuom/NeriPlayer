@@ -87,12 +87,12 @@ class LyricAlignPlanTest {
 
     @Test
     fun `line times too large for the aligner are limited`() {
-        val starts = listOf(1_000L, 5_000L, 1L shl 31, Long.MAX_VALUE)
+        val starts = listOf(1_000L, 5_000L, 10_700L, 1L shl 31, Long.MAX_VALUE)
         val entries = starts.map { LyricEntry("你好", it, it) }
 
         val plan = checkNotNull(planLyricAlignment(entries) { _, ends, _ -> List(ends.size) { intArrayOf(1) } })
 
-        assertEquals(listOf(1_000, 5_000, 86_400_000, 86_400_000), plan.lineStartMs.toList())
+        assertEquals(listOf(1_000, 5_000, 10_700, 86_400_000, 86_400_000), plan.lineStartMs.toList())
     }
 
     @Test

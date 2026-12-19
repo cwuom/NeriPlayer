@@ -111,8 +111,8 @@ internal class LyricAlignInstaller(
     }
 
     private fun neededFrom(manifest: ImportedFile): List<String> {
-        val usable = manifestText(manifest)?.let(::parse) as? LyricAlignManifestResult.Usable ?: return emptyList()
-        return (wanted(usable.manifest) + listOfNotNull(usable.manifest.runtimePackages[abi])).map { it.name }
+        val known = manifestText(manifest)?.let(::usableManifest) ?: return emptyList()
+        return (wanted(known) + listOfNotNull(known.runtimePackages[abi])).map { it.name }
     }
 
     private fun installImports(picked: List<ImportedFile>): LyricAlignAssets {
@@ -127,7 +127,7 @@ internal class LyricAlignInstaller(
 
     /** 模型要对照清单里的校验值才能确认身份；没有一起选清单时，用等着补齐的或者装好的那份 */
     private fun knownManifest(): String =
-        listOfNotNull(files.readPendingManifest(), files.readManifest()).firstOrNull { parse(it) is LyricAlignManifestResult.Usable }
+        listOfNotNull(files.readPendingManifest(), files.readManifest()).firstOrNull { usableManifest(it) != null }
             ?: throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
 
     private fun finishImport(text: String, manifest: LyricAlignManifest, target: String): LyricAlignAssets {
@@ -197,8 +197,9 @@ internal class LyricAlignInstaller(
     private fun wanted(manifest: LyricAlignManifest): List<KaraokeRemoteFile> =
         listOf(manifest.modelFor(tier), manifest.pronunciation)
 
-    private fun storedManifest(): LyricAlignManifest? =
-        (files.readManifest()?.let(::parse) as? LyricAlignManifestResult.Usable)?.manifest
+    private fun storedManifest(): LyricAlignManifest? = files.readManifest()?.let(::usableManifest)
+
+    private fun usableManifest(text: String): LyricAlignManifest? = (parse(text) as? LyricAlignManifestResult.Usable)?.manifest
 
     private fun parse(text: String): LyricAlignManifestResult = parseLyricAlignManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID)
 
