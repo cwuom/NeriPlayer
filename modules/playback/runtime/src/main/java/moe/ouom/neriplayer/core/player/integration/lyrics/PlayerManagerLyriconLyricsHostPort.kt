@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.integration.lyrics
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
+import moe.ouom.neriplayer.core.player.service.lifecycle.ScreenInteractiveMonitor
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
@@ -22,6 +23,8 @@ internal object PlayerManagerLyriconLyricsHostPort : LyriconLyricsPlayerHost {
         PlayerManager.lyricsLoader.getTranslatedLyrics(song, skipPreferredSource = true)
 
     override fun prefersWordTimedLyrics(): Boolean = PlayerManager.preferWordTimedLyrics
+
+    override suspend fun awaitVisible() = ScreenInteractiveMonitor.awaitInteractive()
 
     override suspend fun alignedLyrics(
         song: SongItem,

@@ -26,7 +26,7 @@ internal fun alignmentKey(audioIdentity: String, lyricFingerprint: String, model
         .take(KEY_BYTES).joinToString("") { "%02x".format(it) }
 
 /** 对齐的规则改了就加一，以前存的结果不再使用 */
-private const val ALIGNER_REVISION = 5
+private const val ALIGNER_REVISION = 6
 private const val KEY_BYTES = 20
 private const val EXTENSION = ".align"
 private const val FORMAT = 2
@@ -35,9 +35,12 @@ private const val MAX_UNITS = 4_096
 
 /** 放在缓存目录里，一首歌几 KB；太多时先删最久没用过的 */
 internal class LyricAlignmentStore(private val directory: File, private val limit: Int = DEFAULT_LIMIT) {
+    /** 没能写进磁盘的，这次运行里照样要读得到：丢了 [StoredAlignment.lyricOffsetMs]，用户调过的偏移就会被当成刚换上时的 */
+    private val unsaved = LinkedHashMap<String, StoredAlignment>()
 
     @Synchronized
     fun read(key: String): StoredAlignment? {
+        unsaved[key]?.let { return it }
         val file = fileOf(key)
         if (!file.isFile) return null
         return try {
@@ -51,7 +54,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         }
     }
 
-    /** 存不下只影响下次打开的速度 */
+    /** 存不下只影响下次启动以后的速度 */
     @Synchronized
     fun write(key: String, stored: StoredAlignment) {
         val temporary = File(directory, "$key.tmp")
@@ -59,15 +62,19 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
             directory.mkdirs()
             DataOutputStream(temporary.outputStream().buffered()).use { encode(stored, it) }
             Files.move(temporary.toPath(), fileOf(key).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            unsaved.remove(key)
             trim()
         } catch (error: IOException) {
             NPLogger.w(TAG, "alignment was not stored", error)
             temporary.delete()
+            unsaved[key] = stored
+            if (unsaved.size > MAX_UNSAVED) unsaved.remove(unsaved.keys.first())
         }
     }
 
     @Synchronized
     fun clear() {
+        unsaved.clear()
         directory.listFiles()?.forEach(File::delete)
     }
 
@@ -122,5 +129,6 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     private companion object {
         const val TAG = "LyricAlign"
         const val DEFAULT_LIMIT = 2_000
+        const val MAX_UNSAVED = 16
     }
 }

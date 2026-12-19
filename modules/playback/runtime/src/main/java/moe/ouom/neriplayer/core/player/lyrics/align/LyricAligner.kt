@@ -60,7 +60,7 @@ internal interface LyricAlignPort {
  *
  * 只有界面或外部歌词正在收集 [align]、[measureOffset] 时才工作，停止收集就取消。同一时间只算一首，
  * 算过的直接从存储里读；声音只听一遍，换歌词来源后马上就能重新对齐。
- * 歌曲没有缓存完整时另取一份最低音质来听，取不到才等缓存
+ * 歌曲没有缓存完整时另取一份最低音质来听，取不到或者网络按流量计费时才等缓存
  */
 class LyricAligner internal constructor(
     private val port: LyricAlignPort,

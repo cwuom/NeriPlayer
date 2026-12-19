@@ -108,9 +108,27 @@ class LyricAlignmentStoreTest {
     fun `a directory that cannot be written only costs the next start`() {
         directory.writeText("not a directory")
 
-        store.write("song", stored())
+        store.write("song", stored(lyricOffsetMs = null))
+        store.write("song", stored(lyricOffsetMs = -300L))
 
+        assertEquals(-300L, checkNotNull(store.read("song")).lyricOffsetMs)
+        assertNull(LyricAlignmentStore(directory).read("song"))
+        store.clear()
         assertNull(store.read("song"))
+    }
+
+    @Test
+    fun `only a few unsaved results are kept and saving replaces them`() {
+        directory.writeText("not a directory")
+        repeat(17) { store.write("song$it", stored(lyricOffsetMs = it.toLong())) }
+        assertNull(store.read("song0"))
+        assertEquals(16L, checkNotNull(store.read("song16")).lyricOffsetMs)
+
+        directory.delete()
+        store.write("song16", stored(lyricOffsetMs = 5L))
+
+        assertEquals(5L, checkNotNull(store.read("song16")).lyricOffsetMs)
+        assertEquals(5L, checkNotNull(LyricAlignmentStore(directory).read("song16")).lyricOffsetMs)
     }
 
     @Test

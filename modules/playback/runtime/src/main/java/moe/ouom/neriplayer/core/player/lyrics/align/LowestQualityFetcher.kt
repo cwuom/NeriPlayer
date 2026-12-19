@@ -34,11 +34,14 @@ internal class FetchedAudio(val audio: TrackAudio, private val file: File) : Aut
 /**
  * 把正在播放的歌另取一份最低音质，存成临时文件
  *
- * 不进播放缓存，否则以后会用低音质播放。由调用方保证同一时间只取一份
+ * 不进播放缓存，否则以后会用低音质播放。按流量计费的网络上不取，只等正在播放的那份缓存完整。
+ * 由调用方保证同一时间只取一份
  */
 internal class LowestQualityFetcher(
     private val directory: File,
     private val calls: Call.Factory,
+    /** 现在的网络不按流量计费；下载途中变了也会停下 */
+    private val unmetered: () -> Boolean,
     /** 按顺序试的地址，没有合适的就为空 */
     private val resolve: suspend (song: SongItem, playingKey: String) -> List<String>,
     /** 播放器还没准备好时返回 null */
@@ -46,7 +49,7 @@ internal class LowestQualityFetcher(
 ) {
     /** 太长、取不到或者中途断开时返回 null */
     suspend fun fetch(song: SongItem, playingKey: String): FetchedAudio? {
-        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L) return null
+        if (song.durationMs > TrackInsightAnalyzer.MAX_SECONDS * 1_000L || !unmetered()) return null
         var fetched: FetchedAudio? = null
         try {
             withContext(Dispatchers.IO) {
@@ -84,7 +87,13 @@ internal class LowestQualityFetcher(
     private suspend fun copyTo(file: File, url: String): Long {
         val cancellable = PrefetchCallFactory(calls)
         val upstream = sources(cancellable)?.createDataSource() ?: throw IOException("Player is not ready")
-        return readServerPrefetch(TeeDataSource(upstream, FileSink(file)), DataSpec(url.toUri()), MAX_BYTES, cancellable)
+        var allowed = true
+        val bytes = readServerPrefetch(TeeDataSource(upstream, FileSink(file)), DataSpec(url.toUri()), MAX_BYTES, cancellable) {
+            allowed = allowed && unmetered()
+            allowed
+        }
+        if (!allowed) throw IOException("The network became metered")
+        return bytes
     }
 
     private class FileSink(private val file: File) : DataSink {

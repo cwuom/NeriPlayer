@@ -18,6 +18,9 @@ internal interface LyriconLyricsPlayerHost {
     suspend fun loadTranslatedLyrics(song: SongItem): List<LyricEntry>
     fun prefersWordTimedLyrics(): Boolean
 
+    /** 词幕在状态栏上，熄屏时看不到；等到亮屏再往下走 */
+    suspend fun awaitVisible()
+
     /** 给逐行歌词补上逐字时间；没有开启或者对不上时返回 null */
     suspend fun alignedLyrics(
         song: SongItem,
@@ -52,6 +55,7 @@ internal class PlayerLyriconLyricsLoader(private val host: LyriconLyricsPlayerHo
             ?: host.loadTranslatedLyrics(song)
         currentCoroutineContext().ensureActive()
         publish(lyrics, translatedLyrics, resolvedSource)
+        host.awaitVisible()
         host.alignedLyrics(song, lyrics, resolvedSource)?.let { aligned ->
             publish(aligned.lyrics, aligned.follow(translatedLyrics), resolvedSource)
         }

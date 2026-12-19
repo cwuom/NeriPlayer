@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignInstaller
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.lyricAlignTier
 import moe.ouom.neriplayer.core.player.lyrics.align.engine.OnDeviceLyricAlignEngine
+import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import java.io.File
@@ -68,6 +69,7 @@ object LyricWordAlignment {
                 fetcher = LowestQualityFetcher(
                     directory = File(context.cacheDir, FETCHED_DIRECTORY),
                     calls = repositories.sharedOkHttpClient,
+                    unmetered = context::isOnUnmeteredNetwork,
                     resolve = { song, key -> PlayerManager.songUrlResolver.lowestQualityUrls(song, key) },
                     sources = { PlayerManager.conditionalHttpFactory?.forMediaPrefetch(it) }
                 )

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.integration.lyrics
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -41,6 +43,8 @@ class LyriconLyricsPlayerHostTest {
 
             override fun prefersWordTimedLyrics(): Boolean = error("unexpected source lookup")
 
+            override suspend fun awaitVisible() = Unit
+
             override suspend fun alignedLyrics(
                 song: SongItem,
                 lyrics: List<LyricEntry>,
@@ -56,7 +60,7 @@ class LyriconLyricsPlayerHostTest {
     }
 
     @Test
-    fun `aligned lyrics are published after the plain ones`() = runTest {
+    fun `aligned lyrics follow the plain ones once the screen is on`() = runTest {
         val song = SongItem(
             id = 42, name = "song", artist = "artist", album = "album", albumId = 1,
             durationMs = 60_000, coverUrl = null, channelId = "netease", audioId = "42"
@@ -69,7 +73,9 @@ class LyriconLyricsPlayerHostTest {
             ),
             lyricOffsetMs = 0L
         )
+        val screenOn = CompletableDeferred<Unit>()
         val host = object : LyriconLyricsPlayerHost {
+            override suspend fun awaitVisible() = screenOn.await()
             override suspend fun loadPreferredLyrics(song: SongItem, preference: LyricSourcePreference) = null
             override suspend fun loadOriginalLyrics(song: SongItem) = original
             override suspend fun loadTranslatedLyrics(song: SongItem) = listOf(LyricEntry("translation", 0, 1_000))
@@ -79,9 +85,15 @@ class LyriconLyricsPlayerHostTest {
         }
 
         val published = mutableListOf<Pair<List<LyricEntry>, List<LyricEntry>>>()
-        PlayerLyriconLyricsLoader(host).load(song, LyricSourcePreference.Automatic) { lyrics, translated, _ ->
-            published += lyrics to translated
+        val job = launch {
+            PlayerLyriconLyricsLoader(host).load(song, LyricSourcePreference.Automatic) { lyrics, translated, _ ->
+                published += lyrics to translated
+            }
         }
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(original), published.map { it.first })
+        screenOn.complete(Unit)
+        job.join()
 
         assertEquals(listOf(original, aligned.lyrics), published.map { it.first })
         assertEquals(listOf(0L, 400L), published.map { it.second.single().startTimeMs })

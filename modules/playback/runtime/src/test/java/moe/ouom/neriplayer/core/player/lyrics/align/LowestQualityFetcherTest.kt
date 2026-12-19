@@ -44,10 +44,11 @@ class LowestQualityFetcherTest {
     private val requests = ArrayList<String>()
     private var urls = listOf("https://cdn.test/a", "https://cdn.test/b")
     private var ready = true
+    private var unmetered = true
     private var respond: (String) -> DataSource = { FakeSource(AUDIO) }
 
     private val fetcher by lazy {
-        LowestQualityFetcher(directory, mock(Call.Factory::class.java), resolve = { _, key -> urls.also { requests += key } }) {
+        LowestQualityFetcher(directory, mock(Call.Factory::class.java), { unmetered }, { _, key -> urls.also { requests += key } }) {
             if (ready) DataSource.Factory { LoggedSource() } else null
         }
     }
@@ -93,7 +94,7 @@ class LowestQualityFetcherTest {
 
     @Test
     fun `an error while looking up the address is not passed on`() = runBlocking<Unit> {
-        val failing = LowestQualityFetcher(directory, mock(Call.Factory::class.java), { _, _ -> error("offline") }) { null }
+        val failing = LowestQualityFetcher(directory, mock(Call.Factory::class.java), { true }, { _, _ -> error("offline") }) { null }
 
         assertNull(failing.fetch(song, KEY))
     }
@@ -102,6 +103,24 @@ class LowestQualityFetcherTest {
     fun `a song that is too long to listen to is never requested`() = runBlocking<Unit> {
         assertNull(fetcher.fetch(song.copy(durationMs = 3_600_000L), KEY))
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `nothing is requested on a metered network`() = runBlocking<Unit> {
+        unmetered = false
+
+        assertNull(fetcher.fetch(song, KEY))
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `half a song is not kept when the network becomes metered`() = runBlocking<Unit> {
+        var reads = 0
+        respond = { FakeSource(AUDIO, onRead = { if (++reads == 2) unmetered = false }) }
+
+        assertNull(fetcher.fetch(song, KEY))
+        assertEquals(2, reads)
+        assertEquals(emptyList<String>(), directory.list().orEmpty().toList())
     }
 
     @Test
