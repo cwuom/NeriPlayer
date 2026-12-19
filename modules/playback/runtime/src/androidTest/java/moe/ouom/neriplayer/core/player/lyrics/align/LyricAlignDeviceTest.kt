@@ -41,9 +41,10 @@ import kotlin.math.abs
  * 模型和歌曲不随仓库分发，需要先把发布目录的文件、歌曲和 songs.json 放进测试应用的 files/lyric-align-e2e，
  * 没有这些文件时跳过。songs.json 是一个数组：
  *
- *     {"audio": "a.mp3", "lines": [{"text": "…", "start": 12.3, "words": [[0, 12.3], [5, 12.6]]}]}
+ *     {"audio": "a.mp3", "lines": [{"text": "…", "start": 12.3, "end": 13.1, "words": [[0, 12.3], [5, 12.6]]}]}
  *
- * words 是标准答案：每个词从第几个字符开始，以及唱到它的时间，单位秒。
+ * words 是标准答案：每个词从第几个字符开始，以及唱到它的时间，单位秒。end 是这一行唱完的时间，可以不写；
+ * 写了而且模型分得清有没有人在唱时，也检查唱完的时间。
  * 每首歌按有行时间和没有时间戳各对齐一次。再把逐字时间整体推迟，应当量得出晚了多少，
  * 重新校准后回到歌声上。最后换上下一首歌的歌词，应当认出不是同一首
  */
@@ -84,7 +85,10 @@ class LyricAlignDeviceTest {
                         .append("lines=${aligned?.lyrics.orEmpty().count { !it.words.isNullOrEmpty() }}/${song.lines().size} ")
                         .append("words=${found.size}/${song.wordCount()} median=${found.median()} ")
                         .append("within300ms=${found.share(0.3)}% ")
-                        .append("linesWithin1s=${aligned?.let { lineErrorsOf(it, song) }.orEmpty().share(1.0)}%\n")
+                        .append("linesWithin1s=${aligned?.let { lineErrorsOf(it, song) }.orEmpty().share(1.0)}% ")
+                    val ends = aligned?.let { endErrorsOf(it, song) }.orEmpty()
+                    report.append("lineEnds=${ends.size} median=${ends.median()} within300ms=${ends.share(0.3)}%\n")
+                    if (assets.scores.voiced && ends.median() >= 0.15) mistaken += "line ends on ${song.getString("audio")} timed=$timed"
                     if (found.isEmpty()) mistaken += "no words on ${song.getString("audio")} timed=$timed"
                     errors += found
                 }
@@ -149,6 +153,13 @@ class LyricAlignDeviceTest {
     /** 每一行出现的时间与标准答案差多少秒，没有逐字时间的行也算 */
     private fun lineErrorsOf(aligned: AlignedLyrics, song: JSONObject): List<Double> =
         aligned.lyrics.zip(song.lines()) { entry, line -> abs(entry.startTimeMs / 1_000.0 - line.getDouble("start")) }
+
+    /** 逐字显示的行唱完的时间与标准答案差多少秒 */
+    private fun endErrorsOf(aligned: AlignedLyrics, song: JSONObject): List<Double> =
+        aligned.lyrics.zip(song.lines()).mapNotNull { (entry, line) ->
+            val heard = entry.words?.lastOrNull()?.takeIf { line.has("end") } ?: return@mapNotNull null
+            abs(heard.endTimeMs / 1_000.0 - line.getDouble("end"))
+        }
 
     private fun install(): LyricAlignAssets {
         val abi = checkNotNull(readKaraokeDeviceProfile(context).abi)
