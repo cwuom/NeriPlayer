@@ -30,10 +30,15 @@ struct Lyrics {
     bool valid(int symbolKinds) const;
 };
 
+/** 一个符号再怎么不像，对数概率也只算到这么低，免得一个音毁掉整行 */
+constexpr float kLowestLogProbability = -7.0f;
+
 /** 一个字的第一个和最后一个符号落在哪一帧 */
 struct Span {
     int first = -1;
     int last = -1;
+    /** 每个符号在自己占的那几帧里的最高对数概率，加起来 */
+    float evidence = 0.0f;
 };
 
 /**
@@ -50,7 +55,7 @@ bool alignLines(
     std::vector<Span>& spans
 );
 
-/** 这一行的每个符号在对齐到的范围里出现过的最高概率，取几何平均，0 到 1 */
-float lineConfidence(const FrameScores& scores, const Lyrics& lyrics, int line, const std::vector<Span>& spans);
+/** 这一行的每个符号在自己那几帧里的最高概率，取几何平均，0 到 1 */
+float lineConfidence(const Lyrics& lyrics, int line, const std::vector<Span>& spans);
 
 } // namespace neri::lyricalign

@@ -11,7 +11,6 @@ namespace {
 constexpr float kImpossible = -std::numeric_limits<float>::infinity();
 /** 歌词里没有的人声，每帧比最像的那个符号低多少；太小会抢走歌词，太大时和声会把歌词拖过去 */
 constexpr float kForeignVoiceCost = 1.0f;
-constexpr float kLowestLogProbability = -7.0f;
 /** 回溯表的上限，正常的歌用不到十分之一 */
 constexpr std::size_t kMaxBacktrackBytes = 96u * 1024 * 1024;
 
@@ -169,43 +168,41 @@ bool alignLines(
         std::swap(previous, current);
     }
 
-    int state = previous[states - 2] > previous[states - 1] ? states - 2 : states - 1;
+    // 最后一个符号、它后面的空白、歌词以外的人声，都可以是结尾
+    int state = static_cast<int>(std::max_element(previous + states - 3, previous + states) - previous);
     if (!std::isfinite(previous[state])) {
         return false;
     }
     for (int unit = lyrics.firstUnit(firstLine); unit < lyrics.lineEnds[endLine - 1]; ++unit) {
         spans[unit] = Span{};
     }
+    float heard = kLowestLogProbability;
     for (int t = frames - 1; t >= 0; --t) {
+        const int back = t > 0 ? backtrack.step(t, state) : 0;
         if (const int unit = chain.unit[state]; unit >= 0) {
             Span& span = spans[unit];
             span.first = firstFrame + t;
-            if (span.last < 0) {
-                span.last = firstFrame + t;
+            span.last = std::max(span.last, firstFrame + t);
+            heard = std::max(heard, scores.at(firstFrame + t)[chain.column[state]]);
+            if (back > 0 || t == 0) {
+                span.evidence += heard;
+                heard = kLowestLogProbability;
             }
         }
-        state -= t > 0 ? backtrack.step(t, state) : 0;
+        state -= back;
     }
     return true;
 }
 
-float lineConfidence(const FrameScores& scores, const Lyrics& lyrics, int line, const std::vector<Span>& spans) {
-    double sum = 0.0;
-    int count = 0;
+float lineConfidence(const Lyrics& lyrics, int line, const std::vector<Span>& spans) {
+    float sum = 0.0f;
     for (int unit = lyrics.firstUnit(line); unit < lyrics.lineEnds[line]; ++unit) {
-        const Span& span = spans[unit];
-        if (span.first < 0) {
+        if (spans[unit].first < 0) {
             return 0.0f;
         }
-        for (int i = lyrics.firstSymbol(unit); i < lyrics.unitEnds[unit]; ++i, ++count) {
-            float best = kLowestLogProbability;
-            for (int frame = span.first; frame <= span.last; ++frame) {
-                best = std::max(best, scores.at(frame)[lyrics.symbols[i]]);
-            }
-            sum += best;
-        }
+        sum += spans[unit].evidence;
     }
-    return count == 0 ? 0.0f : static_cast<float>(std::exp(sum / count));
+    return std::exp(sum / static_cast<float>(lyrics.symbolCount(line)));
 }
 
 } // namespace neri::lyricalign

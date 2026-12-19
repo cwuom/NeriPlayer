@@ -243,6 +243,29 @@ bool sharedOffsetIsFound() {
     return true;
 }
 
+bool missingPassageSplitsTheOffset() {
+    FakeSong song(60.0);
+    std::vector<int> starts;
+    for (int line = 0; line < 14; ++line) {
+        song.addLine(3.0 + line * 4.0, line);
+        // 歌词按完整版写，音频在第 8 行以后少了 20 秒
+        starts.push_back(song.lineStarts[line] + (line < 8 ? 300 : 20300));
+    }
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, starts);
+    CHECK(timing.offsetMs.has_value() && std::abs(*timing.offsetMs + 300) <= 100);
+    CHECK(worstOnsetWithin(timing, song, 20));
+    CHECK(timing.trusted == std::vector<uint8_t>(14, 1));
+    return true;
+}
+
+bool songMayStopOnTheLastSymbol() {
+    FakeSong song(5.0);
+    song.addLine(4.04, 1);
+    const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
+    CHECK(worstOnsetWithin(timing, song, 20));
+    return true;
+}
+
 bool randomLineTimesAreIgnored() {
     FakeSong song = ordinarySong(12);
     std::vector<int> starts;
@@ -329,6 +352,21 @@ bool repeatedSymbolsNeedSeparateNotes() {
     song.sing(3, 3.0);
     const SongTiming timing = timeSong(song.scores(), song.lyrics, {});
     CHECK(timing.startMs == std::vector<int>({1000, 2000, 3000}));
+    return true;
+}
+
+bool oneNoteCannotVouchForTwoSymbols() {
+    FakeSong song(4.0);
+    song.sing(3, 1.0);
+    const FrameScores scores = song.scores();
+    std::vector<Span> together(1);
+    std::vector<Span> apart(2);
+    const Lyrics word{{3, 3}, {2}, {1}};
+    const Lyrics words{{3, 3}, {1, 2}, {2}};
+    CHECK(alignLines(scores, word, 0, 1, 0, scores.frames, together));
+    CHECK(alignLines(scores, words, 0, 1, 0, scores.frames, apart));
+    CHECK(std::fabs(lineConfidence(word, 0, together) - lineConfidence(words, 0, apart)) < 1e-4f);
+    CHECK(lineConfidence(word, 0, together) < 0.1f);
     return true;
 }
 
@@ -528,6 +566,8 @@ int main() {
         {"silenceStaysFinite", silenceStaysFinite},
         {"untimedLyricsFindTheirPlace", untimedLyricsFindTheirPlace},
         {"sharedOffsetIsFound", sharedOffsetIsFound},
+        {"missingPassageSplitsTheOffset", missingPassageSplitsTheOffset},
+        {"songMayStopOnTheLastSymbol", songMayStopOnTheLastSymbol},
         {"randomLineTimesAreIgnored", randomLineTimesAreIgnored},
         {"unsungLineIsNotTrusted", unsungLineIsNotTrusted},
         {"lyricsOfAnotherSongAreNotTrusted", lyricsOfAnotherSongAreNotTrusted},
@@ -535,6 +575,7 @@ int main() {
         {"openingDoesNotStrayIntoTheIntro", openingDoesNotStrayIntoTheIntro},
         {"endTimesFollowTheSinging", endTimesFollowTheSinging},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},
+        {"oneNoteCannotVouchForTwoSymbols", oneNoteCannotVouchForTwoSymbols},
         {"lyricsLongerThanAudioFail", lyricsLongerThanAudioFail},
         {"malformedLyricsAreRejected", malformedLyricsAreRejected},
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},

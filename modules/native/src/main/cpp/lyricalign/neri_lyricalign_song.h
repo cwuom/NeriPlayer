@@ -18,7 +18,7 @@ struct SongTiming {
     std::vector<float> confidence;
     /** 哪些行准到可以逐字显示；歌词不是这首歌的时，全部是 0 */
     std::vector<uint8_t> trusted;
-    /** 歌词自带的行时间整体晚了多少毫秒要加回来；没有行时间或看不出规律时为空 */
+    /** 歌词自带的行时间加上多少毫秒才是唱的时间，前后不一样时取行数多的；没有行时间或看不出规律时为空 */
     std::optional<int> offsetMs;
 };
 
@@ -29,7 +29,7 @@ void normalizeScores(float* scores, int frames, int symbols);
  * 给整首歌的每个字定时间
  *
  * lineStartMs 是歌词自带的行时间，没有就传空。自带的时间经常整体偏一截，也会有几行是错的，所以先不看它对齐整首，
- * 算出整体偏移。和修正后的行时间对得上的行，两边互相印证，直接采用；其余的行在自己的时间段里再对齐一次，取更可信的。
+ * 算出整体偏移；音频剪掉过一段时，前后各算一个。和修正后的行时间对得上的行，两边互相印证，直接采用；其余的行在自己的时间段里再对齐一次，取更可信的。
  * 没有行时间作证时，拿倒过来的歌词当对照，确认歌词真是这首歌的
  */
 SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::vector<int>& lineStartMs);
