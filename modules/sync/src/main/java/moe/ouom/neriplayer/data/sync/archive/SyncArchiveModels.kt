@@ -18,11 +18,6 @@ internal object SyncArchiveLimits {
     const val CACHE_BYTES = 256L * 1024 * 1024
     const val MAX_LEGACY_SOURCE_RAW_BYTES = 32L * 1024 * 1024
     const val MAX_LEGACY_SOURCE_CHUNKS = 1024L
-    // V4 发布必须让 Android 和桌面端的旧版本都能读回，桌面端把统计和帧头也计入这两个总量
-    const val MAX_V4_SHARED_RAW_BYTES = 32L * 1024 * 1024
-    const val MAX_V4_SHARED_RECORDS = 131_072L
-    // 桌面端按不重复的歌词正文计数
-    const val MAX_V4_SHARED_BODIES = 131_072L
 }
 
 @Serializable

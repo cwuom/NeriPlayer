@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveLease
 import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveLeaseLostException
 import moe.ouom.neriplayer.api.sync.webdav.WebDavArchiveListing
 import moe.ouom.neriplayer.data.sync.archive.SyncPreparedArchive
-import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository.Companion.CURRENT_PROTOCOL_VERSION
 import moe.ouom.neriplayer.data.sync.host.logRemoteSnapshot
 import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcJournal
 import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcState
@@ -46,9 +46,6 @@ internal class WebDavSyncBackend(
     private val datasetStore: SyncPlaybackDatasetStore = archive.playbackDatasets,
     private val authorizeLegacyMigration: suspend (ByteArray) -> Unit = {},
     private val currentProtocolObserved: suspend (Int) -> Unit = {},
-    private val authorizeExpansion: suspend (Int) -> Unit = {},
-    private val expansionApproved: suspend () -> Boolean = { false },
-    private val protocolPublished: suspend (Int) -> Unit = currentProtocolObserved,
     private val wallMs: () -> Long = System::currentTimeMillis,
     private val uptimeMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val metadataGuard: (() -> Unit) -> Boolean = webDavStorage.captureSyncMetadataGuard()
@@ -89,9 +86,7 @@ internal class WebDavSyncBackend(
         val token: WebDavConcurrencyToken?,
         val createOnly: Boolean,
         val lastKnownFingerprint: String? = null,
-        val knownPaths: Set<String> = emptySet(),
-        /** 为空表示远端没有任何备份，首次发布不需要考虑其他设备 */
-        val remoteProtocol: Int? = null
+        val knownPaths: Set<String> = emptySet()
     )
 
     private suspend fun fetchRemoteSnapshot(lease: WebDavArchiveLease?): Result<SyncDatasetRemoteSnapshot<Version>> {
@@ -127,8 +122,8 @@ internal class WebDavSyncBackend(
         return observeCurrentSyncProtocol(
             SyncDatasetRemoteSnapshot(
                 dataset = sanitizeDataset(dataset),
-                version = version.copy(knownPaths = archive.lastReferencedPaths, remoteProtocol = protocol),
-                requiresMigrationUpload = requiresMigrationUpload || protocol < 4 || awaitsExpansion(protocol)
+                version = version.copy(knownPaths = archive.lastReferencedPaths),
+                requiresMigrationUpload = requiresMigrationUpload || protocol < CURRENT_PROTOCOL_VERSION
             ), protocol, currentProtocolObserved
         )
     }
@@ -136,7 +131,7 @@ internal class WebDavSyncBackend(
     /** 归档的版本；旧版本必须先得到迁移许可才继续下载 */
     private suspend fun authorizedProtocol(content: ByteArray): Result<Int> = try {
         val protocol = SyncArchiveRepository.protocolVersion(content)
-        if (protocol < 4) authorizeLegacyMigration(content)
+        if (protocol < CURRENT_PROTOCOL_VERSION) authorizeLegacyMigration(content)
         Result.success(protocol)
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -158,7 +153,7 @@ internal class WebDavSyncBackend(
             checkActive = { context.ensureActive() }).map { data ->
             SyncDatasetRemoteSnapshot(
                 dataset = datasetStore.fromLegacy(data),
-                version = Version(null, createOnly = true, lastKnownFingerprint = snapshot.fingerprint, remoteProtocol = 0),
+                version = Version(null, createOnly = true, lastKnownFingerprint = snapshot.fingerprint),
                 requiresMigrationUpload = true
             )
         }.onFailure { NPLogger.e(TAG, "Failed to parse remote data", it) }
@@ -171,10 +166,6 @@ internal class WebDavSyncBackend(
         } else {
             Result.failure(error)
         }
-
-    /** 用户已确认升级时，内容没有变化也要重新发布一次，否则远端会一直停在旧格式 */
-    private suspend fun awaitsExpansion(protocol: Int): Boolean =
-        protocol < SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION && expansionApproved()
 
     private fun sanitizeDataset(dataset: SyncDataset): SyncDataset = try {
         SyncDataset(decoder.sanitize(dataset.data), dataset.playback)
@@ -192,7 +183,7 @@ internal class WebDavSyncBackend(
                 "WebDAV sync requires an ETag or an observed manifest fingerprint"
             ))
         }
-        return archive.prepareAdaptive(data, version.remoteProtocol, expansionApproved()) { authorizeExpansion(version.remoteProtocol ?: 0) }.use { prepared ->
+        return archive.prepareV5(data).use { prepared ->
             uploadWithLease(prepared, version)
         }
     }
@@ -300,10 +291,10 @@ internal class WebDavSyncBackend(
         currentCoroutineContext().ensureActive()
         val publishedContent = SyncArchiveRepository.webDavPublicationContent(prepared.content)
         return publishManifest(publishedContent, version, lease).mapCatching { written ->
-            protocolPublished(prepared.protocol)
+            currentProtocolObserved(prepared.protocol)
             NPLogger.i(TAG, "WebDAV archive published: ${(System.nanoTime() - started) / 1_000_000L} ms, protocol=${prepared.protocol}, " +
                 "uploadedObjects=$uploadedObjects, totalObjects=${prepared.paths.size}")
-            val published = Version(written.version, false, written.fingerprint, prepared.paths, prepared.protocol)
+            val published = Version(written.version, false, written.fingerprint, prepared.paths)
             if (lease != null && permitsGc(version, published)) {
                 try { collectUnreferenced(publishedContent, prepared.paths, version.knownPaths, lease) }
                 catch (error: Exception) { deferMaintenanceFailure(error) }

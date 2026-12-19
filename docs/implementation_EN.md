@@ -410,10 +410,10 @@ Automatic sync:
 - When both providers are enabled, WebDAV starts 10 seconds later.
 - The auto sync setting and sync-format upgrade approval decide whether the work may run.
 
-### GitHub sync and the V4 archive
+### GitHub sync and the V5 archive
 
 - Archives use a Protobuf record stream with ZSTD content chunks, each compressed object at most 2 MiB.
-- A root manifest commits the complete snapshot, and unchanged chunks are reused without re-uploading.
+- A root manifest commits the complete snapshot. Each lyric is stored once, and later syncs upload only changed records and new lyrics.
 - Repositories store raw binary bodies, read through the raw endpoint pinned to a fixed remote commit.
 - Base64 in API requests is only a transport envelope.
 
@@ -425,12 +425,12 @@ The commit path depends on the current changes, not on total archive size:
 
 ### Sync format upgrade
 
-- New installations default to V4.
+- New installations default to V5.
 - Existing installations with a configured sync target show the upgrade dialog on first launch of the new version.
-- Newly configured targets prompt for an upgrade when traditional cloud data or V3 is detected.
+- Newly configured targets prompt for an upgrade when traditional cloud data, V3, or V4 is detected.
 - The new format is not backward compatible. Update every participating device before confirming.
 - Confirming syncs immediately and migrates that target's cloud data, preserving all legacy lyrics.
-- After a target reaches V4, its upgrade prompt disappears. Failures and cancellations can be retried.
+- After a target reaches V5, its upgrade prompt disappears. Failures and cancellations can be retried.
 - While an upgrade is deferred, the app stays usable and sync for that target is paused.
 - The client cannot verify the versions of offline devices automatically.
 

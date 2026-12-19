@@ -19,7 +19,7 @@ internal suspend fun verifyTargetSyncCompletion(
     return try {
         val version = loadProtocolVersion(targetId)
         currentCoroutineContext().ensureActive()
-        if (SyncProtocolUpgradeRepository.isUpToDate(version)) result
+        if (version == SyncProtocolUpgradeRepository.CURRENT_PROTOCOL_VERSION) result
         else Result.failure(IOException("Sync database upgrade did not finish"))
     } catch (error: CancellationException) {
         throw error

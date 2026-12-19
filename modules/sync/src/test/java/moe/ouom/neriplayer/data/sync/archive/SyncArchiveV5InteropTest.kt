@@ -54,7 +54,7 @@ class SyncArchiveV5InteropTest {
             val files = desktop(fixture)
             val repository = SyncArchiveRepository(temporary.newFolder(), recovered)
             repository.open(files).use { dataset ->
-                repository.prepareExpanded(dataset).use { assertEquals(files.keys - SyncArchiveRepository.MANIFEST_FILE_NAME, it.paths) }
+                repository.prepareV5(dataset).use { assertEquals(files.keys - SyncArchiveRepository.MANIFEST_FILE_NAME, it.paths) }
             }
         }
     }
@@ -87,7 +87,7 @@ class SyncArchiveV5InteropTest {
 
     private suspend fun SyncArchiveRepository.export(data: SyncData): Map<String, ByteArray> =
         playbackDatasets.fromLegacy(data).use { dataset ->
-            prepareExpanded(dataset).use { prepared ->
+            prepareV5(dataset).use { prepared ->
                 prepared.objects.associate { it.path to it.content } + (SyncArchiveRepository.MANIFEST_FILE_NAME to prepared.content)
             }
         }

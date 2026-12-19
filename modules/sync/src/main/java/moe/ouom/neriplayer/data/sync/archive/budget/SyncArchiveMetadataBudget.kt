@@ -14,20 +14,11 @@ internal data class SyncArchiveMetadataLimits(
     }
 }
 
-internal class SyncArchiveMetadataBudget private constructor(
-    private val limits: SyncArchiveMetadataLimits, private val written: Written
-) {
-    constructor(limits: SyncArchiveMetadataLimits) : this(limits, Written())
-
-    private class Written(var objects: Long = 0L)
-
+internal class SyncArchiveMetadataBudget(private val limits: SyncArchiveMetadataLimits) {
     private var payloadBytes = 0L
     private var objects = 0L
 
-    /** 分页统计不常驻内存，单条有独立预算；整份归档的对象总数仍合并累计，重新核对的旧来源也包括在内 */
-    val writtenObjects: Long get() = written.objects
-
-    fun isolated(): SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(limits, written)
+    fun isolated(): SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(limits)
 
     fun beginRecord(size: Int) {
         reserveBytes(size.toLong())
@@ -37,7 +28,6 @@ internal class SyncArchiveMetadataBudget private constructor(
     fun addObject() {
         if (objects == limits.maxObjects) throw SyncArchiveCapacityException("Sync retained objects exceed safe capacity")
         objects++
-        written.objects++
     }
 
     fun inspect(kind: Int, payload: ByteArray, checkActive: () -> Unit) {
@@ -51,7 +41,6 @@ internal class SyncArchiveMetadataBudget private constructor(
         val bytes = ProtoBuf.encodeToByteArray(serializer, value)
         reserveBytes(bytes.size.toLong())
         objects += preflight.objects
-        written.objects += preflight.objects
         return bytes
     }
 

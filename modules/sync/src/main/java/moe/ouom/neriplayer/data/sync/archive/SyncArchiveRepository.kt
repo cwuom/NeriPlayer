@@ -29,7 +29,6 @@ import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveExpandedLimits
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataBudget
-import moe.ouom.neriplayer.data.sync.archive.budget.requireV4SharedCapacity
 
 class SyncArchiveRepository private constructor(
     cacheDirectory: File,
@@ -69,7 +68,7 @@ class SyncArchiveRepository private constructor(
         val captured = try {
             legacyArchive.capture(data)
         } catch (_: SyncArchiveCapacityException) {
-            // 旧来源本身就放不进 V4，直接转成共享正文的形式，等发布时走 V5
+            // 旧来源超出单份来源的上限，直接转成共享正文的形式
             sharedLegacy.capture(legacyArchive.candidates(data), expandedLimits.lyricBytes)
             null
         }
@@ -83,53 +82,14 @@ class SyncArchiveRepository private constructor(
         return prepare(data) { context.ensureActive() }
     }
 
-    suspend fun prepareCancellable(dataset: SyncDataset): SyncPreparedArchive = prepareV4(dataset, requireShared = false)
-
-    private suspend fun prepareV4(dataset: SyncDataset, requireShared: Boolean): SyncPreparedArchive = prepareSafely {
+    suspend fun prepareCancellable(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
         val context = coroutineContext
-        val original = prepareOriginal(dataset, requireShared) { context.ensureActive() }
+        val original = prepareOriginal(dataset) { context.ensureActive() }
         bridge.prepare(original, retainedSource.resolve(legacySource), retainedSource.checksum, lastReferencedPaths) { context.ensureActive() }
     }
 
-    /**
-     * 放得下时继续发布 V4，其他设备无需升级；放不下或远端已经是 V5 时才使用 V5。
-     *
-     * [remoteProtocol] 为空表示远端没有任何备份；[expansionApproved] 表示用户已同意升级，V4 放得下也直接用 V5。
-     * [authorizeExpansion] 负责确认其他设备都能读取 V5，未获许可时抛出异常，此时远端保持原样。
-     */
-    suspend fun prepareAdaptive(dataset: SyncDataset, remoteProtocol: Int?, expansionApproved: Boolean = false,
-        authorizeExpansion: suspend () -> Unit): SyncPreparedArchive {
-        if (!expansionApproved && (remoteProtocol == null || remoteProtocol < SyncArchiveV5Format.PROTOCOL)) {
-            prepareWithinV4(dataset)?.let { return it }
-            if (remoteProtocol != null) authorizeExpansion()
-        }
-        return prepareExpanded(dataset)
-    }
-
-    private suspend fun prepareWithinV4(dataset: SyncDataset): SyncPreparedArchive? {
-        if (sharedLegacy.current != null) return null
-        return try {
-            prepareV4(dataset, requireShared = true)
-        } catch (_: SyncArchiveCapacityException) {
-            if (!compactLegacySource()) return null
-            try { prepareV4(dataset, requireShared = true) } catch (_: SyncArchiveCapacityException) { null }
-        }
-    }
-
-    /** 早期版本写出的来源带有大量只差展示字段的重复候选，去重后往往仍能留在 V4 */
-    private suspend fun compactLegacySource(): Boolean {
-        val source = legacySource ?: return false
-        val context = coroutineContext
-        val data = readLegacySource(source) { context.ensureActive() }
-        val compacted = legacyArchive.capture(data) ?: return false
-        if (compacted.source.rawDataBytes >= source.rawDataBytes) return false
-        retainedSource.invalidate()
-        legacySource = compacted.source
-        capturedLegacyObjects = compacted.objects
-        return true
-    }
-
-    suspend fun prepareExpanded(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
+    /** 应用只发布 V5；V4 的写入仅供兼容测试生成旧归档 */
+    suspend fun prepareV5(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
         val context = coroutineContext
         val checkActive = { context.ensureActive() }
         legacySource?.let { source ->
@@ -156,7 +116,7 @@ class SyncArchiveRepository private constructor(
     private fun openLegacySource(source: SyncLegacyLyricSource): InputStream =
         retainedSource.resolve(source)?.inputStream() ?: bridge.openLegacy(source.root)
 
-    private suspend fun prepareOriginal(dataset: SyncDataset, requireShared: Boolean, checkActive: () -> Unit): SyncPreparedArchive {
+    private suspend fun prepareOriginal(dataset: SyncDataset, checkActive: () -> Unit): SyncPreparedArchive {
         val budget = SyncArchiveMetadataBudget(metadataLimits)
         val chunks = ArrayList<SyncArchiveRef>()
         val objects = LinkedHashMap<String, SyncArchiveRef>()
@@ -168,10 +128,6 @@ class SyncArchiveRepository private constructor(
         }
         val records = chunker.use { SyncArchiveRecords.writeDataset(dataset, it, checkActive, budget) }
         verifyLegacyBudget(budget, checkActive)
-        if (requireShared) {
-            // 桌面端还会计入帧头，并为每条播放记录先补一个空的歌曲对象
-            requireSharedCapacity(records, chunker.totalBytes, budget.writtenObjects + dataset.data.recentPlays.size + 1)
-        }
         checkActive()
         val root = buildTree(chunks, objects, checkActive)
         addLegacyObjects(objects)
@@ -211,12 +167,6 @@ class SyncArchiveRepository private constructor(
 
     private fun verifyLegacyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
         input.use { legacyArchive.verifyBudget(records, rawBytes, it, budget, checkActive) }
-    }
-
-    /** 桌面端把统计、帧头和嵌套对象都计入总量，超出时它读不回这份归档，即使本机可以 */
-    private fun requireSharedCapacity(records: Long, rawBytes: Long, objects: Long) {
-        val legacy = legacySource
-        requireV4SharedCapacity(records + (legacy?.recordCount ?: 0L), rawBytes + (legacy?.rawDataBytes ?: 0L), objects)
     }
 
     private inline fun prepareSafely(block: () -> SyncPreparedArchive): SyncPreparedArchive = try {

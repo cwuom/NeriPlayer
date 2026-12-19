@@ -222,13 +222,13 @@ class SyncArchiveMetadataBudgetTest {
         assertNoWorkspace(readerDirectory(writer))
     }
 
-    @Test fun aLegacySourceBeyondV4IsKeptWholeForV5InsteadOfBeingDropped() = runBlocking {
+    @Test fun aLegacySourceBeyondItsOwnLimitIsPublishedWholeInsteadOfBeingDropped() = runBlocking {
         val writer = repository(SyncArchiveMetadataLimits(maxObjects = 1))
         val candidates = listOf(SyncSong(id = 1, matchedLyric = "一"), SyncSong(id = 2, matchedLyric = "二"))
         writer.captureLegacyLyrics(SyncData(lyricOverrides = candidates))
         assertTrue(writer.lastReferencedPaths.isEmpty())
         FileSyncPlaybackDatasetStore(temporary.newFolder()).fromLegacy(SyncData(lastModified = 1)).use { dataset ->
-            writer.prepareAdaptive(dataset, remoteProtocol = null) { error("an empty remote needs no confirmation") }.use { prepared ->
+            writer.prepareV5(dataset).use { prepared ->
                 assertEquals(5, prepared.protocol)
                 val objects = prepared.objects.associate { it.path to it.content }
                 val recovery = MemoryRecovery()

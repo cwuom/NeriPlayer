@@ -35,8 +35,7 @@
 - 数据对象前缀：`neriplayer-sync-v4-`，V5 沿用同一种对象
 - 显式记录协议与 record schema 版本
 - 缺失版本字段或遇到未知未来版本，立即中止读取与发布
-- 传统 JSON/GZIP 与 V3 格式仅供只读迁移
-- 旧客户端无法写入 V4，迁移前须升级共用同一同步目标的所有设备
+- V4 及更早的格式只读，发布一律写 V5。旧客户端读不了 V5，升级前须更新共用同一同步目标的所有设备
 
 #### V5 归档
 
@@ -57,7 +56,6 @@ V4 传输时每段歌词只存一份，读取时却要还原成每条记录都�
 
 - 元数据按有界块组织
 - 歌词全文按内容寻址复用
-- V4 的分块边界由记录内容决定，改动只影响所在的块：记录块从 64 KiB 起，歌词组从 128 KiB 起
 - 数字、时间戳与文本编码均精确可逆
 - 保留同曲不同内容的旧歌词候选、可空字段、原词基线与历史日桶元数据
 
@@ -238,16 +236,13 @@ V4 传输时每段歌词只存一份，读取时却要还原成每条记录都�
 
 #### 升级流程
 
-- 新安装和空远端使用 V4，数据放不进 V4 时直接写 V5
-- 已有同步地址首次升级时显示一次升级确认
-- 新增地址读取到合法传统载荷或 V3 时提示
+- 新安装和空远端直接使用 V5
+- 更新应用后，每个已有同步地址先弹出升级确认。确认所有设备都已更新之前，该地址暂停同步，包括后台同步
+- 新增地址读取到合法传统载荷、V3 或 V4 时同样先确认
 - 迁移许可绑定地址、实际内容指纹和来源/目标版本，其一变更即重新确认
-- 观察到该地址已使用 V4，才完成升级并移除提示
-- 数据放得进 V4 就一直写 V4，只更新应用不会触发升级
-- 已有远端且数据超出 V4 时，先整理旧歌词来源再试一次，仍放不下才请求升级到 V5，获准前远端保持原样
-- V5 许可绑定同步地址，不绑定远端内容，其他设备在确认期间继续同步不会让许可失效
-- 远端已是 V5 时一直写 V5
-- 数据放得进 V4 时也可以主动升级：点按设置里的「同步数据库版本」，确认所有设备都已更新后，下一次同步改写为 V5。不点按则保持 V4
+- 确认后立即同步并把整份云端数据改写为 V5，观察到该地址已使用 V5，才完成升级并移除提示。其他设备已经升级过的地址确认一次即可
+- 确认之后远端内容又被旧版设备改写，说明仍有设备没有更新，需要重新确认
+- 获准前不合并也不上传，远端保持原样
 - 失败或取消后可重试
 - 升级完整保留旧歌词
 - 历史有损开关已停用，不参与快照、迁移和投影，常驻压缩选项已移除
@@ -259,7 +254,6 @@ V4 传输时每段歌词只存一份，读取时却要还原成每条记录都�
 - 首次全库体积与压缩比取决于实际数据
 - 播放统计采用磁盘暂存与分页处理
 - 歌单、历史与歌词 registry 仍有列表开销
-- V4 写入上限：主元数据与旧歌词来源合计 32 MiB 展开后的载荷、131,072 个已知解码对象、131,072 段不重复的歌词正文，保证旧版应用和桌面端都能读取
 - V4 读取只计算归档自身，本机旧歌词账本不再占用这份额度
 - V5 分开计算留存的元数据和去重后的歌词正文，各为可用堆上限的四分之一，限制在 48 到 128 MiB，对象上限 1,048,576
 - 真正分页处理的统计不计入该聚合总额，单条记录仍有独立上限
@@ -290,7 +284,7 @@ V4 传输时每段歌词只存一份，读取时却要还原成每条记录都�
 
 真实服务测试使用独立临时目录，覆盖：
 
-- 首次 V4 发布与冷缓存重开
+- 首次发布与冷缓存重开
 - V3 升级
 - 歌词与分页统计完整性
 - 陈旧发布拒绝
@@ -353,8 +347,7 @@ After an upload, the device records published titles that match its original sna
 - Data object prefix: `neriplayer-sync-v4-`, shared by V5
 - Protocol and record schema versions are recorded explicitly
 - A missing version field or an unknown future version aborts both reads and publication
-- Legacy JSON/GZIP and V3 formats are read-only, for migration
-- Older clients cannot write V4, so upgrade every device sharing a target before migrating
+- V4 and earlier formats are read-only, and every publication writes V5. Older clients cannot read V5, so update every device sharing a target before upgrading
 
 #### V5 archives
 
@@ -375,7 +368,6 @@ V4 transfers each lyric once, but reading rebuilds a raw stream in which every r
 
 - Metadata is organized into bounded blocks
 - Lyric text is deduplicated by content address
-- V4 block boundaries depend on record content, so an edit only affects the block it falls in. Record blocks start at 64 KiB and lyric groups at 128 KiB
 - Numeric, timestamp, and text encodings are exactly reversible
 - Legacy lyric variants for the same song, nullable fields, original baselines, and historical daily-bucket metadata are retained
 
@@ -556,16 +548,13 @@ V4 transfers each lyric once, but reading rebuilds a raw stream in which every r
 
 #### Upgrade flow
 
-- New installations and empty targets use V4, or V5 directly when the data does not fit V4
-- Existing sync targets show a one-time upgrade prompt on first update
-- Newly configured targets prompt when validated legacy payloads or V3 data are found
+- New installations and empty targets use V5 directly
+- After the app is updated, every existing target asks for confirmation first. Syncing of that target, background sync included, stays paused until you confirm that all devices are updated
+- Newly configured targets ask as well when validated legacy payloads, V3, or V4 data are found
 - Approval binds the target, the actual content fingerprint, and the source/destination versions, and any change requires renewed approval
-- The upgrade completes and the prompt disappears only after V4 is observed for that target
-- Data that fits V4 stays on V4, so updating the app never triggers an upgrade by itself
-- When an existing target outgrows V4, the legacy source is tidied and tried once more. Only then is an upgrade to V5 requested, and the remote stays untouched until it is approved
-- V5 approval binds the sync target rather than the remote content, so other devices syncing in the meantime do not invalidate it
-- A target already on V5 stays on V5
-- Data that fits V4 can also be upgraded by choice: tap "Sync database version" in settings and confirm that every device is updated, and the next sync writes V5. Otherwise the target stays on V4
+- Confirming syncs at once and rewrites the whole remote as V5. The upgrade completes and the prompt disappears only after V5 is observed for that target. A target another device has already upgraded needs just one confirmation
+- If an outdated device rewrites the remote after the confirmation, some device was not updated, and a new confirmation is required
+- Nothing is merged or uploaded before approval, and the remote stays as it is
 - Failures and cancellations can be retried
 - The upgrade preserves legacy lyrics completely
 - The historical lossy preference is retired, takes no part in snapshots, migration, or projection, and the permanent compression option is removed
@@ -577,7 +566,6 @@ V4 transfers each lyric once, but reading rebuilds a raw stream in which every r
 - Initial archive size and compression ratio depend on the dataset
 - Playback statistics use disk staging and pagination
 - Playlists, history, and the lyric registry still carry in-memory list costs
-- V4 writes: main metadata and the legacy source combined are capped at 32 MiB of expanded payloads, 131,072 decoded objects and 131,072 distinct lyric bodies, which older app versions and the desktop client can read
 - V4 reads charge only the archive itself. The local legacy ledger no longer uses this allowance
 - V5 budgets retained metadata and deduplicated lyric bodies separately. Each gets a quarter of the maximum heap, bounded to 48 to 128 MiB, with up to 1,048,576 objects
 - Truly paged statistics are excluded from this aggregate total, with per-record limits still applied
@@ -608,7 +596,7 @@ For lyric sync details, see [Lyric synchronization](LYRIC_SYNC.md).
 
 Real provider tests use isolated temporary collections and cover:
 
-- Fresh V4 publication and cold-cache reopening
+- Fresh publication and cold-cache reopening
 - V3 migration
 - Complete lyrics and paged statistics
 - Stale publication rejection

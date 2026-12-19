@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.data.sync.host
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -20,104 +23,74 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** 容量不够才升级到 V5：许可按目标生效，读取不高于它的远端不会让许可失效 */
+/** 已经在 V4 上同步的设备更新应用后，必须先确认所有设备都已更新，才能继续同步 */
 class SyncProtocolV5UpgradeRepositoryTest {
     @get:Rule val temporary = TemporaryFolder()
     private val target = "a".repeat(64)
     private val other = "b".repeat(64)
-    private val expansion = SyncProtocolUpgradeChallenge(target, target, fromVersion = 4, toVersion = 5)
-    private val migration = SyncProtocolUpgradeChallenge(target, "1".repeat(64), fromVersion = 3, toVersion = 4)
+    private val fingerprint = "1".repeat(64)
+    private val challenge = SyncProtocolUpgradeChallenge(target, fingerprint, fromVersion = 4, toVersion = 5)
 
-    @Test fun `updating the app alone never asks a V4 target to upgrade`() = runTest {
-        withStore(File(temporary.root, "startup.preferences_pb")) { store ->
+    @Test fun `updating the app asks every target synced with V4 and pauses it until confirmed`() = runTest {
+        withStore("startup") { store ->
+            syncedWithV4(store)
             val repository = SyncProtocolUpgradeRepository(store)
-            repository.markCurrent(target)
             repository.initializeStartupTargets(setOf(target))
-            assertEquals(emptySet<String>(), repository.startupPendingFlow.first())
+            assertEquals(setOf(target), repository.startupPendingFlow.first())
             assertEquals(4, repository.versionFlow(target).first())
-            assertTrue(repository.canSyncTarget(target))
-        }
-    }
-
-    @Test fun `a V4 read keeps the pending and approved expansion until V5 is published`() = runTest {
-        withStore(File(temporary.root, "expansion.preferences_pb")) { store ->
-            val repository = SyncProtocolUpgradeRepository(store)
-            assertRequired(repository, expansion)
-            repository.markCurrent(target, 4)
-            assertEquals(listOf(expansion), repository.pendingFlow.first())
+            assertFalse(repository.approvedFlow.first())
             assertFalse(repository.canSyncTarget(target))
 
-            repository.confirmAllDevicesUpdated(true, expansion)
-            assertEquals(emptySet<String>(), repository.startupPendingFlow.first())
-            repository.markCurrent(target, 4)
-            repository.requireLegacyMigration(expansion)
+            assertRequired(repository, challenge)
+            assertFalse(repository.canSyncTarget(target))
+            repository.completeStartupUpgrade(target)
+            repository.confirmAllDevicesUpdated(true, challenge)
             assertTrue(repository.canSyncTarget(target))
-
-            repository.markCurrent(target, 5, published = true)
+            repository.requireLegacyMigration(challenge)
+            repository.markCurrent(target)
             assertEquals(5, repository.versionFlow(target).first())
-            assertEquals(emptyList<SyncProtocolUpgradeChallenge>(), repository.pendingFlow.first())
-            assertRequired(repository, expansion)
-        }
-    }
-
-    @Test fun `an approved expansion covers the baseline migration on the way but no other target`() = runTest {
-        withStore(File(temporary.root, "order.preferences_pb")) { store ->
-            val repository = SyncProtocolUpgradeRepository(store)
-            assertRequired(repository, expansion.copy(fromVersion = 0))
-            repository.confirmAllDevicesUpdated(true, expansion.copy(fromVersion = 0))
-            repository.requireLegacyMigration(migration)
-            repository.requireLegacyMigration(expansion.copy(fromVersion = 3))
-            assertRequired(repository, migration.copy(targetId = other))
-        }
-    }
-
-    @Test fun `a baseline approval never grants the expansion`() = runTest {
-        withStore(File(temporary.root, "baseline.preferences_pb")) { store ->
-            val repository = SyncProtocolUpgradeRepository(store)
-            assertRequired(repository, migration)
-            repository.confirmAllDevicesUpdated(true, migration)
-            repository.requireLegacyMigration(migration)
-            assertRequired(repository, expansion.copy(fromVersion = 3))
-        }
-    }
-
-    @Test fun `publishing within V4 settles an expansion that is no longer needed`() = runTest {
-        withStore(File(temporary.root, "settled.preferences_pb")) { store ->
-            val repository = SyncProtocolUpgradeRepository(store)
-            assertRequired(repository, expansion)
-            repository.markCurrent(target, 4, published = true)
-            assertEquals(emptyList<SyncProtocolUpgradeChallenge>(), repository.pendingFlow.first())
+            assertTrue(repository.startupPendingFlow.first().isEmpty())
+            repository.initializeStartupTargets(setOf(target))
             assertTrue(repository.canSyncTarget(target))
         }
     }
 
-    @Test fun `a user can approve V5 for a target that still fits V4`() = runTest {
-        withStore(File(temporary.root, "voluntary.preferences_pb")) { store ->
+    @Test fun `a V4 read keeps the approval and a V5 remote written by another device settles the prompt`() = runTest {
+        withStore("settled") { store ->
             val repository = SyncProtocolUpgradeRepository(store)
+            assertRequired(repository, challenge)
             repository.markCurrent(target, 4)
-            assertFalse(repository.expansionApproved(target))
-            repository.confirmAllDevicesUpdated(true, SyncProtocolUpgradeRepository.expansionChallenge(target, 4))
-            assertTrue(repository.expansionApproved(target))
-            assertFalse(repository.expansionApproved(other))
+            assertEquals(listOf(challenge), repository.pendingFlow.first())
+            repository.confirmAllDevicesUpdated(true, challenge)
+            repository.markCurrent(target, 4)
+            repository.requireLegacyMigration(challenge)
+            // 确认之后仍有旧版设备写入，说明并非所有设备都已更新，需要重新确认
+            assertRequired(repository, challenge.copy(fingerprint = "2".repeat(64)))
+            repository.markCurrent(target)
+            assertTrue(repository.pendingFlow.first().isEmpty())
             assertTrue(repository.canSyncTarget(target))
-            repository.markCurrent(target, 4)
-            assertTrue(repository.expansionApproved(target))
-            repository.markCurrent(target, 5, published = true)
-            assertFalse(repository.expansionApproved(target))
-            assertEquals(5, repository.versionFlow(target).first())
         }
     }
 
-    @Test fun `a voluntary approval cannot bypass a detected upgrade or a newer remote`() = runTest {
-        withStore(File(temporary.root, "voluntary-conflict.preferences_pb")) { store ->
+    @Test fun `confirmations left over from the V4 upgrade are dropped and asked again`() = runTest {
+        withStore("leftover") { store ->
+            syncedWithV4(store)
+            store.edit {
+                it[stringPreferencesKey("pending_legacy_$target")] = "3:4:$fingerprint"
+                it[stringPreferencesKey("approved_legacy_$other")] = "0:4:$fingerprint"
+            }
             val repository = SyncProtocolUpgradeRepository(store)
-            assertRequired(repository, migration)
-            assertTrue(runCatching { repository.confirmAllDevicesUpdated(true, expansion) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
-            repository.markCurrent(other, 5)
-            assertTrue(runCatching { repository.confirmAllDevicesUpdated(true, expansion.copy(targetId = other, fingerprint = other)) }
-                .exceptionOrNull() is SyncProtocolUpgradeRequiredException)
-            assertFalse(repository.expansionApproved(target))
-            assertFalse(repository.expansionApproved(other))
+            repository.initializeStartupTargets(setOf(target, other))
+            assertTrue(repository.pendingFlow.first().isEmpty())
+            assertEquals(setOf(target, other), repository.startupPendingFlow.first())
+            assertFalse(repository.canSyncTarget(target) || repository.canSyncTarget(other))
+        }
+    }
+
+    private suspend fun syncedWithV4(store: DataStore<Preferences>) {
+        store.edit {
+            it[intPreferencesKey("startup_registration_version")] = 4
+            it[intPreferencesKey("observed_protocol_$target")] = 4
         }
     }
 
@@ -127,10 +100,10 @@ class SyncProtocolV5UpgradeRepositoryTest {
         assertEquals(value, (failure as SyncProtocolUpgradeRequiredException).challenge)
     }
 
-    private suspend fun TestScope.withStore(file: File, action: suspend (DataStore<Preferences>) -> Unit) {
+    private suspend fun TestScope.withStore(name: String, action: suspend (DataStore<Preferences>) -> Unit) {
         val job = SupervisorJob()
         val store = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job), produceFile = { file }
+            scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job), produceFile = { File(temporary.root, "$name.preferences_pb") }
         )
         try { action(store) } finally { job.cancelAndJoin() }
     }

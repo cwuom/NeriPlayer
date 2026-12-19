@@ -110,7 +110,7 @@ class WebDavArchiveGcHttpTest {
     fun `a legacy backup rewritten after it was read is merged again instead of being replaced`() = runTest {
         val fixture = Fixture()
         fixture.files["backup"] = "first".toByteArray()
-        val observed = WebDavSyncBackend.Version(null, true, WebDavApiClient.calculateFingerprint("first".toByteArray()), remoteProtocol = 0)
+        val observed = WebDavSyncBackend.Version(null, true, WebDavApiClient.calculateFingerprint("first".toByteArray()))
         fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
             for (current in listOf("second".toByteArray(), null)) {
                 if (current == null) fixture.files.remove("backup") else fixture.files["backup"] = current
@@ -556,7 +556,7 @@ class WebDavArchiveGcHttpTest {
         }
         val next = payload.copy(playlists = listOf(payload.playlists.single().copy(name = "changed")))
         val nextPaths = fixture.archive.playbackDatasets.fromLegacy(next).use { data ->
-            fixture.archive.prepareCancellable(data).use { it.paths }
+            fixture.archive.prepareV5(data).use { it.paths }
         }
         val removed = first.knownPaths - nextPaths
         assertTrue(removed.isNotEmpty())

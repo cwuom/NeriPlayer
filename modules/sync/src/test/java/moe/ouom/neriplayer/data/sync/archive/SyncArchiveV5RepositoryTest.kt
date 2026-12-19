@@ -19,9 +19,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveExpandedLimits
-import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataBudget
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
-import moe.ouom.neriplayer.data.sync.archive.budget.requireV4SharedCapacity
 import moe.ouom.neriplayer.data.sync.archive.compact.SyncLyricBodyCodec
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Format
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Objects
@@ -46,7 +44,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,7 +68,7 @@ class SyncArchiveV5RepositoryTest {
 
     @Test fun aLibraryWithSharedLyricsRoundTripsAndStoresEachBodyOnce() = runBlocking {
         val input = library(300)
-        val published = publish(input) { it.prepareExpanded(this) }
+        val published = publish(input) { it.prepareV5(this) }
         val manifest = SyncArchiveV5Format.readManifest(published.content)
         assertEquals(5, SyncArchiveRepository.protocolVersion(published.content))
         assertTrue(SyncArchiveRepository.isManifest(published.content))
@@ -93,10 +90,10 @@ class SyncArchiveV5RepositoryTest {
     }
 
     @Test fun republishingTheSameLibraryReusesEveryObject() = runBlocking {
-        val published = publish(library(200)) { it.prepareExpanded(this) }
+        val published = publish(library(200)) { it.prepareV5(this) }
         val reader = SyncArchiveRepository(temporary.newFolder())
         dataset(reader, published).use { dataset ->
-            reader.prepareAdaptive(dataset, remoteProtocol = 5) { error("a V5 remote never asks again") }.use { again ->
+            reader.prepareV5(dataset).use { again ->
                 assertEquals(published.objects.keys, again.paths)
                 assertTrue(again.objects(published.objects.keys).none())
             }
@@ -104,7 +101,7 @@ class SyncArchiveV5RepositoryTest {
         val changed = library(200).let { it.copy(playlists = listOf(it.playlists.single().let { list ->
             list.copy(songs = list.songs + song(999)) })) }
         read(published, reader).close()
-        val incremental = publish(changed, reader) { it.prepareExpanded(this) }
+        val incremental = publish(changed, reader) { it.prepareV5(this) }
         val before = SyncArchiveV5Format.readManifest(published.content)
         val after = SyncArchiveV5Format.readManifest(incremental.content)
         assertEquals(before.main.base, after.main.base)
@@ -116,46 +113,29 @@ class SyncArchiveV5RepositoryTest {
         }
         // 改回原样时补丁消失，又回到与基线完全相同的归档
         read(Published(incremental, published), reader).close()
-        val reverted = publish(library(200), reader) { it.prepareExpanded(this) }
+        val reverted = publish(library(200), reader) { it.prepareV5(this) }
         assertEquals(before.main, SyncArchiveV5Format.readManifest(reverted.content).main)
     }
 
-    @Test fun smallLibrariesStayOnV4AndAnOversizedOneMovesToV5OnlyWithConsent() = runBlocking {
-        val small = publish(library(3)) { it.prepareAdaptive(this, remoteProtocol = 4) { error("V4 still fits") } }
-        assertEquals(4, small.protocol)
-
+    @Test fun aLibraryBeyondTheV4LimitsIsPublishedWhole() = runBlocking {
         val oversized = library(60)
-        val limits = SyncArchiveMetadataLimits(maxPayloadBytes = 40_000)
-        val refused = IllegalStateException("confirm first")
         val directory = temporary.newFolder()
-        val writer = SyncArchiveRepository(directory, limits)
+        val writer = SyncArchiveRepository(directory, SyncArchiveMetadataLimits(maxPayloadBytes = 40_000))
         writer.playbackDatasets.fromLegacy(oversized).use { dataset ->
-            val failure = runCatching { writer.prepareAdaptive(dataset, remoteProtocol = 4) { throw refused } }.exceptionOrNull()
-            assertSame(refused, failure)
-            assertNoWorkspace(directory)
-            var asked = 0
-            writer.prepareAdaptive(dataset, remoteProtocol = 4) { asked++ }.use { assertEquals(5, it.protocol) }
-            assertEquals(1, asked)
-            writer.prepareAdaptive(dataset, remoteProtocol = null) { error("an empty remote has no other reader") }.use {
-                assertEquals(5, it.protocol)
-            }
+            assertTrue(runCatching { writer.prepareCancellable(dataset).close() }.exceptionOrNull() is SyncArchiveCapacityException)
+            val published = Published(writer.prepareV5(dataset))
+            read(published).use { assertEquals(SyncSongLyricMergePolicy.converge(oversized).playlists, it.readForTest().playlists) }
         }
         assertNoWorkspace(directory)
     }
 
-    @Test fun duplicatedLegacyCandidatesAreTidiedBeforeGivingUpOnV4() = runBlocking {
+    @Test fun duplicatedLegacyCandidatesAreTidiedWhileMovingToV5() = runBlocking {
         val candidate = SyncSong(id = 8, matchedLyric = lyric(8))
         val source = V4SourceFixture(temporary, (1..200).map { candidate.copy(name = "仅展示字段不同$it") })
-        val reader = SyncArchiveRepository(temporary.newFolder(), SyncArchiveMetadataLimits(maxPayloadBytes = source.payloadBytes))
+        val reader = SyncArchiveRepository(temporary.newFolder())
         source.adopt(reader)
-        reader.playbackDatasets.fromLegacy(library(3)).use { dataset ->
-            assertTrue(runCatching { reader.prepareCancellable(dataset).close() }.exceptionOrNull() is SyncArchiveCapacityException)
-            reader.prepareAdaptive(dataset, remoteProtocol = 4) { error("compacting the source is enough") }.use { prepared ->
-                assertEquals(4, prepared.protocol)
-                val legacy = requireNotNull(SyncArchiveRepository.originalManifest(prepared.content).legacyLyrics)
-                assertEquals(1L, legacy.recordCount)
-            }
-        }
+        val published = publish(library(3), reader) { it.prepareV5(this) }
+        assertEquals(1L, SyncArchiveV5Format.readManifest(published.content).legacy.records)
     }
 
     @Test fun movingToV5CarriesTheWholeLegacySourceAndKeepsItStable() = runBlocking {
@@ -168,9 +148,9 @@ class SyncArchiveV5RepositoryTest {
 
         val recovery = LedgerRecovery()
         val device = SyncArchiveRepository(temporary.newFolder(), recovery)
-        val first = dataset(device, v4).use { Published(device.prepareExpanded(it)) }
+        val first = dataset(device, v4).use { Published(device.prepareV5(it)) }
         val other = SyncArchiveRepository(temporary.newFolder(), recovery)
-        val second = dataset(other, first).use { Published(other.prepareExpanded(it)) }
+        val second = dataset(other, first).use { Published(other.prepareV5(it)) }
         val firstManifest = SyncArchiveV5Format.readManifest(first.content)
         assertEquals(firstManifest.legacy, SyncArchiveV5Format.readManifest(second.content).legacy)
         assertEquals(2L, firstManifest.legacy.records)
@@ -183,7 +163,7 @@ class SyncArchiveV5RepositoryTest {
     }
 
     @Test fun aLargeChangeOrADamagedLocalBaseWritesANewBaseInsteadOfALongPatch() = runBlocking {
-        val published = publish(library(200)) { it.prepareExpanded(this) }
+        val published = publish(library(200)) { it.prepareV5(this) }
         val before = SyncArchiveV5Format.readManifest(published.content)
         val random = Random(11)
         fun noisy(count: Int, length: Int) = library(200).let { data -> data.copy(recentPlays = (1..count).map { index ->
@@ -194,7 +174,7 @@ class SyncArchiveV5RepositoryTest {
         for (data in listOf(noisy(40, 160), noisy(2_000, 160))) {
             val device = SyncArchiveRepository(temporary.newFolder())
             read(published, device).close()
-            val next = publish(data, device) { it.prepareExpanded(this) }
+            val next = publish(data, device) { it.prepareV5(this) }
             val main = SyncArchiveV5Format.readManifest(next.content).main
             assertNull(main.patch.root)
             assertNotEquals(before.main.base, main.base)
@@ -207,13 +187,13 @@ class SyncArchiveV5RepositoryTest {
         read(published, device).close()
         File(directory, "v5-base.records").let { base -> base.writeBytes(base.readBytes().also { it[20] = (it[20] + 1).toByte() }) }
         val edited = library(200).copy(recentPlays = emptyList())
-        val next = publish(edited, device) { it.prepareExpanded(this) }
+        val next = publish(edited, device) { it.prepareV5(this) }
         assertNull(SyncArchiveV5Format.readManifest(next.content).main.patch.root)
         read(Published(next, published)).use { assertTrue(it.readForTest().recentPlays.isEmpty()) }
     }
 
     @Test fun everyDeclaredTotalIsCheckedBeforeAnyDownload() = runBlocking {
-        val manifest = SyncArchiveV5Format.readManifest(publish(library(40)) { it.prepareExpanded(this) }.content)
+        val manifest = SyncArchiveV5Format.readManifest(publish(library(40)) { it.prepareV5(this) }.content)
         val main = manifest.main
         val pool = manifest.pool
         val stream = main.base.stream
@@ -236,14 +216,6 @@ class SyncArchiveV5RepositoryTest {
         }
     }
 
-    @Test fun theSharedV4CapacityCountsRecordsBytesAndObjectsSeparately() {
-        val bytes = SyncArchiveLimits.MAX_V4_SHARED_RAW_BYTES
-        val count = SyncArchiveLimits.MAX_V4_SHARED_RECORDS
-        requireV4SharedCapacity(count, bytes, count)
-        for ((records, raw, objects) in listOf(Triple(count + 1, 0L, 0L), Triple(0L, bytes + 1, 0L), Triple(0L, 0L, count + 1)))
-            assertThrows(SyncArchiveCapacityException::class.java) { requireV4SharedCapacity(records, raw, objects) }
-    }
-
     @Test fun damagedLocalCopiesOfALegacySourceStopThePublication() = runBlocking {
         val candidates = SyncData(lyricOverrides = listOf(SyncSong(id = 1, album = "netease", originalLyric = "旧歌词".repeat(40))))
         for (length in listOf(0, -1, Int.MAX_VALUE)) {
@@ -260,7 +232,7 @@ class SyncArchiveV5RepositoryTest {
     }
 
     @Test fun corruptedOrMissingPartsNeverProduceADataset() = runBlocking {
-        val published = publish(library(40)) { it.prepareExpanded(this) }
+        val published = publish(library(40)) { it.prepareV5(this) }
         for (path in published.objects.keys) {
             val staging = temporary.newFolder()
             val reader = SyncArchiveRepository(temporary.newFolder())
@@ -294,7 +266,7 @@ class SyncArchiveV5RepositoryTest {
     }
 
     @Test fun anArchiveLargerThanTheDeviceStorageStopsBeforeAnyDownload() = runBlocking {
-        val published = publish(library(3)) { it.prepareExpanded(this) }
+        val published = publish(library(3)) { it.prepareV5(this) }
         val manifest = SyncArchiveV5Format.readManifest(published.content)
         val huge = SyncArchiveV5Format.manifest(manifest.copy(main = manifest.main.copy(rawBytes = 1L shl 55, base = manifest.main.base.copy(rawBytes = 1L shl 55, rawHash = "0".repeat(64)), rawHash = "0".repeat(64))))
         val failure = SyncArchiveRepository(temporary.newFolder()).read(huge) { error("must not download") }.exceptionOrNull()
@@ -306,7 +278,7 @@ class SyncArchiveV5RepositoryTest {
             SyncSong(id = index + 1L, album = "netease", originalLyric = text.repeat(1_100_000)) }
         val writer = SyncArchiveRepository(temporary.newFolder())
         writer.captureLegacyLyrics(SyncData(lyricOverrides = huge))
-        val published = publish(SyncData(lastModified = 1), writer) { it.prepareExpanded(this) }
+        val published = publish(SyncData(lastModified = 1), writer) { it.prepareV5(this) }
         val recovery = LedgerRecovery()
         read(published, SyncArchiveRepository(temporary.newFolder(), recovery)).close()
         assertEquals(huge, recovery.ledger)
@@ -323,7 +295,7 @@ class SyncArchiveV5RepositoryTest {
         val text = retained.readText(Charsets.ISO_8859_1)
         assertTrue("ORIGINAL TEXT" in text)
         retained.writeText(text.replace("ORIGINAL TEXT", "REPLACED TEXT"), Charsets.ISO_8859_1)
-        assertTrue(runCatching { publish(library(2), repository) { it.prepareExpanded(this) } }.isFailure)
+        assertTrue(runCatching { publish(library(2), repository) { it.prepareV5(this) } }.isFailure)
     }
 
     @Test fun sharedBodiesAreBoundedByTheirExpandedSizeAndMustBeValidText() = runBlocking {
@@ -347,27 +319,19 @@ class SyncArchiveV5RepositoryTest {
         }
     }
 
-    @Test fun recheckedLegacyRecordsCountTowardTheSharedObjectLimit() {
-        val budget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits())
-        budget.isolated().encode(SyncSong.serializer(), SyncSong(id = 1)) {}
-        val encoded = budget.writtenObjects
-        budget.beginRecord(10)
-        assertEquals(encoded + 1, budget.writtenObjects)
-    }
-
     private fun forge(value: SyncArchiveV5Manifest): ByteArray =
         SyncArchiveV4Format.seal("NPSYNC05".toByteArray(), ProtoBuf.encodeToByteArray(value))
 
     @Test fun eachCapacityLimitIsExactAndReportedAsCapacity() = runBlocking {
         val input = library(20)
-        val published = publish(input) { it.prepareExpanded(this) }
+        val published = publish(input) { it.prepareV5(this) }
         val bytes = SyncArchiveV5Format.readManifest(published.content).pool.bodyBytes
         val metadata = SyncArchiveMetadataLimits()
         fun limits(lyricBytes: Long, values: SyncArchiveMetadataLimits = metadata) = SyncArchiveExpandedLimits(values, lyricBytes)
         fun repository(value: SyncArchiveExpandedLimits) = SyncArchiveRepository(temporary.newFolder(), metadata, expandedLimits = value)
 
         read(published, repository(limits(bytes))).close()
-        publish(input, repository(limits(bytes))) { it.prepareExpanded(this) }
+        publish(input, repository(limits(bytes))) { it.prepareV5(this) }
         for (small in listOf(limits(bytes - 1), limits(bytes, SyncArchiveMetadataLimits(maxPayloadBytes = 500)),
             limits(bytes, SyncArchiveMetadataLimits(maxObjects = 10)))) {
             val downloaded = ConcurrentHashMap.newKeySet<String>()
@@ -379,7 +343,7 @@ class SyncArchiveV5RepositoryTest {
             assertTrue(failure is SyncArchiveCapacityException)
             if (small.lyricBytes < bytes) assertTrue(downloaded.isEmpty())
             val writer = repository(small)
-            val rejected = runCatching { publish(input, writer) { it.prepareExpanded(this) } }.exceptionOrNull()
+            val rejected = runCatching { publish(input, writer) { it.prepareV5(this) } }.exceptionOrNull()
             assertTrue(rejected is SyncArchiveCapacityException)
             assertTrue(writer.lastReferencedPaths.isEmpty())
         }
@@ -390,14 +354,14 @@ class SyncArchiveV5RepositoryTest {
         val songs = listOf("#" + "a".repeat(64), "=等号开头", "#", huge, "\uFEFF带标记")
             .mapIndexed { index, text -> SyncSong(id = index + 1L, album = "netease", matchedLyric = text, lyricSyncEdited = true, lyricSyncRevision = 2) }
         val input = SyncData(lastModified = 1, lyricOverrides = songs)
-        val published = publish(input) { it.prepareExpanded(this) }
+        val published = publish(input) { it.prepareV5(this) }
         read(published).use { restored ->
             assertEquals(songs.map { it.matchedLyric }, restored.data.lyricOverrides.sortedBy { it.id }.map { it.matchedLyric })
         }
     }
 
     @Test fun webDavPublicationsGetTheirOwnIdentityWithoutChangingTheClosure() = runBlocking {
-        val published = publish(library(5)) { it.prepareExpanded(this) }
+        val published = publish(library(5)) { it.prepareV5(this) }
         val first = SyncArchiveRepository.webDavPublicationContent(published.content)
         val second = SyncArchiveRepository.webDavPublicationContent(published.content)
         assertFalse(first.contentEquals(second))
@@ -408,7 +372,7 @@ class SyncArchiveV5RepositoryTest {
     }
 
     @Test fun anEmptyDatasetIsAValidV5Archive() = runBlocking {
-        val published = publish(SyncData(lastModified = 7)) { it.prepareExpanded(this) }
+        val published = publish(SyncData(lastModified = 7)) { it.prepareV5(this) }
         val repository = SyncArchiveRepository(temporary.newFolder())
         dataset(repository, published).use { assertEquals(SyncData(lastModified = 7), it.readForTest()) }
         assertNull(repository.read(published.content, published::fetch).exceptionOrNull())

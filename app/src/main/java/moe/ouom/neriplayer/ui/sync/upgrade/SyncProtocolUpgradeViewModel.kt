@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
-import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import moe.ouom.neriplayer.data.model.sync.SyncResult
@@ -52,8 +51,6 @@ internal data class SyncProtocolUpgradeUiState(
     val approved: Boolean? = null,
     val challenge: SyncProtocolUpgradeChallenge? = null,
     val startupTargetId: String? = null,
-    /** 旧格式仍放得下，升级由用户主动发起，不升级也能照常同步 */
-    val voluntary: Boolean = false,
     val dialogRequested: Boolean = false,
     val allDevicesUpdated: Boolean = false,
     val isSaving: Boolean = false,
@@ -68,22 +65,10 @@ internal data class SyncProtocolUpgradeUiState(
     val canConfirm: Boolean
         get() = targetId != null && approved == false && dialogRequested && allDevicesUpdated && !isSaving
 
-    /** 启动升级固定到基线协议，检测到的升级以远端和容量要求的版本为准 */
-    val targetVersion: Int
-        get() = challenge?.toVersion ?: SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION
-
-    fun canOpenUpgrade(target: String?, version: Int?): Boolean {
-        if (version == null || isSaving) return false
-        return version in 0 until SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION ||
-            target != null && (challenge?.targetId == target || offersVoluntaryUpgrade(version))
-    }
-
-    fun offersVoluntaryUpgrade(version: Int?): Boolean = version == SyncProtocolUpgradeRepository.BASELINE_PROTOCOL_VERSION
-
     fun withPendingChallenge(pending: SyncProtocolUpgradeChallenge?, startup: String? = null): SyncProtocolUpgradeUiState {
         val hasPending = pending != null || startup != null
         if (!hasPending || pending != challenge || startup != startupTargetId) {
-            return copy(approved = !hasPending, challenge = pending, startupTargetId = startup, voluntary = false,
+            return copy(approved = !hasPending, challenge = pending, startupTargetId = startup,
                 dialogRequested = false, allDevicesUpdated = false, hasError = false, errorDetail = null)
         }
         return copy(approved = false, hasError = false, errorDetail = null)
@@ -166,8 +151,7 @@ internal class SyncProtocolUpgradeViewModel(
     }
 
     private fun updatePendingState() {
-        // 主动升级的对话框不对应任何待确认记录，后台状态变化不能把它关掉
-        if (uiState.value.isSaving || uiState.value.voluntary) return
+        if (uiState.value.isSaving) return
         val previous = uiState.value.challenge to uiState.value.startupTargetId
         val retained = pendingRequest(uiState.value.targetId)
         val (challenge, startup) = if (retained.first != null || retained.second != null) retained else pendingRequest()
@@ -184,18 +168,6 @@ internal class SyncProtocolUpgradeViewModel(
             if (state.isSaving || state.dialogRequested) state
             else state.copy(challenge = challenge, startupTargetId = startup, approved = false,
                 dialogRequested = true, allDevicesUpdated = false, hasError = false, errorDetail = null)
-        }
-    }
-
-    /** 有待处理的升级时先处理它，否则在旧格式仍可用的目标上提供主动升级 */
-    fun openUpgrade(targetId: String, version: Int?) {
-        val (challenge, startup) = pendingRequest(targetId)
-        if (challenge != null || startup != null || !uiState.value.offersVoluntaryUpgrade(version)) return openConfirmation(targetId)
-        mutableUiState.update { state ->
-            if (state.isSaving || state.dialogRequested) state
-            else state.copy(challenge = SyncProtocolUpgradeRepository.expansionChallenge(targetId, checkNotNull(version)),
-                startupTargetId = null, voluntary = true, approved = false, dialogRequested = true,
-                allDevicesUpdated = false, hasError = false, errorDetail = null)
         }
     }
 
@@ -228,7 +200,7 @@ internal class SyncProtocolUpgradeViewModel(
                 NPLogger.i("SyncProtocolUpgrade", "Upgrade confirmation required: target=${challenge.targetId.take(8)}, v${challenge.fromVersion} -> v${challenge.toVersion}")
                 retrySync = onRetry
                 mutableUiState.update {
-                    it.copy(approved = false, challenge = challenge, startupTargetId = null, voluntary = false, dialogRequested = true,
+                    it.copy(approved = false, challenge = challenge, startupTargetId = null, dialogRequested = true,
                         allDevicesUpdated = false, hasError = false, errorDetail = null)
                 }
             } catch (error: CancellationException) {
@@ -261,9 +233,7 @@ internal class SyncProtocolUpgradeViewModel(
         retrySync = null
         savedChallenge = null
         mutableUiState.update {
-            if (it.voluntary) it.copy(approved = true, challenge = null, voluntary = false, dialogRequested = false,
-                allDevicesUpdated = false, hasError = false, errorDetail = null)
-            else it.copy(dialogRequested = false, allDevicesUpdated = false, hasError = false, errorDetail = null)
+            it.copy(dialogRequested = false, allDevicesUpdated = false, hasError = false, errorDetail = null)
         }
         updatePendingState()
         return true
@@ -371,7 +341,7 @@ internal class SyncProtocolUpgradeViewModel(
         retrySync = null
         savedChallenge = null
         mutableUiState.update {
-            it.copy(approved = false, challenge = challenge, startupTargetId = null, voluntary = false, dialogRequested = true,
+            it.copy(approved = false, challenge = challenge, startupTargetId = null, dialogRequested = true,
                 allDevicesUpdated = false, hasError = false, errorDetail = null)
         }
     }
@@ -384,7 +354,7 @@ internal class SyncProtocolUpgradeViewModel(
         retrySync = null
         mutableUiState.update {
             it.copy(approved = next == null && startup == null, challenge = next, startupTargetId = startup,
-                voluntary = false, dialogRequested = false, allDevicesUpdated = false, hasError = false, errorDetail = null,
+                dialogRequested = false, allDevicesUpdated = false, hasError = false, errorDetail = null,
                 syncResult = result)
         }
     }

@@ -29,14 +29,11 @@
     <string name="sync_database_version_title">Sync database version</string>
     <string name="sync_database_version_legacy">Legacy</string>
     <string name="sync_database_version_number">V%1$d</string>
-    <string name="sync_database_version_upgradable">V%1$d. Tap to upgrade to V%2$d and upload only what changed</string>
     <string name="sync_upgrade_title">Upgrade sync database</string>
     <string name="sync_upgrade_warning_title">Sync database upgrade required</string>
     <string name="sync_upgrade_warning_message">The sync database needs an upgrade. Update every sync device, then tap here to upgrade and sync.</string>
-    <string name="sync_upgrade_message">Update every device using sync to a version that supports V%1$d. Confirming immediately syncs and upgrades cloud data. Choose Not now if any device has not been updated.</string>
-    <string name="sync_upgrade_lossless_hint">All legacy lyrics are preserved and compressed losslessly, reducing duplicate storage and transfers. This prompt disappears after the upgrade completes.</string>
-    <string name="sync_upgrade_capacity_hint">Your library and lyrics no longer fit the older format. After the upgrade each lyric is stored once, nothing is removed, and sync is no longer held to the old limit.</string>
-    <string name="sync_upgrade_incremental_hint">After the upgrade each sync uploads only what changed, a few KB for a played song or a new lyric. Nothing is removed. Devices that have not been updated can no longer sync.</string>
+    <string name="sync_upgrade_message">Update every device using sync to a version that supports V5. Confirming immediately syncs and upgrades cloud data, and sync stays paused until you confirm. Choose Not now if any device has not been updated.</string>
+    <string name="sync_upgrade_lossless_hint">After the upgrade each lyric is stored once and each sync uploads only what changed. Nothing is removed. Devices that have not been updated can no longer sync. This prompt disappears after the upgrade completes.</string>
     <string name="sync_capacity_exceeded">Your library and lyrics exceed what this device can process safely. Neither cloud nor local data was changed. Sync from a device with more memory or from a computer.</string>
     <string name="sync_upgrade_syncing">Upgrading and syncing, please wait</string>
     <string name="sync_upgrade_attempt_failed">The upgrade or sync did not finish. Check your connection and available storage, then retry.</string>

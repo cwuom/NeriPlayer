@@ -49,7 +49,7 @@ class SyncProtocolUpgradeRepositoryTest {
         val repository = SyncProtocolUpgradeRepository(FaultInjectingDataStore())
         assertTrue(repository.approvedFlow.first())
         assertNull(repository.pendingChallengeFlow.first())
-        assertEquals(4, repository.versionFlow(first.targetId).first())
+        assertEquals(5, repository.versionFlow(first.targetId).first())
         assertEquals("synced", repository.executeIfApproved { Result.success("synced") }.getOrThrow())
     }
 
@@ -73,7 +73,7 @@ class SyncProtocolUpgradeRepositoryTest {
     }
 
     @Test fun `old global approval cannot authorize newly detected legacy data`() = runTest {
-        for (version in listOf(2, 3)) {
+        for (version in listOf(2, 3, 4)) {
             val repository = SyncProtocolUpgradeRepository(FaultInjectingDataStore(preferencesOf(ApprovedVersion to version)))
             assertTrue(repository.approvedFlow.first())
             detect(repository, first)
@@ -103,7 +103,7 @@ class SyncProtocolUpgradeRepositoryTest {
         repository.confirmAllDevicesUpdated(true, first)
         repository.markCurrent(first.targetId)
         assertNull(repository.pendingChallengeFlow.first())
-        assertEquals(4, repository.versionFlow(first.targetId).first())
+        assertEquals(5, repository.versionFlow(first.targetId).first())
         detect(repository, first)
     }
 

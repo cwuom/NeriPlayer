@@ -16,7 +16,6 @@ internal class V4SourceFixture(private val temporary: TemporaryFolder, songs: Li
     private val cache = SyncArchiveCache(directory)
     private val content: ByteArray
     private val objects = HashMap<String, ByteArray>()
-    val payloadBytes: Long
 
     init {
         val chunks = ArrayList<SyncArchiveRef>()
@@ -32,7 +31,6 @@ internal class V4SourceFixture(private val temporary: TemporaryFolder, songs: Li
         chunks += cache.store(raw.toByteArray(), index = false)
         val root = chunks.single()
         objects[root.path] = cache.readCompressed(root)
-        payloadBytes = raw.size() - songs.size * 5L
         val source = SyncLegacyLyricSource(root, songs.size.toLong(), raw.size().toLong(), 1)
         content = SyncArchiveCodec.manifest(SyncArchiveManifest(3, SyncData(lastModified = 1), null, 0, 0, 0, source))
     }

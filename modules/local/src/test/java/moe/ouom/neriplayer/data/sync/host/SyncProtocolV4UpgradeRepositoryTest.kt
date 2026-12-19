@@ -29,9 +29,9 @@ class SyncProtocolV4UpgradeRepositoryTest {
     private val target = "a".repeat(64)
     private val other = "b".repeat(64)
     private val fingerprint = "1".repeat(64)
-    private val challenge = SyncProtocolUpgradeChallenge(target, fingerprint, fromVersion = 3, toVersion = 4)
+    private val challenge = SyncProtocolUpgradeChallenge(target, fingerprint, fromVersion = 3, toVersion = 5)
 
-    @Test fun `existing observed V3 targets register for V4 and remain V3 after reopening`() = runTest {
+    @Test fun `existing observed V3 targets register for the current protocol and remain V3 after reopening`() = runTest {
         val file = File(temporary.root, "observed-v3.preferences_pb")
         withStore(file) { store ->
             store.edit {
@@ -48,12 +48,12 @@ class SyncProtocolV4UpgradeRepositoryTest {
             val repository = SyncProtocolUpgradeRepository(store)
             repository.initializeStartupTargets(setOf(target, other))
             assertEquals(3, repository.versionFlow(target).first())
-            assertEquals(4, store.data.first()[intPreferencesKey("startup_registration_version")])
+            assertEquals(5, store.data.first()[intPreferencesKey("startup_registration_version")])
             assertEquals(setOf(target, other), repository.startupPendingFlow.first())
         }
     }
 
-    @Test fun `V3 observation cannot complete a V4 migration and V4 completion is target specific`() = runTest {
+    @Test fun `an older observation cannot complete a migration and completion is target specific`() = runTest {
         withStore(File(temporary.root, "versions.preferences_pb")) { store ->
             val repository = SyncProtocolUpgradeRepository(store)
             repository.initializeStartupTargets(setOf(target, other))
@@ -64,7 +64,10 @@ class SyncProtocolV4UpgradeRepositoryTest {
             assertTrue(target in repository.startupPendingFlow.first())
             repository.requireLegacyMigration(challenge)
             repository.markCurrent(target, 4)
-            assertEquals(4, repository.versionFlow(target).first())
+            assertTrue(target in repository.startupPendingFlow.first())
+            repository.requireLegacyMigration(challenge)
+            repository.markCurrent(target, 5)
+            assertEquals(5, repository.versionFlow(target).first())
             assertEquals(setOf(other), repository.startupPendingFlow.first())
             assertTrue(repository.canSyncTarget(target))
             assertRequired(repository, challenge)
@@ -86,7 +89,7 @@ class SyncProtocolV4UpgradeRepositoryTest {
         }
     }
 
-    @Test fun `old fingerprint approval cannot authorize a new V4 migration`() = runTest {
+    @Test fun `old fingerprint approval cannot authorize a new migration`() = runTest {
         withStore(File(temporary.root, "old-approval.preferences_pb")) { store ->
             store.edit {
                 it[intPreferencesKey("approved_protocol_version")] = 3

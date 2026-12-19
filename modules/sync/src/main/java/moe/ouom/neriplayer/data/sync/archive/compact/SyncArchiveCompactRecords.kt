@@ -12,15 +12,8 @@ import java.util.zip.CRC32
 internal object SyncArchiveCompactRecords {
     private val MAIN_MAGIC = "NPCOMP01".toByteArray(Charsets.US_ASCII)
     private val LEGACY_MAGIC = "NPORDR01".toByteArray(Charsets.US_ASCII)
-    /** V5 的基线很少重写，块大一些压得更小；V4 每次改动都要重传所在的块，块必须小 */
-    private val BASELINE_BLOCKS = StableBlocks(1024 * 1024, 1023L)
-    private val EDITABLE_BLOCKS = StableBlocks(64 * 1024, 255L)
-
-    /** 边界由记录内容决定，前面增减记录时后面的块保持原样 */
-    private class StableBlocks(private val minimumBytes: Int, private val mask: Long) {
-        fun endsAt(raw: ByteArray, blockBytes: Int): Boolean =
-            blockBytes >= minimumBytes && CRC32().apply { update(raw) }.value and mask == 0L
-    }
+    private const val STABLE_BLOCK_BYTES = 1024 * 1024
+    private const val BOUNDARY_MASK = 1023L
 
     class Packed internal constructor(
         val mainParts: List<File>,
@@ -39,23 +32,26 @@ internal object SyncArchiveCompactRecords {
 
     /** 单独成流的记录，不依赖其他流的字典；正文已是引用，不再抽取歌词 */
     fun packAlone(records: InputStream, workspace: File, checkActive: () -> Unit): Packed =
-        pack(records, ByteArray(0).inputStream(), workspace, poolLyrics = false, BASELINE_BLOCKS, checkActive)
+        pack(records, ByteArray(0).inputStream(), workspace, poolLyrics = false, checkActive)
 
     fun pack(main: InputStream, legacy: InputStream, workspace: File, checkActive: () -> Unit): Packed =
-        pack(main, legacy, workspace, poolLyrics = true, EDITABLE_BLOCKS, checkActive)
+        pack(main, legacy, workspace, poolLyrics = true, checkActive)
+
+    /** 边界由记录内容决定，前面增减记录时后面的块保持原样 */
+    private fun endsBlock(raw: ByteArray, blockBytes: Int): Boolean =
+        blockBytes >= STABLE_BLOCK_BYTES && CRC32().apply { update(raw) }.value and BOUNDARY_MASK == 0L
 
     private fun pack(
         main: InputStream,
         legacy: InputStream,
         workspace: File,
         poolLyrics: Boolean,
-        blocks: StableBlocks,
         checkActive: () -> Unit
     ): Packed {
         checkActive()
         val directory = SyncArchiveStaging.createDirectory(workspace, "compact-")
         try {
-            SyncLyricPoolFiles(directory, checkActive = checkActive).use { pool ->
+            SyncLyricPoolFiles(directory, checkActive).use { pool ->
                 val mainParts = ArrayList<File>()
                 val legacyParts = ArrayList<File>()
                 var block = SyncCompactBlock(pool, checkActive, poolLyrics)
@@ -96,7 +92,7 @@ internal object SyncArchiveCompactRecords {
                     if (!block.accepts(parsed)) flush()
                     if (!block.accepts(parsed)) literal(raw.inputStream(), kind, raw.size, legacyRecord)
                     else block.add(parsed, legacyRecord)
-                    if (blocks.endsAt(raw, block.metadataBytes)) flush()
+                    if (endsBlock(raw, block.metadataBytes)) flush()
                 }
                 fun consume(input: InputStream, legacyRecord: Boolean) {
                     val frames = DataInputStream(input)
@@ -111,8 +107,6 @@ internal object SyncArchiveCompactRecords {
                     }
                 }
                 consume(main, false)
-                // 旧来源从不改变，单独成块后不会随曲库的改动重传
-                flush()
                 consume(legacy, true)
                 flush()
                 if (mainParts.isEmpty()) mainParts += File(directory, "main-empty").apply { writeBytes(MAIN_MAGIC) }

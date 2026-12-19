@@ -30,7 +30,7 @@ class SyncProtocolFutureStateRecoveryTest {
     private val target = "a".repeat(64)
     private val other = "b".repeat(64)
     private val fingerprint = "1".repeat(64)
-    private val legacyChallenge = SyncProtocolUpgradeChallenge(target, fingerprint, fromVersion = 3, toVersion = 4)
+    private val legacyChallenge = SyncProtocolUpgradeChallenge(target, fingerprint, fromVersion = 3, toVersion = 5)
 
     @Test fun `syncing a current remote after a downgrade reclaims the newer app markers durably`() = runTest {
         val file = File(temporary.root, "downgraded.preferences_pb")
@@ -39,7 +39,7 @@ class SyncProtocolFutureStateRecoveryTest {
                 it[ApprovedVersion] = 6
                 it[StartupVersion] = 6
                 it[observedKey(target)] = 6
-                it[pendingKey(target)] = "4:6:$fingerprint"
+                it[pendingKey(target)] = "5:6:$fingerprint"
             }
             val repository = SyncProtocolUpgradeRepository(store)
 
@@ -53,11 +53,11 @@ class SyncProtocolFutureStateRecoveryTest {
         withStore(file) { store ->
             val repository = SyncProtocolUpgradeRepository(store)
             val saved = store.data.first()
-            assertEquals(4, saved[ApprovedVersion])
-            assertEquals(4, saved[StartupVersion])
-            assertEquals(4, saved[observedKey(target)])
+            assertEquals(5, saved[ApprovedVersion])
+            assertEquals(5, saved[StartupVersion])
+            assertEquals(5, saved[observedKey(target)])
             assertNull(saved[pendingKey(target)])
-            assertEquals(4, repository.versionFlow(target).first())
+            assertEquals(5, repository.versionFlow(target).first())
             assertTrue(repository.canSyncTarget(target))
             assertTrue(repository.approvedFlow.first())
             repository.initializeStartupTargets(setOf(target))
@@ -88,7 +88,7 @@ class SyncProtocolFutureStateRecoveryTest {
         withStore(File(temporary.root, "v3.preferences_pb")) { store ->
             store.edit {
                 it[pendingKey(target)] = "3:6:$fingerprint"
-                it[pendingKey(other)] = "3:4:$fingerprint"
+                it[pendingKey(other)] = "3:5:$fingerprint"
             }
             val repository = SyncProtocolUpgradeRepository(store)
 
@@ -96,7 +96,7 @@ class SyncProtocolFutureStateRecoveryTest {
 
             val saved = store.data.first()
             assertNull(saved[pendingKey(target)])
-            assertEquals("3:4:$fingerprint", saved[pendingKey(other)])
+            assertEquals("3:5:$fingerprint", saved[pendingKey(other)])
             assertEquals(3, repository.versionFlow(target).first())
         }
     }
@@ -114,7 +114,7 @@ class SyncProtocolFutureStateRecoveryTest {
             val unreadable = repository.executeIfApproved<Unit> { Result.failure(IOException("Unsupported sync archive version")) }
 
             assertTrue(synced.isSuccess)
-            assertEquals(4, repository.versionFlow(target).first())
+            assertEquals(5, repository.versionFlow(target).first())
             assertEquals(6, repository.versionFlow(other).first())
             assertTrue(unreadable.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
             assertEquals(6, store.data.first()[observedKey(other)])
@@ -133,7 +133,7 @@ class SyncProtocolFutureStateRecoveryTest {
             repository.markCurrent(target)
 
             assertEquals(setOf(other), store.data.first()[StartupTargets])
-            assertEquals(4, store.data.first()[StartupVersion])
+            assertEquals(5, store.data.first()[StartupVersion])
             assertEquals(setOf(other), repository.startupPendingFlow.first())
         }
     }
