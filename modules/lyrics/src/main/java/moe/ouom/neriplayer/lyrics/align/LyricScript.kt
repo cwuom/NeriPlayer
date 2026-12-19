@@ -61,14 +61,23 @@ private fun isOpening(character: Char): Boolean = when (Character.getType(charac
 /** 小写假名、促音和长音符号没有自己的音，跟前一个假名一起唱 */
 internal fun isDependentKana(character: Char): Boolean = character in SMALL_KANA
 
+private const val VOICING_MARKS = "\u3099\u309A"
+
 /**
  * 查读音用的写法，长度与原文一致，字的位置不变
  *
- * 全角字母换成半角，é 之类换成不带符号的字母，读音表里只有基本字母
+ * 全角字母换成半角，é 之类换成不带符号的字母，读音表里只有基本字母。
+ * 假名和浊点分开写的合成一个，浊点留在原处，查读音时会跳过
  */
 internal fun pronounceableText(text: String): String = buildString(text.length) {
-    text.forEach { append(plainCharacter(it)) }
+    text.forEachIndexed { index, character ->
+        val mark = text.getOrNull(index + 1)?.takeIf { it in VOICING_MARKS }
+        append(if (mark == null) plainCharacter(character) else voiced(character, mark))
+    }
 }
+
+private fun voiced(character: Char, mark: Char): Char =
+    Normalizer.normalize("$character$mark", Normalizer.Form.NFC).singleOrNull() ?: character
 
 private fun plainCharacter(character: Char): Char = when {
     character.isWhitespace() -> ' '

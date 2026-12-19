@@ -103,6 +103,9 @@ class LyricAlignmentTest {
         assertNull(late.words)
         assertEquals(14_000L, late.startTimeMs)
 
+        // 第一个字还来得及，第二个字 17400 才唱，后一行 17200 已经开始了
+        assertNull(unmatched(before = 13_000, after = 17_200).words)
+
         val fits = unmatched(before = 13_000, after = 24_000)
         assertEquals(listOf(17_000L, 17_400L), fits.words?.map { it.startTimeMs })
         assertEquals(17_000L, fits.startTimeMs)

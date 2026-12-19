@@ -58,6 +58,14 @@ class LyricUnitsTest {
     }
 
     @Test
+    fun `kana written apart from their voicing mark read the same`() {
+        assertEquals("が\u3099ば\u3099ぱ\u309A", pronounceableText("か\u3099は\u3099は\u309A"))
+        assertEquals(listOf("か\u3099", "く"), split("か\u3099く"))
+        // 没有对应写法的保持原样
+        assertEquals("あ\u3099", pronounceableText("あ\u3099"))
+    }
+
+    @Test
     fun `kanji only lines follow the language of the song`() {
         fun languages(vararg lines: String) = lyricLanguages(lines.map(::ScriptCount))
         assertEquals(

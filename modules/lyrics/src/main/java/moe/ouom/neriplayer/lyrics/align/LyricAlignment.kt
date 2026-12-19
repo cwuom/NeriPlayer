@@ -163,9 +163,12 @@ private fun LyricEntry.withWords(line: AlignedLyricLine, showAt: Long, lyricOffs
     return copy(startTimeMs = start, endTimeMs = maxOf(words.last().endTimeMs, start), words = words)
 }
 
-/** 没对上的行自带的逐字时间跟着一起挪；挪完和前后两行的先后对不上（不在 [between] 里），就只按行显示 */
+/** 没对上的行自带的逐字时间跟着一起挪；挪完和前后两行的先后对不上（有字不在 [between] 里），就只按行显示 */
 private fun LyricEntry.shiftedWords(shift: Long, between: LongRange): LyricEntry =
-    copy(words = words?.map { it.movedBy(shift) }?.takeIf { it.firstOrNull()?.startTimeMs in between })
+    copy(words = words?.map { it.movedBy(shift) }?.takeIf { it.startWithin(between) })
+
+private fun List<WordTiming>.startWithin(range: LongRange): Boolean =
+    isNotEmpty() && first().startTimeMs in range && last().startTimeMs in range
 
 private fun WordTiming.movedBy(shift: Long) = copy(startTimeMs = startTimeMs + shift, endTimeMs = endTimeMs + shift)
 

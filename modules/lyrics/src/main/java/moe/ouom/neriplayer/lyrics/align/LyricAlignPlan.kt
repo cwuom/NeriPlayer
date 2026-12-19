@@ -45,6 +45,8 @@ class LyricAlignPlan internal constructor(
 private const val MIN_SUNG_LINES = 2
 /** 超过这个数多半不是歌词，对齐要的内存也会很大 */
 private const val MAX_SYMBOLS = 20_000
+/** 写坏的时间可以大到放不进 Int，原生层相减时还会溢出；一天以后的都当成一天 */
+private const val LATEST_LINE_MS = 24L * 60 * 60 * 1_000
 
 /** 准备对齐 [entries]；没有模型读得出来的歌词时返回 null */
 fun planLyricAlignment(entries: List<LyricEntry>, pronouncer: LyricPronouncer): LyricAlignPlan? {
@@ -72,7 +74,7 @@ fun planLyricAlignment(entries: List<LyricEntry>, pronouncer: LyricPronouncer): 
         symbols = symbols.toIntArray(),
         unitEnds = unitEnds.toIntArray(),
         lineEnds = lineEnds.toIntArray(),
-        lineStartMs = if (timed) IntArray(lines.size) { entries[lines[it].entryIndex].startTimeMs.toInt() } else IntArray(0),
+        lineStartMs = if (timed) IntArray(lines.size) { entries[lines[it].entryIndex].startTimeMs.coerceIn(0L, LATEST_LINE_MS).toInt() } else IntArray(0),
         asides = asides.toBooleanArray()
     )
 }
