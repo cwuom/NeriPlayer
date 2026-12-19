@@ -67,7 +67,7 @@ internal class KaraokeInstaller(
             known.keepingInstalled(previous) { old ->
                 // 只装了 NPU 版的旧模型也要留着；新清单还在用同一份权重时，新的那条已经能用，不必再留
                 store.isInstalled(old.file) || old.installedNpu(store::isInstalled)?.let { it.file !in listed } == true
-            }
+            }.withOwnNpuWeights()
         }
 
     fun isInstalled(model: KaraokeManifestModel): Boolean =
@@ -113,14 +113,17 @@ internal class KaraokeInstaller(
     fun delete(manifest: KaraokeManifest, model: KaraokeManifestModel) =
         deleteFiles(manifest, manifest.models.filter { it.tier == model.tier })
 
-    // 新版已经可用，同一档位的旧版不再需要；新版沿用的文件要留下
-    private fun deleteOlder(manifest: KaraokeManifest, model: KaraokeManifestModel) =
-        deleteFiles(manifest, manifest.models.filter { it.tier == model.tier && it.id != model.id }, filesOf(model))
-
     /**
-     * 删掉这些模型的文件；清单里别的模型也用到的文件，只要那个模型的 CPU 版还装着就留下
-     * 几个模型共用的 NPU 权重，在都没有 CPU 版时跟着其中一个删掉，否则谁都删不掉
+     * 新版已经可用，同一档位的旧版不再需要；新版沿用的文件要留下
+     * 新版只装了 NPU 版时，旧的 CPU 版也留着：NPU 出错时还能接着离线使用，等新的 CPU 版装好再删
      */
+    private fun deleteOlder(manifest: KaraokeManifest, model: KaraokeManifestModel) {
+        val older = manifest.models.filter { it.tier == model.tier && it.id != model.id }
+        val fallback = if (store.isInstalled(model.file)) emptyList() else older.map { it.file }.filter(store::isInstalled)
+        deleteFiles(manifest, older, filesOf(model) + fallback)
+    }
+
+    /** 删掉这些模型的文件；清单里别的模型也用到的文件，只要那个模型还装着任意一版就留下 */
     private fun deleteFiles(
         manifest: KaraokeManifest,
         removed: List<KaraokeManifestModel>,
@@ -128,7 +131,7 @@ internal class KaraokeInstaller(
     ) = deleteUnused(manifest, removed.map { it.id }.toSet(), removed.flatMap(::filesOf) - keeping.toSet())
 
     private fun deleteUnused(manifest: KaraokeManifest, ownerIds: Set<String>, files: List<KaraokeRemoteFile>) {
-        val inUse = manifest.models.filter { it.id !in ownerIds && store.isInstalled(it.file) }
+        val inUse = manifest.models.filter { it.id !in ownerIds && filesOf(it).any(store::isInstalled) }
             .flatMap(::filesOf).map(store::modelFile).toSet()
         files.filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
     }
@@ -143,14 +146,19 @@ internal class KaraokeInstaller(
         return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
     }
 
-    /** 读一遍磁盘：每个模型装了哪些版本，以及 target 的两个版本各差多少字节 */
+    /** 读一遍磁盘：每个模型装了哪些版本、每个档位占多少空间，以及 target 的两个版本各差多少字节 */
     fun installedFiles(manifest: KaraokeManifest, target: KaraokeManifestModel?) = KaraokeInstalledFiles(
         cpuIds = manifest.idsOf(::isInstalled),
         npuIds = manifest.idsOf(::isNpuInstalled),
         npuAvailableIds = manifest.idsOf { canInstallNpu(manifest, it) },
+        tierBytes = manifest.models.groupBy { it.tier }.mapValues { (_, versions) -> installedBytes(versions) },
         cpuPendingBytes = target?.let { pendingBytes(manifest, it) } ?: 0L,
         npuPendingBytes = target?.let { pendingNpuBytes(manifest, it) } ?: 0L
     )
+
+    // 新旧版本共用的文件只算一次
+    private fun installedBytes(versions: List<KaraokeManifestModel>): Long =
+        versions.flatMap(::filesOf).distinct().filter(store::isInstalled).sumOf { it.sizeBytes }
 
     private fun KaraokeManifest.idsOf(matches: (KaraokeManifestModel) -> Boolean): Set<String> =
         models.filter(matches).map { it.id }.toSet()

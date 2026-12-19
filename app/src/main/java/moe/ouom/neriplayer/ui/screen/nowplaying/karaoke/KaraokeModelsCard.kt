@@ -62,7 +62,7 @@ internal fun KaraokeSetupCard(state: KaraokeUiState, actions: KaraokeModelAction
             if (supported) {
                 if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
                 KaraokeInstallControls(state, actions)
-                if (karaokeNpuIssueShown(state) && !state.install.busy) {
+                if (karaokeSetupOffersNpuRetry(state) && !state.install.busy) {
                     TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }
                 }
             }

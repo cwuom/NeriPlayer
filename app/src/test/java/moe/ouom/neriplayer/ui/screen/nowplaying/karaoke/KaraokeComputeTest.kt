@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.karaoke
 
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
@@ -68,6 +70,17 @@ class KaraokeComputeTest {
 
         assertEquals(CoreCommonR.string.karaoke_setup_npu_failed, karaokeSetupText(failed))
         assertEquals(CoreCommonR.string.karaoke_setup_description, karaokeSetupText(stateOf(KaraokeCompute.AUTO, KaraokeNpuState())))
+    }
+
+    @Test
+    fun `setup offers the npu again after choosing the cpu when only the npu files are there`() {
+        val failed = stateOf(KaraokeCompute.CPU, installed.copy(active = false, issue = KaraokeNpuIssue.FAILED))
+        val model = KaraokeModelInfo("m", KaraokeModelTier.STANDARD, sizeBytes = 7L, installed = true, gigaMacsPerSecond = 4.6f)
+
+        assertTrue(karaokeSetupOffersNpuRetry(failed.copy(models = listOf(model))))
+        assertEquals(CoreCommonR.string.karaoke_setup_npu_failed, karaokeSetupText(failed.copy(models = listOf(model))))
+        assertFalse(karaokeSetupOffersNpuRetry(failed.copy(models = listOf(model.copy(installed = false)))))
+        assertFalse(karaokeSetupOffersNpuRetry(stateOf(KaraokeCompute.CPU, installed).copy(models = listOf(model))))
     }
 
     @Test

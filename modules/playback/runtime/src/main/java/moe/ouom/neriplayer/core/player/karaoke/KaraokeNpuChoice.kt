@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.karaoke
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuIssue
 
 /** 总控里与 NPU 有关的状态；同一个模型的 NPU 版和 CPU 版各自安装，装了其中一个就能用 */
@@ -42,20 +43,22 @@ internal data class KaraokeNpuStatus(
     )
 }
 
-/** 一次读盘的结果：每个模型装了哪些版本，以及选中的模型还差多少字节 */
+/** 一次读盘的结果：每个模型装了哪些版本、每个档位占多少空间，以及选中的模型还差多少字节 */
 internal data class KaraokeInstalledFiles(
     val cpuIds: Set<String> = emptySet(),
     val npuIds: Set<String> = emptySet(),
     val npuAvailableIds: Set<String> = emptySet(),
+    /** 档位里新旧版本实际占用的空间 */
+    val tierBytes: Map<KaraokeModelTier, Long> = emptyMap(),
     val cpuPendingBytes: Long = 0L,
     val npuPendingBytes: Long = 0L
 )
 
-/** 界面上显示的大小：装了哪些版本就算哪些，都没装时是将要下载的那个 */
-internal fun KaraokeManifestModel.footprintBytes(onCpu: Boolean, npuShown: Boolean): Long {
-    val npuBytes = npu?.file?.sizeBytes?.takeIf { npuShown }
-    return (npuBytes ?: 0L) + if (onCpu || npuBytes == null) file.sizeBytes else 0L
-}
+/** 还没装时显示将要下载的那个版本的大小 */
+internal fun KaraokeManifestModel.downloadBytes(prefersNpu: Boolean): Long = (npu?.file?.takeIf { prefersNpu } ?: file).sizeBytes
+
+internal fun KaraokeInstallState.withoutFailure(): KaraokeInstallState =
+    if (this is KaraokeInstallState.Failed) KaraokeInstallState.NotInstalled else this
 
 /** 按磁盘上的文件刷新；keepRunning 时保留进行中的安装 */
 internal fun KaraokeInstallState.refreshed(installed: Boolean, keepRunning: Boolean): KaraokeInstallState = when {

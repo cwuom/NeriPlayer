@@ -130,6 +130,13 @@ private fun KaraokeNpuState.waitsForDownload(): Boolean = offered && install != 
 internal fun karaokeNpuIssueShown(state: KaraokeUiState): Boolean =
     state.settings.compute != KaraokeCompute.CPU && state.npu.issue != null
 
+/**
+ * 没有可用模型时给不给重试 NPU
+ * 选了 CPU 而本机只有 NPU 版时用的也是 NPU，它出错后同样要能重试，否则只能先去下载 CPU 版
+ */
+internal fun karaokeSetupOffersNpuRetry(state: KaraokeUiState): Boolean =
+    karaokeNpuIssueShown(state) || (state.npu.issue != null && state.models.any { it.installed })
+
 /** 选中的模型还没装时，“模型”里的下载按钮下载的就是 NPU 版，这里不再放第二个 */
 internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
     state.settings.compute != KaraokeCompute.CPU && state.npu.offered &&
@@ -139,7 +146,7 @@ internal fun karaokeOffersNpuDownload(state: KaraokeUiState): Boolean =
 @StringRes
 internal fun karaokeSetupText(state: KaraokeUiState): Int = when {
     state.advice?.supported == false -> CoreCommonR.string.karaoke_blocked_device
-    karaokeNpuIssueShown(state) -> CoreCommonR.string.karaoke_setup_npu_failed
+    karaokeSetupOffersNpuRetry(state) -> CoreCommonR.string.karaoke_setup_npu_failed
     else -> CoreCommonR.string.karaoke_setup_description
 }
 

@@ -669,6 +669,58 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `after choosing the cpu without its files a failed npu can still be tried again`() = npuTest(cpuFiles = false) { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+        port.listener.onNpuUnavailable("m", KaraokeNpuIssue.FAILED)
+        runCurrent()
+        assertFalse(controller.state.value.ready)
+        // 面板靠它知道本机还有 NPU 版可以重试
+        assertTrue(controller.state.value.models.single().installed)
+
+        controller.retryNpu()
+        runCurrent()
+
+        assertTrue(controller.state.value.npu.active)
+        assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `a failed cpu download is no longer shown after going back to the npu`() {
+        serveRelease(emptyMap()) {
+            npuTest(cpuFiles = false) { controller ->
+                controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+                controller.install(thenEnable = false)
+                controller.state.first { it.install is KaraokeInstallState.Failed }
+
+                controller.updateSettings { it.copy(compute = KaraokeCompute.AUTO) }
+                controller.state.first { it.install == KaraokeInstallState.Installed }
+
+                assertTrue(controller.state.value.npu.active)
+            }
+        }
+    }
+
+    @Test
+    fun `an old version that is still in use is shown as installed and can be deleted`() = npuTest(cpuFiles = false) { controller ->
+        val next = File(root, "manifest.json").readText().replace("\"id\":\"m\"", "\"id\":\"m2\"")
+            .replace("ab".repeat(32), "ef".repeat(32)).replace(sha256(ByteArray(7)), "cd".repeat(32)).replace("\"size\":7", "\"size\":9")
+        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
+        controller.state.first { it.models.any { model -> model.id == "m2" } && !it.install.busy }
+
+        val latest = controller.state.value.models.single()
+        assertTrue(latest.installed)
+        assertEquals(7L, latest.sizeBytes)
+        assertEquals(9L, controller.state.value.pendingDownloadBytes)
+        assertTrue(controller.state.value.npu.active)
+
+        controller.deleteModel("m2")
+        controller.state.first { !it.models.single().installed }
+
+        assertFalse(npuWeights(ByteArray(7)).exists())
+        assertEquals(9L, controller.state.value.models.single().sizeBytes)
+    }
+
+    @Test
     fun `short memory on the npu does not ask for cpu files that need as much`() = npuTest(cpuFiles = false) { controller ->
         port.listener.onNpuUnavailable("m", KaraokeNpuIssue.LOW_MEMORY)
         runCurrent()

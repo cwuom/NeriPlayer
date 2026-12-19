@@ -72,6 +72,8 @@ private data class ControllerState(
     val install: KaraokeInstallState = KaraokeInstallState.Unknown,
     /** 选中的模型装好 CPU 版还差多少字节 */
     val cpuPendingBytes: Long = 0L,
+    /** 每个档位实际占用的空间，包括还没换掉的旧版 */
+    val tierBytes: Map<KaraokeModelTier, Long> = emptyMap(),
     /** 载入失败的模型；失败通知可能晚到，换了模型之后不能再算到新模型头上 */
     val failedModelId: String? = null,
     val tooSlowIds: Set<String> = emptySet(),
@@ -147,7 +149,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             // 用户重新选过，之前测出的限制不再适用，按新的选择重新试；NPU 出过错时，只有改选处理器才算要求再试 NPU
             // 载入失败只记了模型，换了处理器载入的就是另一份文件，同一个模型也要重新试
             retryChoice(retryNpu = computeChanged && next.compute != KaraokeCompute.CPU) {
-                it.copy(settings = next, failedModelId = it.failedModelId.takeUnless { computeChanged })
+                val chosen = it.copy(settings = next, failedModelId = it.failedModelId.takeUnless { computeChanged })
+                if (computeChanged) chosen.withoutInstallFailure() else chosen
             }
         } else {
             change(reason = null) { it.copy(settings = next) }
@@ -158,7 +161,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     }
 
     /** NPU 出过错之后，用户要求再试一次 */
-    fun retryNpu() = retryChoice(retryNpu = true) { it }
+    fun retryNpu() = retryChoice(retryNpu = true) { it.withoutInstallFailure() }
 
     private fun retryChoice(retryNpu: Boolean, transform: (ControllerState) -> ControllerState) {
         tuner.reset()
@@ -326,6 +329,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             it.copy(
                 installedIds = files.cpuIds,
                 cpuPendingBytes = files.cpuPendingBytes,
+                tierBytes = files.tierBytes,
                 npu = it.npu.refreshed(files, target?.id, keepRunning = installing),
                 install = it.install.refreshed(installed = false, keepRunning = installing)
             )
@@ -406,6 +410,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     )
 
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
+
+    // 换了处理器或要求重试 NPU 之后，需要的可能是另一个版本，上一次下载失败的提示不再适用
+    private fun ControllerState.withoutInstallFailure() =
+        copy(install = install.withoutFailure(), npu = npu.copy(install = npu.install.withoutFailure()))
 
     private inner class RuntimeEvents : KaraokeRuntimeEvents {
         override fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double, bufferedSeconds: Float) {
@@ -520,15 +528,16 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         issue = state.npu.issue
     )
 
+    // 界面上每个档位只有一行：新版还没下载而旧版还在时也算装了，否则旧版占着空间却删不掉
     private fun infoOf(state: ControllerState, model: KaraokeManifestModel): KaraokeModelInfo {
-        val onCpu = model.id in state.installedIds
-        val onNpu = model.id in state.npu.installedIds
-        val awaitsNpu = !onCpu && state.npu.prefersNpu(state.settings.compute, model.id in state.npu.availableIds)
+        val installedIds = state.installedIds + state.npu.installedIds
+        val installed = state.manifest?.models.orEmpty().any { it.tier == model.tier && it.id in installedIds }
+        val prefersNpu = state.npu.prefersNpu(state.settings.compute, model.id in state.npu.availableIds)
         return KaraokeModelInfo(
             id = model.id,
             tier = model.tier,
-            sizeBytes = model.footprintBytes(onCpu, npuShown = onNpu || awaitsNpu),
-            installed = onCpu || onNpu,
+            sizeBytes = if (installed) state.tierBytes[model.tier] ?: 0L else model.downloadBytes(prefersNpu),
+            installed = installed,
             gigaMacsPerSecond = model.gigaMacsPerSecond,
             memoryMb = model.memoryMb,
             fitsMemory = modelFitsDevice(model.memoryMb, advice.totalMemoryMb)

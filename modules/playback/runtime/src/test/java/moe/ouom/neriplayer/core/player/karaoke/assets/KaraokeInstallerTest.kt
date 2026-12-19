@@ -280,7 +280,7 @@ class KaraokeInstallerTest {
     }
 
     @Test
-    fun `deleting a model keeps the files another installed model still uses`() = runBlocking {
+    fun `npu weights listed under two tiers belong to the first so deleting it leaves the other alone`() = runBlocking {
         val gguf = ByteArray(9_000) { (it * 7).toByte() }
         val heavy = ByteArray(800) { (it * 3).toByte() }
         val npu = """"npu":{${fileEntry("npu.gguf", gguf)},"memoryMb":470}"""
@@ -288,14 +288,41 @@ class KaraokeInstallerTest {
         installer().importFiles(listOf(json.toByteArray(), weights, heavy, gguf).map { KaraokeImportSource { it.inputStream() } })
         val manifest = checkNotNull(installer().cachedManifest())
         val (light, ultra) = manifest.models
-        val shared = checkNotNull(ultra.npu).file
+        assertNull(ultra.npu)
 
         installer().delete(manifest, light)
-        assertFalse(store.isInstalled(light.file))
-        assertTrue(store.isInstalled(shared))
 
-        installer().delete(manifest, ultra)
-        assertFalse(store.isInstalled(shared))
+        assertFalse(store.isInstalled(light.file))
+        assertFalse(store.isInstalled(checkNotNull(light.npu).file))
+        assertTrue(store.isInstalled(ultra.file))
+    }
+
+    @Test
+    fun `a replacement with only its npu files keeps the old cpu version as a fallback`() = runBlocking {
+        importNpuWeights()
+        installer().importFiles(listOf(KaraokeImportSource { weights.inputStream() }))
+        stubNpuRuntime()
+        KaraokeRuntimeCatalog.librariesFor(ABI).orEmpty().forEach {
+            File(store.runtimeDirectory(ABI), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
+        }
+        val newerCpu = ByteArray(600) { (it * 11).toByte() }
+        val newerNpu = ByteArray(9_500) { (it * 5).toByte() }
+        files["m2.pte"] = newerCpu
+        files["npu2.gguf"] = newerNpu
+        files[KARAOKE_MANIFEST_NAME] = npuManifest("npu2.gguf", newerNpu).replace("\"id\":\"m\"", "\"id\":\"m2\"")
+            .replace(fileEntry("m.pte", weights), fileEntry("m2.pte", newerCpu)).toByteArray()
+        val manifest = installer().refreshManifest()
+        val (latest, old) = manifest.models
+
+        installer().installNpu(manifest, latest) { _, _, _ -> }
+        assertTrue(installer().isNpuInstalled(latest))
+        assertTrue(installer().isInstalled(old))
+        assertFalse(installer().isNpuInstalled(old))
+        assertEquals(weights.size + 9_500L, installer().installedFiles(manifest, latest).tierBytes[latest.tier])
+
+        installer().install(manifest, latest) { _, _, _ -> }
+        assertFalse(installer().isInstalled(old))
+        assertEquals(600L + 9_500L, installer().installedFiles(manifest, latest).tierBytes[latest.tier])
     }
 
     @Test
@@ -312,6 +339,7 @@ class KaraokeInstallerTest {
         assertTrue(installer().isNpuInstalled(model))
         assertEquals(store.modelFile(old), installer().specOf(model, onNpu = true)?.npu?.file)
         assertEquals(newer.size.toLong(), installer().pendingNpuBytes(manifest, model))
+        assertEquals(old.sizeBytes, installer().installedFiles(manifest, model).tierBytes[model.tier])
 
         installer().installNpu(manifest, model) { _, _, _ -> }
 

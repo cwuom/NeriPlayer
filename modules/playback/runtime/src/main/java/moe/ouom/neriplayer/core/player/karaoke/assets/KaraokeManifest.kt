@@ -85,6 +85,24 @@ internal data class KaraokeManifest(
         return copy(models = models.map { it.withInstalledNpu(known[it.file], isInstalled) })
     }
 
+    /**
+     * 一份 NPU 权重只归最先列出它的档位
+     * 两个档位共用一份时，只装了 NPU 版的那个会被另一个连带删掉，留着又哪个都删不掉
+     */
+    fun withOwnNpuWeights(): KaraokeManifest {
+        val owners = models.asReversed().mapNotNull { model -> model.npu?.let { it.file to model.tier } }.toMap()
+        return copy(
+            models = models.map { model ->
+                model.copy(npu = model.npu.ownedBy(model.tier, owners), previousNpu = model.previousNpu.ownedBy(model.tier, owners))
+            }
+        )
+    }
+
+    private fun KaraokeNpuWeights?.ownedBy(
+        tier: KaraokeModelTier,
+        owners: Map<KaraokeRemoteFile, KaraokeModelTier>
+    ): KaraokeNpuWeights? = this?.takeIf { owners.getOrDefault(it.file, tier) == tier }
+
     private fun KaraokeManifestModel.withInstalledNpu(
         installed: KaraokeNpuWeights?,
         isInstalled: (KaraokeRemoteFile) -> Boolean
@@ -121,7 +139,8 @@ internal fun parseKaraokeManifest(text: String, supportedRuntimeId: String): Kar
     val models = (0 until entries.length()).mapNotNull { entries.optJSONObject(it)?.let(::parseModel) }
         .distinctBy { it.id }
     if (models.isEmpty()) return KaraokeManifestResult.Invalid
-    return KaraokeManifestResult.Usable(KaraokeManifest(runtimeId, runtimePackages, models, parseNpuPackages(root)))
+    val manifest = KaraokeManifest(runtimeId, runtimePackages, models, parseNpuPackages(root))
+    return KaraokeManifestResult.Usable(manifest.withOwnNpuWeights())
 }
 
 private fun parsePackages(packages: JSONObject): Map<String, KaraokeRemoteFile> =
