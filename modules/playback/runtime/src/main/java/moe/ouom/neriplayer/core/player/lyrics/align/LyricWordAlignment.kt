@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+
 package moe.ouom.neriplayer.core.player.lyrics.align
 
 import kotlinx.coroutines.CoroutineScope
