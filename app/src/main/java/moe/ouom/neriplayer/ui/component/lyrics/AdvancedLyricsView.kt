@@ -94,6 +94,7 @@ fun AdvancedLyricsView(
         return
     }
 
+    val lineSpacingScale = LocalLyricLineSpacingScale.current
     val normalFontSize = scaledLyricFontSize(baseFontSizeSp, lyricFontScale).sp
     val accompanimentFontSize = scaledLyricFontSize(baseFontSizeSp * 0.62f, lyricFontScale).sp
     val normalTextStyle = remember(normalFontSize) {
@@ -153,7 +154,7 @@ fun AdvancedLyricsView(
         )
         // 预排区允许向上移动行内留白，但传给列表的总边距不能为负
         val effectiveOffset = fitFocusedLyricOffset(
-            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding
+            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding * lineSpacingScale
         ).coerceAtLeast(-keepAliveZone)
 
         CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
@@ -188,6 +189,7 @@ fun AdvancedLyricsView(
                 textColor = textColor,
                 showTranslation = showLyricTranslation,
                 showPhonetic = false,
+                lineSpacingScale = lineSpacingScale,
                 useBlurEffect = lyricBlurEnabled,
                 animateViewportScroll = animateViewportScroll,
                 userScrollEnabled = userScrollEnabled,

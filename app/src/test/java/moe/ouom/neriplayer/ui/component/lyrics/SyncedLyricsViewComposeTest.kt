@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +48,38 @@ class SyncedLyricsViewComposeTest {
             startTimeMs = index * 1_000L,
             endTimeMs = (index + 1) * 1_000L
         )
+    }
+
+    @Test
+    fun `changing lyric spacing adjusts the distance between lines without changing text height`() {
+        var spacingScale by mutableStateOf(1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
+                SyncedLyricsView(
+                    lyrics = lyrics,
+                    currentTimeMs = 250L,
+                    modifier = Modifier.size(360.dp, 640.dp),
+                    lyricBlurEnabled = false,
+                    visualEffectsEnabled = false,
+                    stableEmbeddedViewport = true
+                )
+            }
+        }
+
+        fun lineBounds(index: Int) = composeRule.onNodeWithText("Line $index", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+
+        fun lineDistance() = lineBounds(2).center.y - lineBounds(1).center.y
+
+        val defaultDistance = lineDistance()
+        val defaultHeight = lineBounds(1).height
+        composeRule.runOnIdle { spacingScale = 0.5f }
+        assertTrue(lineDistance() < defaultDistance)
+        assertEquals(defaultHeight, lineBounds(1).height, 1f)
+
+        composeRule.runOnIdle { spacingScale = 2f }
+        assertTrue(lineDistance() > defaultDistance)
+        assertEquals(defaultHeight, lineBounds(1).height, 1f)
     }
 
     @Test

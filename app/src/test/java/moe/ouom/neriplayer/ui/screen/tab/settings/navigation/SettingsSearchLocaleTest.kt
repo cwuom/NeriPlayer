@@ -47,6 +47,19 @@ class SettingsSearchLocaleTest {
     private lateinit var navigation: SettingsNavigationState
 
     @Test
+    fun lyricLineSpacingIsSearchableInBothLanguages() {
+        for (locale in listOf("en", "zh")) {
+            val resources = resourcesFor(locale)
+            val entries = buildSettingsSearchEntries(resources)
+            val entry = entries.single { it.id == "setting:lyric_line_spacing_scale" }
+            val label = resources.getString(CoreCommonR.string.settings_lyrics_line_spacing)
+            assertEquals(SettingsPage.Lyrics, entry.page)
+            assertEquals(entry.id, entry.targetId)
+            assertTrue(searchSettingsEntries(entries, label).contains(entry))
+        }
+    }
+
+    @Test
     fun languageAndContentSearchFindsEachAvailableControlOnItsCard() {
         val controls = mapOf(
             CoreCommonR.string.language_setting_title to "manual:language",

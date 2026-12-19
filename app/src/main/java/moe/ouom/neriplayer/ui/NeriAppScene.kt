@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
@@ -109,7 +110,8 @@ internal fun NeriAppScene(
     CompositionLocalProvider(
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
-        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled
+        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
+        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale
     ) {
     AdvancedGlassHost(
         controller = sceneTheme.glass.controller,

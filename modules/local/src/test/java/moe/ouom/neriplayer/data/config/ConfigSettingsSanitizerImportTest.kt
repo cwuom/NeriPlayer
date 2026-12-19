@@ -165,6 +165,7 @@ class ConfigSettingsSanitizerImportTest {
         ).map { it.name }
         val expected = fontScales.associateWith { normalizeLyricFontScale(100f) } +
             positions.associateWith { normalizeFloatingLyricsPosition(5f) } + mapOf(
+                SettingsKeys.LYRIC_LINE_SPACING_SCALE.name to 2f,
                 SettingsKeys.FLOATING_LYRICS_FONT_SIZE_SP.name to normalizeFloatingLyricsFontSizeSp(1_000f),
                 SettingsKeys.FLOATING_LYRICS_OUTLINE_WIDTH_DP.name to normalizeFloatingLyricsOutlineWidthDp(1_000f),
                 SettingsKeys.FLOATING_LYRICS_LYRIC_ALPHA.name to normalizeFloatingLyricsAlpha(5f, fallback = 1f),
@@ -183,6 +184,7 @@ class ConfigSettingsSanitizerImportTest {
                 SettingsKeys.ENHANCED_ADVANCED_BLUR_RADIUS_DP.name to 123f
             )
         val inputs = fontScales.associateWith { 100f } + positions.associateWith { 5f } + mapOf(
+            SettingsKeys.LYRIC_LINE_SPACING_SCALE.name to 100f,
             SettingsKeys.FLOATING_LYRICS_FONT_SIZE_SP.name to 1_000f,
             SettingsKeys.FLOATING_LYRICS_OUTLINE_WIDTH_DP.name to 1_000f,
             SettingsKeys.FLOATING_LYRICS_LYRIC_ALPHA.name to 5f,

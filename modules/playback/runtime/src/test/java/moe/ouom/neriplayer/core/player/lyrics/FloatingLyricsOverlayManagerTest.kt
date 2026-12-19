@@ -29,6 +29,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
 import java.time.Duration
@@ -79,6 +80,33 @@ class FloatingLyricsOverlayManagerTest {
         idle()
         val screenWidth = app.resources.displayMetrics.widthPixels
         assertTrue(overlayParams().width in 1..screenWidth)
+    }
+
+    @Test
+    @Config(sdk = [29, 36])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `line spacing immediately changes visible row gaps without changing their text heights`() {
+        val preferences = FloatingLyricsPreferences(enabled = true, sentenceCount = 3, revealAnimationEnabled = false)
+        overlay.updatePreferences(preferences)
+        overlay.updateContent(FloatingLyricsContent(
+            lyric = "current", translation = "译文", nextLyric = "next", secondNextLyric = "last"
+        ))
+        idle()
+        val root = overlayRoot()
+        val defaultHeight = root.minimumHeight
+        val lyric = root.getChildAt(0) as AnimatedOutlinedLyricTextView
+        val defaultLyricHeight = lyric.preferredMeasuredHeightPx()
+
+        overlay.updatePreferences(preferences.copy(lineSpacingScale = 2f))
+        assertTrue(root.minimumHeight > defaultHeight)
+        assertEquals(defaultLyricHeight, lyric.preferredMeasuredHeightPx())
+
+        overlay.updatePreferences(preferences.copy(lineSpacingScale = 0.5f))
+        assertTrue(root.minimumHeight < defaultHeight)
+        assertEquals(defaultLyricHeight, lyric.preferredMeasuredHeightPx())
+
+        overlay.updatePreferences(preferences)
+        assertEquals(defaultHeight, root.minimumHeight)
     }
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val windowShadow: ShadowWindowManagerImpl

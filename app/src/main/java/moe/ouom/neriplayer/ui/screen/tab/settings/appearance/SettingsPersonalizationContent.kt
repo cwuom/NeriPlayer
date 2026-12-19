@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.lyrics.MAX_LYRIC_LINE_SPACING_SCALE
+import moe.ouom.neriplayer.data.model.settings.lyrics.MIN_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingInfo
 import moe.ouom.neriplayer.data.settings.lyrics.MAX_LYRIC_FONT_SCALE
@@ -37,7 +39,8 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.settings.AutoSettingsListItem
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
-import moe.ouom.neriplayer.data.settings.lyrics.normalizeLyricFontScale
+import moe.ouom.neriplayer.ui.settings.route.AppLyricPresentationSettingsState
+import moe.ouom.neriplayer.ui.settings.route.AppLyricSettingsActions
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
@@ -448,8 +451,8 @@ internal fun PersonalizationCardContainer(content: @Composable () -> Unit) {
 internal fun SettingsLyricsAppearanceContent(
     autoSettingsRepository: AutoSettingsRepository,
     scope: CoroutineScope,
-    lyricFontScales: LyricFontScales,
-    onLyricFontScaleChange: (LyricFontScaleTarget, Float) -> Unit,
+    lyricPresentation: AppLyricPresentationSettingsState,
+    lyricActions: AppLyricSettingsActions,
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
@@ -461,16 +464,26 @@ internal fun SettingsLyricsAppearanceContent(
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
     )
+    LyricScaleSettingsItem(
+        setting = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.LYRIC_LINE_SPACING_SCALE),
+        currentScale = lyricPresentation.lyricLineSpacingScale,
+        onScaleCommit = lyricActions.onLyricLineSpacingScaleChange,
+        valueRange = MIN_LYRIC_LINE_SPACING_SCALE..MAX_LYRIC_LINE_SPACING_SCALE,
+        steps = 14,
+        highlightTargetId = highlightTargetId,
+        highlightPulse = highlightPulse,
+        onHighlightFinished = onHighlightFinished
+    )
     CoverLyricsScaleControls(
-        lyricFontScales = lyricFontScales,
-        onLyricFontScaleChange = onLyricFontScaleChange,
+        lyricFontScales = lyricPresentation.lyricFontScales,
+        onLyricFontScaleChange = lyricActions.onLyricFontScaleChange,
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
     )
     LyricsPageScaleControls(
-        lyricFontScales = lyricFontScales,
-        onLyricFontScaleChange = onLyricFontScaleChange,
+        lyricFontScales = lyricPresentation.lyricFontScales,
+        onLyricFontScaleChange = lyricActions.onLyricFontScaleChange,
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
@@ -627,10 +640,12 @@ private fun LyricScaleRow(
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
 ) {
-    LyricFontScaleSettingsItem(
+    LyricScaleSettingsItem(
         setting = setting,
         currentScale = currentScale,
         onScaleCommit = lyricScaleCommitAction(target, onLyricFontScaleChange),
+        valueRange = MIN_LYRIC_FONT_SCALE..MAX_LYRIC_FONT_SCALE,
+        steps = 10,
         highlightTargetId = highlightTargetId,
         highlightPulse = highlightPulse,
         onHighlightFinished = onHighlightFinished
@@ -717,20 +732,22 @@ internal fun switchRowClick(
 }
 
 @Composable
-private fun LyricFontScaleSettingsItem(
+private fun LyricScaleSettingsItem(
     setting: AutoSettingInfo,
     currentScale: Float,
     onScaleCommit: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
     highlightTargetId: String?,
     highlightPulse: Int,
     onHighlightFinished: (() -> Unit)?
 ) {
     var pendingScale by remember(setting.keyName) {
-        mutableFloatStateOf(normalizeLyricFontScale(currentScale))
+        mutableFloatStateOf(currentScale.coerceIn(valueRange))
     }
 
     LaunchedEffect(currentScale) {
-        val normalizedScale = normalizeLyricFontScale(currentScale)
+        val normalizedScale = currentScale.coerceIn(valueRange)
         if ((pendingScale - normalizedScale).absoluteValue > 0.001f) {
             pendingScale = normalizedScale
         }
@@ -741,6 +758,13 @@ private fun LyricFontScaleSettingsItem(
         showDefaultIcon = true,
         supportingContent = {
             Column(Modifier.fillMaxWidth()) {
+                if (setting.descriptionRes != 0) {
+                    Text(
+                        text = stringResource(setting.descriptionRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = stringResource(
                         CoreCommonR.string.settings_lyrics_font_scale_value,
@@ -753,10 +777,10 @@ private fun LyricFontScaleSettingsItem(
                     value = pendingScale,
                     onValueChange = { pendingScale = it },
                     onValueChangeFinished = {
-                        onScaleCommit(normalizeLyricFontScale(pendingScale))
+                        onScaleCommit(pendingScale.coerceIn(valueRange))
                     },
-                    valueRange = MIN_LYRIC_FONT_SCALE..MAX_LYRIC_FONT_SCALE,
-                    steps = 10
+                    valueRange = valueRange,
+                    steps = steps
                 )
             }
         },
