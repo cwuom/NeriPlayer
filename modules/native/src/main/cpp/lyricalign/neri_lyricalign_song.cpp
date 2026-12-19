@@ -20,10 +20,19 @@ constexpr int kMaxPlausibleRun = 3;
  * 口齿不清的歌，放对的行分数也普遍低，所以再和这首歌自己的水平比一次。
  * 放错的行多半被前后两行夹紧，或者快慢和别的行差很多
  */
-constexpr float kMumbledShare = 0.6f;
+struct MumbledLimits {
+    /** 可信度至少是这首歌中位数的几倍 */
+    float share;
+    /** 快慢和这首歌平常的快慢比，要在这两个倍数之间 */
+    float minPace;
+    float maxPace;
+};
+
+/** 歌词没有行时间时，没通过的行也显示在对齐到的位置上，只是不逐字亮；放宽一点，不会让放错的行错得更多 */
+constexpr MumbledLimits kWithoutLineTimes{0.4f, 0.55f, 2.4f};
+/** 歌词有行时间却看不出偏移时，没通过的行退回歌词写的时间，所以要更有把握才换掉它 */
+constexpr MumbledLimits kAgainstLineTimes{0.6f, 0.65f, 2.0f};
 constexpr float kMinMumbled = 0.02f;
-constexpr float kMinPace = 0.65f;
-constexpr float kMaxPace = 2.0f;
 constexpr int kTouchingFrames = kScoreFramesPerSecond / 10;
 
 /** 同意同一个偏移的行要挤在这么宽的范围里。随便两首歌凑不出四成的行，所以不用先挑可信的行 */
@@ -119,10 +128,10 @@ std::vector<LineShape> sungLines(const Lyrics& lyrics, const Draft& draft) {
 }
 
 /** 没有行时间可以核对时，把分数不高但是放得合理的行也算可信 */
-void trustMumbledLines(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_t>& trusted) {
+void trustMumbledLines(const Lyrics& lyrics, const Draft& draft, const MumbledLimits& limits, std::vector<uint8_t>& trusted) {
     const std::vector<LineShape> sung = sungLines(lyrics, draft);
     const float usual = median(draft.confidence);
-    const float enough = std::max(kMinMumbled, kMumbledShare * usual);
+    const float enough = std::max(kMinMumbled, limits.share * usual);
     std::vector<float> paces;
     for (const LineShape& shape : sung) {
         if (draft.confidence[shape.line] >= usual) {
@@ -137,7 +146,7 @@ void trustMumbledLines(const Lyrics& lyrics, const Draft& draft, std::vector<uin
         return i > 0 && i < sung.size() && sung[i].first - sung[i - 1].last <= kTouchingFrames;
     };
     for (std::size_t i = 0; i < sung.size(); ++i) {
-        const bool steady = sung[i].pace >= kMinPace * pace && sung[i].pace <= kMaxPace * pace;
+        const bool steady = sung[i].pace >= limits.minPace * pace && sung[i].pace <= limits.maxPace * pace;
         const bool squeezed = touches(i) && touches(i + 1);
         if (draft.confidence[sung[i].line] >= enough && steady && !squeezed) {
             trusted[sung[i].line] = 1;
@@ -434,7 +443,7 @@ SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::
         trustCorroboratedLines(lyrics, draft, rules.hints, timing.trusted);
     } else if (belongsToSong(scores, lyrics)) {
         timing.trusted = trustedLines(draft.confidence);
-        trustMumbledLines(lyrics, draft, timing.trusted);
+        trustMumbledLines(lyrics, draft, timed ? kAgainstLineTimes : kWithoutLineTimes, timing.trusted);
     } else {
         timing.trusted.assign(lyrics.lines(), 0);
     }

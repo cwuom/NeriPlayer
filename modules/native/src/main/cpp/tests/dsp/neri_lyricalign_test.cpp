@@ -412,6 +412,30 @@ bool unsungLineOfMumbledSongIsNotTrusted() {
     return true;
 }
 
+/** 一行比整首的平常水平还低：没有行时间时照样逐字亮，有行时间却互相对不上时退回歌词写的时间 */
+bool fainterLineNeedsMoreProofAgainstItsLineTime() {
+    FakeSong song = faintSong(3.0f, 4);
+    for (int unit = song.lyrics.firstUnit(4); unit < song.lyrics.lineEnds[4]; ++unit) {
+        song.sing(song.lyrics.symbols[unit], song.onsets[unit] / 1000.0, 2.65f);
+    }
+    const FrameScores scores = song.scores();
+    const SongTiming untimed = timeSong(scores, song.lyrics, {});
+    CHECK(worstOnsetWithin(untimed, song, 40));
+    std::vector<float> confidence = untimed.confidence;
+    std::nth_element(confidence.begin(), confidence.begin() + 5, confidence.end());
+    const float share = untimed.confidence[4] / confidence[5];
+    CHECK(share > 0.4f && share < 0.6f);
+    CHECK(untimed.trusted == std::vector<uint8_t>(10, 1));
+    std::vector<int> wrongTimes;
+    for (int line = 0; line < 10; ++line) {
+        wrongTimes.push_back(line * line * 900);
+    }
+    const SongTiming timed = timeSong(scores, song.lyrics, wrongTimes);
+    CHECK(!timed.offsetMs.has_value());
+    CHECK((timed.trusted == std::vector<uint8_t>{1, 1, 1, 1, 0, 1, 1, 1, 1, 1}));
+    return true;
+}
+
 bool openingDoesNotStrayIntoTheIntro() {
     FakeSong song = ordinarySong(8);
     const int opening = song.lyrics.firstUnit(4);
@@ -802,6 +826,7 @@ int main() {
         {"lineTimesVouchForFaintSinging", lineTimesVouchForFaintSinging},
         {"mumbledSongIsJudgedByItsOwnLevel", mumbledSongIsJudgedByItsOwnLevel},
         {"unsungLineOfMumbledSongIsNotTrusted", unsungLineOfMumbledSongIsNotTrusted},
+        {"fainterLineNeedsMoreProofAgainstItsLineTime", fainterLineNeedsMoreProofAgainstItsLineTime},
         {"openingDoesNotStrayIntoTheIntro", openingDoesNotStrayIntoTheIntro},
         {"endTimesFollowTheSinging", endTimesFollowTheSinging},
         {"repeatedSymbolsNeedSeparateNotes", repeatedSymbolsNeedSeparateNotes},
