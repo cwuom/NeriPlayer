@@ -78,8 +78,8 @@ object LyricWordAlignment {
             recalibrated = RecalibratedLyrics(File(context.noBackupFilesDir, RECALIBRATED_FILE)),
             scope = scope,
             dispatcher = Dispatchers.IO.limitedParallelism(1, "lyric-align"),
-            onRecalibrated = ::reloadExternalLyrics
-        )
+            onTimesChanged = ::reloadExternalLyrics
+        ).also(LyricAligner::followAvailability)
         return Parts(controller, aligner)
     }
 }

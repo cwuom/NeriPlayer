@@ -365,13 +365,13 @@ class LyricAlignerTest {
 
         val aligned = updates.last() as LyricAlignUpdate.Aligned
         assertEquals(listOf(1_000L, 1_500L), aligned.lyrics.lyrics.first().words?.map { it.startTimeMs })
-        assertEquals(1, recalibrations)
+        assertEquals(1, refreshes)
 
         aligner.restore(worded)
         runCurrent()
 
         assertEquals(LyricAlignUpdate.Idle, updates.last())
-        assertEquals(2, recalibrations)
+        assertEquals(2, refreshes)
         assertNull(aligner.await(song, worded) { 0L })
     }
 
@@ -448,6 +448,35 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `lyrics shown outside the player follow the switch and the model`() = alignerTest { aligner ->
+        port.assets.value = null
+        aligner.followAvailability()
+        runCurrent()
+        assertNull(aligner.await(song, entries) { 0L })
+        assertEquals(0, refreshes)
+
+        // 播放途中打开，或者第一次装好
+        port.assets.value = assets("m1")
+        runCurrent()
+        assertEquals(1, refreshes)
+        assertEquals(2, aligner.await(song, entries) { 0L }?.lyrics?.size)
+
+        // 重新查了一遍，还是同一份模型
+        port.assets.value = assets("m1")
+        runCurrent()
+        assertEquals(1, refreshes)
+
+        port.assets.value = assets("m2")
+        runCurrent()
+        assertEquals(2, refreshes)
+
+        port.assets.value = null
+        runCurrent()
+        assertEquals(3, refreshes)
+        assertNull(aligner.await(song, entries) { 0L })
+    }
+
+    @Test
     fun `an offset is not made up when the lyrics do not fit`() = alignerTest { aligner ->
         port.assets.value = null
         // 后一半多错开四秒
@@ -496,10 +525,10 @@ class LyricAlignerTest {
     private fun alignerTest(body: suspend TestScope.(LyricAligner) -> Unit) = runTest {
         val store = LyricAlignmentStore(File(folder.root, "alignments"))
         val recalibrated = RecalibratedLyrics(File(folder.root, "recalibrated"))
-        body(LyricAligner(port, engine, store, recalibrated, backgroundScope, StandardTestDispatcher(testScheduler)) { recalibrations++ })
+        body(LyricAligner(port, engine, store, recalibrated, backgroundScope, StandardTestDispatcher(testScheduler)) { refreshes++ })
     }
 
-    private var recalibrations = 0
+    private var refreshes = 0
 
     private fun TestScope.collect(aligner: LyricAligner, lyrics: List<LyricEntry> = entries): List<LyricAlignUpdate> {
         val updates = ArrayList<LyricAlignUpdate>()

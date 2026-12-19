@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -67,8 +68,8 @@ class LyricAligner internal constructor(
     private val recalibrated: RecalibratedLyrics,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    /** 播放页以外显示的歌词要重新取一遍 */
-    private val onRecalibrated: () -> Unit = {}
+    /** 播放页以外显示的歌词不会自己跟着变，要重新取一遍 */
+    private val onTimesChanged: () -> Unit = {}
 ) {
     private class Request(val song: SongItem, val entries: List<LyricEntry>, val lyricOffsetMs: () -> Long) {
         val fingerprint: String = lyricFingerprint(entries)
@@ -131,11 +132,18 @@ class LyricAligner internal constructor(
     /**
      * 等到有结果为止；没有开启、读不了或者对不上时返回 null，调用方继续用原来的歌词
      *
-     * 给不显示进度的外部歌词用，换歌时由调用方取消
+     * 给不显示进度的外部歌词用，换歌时由调用方取消；返回以后情况变了，由 [onTimesChanged] 通知重新取
      */
     suspend fun await(song: SongItem, entries: List<LyricEntry>, lyricOffsetMs: () -> Long): AlignedLyrics? {
         val result = align(song, entries, lyricOffsetMs).first { it !is LyricAlignProgress || !it.pending }
         return (result as? LyricAlignUpdate.Aligned)?.lyrics
+    }
+
+    /** 播放途中打开或关掉、装好或换了模型，用 [await] 取歌词的地方也要跟上；启动后只调用一次 */
+    internal fun followAvailability() {
+        scope.launch {
+            port.assets.map { it?.version }.distinctUntilChanged().drop(1).collect { onTimesChanged() }
+        }
     }
 
     /** 歌词自带逐字时间时，改用听出来的；它们从换上那一刻的偏移算起 */
@@ -150,7 +158,7 @@ class LyricAligner internal constructor(
     private fun changeRecalibrated(change: suspend () -> Unit) {
         scope.launch {
             withContext(dispatcher) { change() }
-            onRecalibrated()
+            onTimesChanged()
         }
     }
 
