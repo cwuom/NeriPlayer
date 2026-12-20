@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component.comment
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -48,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -224,41 +227,10 @@ internal fun CommentSheetContent(
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val sortLoadingDescription = stringResource(AppR.string.comment_sort_loading)
-    val listState = rememberLazyListState()
     var replyFocusRequest by remember(ui.source) { mutableIntStateOf(0) }
     val requestReply: (CommentReplyTarget?) -> Unit = { target ->
         onReply(target)
         if (target != null) replyFocusRequest++
-    }
-
-    // 切换评论来源（换歌 / 自动切歌）时把列表位置重置到顶部: 数据已整体替换, 旧的滚动位置会让新来源停在中间 (§23/§24)
-    LaunchedEffect(ui.source, ui.sort) {
-        listState.scrollToItem(0)
-    }
-
-    // 触底自动翻页: 仅在成功态、还有下一页、且没有正在进行的请求时触发 (§29/§30)
-    val reachedEnd by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index
-                ?: return@derivedStateOf false
-            lastVisible >= info.totalItemsCount - 2
-        }
-    }
-    LaunchedEffect(reachedEnd, ui.hasMore, ui.isLoadingMore, ui.isRefreshing, ui.isCheckingCache, ui.loadMoreError, ui.status, ui.likingIds, ui.pendingSort, ui.isSending) {
-        if (reachedEnd &&
-            ui.hasMore &&
-            !ui.isLoadingMore &&
-            !ui.isRefreshing &&
-            !ui.isCheckingCache &&
-            !ui.isSending &&
-            ui.pendingSort == null &&
-            ui.likingIds.isEmpty() &&
-            ui.loadMoreError == null &&
-            ui.status == CommentListStatus.SUCCESS
-        ) {
-            onLoadMore()
-        }
     }
 
     // 半屏 / 全屏 / 关闭三档由公共组件 HalfExpandableSheetPanel 提供，
@@ -319,16 +291,7 @@ internal fun CommentSheetContent(
             }
         }
 
-        PullToRefreshBox(
-            isRefreshing = ui.isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .testTag("comment-list-viewport")
-            // 这里不再挂「列表下拉降档」手势: 全屏 / 半屏档位下列表下拉都要能刷新评论 (真机反馈 #1),
-            // 档位切换交给横条拖拽与标题栏的全屏按钮
-        ) {
+        CommentListViewport(ui, onRefresh, onLoadMore) { listState ->
             when (ui.status) {
                 CommentListStatus.IDLE -> Unit
                 CommentListStatus.LOADING -> CommentLoadingBlock()
@@ -476,6 +439,52 @@ internal fun CommentSheetContent(
 
         CommentComposer(ui, offlineMode, onDraft, requestReply, onSend, replyFocusRequest,
             compact = landscape)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColumnScope.CommentListViewport(
+    ui: CommentUiState,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    content: @Composable BoxScope.(LazyListState) -> Unit
+) {
+    // 新排序生效时一起丢弃旧手势、刷新指示器和条目动画，等待或失败时保留原列表
+    key(ui.source, ui.sort) {
+        val listState = rememberLazyListState()
+        val reachedEnd by remember {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val lastVisible = info.visibleItemsInfo.lastOrNull()?.index
+                    ?: return@derivedStateOf false
+                lastVisible >= info.totalItemsCount - 2
+            }
+        }
+        if (ui.status == CommentListStatus.SUCCESS &&
+            reachedEnd &&
+            ui.hasMore &&
+            !ui.isLoadingMore &&
+            !ui.isRefreshing &&
+            !ui.isCheckingCache &&
+            !ui.isSending &&
+            ui.pendingSort == null &&
+            ui.likingIds.isEmpty() &&
+            ui.loadMoreError == null
+        ) {
+            LaunchedEffect(Unit) { onLoadMore() }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = ui.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("comment-list-viewport")
+        ) {
+            content(listState)
+        }
     }
 }
 
