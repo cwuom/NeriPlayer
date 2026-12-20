@@ -26,7 +26,7 @@ internal object MoodClassifier {
         val tone = lyricEvidence.entries.sumOf { (mood, weight) -> (mood.valence - 0.5) * weight }.toFloat() / strength
         val valence = cues.valence + LYRIC_TONE * tone
         val scored = MusicMood.entries
-            .map { it to it.match(valence, cues.arousal) * it.textWeight(lyricEvidence[it]) }
+            .map { it to it.match(valence, cues.arousal, lyricEvidence[it]) }
             .sortedByDescending { it.second }
         val strongest = scored.first().second
         val kept = scored.take(MAX_MOODS).filter { it.second >= strongest * KEEP_RATIO }
@@ -42,9 +42,10 @@ internal object MoodClassifier {
     }
 
     /** 距离封顶，平面之外的极端输入也总有最近的情绪可选。 */
-    private fun MusicMood.match(valence: Float, arousal: Float): Float {
-        val dv = (valence.coerceIn(0f, 1f) - this.valence) / SPREAD
+    private fun MusicMood.match(valence: Float, arousal: Float, evidence: Float?): Float {
+        // 歌词越明确，越不依赖音色猜测正负情绪，快慢和激烈程度仍需吻合
+        val dv = (valence.coerceIn(0f, 1f) - this.valence) / SPREAD * (1f - (evidence ?: 0f))
         val da = (arousal.coerceIn(0f, 1f) - this.arousal) / SPREAD
-        return exp(-0.5f * (dv * dv + da * da))
+        return exp(-0.5f * (dv * dv + da * da)) * textWeight(evidence)
     }
 }

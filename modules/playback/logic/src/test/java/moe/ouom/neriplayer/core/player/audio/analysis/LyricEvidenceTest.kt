@@ -105,6 +105,17 @@ class LyricEvidenceTest {
     }
 
     @Test
+    fun strongTensionCanOutweighBrightTimbreButOneWordCannot() {
+        val fast = MoodCues(arousal = 0.80f, valence = 0.72f, bpm = 130)
+        val weak = mapOf(MusicMood.Energetic to 0.27f, MusicMood.Passionate to 0.4f, MusicMood.Tense to 0.27f)
+        assertTrue(MoodClassifier.classify(fast, weak).first().mood != MusicMood.Tense)
+        val strong = weak + (MusicMood.Tense to 0.8f)
+        assertEquals(MusicMood.Tense, MoodClassifier.classify(fast, strong).first().mood)
+        val quiet = MoodCues(arousal = 0.24f, valence = 0.40f, bpm = 66)
+        assertTrue(MoodClassifier.classify(quiet, strong).none { it.mood == MusicMood.Tense })
+    }
+
+    @Test
     fun heartbreakWordsPullAGentleSongTowardsSadness() {
         val gentle = MoodCues(arousal = 0.36f, valence = 0.48f, bpm = 72)
         val plain = MoodClassifier.classify(gentle, emptyMap())

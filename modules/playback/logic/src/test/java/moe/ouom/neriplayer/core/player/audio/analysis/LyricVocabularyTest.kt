@@ -38,6 +38,16 @@ class LyricVocabularyTest {
     }
 
     @Test
+    fun angerAndTranquilityRespectNegationAndWordBoundaries() {
+        for (word in listOf("仇恨", "槍聲", "憎しみ", "분노", "hatred", "under attack")) {
+            assertEquals(word, evidence("恐惧"), evidence(word))
+        }
+        assertEquals(evidence("平静"), evidence("心如止水"))
+        assertEquals(evidence("平静"), evidence("peacefully"))
+        assertTrue(evidence("没有仇恨", "no violence", "not under attack", "whatever", "shotgun").isEmpty())
+    }
+
+    @Test
     fun repeatedInitialsKeepDistinctCuesAndThePerLineLimit() {
         assertEquals(evidence("微笑"), evidence("不开心，但开心又开心"))
         assertEquals(evidence("开心", "开心"), evidence("笑声和笑脸，又笑开了花"))

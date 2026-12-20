@@ -72,20 +72,23 @@ internal object LyricMoodLexicon {
             "别担心", "別擔心", "别害怕", "別害怕", "守护你", "守護你", "雨过天晴", "雨過天晴",
             "寄り添う", "そばにいて", "here for you", "by your side",
             "温暖", "溫暖", "阳光", "陽光", "陪伴", "别怕", "別怕", "会好的", "會好的", "治愈", "治癒", "抚慰", "撫慰",
-            "大丈夫", "そばにいる", "光が", "癒される", "괜찮아"
+            "大丈夫", "そばにいる", "光が", "癒される", "괜찮아",
+            "温柔以待", "溫柔以待", "心が休まる", "心が和む", "위로해", "safe and sound", "everything will be alright"
         ),
         MusicMood.Relaxed to listOf(            "轻松", "輕鬆", "轻快", "輕快", "闲暇", "閒暇", "懒洋洋", "懶洋洋", "慢悠悠", "慢慢来", "慢慢來", "逍遥", "逍遙",
             "无拘无束", "無拘無束", "舒服", "清风", "清風", "轻风", "輕風", "そよ風", "気ままに", "気楽に", "쉬어가",
             "살랑살랑", "여유를", "sit back", "take your time", "take it slow", "free and easy",
             "自由自在", "无忧无虑", "無憂無慮", "悠哉", "慵懒", "慵懶", "惬意", "愜意", "ひと休み", "take it easy",
             "微风", "微風", "午后", "午後", "悠闲", "悠閒", "散步", "慢慢走", "放松", "放鬆", "悠然",
-            "のんびり", "ゆったり", "여유롭게"
+            "のんびり", "ゆったり", "여유롭게",
+            "悠々", "くつろぐ", "느긋한", "laid back"
         ),
         MusicMood.Calm to listOf(            "安然", "恬静", "恬靜", "平和", "静悄悄", "靜悄悄", "寂静", "寂靜", "静默", "靜默", "静下来", "靜下來", "安らぎ",
             "조용히", "편안한", "고요한", "잔잔한",
             "心安", "安详", "安詳", "万籁俱寂", "萬籟俱寂", "风平浪静", "風平浪靜", "静寂", "静けさ", "やすらぎ",
             "宁静", "寧靜", "平静", "平靜", "安静", "安靜", "安宁", "安寧", "静谧", "靜謐",
-            "静か", "穏やか", "고요해"
+            "静か", "穏やか", "고요해",
+            "心如止水", "平心静气", "平心靜氣", "安らか"
         ),
         MusicMood.Dreamy to listOf(            "幻想", "美梦", "美夢", "夜空", "星光", "月色", "繁星", "星海", "星夜", "迷离", "迷離", "朦胧", "朦朧", "入梦",
             "入夢", "梦游", "夢遊", "好梦", "好夢", "梦乡", "夢鄉", "仙境", "流れ星", "달빛", "별빛", "꿈처럼", "꿈같은",
@@ -119,7 +122,8 @@ internal object LyricMoodLexicon {
             "悲しさ", "泣ける",
             "流泪", "流淚", "泣不成声", "泣不成聲", "泪如雨下", "淚如雨下", "伤悲", "傷悲", "哽咽", "哀愁", "切ない",
             "眼泪", "眼淚", "哭泣", "难过", "難過", "悲伤", "悲傷", "泪水", "淚水", "泪流", "淚流", "遗憾", "遺憾",
-            "伤心", "傷心", "伤感", "傷感", "悲痛", "涙", "悲しい", "悲しみ", "悲しかった", "泣いて", "泣き", "슬퍼"
+            "伤心", "傷心", "伤感", "傷感", "悲痛", "涙", "悲しい", "悲しみ", "悲しかった", "泣いて", "泣き", "슬퍼",
+            "悲恸", "悲慟", "悲しんで", "눈물나"
         ),
         MusicMood.Heartbroken to listOf(            "伤痕", "傷痕", "分开以后", "分開以後", "各奔东西", "各奔東西", "失去的爱", "失去的愛", "心伤", "心傷", "情伤",
             "情傷", "绝情", "絕情", "不再爱", "不再愛", "离我而去", "離我而去", "伤透", "傷透", "心已碎", "心都碎",
@@ -142,14 +146,21 @@ internal object LyricMoodLexicon {
             "慌亂", "恐い", "怒り", "두려워", "두려운", "불안해", "불안한",
             "愤怒", "憤怒", "惊慌", "驚慌", "战栗", "戰慄", "不寒而栗", "惊恐", "驚恐", "怯えて", "震えてる",
             "危险", "危險", "逃离", "逃離", "深渊", "深淵", "恐惧", "恐懼", "杀戮", "殺戮", "紧张", "緊張", "恐慌", "焦虑", "焦慮",
-            "狂気", "地獄", "呪い", "怖い", "무서워"
+            "狂気", "地獄", "呪い", "怖い", "무서워",
+            "暴怒", "暴躁", "仇恨", "怨恨", "憎恨", "恼怒", "惱怒", "怒吼",
+            "暴力", "屠杀", "屠殺", "谋杀", "謀殺", "血腥", "鲜血", "鮮血",
+            "仇敌", "仇敵", "枪声", "槍聲", "战火", "戰火", "嘶吼", "惊悚",
+            "驚悚", "惶恐", "心惊胆战", "心驚膽戰", "惊魂未定", "驚魂未定", "惴惴不安", "惊惧",
+            "驚懼", "焦躁", "憎しみ", "怯える", "憎い", "叫び声", "怒鳴", "憤り",
+            "분노", "증오", "공포", "무서운", "두렵다", "소름", "under attack"
         )
     )
 
     private val words: Map<MusicMood, Set<String>> = mapOf(
         MusicMood.Happy to setOf(
             "happy", "smile", "smiling", "sunshine", "glad", "joy", "joyful", "cheerful", "happiness", "laughter", "smiles",
-            "smiled", "celebrate", "delight", "bliss", "rejoice"
+            "smiled", "celebrate", "delight", "bliss", "rejoice",
+            "wonderful", "merry", "cheering"
         ),
         MusicMood.Energetic to setOf(
             "run", "running", "jump", "move", "alive", "energetic", "upbeat", "lively", "jumping", "bounce"
@@ -174,14 +185,17 @@ internal object LyricMoodLexicon {
             "kiss", "romance", "lover", "valentine", "romantic", "kisses", "kissing", "beloved", "adore", "lovers", "kissed"
         ),
         MusicMood.Healing to setOf(
-            "heal", "healing", "hope", "warm", "shelter", "comfort", "comforting", "soothing", "hopeful", "warmth"
+            "heal", "healing", "hope", "warm", "shelter", "comfort", "comforting", "soothing", "hopeful", "warmth",
+            "softly", "gentle", "gently", "soothe", "soothes", "reassuring", "comforted"
         ),
         MusicMood.Relaxed to setOf(
-            "breeze", "chill", "lazy", "relax", "relaxed", "relaxing", "unwind", "carefree", "chillin"
+            "breeze", "chill", "lazy", "relax", "relaxed", "relaxing", "unwind", "carefree", "chillin",
+            "leisurely", "laidback"
         ),
         MusicMood.Calm to setOf(
             "calm", "peace", "quiet", "silence", "peaceful", "stillness", "tranquil", "serene", "serenity", "lullaby",
-            "quietly", "silently"
+            "quietly", "silently",
+            "tranquility", "tranquillity", "serenely", "peacefully", "hush"
         ),
         MusicMood.Dreamy to setOf(
             "dream", "dreams", "dreaming", "stars", "galaxy", "moonlight", "dreamy", "starlight", "daydream", "dreamed",
@@ -196,7 +210,8 @@ internal object LyricMoodLexicon {
         ),
         MusicMood.Sad to setOf(
             "cry", "crying", "tears", "sad", "sorrow", "sorrowful", "weep", "weeping", "grief", "sadness", "unhappy", "cried",
-            "cryin", "cries", "misery", "teardrops", "sorrows"
+            "cryin", "cries", "misery", "teardrops", "sorrows",
+            "hurting", "tearful", "wailing", "wept", "grieving", "mourn", "mourning"
         ),
         MusicMood.Heartbroken to setOf(
             "goodbye", "heartbreak", "heartbroken", "broken", "breakup", "heartache", "betrayed", "betrayal", "farewell",
@@ -208,7 +223,14 @@ internal object LyricMoodLexicon {
         ),
         MusicMood.Tense to setOf(
             "danger", "kill", "demon", "hell", "scream", "nightmare", "afraid", "scared", "panic", "anxious", "fear", "anger",
-            "rage", "terrified", "fears", "screaming", "angry", "frightened", "terror", "nightmares"
+            "rage", "terrified", "fears", "screaming", "angry", "frightened", "terror", "nightmares",
+            "hate", "hatred", "murder", "murderer", "murders", "murdered", "violence", "fury",
+            "furious", "horror", "horrors", "horrified", "terrorized", "terrifying", "attacked", "chaos",
+            "panicked", "raging", "wrath", "enraged", "screams", "screamed", "wars", "warfare",
+            "weapon", "weapons", "gunfire", "gunshots", "gun", "guns", "enemies", "enemy",
+            "evil", "demons", "slaughter", "massacre", "killing", "killed", "killer", "homicide",
+            "destruction", "deadly", "bloodshed", "dread", "torment", "tormented", "agony", "threat",
+            "threatened", "fright", "vengeance", "revenge", "brutality", "violent"
         )
     )
 
