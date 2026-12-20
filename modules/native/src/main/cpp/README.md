@@ -43,7 +43,7 @@
 
 `vocalsep/` 只包含人声分离的输入输出变换和 JNI。卡拉 OK 模式下载或导入的人声分离模型文件和 NPU 运行库不在本目录中，也不适用本替代授权，按各自发布页上的许可使用。
 
-`lyricalign/` 只包含歌词逐字对齐的算法和 JNI。应用下载或导入的对齐模型和读音表不在本目录中，也不适用本替代授权。对齐模型采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，**不可商用**：本替代授权允许商用的只是这里的源码，用在商业项目里时需要换成自己有权使用的模型。读音表按[发布页](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1)上列出的各来源许可使用。
+`lyricalign/` 只包含歌词逐字对齐的算法和 JNI。应用下载或导入的对齐模型和读音表不在本目录中，也不适用本替代授权。对齐模型采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，**不可商用**：本替代授权允许商用的只是这里的源码，用在商业项目里时需要换成自己有权使用的模型。读音表按[发布页](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3)上列出的各来源许可使用。
 
 本替代授权不适用于带有独立版权或独立许可证声明的第三方源码，例如：
 
@@ -151,7 +151,7 @@ This alternative license does not automatically apply to Kotlin, Java, Android r
 
 `vocalsep/` contains only the input and output transforms and JNI for vocal separation. The vocal separation model files and NPU runtime libraries that karaoke mode downloads or imports are not in this directory and are not covered by this alternative license; they follow the licenses on their own release pages.
 
-`lyricalign/` contains only the word-level lyric alignment algorithm and its JNI. The alignment model and pronunciation table that the app downloads or imports are not in this directory and are not covered by this alternative license. The alignment model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and **may not be used commercially**: this alternative license permits commercial use of the source code here only, so a commercial project has to bring a model it has the right to use. The pronunciation table follows the licenses of its sources, listed on the [release page](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1).
+`lyricalign/` contains only the word-level lyric alignment algorithm and its JNI. The alignment model and pronunciation table that the app downloads or imports are not in this directory and are not covered by this alternative license. The alignment model is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and **may not be used commercially**: this alternative license permits commercial use of the source code here only, so a commercial project has to bring a model it has the right to use. The pronunciation table follows the licenses of its sources, listed on the [release page](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3).
 
 This license does not apply to third-party source code with its own copyright or license notice, for example:
 
