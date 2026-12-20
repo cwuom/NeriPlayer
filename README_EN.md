@@ -182,7 +182,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
-- **Music moods**: moods are recognised and saved for the songs you play, and a song can have several. Playback stats summarise moods, genres, and tags by listening time; select a mood to see its songs.
+- **Music moods** lets you explore the different moods in each song. On-device analysis combines audio with common expressions in Chinese, Japanese, English and Korean lyrics. When lyrics are missing, the title provides a weak clue. Playback stats summarise moods, genres and tags by listening time. Select a mood to see its songs.
 - **Traffic stats**: split into Wi-Fi, mobile, and roaming.
 - **Backup and restore**: playlist JSON import and export.
 - **Configuration export**: excludes login state by default; optionally encrypted with auth included.

@@ -180,7 +180,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 
 - **GitHub / WebDAV senkronizasyonu**: Çalma listeleri, favoriler, son çalınanlar, silme kayıtları ve oynatma istatistikleri kendi sahip olduğunuz uzak sunucularda saklanır.
 - **Oynatma istatistikleri**: Parça, sanatçı ve albüm sıralamalarını, dinleme günlerini ve hafta içi gün ve saate göre dinlemeleri keşfedin. Güne, haftaya, aya, yıla veya özel bir tarih aralığına göre göz atın. Senkronizasyon etkinken kaydedilen saatlik toplamlar cihazlar arasında kullanılabilir. Her dinleme aralığının kesin başlangıç ve bitiş zamanları yalnızca onu kaydeden cihazda kalır.
-- **Müzik ruh halleri**: Çaldığınız şarkıların ruh halleri algılanıp kaydedilir; bir şarkının birden fazla ruh hali olabilir. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
+- **Müzik ruh halleri** bir şarkıda birden fazla olabilir. Cihazdaki analiz, sesin yanı sıra Çince, Japonca, İngilizce ve Korece şarkı sözlerindeki yaygın ifadeleri de değerlendirir. Şarkı sözleri yoksa başlık yalnızca yardımcı bir ipucu sağlar. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
 - **Trafik istatistikleri**: Wi-Fi, mobil ve dolaşım olarak ayrılır.
 - **Yedekleme ve geri yükleme**: Çalma listesi JSON içe ve dışa aktarma.
 - **Yapılandırma dışa aktarma**: Varsayılan olarak oturum açma durumunu hariç tutar; isteğe bağlı olarak kimlik doğrulama dahil edilerek şifrelenebilir.
