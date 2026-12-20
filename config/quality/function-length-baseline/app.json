@@ -17,7 +17,7 @@
     "CommentItem(SongComment,Int,Boolean,Boolean,Boolean,()->Unit,(CommentReplyTarget)->Unit,()->Unit,Boolean,Boolean,Boolean,Modifier,Set<String>,(String)->Unit,Boolean,(Long)->Unit)": 217
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/component/comment/CommentSheet.kt": {
-    "CommentSheetContent(CommentUiState,Boolean,()->Unit,()->Unit,()->Unit,(CommentSort)->Unit,(String)->Unit,()->Unit,()->Unit,(String)->Unit,(CommentReplyTarget?)->Unit,()->Unit,(String)->Unit,(String)->Unit,(Long)->Unit,()->Unit)": 254
+    "CommentSheetContent(CommentUiState,Boolean,()->Unit,()->Unit,()->Unit,(CommentSort)->Unit,(String)->Unit,()->Unit,()->Unit,(String)->Unit,(CommentReplyTarget?)->Unit,()->Unit,(String)->Unit,(String)->Unit,(Long)->Unit,()->Unit)": 220
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/component/lyrics/SyncedLyricsView.kt": {
     "SyncedLyricsView(List<LyricEntry>,Long,Modifier,Color,Float,Float,Float,Float,TextUnit,Dp,LyricVisualSpec,Long,Boolean,Float,((LyricEntry)->Unit)?,((LyricEntry)->Unit)?,List<LyricEntry>?,TextUnit,Boolean,Float,Boolean,Boolean,Boolean,Dp,Boolean,String?,Boolean,Boolean)": 360
