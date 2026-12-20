@@ -19,6 +19,10 @@ constexpr int kMaxInflection = 2;
 /** 表里没有的单个汉字，比任何查得到的读法都差 */
 constexpr float kUnknownKanjiCost = 30.0f;
 constexpr float kCostScale = 8.0f;
+/** 注音里一个汉字最多这么多拍：承(うけたまわ)。再长就是唱出来的词 */
+constexpr int kMaxBeatsPerKanji = 5;
+/** 同一拍连着这么多次是垫词：夏(ラララ)。母(はは) 还是注音 */
+constexpr int kHummedBeats = 3;
 
 bool isKanji(char16_t c) {
     return (c >= 0x3400 && c <= 0x9FFF) || c == u'々' || c == u'〆' || c == u'ヶ';
@@ -26,6 +30,15 @@ bool isKanji(char16_t c) {
 
 bool isHiragana(char16_t c) {
     return c >= u'ぁ' && c <= u'ゖ';
+}
+
+bool isKatakana(char16_t c) {
+    return c >= u'ァ' && c <= u'ヺ';
+}
+
+/** 1/3、3.5 的后半截不单独当数字 */
+bool isNumberMark(char16_t c) {
+    return c == u'.' || c == u',' || c == u'/' || c == u':';
 }
 
 bool isSmallKana(uint8_t low) {
@@ -57,6 +70,87 @@ std::string_view withoutQuotes(std::string_view word) {
     return first == std::string_view::npos
         ? std::string_view()
         : word.substr(first, word.find_last_not_of('\'') - first + 1);
+}
+
+bool isOpeningBracket(char16_t c) {
+    return c == u'(' || c == u'（';
+}
+
+bool isClosingBracket(char16_t c) {
+    return c == u')' || c == u'）';
+}
+
+bool isDigit(char16_t c) {
+    return c >= u'0' && c <= u'9';
+}
+
+/** 没有 0 开头、不超过四位的数字写成汉字：110 是 百十；别的返回空的 */
+std::u16string kanjiNumber(std::u16string_view digits) {
+    constexpr std::u16string_view kDigits = u"〇一二三四五六七八九";
+    constexpr std::u16string_view kPlaces = u"　十百千";
+    if (digits.empty() || digits.size() > kPlaces.size() || digits[0] == u'0') {
+        return {};
+    }
+    std::u16string number;
+    for (std::size_t i = 0; i < digits.size(); ++i) {
+        const int digit = digits[i] - u'0';
+        const std::size_t place = digits.size() - 1 - i;
+        if (digit > 1 || (digit == 1 && place == 0)) {
+            number += kDigits[digit];
+        }
+        if (digit > 0 && place > 0) {
+            number += kPlaces[place];
+        }
+    }
+    return number;
+}
+
+/** 每一拍从哪里开始，最后多一个总长 */
+std::vector<int> beatsOf(const std::vector<uint8_t>& kana) {
+    std::vector<int> beats;
+    for (int i = 0; i < static_cast<int>(kana.size()); ++i) {
+        if (i == 0 || (!isSmallKana(kana[i]) && kana[i] != kLongVowelMark)) {
+            beats.push_back(i);
+        }
+    }
+    beats.push_back(static_cast<int>(kana.size()));
+    return beats;
+}
+
+/** 有没有同一拍连着好几次 */
+bool isHummed(const std::vector<uint8_t>& kana, const std::vector<int>& beats) {
+    int repeated = 1;
+    for (std::size_t i = 1; i + 1 < beats.size() && repeated < kHummedBeats; ++i) {
+        const bool same = std::equal(
+            kana.begin() + beats[i - 1], kana.begin() + beats[i], kana.begin() + beats[i], kana.begin() + beats[i + 1]
+        );
+        repeated = same ? repeated + 1 : 1;
+    }
+    return repeated >= kHummedBeats;
+}
+
+/** [at] 处的括号里全是假名时返回它们，[at] 移到括号后面；不是这样时返回空的 */
+std::vector<uint8_t> takeBracketedKana(std::u16string_view text, std::size_t& at) {
+    if (at >= text.size() || !isOpeningBracket(text[at])) {
+        return {};
+    }
+    std::vector<uint8_t> kana;
+    std::size_t i = at + 1;
+    for (; i < text.size() && !isClosingBracket(text[i]); ++i) {
+        const char16_t sound = isHiragana(text[i]) ? static_cast<char16_t>(text[i] + kHiraganaToKatakana) : text[i];
+        const bool isSpace = sound == u' ' || sound == u'　';
+        if (!isSpace && !isKatakana(sound) && sound != u'ー') {
+            return {};
+        }
+        if (!isSpace) {
+            kana.push_back(static_cast<uint8_t>(sound & 255));
+        }
+    }
+    if (i == text.size() || kana.empty()) {
+        return {};
+    }
+    at = i + 1;
+    return kana;
 }
 
 /** は 和 へ 当助词时读作 ワ 和 エ。后面跟着这些假名时多半是词头，不是助词 */
@@ -259,7 +353,9 @@ std::vector<std::vector<int>> PronunciationTable::read(
     if (language == Language::kMandarin) {
         readHanzi(covered, owner, out);
     } else if (language == Language::kJapanese) {
-        readJapanese(covered, owner, out);
+        const std::u16string words = readJapaneseLine(covered, owner, out);
+        readWords(words, owner, out);
+        return out;
     } else if (language == Language::kCantonese) {
         readCantonese(covered, owner, out);
     }
@@ -326,23 +422,63 @@ int PronunciationTable::findCantoneseWord(std::u16string_view word) const {
     return low < count && compare(low) == 0 ? low : -1;
 }
 
+/**
+ * 后面跟着汉字或假名的数字按日语读：2人 查 二人，读 ふたり
+ *
+ * 返回还没有读的文字，读过的数字换成了空格
+ */
+std::u16string PronunciationTable::readJapaneseLine(
+    std::u16string_view text,
+    const std::vector<int>& owner,
+    UnitSymbols& out
+) const {
+    std::u16string words(text);
+    std::u16string spelled;
+    std::vector<int> spelledOwner;
+    for (std::size_t start = 0; start < text.size();) {
+        std::size_t end = start;
+        while (end < text.size() && isDigit(text[end])) {
+            ++end;
+        }
+        const bool isCounted = end > start && end < text.size() &&
+            (isKanji(text[end]) || isHiragana(text[end]) || isKatakana(text[end])) &&
+            (start == 0 || !(isWordCharacter(text[start - 1]) || isNumberMark(text[start - 1])));
+        const std::u16string number = isCounted ? kanjiNumber(text.substr(start, end - start)) : std::u16string();
+        end = std::max(end, start + 1);
+        if (number.empty()) {
+            spelled += text.substr(start, end - start);
+            spelledOwner.insert(spelledOwner.end(), owner.begin() + start, owner.begin() + end);
+        } else {
+            spelled += number;
+            spelledOwner.insert(spelledOwner.end(), number.size(), owner[start]);
+            std::fill(words.begin() + start, words.begin() + end, u' ');
+        }
+        start = end;
+    }
+    readJapanese(spelled, spelledOwner, out);
+    return words;
+}
+
 void PronunciationTable::readJapanese(
     std::u16string_view text,
     const std::vector<int>& owner,
     UnitSymbols& out
 ) const {
     std::vector<std::vector<uint8_t>> kana(out.size());
+    // 汉字带着注音时，后面的助词前面是汉字，不是括号
+    char16_t previous = u' ';
     for (std::size_t i = 0; i < text.size();) {
         if (isKanji(text[i])) {
+            previous = text[i];
             i = readKanjiRun(text, i, owner, kana);
             continue;
         }
-        const char16_t previous = i > 0 ? text[i - 1] : u' ';
         const char16_t next = i + 1 < text.size() ? text[i + 1] : u' ';
         const char16_t sound = particleSound(text[i], previous, next);
         if (sound >= kKanaFirst && sound < kKanaFirst + kKanaCount) {
             kana[owner[i]].push_back(static_cast<uint8_t>(sound & 255));
         }
+        previous = text[i];
         ++i;
     }
     for (std::size_t unit = 0; unit < kana.size(); ++unit) {
@@ -350,7 +486,11 @@ void PronunciationTable::readJapanese(
     }
 }
 
-/** 读从 start 开始的一串汉字，返回这一串的终点；几个字共用一个读音时按音拍均分 */
+/**
+ * 读从 start 开始的一串汉字，返回读到哪里
+ *
+ * 后面的括号里是注音时用它的读法，宙(そら) 里的括号不再唱一遍
+ */
 std::size_t PronunciationTable::readKanjiRun(
     std::u16string_view text,
     std::size_t start,
@@ -361,31 +501,63 @@ std::size_t PronunciationTable::readKanjiRun(
     while (end < text.size() && isKanji(text[end])) {
         ++end;
     }
-    uint8_t after[kMaxInflection];
-    int afterCount = 0;
-    while (afterCount < kMaxInflection && end + afterCount < text.size() && isHiragana(text[end + afterCount])) {
-        after[afterCount] = static_cast<uint8_t>(text[end + afterCount] & 255);
-        ++afterCount;
-    }
+    const std::u16string_view run = text.substr(start, end - start);
+    std::size_t afterGloss = end;
+    const std::vector<uint8_t> gloss = takeBracketedKana(text, afterGloss);
+    const std::size_t glossed = gloss.empty() ? 0 : countGlossedKanji(run, gloss, inflectionAt(text, afterGloss));
+
     std::size_t position = start;
-    for (const Reading& reading : splitKanji(text.substr(start, end - start), after, afterCount)) {
-        std::vector<int> beats;
-        for (int i = 0; i < static_cast<int>(reading.kana.size); ++i) {
-            if (i == 0 || (!isSmallKana(reading.kana[i]) && reading.kana[i] != kLongVowelMark)) {
-                beats.push_back(i);
-            }
+    const auto give = [&](std::size_t length, const std::vector<uint8_t>& reading) {
+        const std::vector<int> beats = beatsOf(reading);
+        for (std::size_t i = 0; i < length; ++i, ++position) {
+            const int from = beats[(beats.size() - 1) * i / length];
+            const int to = beats[(beats.size() - 1) * (i + 1) / length];
+            std::vector<uint8_t>& target = kana[owner[position]];
+            target.insert(target.end(), reading.begin() + from, reading.begin() + to);
         }
-        const int beatCount = static_cast<int>(beats.size());
-        beats.push_back(static_cast<int>(reading.kana.size));
-        for (int i = 0; i < reading.length; ++i) {
-            const int from = beats[beatCount * i / reading.length];
-            const int to = beats[beatCount * (i + 1) / reading.length];
-            std::vector<uint8_t>& target = kana[owner[position + i]];
-            target.insert(target.end(), reading.kana.begin() + from, reading.kana.begin() + to);
-        }
-        position += reading.length;
+    };
+    const std::vector<uint8_t> after = glossed > 0 ? std::vector<uint8_t>() : inflectionAt(text, end);
+    for (const Reading& reading : splitKanji(run.substr(0, run.size() - glossed), after.data(), static_cast<int>(after.size()))) {
+        give(reading.length, {reading.kana.begin(), reading.kana.end()});
     }
-    return end;
+    if (glossed == 0) {
+        return end;
+    }
+    give(glossed, gloss);
+    return afterGloss;
+}
+
+/** 从 [at] 开始的送假名，平假名编码的低 8 位 */
+std::vector<uint8_t> PronunciationTable::inflectionAt(std::u16string_view text, std::size_t at) {
+    std::vector<uint8_t> after;
+    while (after.size() < kMaxInflection && at < text.size() && isHiragana(text[at])) {
+        after.push_back(static_cast<uint8_t>(text[at++] & 255));
+    }
+    return after;
+}
+
+/** 注音管着这一串的最后几个汉字；不是注音时返回 0 */
+std::size_t PronunciationTable::countGlossedKanji(
+    std::u16string_view run,
+    const std::vector<uint8_t>& gloss,
+    const std::vector<uint8_t>& after
+) const {
+    const std::vector<int> beats = beatsOf(gloss);
+    const std::size_t beatCount = beats.size() - 1;
+    if (beatCount > run.size() * kMaxBeatsPerKanji || isHummed(gloss, beats)) {
+        return 0;
+    }
+    for (std::size_t length = run.size(); length > 0; --length) {
+        std::vector<uint8_t> usual;
+        for (const Reading& reading : splitKanji(run.substr(run.size() - length), after.data(), static_cast<int>(after.size()))) {
+            usual.insert(usual.end(), reading.kana.begin(), reading.kana.end());
+        }
+        if (usual == gloss) {
+            return length;
+        }
+    }
+    // 字典里没有这种读法：宙(そら)。一个字至少一拍
+    return std::min(run.size(), beatCount);
 }
 
 void PronunciationTable::appendKana(const std::vector<uint8_t>& kana, std::vector<int>& out) const {

@@ -36,7 +36,7 @@ public:
     /**
      * 查一行歌词。unitEnds[i] 是第 i 个字在 text 里的终点，空格算在它前面的字里
      * 返回每个字的符号编号，标点和读不出的字是空的
-     * language 决定汉字按哪种语言读，英文单词和数字在哪种语言里都能读；数据文件里没有粤语时，按粤语读的汉字都是空的
+     * language 决定汉字按哪种语言读，英文单词在哪种语言里都能读，数字除了日语里的 2人、6畳 都按英文读；数据文件里没有粤语时，按粤语读的汉字都是空的
      */
     std::vector<std::vector<int>> read(
         std::u16string_view text,
@@ -71,6 +71,7 @@ private:
 
     void readHanzi(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
     void readCantonese(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
+    std::u16string readJapaneseLine(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
     void readJapanese(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
     void readWords(std::u16string_view text, const std::vector<int>& owner, UnitSymbols& out) const;
 
@@ -79,6 +80,12 @@ private:
         std::size_t start,
         const std::vector<int>& owner,
         std::vector<std::vector<uint8_t>>& kana
+    ) const;
+    static std::vector<uint8_t> inflectionAt(std::u16string_view text, std::size_t at);
+    std::size_t countGlossedKanji(
+        std::u16string_view run,
+        const std::vector<uint8_t>& gloss,
+        const std::vector<uint8_t>& after
     ) const;
     void appendKana(const std::vector<uint8_t>& kana, std::vector<int>& out) const;
 

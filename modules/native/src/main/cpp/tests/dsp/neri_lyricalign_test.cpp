@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <numeric>
 #include <random>
 #include <string>
 #include <utility>
@@ -1149,14 +1150,14 @@ public:
         block(kana);
         block({60, 61, 62});
         block({70, 71, 72});
-        // 汉字：今日 キャク，木 ク，木（不在开头）ワ，木はも キ
-        number(4);
-        block({0x20, 0x10, 0x11, 0x12});
-        block({0xCA, 0x4E, 0xE5, 0x65, 0x28, 0x67, 0x28, 0x67, 0x28, 0x67});
+        // 汉字：二 ハ，二木 クク，今日 キャク，十 キ，木 ク，木（不在开头）ワ，木はも キ，百 ワ
+        number(8);
+        block({0x10, 0x20, 0x20, 0x10, 0x10, 0x11, 0x12, 0x10});
+        block({0x8C, 0x4E, 0x8C, 0x4E, 0x28, 0x67, 0xCA, 0x4E, 0xE5, 0x65, 0x41, 0x53, 0x28, 0x67, 0x28, 0x67, 0x28, 0x67, 0x7E, 0x76});
         block({0, 0x6F, 0x82});
-        block({3, 1, 1, 1});
-        block({0xAD, 0xE3, 0xAF, 0xAF, 0xEF, 0xAD});
-        block({8, 8, 8, 8});
+        block({1, 2, 3, 1, 1, 1, 1, 1});
+        block({0xCF, 0xAF, 0xAF, 0xAD, 0xE3, 0xAF, 0xAD, 0xAF, 0xEF, 0xAD, 0xEF});
+        block({8, 8, 8, 8, 8, 8, 8, 8});
     }
 
     /** 粤语："好" 读 [9]，"行" 读 [10, 11]，但 "行好" 里读 [12]，"好行好" 里的 "行" 读 [13] */
@@ -1235,6 +1236,64 @@ bool kanjiSplitsByReading() {
     // は 在汉字后面是助词，读 ワ；在词头读 ハ
     CHECK(table.read(u"木は", {1, 2}, Language::kJapanese) == Symbols({{52, 61}, {53, 62}}));
     CHECK(table.read(u"はな", {1, 2}, Language::kJapanese) == Symbols({{54, 62}, {}}));
+    return true;
+}
+
+bool bracketedKanaTellsHowKanjiAreRead() {
+    const std::vector<uint8_t> data = TableWriter().bytes();
+    const PronunciationTable table(data.data(), data.size());
+    const auto read = [&](std::u16string_view text) {
+        std::vector<int> ends(text.size());
+        std::iota(ends.begin(), ends.end(), 1);
+        return table.read(text, ends, Language::kJapanese);
+    };
+    const std::vector<int> ha{54, 62};
+    const std::vector<int> ku{52, 61};
+    const std::vector<int> wa{53, 62};
+    const std::vector<int> kya{51, 70, 62};
+    // 字典里没有的读法照注音读，括号里不再唱一遍；后面的 は 还是助词
+    CHECK(read(u"木(はク)は") == Symbols({{54, 62, 52, 61}, {}, {}, {}, {}, wa}));
+    CHECK(read(u"今日（はは）") == Symbols({ha, ha, {}, {}, {}, {}}));
+    // 注音只管后面几个字：和字典的读法一样，或者一个字一拍
+    CHECK(read(u"木今日(きゃく)") == Symbols({ku, kya, ku, {}, {}, {}, {}, {}}));
+    CHECK(read(u"今日木(く)") == Symbols({kya, ku, ku, {}, {}, {}}));
+    CHECK(read(u"今日木(は)") == Symbols({kya, ku, ha, {}, {}, {}}));
+    // 垫词、太长的、夹着别的字的、没写完的括号都照样唱
+    CHECK(read(u"木(ハハハ)") == Symbols({ku, {}, ha, ha, ha, {}}));
+    CHECK(read(u"木(ハクハクハク)")[2] == ha);
+    CHECK(read(u"木(ハ木)") == Symbols({ku, {}, ha, ku, {}}));
+    CHECK(read(u"木(ハ") == Symbols({ku, {}, ha}));
+    CHECK(read(u"木()") == Symbols({ku, {}, {}}));
+    CHECK(table.read(u"好(ハ)", {1, 2, 3, 4}, Language::kMandarin) == Symbols({{7, 8}, {}, {}, {}}));
+    return true;
+}
+
+bool countedNumbersAreReadInJapanese() {
+    const std::vector<uint8_t> data = TableWriter().bytes();
+    const PronunciationTable table(data.data(), data.size());
+    const auto read = [&](std::u16string_view text, const std::vector<int>& ends) {
+        return table.read(text, ends, Language::kJapanese);
+    };
+    const std::vector<int> ha{54, 62};
+    const std::vector<int> ki{51, 60};
+    const std::vector<int> ku{52, 61};
+    const std::vector<int> wa{53, 62};
+    const std::vector<int> one{21};
+    const std::vector<int> two{22, 23};
+    // 2木 当作 二木 查；12 是 十二，210 是 二百十
+    CHECK(read(u"2木", {1, 2}) == Symbols({ku, ku}));
+    CHECK(read(u"12キ", {2, 3}) == Symbols({{51, 60, 54, 62}, ki}));
+    CHECK(read(u"210ハ", {3, 4}) == Symbols({{54, 62, 53, 62, 51, 60}, ha}));
+    CHECK(read(u"木2は", {1, 2, 3}) == Symbols({ku, ha, wa}));
+    // 注音连数字一起管
+    CHECK(read(u"2木(ハク)", {1, 2, 4, 5, 6}) == Symbols({ha, ku, {}, {}, {}}));
+    // 后面不是日语、前面是英文或小数点、0 开头、超过四位的照旧按英文一位一位读
+    CHECK(read(u"2 木", {2, 3}) == Symbols({two, ku}));
+    CHECK(read(u"2", {1}) == Symbols({two}));
+    CHECK(read(u"1/2ハ", {2, 3, 4}) == Symbols({one, two, ha}));
+    CHECK(read(u"02ハ", {2, 3}) == Symbols({two, ha}));
+    CHECK(read(u"11111ハ", {5, 6}) == Symbols({{21, 21, 21, 21, 21}, ha}));
+    CHECK(table.read(u"2木", {1, 2}, Language::kMandarin)[0] == two);
     return true;
 }
 
@@ -1346,6 +1405,8 @@ int main() {
         {"sessionRunsNoWindowWithoutFrames", sessionRunsNoWindowWithoutFrames},
         {"pronunciationsFollowTheLanguage", pronunciationsFollowTheLanguage},
         {"kanjiSplitsByReading", kanjiSplitsByReading},
+        {"bracketedKanaTellsHowKanjiAreRead", bracketedKanaTellsHowKanjiAreRead},
+        {"countedNumbersAreReadInJapanese", countedNumbersAreReadInJapanese},
         {"cantoneseWordsChangeTheReading", cantoneseWordsChangeTheReading},
         {"cantoneseIsOptional", cantoneseIsOptional},
         {"damagedTablesAreSafe", damagedTablesAreSafe},
