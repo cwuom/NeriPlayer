@@ -215,18 +215,18 @@ internal fun AppNavigationScaffold(
                     bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
                     reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
                 )
-                // 只有需要拖拽边界的页面才订阅进出场时不断变化的坐标
+                // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
                 val hasSong by rememberUpdatedState(miniPlayer.hasSong)
                 val controlsHidden by rememberUpdatedState(bottomBar.showNowPlaying || yieldsToIme)
-                val dragBounds by remember(dragBoundsOwner) {
-                    derivedStateOf { dragBoundsOwner.visibleBounds(hasSong, controlsHidden) }
+                val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
+                    derivedStateOf {
+                        val bounds = dragBoundsOwner.visibleBounds(hasSong, controlsHidden)
+                        if (useNavigationRail) bounds.copy(bottomTabBar = null) else bounds
+                    }
                 }
                 CompositionLocalProvider(
                     LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
-                    LocalMiniPlayerBoundsInRoot providesComputed { dragBounds.miniPlayer },
-                    LocalBottomTabBarBoundsInRoot providesComputed {
-                        if (useNavigationRail) null else dragBounds.bottomTabBar
-                    }
+                    LocalAppDragBounds provides dragBounds
                 ) {
                     AppAdaptiveNavigationContent(
                         useNavigationRail = useNavigationRail,

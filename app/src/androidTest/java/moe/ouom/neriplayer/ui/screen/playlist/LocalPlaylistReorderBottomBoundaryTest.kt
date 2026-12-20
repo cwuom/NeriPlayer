@@ -72,8 +72,7 @@ import moe.ouom.neriplayer.ui.effect.glass.rememberAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
 import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
-import moe.ouom.neriplayer.ui.navigation.LocalBottomTabBarBoundsInRoot
-import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerBoundsInRoot
+import moe.ouom.neriplayer.ui.navigation.LocalAppDragBounds
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -534,8 +533,9 @@ class LocalPlaylistReorderBottomBoundaryTest {
                                 onMainTabSelected = { tabSelectionCount++ },
                                 onExpandNowPlaying = { miniPlayerExpansionCount++ }
                             ) {
-                                observedTabBounds = LocalBottomTabBarBoundsInRoot.current
-                                observedMiniPlayerBounds = LocalMiniPlayerBoundsInRoot.current
+                                val bounds = LocalAppDragBounds.current.value
+                                observedTabBounds = bounds.bottomTabBar
+                                observedMiniPlayerBounds = bounds.miniPlayer
                                 val navController = rememberNavController()
                                 NavHost(navController, startDestination = FixtureRoute) {
                                     composable(FixtureRoute) {

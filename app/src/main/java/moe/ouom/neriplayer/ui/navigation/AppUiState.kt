@@ -28,8 +28,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 
 val LocalMiniPlayerHeight = compositionLocalOf { 0.dp }
@@ -43,6 +44,6 @@ val NavigationHostPageContentWindowInsets: WindowInsets
         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
     )
 
-val LocalMiniPlayerBoundsInRoot = compositionLocalOf<Rect?> { null }
-
-val LocalBottomTabBarBoundsInRoot = compositionLocalOf<Rect?> { null }
+internal val LocalAppDragBounds = compositionLocalOf<State<AppDragBounds>> {
+    mutableStateOf(AppDragBounds(null, null))
+}
