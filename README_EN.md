@@ -8,6 +8,8 @@
 
 <p><strong>🖥️ Looking for the PC version? <a href="https://github.com/cwuom/NeriPlayer-Desktop">Visit the NeriPlayer Desktop repository →</a></strong></p>
 
+<p><strong>🔬 Researchers: <a href="#for-researchers">technical documents, reading order and how to cite →</a></strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases">
     <img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?style=social" />
@@ -59,12 +61,53 @@ user-owned data.
 >
 > This project and its maintainer do not accept any sponsorship, donation, or commercial funding.
 
+## For Researchers
+
+The research-relevant parts of NeriPlayer are described in separate technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts and limitations, and states the source of every number together with the code and model versions. Start with the [index](./docs/research/README_EN.md), which explains how numbers are classified, the timeline of each feature, the use of AI tools and how to cite.
+
+| Document | Content |
+| :--- | :--- |
+| [On-device word-level lyric alignment](./docs/research/lyrics-alignment_EN.md) | Word-level alignment of known lyrics to audio in Mandarin, Cantonese, Japanese and English; two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. Training and evaluation code is public, see [Zenodo](https://doi.org/10.5281/zenodo.25461416) |
+| [On-device real-time vocal separation](./docs/research/vocal-separation_EN.md) | The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference and measured energy |
+| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
+| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
+| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
+| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
+| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
+| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
+| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
+
+Readers interested in the models may start with lyric alignment and vocal separation; readers interested in audio and systems work may start with USB exclusive output and audio DSP.
+
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root ("Cite this repository" on GitHub generates APA and BibTeX). For the lyric alignment method or models, also cite the code archive: cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416). When citing specific numbers, give the document name and the commit.
+
+```bibtex
+@software{neri_lyric_alignment_2026,
+  author    = {cwuom},
+  title     = {Neri Lyric Alignment: On-Device Word-Level Lyrics-to-Audio Alignment for Mandarin, Cantonese, Japanese and English},
+  version   = {3.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25461416},
+  url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neriplayer_2026,
+  author  = {cwuom and {NeriPlayer contributors}},
+  title   = {NeriPlayer: a native Android audio player with on-device music analysis},
+  version = {3a1efb048.12210310},
+  year    = {2026},
+  url     = {https://github.com/cwuom/NeriPlayer}
+}
+```
+
 ---
 
 ## Start here
 
 | Quick Links | Description |
 | :--- | :--- |
+| [For Researchers](#for-researchers) | Technical documents for researchers, reading order and citation |
 | [Getting Started](#getting-started) | Download APKs, grab CI builds, or build from source |
 | [Key Features](#key-features) | Playback, audio effects, lyrics, and local management |
 | [Platform Status](#platform-status) | What each platform supports |

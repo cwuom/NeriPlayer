@@ -8,6 +8,8 @@
 
 <p><strong>🖥️ PC sürümünü mü arıyorsunuz? <a href="https://github.com/cwuom/NeriPlayer-Desktop">NeriPlayer Desktop deposunu ziyaret edin →</a></strong></p>
 
+<p><strong>🔬 Araştırmacılar: teknik belgeler İngilizce ve Çincedir. <a href="docs/research/README_EN.md">İngilizce belgeler</a> · <a href="README_EN.md#for-researchers">okuma sırası ve atıf →</a></strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases">
     <img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?style=social" />
