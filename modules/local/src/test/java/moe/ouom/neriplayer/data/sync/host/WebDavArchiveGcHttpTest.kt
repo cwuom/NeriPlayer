@@ -1,3 +1,5 @@
+@file:Suppress("UNCHECKED_CAST")
+
 package moe.ouom.neriplayer.data.sync.host
 
 import java.io.IOException
@@ -63,6 +65,115 @@ class WebDavArchiveGcHttpTest {
         id = 1L, name = "playlist", songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION,
         songs = listOf(SyncSong(id = 2L, name = "song", syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION))
     )))
+
+    private fun Fixture.objectCount(): Int = files.keys.count { it.endsWith(".zst") }
+    private fun Fixture.objectReads(): Int = requests.count { it.method == "GET" && it.url.pathSegments.last().endsWith(".zst") }
+
+    @Test
+    fun `objects verified once are not downloaded again while the listing shows the same ETag`() = runTest {
+        for (locking in listOf(true, false)) {
+            val fixture = Fixture()
+            if (!locking) { fixture.lockStatus = 403; fixture.quoteETags = false }
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+                val first = fixture.backend.upload(data, WebDavSyncBackend.Version(null, true)).getOrThrow()
+                // 持有锁时上传后立即读回核对，否则留到下一次读取
+                assertEquals(if (locking) fixture.objectCount() else 0, fixture.objectReads())
+                fixture.backend.fetch().getOrThrow().dataset!!.close()
+                assertEquals(fixture.objectCount(), fixture.objectReads())
+                fixture.backend.fetch().getOrThrow().dataset!!.close()
+                fixture.backend.upload(data, first)
+                assertEquals(fixture.objectCount(), fixture.objectReads())
+            }
+            val verified = fixture.objectCount()
+            val path = fixture.files.keys.first { it.endsWith(".zst") }
+            fixture.files[path] = byteArrayOf(1, 2, 3)
+            assertTrue(fixture.backend.fetch().isFailure)
+            assertEquals(verified + 1, fixture.objectReads())
+            fixture.files.remove(path)
+            assertTrue(fixture.backend.fetch().isFailure)
+        }
+    }
+
+    @Test
+    fun `an object the server stored wrongly is read back before its ETag is trusted`() = runTest {
+        for (locking in listOf(true, false)) {
+            val fixture = Fixture()
+            if (!locking) { fixture.lockStatus = 403; fixture.quoteETags = false }
+            fixture.storedBytes = { name, bytes -> if (name.endsWith(".zst")) bytes.copyOf(bytes.size - 1) else bytes }
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { fixture.backend.upload(it, WebDavSyncBackend.Version(null, true)) }
+            assertTrue(fixture.receipts.isEmpty())
+            assertTrue(fixture.backend.fetch().isFailure)
+        }
+    }
+
+    @Test
+    fun `receipts that cannot be saved only cost another download`() = runTest {
+        for (locking in listOf(true, false)) {
+            val fixture = Fixture()
+            if (!locking) fixture.lockStatus = 403
+            fixture.receiptFailure = IllegalStateException("preferences are unavailable")
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+                fixture.backend.upload(data, WebDavSyncBackend.Version(null, true)).getOrThrow()
+            }
+            val before = fixture.objectReads()
+            repeat(2) {
+                fixture.backend.fetch().getOrThrow().dataset!!.use { assertEquals(payload.playlists.single().id, it.data.playlists.single().id) }
+            }
+            assertEquals(before + 2 * fixture.objectCount(), fixture.objectReads())
+        }
+    }
+
+    @Test
+    fun `a legacy backup rewritten after it was read is merged again instead of being replaced`() = runTest {
+        val fixture = Fixture()
+        fixture.files["backup"] = "first".toByteArray()
+        val observed = WebDavSyncBackend.Version(null, true, WebDavApiClient.calculateFingerprint("first".toByteArray()))
+        fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+            for (current in listOf("second".toByteArray(), null)) {
+                if (current == null) fixture.files.remove("backup") else fixture.files["backup"] = current
+                assertTrue(fixture.backend.isConflict(fixture.backend.upload(data, observed).exceptionOrNull()!!))
+                assertFalse(SyncArchiveRepository.MANIFEST_FILE_NAME in fixture.files)
+            }
+            fixture.files["backup"] = "first".toByteArray()
+            fixture.backend.upload(data, observed).getOrThrow()
+        }
+    }
+
+    @Test
+    fun `a legacy backup written while the objects upload stops the first publication`() = runTest {
+        for (existing in listOf("first".toByteArray(), null)) {
+            val fixture = Fixture()
+            existing?.let { fixture.files["backup"] = it }
+            val observed = WebDavSyncBackend.Version(null, true, existing?.let(WebDavApiClient::calculateFingerprint))
+            fixture.storedBytes = { name, bytes ->
+                if (name.endsWith(".zst")) fixture.files["backup"] = "written by an older app".toByteArray()
+                bytes
+            }
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+                assertTrue(fixture.backend.isConflict(fixture.backend.upload(data, observed).exceptionOrNull()!!))
+            }
+            assertTrue(fixture.objectCount() > 0)
+            assertFalse(SyncArchiveRepository.MANIFEST_FILE_NAME in fixture.files)
+        }
+    }
+
+    @Test
+    fun `without receipts or a usable listing every object is downloaded and verified as before`() = runTest {
+        val fixture = Fixture()
+        fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+            fixture.backend.upload(data, WebDavSyncBackend.Version(null, true)).getOrThrow()
+        }
+        val objects = fixture.objectCount()
+        fixture.receipts = emptyMap()
+        fixture.backend.fetch().getOrThrow().dataset!!.close()
+        assertEquals(2 * objects, fixture.objectReads())
+        fixture.badListing = true
+        fixture.backend.fetch().getOrThrow().dataset!!.close()
+        assertEquals(3 * objects, fixture.objectReads())
+        fixture.badListing = false
+        fixture.backend.fetch().getOrThrow().dataset!!.close()
+        assertEquals(3 * objects, fixture.objectReads())
+    }
 
     @Test
     fun `identical uploads invalidate a writer that verified objects before publication`() = runTest {
@@ -480,7 +591,7 @@ class WebDavArchiveGcHttpTest {
         }
         val next = payload.copy(playlists = listOf(payload.playlists.single().copy(name = "changed")))
         val nextPaths = fixture.archive.playbackDatasets.fromLegacy(next).use { data ->
-            fixture.archive.prepareCancellable(data).use { it.paths }
+            fixture.archive.prepareV5(data).use { it.paths }
         }
         val removed = first.knownPaths - nextPaths
         assertTrue(removed.isNotEmpty())
@@ -561,7 +672,7 @@ class WebDavArchiveGcHttpTest {
             assertTrue(fixture.files.containsKey(orphan))
             assertTrue(fixture.requests.none { it.method == "DELETE" })
             assertTrue(fixture.requests.none { it.method == "PUT" && it.url.pathSegments.last().endsWith(".zst") })
-            if (etag != "\"constant\"") assertTrue(fixture.requests.none { it.method == "PROPFIND" || it.method == "PUT" })
+            if (etag != "\"constant\"") assertTrue(fixture.requests.none { it.method == "PUT" })
             assertFalse(fixture.locked)
         }
     }
@@ -1101,10 +1212,13 @@ class WebDavArchiveGcHttpTest {
                     return dispatchRequest(request)
                 }
             }
+            val receipts = AtomicReference(emptyMap<String, String>())
             val storage = mock(WebDavStorage::class.java) { call ->
                 when (call.method.name) {
                     "archiveLockSupported" -> supported.get()
                     "rememberArchiveLock" -> { supported.set(true); null }
+                    "archiveReceipts" -> receipts.get()
+                    "saveArchiveReceipts" -> { receipts.set(call.arguments[1] as Map<String, String>); null }
                     "archiveGcState" -> gcState.get()
                     "saveArchiveGcState" -> { gcState.set(call.arguments[1] as WebDavArchiveGcState); null }
                     "getLastRemoteFingerprint" -> savedFingerprint.get()
@@ -1200,6 +1314,8 @@ class WebDavArchiveGcHttpTest {
         var wallMs = 1_800_000_000_000L
         var uptimeMs = 1_000L
         var gcState = WebDavArchiveGcState()
+        var receipts = emptyMap<String, String>()
+        var receiptFailure: Exception? = null
         var supported = false
         var lockStatus = 200
         var lockTimeout = "Second-300"
@@ -1218,6 +1334,7 @@ class WebDavArchiveGcHttpTest {
         var badListing = false
         var beforeRequest: (Request) -> Unit = {}
         var afterWrite: (String) -> Unit = {}
+        var storedBytes: (String, ByteArray) -> ByteArray = { _, bytes -> bytes }
         private val storage = mock(WebDavStorage::class.java) { call ->
             if (call.method.name in setOf("archiveLockSupported", "archiveGcState", "rememberArchiveLock", "saveArchiveGcState")) {
                 maintenanceScopes += call.arguments[0] as String
@@ -1227,6 +1344,8 @@ class WebDavArchiveGcHttpTest {
                 "getLastRemoteFingerprint" -> savedRemoteFingerprint
                 "saveLastRemoteFingerprint" -> { savedRemoteFingerprint = call.arguments[0] as String; null }
                 "archiveLockSupported" -> supported
+                "archiveReceipts" -> receipts
+                "saveArchiveReceipts" -> { receiptFailure?.let { throw it }; receipts = call.arguments[1] as Map<String, String>; null }
                 "archiveGcState" -> gcState
                 "rememberArchiveLock" -> { supported = true; null }
                 "saveArchiveGcState" -> { gcState = call.arguments[1] as WebDavArchiveGcState; null }
@@ -1288,7 +1407,7 @@ class WebDavArchiveGcHttpTest {
             if (!ignoreWriteConditions && request.header("If-None-Match") == "*" && previous != null) return response(request, 412)
             if (!ignoreWriteConditions && request.header("If-Match") != null && request.header("If-Match") != previous?.let(::etag)) return response(request, 412)
             val bytes = Buffer().use { request.body!!.writeTo(it); it.readByteArray() }
-            files[name] = bytes
+            files[name] = storedBytes(name, bytes)
             afterWrite(name)
             val writtenETag = if (name == SyncArchiveRepository.MANIFEST_FILE_NAME) manifestWriteETag(etag(bytes)) else etag(bytes)
             val written = response(request, 201).newBuilder()

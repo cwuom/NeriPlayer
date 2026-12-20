@@ -209,6 +209,7 @@ internal class SyncLyricPoolFiles(private val directory: File, private val check
 
     companion object {
         private val MAGIC = "NPBODY01".toByteArray(Charsets.US_ASCII)
+        fun emptyStream(): InputStream = MAGIC.inputStream()
         private const val GROUP_BYTES = 4 * 1024 * 1024
         private const val GROUP_ENTRIES = 4096
         private const val SORT_ENTRIES = 16384

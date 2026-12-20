@@ -23,6 +23,7 @@ internal fun transferFailureText(error: Throwable): UiText {
         TransferFailureKind.PLAY_HISTORY_NOT_READY -> AppR.string.feedback_history_not_ready
         TransferFailureKind.PLAYBACK_STATS_NOT_READY -> AppR.string.feedback_stats_not_ready
         TransferFailureKind.BACKUP_INPUT_UNAVAILABLE -> AppR.string.feedback_backup_input_unavailable
+        TransferFailureKind.BACKUP_EXCEEDS_MEMORY -> AppR.string.feedback_backup_exceeds_memory
         TransferFailureKind.NO_PLAYLIST_DATA -> AppR.string.feedback_backup_no_playlists
         null -> return UiText.Literal(error.message.orEmpty())
     }

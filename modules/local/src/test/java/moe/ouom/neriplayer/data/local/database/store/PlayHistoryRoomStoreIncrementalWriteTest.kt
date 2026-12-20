@@ -54,6 +54,18 @@ class PlayHistoryRoomStoreIncrementalWriteTest {
     }
 
     @Test
+    fun `a large restored history is written in small batches without losing any`() = runTest {
+        store.replaceAll(emptyList(), now = 1)
+        history.upserts.clear()
+        val restored = (1L..150L).map { bareEntry.copy(id = it, playedAt = it) }
+
+        store.writeIncremental(emptyList(), restored, now = 2)
+
+        assertEquals(listOf(64, 64, 22), history.upserts.map { it.size })
+        assertEquals(restored.reversed(), store.readIfRoomPrimary())
+    }
+
+    @Test
     fun `an unchanged history only refreshes the cutover marker and clear empties the table`() = runTest {
         store.replaceAll(listOf(fileEntry), now = 1)
         history.upserts.clear()

@@ -370,7 +370,7 @@ NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remot
 3. Validate the token, then create the default private repository or attach an existing one.
 4. Enable automatic sync, or tap Sync now.
 
-New installs use V4 directly. If an upgrade dialog appears, update every device that participates in sync first, then confirm and sync immediately to migrate the address.
+New installs use V5 directly. After an update, a dialog asks you to confirm that every device is updated, and syncing stays paused until you do. Update every device that participates in sync first, then confirm and sync immediately to migrate the address.
 
 ### Behavior
 
@@ -378,7 +378,7 @@ New installs use V4 directly. If an upgrade dialog appears, update every device 
 - ⚠️ **Transport**: plain-HTTP addresses show a cleartext warning.
 - 🔄 **Scheduling**: a change syncs after 5 seconds, plus an hourly periodic sync.
 - 🔀 **Merging**: playlists, history, stats, and deletion records use a three-way merge. This is background two-way sync, not real-time push.
-- 📦 **Remote format**: V4 uploads ZSTD chunks incrementally.
+- 📦 **Remote format**: V5 uploads ZSTD chunks incrementally and stores each lyric once.
 - 🧷 **Write protection**: strong-ETag conditional writes are preferred; Nutstore and similar services check manifest fingerprints instead.
 - 🔓 **Encryption**: remote files are not end-to-end encrypted.
 

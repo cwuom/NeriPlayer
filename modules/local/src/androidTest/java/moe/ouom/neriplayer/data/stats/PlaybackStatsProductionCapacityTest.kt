@@ -214,7 +214,7 @@ class PlaybackStatsProductionCapacityTest {
         override suspend fun refetch(version: Int) = fetch()
         override suspend fun upload(data: SyncDataset, version: Int): Result<Int> {
             check(version == this.version)
-            writer.prepareCancellable(data).use { prepared ->
+            writer.prepareV5(data).use { prepared ->
                 for (item in prepared.objects(known)) {
                     val file = File(remote, item.path)
                     check(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())

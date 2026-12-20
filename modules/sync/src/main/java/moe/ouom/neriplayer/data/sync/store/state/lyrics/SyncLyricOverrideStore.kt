@@ -8,11 +8,11 @@ import moe.ouom.neriplayer.data.sync.store.state.SyncMutationVersionStore
 import moe.ouom.neriplayer.data.sync.store.state.KEY_SYNC_MUTATION_VERSION
 
 import android.content.SharedPreferences
-import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.sync.merge.song.SyncLyricCandidates
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 
@@ -31,8 +31,7 @@ internal class SyncLyricOverrideStore(
     }
 
     private fun readCurrentOverrides(): List<SyncSong> {
-        val type = object : TypeToken<List<SyncSong>>() {}.type
-        val current = files.read<List<SyncSong>>(KEY_LYRIC_OVERRIDES, type).orEmpty()
+        val current = readLyricSongs(files, KEY_LYRIC_OVERRIDES)
         if (recovery.retain(current)) notifications.committed(notificationMarker())
         return current
     }
@@ -40,11 +39,21 @@ internal class SyncLyricOverrideStore(
     fun retainLegacyLyrics(data: SyncData) = synchronized(syncMutationLock) {
         val songs = data.lyricOverrides.asSequence() + data.playlists.asSequence().flatMap { it.songs.asSequence() } +
             data.favoritePlaylists.asSequence().flatMap { it.songs.asSequence() } + data.recentPlays.asSequence().map { it.song }
-        retainLegacyLyricCandidates(songs.filter(::hasUnconfirmedLegacyLyrics).toList())
+        retainLegacyLyricCandidates(songs.filter(::hasUnconfirmedLegacyLyrics).toList() + replacedByLocal(data.lyricOverrides))
     }
+
+    /** 本机已有更新的版本时，对方登记表里的旧全文合并后就不再存在，先留进账本 */
+    private fun replacedByLocal(incoming: List<SyncSong>): List<SyncSong> =
+        if (incoming.isEmpty()) emptyList()
+        else SyncLyricCandidates.displaced(incoming, SyncSongLyricMergePolicy.mergeOverrides(readCurrentOverrides() + incoming))
 
     fun retainLegacyLyricCandidates(candidates: List<SyncSong>) = synchronized(syncMutationLock) {
         if (recovery.retain(candidates)) notifications.committed(notificationMarker())
+    }
+
+    /** 去掉账本中不影响合并结果的重复候选，返回是否真的改写了账本 */
+    fun compactLegacyLyrics(): Boolean = synchronized(syncMutationLock) {
+        recovery.compactIfChanged().also { changed -> if (changed) notifications.committed(notificationMarker()) }
     }
 
     private fun initialNotificationMarker(): String? = try {
@@ -66,6 +75,7 @@ internal class SyncLyricOverrideStore(
             check(files.commitEdit {
                 if (merged != stored) {
                     files.write(this, KEY_LYRIC_OVERRIDES, merged)
+                    recovery.retainDisplaced(this, current, merged)
                 }
                 if (merged != current) mutation.bump(this)
             }) { "Failed to persist user lyric override" }
@@ -82,6 +92,8 @@ internal class SyncLyricOverrideStore(
             // 相同内容可能来自上次失败提交，确认成功后再通知共享队列
             check(files.commitEdit {
                 if (merged != stored) files.write(this, KEY_LYRIC_OVERRIDES, merged)
+                // 备份里的旧全文可能只存在于登记表，输给本机版本时也要留进账本
+                recovery.retainDisplaced(this, current + overrides, merged)
             }) { "Failed to persist synchronized lyric overrides" }
             notifications.committed(notificationMarker())
             true

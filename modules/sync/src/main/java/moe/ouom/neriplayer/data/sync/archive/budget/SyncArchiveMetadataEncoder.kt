@@ -2,7 +2,6 @@
 
 package moe.ouom.neriplayer.data.sync.archive.budget
 
-import java.io.IOException
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.encoding.AbstractEncoder
@@ -21,7 +20,7 @@ internal class SyncArchiveMetadataEncoder(
 
     override fun beginStructure(descriptor: SerialDescriptor): CompositeEncoder {
         if (descriptor.kind == StructureKind.CLASS || descriptor.kind == StructureKind.OBJECT) {
-            if (objects == availableObjects) throw IOException("Sync retained objects exceed safe capacity")
+            if (objects == availableObjects) throw SyncArchiveCapacityException("Sync retained objects exceed safe capacity")
             if (objects % 1024L == 0L) checkActive()
             objects++
         }
@@ -39,7 +38,7 @@ internal class SyncArchiveMetadataEncoder(
         while (index < value.length) {
             if (index % 4096 == 0) checkActive()
             val width = utf8Width(value, index)
-            if (width.toLong() > availableBytes - stringBytes) throw IOException("Sync retained payload exceeds safe capacity")
+            if (width.toLong() > availableBytes - stringBytes) throw SyncArchiveCapacityException("Sync retained payload exceeds safe capacity")
             stringBytes += width
             index += if (width == 4) 2 else 1
         }

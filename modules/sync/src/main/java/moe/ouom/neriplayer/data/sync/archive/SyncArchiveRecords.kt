@@ -29,7 +29,8 @@ internal object SyncArchiveRecords {
     )
 
     fun write(data: SyncData, stream: OutputStream, checkActive: () -> Unit = {},
-        metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits())): Long {
+        metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits()),
+        lyrics: SyncRecordLyrics = SyncRecordLyrics): Long {
         val writer = Writer(DataOutputStream(stream), checkActive, metadataBudget, includePlayback = true)
         writer.playlists(data)
         writer.favorites(data)
@@ -38,13 +39,14 @@ internal object SyncArchiveRecords {
         data.playlistSongDeletions.forEach { writer.record(10, it) }
         writer.playlistUsage(data)
         data.biliVideoSkipRules.forEach { writer.record(14, it) }
-        SyncSongLyricMergePolicy.collectOverrides(data).forEach { writer.record(15, SyncSongLyricMergePolicy.normalize(it)) }
+        writer.lyricOverrides(data, lyrics)
         data.playlistUsageDeletions.forEach { writer.record(16, it) }
         return writer.count
     }
 
     suspend fun writeDataset(dataset: SyncDataset, stream: OutputStream, checkActive: () -> Unit,
-        metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits())): Long {
+        metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits()),
+        lyrics: SyncRecordLyrics = SyncRecordLyrics): Long {
         val data = dataset.data
         val writer = Writer(DataOutputStream(stream), checkActive, metadataBudget, includePlayback = false)
         writer.playlists(data)
@@ -67,7 +69,7 @@ internal object SyncArchiveRecords {
         data.playlistSongDeletions.forEach { writer.record(10, it) }
         writer.playlistUsage(data)
         data.biliVideoSkipRules.forEach { writer.record(14, it) }
-        SyncSongLyricMergePolicy.collectOverrides(data).forEach { writer.record(15, SyncSongLyricMergePolicy.normalize(it)) }
+        writer.lyricOverrides(data, lyrics)
         data.playlistUsageDeletions.forEach { writer.record(16, it) }
         return writer.count
     }
@@ -109,6 +111,12 @@ internal object SyncArchiveRecords {
             data.localPlaylistPlaybackBuckets.forEach { record(13, it) }
         }
 
+        fun lyricOverrides(data: SyncData, lyrics: SyncRecordLyrics) {
+            SyncSongLyricMergePolicy.collectOverrides(data).forEach {
+                record(15, lyrics.override(SyncSongLyricMergePolicy.normalize(it)))
+            }
+        }
+
         inline fun <reified T> record(kind: Int, value: T) {
             if (count % 1024 == 0L) checkActive()
             val budget = if (!includePlayback && kind in 8..9) metadataBudget.isolated() else metadataBudget
@@ -124,8 +132,8 @@ internal object SyncArchiveRecords {
     fun read(header: SyncData, stream: InputStream, expectedRecords: Long, expectedBytes: Long,
         beforeRestore: (SyncData) -> Unit = {},
         metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits()),
-        checkActive: () -> Unit = {}): SyncData {
-        val accumulator = SyncRecordAccumulator(header)
+        lyrics: SyncRecordLyrics = SyncRecordLyrics, checkActive: () -> Unit = {}): SyncData {
+        val accumulator = SyncRecordAccumulator(header, lyrics)
         visitRetained(stream, expectedRecords, expectedBytes, metadataBudget, checkActive, accumulator::record)
         return SyncArchiveLyricProjection.restore(accumulator.finish(), beforeRestore)
     }
@@ -159,9 +167,10 @@ internal object SyncArchiveRecords {
         sanitizeBucket: (SyncPlaybackStatBucket) -> SyncPlaybackStatBucket?,
         beforeRestore: (SyncData) -> Unit = {},
         metadataBudget: SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(SyncArchiveMetadataLimits()),
+        lyrics: SyncRecordLyrics = SyncRecordLyrics,
         checkActive: () -> Unit
     ): SyncDataset {
-        val accumulator = SyncRecordAccumulator(header, includePlayback = false)
+        val accumulator = SyncRecordAccumulator(header, lyrics, includePlayback = false)
         val reader = SyncRecordReader(DataInputStream(stream), expectedRecords, expectedBytes, checkActive) { kind ->
             if (kind in 8..9) metadataBudget.isolated() else metadataBudget
         }
@@ -233,7 +242,8 @@ private class SyncRecordReader(
     }
 }
 
-private class SyncRecordAccumulator(private val header: SyncData, private val includePlayback: Boolean = true) {
+private class SyncRecordAccumulator(private val header: SyncData, private val lyrics: SyncRecordLyrics,
+    private val includePlayback: Boolean = true) {
     private val playlists = ArrayList<SyncPlaylist>()
     private val favorites = ArrayList<SyncFavoritePlaylist>()
     private val recent = ArrayList<SyncRecentPlay>()
@@ -286,7 +296,7 @@ private class SyncRecordAccumulator(private val header: SyncData, private val in
 
     private fun playlistSong(payload: ByteArray) {
         require(playlist != null) { "Song has no playlist" }
-        songs.add(ProtoBuf.decodeFromByteArray(payload))
+        songs.add(lyrics.container(ProtoBuf.decodeFromByteArray(payload)))
     }
 
     private fun beginFavorite(payload: ByteArray) {
@@ -299,12 +309,12 @@ private class SyncRecordAccumulator(private val header: SyncData, private val in
 
     private fun favoriteSong(payload: ByteArray) {
         require(favorite != null) { "Song has no favorite playlist" }
-        songs.add(ProtoBuf.decodeFromByteArray(payload))
+        songs.add(lyrics.container(ProtoBuf.decodeFromByteArray(payload)))
     }
 
     private fun history(kind: Int, payload: ByteArray) {
         when (kind) {
-            5 -> recent.add(ProtoBuf.decodeFromByteArray(payload))
+            5 -> recent.add(ProtoBuf.decodeFromByteArray<SyncRecentPlay>(payload).let { it.copy(song = lyrics.container(it.song)) })
             6 -> logs.add(ProtoBuf.decodeFromByteArray(payload))
             7 -> recentDeletions.add(ProtoBuf.decodeFromByteArray(payload))
         }
@@ -329,7 +339,7 @@ private class SyncRecordAccumulator(private val header: SyncData, private val in
     private fun extras(kind: Int, payload: ByteArray) {
         when (kind) {
             14 -> skip.add(ProtoBuf.decodeFromByteArray(payload))
-            15 -> lyricOverrides.add(ProtoBuf.decodeFromByteArray(payload))
+            15 -> lyricOverrides.add(lyrics.override(ProtoBuf.decodeFromByteArray(payload)))
             16 -> usageDeletions.add(ProtoBuf.decodeFromByteArray(payload))
         }
     }
