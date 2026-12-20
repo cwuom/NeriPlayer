@@ -66,15 +66,15 @@ internal class KaraokeRuntimeHost(
     val npuGuard: KaraokeNpuGuard
 )
 
-/** 推理线程上发生的事情，参数里的模型 id 用来识别换模型之后才到的旧通知 */
+/** 推理线程上发生的事情，参数里的模型用来识别换模型或换权重之后才到的旧通知 */
 internal interface KaraokeRuntimeEvents {
     /** 完成一个窗口：前进的音频秒数和计算秒数 */
     fun onWindowMeasured(modelId: String, audioSeconds: Double, computeSeconds: Double, bufferedSeconds: Float = 0f)
-    fun onLoadFailed(modelId: String)
-    fun onMemoryShort(modelId: String)
+    fun onLoadFailed(model: KaraokeModelSpec)
+    fun onMemoryShort(model: KaraokeModelSpec)
 
     /** 用不了 NPU，同一个模型还可以用 CPU 算 */
-    fun onNpuUnavailable(modelId: String, issue: KaraokeNpuIssue)
+    fun onNpuUnavailable(model: KaraokeModelSpec, issue: KaraokeNpuIssue)
 }
 
 /**
@@ -190,12 +190,12 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
 
     override fun onLoadFailed(model: KaraokeModelSpec, error: Throwable?) {
         NPLogger.e(TAG, "model ${model.id} could not be used, npu=${model.npu != null}", error)
-        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model.id)
+        if (model.npu != null) events?.onNpuUnavailable(model, KaraokeNpuIssue.FAILED) else events?.onLoadFailed(model)
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
         NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
-        if (model.npu != null) events?.onNpuUnavailable(model.id, KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model.id)
+        if (model.npu != null) events?.onNpuUnavailable(model, KaraokeNpuIssue.LOW_MEMORY) else events?.onMemoryShort(model)
     }
 
     override fun onUnloaded() {

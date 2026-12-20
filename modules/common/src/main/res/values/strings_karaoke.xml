@@ -23,6 +23,7 @@
     <string name="karaoke_preset_original">原曲</string>
     <string name="karaoke_setup_title">下载人声分离模型</string>
     <string name="karaoke_setup_description">分离在本机完成，不上传音频。模型和运行库只需下载一次，之后离线也能用。</string>
+    <string name="karaoke_setup_npu_failed">NPU 没能正常工作。可以重试，或者下载 CPU 版继续使用。</string>
     <string name="karaoke_download">下载</string>
     <string name="karaoke_download_size">下载（%1$s）</string>
     <string name="karaoke_download_retry">重试</string>
@@ -66,6 +67,7 @@
     <string name="karaoke_compute_auto_desc">能用 NPU 时使用 NPU，否则使用 CPU。</string>
     <string name="karaoke_compute_npu_desc">使用手机的 AI 处理器计算，用不了时改用 CPU。</string>
     <string name="karaoke_compute_cpu_desc">只使用 CPU 计算。</string>
+    <string name="karaoke_compute_cpu_missing">还没有下载 CPU 版，先继续使用 NPU。可以在下方的“模型”里下载。</string>
     <string name="karaoke_compute_npu_missing">还没有下载 NPU 版，现在使用 CPU。</string>
     <string name="karaoke_compute_npu_not_offered">选中的模型没有 NPU 版，现在使用 CPU。</string>
     <string name="karaoke_compute_npu_failed">NPU 没能正常工作，已改用 CPU。</string>

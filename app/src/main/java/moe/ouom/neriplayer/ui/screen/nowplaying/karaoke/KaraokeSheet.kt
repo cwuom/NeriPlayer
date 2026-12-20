@@ -97,7 +97,12 @@ internal fun KaraokeSheet(controller: KaraokeController, state: KaraokeUiState, 
                 KaraokePerformanceCard(state, controller::updateSettings, npuActions)
                 KaraokeModelsCard(state, actions)
             } else {
-                KaraokeSetupCard(state, actions)
+                KaraokeSetupCard(
+                    state = state,
+                    actions = actions,
+                    onSelectCompute = { compute -> controller.updateSettings { it.copy(compute = compute) } },
+                    onRetryNpu = controller::retryNpu
+                )
             }
         }
     }
@@ -156,7 +161,8 @@ private fun KaraokeHero(state: KaraokeUiState, onEnabledChange: (Boolean) -> Uni
                 context.performHapticFeedback(HapticFeedbackEffect.Click)
                 onEnabledChange(it)
             },
-            enabled = state.ready && state.advice?.supported != false
+            // NPU 中途用不了、又没有 CPU 版时模型不再可用，但仍要能关掉
+            enabled = (state.ready || state.enabled) && state.advice?.supported != false
         )
     }
 }

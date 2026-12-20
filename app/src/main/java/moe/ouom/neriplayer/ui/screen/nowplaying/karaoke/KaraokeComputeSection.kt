@@ -29,13 +29,7 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).testTag("karaokeCompute"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(stringResource(CoreCommonR.string.karaoke_compute), style = MaterialTheme.typography.bodyLarge)
-        KaraokeSegmentedRow(
-            labels = KaraokeCompute.entries.map { stringResource(karaokeComputeLabel(it)) },
-            selectedIndex = state.settings.compute.ordinal,
-            container = MaterialTheme.colorScheme.surfaceContainerHighest,
-            onSelect = { index -> onSelect(KaraokeCompute.entries[index]) }
-        )
+        KaraokeComputePicker(state.settings.compute, onSelect)
         val install = state.npu.install
         Text(
             text = stringResource(karaokeComputeNote(state)),
@@ -49,6 +43,19 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
             }
             karaokeOffersNpuDownload(state) -> KaraokeNpuDownload(state, actions.onDownload)
         }
+    }
+}
+
+@Composable
+internal fun KaraokeComputePicker(selected: KaraokeCompute, onSelect: (KaraokeCompute) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(CoreCommonR.string.karaoke_compute), style = MaterialTheme.typography.bodyLarge)
+        KaraokeSegmentedRow(
+            labels = KaraokeCompute.entries.map { stringResource(karaokeComputeLabel(it)) },
+            selectedIndex = selected.ordinal,
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            onSelect = { index -> onSelect(KaraokeCompute.entries[index]) }
+        )
     }
 }
 
