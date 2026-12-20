@@ -1,7 +1,11 @@
 package moe.ouom.neriplayer.ui.dialog
 
+import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +30,7 @@ import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.startup.AppStartupWorkGate
 import moe.ouom.neriplayer.core.update.AppUpdateCandidate
+import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
 import moe.ouom.neriplayer.core.update.AppUpdateManager
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
@@ -35,6 +40,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateReleaseNotes
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
+import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
 /**
@@ -62,6 +68,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         confirmation = confirmation,
         isResumed = isResumed,
         onConsumed = manager::consumeConfirmation,
+        onApkResult = manager::onApkInstallerResult,
         onUnavailable = manager::onConfirmationUnavailable
     )
 
@@ -90,15 +97,25 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
 internal fun AppUpdateConfirmationEffect(
     confirmation: Intent?,
     isResumed: Boolean,
-    onConsumed: (Intent) -> Unit,
+    onConsumed: (Intent) -> AppUpdateConfirmation?,
+    onApkResult: (Boolean) -> Unit,
     onUnavailable: () -> Unit
 ) {
     val host = LocalActivity.current ?: LocalContext.current
+    val openApk = if (LocalActivityResultRegistryOwner.current != null) {
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            onApkResult(it.resultCode == Activity.RESULT_OK)
+        }
+    } else null
     LaunchedEffect(confirmation, isResumed) {
         val intent = confirmation ?: return@LaunchedEffect
         if (!isResumed) return@LaunchedEffect
-        onConsumed(intent)
-        if (!host.tryStartActivity(intent)) onUnavailable()
+        val launched = when (onConsumed(intent)) {
+            AppUpdateConfirmation.Session -> host.tryStartActivity(intent)
+            AppUpdateConfirmation.Apk -> openApk?.tryLaunch(intent) == true
+            null -> return@LaunchedEffect
+        }
+        if (!launched) onUnavailable()
     }
 }
 

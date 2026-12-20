@@ -341,6 +341,84 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `retry after permission rejection does not repeat the aborted session`() = runTest {
+        val manager = availableManager()
+        val openApk = Intent()
+        installer.apkIntent = openApk
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val confirmation = Intent()
+        manager.onInstallStatus(AppUpdateInstallStatus.PendingUserAction, null, confirmation)
+        manager.consumeConfirmation(confirmation)
+        manager.onInstallStatus(
+            AppUpdateInstallStatus.Aborted,
+            "INSTALL_FAILED_ABORTED: User rejected permissions",
+            null
+        )
+        assertTrue(manager.state.value is AppUpdateState.Failed)
+        assertNull(manager.pendingConfirmation.value)
+
+        manager.retryInstall()
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, packages.calls)
+        assertEquals(listOf(apk), installer.installed)
+        assertSame(openApk, manager.pendingConfirmation.value)
+        assertEquals(AppUpdateConfirmation.Apk, manager.consumeConfirmation(openApk))
+        assertNull(manager.consumeConfirmation(openApk))
+        manager.onApkInstallerResult(success = false)
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.InstallAborted, failed.error)
+        assertEquals(apk, failed.apk)
+
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateConfirmation.Apk, manager.consumeConfirmation(openApk))
+        manager.onApkInstallerResult(success = true)
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `an aborted session cannot launch a queued confirmation after resume`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        val stale = Intent()
+        manager.onInstallStatus(AppUpdateInstallStatus.PendingUserAction, null, stale)
+        manager.onInstallStatus(AppUpdateInstallStatus.Aborted, null, null)
+        assertNull(manager.pendingConfirmation.value)
+        assertNull(manager.consumeConfirmation(stale))
+
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        // 没有系统 APK 处理程序时仍可使用原安装会话
+        assertEquals(listOf(apk, apk), installer.installed)
+        manager.onApkInstallerResult(success = false)
+        assertTrue(manager.state.value is AppUpdateState.Installing)
+    }
+
+    @Test
+    fun `a changed APK cannot be handed off or reused after verification fails`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        manager.onInstallStatus(AppUpdateInstallStatus.Aborted, null, null)
+        installer.failure = AppUpdateException(AppUpdateError.Verification)
+
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.Verification, failed.error)
+        assertNull(failed.apk)
+        assertNull(manager.pendingConfirmation.value)
+        installer.failure = null
+        manager.retryInstall()
+        testScheduler.advanceUntilIdle()
+        assertEquals(2, packages.calls)
+    }
+
+    @Test
     fun `confirmation that cannot be shown becomes a retryable install failure`() = runTest {
         val manager = availableManager()
         manager.downloadAndInstall()
@@ -422,6 +500,12 @@ class AppUpdateManagerTest {
     private class FakeInstaller : AppUpdatePackageInstaller {
         val installed = mutableListOf<File>()
         var failure: Exception? = null
+        var apkIntent: Intent? = null
+
+        override suspend fun prepareApkIntent(apk: File, expected: AppUpdateDownload): Intent? {
+            failure?.let { throw it }
+            return apkIntent
+        }
 
         override suspend fun install(apk: File) {
             failure?.let { throw it }

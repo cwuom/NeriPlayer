@@ -23,6 +23,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+internal fun AppUpdateDownload.matches(file: File): Boolean =
+    file.length() == size && ApkDeltaPatcher.sha256(file) == sha256
+
 internal data class AppUpdateProgress(
     val stage: Stage,
     val completedBytes: Long,
@@ -67,7 +70,7 @@ internal class AppUpdateDownloader(
     ): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
         val target = File(directory, candidate.apk.name)
-        if (target.isFile && matches(target, candidate.apk)) {
+        if (target.isFile && candidate.apk.matches(target)) {
             NPLogger.d(TAG, "复用已校验的安装包: ${target.name}")
             return@withContext target
         }
@@ -121,7 +124,7 @@ internal class AppUpdateDownloader(
                 onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Patch, delta.size, delta.size, true, fraction))
             }
             // 补丁头记录的目标与发布元数据必须一致，二者都校验过才接受
-            if (!matches(partial, candidate.apk)) throw AppUpdateException(AppUpdateError.Verification, "Patched APK checksum mismatch")
+            if (!candidate.apk.matches(partial)) throw AppUpdateException(AppUpdateError.Verification, "Patched APK checksum mismatch")
             if (!partial.renameTo(target)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move patched APK")
             NPLogger.i(TAG, "增量安装包合成并校验通过: ${target.name}")
             return target
@@ -215,9 +218,6 @@ internal class AppUpdateDownloader(
             throw AppUpdateException(AppUpdateError.Verification, "${download.name} checksum mismatch")
         }
     }
-
-    private fun matches(file: File, download: AppUpdateDownload): Boolean =
-        file.length() == download.size && ApkDeltaPatcher.sha256(file) == download.sha256
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
