@@ -36,12 +36,17 @@ void packScores(const float* scores, int frames, int symbols, int stride, uint16
 SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::vector<int>& lineStartMs);
 
 /**
- * 两个模型各听了一遍同一首歌，给没有行时间的歌词定时间
+ * 两个模型各听了一遍同一首歌，其余和 timeSong 一样
  *
  * 按两份判断的平均来放。一个模型放错的时候自己往往也很有把握，另一个模型却很少错在同一个地方，
- * 所以每一行还要和它们各自放的位置都对得上才可信。
- * 有行时间时不能这样用：两边都会被同一份写错的时间带偏，对得上也说明不了什么
+ * 所以没有行时间作证的行，还要和它们各自放的位置都对得上才可信。
+ * 有行时间时，和它对得上的行唱得再含糊一点也可信；对不上的要两边都这么说，才算是歌词写错了
  */
-SongTiming timeSongTwice(const FrameScores& first, const FrameScores& second, const Lyrics& lyrics);
+SongTiming timeSongTwice(
+    const FrameScores& first,
+    const FrameScores& second,
+    const Lyrics& lyrics,
+    const std::vector<int>& lineStartMs
+);
 
 } // namespace neri::lyricalign

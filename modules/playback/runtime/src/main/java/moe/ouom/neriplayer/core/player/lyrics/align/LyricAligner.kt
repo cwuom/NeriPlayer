@@ -61,7 +61,7 @@ internal interface LyricAlignPort {
  *
  * 只有界面或外部歌词正在收集 [align]、[measureOffset] 时才工作，停止收集就取消。同一时间只算一首，
  * 算过的直接从存储里读；声音听过就留着，换歌词来源后马上就能重新对齐。
- * 没有行时间的歌词无从核对，装了两个模型时各听一遍，都放在同一处的行才逐字显示。
+ * 装了两个模型时各听一遍，按两边的平均来放；没有行时间作证的行，两边都放在同一处才逐字显示。
  * 歌曲没有缓存完整时另取一份最低音质来听，取不到或者网络按流量计费时才等缓存
  */
 class LyricAligner internal constructor(
@@ -86,14 +86,13 @@ class LyricAligner internal constructor(
         class Done(val key: String, val stored: StoredAlignment) : Step
     }
 
-    private class Heard(val audio: String, val version: String, val twice: Boolean, val song: AlignableSong) {
-        /** 听过两遍的，只要一遍时也能用 */
+    private class Heard(val audio: String, val version: String, val song: AlignableSong) {
         fun serves(listening: Listening): Boolean =
-            audio == listening.playing.identity && version == listening.assets.version && (twice || !listening.twice)
+            audio == listening.playing.identity && version == listening.assets.version
     }
 
-    /** 这次要听哪一份、怎么听 */
-    private class Listening(val playing: PlayingAudio, val assets: LyricAlignAssets, val twice: Boolean)
+    /** 这次要听哪一份、用什么听 */
+    private class Listening(val playing: PlayingAudio, val assets: LyricAlignAssets)
 
     /** 以下状态只在持有它时读写 */
     private val turn = Mutex()
@@ -268,8 +267,7 @@ class LyricAligner internal constructor(
         if (unreadable == playing.identity to assets.version) return Step.Progress(LyricAlignUpdate.Failed)
         try {
             val plan = engine.plan(request.entries, assets) ?: return Step.Progress(LyricAlignUpdate.UnsupportedLyrics)
-            val listening = Listening(playing, assets, twice = assets.second != null && !plan.timed)
-            val song = hear(request.song, listening) ?: return null
+            val song = hear(request.song, Listening(playing, assets)) ?: return null
             alignNow(song, plan, key)
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -298,14 +296,14 @@ class LyricAligner internal constructor(
         val ready = listening.playing.ready
         val heardNow = if (ready == null) hearFetched(song, listening, onProgress) else listening.hear(ready, onProgress)
         val listened = heardNow ?: return null
-        heard = Heard(listening.playing.identity, listening.assets.version, listening.twice, listened)
+        heard = Heard(listening.playing.identity, listening.assets.version, listened)
         unreachable = null
         unreadable = null
         return listened
     }
 
     private suspend fun Listening.hear(audio: TrackAudio, onProgress: suspend (Float) -> Unit): AlignableSong? =
-        engine.hear(audio, assets, twice, onProgress)
+        engine.hear(audio, assets, onProgress)
 
     private suspend fun hearFetched(
         song: SongItem,

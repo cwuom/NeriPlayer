@@ -274,8 +274,8 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
             return kFailed;
         }
         const std::vector<int> starts = copyInts(env, lineStartMs);
-        const auto timing = song.listeners() > 1 && starts.empty() ?
-            neri::lyricalign::timeSongTwice(scores, song.scores(1), lyrics) :
+        const auto timing = song.listeners() > 1 ?
+            neri::lyricalign::timeSongTwice(scores, song.scores(1), lyrics, starts) :
             neri::lyricalign::timeSong(scores, lyrics, starts);
         env->SetIntArrayRegion(times, 0, lyrics.units(), timing.startMs.data());
         env->SetIntArrayRegion(times, lyrics.units(), lyrics.units(), timing.endMs.data());

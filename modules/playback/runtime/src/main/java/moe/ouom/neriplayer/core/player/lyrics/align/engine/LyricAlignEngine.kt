@@ -30,14 +30,13 @@ internal interface LyricAlignEngine {
     /**
      * 把整首歌听一遍，随时可以取消；返回 null 表示系统这次没有空闲的解码器
      *
-     * [twice] 时再让 [LyricAlignAssets.second] 听一遍，没有行时间的歌词会由两边互相核对
+     * 装了 [LyricAlignAssets.second] 就再让它听一遍，放歌词时两边互相核对
      *
      * @throws IOException 这份音频读不了，或者模型文件有问题
      */
     suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
-        twice: Boolean,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong?
 
@@ -69,14 +68,13 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     override suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
-        twice: Boolean,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong? {
         if (!KaraokeNativeRuntime.ensureLoaded(assets.runtimeDirectory, assets.abi)) {
             throw IOException("Inference runtime is unavailable")
         }
         val job = currentCoroutineContext()
-        val models = listOfNotNull(assets.model, assets.second.takeIf { twice })
+        val models = listOfNotNull(assets.model, assets.second)
         var opened: HeardSong? = null
         var complete = false
         try {

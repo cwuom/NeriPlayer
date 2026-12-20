@@ -1,9 +1,11 @@
 #include "lyricalign/neri_lyricalign_song.h"
+#include "lyricalign/neri_lyricalign_words.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <functional>
 
 namespace neri::lyricalign {
 namespace {
@@ -48,6 +50,8 @@ constexpr double kMinJumpGain = 1.15;
 /** 唱的时间和歌词写的只差这么几帧，两边互相印证，可信度不用太高 */
 constexpr int kCorroboratedFrames = 2 * kScoreFramesPerSecond / 5;
 constexpr float kCorroborated = 0.015f;
+/** 两个模型也都放在那里时，等于多了两份旁证 */
+constexpr float kCorroboratedByAll = 0.005f;
 
 /** 真歌词至少比倒放的歌词像这么多倍，才算是这首歌的 */
 constexpr double kSongEvidence = 1.35;
@@ -331,16 +335,25 @@ std::vector<LineHint> hintsFrom(const std::vector<int>& lineStartMs, const SongO
     return hints;
 }
 
-/** 和歌词写的时间对得上的行，唱得含糊一点也可信 */
-void trustCorroboratedLines(
+/**
+ * 拿歌词写的时间来核对：对得上的行，唱得含糊一点也可信；对不上等于说歌词写错了，要每个模型都这么说
+ * agreed 是每一行各个模型是不是都放在了 draft 那里，只有一个模型时是空的
+ */
+void checkAgainstLineTimes(
     const Lyrics& lyrics,
     const Draft& draft,
     const std::vector<LineHint>& hints,
+    const std::vector<uint8_t>& agreed,
     std::vector<uint8_t>& trusted
 ) {
     for (const LineShape& shape : sungLines(lyrics, draft)) {
-        if (draft.confidence[shape.line] >= kCorroborated && hints[shape.line].distance(shape.first) <= kCorroboratedFrames) {
+        const bool corroborated = hints[shape.line].distance(shape.first) <= kCorroboratedFrames;
+        const bool disputed = !agreed.empty() && !agreed[shape.line];
+        const float enough = agreed.empty() || disputed ? kCorroborated : kCorroboratedByAll;
+        if (corroborated && draft.confidence[shape.line] >= enough) {
             trusted[shape.line] = 1;
+        } else if (!corroborated && disputed) {
+            trusted[shape.line] = 0;
         }
     }
 }
@@ -378,14 +391,24 @@ int openingFrame(const Lyrics& lyrics, const Draft& draft, int line) {
     return draft.spans[unit].first;
 }
 
-/** 另一份对齐把这一行放到了别处，或者说音频里没有，这一行就不可信 */
-void dropDisputed(const Lyrics& lyrics, const Draft& draft, const Draft& other, std::vector<uint8_t>& trusted) {
-    for (int line = 0; line < lyrics.lines(); ++line) {
-        const int there = openingFrame(lyrics, other, line);
-        if (there < 0 || std::abs(openingFrame(lyrics, draft, line) - there) > kAgreedFrames) {
-            trusted[line] = 0;
+/** 每个模型自己放一遍，都把这一行放在 draft 那里的才是 1；哪一个放到了别处，或者说音频里没有，就是 0。没有模型可问时是空的 */
+std::vector<uint8_t> agreedLines(
+    const std::vector<const FrameScores*>& listeners,
+    const Lyrics& lyrics,
+    const LineRules& rules,
+    const Draft& draft
+) {
+    std::vector<uint8_t> agreed(listeners.empty() ? 0 : lyrics.lines(), 1);
+    for (const FrameScores* alone : listeners) {
+        const Draft other = alignSong(*alone, lyrics, rules);
+        for (int line = 0; line < lyrics.lines(); ++line) {
+            const int there = openingFrame(lyrics, other, line);
+            if (there < 0 || std::abs(openingFrame(lyrics, draft, line) - there) > kAgreedFrames) {
+                agreed[line] = 0;
+            }
         }
     }
+    return agreed;
 }
 
 /** 歌词没有行时间，或者看不出它和声音差多少时，哪些行可信 */
@@ -508,6 +531,39 @@ void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& dr
     }
 }
 
+/** listeners 是听过这首歌的每个模型，scores 是它们的平均；只有一个模型时 listeners 是空的 */
+SongTiming timeHeard(
+    const FrameScores& scores,
+    const std::vector<const FrameScores*>& listeners,
+    const Lyrics& lyrics,
+    const std::vector<int>& lineStartMs
+) {
+    SongTiming timing;
+    LineRules rules{true, {}};
+    Draft draft = alignSong(scores, lyrics, rules);
+    const bool timed = static_cast<int>(lineStartMs.size()) == lyrics.lines();
+    const std::optional<SongOffset> offset = timed ? voteOffset(lyrics, draft, lineStartMs) : std::nullopt;
+    if (offset.has_value()) {
+        timing.offsetMs = offset->mainMs;
+        rules.hints = hintsFrom(lineStartMs, *offset);
+        draft = alignSong(scores, lyrics, rules);
+    }
+    const std::vector<uint8_t> agreed = agreedLines(listeners, lyrics, rules, draft);
+    if (offset.has_value()) {
+        // 四成的行对到了歌词写的时间，就不用再怀疑歌词了
+        timing.trusted = trustedLines(draft.confidence);
+        checkAgainstLineTimes(lyrics, draft, rules.hints, agreed, timing.trusted);
+    } else {
+        timing.trusted = trustedByVoice(scores, lyrics, draft, timed ? kAgainstLineTimes : kWithoutLineTimes);
+        std::transform(agreed.begin(), agreed.end(), timing.trusted.begin(), timing.trusted.begin(), std::bit_and<>());
+    }
+    dropMisordered(lyrics, draft, timing.trusted);
+    settleWords(scores, lyrics, rules.hints, draft.spans);
+    writeTimes(scores, lyrics, draft, timing);
+    timing.confidence = std::move(draft.confidence);
+    return timing;
+}
+
 } // namespace
 
 void packScores(const float* scores, int frames, int symbols, int stride, uint16_t* packed) {
@@ -530,41 +586,19 @@ void packScores(const float* scores, int frames, int symbols, int stride, uint16
 }
 
 SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::vector<int>& lineStartMs) {
-    SongTiming timing;
-    Draft draft = alignSong(scores, lyrics, {true, {}});
-    const bool timed = static_cast<int>(lineStartMs.size()) == lyrics.lines();
-    const std::optional<SongOffset> offset = timed ? voteOffset(lyrics, draft, lineStartMs) : std::nullopt;
-    if (offset.has_value()) {
-        // 四成的行对到了歌词写的时间，就不用再怀疑歌词了
-        timing.offsetMs = offset->mainMs;
-        const LineRules rules{true, hintsFrom(lineStartMs, *offset)};
-        draft = alignSong(scores, lyrics, rules);
-        timing.trusted = trustedLines(draft.confidence);
-        trustCorroboratedLines(lyrics, draft, rules.hints, timing.trusted);
-    } else {
-        timing.trusted = trustedByVoice(scores, lyrics, draft, timed ? kAgainstLineTimes : kWithoutLineTimes);
-    }
-    dropMisordered(lyrics, draft, timing.trusted);
-    writeTimes(scores, lyrics, draft, timing);
-    timing.confidence = std::move(draft.confidence);
-    return timing;
+    return timeHeard(scores, {}, lyrics, lineStartMs);
 }
 
-SongTiming timeSongTwice(const FrameScores& first, const FrameScores& second, const Lyrics& lyrics) {
+SongTiming timeSongTwice(
+    const FrameScores& first,
+    const FrameScores& second,
+    const Lyrics& lyrics,
+    const std::vector<int>& lineStartMs
+) {
     const std::vector<uint16_t> values = averagedScores(first, second);
     const std::vector<float> voicing = averagedVoicing(first, second);
     const FrameScores both{values.data(), first.frames, first.symbols, voicing.empty() ? nullptr : voicing.data()};
-    const LineRules rules{true, {}};
-    Draft draft = alignSong(both, lyrics, rules);
-    SongTiming timing;
-    timing.trusted = trustedByVoice(both, lyrics, draft, kWithoutLineTimes);
-    dropMisordered(lyrics, draft, timing.trusted);
-    for (const FrameScores* alone : {&first, &second}) {
-        dropDisputed(lyrics, draft, alignSong(*alone, lyrics, rules), timing.trusted);
-    }
-    writeTimes(both, lyrics, draft, timing);
-    timing.confidence = std::move(draft.confidence);
-    return timing;
+    return timeHeard(both, {&first, &second}, lyrics, lineStartMs);
 }
 
 } // namespace neri::lyricalign

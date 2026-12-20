@@ -10,8 +10,6 @@ namespace neri::lyricalign {
 namespace {
 
 constexpr float kImpossible = -std::numeric_limits<float>::infinity();
-/** 歌词里没有的人声，每帧比最像的那个符号低多少；太小会抢走歌词，太大时和声会把歌词拖过去 */
-constexpr float kForeignVoiceCost = 1.0f;
 /** 跳过一组垫词的代价；不要代价时，唱得轻的垫词也会被跳过 */
 constexpr float kSkippedAsideCost = 16.0f;
 /** 整行跳过的代价，加上每个符号一份。太小时，唱得含糊的行会被跳过；太大时，音频里没有的行会挤进别的行里 */
@@ -22,10 +20,6 @@ constexpr int kPauseFrames = 35;
 constexpr float kPauseFrameCost = 0.1f;
 /** 空白的概率比这低，就算听到了人唱 */
 constexpr float kHeardBlank = 0.5f;
-/** 行首离歌词写的时间在这么多帧以内不扣分，再远每帧扣一点，扣到上限为止 */
-constexpr int kHintSlackFrames = 15;
-constexpr float kHintFrameCost = 0.5f;
-constexpr float kMaxHintCost = 10.0f;
 /** 回溯表最多占这么多，装得下普通的一首歌；更长的从后往前一段一段重算 */
 constexpr std::size_t kMaxBacktrackBytes = 12u * 1024 * 1024;
 /** 状态数乘帧数的上限，再大就要算好几秒。正常的歌用不到十分之一 */
@@ -45,11 +39,6 @@ struct StateChain {
     struct Entrance {
         int state;
         LineHint hint;
-
-        float cost(int frame) const {
-            const int beyond = std::max(hint.distance(frame) - kHintSlackFrames, 0);
-            return std::min(kHintFrameCost * static_cast<float>(beyond), kMaxHintCost);
-        }
     };
     std::vector<Entrance> entrances;
     /** 越过一整组垫词或者一整行的近路。每个状态最多一条进来 */
@@ -231,12 +220,12 @@ public:
         advance(totals(), emission_.data(), chain_.skipCost.data(), current, steps_.data(), states_);
         for (const auto& entrance : chain_.entrances) {
             const int s = entrance.state;
-            const Arrival arrival = bestArrival(totals(), s, chain_.skipCost[s], entrance.cost(firstFrame_ + frame));
+            const Arrival arrival = bestArrival(totals(), s, chain_.skipCost[s], entrance.hint.cost(firstFrame_ + frame));
             current[s] = arrival.score + emission_[s];
             steps_[s] = arrival.step;
         }
         for (const auto& way : chain_.detours) {
-            const float late = way.entrance < 0 ? 0.0f : chain_.entrances[way.entrance].cost(firstFrame_ + frame);
+            const float late = way.entrance < 0 ? 0.0f : chain_.entrances[way.entrance].hint.cost(firstFrame_ + frame);
             const float score = totals()[way.from] - way.cost - late + emission_[way.to];
             if (score > current[way.to]) {
                 current[way.to] = score;

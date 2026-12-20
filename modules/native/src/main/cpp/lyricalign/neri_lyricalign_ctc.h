@@ -45,6 +45,9 @@ struct Lyrics {
 /** 一个符号再怎么不像，对数概率也只算到这么低，免得一个音毁掉整行 */
 constexpr float kLowestLogProbability = -7.0f;
 
+/** 歌词里没有的人声，每帧比最像的那个符号低多少；太小会抢走歌词，太大时和声会把歌词拖过去 */
+constexpr float kForeignVoiceCost = 1.0f;
+
 /** 一个字的第一个和最后一个符号落在哪一帧；没有对齐或者跳过的垫词是 -1 */
 struct Span {
     int first = -1;
@@ -53,12 +56,21 @@ struct Span {
     float evidence = 0.0f;
 };
 
+/** 行首离歌词写的时间在这么多帧以内不扣分，再远每帧扣一点，扣到上限为止 */
+constexpr int kHintSlackFrames = 15;
+constexpr float kHintFrameCost = 0.5f;
+constexpr float kMaxHintCost = 10.0f;
+
 /** 一行大概从哪一帧开始唱。音频剪掉过一段、说不准这一行在断开处的哪一边时，两个可能的时间不一样 */
 struct LineHint {
     int frame = 0;
     int otherFrame = 0;
 
     int distance(int from) const { return std::min(std::abs(from - frame), std::abs(from - otherFrame)); }
+
+    float cost(int from) const {
+        return std::min(kHintFrameCost * static_cast<float>(std::max(distance(from) - kHintSlackFrames, 0)), kMaxHintCost);
+    }
 };
 
 /** 默认每一行都必须唱到，也没有时间可以参考 */
