@@ -150,7 +150,7 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 ### 🎤 歌词
 
 - **逐行与逐字**：支持 LRC / YRC / TTML，含高亮、翻译、音译、偏移、点击跳转与全屏歌词。
-- **自动生成逐词歌词**：只有逐行时间甚至没有时间戳的中文、英文和日文歌词，可以在本机听一遍歌曲后补上每个字的时间，默认关闭。首次开启需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) 下载约 7 MB 的模型，没有装过卡拉 OK 时还要下载约 4 MB 的运行库，也可以把这些文件存下来从本地导入；之后离线可用，音频不会上传。
+- **自动生成逐词歌词**：只有逐行时间甚至没有时间戳的中文（包括粤语）、英文和日文歌词，可以在本机听一遍歌曲后补上每个字的时间，默认关闭。首次开启需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) 下载约 9 MB 的模型，没有装过卡拉 OK 时还要下载约 4 MB 的运行库，也可以把这些文件存下来从本地导入；之后离线可用，音频不会上传。
 - **CC 字幕歌词**：Bilibili 歌曲可使用视频 CC 字幕，可选字幕轨道，也可回退到自动字幕。
 - **来源与编辑**：按偏好自动选择网易云音乐 / 酷狗 / QQ 音乐 / LRCLIB / AMLL，支持手动匹配与编辑。
 - **外部输出**：悬浮歌词、状态栏歌词、SuperLyric、Lyricon、蓝牙歌词与车载显示。
@@ -516,7 +516,7 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型
 - 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
 - 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)
-- 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer) 和 Free Music Archive 的音乐训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成；权重采用 CC BY-NC-SA 4.0，不可商用
+- 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer)、Free Music Archive 的音乐以及 RWC、CSD、Common Voice 粤语等数据训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成，全部来源见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)；权重采用 CC BY-NC-SA 4.0，不可商用
 
 ### 网络、一起听与同步
 

@@ -19,7 +19,7 @@ import java.util.zip.ZipFile
 
 /** 模型和读音表固定发布在这个 release 下，应用不经过 GitHub API，直接取文件 */
 internal const val LYRIC_ALIGN_RELEASE_BASE_URL =
-    "https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v1/"
+    "https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/"
 internal const val LYRIC_ALIGN_MANIFEST_NAME = "nla-manifest.json"
 
 private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
