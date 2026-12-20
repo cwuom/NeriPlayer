@@ -1,0 +1,97 @@
+[English](./README_EN.md) | [中文](./README.md)
+
+# NeriPlayer 研究文档
+
+> 文档版本 1.0，2026-12-21，对应 master `24621b0b3`；各文档开头注明其核对时所依据的代码与模型版本。文中只描述已合并的代码、已发布的模型和已完成的实验。
+
+本组文档面向需要了解、核对或引用 NeriPlayer 技术工作的研究人员和开发者。每篇文档说明对应功能所解决的问题、所沿用的已有方法、本项目自行设计的部分、测量方法与结果，以及未能成功的尝试。使用说明见[项目 README](../../README.md)，模块与代码结构见[架构速查](../architecture/README.md)。
+
+## 文档
+
+| 主题 | 内容 | 首次实现 | 已有的测量 |
+|---|---|---|---|
+| [歌词对齐](./lyrics-alignment.md) | 已知歌词与音频的逐字（逐词）对齐；普通话、粤语、英语、日语 | 2026-12-19 | 公开数据集、留出集；一部手机的耗时和内存 |
+| [人声分离](./vocal-separation.md) | 播放过程中的人声与伴奏分离，CPU 与 NPU 推理 | 2026-12-17 | MUSDB18-HQ；两部手机的速度、内存和能耗 |
+| [音乐情绪与高潮点](./music-emotion-recognition.md) | 不使用神经网络的端侧分析 | 2026-12-16 | 平台标注、DEAM 等公开数据；一部手机的 CPU 时间 |
+| [音频 DSP](./audio-dsp.md) | 音效引擎、响度均衡、高解析输出 | 2026-07-14 / 2026-10-07 | 主机测试；未做听音测试和功耗测量 |
+| [USB 独占输出](./usb-exclusive-output.md) | 用户空间的 UAC1 / UAC2 驱动 | 2026-07-10 | 主机测试；少量实体 DAC 检查 |
+| [同步播放](./synchronized-playback.md) | 局域网定时起播与在线“一起听” | 2026-03-27 / 2026-10-29 | 与上游算法对照、回环网络测试；未测声学误差 |
+| [数据同步](./data-sync.md) | 经由 GitHub 或 WebDAV 合并多设备数据 | 2026-01-08 | 规模测试；V4 在本机部署的三种 WebDAV 服务上通过 9 项测试（#495），V5 未在真实服务器上测试 |
+| [资源来源与许可范围](./resources-and-licensing.md) | 代码、模型、数据、品牌的归属和许可 | — | — |
+
+各项测量结果及测试环境汇总于[基准汇总](../benchmarks/README.md)。“首次实现”指包含该功能的第一个提交的作者日期，提交号与 PR 见各文档。
+
+## 阅读说明
+
+各篇摘要区分沿用的已有方法与本项目的工作。本组文档未做系统的新颖性检索，因此不声称任何做法为首创或达到最佳水平。
+
+文中数字分为三类：本项目实测、论文或第三方公布、估算或计算。表格与正文注明类别及对应的模型与代码版本。来自发布页、PR、源码和测试的数字可公开查证；标注“实验日志”的数字来自未公开的原始记录，其中歌词对齐的主要实验另有公开摘要（见该文第 11 节）。
+
+部分评测集在调参和规则修改中被多次使用，各文档的局限一节列出了受影响的歌曲。本项目没有进行多人参与的听感评测；涉及音质的主观判断来自维护者本人或语言模型，正文逐处注明。
+
+## 时间线
+
+日期为 UTC+8 下的提交或合并日期。
+
+| 日期 | 事件 |
+|---|---|
+| 2025-08-09 | 仓库首次提交 |
+| 2026-01-08 | 基于 GitHub 的歌单与历史同步 |
+| 2026-03-27 | 在线一起听、WebDAV 同步（TheSmallHanCat，[#85](https://github.com/cwuom/NeriPlayer/pull/85)） |
+| 2026-07-10 至 07-20 | USB 独占输出：UAC1、UAC2、显式反馈 |
+| 2026-07-14 | 逐曲响度均衡；歌单同步改用因果标记 |
+| 2026-10-03 | 归档格式的同步协议（[#475](https://github.com/cwuom/NeriPlayer/pull/475)） |
+| 2026-10-08 | 原生 DSP 引擎（[#502](https://github.com/cwuom/NeriPlayer/pull/502)） |
+| 2026-11-21 | 局域网一起听（Lollipop2233，[#632](https://github.com/cwuom/NeriPlayer/pull/632)） |
+| 2026-12-17 | 高潮点与情绪识别（[#971](https://github.com/cwuom/NeriPlayer/pull/971)）、卡拉 OK 人声分离（[#973](https://github.com/cwuom/NeriPlayer/pull/973)）合并；模型 `nvs-m-v1`、`nvs-p-v1` 公开 |
+| 2026-12-18 | 模型 `nvs-p-v4` 公开，NPU 推理合并（[#1027](https://github.com/cwuom/NeriPlayer/pull/1027)） |
+| 2026-12-19 | 歌词对齐模型 `nla-t-v1`、`nla-t-v2` 公开 |
+| 2026-12-20 | 歌词对齐（[#1038](https://github.com/cwuom/NeriPlayer/pull/1038)）、第 5 版同步归档（[#1041](https://github.com/cwuom/NeriPlayer/pull/1041)）合并 |
+| 2026-12-21 | 歌词对齐第 3 版公开：两个模型互相核对，加入粤语读音（[`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3)）；应用改为下载这一版（[#1051](https://github.com/cwuom/NeriPlayer/pull/1051)） |
+| 2026-12-21 | 歌词对齐的训练、评测和导出代码公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，GPL-3.0），版本 3.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) |
+| 2026-12-21 | 卡拉 OK 的 CPU 版与 NPU 版可单独安装，NPU 可用时默认只下载 NPU 版（[#1039](https://github.com/cwuom/NeriPlayer/pull/1039)） |
+| 2026-12-21 | 不支持 LSE 的 ARM64 设备改用兼容的 ExecuTorch 运行库，卡拉 OK 与歌词对齐共用（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） |
+
+## 作者与贡献
+
+项目由 cwuom 发起和维护，git 历史中的 `cwuom`、`INTENTION` 和 `Oxide` 为同一位维护者。与本组文档直接相关的外部贡献如下表。
+
+| 贡献者 | 工作 |
+|---|---|
+| TheSmallHanCat | 在线一起听及其服务端、WebDAV 同步的首个版本（#85） |
+| Lollipop2233 | 局域网同步播放的首个版本（#632） |
+| jijiayi0626 | USB 采样率显示精度（#870） |
+| WhiteZeek | 按输出设备切换音效（#860） |
+
+完整名单见 [GitHub 贡献者页面](https://github.com/cwuom/NeriPlayer/graphs/contributors)。报告问题和提供诊断数据的用户在各文档中以议题编号注明。
+
+## 使用 AI 工具的说明
+
+本项目使用 AI 编程助手编写代码、设计和运行实验、整理记录，并撰写和翻译本组文档。自 2026-11-29 起，PR 模板要求注明是否使用 AI 及所用模型（[#768](https://github.com/cwuom/NeriPlayer/pull/768)）；相关 PR 中列出的模型有 Claude Opus 5.5、Claude Fable 5.2 和 GPT-6 系列。部分盲听判断和标注由 GPT-6.3 Astra 完成，并非人类听众的结果，正文逐处注明。歌词对齐的公开代码存档另行说明：其大部分代码、实验脚本、结果分析和文档由 Claude（Anthropic）经 Claude Code 编写，研究目标、数据选择、真机试用和发布决定由维护者负责。AI 工具不列为作者，内容由维护者负责。
+
+## 引用方式
+
+请使用仓库根目录的 [`CITATION.cff`](../../CITATION.cff)；GitHub 页面的 “Cite this repository” 据此生成 APA 和 BibTeX 格式。引用具体方法或数字时，请同时注明以下各项。
+
+1. 文档名称，以及所用的提交号或访问日期；
+2. 模型文件名，例如 `nla-t-v3.pte` 与 `nla-c-v3.pte`，或 `nvs-p-v4.pte`；
+3. 歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, 版本 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)；
+4. 上游工作。极致分离模型请一并引用 Mel-Band RoFormer Duality 和 musetric 的剪枝模型，局域网校时请一并引用 BeatSync。
+
+示例：
+
+```text
+cwuom and NeriPlayer contributors. "On-device word-level lyric alignment."
+NeriPlayer research documents, commit <hash>, 2026.
+https://github.com/cwuom/NeriPlayer/blob/<hash>/docs/research/lyrics-alignment_EN.md
+```
+
+## 许可
+
+本组文档和[基准汇总](../benchmarks/README.md)采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，署名 cwuom 与 NeriPlayer 后可转载和改写。摘自源码的代码片段仍按源码许可；模型、数据和程序代码的许可见[资源来源与许可范围](./resources-and-licensing.md)。
+
+## 未覆盖的测量
+
+截至 2026-12-21，以下测量尚无数据：歌词对齐在手机上的功耗、在其他机型上的耗时，以及真实粤语歌曲上的评测；同步播放的声学误差；USB 输出的数字回采；中低端手机上的实测；多人参与的听感评测。人声分离的训练与评测脚本，以及两项模型工作的原始实验日志，未公开。
+
+勘误和补充引用请提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)。

@@ -8,6 +8,8 @@
 
 <p><strong>🖥️ 在找 PC 端吗？ <a href="https://github.com/cwuom/NeriPlayer-Desktop">前往 NeriPlayer Desktop 仓库 →</a></strong></p>
 
+<p><strong>🔬 研究人员：<a href="#研究文档与引用--for-researchers">研究文档、推荐阅读与引用方式 →</a></strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases">
     <img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?style=social" />
@@ -59,12 +61,53 @@
 >
 > 本项目及维护者不接受任何形式的赞助、捐赠或商业资助。
 
+## 研究文档与引用 / For Researchers
+
+NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇说明方法、参数来源、实验结果、失败的尝试和局限，并标明每个数字的来源和对应的代码与模型版本。建议先读[索引页](./docs/research/README.md)：其中说明数字的分类、各功能的时间线、AI 工具的使用情况和引用方式。
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [端侧逐字歌词对齐](./docs/research/lyrics-alignment.md) | 已有歌词与音频的逐字（逐词）对齐，支持普通话、粤语、日语和英语；两个 1.84 M 参数的声学模型直接处理混音，整首动态规划与逐行可信度判断。训练与评测代码已公开，见 [Zenodo](https://doi.org/10.5281/zenodo.25461416) |
+| [端侧实时人声分离](./docs/research/vocal-separation.md) | 卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测 |
+| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
+| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
+| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
+| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
+| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
+| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
+
+关注模型的读者可从歌词对齐和人声分离读起；关注音频与系统实现的读者可从 USB 独占输出和音频 DSP 读起。
+
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)（GitHub 页面右侧的 “Cite this repository” 可生成 APA 与 BibTeX）。引用歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)。引用具体数字时，请写明文档名和提交号。
+
+```bibtex
+@software{neri_lyric_alignment_2026,
+  author    = {cwuom},
+  title     = {Neri Lyric Alignment: On-Device Word-Level Lyrics-to-Audio Alignment for Mandarin, Cantonese, Japanese and English},
+  version   = {3.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25461416},
+  url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neriplayer_2026,
+  author  = {cwuom and {NeriPlayer contributors}},
+  title   = {NeriPlayer: a native Android audio player with on-device music analysis},
+  version = {3a1efb048.12210310},
+  year    = {2026},
+  url     = {https://github.com/cwuom/NeriPlayer}
+}
+```
+
 ---
 
 ## 快速定位 / Start here
 
 | 快速导航 | 说明 |
 | :--- | :--- |
+| [研究文档与引用](#研究文档与引用--for-researchers) | 面向研究人员的技术文档、阅读顺序与引用方式 |
 | [快速体验](#快速体验--getting-started) | 下载 APK、获取 CI 构建或从源码编译 |
 | [核心特性](#核心特性--key-features) | 播放、音效、歌词与本地管理 |
 | [平台现状](#平台现状--platform-status) | 各平台的支持范围 |
