@@ -54,7 +54,7 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `statePersistence` | `PlayerStatePersistence` | Playback snapshots, debounced and immediate writes, queue restoration, cold-start resume and local source validation |
 | `queueCommands` | `PlaybackQueueCommands` | Queue display snapshots, inserts, moves, removals, and remote queue updates |
 | `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | Serialize metadata commits and publish to the queue, current song, and repositories |
-| `metadataSearch` / `customMetadata` / `localAssets` | `SongMetadataSearch` / `SongCustomMetadata` / `LocalSongAssetWriter` | Search matches, manual metadata edits, and local tag, artwork, and lyric embedding |
+| `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | Manual metadata edits, and local tag, artwork, and lyric embedding |
 | `lyricPersistence` | `SongLyricPersistence` | Lyric and translation edits, sidecar writes, and committed lyric overrides |
 | `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | Heartbeat mode and queue refill, seeking, and output synchronization |
 | `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | Listen Together shared and fallback streams, network recovery, and automatic resume |

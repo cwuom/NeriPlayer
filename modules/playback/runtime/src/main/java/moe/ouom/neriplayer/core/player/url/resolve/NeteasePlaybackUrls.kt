@@ -24,12 +24,14 @@ import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.playback.parser.NeteasePlaybackResponseParser
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
+import moe.ouom.neriplayer.core.player.url.NETEASE_QUALITY_FALLBACK_ORDER
 import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.buildListenTogetherNeteaseQualityGroups
 import moe.ouom.neriplayer.core.player.url.buildNeteaseQualityCandidates
 import moe.ouom.neriplayer.core.player.url.buildNeteaseSuccessResult
 import moe.ouom.neriplayer.core.player.url.decorateListenTogetherStreamUrl
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
+import moe.ouom.neriplayer.core.player.url.neteaseStreamUrl
 import moe.ouom.neriplayer.core.player.url.sanitizeNeteasePlaybackLogSummary
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQuality
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQualityAfterLogin
@@ -163,6 +165,18 @@ internal class NeteasePlaybackUrls(
             }
             SongUrlResult.Failure
         }
+    }
+
+    /** 最低音质的整首地址；只有试听片段、要登录或没有版权时为空 */
+    internal suspend fun lowestQualityUrls(song: SongItem): List<String> = withContext(Dispatchers.IO) {
+        val response = neteaseClient().getSongDownloadUrl(song.id, level = NETEASE_QUALITY_FALLBACK_ORDER.last())
+        val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+            as? NeteasePlaybackResponseParser.PlaybackResult.Success
+        if (parsed == null || parsed.notice == NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP) {
+            NPLogger.d("NERI-PlayerManager", "网易云没有整首的最低音质: id=${song.id}, preview=${parsed != null}")
+            return@withContext emptyList()
+        }
+        listOf(neteaseStreamUrl(parsed.url))
     }
 
     /** 无版权或只有试听片段时，先找本地匹配，再按设置找 B 站替代音源 */

@@ -149,6 +149,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 ### 🎤 Şarkı Sözleri
 
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
+- **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince, İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) üzerinden yaklaşık 7 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
@@ -421,6 +422,7 @@ Yayınlanan çalışmalar [Releases](https://github.com/cwuom/NeriPlayer/release
 
 - 32-bit yüksek çözünürlüklü çıktı; ses yüksekliği dengelemeyi, kanal dengesini, ses görselleştirmeyi ve uygulama içi oynatma hızını atlar. Bu özelliklere ihtiyacınız olduğunda kapatın.
 - Karaoke, arm64 işlemci ve yaklaşık 3 GB veya daha fazla bellek gerektirir. 44,1 / 48 / 88,2 / 96 / 176,4 / 192 kHz mono ve stereo sesi destekler, diğer biçimlerde özgün kayıt çalınır. Altyapıda bir miktar vokal kalabilir; sonuç şarkıdan şarkıya değişir.
+- Otomatik kelime zamanlaması 64 bit işlemci gerektirir. Yalnızca 15 dakikaya kadar olan şarkılar işlenir. Tamamen önbelleğe alınmamış çevrimiçi şarkılar en düşük kalitede bir kez daha yüklenir ve dinlendikten sonra silinir. Tarifeli ağlarda bu yapılmaz ve şarkının önce tamamen önbelleğe alınması gerekir; aynısı müzik sunucularındaki şarkılar ve birlikte dinleme odasından aktarılan sesler için de geçerlidir. Kantonca sözler Mandarin okunuşuyla eşleştirildiği için doğruluk daha düşüktür. Eşleşmeyen satırlar satır düzeyinde kalır.
 - DLNA / UPnP yayını, telefonun ve oynatıcının aynı yerel ağda (LAN) olmasını gerektirir; yayın sırasında kod çözme uzak oynatıcıda gerçekleştiğinden yerel DSP efektleri, karaoke ve oynatma hızı atlanır.
 
 ### Bluetooth araç
@@ -500,9 +502,10 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg): Media3 uzantısı üzerinden FLAC ve ALAC için öncelikli kod çözücü
 - [libusb](https://github.com/libusb/libusb): USB özel çıkışı için cihaz erişimi
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
-- [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma modelini cihaz üzerinde çalıştırır
+- [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma ve söz hizalama modellerini cihaz üzerinde çalıştırır
 - Standart model, [Free Music Archive](https://github.com/mdeff/fma) müzikleri ve [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) ile üretilen vokal hedefleri kullanılarak eğitildi.
 - Ultra modeli [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student) temel alınarak hazırlandı. Ayrıntılar için [model notlarına](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) bakın.
+- Söz hizalama modeli [GTSinger](https://github.com/AaronZ345/GTSinger), [M4Singer](https://github.com/M4Singer/M4Singer) ve Free Music Archive müzikleriyle eğitildi; gerçek şarkıların eğitim hedefleri [ZIPA](https://github.com/lingjzhu/zipa) ile üretildi. Ağırlıklar CC BY-NC-SA 4.0 lisanslıdır ve ticari amaçla kullanılamaz.
 
 ### Ağ, Birlikte Dinle ve senkronizasyon
 

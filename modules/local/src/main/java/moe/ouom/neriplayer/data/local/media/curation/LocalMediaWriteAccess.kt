@@ -51,9 +51,6 @@ object LocalMediaWriteAccess {
     fun isMediaStoreItem(uri: Uri): Boolean =
         uri.scheme.equals("content", ignoreCase = true) && uri.authority == MEDIA_STORE_AUTHORITY
 
-    fun requiresDocumentFolderGrant(context: Context, uri: Uri): Boolean =
-        pendingDocumentFolder(uri) { context.contentResolver.persistedUriPermissions.orEmpty() } != null
-
     suspend fun plan(context: Context, songs: List<SongItem>): LocalMediaWriteAccessPlan =
         withContext(Dispatchers.IO) {
             val permissions by lazy(LazyThreadSafetyMode.NONE) {

@@ -42,7 +42,6 @@ import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.encyclopedia.encyclopediaSongKey
@@ -103,8 +102,7 @@ data class ManualSearchState(
     val searchResults: List<SongSearchInfo> = emptyList(),
     val isLoading: Boolean = false,
     val error: UiText? = null,
-    val isCloudMusicAvailable: Boolean = false,
-    val isApplyingMetadata: Boolean = false
+    val isCloudMusicAvailable: Boolean = false
 )
 
 class NowPlayingViewModel : ViewModel() {
@@ -130,8 +128,6 @@ class NowPlayingViewModel : ViewModel() {
     private val encyclopediaRequests = RequestGeneration()
     private var searchJob: Job? = null
     private var encyclopediaJob: Job? = null
-    private var nextSearchSessionId = 0L
-    private var activeSearchSessionId = 0L
 
     private val _manualSearchState = MutableStateFlow(
         ManualSearchState(
@@ -146,10 +142,6 @@ class NowPlayingViewModel : ViewModel() {
         )
     )
     val manualSearchState = _manualSearchState.asStateFlow()
-    private val metadataApplicationOwner = ManualMetadataApplicationOwner { application ->
-        _manualSearchState.update { it.copy(isApplyingMetadata = application.isRunning) }
-    }
-    val metadataApplicationState = metadataApplicationOwner.state
 
     private val _encyclopediaState = MutableStateFlow<SongEncyclopediaUiState>(SongEncyclopediaUiState.Idle)
 
@@ -234,11 +226,8 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun prepareForSearch(initialKeyword: String): Long {
-        metadataApplicationOwner.reset()
+    fun prepareForSearch(initialKeyword: String) {
         cancelSearchRequest()
-        val sessionId = ++nextSearchSessionId
-        activeSearchSessionId = sessionId
         _manualSearchState.update {
             it.copy(
                 keyword = initialKeyword,
@@ -246,7 +235,6 @@ class NowPlayingViewModel : ViewModel() {
                 error = null
             )
         }
-        return sessionId
     }
 
     fun onKeywordChange(newKeyword: String) {
@@ -348,14 +336,6 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun finishSearchSession(sessionId: Long) {
-        if (activeSearchSessionId != sessionId) return
-        activeSearchSessionId = 0L
-        cancelSearchRequest()
-        metadataApplicationOwner.cancel()
-        metadataApplicationOwner.reset()
-    }
-
     private fun cancelSearchRequest() {
         searchJob?.cancel()
         searchJob = null
@@ -364,25 +344,6 @@ class NowPlayingViewModel : ViewModel() {
             if (current.isLoading) current.copy(isLoading = false) else current
         }
     }
-
-    fun onSongSelected(
-        originalSong: SongItem,
-        selectedSong: SongSearchInfo,
-        onComplete: (Boolean) -> Unit = {},
-        options: SongMetadataApplyOptions? = null
-    ): Boolean {
-        return metadataApplicationOwner.start(onComplete) { onProgress, finished ->
-            PlayerManager.replaceMetadataFromSearch(
-                originalSong = originalSong,
-                selectedSong = selectedSong,
-                onComplete = finished,
-                options = options,
-                onProgress = onProgress
-            )
-        }
-    }
-
-    fun cancelMetadataApplication() = metadataApplicationOwner.cancel()
 
     fun downloadSong(context: Context, song: SongItem) {
         GlobalDownloadManager.startDownload(context, song)

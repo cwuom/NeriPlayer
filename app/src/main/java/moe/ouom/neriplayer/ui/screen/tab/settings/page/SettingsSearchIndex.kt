@@ -262,6 +262,7 @@ private fun lyricsCardIndex(targetId: String): Int {
     return when (targetId) {
         "setting:floating_lyrics_enabled" -> 0
         "setting:prefer_word_timed_lyrics",
+        "setting:lyric_word_alignment_enabled",
         "setting:default_lyric_source" -> 1
         "setting:cloud_music_lyric_default_offset_ms",
         "setting:qq_music_lyric_default_offset_ms",

@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeNpuSpec
@@ -9,22 +8,14 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
-import java.security.MessageDigest
 
 /** 模型和运行库固定发布在这个 release 下，应用不经过 GitHub API，直接取文件 */
 internal const val KARAOKE_RELEASE_BASE_URL =
     "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/"
 internal const val KARAOKE_MANIFEST_NAME = "nvs-manifest.json"
 
-private const val MAX_IMPORT_BYTES = 512L * 1024 * 1024
 private const val MAX_MANIFEST_BYTES = 512L * 1024
 private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
-private const val COPY_BUFFER_BYTES = 1 shl 16
-private val ZipMagic = byteArrayOf('P'.code.toByte(), 'K'.code.toByte())
-
-/** 用户手动选中的一个文件 */
-internal class KaraokeImportSource(val open: () -> InputStream?)
 
 internal class KaraokeImportSummary(val manifest: Boolean, val runtime: Boolean, val models: Int) {
     val anything: Boolean get() = manifest || runtime || models > 0
@@ -208,27 +199,12 @@ internal class KaraokeInstaller(
      * @throws KaraokeInstallException 没有任何一个文件能用
      */
     suspend fun importFiles(sources: List<KaraokeImportSource>): KaraokeImportSummary = withContext(Dispatchers.IO) {
-        val copies = try {
-            sources.mapIndexedNotNull { index, source ->
-                coroutineContext.ensureActive()
-                copyImport(source, store.newImportFile(index))
+        store.withImports(sources) { copies ->
+            installImports(copies).also {
+                if (!it.anything) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
             }
-        } catch (error: IOException) {
-            store.clearImports()
-            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
-        }
-        try {
-            val summary = installImports(copies)
-            if (!summary.anything) throw KaraokeInstallException(KaraokeInstallFailure.UNRECOGNIZED_FILE)
-            summary
-        } catch (error: IOException) {
-            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
-        } finally {
-            copies.forEach { it.file.delete() }
         }
     }
-
-    private class ImportedFile(val file: File, val sha256: String, val zip: Boolean)
 
     private fun installImports(copies: List<ImportedFile>): KaraokeImportSummary {
         // 先找清单，模型要对照清单里的校验值才能确认身份
@@ -256,32 +232,6 @@ internal class KaraokeInstaller(
     private fun installAnyRuntime(archive: File): Boolean =
         (abi != null && store.installRuntime(archive, abi)) ||
             (npuArchitecture != null && store.installNpuRuntime(archive, npuArchitecture))
-
-    private fun copyImport(source: KaraokeImportSource, target: File): ImportedFile? {
-        val input = source.open() ?: return null
-        val digest = MessageDigest.getInstance("SHA-256")
-        var head = ByteArray(0)
-        input.use {
-            target.outputStream().use { output ->
-                val buffer = ByteArray(COPY_BUFFER_BYTES)
-                var total = 0L
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    if (total == 0L) head = buffer.copyOf(minOf(read, ZipMagic.size))
-                    total += read
-                    if (total > MAX_IMPORT_BYTES) {
-                        target.delete()
-                        return null
-                    }
-                    digest.update(buffer, 0, read)
-                    output.write(buffer, 0, read)
-                }
-            }
-        }
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        return ImportedFile(target, sha256, head.contentEquals(ZipMagic))
-    }
 
     private fun usableManifest(text: String): KaraokeManifest? =
         (parseKaraokeManifest(text, KaraokeRuntimeCatalog.RUNTIME_ID) as? KaraokeManifestResult.Usable)?.manifest

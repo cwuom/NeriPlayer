@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.GTranslate
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
@@ -211,6 +212,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "lyric_blur_enabled" -> g(Icons.Rounded.BlurOn, Violet)
     "lyric_blur_amount" -> g(Icons.Rounded.BlurLinear, Violet)
     "prefer_word_timed_lyrics" -> g(Icons.Rounded.Timer, Orange)
+    "lyric_word_alignment_enabled" -> g(Icons.Rounded.Hearing, Orange)
     "default_lyric_source" -> g(Icons.Rounded.Source, Teal)
     "cloud_music_lyric_default_offset_ms" -> g(Icons.Rounded.Cloud, Red)
     "qq_music_lyric_default_offset_ms" -> g(Icons.Rounded.MusicNote, Green)

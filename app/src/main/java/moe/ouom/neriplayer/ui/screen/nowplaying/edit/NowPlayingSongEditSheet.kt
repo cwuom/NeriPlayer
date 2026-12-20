@@ -150,7 +150,7 @@ fun EditSongInfoSheet(
         keyboardController?.hide()
     }
 
-    // 监听当前播放的歌曲, 以便在"获取歌曲信息"后更新UI
+    // 监听当前播放的歌曲, 歌曲信息在别处改动后也能更新UI
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
     val actualSong = if (currentSong?.sameIdentityAs(originalSong) == true) {
         currentSong!!

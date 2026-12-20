@@ -158,15 +158,10 @@ internal class ServerMediaPrefetcher(
     }
 
     private fun canPrefetchWithPlayerState(player: ExoPlayer): Boolean {
-        val unmetered = isUnmeteredNetwork()
+        val unmetered = port.context().isOnUnmeteredNetwork()
         return canPrefetchServerMedia(cachePort.cache() != null && cachePort.isPlaybackCacheWritable(), unmetered,
             player.isPlaying, player.playbackState == Player.STATE_READY, player.totalBufferedDuration,
             remainingDurationMs(player))
-    }
-
-    private fun isUnmeteredNetwork(): Boolean {
-        val connectivity = port.context().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        return runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
     }
 
     private fun remainingDurationMs(player: ExoPlayer): Long =
@@ -224,6 +219,12 @@ internal class ServerMediaPrefetcher(
             upstream.close()
         }
     }
+}
+
+/** 现在能不能多用流量；没有联网或者查不到时也算不能 */
+internal fun Context.isOnUnmeteredNetwork(): Boolean {
+    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    return runCatching { connectivity?.activeNetwork != null && !connectivity.isActiveNetworkMetered }.getOrDefault(false)
 }
 
 /** 预取 worker 独占数据源关闭和线程中断，取消同时传递到本次 HTTP 调用 */

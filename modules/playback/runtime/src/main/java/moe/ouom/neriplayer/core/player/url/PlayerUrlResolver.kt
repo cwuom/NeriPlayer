@@ -337,24 +337,23 @@ internal fun shouldRetryNeteaseWithLowerQualityAfterLogin(
     return qualityIndex in 0 until lastQualityIndex
 }
 
+/** 接口给的地址常是 http，同一个地址换成 https 也能取 */
+internal fun neteaseStreamUrl(url: String): String =
+    if (url.startsWith("http://")) url.replaceFirst("http://", "https://") else url
+
 internal fun buildNeteaseSuccessResult(
     parsed: NeteasePlaybackResponseParser.PlaybackResult.Success,
     resolvedQualityKey: String,
     fallbackDurationMs: Long,
     getLocalizedString: (Int) -> String
 ): SongUrlResult.Success {
-    val finalUrl = if (parsed.url.startsWith("http://")) {
-        parsed.url.replaceFirst("http://", "https://")
-    } else {
-        parsed.url
-    }
     val noticeMessage = when (parsed.notice) {
         NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP ->
             getLocalizedString(CoreCommonR.string.player_netease_preview_only)
         null -> null
     }
     return SongUrlResult.Success(
-        url = finalUrl,
+        url = neteaseStreamUrl(parsed.url),
         mimeType = normalizeNeteaseMimeType(parsed.type),
         noticeMessage = noticeMessage,
         expectedContentLength = parsed.contentLength,

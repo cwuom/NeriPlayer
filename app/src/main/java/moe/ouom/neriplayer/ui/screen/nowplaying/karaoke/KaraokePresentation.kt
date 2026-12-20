@@ -76,6 +76,7 @@ internal fun karaokeInstallFailureText(failure: KaraokeInstallFailure): Int = wh
     KaraokeInstallFailure.APP_TOO_OLD -> CoreCommonR.string.karaoke_install_failed_app_too_old
     KaraokeInstallFailure.STORAGE -> CoreCommonR.string.karaoke_install_failed_storage
     KaraokeInstallFailure.UNRECOGNIZED_FILE -> CoreCommonR.string.karaoke_install_failed_unrecognized
+    KaraokeInstallFailure.INCOMPLETE_FILES -> CoreCommonR.string.karaoke_install_failed_incomplete
 }
 
 /** 选错导入文件时按钮仍然是“下载”，写成“重试”会让人以为是重新导入 */
