@@ -27,8 +27,9 @@ internal object SyncArchiveCodec {
         return magic.contentEquals(bytes.copyOfRange(0, magic.size))
     }
 
-    fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
-        .joinToString("") { "${HEX[(it.toInt() and 255) ushr 4]}${HEX[it.toInt() and 15]}" }
+    fun digest(bytes: ByteArray): String = hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    fun hex(bytes: ByteArray): String = bytes.joinToString("") { "${HEX[(it.toInt() and 255) ushr 4]}${HEX[it.toInt() and 15]}" }
 
     fun validate(ref: SyncArchiveRef) {
         requireHash(ref.hash, "object")

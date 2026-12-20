@@ -181,7 +181,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 
 - **GitHub / WebDAV senkronizasyonu**: Çalma listeleri, favoriler, son çalınanlar, silme kayıtları ve oynatma istatistikleri kendi sahip olduğunuz uzak sunucularda saklanır.
 - **Oynatma istatistikleri**: Parça, sanatçı ve albüm sıralamalarını, dinleme günlerini ve hafta içi gün ve saate göre dinlemeleri keşfedin. Güne, haftaya, aya, yıla veya özel bir tarih aralığına göre göz atın. Senkronizasyon etkinken kaydedilen saatlik toplamlar cihazlar arasında kullanılabilir. Her dinleme aralığının kesin başlangıç ve bitiş zamanları yalnızca onu kaydeden cihazda kalır.
-- **Müzik ruh halleri**: Çaldığınız şarkıların ruh halleri algılanıp kaydedilir; bir şarkının birden fazla ruh hali olabilir. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
+- **Müzik ruh halleri** bir şarkıda birden fazla olabilir. Cihazdaki analiz, sesin yanı sıra Çince, Japonca, İngilizce ve Korece şarkı sözlerindeki yaygın ifadeleri de değerlendirir. Şarkı sözleri yoksa başlık yalnızca yardımcı bir ipucu sağlar. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
 - **Trafik istatistikleri**: Wi-Fi, mobil ve dolaşım olarak ayrılır.
 - **Yedekleme ve geri yükleme**: Çalma listesi JSON içe ve dışa aktarma.
 - **Yapılandırma dışa aktarma**: Varsayılan olarak oturum açma durumunu hariç tutar; isteğe bağlı olarak kimlik doğrulama dahil edilerek şifrelenebilir.
@@ -364,7 +364,7 @@ NeriPlayer, meta verileri **kendi** GitHub deponuza veya bir WebDAV uzak dosyas�
 3. Belirteci doğrulayın, ardından varsayılan gizli depoyu oluşturun veya mevcut bir depoyu bağlayın.
 4. Otomatik senkronizasyonu etkinleştirin veya **Sync now** (Şimdi senkronize et) seçeneğine dokunun.
 
-Yeni kurulumlar doğrudan V4 kullanır. Bir yükseltme iletişim kutusu görünürse, önce senkronizasyona katılan her cihazı güncelleyin, ardından adresi taşımak için onaylayın ve hemen senkronize edin.
+Yeni kurulumlar doğrudan V5 kullanır. Güncellemeden sonra bir iletişim kutusu tüm cihazların güncellendiğini onaylamanızı ister ve onaylayana kadar senkronizasyon duraklatılır. Önce senkronizasyona katılan her cihazı güncelleyin, ardından adresi taşımak için onaylayın ve hemen senkronize edin.
 
 ### Davranış
 
@@ -372,7 +372,7 @@ Yeni kurulumlar doğrudan V4 kullanır. Bir yükseltme iletişim kutusu görün�
 - ⚠️ **Aktarım**: Düz HTTP adresleri bir şifresiz metin (cleartext) uyarısı gösterir.
 - 🔄 **Zamanlama**: Bir değişiklik 5 saniye sonra senkronize edilir, ayrıca saatlik periyodik senkronizasyon yapılır.
 - 🔀 **Birleştirme**: Çalma listeleri, geçmiş, istatistikler ve silme kayıtları üç yönlü birleştirme (three-way merge) kullanır. Bu, gerçek zamanlı itme değil, arka planda iki yönlü senkronizasyondur.
-- 📦 **Uzak biçim**: V4, ZSTD parçalarını artımlı olarak yükler.
+- 📦 **Uzak biçim**: V5, ZSTD parçalarını artımlı olarak yükler ve her şarkı sözünü bir kez saklar.
 - 🧷 **Yazma koruması**: Güçlü ETag koşullu yazmaları tercih edilir; Nutstore ve benzeri hizmetler bunun yerine bildirim parmak izlerini kontrol eder.
 - 🔓 **Şifreleme**: Uzak dosyalar uçtan uca şifrelenmez.
 

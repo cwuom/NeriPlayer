@@ -61,7 +61,7 @@ class SyncProtocolStartupUpgradeRepositoryTest {
 
         assertTrue(repository.startupPendingFlow.first().isEmpty())
         assertTrue(repository.approvedFlow.first())
-        assertEquals(4, repository.versionFlow(first).first())
+        assertEquals(5, repository.versionFlow(first).first())
         assertTrue(repository.canSyncTarget(first))
         assertTrue(runCatching { repository.requireLegacyMigration(challenge(first)) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
     }
@@ -97,7 +97,7 @@ class SyncProtocolStartupUpgradeRepositoryTest {
         repository.requireLegacyMigration(challenge(first))
         repository.markCurrent(first)
         assertTrue(repository.startupPendingFlow.first().isEmpty())
-        assertEquals(4, repository.versionFlow(first).first())
+        assertEquals(5, repository.versionFlow(first).first())
     }
 
     @Test
@@ -134,7 +134,7 @@ class SyncProtocolStartupUpgradeRepositoryTest {
         assertFalse(repository.canSyncTarget(first))
         assertTrue(repository.canSyncTarget(second))
         assertEquals(0, repository.versionFlow(first).first())
-        assertEquals(4, repository.versionFlow(second).first())
+        assertEquals(5, repository.versionFlow(second).first())
         assertEquals("probe", repository.executeIfApproved { Result.success("probe") }.getOrThrow())
     }
 
@@ -146,20 +146,20 @@ class SyncProtocolStartupUpgradeRepositoryTest {
         repository.markCurrent(first)
 
         assertEquals(setOf(second), store.data.first()[StartupTargets])
-        assertEquals(4, store.data.first()[intPreferencesKey("observed_protocol_$first")])
+        assertEquals(5, store.data.first()[intPreferencesKey("observed_protocol_$first")])
         assertTrue(repository.canSyncTarget(first))
         assertFalse(repository.canSyncTarget(second))
     }
 
     @Test
     fun `future startup registration cannot be downgraded while the remote stays unreadable`() = runTest {
-        val initial = preferencesOf(StartupVersion to 5, StartupTargets to setOf(first))
+        val initial = preferencesOf(StartupVersion to 6, StartupTargets to setOf(first))
         val store = StartupDataStore(initial)
         val repository = SyncProtocolUpgradeRepository(store)
 
         assertFalse(repository.approvedFlow.first())
         assertTrue(repository.canSyncTarget(first))
-        assertEquals(5, repository.versionFlow(first).first())
+        assertEquals(6, repository.versionFlow(first).first())
         assertTrue(repository.executeIfApproved<String> { error("remote is newer") }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
         assertTrue(runCatching { repository.initializeStartupTargets(setOf(first)) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)
         assertTrue(runCatching { repository.completeStartupUpgrade(first) }.exceptionOrNull() is SyncProtocolUpgradeRequiredException)

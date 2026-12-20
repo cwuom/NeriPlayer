@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.backup
 
+import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonParseException
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.isValidDislikeIdentity
+import moe.ouom.neriplayer.data.model.transfer.TransferIOException
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SYNC_PLAYBACK_PAGE_RECORDS
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
@@ -40,6 +42,10 @@ internal class BackupJsonReader(
     private val limits: BackupJsonLimits = BackupJsonLimits()
 ) {
     private val gson = GsonBuilder().setStrictness(Strictness.STRICT).create()
+
+    /** 元数据会整份留在内存里，每次读取使用独立的共享文字；统计分页落盘，不进共享池 */
+    private fun metadataGson(): Gson = GsonBuilder().setStrictness(Strictness.STRICT)
+        .registerTypeAdapter(String::class.java, BackupTextPool(limits.maxRetainedTextBytes)).create()
 
     suspend fun read(reader: Reader): BackupJsonContent = store.newSink().use { sink ->
         val data = readData(reader, sink)
@@ -69,6 +75,7 @@ internal class BackupJsonReader(
 
     private suspend fun readValidatedData(input: Reader, sink: SyncPlaybackSink?): BackupManager.BackupData {
         val context = currentCoroutineContext()
+        val metadata = metadataGson()
         var data = BackupManager.BackupData()
         val guardedInput = input.withBackupJsonBudget(limits) { context.ensureActive() }
         JsonReader(guardedInput).use { reader ->
@@ -79,7 +86,7 @@ internal class BackupJsonReader(
                 context.ensureActive()
                 val field = reader.nextName()
                 if (!seen.add(field)) throw IOException("Duplicate backup field: $field")
-                data = readField(reader, field, data, sink) { guardedInput.charactersRead }
+                data = readField(reader, metadata, field, data, sink) { guardedInput.charactersRead }
             }
             reader.endObject()
             if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException("Trailing backup content")
@@ -89,7 +96,7 @@ internal class BackupJsonReader(
         return data
     }
 
-    private suspend fun readField(reader: JsonReader, field: String, data: BackupManager.BackupData,
+    private suspend fun readField(reader: JsonReader, metadata: Gson, field: String, data: BackupManager.BackupData,
         sink: SyncPlaybackSink?, inputCharacters: () -> Long): BackupManager.BackupData = when (field) {
         "playbackStats" -> {
             if (sink == null) reader.skipValue()
@@ -101,26 +108,26 @@ internal class BackupJsonReader(
             else readArray(reader, SyncPlaybackStatBucket::class.java, inputCharacters) { sink.appendBuckets(it.mapNotNull(sanitizeBucket)) }
             data
         }
-        in MetadataCollections -> readMetadataCollection(reader, field, data)
-        else -> readMetadataScalar(reader, field, data)
+        in MetadataCollections -> readMetadataCollection(reader, metadata, field, data)
+        else -> readMetadataScalar(reader, metadata, field, data)
     }
 
-    private suspend fun readMetadataCollection(reader: JsonReader, field: String,
+    private suspend fun readMetadataCollection(reader: JsonReader, gson: Gson, field: String,
         data: BackupManager.BackupData): BackupManager.BackupData = when (field) {
-        "playlists" -> data.copy(playlists = readMetadataArray(reader, SyncPlaylist::class.java))
-        "recentPlays" -> data.copy(recentPlays = readMetadataArray(reader, SyncRecentPlay::class.java))
-        "legacyLyricCandidates" -> data.copy(legacyLyricCandidates = readMetadataArray(reader, SyncSong::class.java))
-        "lyricOverrides" -> data.copy(lyricOverrides = readMetadataArray(reader, SyncSong::class.java))
-        "dislikeEntries" -> data.copy(dislikeEntries = readMetadataArray(reader, SyncDislikeEntry::class.java) {
+        "playlists" -> data.copy(playlists = readMetadataArray(reader, gson, SyncPlaylist::class.java))
+        "recentPlays" -> data.copy(recentPlays = readMetadataArray(reader, gson, SyncRecentPlay::class.java))
+        "legacyLyricCandidates" -> data.copy(legacyLyricCandidates = readMetadataArray(reader, gson, SyncSong::class.java))
+        "lyricOverrides" -> data.copy(lyricOverrides = readMetadataArray(reader, gson, SyncSong::class.java))
+        "dislikeEntries" -> data.copy(dislikeEntries = readMetadataArray(reader, gson, SyncDislikeEntry::class.java) {
             isValidDislikeIdentity(it.key, it.kind)
         })
-        "dislikeDeletions" -> data.copy(dislikeDeletions = readMetadataArray(reader, SyncDislikeDeletion::class.java) {
+        "dislikeDeletions" -> data.copy(dislikeDeletions = readMetadataArray(reader, gson, SyncDislikeDeletion::class.java) {
             isValidDislikeIdentity(it.key, it.kind)
         })
         else -> throw IOException("Unknown backup metadata collection")
     }
 
-    private fun readMetadataScalar(reader: JsonReader, field: String,
+    private fun readMetadataScalar(reader: JsonReader, gson: Gson, field: String,
         data: BackupManager.BackupData): BackupManager.BackupData = when (field) {
         "version" -> data.copy(version = gson.getAdapter(String::class.java).read(reader)
             ?: throw IOException("Unsupported backup version: null"))
@@ -133,6 +140,7 @@ internal class BackupJsonReader(
 
     private suspend fun <T> readMetadataArray(
         reader: JsonReader,
+        gson: Gson,
         type: Class<T>,
         acceptDislike: ((T) -> Boolean)? = null,
     ): List<T>? {
@@ -143,13 +151,13 @@ internal class BackupJsonReader(
         while (reader.hasNext()) {
             currentCoroutineContext().ensureActive()
             if (acceptDislike == null) records.add(adapter.read(reader))
-            else readDislikeRecord(reader, adapter)?.takeIf(acceptDislike)?.let(records::add)
+            else readDislikeRecord(reader, gson, adapter)?.takeIf(acceptDislike)?.let(records::add)
         }
         reader.endArray()
         return records
     }
 
-    private fun <T> readDislikeRecord(reader: JsonReader, adapter: TypeAdapter<T>): T? {
+    private fun <T> readDislikeRecord(reader: JsonReader, gson: Gson, adapter: TypeAdapter<T>): T? {
         if (reader.peek() != JsonToken.BEGIN_OBJECT) {
             reader.skipValue()
             return null
@@ -158,7 +166,9 @@ internal class BackupJsonReader(
         val record = gson.getAdapter(JsonElement::class.java).read(reader)
         return try {
             adapter.fromJsonTree(record)
-        } catch (_: JsonParseException) {
+        } catch (error: JsonParseException) {
+            // 内存不足会被 Gson 包成解析错误，不能当成坏记录跳过
+            generateSequence<Throwable>(error) { it.cause }.firstOrNull { it is TransferIOException }?.let { throw it }
             null
         } catch (_: NumberFormatException) {
             null

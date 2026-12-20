@@ -183,7 +183,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
-- **Music moods**: moods are recognised and saved for the songs you play, and a song can have several. Playback stats summarise moods, genres, and tags by listening time; select a mood to see its songs.
+- **Music moods** lets you explore the different moods in each song. On-device analysis combines audio with common expressions in Chinese, Japanese, English and Korean lyrics. When lyrics are missing, the title provides a weak clue. Playback stats summarise moods, genres and tags by listening time. Select a mood to see its songs.
 - **Traffic stats**: split into Wi-Fi, mobile, and roaming.
 - **Backup and restore**: playlist JSON import and export.
 - **Configuration export**: excludes login state by default; optionally encrypted with auth included.
@@ -371,7 +371,7 @@ NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remot
 3. Validate the token, then create the default private repository or attach an existing one.
 4. Enable automatic sync, or tap Sync now.
 
-New installs use V4 directly. If an upgrade dialog appears, update every device that participates in sync first, then confirm and sync immediately to migrate the address.
+New installs use V5 directly. After an update, a dialog asks you to confirm that every device is updated, and syncing stays paused until you do. Update every device that participates in sync first, then confirm and sync immediately to migrate the address.
 
 ### Behavior
 
@@ -379,7 +379,7 @@ New installs use V4 directly. If an upgrade dialog appears, update every device 
 - ⚠️ **Transport**: plain-HTTP addresses show a cleartext warning.
 - 🔄 **Scheduling**: a change syncs after 5 seconds, plus an hourly periodic sync.
 - 🔀 **Merging**: playlists, history, stats, and deletion records use a three-way merge. This is background two-way sync, not real-time push.
-- 📦 **Remote format**: V4 uploads ZSTD chunks incrementally.
+- 📦 **Remote format**: V5 uploads ZSTD chunks incrementally and stores each lyric once.
 - 🧷 **Write protection**: strong-ETag conditional writes are preferred; Nutstore and similar services check manifest fingerprints instead.
 - 🔓 **Encryption**: remote files are not end-to-end encrypted.
 

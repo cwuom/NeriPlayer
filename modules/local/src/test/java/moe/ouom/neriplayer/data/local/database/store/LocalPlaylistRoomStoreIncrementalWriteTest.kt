@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.doReturn
@@ -54,6 +55,41 @@ class LocalPlaylistRoomStoreIncrementalWriteTest {
         assertEquals(MigrationMetadataEntity(CUTOVER_STATE_METADATA_KEY, ROOM_PRIMARY_STATE, 30), room.metadata.rows[CUTOVER_STATE_METADATA_KEY])
         assertEquals(MigrationMetadataEntity(SOURCE_DIGEST_METADATA_KEY, "d2", 30), room.metadata.rows[SOURCE_DIGEST_METADATA_KEY])
         assertEquals(MigrationMetadataEntity(IMPORT_SCHEMA_METADATA_KEY, "1", 30), room.metadata.rows[IMPORT_SCHEMA_METADATA_KEY])
+    }
+
+    @Test
+    fun `a large restore writes song rows in small batches without losing any`() = runTest {
+        store.replacePlaylists(emptyList())
+        dao.memberWrites.clear()
+        dao.trackWrites.clear()
+        val restored = LocalPlaylist(id = 1, name = "Restored", songs = (1L..150L).map { song(it, "S$it") }.toMutableList(), modifiedAt = 10)
+
+        store.writeIncremental(emptyList(), listOf(restored), sourceDigest = "d1", now = 20)
+
+        assertEquals(listOf(64, 64, 22), dao.memberWrites)
+        assertEquals(listOf(64, 64, 22), dao.trackWrites.map { it.size })
+        assertEquals(listOf(restored), store.readIfRoomPrimary())
+    }
+
+    @Test
+    fun `startup shares repeated lyrics and reads track rows only for members it cannot decode`() = runTest {
+        val lyric = "歌词".repeat(64)
+        fun lyricSong(id: Long) = song(id, "S$id").copy(matchedLyric = String(lyric.toCharArray()), originalLyric = String(lyric.toCharArray()))
+        val road = LocalPlaylist(id = 1, name = "Road", songs = mutableListOf(lyricSong(11), lyricSong(12)), modifiedAt = 10)
+        val gym = LocalPlaylist(id = 2, name = "Gym", songs = mutableListOf(lyricSong(12)), modifiedAt = 10)
+        store.replacePlaylists(listOf(road, gym))
+        val broken = dao.getMembersForPlaylist(2).single().copy(memberPayloadJson = "{broken")
+        dao.insertMembers(listOf(broken))
+
+        val loaded = store.readPlaylists()
+
+        assertEquals(listOf(road, gym), loaded)
+        assertEquals(listOf(listOf(broken.identityKey)), dao.trackReads)
+        val shared = loaded.first().songs.first().matchedLyric
+        loaded.flatMap { it.songs }.forEach {
+            assertSame(shared, it.matchedLyric)
+            assertSame(shared, it.originalLyric)
+        }
     }
 
     @Test
@@ -153,6 +189,8 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     private val members = linkedMapOf<Pair<Long, String>, PlaylistMemberEntity>()
     private val tokens = linkedMapOf<List<Any>, PlaylistMemberTokenEntity>()
     val trackWrites = mutableListOf<List<String>>()
+    val memberWrites = mutableListOf<Int>()
+    val trackReads = mutableListOf<List<String>>()
 
     override fun observePlaylistSummaries(): Flow<List<LocalPlaylistSummaryProjection>> =
         throw UnsupportedOperationException("Summaries are not part of the store contract under test")
@@ -178,7 +216,10 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
 
     override suspend fun getTracks() = tracks.values.sortedBy { it.identityKey }
 
-    override suspend fun getTracksByIdentityKeys(identityKeys: List<String>) = identityKeys.mapNotNull { tracks[it] }
+    override suspend fun getTracksByIdentityKeys(identityKeys: List<String>): List<TrackEntity> {
+        trackReads += identityKeys
+        return identityKeys.mapNotNull { tracks[it] }
+    }
 
     override suspend fun insertPlaylists(playlists: List<LocalPlaylistEntity>) {
         playlists.forEach { this.playlists[it.playlistId] = it }
@@ -190,6 +231,7 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     }
 
     override suspend fun insertMembers(members: List<PlaylistMemberEntity>) {
+        memberWrites += members.size
         members.forEach { this.members[it.playlistId to it.identityKey] = it }
     }
 

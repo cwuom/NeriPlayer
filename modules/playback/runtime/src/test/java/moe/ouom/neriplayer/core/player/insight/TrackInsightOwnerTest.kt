@@ -138,9 +138,28 @@ class TrackInsightOwnerTest {
         repeat(2) { owner.ensure(song, onlyMood) }
         val latest = port.saved.getValue(key)
         assertEquals(1, port.decodeCalls)
-        assertEquals(4, latest.revision)
+        assertEquals(6, latest.revision)
         assertEquals(previous.chorus, latest.chorus)
         assertNull(requireNotNull(latest.mood).value)
+    }
+
+    @Test
+    fun backgroundRefreshRetriesAnEmptyV4MoodOnceAndKeepsTheNegativeChorusAnswer() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Local
+        port.saved[key] = TrackInsightRecord(
+            InsightSource.Local, InsightAnswer(null), InsightAnswer(null), audioMs = 60_000, revision = 4, updatedAt = 0
+        )
+        val background = LocalInsightAnalysis(port, StandardTestDispatcher(testScheduler), background = true)
+        repeat(2) {
+            background.refresh(key.first, song, both.parts, allowNetworkLyrics = false) { TrackAudio.Local(port.audio) }
+        }
+        val refreshed = port.saved.getValue(key)
+        assertEquals(1, port.decodeCalls)
+        assertEquals(listOf(false), port.lyricRequests)
+        assertEquals(6, refreshed.revision)
+        assertEquals(InsightAnswer<TrackChorus>(null), refreshed.chorus)
+        assertNotNull(refreshed.mood?.value)
     }
 
     @Test
@@ -163,7 +182,7 @@ class TrackInsightOwnerTest {
         val owner = owner(port)
         repeat(2) { owner.ensure(song, both) }
         val refreshed = port.saved.getValue(key)
-        assertEquals(4, refreshed.revision)
+        assertEquals(LocalInsightAnalysis.REVISION, refreshed.revision)
         assertEquals(70f, requireNotNull(refreshed.audioMs) / 1_000f, 1f)
         assertNotNull(refreshed.chorus)
         assertNotNull(refreshed.mood)
@@ -175,7 +194,8 @@ class TrackInsightOwnerTest {
         val port = port()
         val key = song.stableKey() to InsightSource.Local
         val current = TrackInsightRecord(
-            InsightSource.Local, InsightAnswer(null), InsightAnswer(null), audioMs = 60_000, revision = 4, updatedAt = 1
+            InsightSource.Local, InsightAnswer(null), InsightAnswer(null),
+            audioMs = 60_000, revision = LocalInsightAnalysis.REVISION, updatedAt = 1
         )
         port.onDecoded = { port.saved[key] = current }
         owner(port).ensure(song, both.copy(source = InsightSource.Local))
@@ -188,7 +208,9 @@ class TrackInsightOwnerTest {
     fun aNewerLocalAnalysisIsNeverDowngradedToFillOnePart() = runTest {
         val port = port()
         val key = song.stableKey() to InsightSource.Local
-        val future = TrackInsightRecord(InsightSource.Local, null, null, audioMs = 60_000, revision = 5, updatedAt = 0)
+        val future = TrackInsightRecord(
+            InsightSource.Local, null, null, audioMs = 60_000, revision = LocalInsightAnalysis.REVISION + 1, updatedAt = 0
+        )
         port.saved[key] = future
         owner(port).ensure(song, both)
         assertEquals(0, port.decodeCalls)
@@ -286,6 +308,115 @@ class TrackInsightOwnerTest {
         owner.ensure(song, both)
         owner.ensure(song, both)
         assertEquals(1, port.decodeCalls)
+    }
+
+    @Test
+    fun storedPlatformAliasesRefreshOnlyTheMoodOnceAndKeepTheChorus() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Netease
+        val original = TrackInsightRecord(
+            InsightSource.Netease, InsightAnswer(chorus), InsightAnswer(mood.copy(tags = listOf("流行", "心碎"))),
+            subject = "1", audioMs = 60_000, revision = 1, updatedAt = 0
+        )
+        port.saved[key] = original
+        val lookup = PlatformInsightLookup(port)
+        lookup.refresh(key.first, song, onlyChorus.parts)
+        assertTrue(port.asked.isEmpty())
+        port.moodAnswer = { throw IOException("offline") }
+        lookup.refresh(key.first, song, both.parts)
+        assertEquals(original, port.saved[key])
+        val updated = mood.copy(moods = listOf(MoodShare(MusicMood.Heartbroken, 1f)), tags = listOf("流行"))
+        port.moodAnswer = { updated }
+        repeat(2) { lookup.refresh(key.first, song, both.parts) }
+        assertEquals(listOf("mood", "mood"), port.asked)
+        val latest = port.saved.getValue(key)
+        assertEquals(2, latest.revision)
+        assertEquals(original.chorus, latest.chorus)
+        assertEquals(updated, latest.mood?.value)
+    }
+
+    @Test
+    fun unchangedPlatformTagsAndNewerAnswersDoNotNeedRefresh() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Netease
+        val lookup = PlatformInsightLookup(port)
+        val original = TrackInsightRecord(
+            InsightSource.Netease, InsightAnswer(chorus), InsightAnswer(mood.copy(tags = listOf("民谣", "助眠"))),
+            subject = "1", audioMs = 60_000, revision = 1, updatedAt = 0
+        )
+        port.saved[key] = original
+        lookup.refresh(key.first, song, both.parts)
+        port.saved[key] = original.copy(mood = null, revision = PlatformInsightLookup.REVISION + 1)
+        lookup.refresh(key.first, song, both.parts)
+        assertEquals(0, port.resolveCalls)
+    }
+
+    @Test
+    fun aChorusOnlyWriteDoesNotMarkOldPlatformTagsAsRefreshed() = runTest {
+        val port = port().apply { answerAll() }
+        val key = song.stableKey() to InsightSource.Netease
+        val lookup = PlatformInsightLookup(port)
+        port.saved[key] = TrackInsightRecord(
+            InsightSource.Netease, null, InsightAnswer(mood.copy(tags = listOf("亢奋"))),
+            subject = "1", audioMs = 60_000, revision = 1, updatedAt = 0
+        )
+        lookup.refresh(key.first, song, onlyChorus.parts)
+        assertEquals(1, port.saved.getValue(key).revision)
+        lookup.refresh(key.first, song, onlyMood.parts)
+        assertEquals(listOf("chorus", "mood"), port.asked)
+        assertEquals(2, port.saved.getValue(key).revision)
+    }
+
+    @Test
+    fun refreshingLegacyMoodLeavesAnExpiredChorusDueAfterAFailedRequest() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Netease
+        port.saved[key] = TrackInsightRecord(
+            InsightSource.Netease, InsightAnswer(null), InsightAnswer(mood.copy(tags = listOf("心碎"))),
+            subject = "1", audioMs = 60_000, revision = 1, updatedAt = 0
+        )
+        val lookup = PlatformInsightLookup(port)
+        advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS + 1)
+        port.chorusAnswer = { throw IOException("offline") }
+        port.moodAnswer = { mood }
+        lookup.refresh(key.first, song, both.parts)
+        assertEquals(2, port.saved.getValue(key).revision)
+        port.answerAll()
+        repeat(2) { lookup.refresh(key.first, song, both.parts) }
+        assertEquals(listOf("chorus", "mood", "chorus"), port.asked)
+        assertEquals(chorus, port.saved.getValue(key).chorus?.value)
+    }
+
+    @Test
+    fun onlyTheFailedPartIsRetriedAfterTheOtherAbsenceWasConfirmedAgain() = runTest {
+        for (failed in listOf("chorus", "mood")) {
+            val port = port()
+            val lookup = PlatformInsightLookup(port)
+            val key = song.stableKey()
+            lookup.refresh(key, song, both.parts)
+            advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS + 1)
+            if (failed == "chorus") port.chorusAnswer = { throw IOException() }
+            else port.moodAnswer = { throw IOException() }
+            lookup.refresh(key, song, both.parts)
+            port.answerAll()
+            repeat(2) { lookup.refresh(key, song, both.parts) }
+            assertEquals(listOf("chorus", "mood", "chorus", "mood", failed), port.asked)
+        }
+    }
+
+    @Test
+    fun fillingOnePartDoesNotRestartTheOtherAbsencesLifetime() = runTest {
+        val port = port()
+        val lookup = PlatformInsightLookup(port)
+        val key = song.stableKey()
+        lookup.refresh(key, song, onlyMood.parts)
+        advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS)
+        port.answerAll()
+        lookup.refresh(key, song, both.parts)
+        assertEquals(listOf("mood", "chorus"), port.asked)
+        advanceTimeBy(1)
+        repeat(2) { lookup.refresh(key, song, both.parts) }
+        assertEquals(listOf("mood", "chorus", "mood"), port.asked)
     }
 
     @Test

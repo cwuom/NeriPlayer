@@ -10,6 +10,9 @@ import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import java.io.File
+import java.io.InputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackDatasetStore
@@ -19,6 +22,11 @@ import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Bridge
 import moe.ouom.neriplayer.data.sync.archive.v4.SyncArchiveV4Format
+import moe.ouom.neriplayer.data.sync.archive.v5.SyncArchiveV5Bridge
+import moe.ouom.neriplayer.data.sync.archive.v5.SyncArchiveV5Format
+import moe.ouom.neriplayer.data.sync.archive.v5.SyncSharedLegacyStore
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveCapacityException
+import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveExpandedLimits
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
 import moe.ouom.neriplayer.data.sync.archive.budget.SyncArchiveMetadataBudget
 
@@ -26,7 +34,8 @@ class SyncArchiveRepository private constructor(
     cacheDirectory: File,
     private val beforeNormalization: (SyncData) -> Unit,
     private val legacyRecovery: SyncLegacyLyricRecovery?,
-    private val metadataLimits: SyncArchiveMetadataLimits
+    private val metadataLimits: SyncArchiveMetadataLimits,
+    private val expandedLimits: SyncArchiveExpandedLimits = SyncArchiveExpandedLimits.forHeap()
 ) {
     constructor(cacheDirectory: File, beforeNormalization: (SyncData) -> Unit = {}) :
         this(cacheDirectory, beforeNormalization, null, SyncArchiveMetadataLimits())
@@ -37,13 +46,16 @@ class SyncArchiveRepository private constructor(
     internal constructor(cacheDirectory: File,
         metadataLimits: SyncArchiveMetadataLimits,
         legacyRecovery: SyncLegacyLyricRecovery? = null,
+        expandedLimits: SyncArchiveExpandedLimits = SyncArchiveExpandedLimits.forHeap(),
         beforeNormalization: (SyncData) -> Unit = {}) :
-        this(cacheDirectory, beforeNormalization, legacyRecovery, metadataLimits)
+        this(cacheDirectory, beforeNormalization, legacyRecovery, metadataLimits, expandedLimits)
 
     private val cache = SyncArchiveCache(cacheDirectory)
     private val bridge = SyncArchiveV4Bridge(cacheDirectory, cache)
+    private val expanded = SyncArchiveV5Bridge(cacheDirectory, cache::trim)
     private val legacyArchive = SyncLegacyLyricArchive(cache, metadataLimits)
     private val retainedSource = SyncRetainedLegacySource(cacheDirectory)
+    private val sharedLegacy = SyncSharedLegacyStore(cacheDirectory)
     private var legacySource: SyncLegacyLyricSource? = null
     private var capturedLegacyObjects = emptyList<SyncArchiveRef>()
     val playbackDatasets by lazy { FileSyncPlaybackDatasetStore(File(cacheDirectory, "playback-staging")) }
@@ -51,7 +63,15 @@ class SyncArchiveRepository private constructor(
         private set
 
     fun captureLegacyLyrics(data: SyncData) {
-        val captured = legacyArchive.capture(data)
+        sharedLegacy.clear()
+        expanded.forget()
+        val captured = try {
+            legacyArchive.capture(data)
+        } catch (_: SyncArchiveCapacityException) {
+            // 旧来源超出单份来源的上限，直接转成共享正文的形式
+            sharedLegacy.capture(legacyArchive.candidates(data), expandedLimits.lyricBytes)
+            null
+        }
         retainedSource.invalidate()
         legacySource = captured?.source
         capturedLegacyObjects = captured?.objects.orEmpty()
@@ -63,10 +83,39 @@ class SyncArchiveRepository private constructor(
     }
 
     suspend fun prepareCancellable(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
+        requireV4Legacy()
         val context = coroutineContext
         val original = prepareOriginal(dataset) { context.ensureActive() }
         bridge.prepare(original, retainedSource.resolve(legacySource), retainedSource.checksum, lastReferencedPaths) { context.ensureActive() }
     }
+
+    /** 应用只发布 V5；V4 的写入仅供兼容测试生成旧归档 */
+    suspend fun prepareV5(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
+        val context = coroutineContext
+        val checkActive = { context.ensureActive() }
+        legacySource?.let { source ->
+            val data = readLegacySource(source, checkActive)
+            sharedLegacy.capture(data.lyricOverrides.asSequence(), expandedLimits.lyricBytes, checkActive)
+        }
+        val budget = SyncArchiveMetadataBudget(expandedLimits.metadata)
+        expanded.prepare(SyncArchiveRecords.header(dataset.data), sharedLegacy.current, expandedLimits.lyricBytes, checkActive) { output, lyrics ->
+            SyncArchiveRecords.writeDataset(dataset, output, checkActive, budget, lyrics).also {
+                sharedLegacy.current?.let { verifyLegacyBudget(it.records, it.rawBytes, it.frames.inputStream().buffered(), budget, checkActive) }
+            }
+        }.also { cache.trim(it.paths) }
+    }
+
+    /** 重新编码会得到新的合法哈希，本机保留的来源如有损坏必须先认出来，不能带着错误内容发布 */
+    private fun readLegacySource(source: SyncLegacyLyricSource, checkActive: () -> Unit): SyncData {
+        val retained = retainedSource.resolve(source) != null
+        val digest = MessageDigest.getInstance("SHA-256")
+        val data = DigestInputStream(openLegacySource(source).buffered(), digest).use { legacyArchive.read(source, it, checkActive = checkActive) }
+        require(!retained || SyncArchiveCodec.hex(digest.digest()) == retainedSource.checksum) { "Retained legacy lyric checksum mismatch" }
+        return data
+    }
+
+    private fun openLegacySource(source: SyncLegacyLyricSource): InputStream =
+        retainedSource.resolve(source)?.inputStream() ?: bridge.openLegacy(source.root)
 
     private suspend fun prepareOriginal(dataset: SyncDataset, checkActive: () -> Unit): SyncPreparedArchive {
         val budget = SyncArchiveMetadataBudget(metadataLimits)
@@ -89,7 +138,15 @@ class SyncArchiveRepository private constructor(
     }
 
     fun prepare(data: SyncData, checkActive: () -> Unit = {}): SyncPreparedArchive = prepareSafely {
+        requireV4Legacy()
         bridge.prepare(prepareOriginal(data, checkActive), retainedSource.resolve(legacySource), retainedSource.checksum, lastReferencedPaths, checkActive)
+    }
+
+    /** 只有共享正文形式的旧歌词来源写不进 V4，漏掉它会让其他设备失去这些歌词 */
+    private fun requireV4Legacy() {
+        if (sharedLegacy.current != null && legacySource == null) {
+            throw SyncArchiveCapacityException("Legacy lyric source requires sync archive v5")
+        }
     }
 
     internal fun prepareOriginal(data: SyncData, checkActive: () -> Unit = {}): SyncPreparedArchive {
@@ -114,8 +171,12 @@ class SyncArchiveRepository private constructor(
 
     private fun verifyLegacyBudget(budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
         val source = legacySource ?: return
-        val input = retainedSource.resolve(source)?.inputStream() ?: bridge.openLegacy(source.root)
-        input.use { legacyArchive.verifyBudget(source, it, budget, checkActive) }
+        verifyLegacyBudget(source.recordCount, source.rawDataBytes, openLegacySource(source), budget, checkActive)
+    }
+
+    private fun verifyLegacyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget,
+        checkActive: () -> Unit, lyrics: SyncRecordLyrics = SyncRecordLyrics) {
+        input.use { legacyArchive.verifyBudget(records, rawBytes, it, budget, lyrics, checkActive) }
     }
 
     private inline fun prepareSafely(block: () -> SyncPreparedArchive): SyncPreparedArchive = try {
@@ -163,12 +224,12 @@ class SyncArchiveRepository private constructor(
         val rollbackPaths = lastReferencedPaths
         lastReferencedPaths = emptySet()
         return try {
-            val budget = SyncArchiveMetadataBudget(metadataLimits)
+            val budget = readBudget(content)
             load(content, verifyRemoteObjects, fetch, cachedRemoteVerifier).use { loaded ->
                 val context = coroutineContext
                 val data = loaded.main().use {
-                    SyncArchiveRecords.read(loaded.manifest.header, it, loaded.manifest.recordCount,
-                        loaded.manifest.rawDataBytes, beforeNormalization, budget) { context.ensureActive() }
+                    SyncArchiveRecords.read(loaded.header, it, loaded.recordCount,
+                        loaded.rawDataBytes, beforeNormalization, budget, loaded.lyrics) { context.ensureActive() }
                 }
                 val restored = restorePreservedLyrics(data, recoverLegacyLyrics(loaded, budget))
                 retainLegacy(loaded)
@@ -216,7 +277,7 @@ class SyncArchiveRepository private constructor(
         val rollbackPaths = lastReferencedPaths
         lastReferencedPaths = emptySet()
         return try {
-            val budget = SyncArchiveMetadataBudget(metadataLimits)
+            val budget = readBudget(content)
             load(content, verifyRemoteObjects, fetch, cachedRemoteVerifier).use { loaded ->
                 val dataset = decodeDataset(loaded, store, sanitizeTrack, sanitizeBucket, budget)
                 try {
@@ -241,19 +302,27 @@ class SyncArchiveRepository private constructor(
 
     private suspend fun load(content: ByteArray, verifyRemote: Boolean,
         fetch: suspend (String) -> Result<ByteArray>,
-        cachedRemoteVerifier: ((String, ByteArray) -> Boolean)? = null): SyncArchiveV4Bridge.Loaded {
+        cachedRemoteVerifier: ((String, ByteArray) -> Boolean)? = null): SyncLoadedArchive {
         val context = coroutineContext
+        if (SyncArchiveV5Format.isManifest(content)) {
+            return expanded.load(content, expandedLimits.lyricBytes, verifyRemote, fetch, cachedRemoteVerifier) { context.ensureActive() }
+        }
         if (SyncArchiveV4Format.isManifest(content)) {
             return bridge.load(content, verifyRemote, fetch, cachedRemoteVerifier) { context.ensureActive() }
         }
-        val manifest = SyncArchiveCodec.readManifest(content)
+        return loadOriginal(SyncArchiveCodec.readManifest(content), verifyRemote, fetch, cachedRemoteVerifier)
+    }
+
+    private suspend fun loadOriginal(manifest: SyncArchiveManifest, verifyRemote: Boolean,
+        fetch: suspend (String) -> Result<ByteArray>,
+        cachedRemoteVerifier: ((String, ByteArray) -> Boolean)?): SyncLoadedArchive {
         val main = resolve(manifest, verifyRemote, fetch, cachedRemoteVerifier)
         val workspace = bridge.newWorkspace()
         try {
             val legacy = manifest.legacyLyrics?.let {
                 materializeLegacy(it, workspace.directory, verifyRemote, fetch, cachedRemoteVerifier)
             }
-            return SyncArchiveV4Bridge.Loaded(manifest, main.paths + legacy?.second.orEmpty(),
+            return bridge.loaded(manifest, main.paths + legacy?.second.orEmpty(),
                 { SyncArchiveInputStream(main.data, cache) }, legacy?.first, workspace)
         } catch (failure: Throwable) {
             try { workspace.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
@@ -261,8 +330,16 @@ class SyncArchiveRepository private constructor(
         }
     }
 
-    suspend fun verifyRemoteClosure(content: ByteArray, fetch: suspend (String) -> Result<ByteArray>): Result<Set<String>> = try {
-        load(content, true, fetch).use { Result.success(it.paths) }
+    suspend fun verifyRemoteClosure(content: ByteArray, fetch: suspend (String) -> Result<ByteArray>): Result<Set<String>> =
+        verifyRemoteClosure(content, cachedRemoteVerifier = null, fetch = fetch)
+
+    suspend fun verifyRemoteClosure(content: ByteArray, cachedRemoteVerifier: ((path: String, compressed: ByteArray) -> Boolean)?,
+        fetch: suspend (String) -> Result<ByteArray>): Result<Set<String>> = try {
+        load(content, true, fetch, cachedRemoteVerifier).use { loaded ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            loaded.main().use { while (it.read(buffer) >= 0) coroutineContext.ensureActive() }
+            Result.success(loaded.paths)
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
@@ -288,48 +365,43 @@ class SyncArchiveRepository private constructor(
         return file to refs.paths
     }
 
-    private suspend fun recoverLegacyLyrics(loaded: SyncArchiveV4Bridge.Loaded, budget: SyncArchiveMetadataBudget): List<SyncSong> {
-        val source = loaded.manifest.legacyLyrics ?: return emptyList()
-        coroutineContext.ensureActive()
+    private fun readBudget(content: ByteArray): SyncArchiveMetadataBudget = SyncArchiveMetadataBudget(
+        if (SyncArchiveV5Format.isManifest(content)) expandedLimits.metadata else metadataLimits)
+
+    /**
+     * 归档能否读取只由归档自身决定，本机账本不计入远端容量。
+     *
+     * 账本早已在本机内存和快照里，重复计费只会让老设备在远端完全正常时也无法同步。
+     */
+    private suspend fun recoverLegacyLyrics(loaded: SyncLoadedArchive, budget: SyncArchiveMetadataBudget): List<SyncSong> {
+        val source = loaded.legacy ?: return emptyList()
+        val context = coroutineContext
+        context.ensureActive()
         val recovery = legacyRecovery
-        if (recovery != null && recovery.isCompleted(source.hash)) {
-            return verifyPreservedLyrics(recovery.preservedLyrics(), budget)
+        if (recovery != null && recovery.isCompleted(source.receipt)) {
+            // 已恢复过的来源不再写入账本，但仍按同样的预算计量，否则同一份归档在两台设备上结果不同
+            verifyLegacyBudget(source.records, source.rawBytes, source.file.inputStream().buffered(), budget, { context.ensureActive() }, loaded.lyrics)
+            return recovery.preservedLyrics().also { context.ensureActive() }
         }
-        return recoverLegacySource(source, requireNotNull(loaded.legacy), budget, recovery)
+        val data = legacyArchive.read(source, loaded.lyrics, budget) { context.ensureActive() }
+        if (recovery == null) beforeNormalization(data) else recovery.recover(source.receipt, data)
+        context.ensureActive()
+        return (data.lyricOverrides + recovery?.preservedLyrics().orEmpty()).also { context.ensureActive() }
     }
 
-    private suspend fun recoverLegacySource(source: SyncLegacyLyricSource, file: File,
-        budget: SyncArchiveMetadataBudget, recovery: SyncLegacyLyricRecovery?): List<SyncSong> {
-        val context = coroutineContext
-        val data = file.inputStream().use {
-            legacyArchive.read(source, it, budget) { context.ensureActive() }
-        }
-        val accounted = data.lyricOverrides.toHashSet()
-        verifyPreservedLyrics(recovery?.preservedLyrics().orEmpty(), budget, accounted)
-        context.ensureActive()
-        if (recovery == null) beforeNormalization(data) else recovery.recover(source.hash, data)
-        val preserved = verifyPreservedLyrics(recovery?.preservedLyrics().orEmpty(), budget, accounted)
-        context.ensureActive()
-        return data.lyricOverrides + preserved
-    }
-
-    private suspend fun verifyPreservedLyrics(candidates: List<SyncSong>, budget: SyncArchiveMetadataBudget,
-        accounted: MutableSet<SyncSong> = HashSet()): List<SyncSong> {
-        val context = coroutineContext
-        for (candidate in candidates) {
-            context.ensureActive()
-            // 同一份已恢复候选只占一次容量，不同全文仍分别检查
-            if (accounted.add(candidate)) budget.encode(SyncSong.serializer(), candidate) { context.ensureActive() }
-        }
-        context.ensureActive()
-        return candidates
-    }
-
-    private fun retainLegacy(loaded: SyncArchiveV4Bridge.Loaded) {
-        val source = loaded.manifest.legacyLyrics
-        retainedSource.retain(source, loaded.legacy)
-        legacySource = source
+    private fun retainLegacy(loaded: SyncLoadedArchive) {
+        val source = loaded.legacy
+        val remote = loaded.remote
+        retainedSource.retain(source?.original, source?.file)
+        legacySource = source?.original
         capturedLegacyObjects = emptyList()
+        if (remote == null) {
+            sharedLegacy.clear()
+            expanded.forget()
+        } else {
+            sharedLegacy.adopt(source)
+            expanded.retain(remote)
+        }
     }
 
     private fun restorePreservedLyrics(data: SyncData, candidates: List<SyncSong>): SyncData {
@@ -339,16 +411,15 @@ class SyncArchiveRepository private constructor(
     }
 
     private suspend fun decodeDataset(
-        loaded: SyncArchiveV4Bridge.Loaded, store: SyncPlaybackDatasetStore,
+        loaded: SyncLoadedArchive, store: SyncPlaybackDatasetStore,
         sanitizeTrack: (SyncTrackStat) -> SyncTrackStat?, sanitizeBucket: (SyncPlaybackStatBucket) -> SyncPlaybackStatBucket?,
         budget: SyncArchiveMetadataBudget
     ): SyncDataset {
         val context = coroutineContext
-        val manifest = loaded.manifest
         return store.newSink().use { sink ->
             loaded.main().use {
-                SyncArchiveRecords.readDataset(manifest.header, it, manifest.recordCount,
-                    manifest.rawDataBytes, sink, sanitizeTrack, sanitizeBucket, beforeNormalization, budget) { context.ensureActive() }
+                SyncArchiveRecords.readDataset(loaded.header, it, loaded.recordCount,
+                    loaded.rawDataBytes, sink, sanitizeTrack, sanitizeBucket, beforeNormalization, budget, loaded.lyrics) { context.ensureActive() }
             }
         }
     }
@@ -363,7 +434,7 @@ class SyncArchiveRepository private constructor(
         load(content, false, fetch).use { loaded ->
             val context = coroutineContext
             loaded.main().use {
-                SyncArchiveRecords.visit(it, loaded.manifest.recordCount, loaded.manifest.rawDataBytes, { context.ensureActive() }, visitor)
+                SyncArchiveRecords.visit(it, loaded.recordCount, loaded.rawDataBytes, { context.ensureActive() }, visitor)
             }
         }
     }
@@ -384,11 +455,17 @@ class SyncArchiveRepository private constructor(
     companion object {
         const val MANIFEST_FILE_NAME = "neriplayer-sync-v3.manifest"
         fun isManifest(content: ByteArray): Boolean = content.size >= 8 && String(content, 0, 6, Charsets.US_ASCII) == "NPSYNC"
-        fun protocolVersion(content: ByteArray): Int = if (SyncArchiveV4Format.isManifest(content))
-            SyncArchiveV4Format.readManifest(content).protocol else SyncArchiveCodec.readManifest(content).protocol
-        fun webDavPublicationContent(content: ByteArray): ByteArray = SyncArchiveV4Format.manifest(
-            SyncArchiveV4Format.readManifest(content).copy(publicationId = java.util.UUID.randomUUID().toString())
-        )
+        fun protocolVersion(content: ByteArray): Int = when {
+            SyncArchiveV5Format.isManifest(content) -> SyncArchiveV5Format.readManifest(content).protocol
+            SyncArchiveV4Format.isManifest(content) -> SyncArchiveV4Format.readManifest(content).protocol
+            else -> SyncArchiveCodec.readManifest(content).protocol
+        }
+        fun webDavPublicationContent(content: ByteArray): ByteArray {
+            val publicationId = java.util.UUID.randomUUID().toString()
+            return if (SyncArchiveV5Format.isManifest(content))
+                SyncArchiveV5Format.manifest(SyncArchiveV5Format.readManifest(content).copy(publicationId = publicationId))
+            else SyncArchiveV4Format.manifest(SyncArchiveV4Format.readManifest(content).copy(publicationId = publicationId))
+        }
         internal fun originalManifest(content: ByteArray): SyncArchiveManifest = if (SyncArchiveV4Format.isManifest(content))
             SyncArchiveV4Format.readManifest(content).original else SyncArchiveCodec.readManifest(content)
     }

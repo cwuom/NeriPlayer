@@ -4,7 +4,6 @@ package moe.ouom.neriplayer.data.sync.archive.v4
 
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
@@ -71,7 +70,8 @@ internal class SyncArchiveV4Objects(private val directory: File) {
     private fun writeAtomic(target: File, bytes: ByteArray) {
         val temporary = File.createTempFile("sync-v4-", ".tmp", directory)
         try {
-            FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
+            // 内容每次读取都按哈希核对，断电写坏的缓存会当作不存在，不必逐个落盘
+            temporary.writeBytes(bytes)
             if (!temporary.renameTo(target)) throw IOException("Unable to commit sync v4 cache object")
         } finally { temporary.delete() }
     }
@@ -103,6 +103,17 @@ internal class SyncArchiveV4TreeWriter(
         }
         return SyncArchiveV4Stream(buildRoot(leaves), bytes, leaves.size.toLong())
     }
+
+    /** 每个叶子自成一体的流，未变的叶子直接沿用远端对象 */
+    fun stream(leaves: List<SyncArchiveV4Ref>): SyncArchiveV4Stream {
+        leaves.forEach { objects[it.path] = it }
+        return SyncArchiveV4Stream(buildRoot(leaves), leaves.sumOf { it.rawBytes.toLong() }, leaves.size.toLong())
+    }
+
+    fun leaf(raw: ByteArray): SyncArchiveV4Ref = checkNotNull(cache.store(raw, false)) { "Sync v4 object exceeds wire budget" }
+
+    /** 沿用远端的整条流，连同它的索引节点 */
+    fun reuse(refs: Collection<SyncArchiveV4Ref>) = refs.forEach { objects[it.path] = it }
 
     private fun append(raw: ByteArray, leaves: MutableList<SyncArchiveV4Ref>) {
         checkActive()
@@ -137,6 +148,7 @@ internal class SyncArchiveV4TreeReader(
     private val cachedRemoteVerifier: ((String, ByteArray) -> Boolean)? = null
 ) {
     val paths = LinkedHashSet<String>()
+    val refs = ArrayList<SyncArchiveV4Ref>()
     private var visits = 0L
     private var remainingBytes = 0L
 
@@ -156,6 +168,7 @@ internal class SyncArchiveV4TreeReader(
         require(depth <= SyncArchiveLimits.MAX_TREE_DEPTH) { "Sync v4 index nesting exceeds safe budget" }
         visits++
         require(visits <= Math.multiplyExact(expected, SyncArchiveLimits.MAX_TREE_DEPTH + 1L)) { "Sync v4 index contains excessive references" }
+        refs += ref
         if (ref.index) {
             visitIndex(ref, readVerifiedObject(ref), depth, expected, leaves)
         } else {

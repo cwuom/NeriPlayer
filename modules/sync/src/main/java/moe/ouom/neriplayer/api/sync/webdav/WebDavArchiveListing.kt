@@ -27,6 +27,25 @@ object WebDavArchiveListing {
         return entries
     }
 
+    /**
+     * 只用来判断对象有没有变过，因此逐条尽力读取：看不懂、证明不了内容没变或前后矛盾的条目直接略过，
+     * 调用方会照旧下载那个对象。删除对象仍以严格的 [read] 为准。
+     */
+    internal fun readETags(response: Response, root: HttpUrl): Map<String, String> = readResources(response)
+        .mapNotNull { runCatching { readContentTag(it, root) }.getOrNull() }
+        .groupBy({ it.first }, { it.second })
+        .filterValues { it.distinct().size == 1 }
+        .mapValues { it.value.first() }
+
+    private fun readContentTag(resource: Element, root: HttpUrl): Pair<String, String>? {
+        val url = resourceUrl(resource, root)
+        val path = directChildPath(root, url)
+        val properties = properties(resource)
+        val etag = single(properties, "getetag").textContent.trim()
+        if (!isOwnedPath(path) || isCollection(url, properties) || !WebDavArchiveObjectPolicy.provesContent(etag)) return null
+        return path to etag
+    }
+
     private fun readResources(response: Response): List<Element> {
         if (response.code != 207) throw WebDavApiException(response.code, "Failed to list WebDAV archive objects")
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true; isExpandEntityReferences = false }

@@ -71,7 +71,7 @@ object SyncSongLyricMergePolicy {
                 latestByIdentity[key] = mergeVersion(previous, normalized)
             }
         }
-        return latestByIdentity.values.map(::overrideRecord).sortedBy { it.identity().stableKey() }
+        return sortedRecords(latestByIdentity.values)
     }
 
     fun mergeOverrides(songs: List<SyncSong>): List<SyncSong> {
@@ -84,8 +84,13 @@ object SyncSongLyricMergePolicy {
                 latest[key] = mergeVersion(previous, normalized)
             }
         }
-        return latest.values.map(::overrideRecord).sortedBy { it.identity().stableKey() }
+        return sortedRecords(latest.values)
     }
+
+    /** 身份键要拼接多个字段，先算好再排序，不在每次比较时重算 */
+    private fun sortedRecords(songs: Collection<SyncSong>): List<SyncSong> = songs.map { song ->
+        overrideRecord(song).let { it.identity().stableKey() to it }
+    }.sortedBy { it.first }.map { it.second }
 
     private fun overrideRecord(song: SyncSong): SyncSong = SyncSong(
         id = song.id, album = song.album, mediaUri = song.mediaUri,
@@ -97,6 +102,9 @@ object SyncSongLyricMergePolicy {
         matchedLyricSource = song.matchedLyricSource, matchedSongId = song.matchedSongId,
         lyricSyncRevision = song.lyricSyncRevision, lyricSyncEdited = song.lyricSyncEdited
     )
+
+    /** 去掉对合并结果完全等价的旧歌词候选，保留首次出现的顺序 */
+    fun distinctCandidates(candidates: Sequence<SyncSong>): List<SyncSong> = SyncLyricCandidates.compact(candidates)
 
     fun normalize(song: SyncSong): SyncSong = when (song.lyricSyncEdited) {
         null -> normalizeUnknownLyrics(song)
@@ -160,9 +168,7 @@ object SyncSongLyricMergePolicy {
         val latest = normalized.maxWithOrNull(
             compareBy<SyncSong> { it.lyricSyncRevision }
                 .thenBy { it.lyricSyncEdited == false }
-                .thenComparator { left, right ->
-                    if (sameLyricState(left, right)) 0 else lyricPayloadKey(left).compareTo(lyricPayloadKey(right))
-                }
+                .then(SyncPayloadOrder.lyrics)
         ) ?: return normalize(selected)
         val result = normalize(selected)
         if (latest.lyricSyncRevision <= 0L) return result
@@ -180,12 +186,6 @@ object SyncSongLyricMergePolicy {
             lyricSyncEdited = latest.lyricSyncEdited
         )
     }
-
-    private fun lyricPayloadKey(song: SyncSong): String = listOf(
-        song.matchedLyric, song.matchedTranslatedLyric, song.matchedRomanizedLyric,
-        song.originalLyric, song.originalTranslatedLyric, song.originalRomanizedLyric,
-        song.matchedLyricSource, song.matchedSongId
-    ).joinToString("") { value -> "${value?.length ?: -1}:${value.orEmpty()}" }
 
     private fun sameLyricState(left: SyncSong, right: SyncSong): Boolean =
         left.lyricSyncRevision == right.lyricSyncRevision && left.lyricSyncEdited == right.lyricSyncEdited &&

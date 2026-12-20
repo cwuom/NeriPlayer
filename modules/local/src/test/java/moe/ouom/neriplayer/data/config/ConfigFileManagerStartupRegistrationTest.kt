@@ -73,7 +73,7 @@ class ConfigFileManagerStartupRegistrationTest {
 
             fixture.store.registrationGate?.complete(Unit)
             assertTrue(import.await().isSuccess)
-            assertEquals(4, fixture.versionAtFirstRestore)
+            assertEquals(5, fixture.versionAtFirstRestore)
             assertEquals(fixture.importedGithub, fixture.github)
             assertEquals(fixture.importedWebDav, fixture.webDav)
         }
@@ -95,7 +95,7 @@ class ConfigFileManagerStartupRegistrationTest {
             assertTrue(fixture.manager.importConfig(fixture.uri).isSuccess)
             fixture.repository.initializeStartupTargets(fixture.importedTargets())
             assertTrue(fixture.repository.startupPendingFlow.first().isEmpty())
-            assertEquals(4, fixture.repository.versionFlow(fixture.importedTargets().first()).first())
+            assertEquals(5, fixture.repository.versionFlow(fixture.importedTargets().first()).first())
         }
     }
 
@@ -141,13 +141,13 @@ class ConfigFileManagerStartupRegistrationTest {
     @Test
     fun `future startup registration rejects a combined config before restoration`() = runTest {
         Fixture(this).use { fixture ->
-            fixture.store.state.value = preferencesOf(StartupVersion to 5)
+            fixture.store.state.value = preferencesOf(StartupVersion to 6)
             fixture.includeSettingsAndLanguage()
 
             assertTrue(fixture.manager.importConfig(fixture.uri).exceptionOrNull() is SyncProtocolUpgradeRequiredException)
 
             fixture.assertNoRestore()
-            assertEquals(5, fixture.store.data.first()[StartupVersion])
+            assertEquals(6, fixture.store.data.first()[StartupVersion])
         }
     }
 
@@ -162,7 +162,7 @@ class ConfigFileManagerStartupRegistrationTest {
             fixture.repository.initializeStartupTargets(fixture.importedTargets())
 
             assertEquals(originalTargets, fixture.repository.startupPendingFlow.first())
-            assertEquals(4, fixture.versionAtFirstRestore)
+            assertEquals(5, fixture.versionAtFirstRestore)
             for (target in fixture.importedTargets()) assertTrue(fixture.repository.canSyncTarget(target))
             for (target in originalTargets) assertFalse(fixture.repository.canSyncTarget(target))
         }
@@ -177,7 +177,7 @@ class ConfigFileManagerStartupRegistrationTest {
             assertTrue(fixture.manager.importConfig(fixture.uri).isSuccess)
 
             assertTrue(fixture.repository.startupPendingFlow.first().isEmpty())
-            assertEquals(4, fixture.versionAtFirstRestore)
+            assertEquals(5, fixture.versionAtFirstRestore)
         }
     }
 

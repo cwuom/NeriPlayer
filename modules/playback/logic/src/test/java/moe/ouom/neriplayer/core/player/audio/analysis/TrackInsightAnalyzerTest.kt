@@ -253,6 +253,70 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
+    fun theTitleIsAWeakFallbackOnlyWhenLyricsAreMissing() {
+        val track = pop(verse(), chorus()).features()
+        val wanted = InsightParts(chorus = false, mood = true)
+        fun read(title: String, vararg lyrics: String) = requireNotNull(
+            TrackInsightAnalyzer.analyze(track, lyrics.map { line(0f, it) }, title, wanted)?.mood
+        )
+        fun happy(mood: TrackMood) = mood.moods.firstOrNull { it.mood == MusicMood.Happy }?.weight ?: 0f
+        val plain = read("")
+        val title = read("【MV】喜悅 (Sad Remix)")
+        val sung = read("", "喜悅")
+        assertTrue("$plain $title $sung", happy(plain) < happy(title) && happy(title) < happy(sung))
+        assertEquals(title, read("喜悅", "  "))
+        assertEquals(plain, read("Song [Happy Mix]"))
+        assertEquals(plain, read("Song (Live (Acoustic) 喜悅)"))
+        assertEquals(plain, read("Song【Live（[Acoustic] 喜悅）傷心】"))
+        assertEquals(title, read("Song (Live [Sad Remix] 喜悅"))
+        assertEquals(title, read("【傷心】喜悅 (Live (Sad))"))
+        assertEquals(plain, read("不開心"))
+        assertEquals(plain, read("喜悅", "並不開心"))
+        assertEquals(sung, read("喜悅", "喜悅"))
+        assertNull(TrackInsightAnalyzer.analyze(tone(22_050, 32, 0), emptyList(), "喜悅", wanted)?.mood)
+    }
+
+    @Test
+    fun brightDenseUnaccentedOnsetsRaiseArousalWithoutImplyingJoy() {
+        val track = pop(verse(), chorus()).features()
+        track.fineChroma.fill(0f)
+        track.moodOnset.fill(0f)
+        val gaps = intArrayOf(5, 7, 4, 8, 6, 9, 5, 4, 7, 8, 5, 6, 4)
+        var index = 0
+        var pulse = 0
+        while (index < track.moodOnset.size) {
+            track.moodOnset[index] = 0.25f
+            index += gaps[pulse++ % gaps.size]
+        }
+        fun withCentroid(hz: Float): MoodCues {
+            track.centroid.fill(hz)
+            return requireNotNull(MoodCueReader.read(track))
+        }
+        val neutral = withCentroid(1_800f)
+        val bright = withCentroid(3_000f)
+        assertTrue(bright.arousal > neutral.arousal)
+        assertTrue(bright.valence < neutral.valence)
+        track.moodOnset.fill(0f)
+        for (i in track.moodOnset.indices step 6) track.moodOnset[i] = 0.25f
+        assertTrue(withCentroid(3_000f).valence > withCentroid(1_800f).valence)
+    }
+
+    @Test
+    fun fasterEvenPulsesRaiseArousalWithoutMakingTheSameHarmonyHappier() {
+        val track = pop(verse(), chorus()).features()
+        fun withPulse(period: Int): MoodCues {
+            track.moodOnset.fill(0f)
+            for (index in track.moodOnset.indices step period) track.moodOnset[index] = 1f
+            return requireNotNull(MoodCueReader.read(track))
+        }
+        val slow = withPulse(16)
+        val fast = withPulse(12)
+        assertTrue("$slow $fast", requireNotNull(fast.bpm) > requireNotNull(slow.bpm))
+        assertTrue("$slow $fast", fast.arousal > slow.arousal)
+        assertEquals(slow.valence, fast.valence, 1e-4f)
+    }
+
+    @Test
     fun inputGainKeepsTheMoodRankingWeightsAndBeat() {
         val song = pop(verse(), chorus())
         val wanted = InsightParts(chorus = false, mood = true)

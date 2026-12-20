@@ -1,3 +1,5 @@
+@file:Suppress("UNCHECKED_CAST")
+
 package moe.ouom.neriplayer.data.sync.host
 
 import java.io.Closeable
@@ -182,10 +184,13 @@ class WebDavProviderCompatibilityTest(
         var lockSupported = false
         var migrationAuthorizations = 0
         private var gcState = WebDavArchiveGcState()
+        private var receipts = emptyMap<String, String>()
         private val storage = mock(WebDavStorage::class.java) { call ->
             when (call.method.name) {
                 "archiveLockSupported" -> lockSupported
                 "rememberArchiveLock" -> { lockSupported = true; null }
+                "archiveReceipts" -> receipts
+                "saveArchiveReceipts" -> { receipts = call.arguments[1] as Map<String, String>; null }
                 "archiveGcState" -> gcState
                 "saveArchiveGcState" -> { gcState = call.arguments[1] as WebDavArchiveGcState; null }
                 else -> null
