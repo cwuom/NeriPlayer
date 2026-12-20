@@ -32,10 +32,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -213,14 +215,18 @@ internal fun AppNavigationScaffold(
                     bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
                     reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
                 )
-                val dragBounds = dragBoundsOwner.visibleBounds(
-                    miniPlayer.hasSong,
-                    bottomBar.showNowPlaying || yieldsToIme
-                )
+                // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
+                val hasSong by rememberUpdatedState(miniPlayer.hasSong)
+                val controlsHidden by rememberUpdatedState(bottomBar.showNowPlaying || yieldsToIme)
+                val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
+                    derivedStateOf {
+                        val bounds = dragBoundsOwner.visibleBounds(hasSong, controlsHidden)
+                        if (useNavigationRail) bounds.copy(bottomTabBar = null) else bounds
+                    }
+                }
                 CompositionLocalProvider(
                     LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
-                    LocalMiniPlayerBoundsInRoot provides dragBounds.miniPlayer,
-                    LocalBottomTabBarBoundsInRoot provides dragBounds.bottomTabBar.takeUnless { useNavigationRail }
+                    LocalAppDragBounds provides dragBounds
                 ) {
                     AppAdaptiveNavigationContent(
                         useNavigationRail = useNavigationRail,

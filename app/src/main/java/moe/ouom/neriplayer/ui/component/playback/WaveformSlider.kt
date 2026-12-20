@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.drawWithCache
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -76,7 +77,7 @@ private const val WAVE_ANIMATION_DURATION_NS = 2_000_000_000L
 private const val NANOS_PER_MILLISECOND = 1_000_000L
 private const val WAVE_SAMPLE_SPACING_PX = 6f
 private const val MIN_WAVE_SEGMENTS = 48
-private const val MAX_WAVE_SEGMENTS = 180
+internal const val MAX_WAVE_SEGMENTS = 180
 private const val WAITING_PULSE_ANIMATION_DURATION_NS = 1_400_000_000L
 private const val WAITING_PULSE_RADIUS_SEGMENTS = 4f
 private const val MIN_WAITING_PULSE_SEGMENTS = 1
@@ -172,15 +173,17 @@ fun WaveformSlider(
         waveProgress,
         isWaitingPulseAnimating,
         isWaveAnimating,
-        isProgressPredicting
+        isProgressPredicting,
+        animationsEnabled
     ) {
-        if (!isWaitingPulseAnimating && !isWaveAnimating) return@LaunchedEffect
+        if (!animationsEnabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             waveProgress.resetFrameAnchor()
             val anchorPhase = phase
             var anchorFrameNs = 0L
             var lastRenderedFrameNs = 0L
-            while (isActive) {
+            // 暂停和拖动立刻停止进度预测，波形继续移动到收平为止
+            while (isActive && (isWaitingPulseAnimating || isWaveAnimating || animatedAmplitude > 0f)) {
                 // 状态必须在帧回调内写入，协程恢复后再写会落到下一帧，和其它动画错开一个 vsync
                 withFrameNanos { frameNs ->
                     if (!isNewAmbientFrameSlot(lastRenderedFrameNs, frameNs, AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS)) {
@@ -256,6 +259,7 @@ fun WaveformSlider(
                     }
                 )
             }
+            .graphicsLayer()
             .drawWithCache {
                 val chorusInk = chorus?.ink(size, this, ink)
                 onDrawBehind {
