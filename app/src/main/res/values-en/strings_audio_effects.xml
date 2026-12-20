@@ -91,7 +91,14 @@
     <string name="audio_effects_peq_title">Headphone correction (parametric EQ)</string>
     <string name="audio_effects_peq_desc">Import a curve made for your headphone model, for example from AutoEq, so it sounds closer to neutral. It is kept when you switch presets.</string>
     <string name="audio_effects_peq_enabled">Enable headphone correction</string>
-    <string name="audio_effects_peq_empty">No correction bands yet. Import AutoEq text or add bands by hand.</string>
+    <string name="audio_effects_peq_empty">Search AutoEq, paste a preset or add bands by hand.</string>
+    <string name="audio_effects_autoeq_search">Search AutoEq online</string>
+    <string name="audio_effects_autoeq_hint">Headphone model</string>
+    <string name="audio_effects_autoeq_empty">No matching headphones. Try another model name.</string>
+    <string name="audio_effects_autoeq_index_error">Could not load the headphone list.</string>
+    <string name="audio_effects_autoeq_preset_error">Could not load a valid correction for this model.</string>
+    <string name="audio_effects_autoeq_summary">%1$d bands · Preamp %2$s</string>
+    <string name="audio_effects_autoeq_replace">Applying replaces the current correction bands and preamp.</string>
     <string name="audio_effects_peq_import">Import AutoEq text</string>
     <string name="audio_effects_peq_import_hint">Paste the contents of ParametricEQ.txt or GraphicEQ</string>
     <string name="audio_effects_peq_import_done">Correction bands imported: %1$d</string>
