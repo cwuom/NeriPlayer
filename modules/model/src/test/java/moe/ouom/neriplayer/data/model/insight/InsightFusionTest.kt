@@ -122,6 +122,25 @@ class InsightFusionTest {
     }
 
     @Test
+    fun onlyLocalVotesKeptInTheFinalMixCountAsASupplement() {
+        val platform = moods(
+            InsightSource.Netease,
+            MusicMood.Lonely to 0.25f, MusicMood.Calm to 0.25f, MusicMood.Melancholy to 0.25f, MusicMood.Dreamy to 0.25f
+        )
+        fun mix(last: MusicMood): TrackMood {
+            val local = moods(
+                InsightSource.Local,
+                MusicMood.Tense to 0.30f, MusicMood.Passionate to 0.27f, MusicMood.Confident to 0.25f, last to 0.18f
+            )
+            return requireNotNull(InsightFusion.mood(listOf(platform, local), InsightSource.Netease))
+        }
+        assertEquals(platform, mix(MusicMood.Heartbroken))
+        val merged = mix(MusicMood.Calm)
+        assertEquals(InsightSource.Local, merged.supplement)
+        assertEquals(MusicMood.Calm, merged.moods.first().mood)
+    }
+
+    @Test
     fun contradictingLocalMoodsAreIgnored() {
         val label = moods(InsightSource.Netease, MusicMood.Sad to 1f)
         val fused = InsightFusion.mood(listOf(label, moods(InsightSource.Local, MusicMood.Energetic to 1f)), InsightSource.Netease)

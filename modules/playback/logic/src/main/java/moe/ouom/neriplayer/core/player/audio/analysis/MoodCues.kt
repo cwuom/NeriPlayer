@@ -48,8 +48,12 @@ internal object MoodCueReader {
         val arousal = 0.47f + 0.15f * bright + 0.06f * (width + compression + rough) + 0.04f * bass + drive
         // 节拍不清晰时降低它的权重，避免把听不出拍子当成低落
         val beat = regularity * (tempo.clarity / MIN_CLARITY).coerceIn(0f, 1f)
-        val valence = 0.46f + 0.13f * attack + 0.09f * beat + 0.09f * width + 0.06f * compression +
+        val tone = 0.46f + 0.13f * attack + 0.09f * width + 0.06f * compression +
             0.06f * bright + 0.10f * mode
+        // 音色明亮且起音密集也可能是紧张，重音、稳定节拍或大调能减弱这条线索
+        val tension = bright.coerceAtLeast(0f) * density.coerceAtLeast(0f) *
+            (1f - maxOf(attack, regularity, mode).coerceAtLeast(0f))
+        val valence = 0.5f + 0.90f * (tone - 0.5f) + 0.09f * beat - 0.20f * tension
         if (!arousal.isFinite() || !valence.isFinite()) return null
         return MoodCues(
             arousal = arousal.coerceIn(0f, 1f),

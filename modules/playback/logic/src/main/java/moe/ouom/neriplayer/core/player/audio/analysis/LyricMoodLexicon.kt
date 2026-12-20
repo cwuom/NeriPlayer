@@ -331,9 +331,13 @@ internal object LyricMoodLexicon {
         return false
     }
 
-    // 英文搭配也要检查两端，避免把 begin love 或 love yourself 当成独立的表白
+    // 保留英文词界，也不能从“离别难过”中截出安慰语“别难过”
     private fun String.hasPhraseBounds(phrase: String, start: Int, end: Int): Boolean =
-        !phrase.first().isWordLetter() || (!isWordLetterAt(start - 1) && !isWordLetterAt(end))
+        if (phrase.first().isWordLetter()) !isWordLetterAt(start - 1) && !isWordLetterAt(end)
+        else !isCompoundBie(start)
+
+    private fun String.isCompoundBie(index: Int): Boolean =
+        index > 0 && (this[index] == '别' || this[index] == '別') && this[index - 1] in "离離告分道送惜永久诀訣辞辭临臨作特"
 
     private fun String.isWordLetterAt(index: Int): Boolean = index in indices && this[index].isWordLetter()
 
@@ -358,9 +362,11 @@ internal object LyricMoodLexicon {
     }
 
     // 先识别完整的“特别”，其中的“别”没有否定含义
-    private fun String.chineseModifierBefore(end: Int): String? =
-        particles.firstOrNull { startsWith(it, end - it.length) }
-            ?: negators.firstOrNull { startsWith(it, end - it.length) }
+    private fun String.chineseModifierBefore(end: Int): String? {
+        particles.firstOrNull { startsWith(it, end - it.length) }?.let { return it }
+        if (isCompoundBie(end - 1)) return null
+        return negators.firstOrNull { startsWith(it, end - it.length) }
+    }
 
     private fun String.koreanNegatorBefore(end: Int): String? {
         val word = this[end - 1]

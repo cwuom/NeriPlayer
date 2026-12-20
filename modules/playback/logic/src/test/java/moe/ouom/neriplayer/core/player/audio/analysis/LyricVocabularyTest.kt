@@ -142,6 +142,16 @@ class LyricVocabularyTest {
     }
 
     @Test
+    fun partingIsNotACommandToStopFeelingSad() {
+        for (line in listOf("我为离别难过", "我為離別難過", "告别难过", "分別難過", "特别难过", "離別很難過")) {
+            assertEquals(line, evidence("难过"), evidence(line))
+        }
+        for (line in listOf("别难过", "別難過", "你别难过", "告別後別難過")) {
+            assertEquals(line, evidence("温暖"), evidence(line))
+        }
+    }
+
+    @Test
     fun comfortingPhrasesDoNotAlsoVoteForFearSadnessOrLoneliness() {
         val comfort = evidence("温暖")
         for (line in listOf("别害怕", "別難過", "不要伤心", "别哭了", "don't be afraid", "you’re not alone")) {

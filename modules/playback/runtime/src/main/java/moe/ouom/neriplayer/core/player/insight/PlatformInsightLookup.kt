@@ -79,6 +79,6 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
 
     internal companion object {
         const val REVISION = 2
-        const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
+        const val EMPTY_ANSWER_TTL_MS = TrackInsightRecord.EMPTY_ANSWER_TTL_MS
     }
 }

@@ -138,7 +138,7 @@ class TrackInsightOwnerTest {
         repeat(2) { owner.ensure(song, onlyMood) }
         val latest = port.saved.getValue(key)
         assertEquals(1, port.decodeCalls)
-        assertEquals(5, latest.revision)
+        assertEquals(6, latest.revision)
         assertEquals(previous.chorus, latest.chorus)
         assertNull(requireNotNull(latest.mood).value)
     }
@@ -157,7 +157,7 @@ class TrackInsightOwnerTest {
         val refreshed = port.saved.getValue(key)
         assertEquals(1, port.decodeCalls)
         assertEquals(listOf(false), port.lyricRequests)
-        assertEquals(5, refreshed.revision)
+        assertEquals(6, refreshed.revision)
         assertEquals(InsightAnswer<TrackChorus>(null), refreshed.chorus)
         assertNotNull(refreshed.mood?.value)
     }
@@ -365,6 +365,58 @@ class TrackInsightOwnerTest {
         lookup.refresh(key.first, song, onlyMood.parts)
         assertEquals(listOf("chorus", "mood"), port.asked)
         assertEquals(2, port.saved.getValue(key).revision)
+    }
+
+    @Test
+    fun refreshingLegacyMoodLeavesAnExpiredChorusDueAfterAFailedRequest() = runTest {
+        val port = port()
+        val key = song.stableKey() to InsightSource.Netease
+        port.saved[key] = TrackInsightRecord(
+            InsightSource.Netease, InsightAnswer(null), InsightAnswer(mood.copy(tags = listOf("心碎"))),
+            subject = "1", audioMs = 60_000, revision = 1, updatedAt = 0
+        )
+        val lookup = PlatformInsightLookup(port)
+        advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS + 1)
+        port.chorusAnswer = { throw IOException("offline") }
+        port.moodAnswer = { mood }
+        lookup.refresh(key.first, song, both.parts)
+        assertEquals(2, port.saved.getValue(key).revision)
+        port.answerAll()
+        repeat(2) { lookup.refresh(key.first, song, both.parts) }
+        assertEquals(listOf("chorus", "mood", "chorus"), port.asked)
+        assertEquals(chorus, port.saved.getValue(key).chorus?.value)
+    }
+
+    @Test
+    fun onlyTheFailedPartIsRetriedAfterTheOtherAbsenceWasConfirmedAgain() = runTest {
+        for (failed in listOf("chorus", "mood")) {
+            val port = port()
+            val lookup = PlatformInsightLookup(port)
+            val key = song.stableKey()
+            lookup.refresh(key, song, both.parts)
+            advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS + 1)
+            if (failed == "chorus") port.chorusAnswer = { throw IOException() }
+            else port.moodAnswer = { throw IOException() }
+            lookup.refresh(key, song, both.parts)
+            port.answerAll()
+            repeat(2) { lookup.refresh(key, song, both.parts) }
+            assertEquals(listOf("chorus", "mood", "chorus", "mood", failed), port.asked)
+        }
+    }
+
+    @Test
+    fun fillingOnePartDoesNotRestartTheOtherAbsencesLifetime() = runTest {
+        val port = port()
+        val lookup = PlatformInsightLookup(port)
+        val key = song.stableKey()
+        lookup.refresh(key, song, onlyMood.parts)
+        advanceTimeBy(PlatformInsightLookup.EMPTY_ANSWER_TTL_MS)
+        port.answerAll()
+        lookup.refresh(key, song, both.parts)
+        assertEquals(listOf("mood", "chorus"), port.asked)
+        advanceTimeBy(1)
+        repeat(2) { lookup.refresh(key, song, both.parts) }
+        assertEquals(listOf("mood", "chorus", "mood"), port.asked)
     }
 
     @Test

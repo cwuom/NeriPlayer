@@ -155,7 +155,7 @@ internal class LocalInsightAnalysis(
 
     internal companion object {
         private const val TAG = "TrackInsight"
-        const val REVISION = 5
+        const val REVISION = TrackInsightRecord.LOCAL_REVISION
     }
 }
 

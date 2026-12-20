@@ -37,11 +37,11 @@ data class TrackInsightRecord(
     val revision: Int,
     val updatedAt: Long
 ) {
-    /** 本地第 3 至 5 版共用高潮算法，升级时只重算情绪和节拍 */
+    /** 本地第 3 至 6 版共用高潮算法，升级时只重算情绪和节拍 */
     fun reusableAt(targetRevision: Int): TrackInsightRecord? = when {
         revision == targetRevision -> this
         source == InsightSource.Netease && revision == 1 && targetRevision == 2 -> copy(revision = targetRevision)
-        source == InsightSource.Local && revision in 3 until targetRevision && targetRevision <= 5 ->
+        source == InsightSource.Local && revision in 3 until targetRevision && targetRevision <= LOCAL_REVISION ->
             copy(revision = targetRevision, mood = null)
         else -> null
     }
@@ -49,18 +49,34 @@ data class TrackInsightRecord(
     fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
         val previous = known?.reusableAt(revision) ?: return this
         if (!isContinuationOf(previous)) return this
-        // 第 5 版只写高潮时保留旧情绪及其版本，即使后台刚补过高潮也要等情绪重算再升级
-        if (source == InsightSource.Local && revision == 5 && chorus != null && mood == null && known.mood != null) {
+        // 只写高潮时保留旧情绪及其版本，等情绪重算再升级
+        if (source == InsightSource.Local && revision in 5..LOCAL_REVISION &&
+            chorus != null && mood == null && known.mood != null
+        ) {
             return copy(mood = known.mood, revision = known.revision)
         }
         // 只有高潮按时长过滤，补算情绪时沿用定位高潮的录音时长，避免容差逐次漂移
         val keepingChorus = chorus == null && previous.chorus != null
-        return copy(
+        val merged = copy(
             chorus = chorus ?: previous.chorus,
             mood = mood ?: previous.mood,
             audioMs = if (keepingChorus) previous.audioMs ?: audioMs else audioMs
         )
+        if (source != InsightSource.Netease) return merged
+        val keptEmptyChorus = chorus == null && previous.hasEmptyChorus
+        val keptEmptyMood = mood == null && previous.hasEmptyMood
+        if (!keptEmptyChorus && !keptEmptyMood) return merged
+        // 同一行只有一个时间，补查另一项不能让旧空答案重新获得十四天有效期
+        return if ((hasEmptyChorus || hasEmptyMood) && updatedAt - previous.updatedAt > EMPTY_ANSWER_TTL_MS) {
+            // 两项都为空时只保留刚确认的一项，已到期的那项下次再问
+            this
+        } else {
+            merged.copy(updatedAt = previous.updatedAt)
+        }
     }
+
+    private val hasEmptyChorus get() = chorus != null && chorus.value == null
+    private val hasEmptyMood get() = mood != null && mood.value?.moods.isNullOrEmpty()
 
     /** 分析期间可能已有新答案写入，后台只补事务开始时仍缺的部分 */
     internal fun asSupplementTo(known: TrackInsightRecord?): TrackInsightRecord? {
@@ -74,8 +90,13 @@ data class TrackInsightRecord(
         return copy(chorus = newChorus, mood = newMood)
     }
 
-    private fun isContinuationOf(known: TrackInsightRecord): Boolean =
+    internal fun isContinuationOf(known: TrackInsightRecord): Boolean =
         source == known.source && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
+
+    companion object {
+        const val LOCAL_REVISION = 6
+        const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
+    }
 }
 
 /**
@@ -119,18 +140,20 @@ class TrackInsightRepository internal constructor(
     fun observeChanges(): Flow<Int> = dao.observeChanges()
 
     suspend fun find(identityKey: String, source: InsightSource): TrackInsightRecord? =
-        dao.find(identityKey, source.storageKey)?.let { row ->
-            val known = listOf(row).resolve(source)
-            TrackInsightRecord(
-                source = source,
-                chorus = row.chorus?.let { InsightAnswer(known.chorus) },
-                mood = row.moods?.let { InsightAnswer(known.mood) },
-                subject = row.subject,
-                audioMs = row.audioMs,
-                revision = row.revision,
-                updatedAt = row.updatedAt
-            )
-        }
+        dao.find(identityKey, source.storageKey)?.toRecord(source)
+
+    private fun TrackInsightEntity.toRecord(origin: InsightSource): TrackInsightRecord {
+        val known = listOf(this).resolve(origin)
+        return TrackInsightRecord(
+            source = origin,
+            chorus = chorus?.let { InsightAnswer(known.chorus) },
+            mood = moods?.let { InsightAnswer(known.mood) },
+            subject = subject,
+            audioMs = audioMs,
+            revision = revision,
+            updatedAt = updatedAt
+        )
+    }
 
     suspend fun forget(identityKey: String, source: InsightSource) = dao.delete(identityKey, source.storageKey)
 
@@ -142,12 +165,19 @@ class TrackInsightRepository internal constructor(
      */
     suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean = true) =
         database().withTransaction {
-            val known = find(identityKey, record.source)
+            val stored = dao.find(identityKey, record.source.storageKey)
+            val known = stored?.toRecord(record.source)
             if (record.source == InsightSource.Local && known != null && known.revision > record.revision) {
                 return@withTransaction
             }
             val update = if (overwrite) record else record.asSupplementTo(known) ?: return@withTransaction
-            dao.upsert(update.completedBy(known).toEntity(identityKey))
+            val merged = update.completedBy(known)
+            val entity = merged.toEntity(identityKey)
+            // 情绪需要重试时，保留同一录音已有的曲风与速度
+            val metadata = stored?.takeIf {
+                merged.source == InsightSource.Netease && merged.mood == null && known != null && merged.isContinuationOf(known)
+            }
+            dao.upsert(if (metadata == null) entity else entity.copy(tags = metadata.tags, bpm = metadata.bpm))
         }
 
     private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(

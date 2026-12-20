@@ -266,10 +266,39 @@ class TrackInsightAnalyzerTest {
         assertTrue("$plain $title $sung", happy(plain) < happy(title) && happy(title) < happy(sung))
         assertEquals(title, read("喜悅", "  "))
         assertEquals(plain, read("Song [Happy Mix]"))
+        assertEquals(plain, read("Song (Live (Acoustic) 喜悅)"))
+        assertEquals(plain, read("Song【Live（[Acoustic] 喜悅）傷心】"))
+        assertEquals(title, read("Song (Live [Sad Remix] 喜悅"))
+        assertEquals(title, read("【傷心】喜悅 (Live (Sad))"))
         assertEquals(plain, read("不開心"))
         assertEquals(plain, read("喜悅", "並不開心"))
         assertEquals(sung, read("喜悅", "喜悅"))
         assertNull(TrackInsightAnalyzer.analyze(tone(22_050, 32, 0), emptyList(), "喜悅", wanted)?.mood)
+    }
+
+    @Test
+    fun brightDenseUnaccentedOnsetsRaiseArousalWithoutImplyingJoy() {
+        val track = pop(verse(), chorus()).features()
+        track.fineChroma.fill(0f)
+        track.moodOnset.fill(0f)
+        val gaps = intArrayOf(5, 7, 4, 8, 6, 9, 5, 4, 7, 8, 5, 6, 4)
+        var index = 0
+        var pulse = 0
+        while (index < track.moodOnset.size) {
+            track.moodOnset[index] = 0.25f
+            index += gaps[pulse++ % gaps.size]
+        }
+        fun withCentroid(hz: Float): MoodCues {
+            track.centroid.fill(hz)
+            return requireNotNull(MoodCueReader.read(track))
+        }
+        val neutral = withCentroid(1_800f)
+        val bright = withCentroid(3_000f)
+        assertTrue(bright.arousal > neutral.arousal)
+        assertTrue(bright.valence < neutral.valence)
+        track.moodOnset.fill(0f)
+        for (i in track.moodOnset.indices step 6) track.moodOnset[i] = 0.25f
+        assertTrue(withCentroid(3_000f).valence > withCentroid(1_800f).valence)
     }
 
     @Test
