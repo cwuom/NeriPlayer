@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 import com.facebook.soloader.nativeloader.NativeLoader
 import com.facebook.soloader.nativeloader.NativeLoaderDelegate
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.karaoke.device.allCoresSupport
+import moe.ouom.neriplayer.core.player.karaoke.device.cpuInfo
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -14,17 +16,31 @@ internal class KaraokeRuntimeLibrary(val fileName: String, val sha256: String)
  *
  * 运行库是联网下载后再载入的原生代码，所以每个文件的 SHA-256 都写死在应用里：
  * 无论文件来自发布页、镜像还是手动导入，哈希不符就不会被载入
- * 这些文件取自 Maven Central 的 org.pytorch:executorch-android:1.5.1 和 com.facebook.fbjni:fbjni:0.7.0
+ * 默认使用 Maven Central 的 ExecuTorch 1.5.1 和 fbjni 0.7.0，兼容包只替换同版本的 libexecutorch.so
  */
-internal object KaraokeRuntimeCatalog {
-    const val RUNTIME_ID = "executorch-1.5.1"
+internal class KaraokeRuntimeCatalog(features: String) {
+    // 原版 JNI 直接执行 LSE，部分虚拟机还会报告无法使用的 SME2
+    private val useBaseline = !allCoresSupport(features) {
+        "atomics" in it && ("sme2" !in it || "sme" in it)
+    }
+
+    private fun needsBaseline(abi: String) = abi == ARM64 && useBaseline
+
+    fun directoryName(abi: String): String = if (needsBaseline(abi)) "$abi-baseline" else abi
+
+    fun archiveFor(abi: String, packages: Map<String, KaraokeRemoteFile>): KaraokeRemoteFile? =
+        if (needsBaseline(abi)) baselineArchive else packages[abi]
 
     /** 按依赖顺序排列：后面的库依赖前面的库 */
     private val libraries: Map<String, List<KaraokeRuntimeLibrary>> = mapOf(
-        "arm64-v8a" to listOf(
+        ARM64 to listOf(
             KaraokeRuntimeLibrary("libc++_shared.so", "3e852764502d06e0cf1080d532ae7c608b7649d946a3a9d7e84e3d4b7d683214"),
             KaraokeRuntimeLibrary("libfbjni.so", "a9e35ba55d3f956920281f519385f8a72475ee24819799cb08375fdd4cce2b22"),
-            KaraokeRuntimeLibrary("libexecutorch.so", "fdc7a5f29c8d9e62789dfa6a988585e43149d1682c7d04d230f77c7d7ee46f6a")
+            if (useBaseline) {
+                KaraokeRuntimeLibrary("libexecutorch.so", "71f5ead5c8c8e726b4f3a397cfb6f8c6f836d3c83e37963f79077313e39895fc")
+            } else {
+                KaraokeRuntimeLibrary("libexecutorch.so", "fdc7a5f29c8d9e62789dfa6a988585e43149d1682c7d04d230f77c7d7ee46f6a")
+            }
         ),
         "x86_64" to listOf(
             KaraokeRuntimeLibrary("libc++_shared.so", "0a2c7afa35b183fdd5a3cb20e2080ad54cbea06c2a4f0bc8f122cb7d1e9e0b9f"),
@@ -35,10 +51,22 @@ internal object KaraokeRuntimeCatalog {
 
     fun librariesFor(abi: String): List<KaraokeRuntimeLibrary>? = libraries[abi]
 
-    /** 从设备支持的 ABI 里挑出有运行库的第一个；应用进程是 32 位时没有可用的 */
-    fun selectAbi(supportedAbis: List<String>, is64BitProcess: Boolean): String? {
-        if (!is64BitProcess) return null
-        return supportedAbis.firstOrNull { it in libraries }
+    companion object {
+        private const val ARM64 = "arm64-v8a"
+        const val RUNTIME_ID = "executorch-1.5.1"
+        val device by lazy { KaraokeRuntimeCatalog(cpuInfo) }
+
+        // 两个功能和旧版应用共用发布清单，兼容包单独发布，不能覆盖原包
+        val baselineArchive = KaraokeRemoteFile(
+            "nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip",
+            2_835_056L,
+            "ba6a55e98bac9223fd86d709a08ffd4095ae6c509cf0a3ecc3f28e812b298916"
+        )
+
+        fun selectAbi(supportedAbis: List<String>, is64BitProcess: Boolean): String? {
+            if (!is64BitProcess) return null
+            return supportedAbis.firstOrNull { it in device.libraries }
+        }
     }
 }
 
@@ -77,7 +105,7 @@ internal object KaraokeNativeRuntime {
     fun ensureLoaded(directory: File, abi: String): Boolean {
         loadedDirectory?.let { return it == directory }
         if (failed) return false
-        val libraries = KaraokeRuntimeCatalog.librariesFor(abi)
+        val libraries = KaraokeRuntimeCatalog.device.librariesFor(abi)
         if (libraries == null || !runtimeDirectoryIsTrusted(directory, libraries)) {
             NPLogger.e(TAG, "runtime files missing or changed: $directory")
             return false

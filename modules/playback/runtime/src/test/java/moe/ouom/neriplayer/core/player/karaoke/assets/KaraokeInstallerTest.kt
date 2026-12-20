@@ -49,7 +49,7 @@ class KaraokeInstallerTest {
     @Before
     fun setUp() {
         root = folder.newFolder("karaoke")
-        store = KaraokeAssetStore(root)
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd atomics"))
         files["m.pte"] = weights
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = serve(request)
@@ -206,6 +206,34 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `upgrading an arm64 device without LSE keeps the model and fetches only the compatible runtime`() {
+        runBlocking {
+            installer().importFiles(
+                listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
+            )
+        }
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+        val oldRuntime = store.runtimeDirectory(ABI).apply { mkdirs() }
+        checkNotNull(store.catalog.librariesFor(ABI)).forEach { File(oldRuntime, it.fileName).writeText("old") }
+        assertTrue(installer().isInstalled(model))
+
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd"))
+        val compatible = KaraokeRuntimeCatalog.baselineArchive
+        assertFalse(installer().isInstalled(model))
+        assertEquals(compatible.sizeBytes, installer().pendingBytes(manifest, model))
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        }
+
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+        assertEquals("/release/${compatible.name}", server.takeRequest().url.encodedPath)
+        assertEquals(1, server.requestCount)
+        assertArrayEquals(weights, store.modelFile(model.file).readBytes())
+        assertFalse(store.isRuntimeInstalled(ABI))
+    }
+
+    @Test
     fun `a partly downloaded file counts only for what is missing`() {
         files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
         val manifest = runBlocking { installer().refreshManifest() }
@@ -315,7 +343,7 @@ class KaraokeInstallerTest {
         importNpuWeights()
         installer().importFiles(listOf(KaraokeImportSource { weights.inputStream() }))
         stubNpuRuntime()
-        KaraokeRuntimeCatalog.librariesFor(ABI).orEmpty().forEach {
+        store.catalog.librariesFor(ABI).orEmpty().forEach {
             File(store.runtimeDirectory(ABI), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
         }
         val newerCpu = ByteArray(600) { (it * 11).toByte() }

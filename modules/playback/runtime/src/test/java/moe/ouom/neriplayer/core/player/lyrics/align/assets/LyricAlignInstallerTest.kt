@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.lyrics.align.assets
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -44,6 +45,26 @@ class LyricAlignInstallerTest {
         assertEquals(progress.sortedBy { it.first }, progress)
         assertFalse("rt.zip" in release.requested)
         assertEquals(assets, installer.installed())
+    }
+
+    @Test
+    fun `arm64 without LSE gets the shared runtime from karaoke even with the original lyric manifest`() {
+        LyricAlignReleaseServer(folder.root, KaraokeRuntimeCatalog("Features: fp asimd")).use { server ->
+            server.publish(runtime = ByteArray(100))
+            val installer = server.installer()
+            val error = assertThrows(KaraokeInstallException::class.java) {
+                runBlocking { installer.install { _, _ -> } }
+            }
+            assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+            assertEquals(
+                listOf("/release/$LYRIC_ALIGN_MANIFEST_NAME", "/karaoke/${KaraokeRuntimeCatalog.baselineArchive.name}"),
+                server.requestedPaths
+            )
+            server.installRuntime()
+            val installed = runBlocking { installer.install { _, _ -> } }
+            assertEquals(server.runtimes.runtimeDirectory(LyricAlignReleaseServer.ABI), installed.runtimeDirectory)
+            assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"), server.requested.takeLast(3))
+        }
     }
 
     @Test
@@ -268,6 +289,8 @@ class LyricAlignInstallerTest {
 
         release.publish(schema = LYRIC_ALIGN_MANIFEST_SCHEMA + 1)
         assertEquals(KaraokeInstallFailure.APP_TOO_OLD, importFailure(release.picked(LYRIC_ALIGN_MANIFEST_NAME)))
+        val pack = release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin")
+        assertEquals(KaraokeInstallFailure.APP_TOO_OLD, importFailure(listOf(pack)))
     }
 
     @Test
@@ -277,6 +300,11 @@ class LyricAlignInstallerTest {
 
         assertFalse(installer.supported)
         assertNull(installer.installed())
+        val pack = release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin")
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer.importFiles(listOf(pack)) }
+        }
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
     }
 
     private fun import(vararg sources: KaraokeImportSource) =

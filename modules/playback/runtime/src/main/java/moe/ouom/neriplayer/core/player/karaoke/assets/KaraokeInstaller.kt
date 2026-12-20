@@ -135,7 +135,9 @@ internal class KaraokeInstaller(
 
     /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
-        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let { manifest.runtimePackages[it] }
+        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let {
+            store.catalog.archiveFor(it, manifest.runtimePackages)
+        }
         val weights = model.file.takeUnless(store::isInstalled)
         return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
     }
@@ -206,7 +208,8 @@ internal class KaraokeInstaller(
         val targetAbi = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         requireSpace(pendingBytes(manifest, model))
         if (!store.isRuntimeInstalled(targetAbi)) {
-            installArchive(manifest.runtimePackages[targetAbi], onProgress) { store.installRuntime(it, targetAbi) }
+            val archive = store.catalog.archiveFor(targetAbi, manifest.runtimePackages)
+            installArchive(archive, onProgress) { store.installRuntime(it, targetAbi) }
         }
         if (!store.isInstalled(model.file)) installWeights(model.file, onProgress)
         deleteOlder(manifest, model)

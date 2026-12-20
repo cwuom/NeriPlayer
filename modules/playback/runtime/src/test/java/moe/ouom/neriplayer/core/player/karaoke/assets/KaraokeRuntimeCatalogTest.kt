@@ -1,0 +1,60 @@
+package moe.ouom.neriplayer.core.player.karaoke.assets
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class KaraokeRuntimeCatalogTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val arm64 = "arm64-v8a"
+    private val original = KaraokeRemoteFile("original.zip", 10, "a".repeat(64))
+    private val published = mapOf(arm64 to original, "x86_64" to original)
+    private val modern = KaraokeRuntimeCatalog("Features: fp asimd atomics crc32")
+    private val baseline = KaraokeRuntimeCatalog("Features: fp asimd crc32")
+
+    @Test
+    fun `arm64 only uses the original runtime when all cores advertise atomics`() {
+        val compatible = checkNotNull(baseline.archiveFor(arm64, published))
+        assertNotEquals(original, compatible)
+        assertEquals(original, modern.archiveFor(arm64, published))
+        for (info in listOf("", "Hardware: atomics", "Features: atomics2", "Features: atomics\nFeatures: fp asimd")) {
+            assertEquals(compatible, KaraokeRuntimeCatalog(info).archiveFor(arm64, published))
+        }
+        assertEquals(original, baseline.archiveFor("x86_64", published))
+        assertNull(baseline.archiveFor("armeabi-v7a", published))
+        assertNull(KaraokeRuntimeCatalog.selectAbi(listOf(arm64, "armeabi-v7a"), false))
+    }
+
+    @Test
+    fun `an emulator advertising sme2 without sme must not run sme kernels`() {
+        val emulator = KaraokeRuntimeCatalog("Features: fp asimd atomics sme2")
+        val phone = KaraokeRuntimeCatalog("Features: fp asimd atomics sme sme2")
+
+        assertEquals(baseline.archiveFor(arm64, published), emulator.archiveFor(arm64, published))
+        assertEquals(original, phone.archiveFor(arm64, published))
+    }
+
+    @Test
+    fun `a pre-upgrade arm64 runtime cannot satisfy the baseline installation or hashes`() {
+        val previous = KaraokeAssetStore(folder.root, modern)
+        val current = KaraokeAssetStore(folder.root, baseline)
+        val oldLibraries = checkNotNull(modern.librariesFor(arm64))
+        for (library in oldLibraries) {
+            File(previous.runtimeDirectory(arm64), library.fileName).apply { parentFile?.mkdirs() }.writeText("old")
+        }
+        assertTrue(previous.isRuntimeInstalled(arm64))
+        assertFalse(current.isRuntimeInstalled(arm64))
+        val newLibraries = checkNotNull(baseline.librariesFor(arm64))
+        assertEquals(oldLibraries.map { it.fileName }, newLibraries.map { it.fileName })
+        assertNotEquals(oldLibraries.last().sha256, newLibraries.last().sha256)
+        assertEquals(previous.runtimeDirectory("x86_64"), current.runtimeDirectory("x86_64"))
+    }
+}

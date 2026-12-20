@@ -18,25 +18,33 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** 假的发布页和安装目录 */
-internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
+internal class LyricAlignReleaseServer(
+    private val root: File,
+    catalog: KaraokeRuntimeCatalog = KaraokeRuntimeCatalog("Features: fp asimd atomics")
+) : AutoCloseable {
     private val server = MockWebServer()
     val files = HashMap<String, ByteArray>()
     val requested = ArrayList<String>()
+    val requestedPaths = ArrayList<String>()
     /** 这个文件只发一半就停住 */
     var stalled: String? = null
 
     val store = KaraokeAssetStore(File(root, "lyric-align"))
-    val runtimes = KaraokeAssetStore(File(root, "karaoke"))
+    val runtimes = KaraokeAssetStore(File(root, "karaoke"), catalog)
 
     init {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = serve(request.url.pathSegments.last())
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requestedPaths += request.url.encodedPath
+                return serve(request.url.pathSegments.last())
+            }
         }
         server.start()
     }
 
     fun installer(abi: String? = ABI, tier: LyricAlignTier = LyricAlignTier.LIGHT) = LyricAlignInstaller(
-        store, runtimes, KaraokeDownloader(OkHttpClient()), abi, tier, server.url("/release/").toString()
+        store, runtimes, KaraokeDownloader(OkHttpClient()), abi, tier, server.url("/release/").toString(),
+        server.url("/karaoke/").toString()
     )
 
     fun publish(model: ByteArray = MODEL, schema: Int = 1, runtime: ByteArray? = null, second: ByteArray? = null) {
@@ -70,7 +78,7 @@ internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
     /** 卡拉 OK 已经装好了同一份运行库 */
     fun installRuntime() {
         val directory = runtimes.runtimeDirectory(ABI).apply { mkdirs() }
-        checkNotNull(KaraokeRuntimeCatalog.librariesFor(ABI)).forEach { File(directory, it.fileName).writeText("x") }
+        checkNotNull(runtimes.catalog.librariesFor(ABI)).forEach { File(directory, it.fileName).writeText("x") }
     }
 
     override fun close() = server.close()

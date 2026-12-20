@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.karaoke.assets.ImportCopies
 import moe.ouom.neriplayer.core.player.karaoke.assets.ImportedFile
+import moe.ouom.neriplayer.core.player.karaoke.assets.KARAOKE_RELEASE_BASE_URL
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
@@ -50,7 +51,8 @@ internal class LyricAlignInstaller(
     private val downloader: KaraokeDownloader,
     private val abi: String?,
     private val tier: LyricAlignTier,
-    private val baseUrl: String = LYRIC_ALIGN_RELEASE_BASE_URL
+    private val baseUrl: String = LYRIC_ALIGN_RELEASE_BASE_URL,
+    private val karaokeBaseUrl: String = KARAOKE_RELEASE_BASE_URL
 ) {
     val supported: Boolean get() = abi != null
 
@@ -115,7 +117,8 @@ internal class LyricAlignInstaller(
 
     private fun neededFrom(manifest: ImportedFile): List<String> {
         val known = manifestText(manifest)?.let(::usableManifest) ?: return emptyList()
-        return (wanted(known) + listOfNotNull(known.runtimePackages[abi])).map { it.name }
+        val runtime = abi?.let { runtimes.catalog.archiveFor(it, known.runtimePackages) }
+        return (wanted(known) + listOfNotNull(runtime)).map { it.name }
     }
 
     private fun installImports(picked: List<ImportedFile>): LyricAlignAssets {
@@ -172,7 +175,8 @@ internal class LyricAlignInstaller(
         var finished = 0L
         for (file in queue) {
             val part = files.partFile(file)
-            downloader.download(baseUrl + file.name, file, part) { onProgress(finished + it, total) }
+            val source = if (file === KaraokeRuntimeCatalog.baselineArchive) karaokeBaseUrl else baseUrl
+            downloader.download(source + file.name, file, part) { onProgress(finished + it, total) }
             if (file === runtime) installRuntime(part, target) else files.installModel(part, file)
             finished += file.sizeBytes
         }
@@ -182,7 +186,8 @@ internal class LyricAlignInstaller(
         if (runtimes.isRuntimeInstalled(target)) {
             null
         } else {
-            manifest.runtimePackages[target] ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+            runtimes.catalog.archiveFor(target, manifest.runtimePackages)
+                ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         }
 
     private fun checkSpace(queue: List<KaraokeRemoteFile>) {
