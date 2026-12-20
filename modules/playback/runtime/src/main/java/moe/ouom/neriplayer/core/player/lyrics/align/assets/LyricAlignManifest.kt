@@ -43,7 +43,9 @@ internal data class LyricAlignManifest(
     val runtimePackages: Map<String, KaraokeRemoteFile>,
     val models: Map<LyricAlignTier, KaraokeRemoteFile>,
     val pronunciation: KaraokeRemoteFile,
-    val scores: ScoreLayout
+    val scores: ScoreLayout,
+    /** 和 [models] 分开训练的另一个模型，没有行时间的歌词由两边互相核对；以前发布的清单里没有 */
+    val second: KaraokeRemoteFile? = null
 ) {
     /** 没有这一档时用另一档 */
     fun modelFor(tier: LyricAlignTier): KaraokeRemoteFile = models[tier] ?: models.values.first()
@@ -81,10 +83,14 @@ private fun readManifest(root: JSONObject, runtime: JSONObject): LyricAlignManif
     val models = LyricAlignTier.entries.mapNotNull { tier ->
         entries.optJSONObject(tier.storageValue)?.let { parseFile(it, MAX_MODEL_BYTES) }?.let { tier to it }
     }.toMap()
-    val pronunciation = parseFile(root.getJSONObject("pronunciation"), MAX_MODEL_BYTES) ?: return null
+    val pronunciation = root.requireFile("pronunciation")
     val symbols = root.getInt("symbols")
     if (models.isEmpty() || symbols !in 2..MAX_SYMBOLS) return null
+    val second = if (root.has("second")) root.requireFile("second") else null
     // 第 1 版清单的模型不分辨有没有人在唱
     val scores = ScoreLayout(symbols, voiced = root.optBoolean("voicing"))
-    return LyricAlignManifest(parsePackages(runtime.getJSONObject("packages")), models, pronunciation, scores)
+    return LyricAlignManifest(parsePackages(runtime.getJSONObject("packages")), models, pronunciation, scores, second)
 }
+
+private fun JSONObject.requireFile(name: String): KaraokeRemoteFile =
+    parseFile(getJSONObject(name), MAX_MODEL_BYTES) ?: throw JSONException("Unusable file: $name")

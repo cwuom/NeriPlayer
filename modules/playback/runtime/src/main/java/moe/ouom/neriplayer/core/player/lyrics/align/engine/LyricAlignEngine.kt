@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.insight.TrackAudio
 import moe.ouom.neriplayer.core.player.insight.TrackAudioDecoder
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNativeRuntime
 import moe.ouom.neriplayer.core.player.lyrics.align.assets.LyricAlignAssets
+import moe.ouom.neriplayer.core.player.lyrics.align.assets.ScoreLayout
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.LyricAlignPlan
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
@@ -29,9 +30,16 @@ internal interface LyricAlignEngine {
     /**
      * 把整首歌听一遍，随时可以取消；返回 null 表示系统这次没有空闲的解码器
      *
+     * [twice] 时再让 [LyricAlignAssets.second] 听一遍，没有行时间的歌词会由两边互相核对
+     *
      * @throws IOException 这份音频读不了，或者模型文件有问题
      */
-    suspend fun hear(audio: TrackAudio, assets: LyricAlignAssets, onProgress: suspend (Float) -> Unit): AlignableSong?
+    suspend fun hear(
+        audio: TrackAudio,
+        assets: LyricAlignAssets,
+        twice: Boolean,
+        onProgress: suspend (Float) -> Unit
+    ): AlignableSong?
 
     /** 一时用不到了，释放能重新载入的东西 */
     fun rest()
@@ -61,20 +69,24 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     override suspend fun hear(
         audio: TrackAudio,
         assets: LyricAlignAssets,
+        twice: Boolean,
         onProgress: suspend (Float) -> Unit
     ): AlignableSong? {
         if (!KaraokeNativeRuntime.ensureLoaded(assets.runtimeDirectory, assets.abi)) {
             throw IOException("Inference runtime is unavailable")
         }
         val job = currentCoroutineContext()
+        val models = listOfNotNull(assets.model, assets.second.takeIf { twice })
         var opened: HeardSong? = null
         var complete = false
         try {
-            val song = decoder.decode(audio, { rate -> HeardSong(rate).also { opened = it } }) {
+            val song = decoder.decode(audio, { rate -> HeardSong(rate, models.size).also { opened = it } }) {
                 job.ensureActive()
                 true
             } ?: return null
-            listen(song, assets, onProgress)
+            models.forEachIndexed { listener, file ->
+                listen(song, listener, file, assets.scores) { onProgress((listener + it) / models.size) }
+            }
             complete = true
             return song
         } finally {
@@ -83,16 +95,22 @@ internal class OnDeviceLyricAlignEngine(context: Context, private val threads: I
     }
 
     /** 人声分离要换线程数时，算完手上的窗口就把模型让出来，等它载入后再接着算 */
-    private suspend fun listen(song: HeardSong, assets: LyricAlignAssets, onProgress: suspend (Float) -> Unit) {
+    private suspend fun listen(
+        song: HeardSong,
+        listener: Int,
+        file: File,
+        layout: ScoreLayout,
+        onProgress: suspend (Float) -> Unit
+    ) {
         val job = currentCoroutineContext()
         var next = 0
         while (next < song.windows) {
-            val model = ExecuTorchPhonemeModel.load(assets.model, assets.scores, threads) { job.ensureActive() }
+            val model = ExecuTorchPhonemeModel.load(file, layout, threads) { job.ensureActive() }
                 ?: throw IOException("Lyric alignment model could not be loaded")
             model.use {
                 do {
                     job.ensureActive()
-                    it.listen(song, next++)
+                    it.listen(song, listener, next++)
                     onProgress(next.toFloat() / song.windows)
                 } while (next < song.windows && !InferenceThreadPoolGate.shared.backgroundShouldYield)
             }

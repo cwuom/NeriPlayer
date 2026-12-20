@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.lyrics.align.assets
 
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LyricAlignManifestTest {
@@ -32,6 +33,15 @@ class LyricAlignManifestTest {
         assertEquals(ScoreLayout(127, voiced = true), scores)
         assertEquals(128, scores.columns)
         assertEquals(127, usable(manifest(schema = 2)).scores.columns)
+    }
+
+    @Test
+    fun `a second model is optional`() {
+        assertNull(usable(manifest()).second)
+        assertEquals("c.pte", usable(manifest(second = file("c.pte"))).second?.name)
+        listOf("""{"file":"../c.pte","size":5,"sha256":"$hash"}""", "\"c.pte\"", "null").forEach {
+            assertEquals(it, LyricAlignManifestResult.Invalid, parse(manifest(second = it)))
+        }
     }
 
     @Test
@@ -69,7 +79,9 @@ class LyricAlignManifestTest {
         models: String = """"light":${file("t.pte")}""",
         pronunciation: String = file("pron.bin"),
         symbols: Int = 127,
-        voicing: Boolean? = null
+        voicing: Boolean? = null,
+        second: String? = null
     ) = """{"schema":$schema,"runtime":{"id":"$runtime","packages":{"arm64-v8a":${file("rt.zip")}}},""" +
-        """"models":{$models},"pronunciation":$pronunciation,"symbols":$symbols${voicing?.let { ""","voicing":$it""" }.orEmpty()}}"""
+        """"models":{$models},"pronunciation":$pronunciation,"symbols":$symbols""" +
+        voicing?.let { ""","voicing":$it""" }.orEmpty() + second?.let { ""","second":$it""" }.orEmpty() + "}"
 }

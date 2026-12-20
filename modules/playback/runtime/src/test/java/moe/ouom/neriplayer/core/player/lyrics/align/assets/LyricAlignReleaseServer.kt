@@ -39,13 +39,14 @@ internal class LyricAlignReleaseServer(private val root: File) : AutoCloseable {
         store, runtimes, KaraokeDownloader(OkHttpClient()), abi, tier, server.url("/release/").toString()
     )
 
-    fun publish(model: ByteArray = MODEL, schema: Int = 1, runtime: ByteArray? = null) {
+    fun publish(model: ByteArray = MODEL, schema: Int = 1, runtime: ByteArray? = null, second: ByteArray? = null) {
         files["t.pte"] = model
         files["pron.bin"] = PRONUNCIATION
         val packages = if (runtime == null) "" else """"$ABI":${entry("rt.zip", runtime)}""".also { files["rt.zip"] = runtime }
+        val checker = if (second == null) "" else ""","second":${entry("c.pte", second)}""".also { files["c.pte"] = second }
         files[LYRIC_ALIGN_MANIFEST_NAME] = (
             """{"schema":$schema,"runtime":{"id":"${KaraokeRuntimeCatalog.RUNTIME_ID}","packages":{$packages}},""" +
-                """"models":{"light":${entry("t.pte", model)}},"pronunciation":${entry("pron.bin", PRONUNCIATION)},"symbols":127}"""
+                """"models":{"light":${entry("t.pte", model)}},"pronunciation":${entry("pron.bin", PRONUNCIATION)},"symbols":127$checker}"""
             ).toByteArray()
     }
 

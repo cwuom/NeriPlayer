@@ -52,6 +52,9 @@ constexpr float kCorroborated = 0.015f;
 /** 真歌词至少比倒放的歌词像这么多倍，才算是这首歌的 */
 constexpr double kSongEvidence = 1.35;
 
+/** 两个模型把一行的开头放在相差这么多以内，才算说的是同一个地方 */
+constexpr int kAgreedFrames = kScoreFramesPerSecond;
+
 /** 一行的第一个字开始后隔这么久才有第二个字，多半是把前奏里的声音错当成了它 */
 constexpr int kDetachedFrames = 2 * kScoreFramesPerSecond;
 /** 第一个字挪到第二个字跟前时，在这么长的一段里找；挪过去不能差得太多 */
@@ -366,6 +369,61 @@ void dropMisordered(const Lyrics& lyrics, const Draft& draft, std::vector<uint8_
     }
 }
 
+/** 这一行第一个正词开始的地方；垫词不一定唱了，两个模型会有分歧 */
+int openingFrame(const Lyrics& lyrics, const Draft& draft, int line) {
+    int unit = lyrics.firstUnit(line);
+    while (lyrics.aside(unit)) {
+        ++unit;
+    }
+    return draft.spans[unit].first;
+}
+
+/** 另一份对齐把这一行放到了别处，或者说音频里没有，这一行就不可信 */
+void dropDisputed(const Lyrics& lyrics, const Draft& draft, const Draft& other, std::vector<uint8_t>& trusted) {
+    for (int line = 0; line < lyrics.lines(); ++line) {
+        const int there = openingFrame(lyrics, other, line);
+        if (there < 0 || std::abs(openingFrame(lyrics, draft, line) - there) > kAgreedFrames) {
+            trusted[line] = 0;
+        }
+    }
+}
+
+/** 歌词没有行时间，或者看不出它和声音差多少时，哪些行可信 */
+std::vector<uint8_t> trustedByVoice(const FrameScores& scores, const Lyrics& lyrics, const Draft& draft, const MumbledLimits& limits) {
+    if (!belongsToSong(scores, lyrics)) {
+        return std::vector<uint8_t>(lyrics.lines(), 0);
+    }
+    std::vector<uint8_t> trusted = trustedLines(draft.confidence);
+    trustMumbledLines(lyrics, draft, limits, trusted);
+    return trusted;
+}
+
+/** 两份概率的平均，存的还是对数 */
+std::vector<uint16_t> averagedScores(const FrameScores& first, const FrameScores& second) {
+    // 平均值比大的那个低多少，只和两边差多少有关；差得再多也只低到一半
+    constexpr int kFarApart = static_cast<int>(10.0f / kScoreStep);
+    std::vector<uint16_t> lower(kFarApart + 1);
+    for (int apart = 0; apart <= kFarApart; ++apart) {
+        const float share = 0.5f * (1.0f + std::exp(-kScoreStep * static_cast<float>(apart)));
+        lower[apart] = static_cast<uint16_t>(std::lround(-std::log(share) / kScoreStep));
+    }
+    std::vector<uint16_t> mean(static_cast<std::size_t>(first.frames) * first.symbols);
+    for (std::size_t i = 0; i < mean.size(); ++i) {
+        const auto [likely, unlikely] = std::minmax(first.values[i], second.values[i]);
+        mean[i] = static_cast<uint16_t>(std::min(likely + lower[std::min(unlikely - likely, kFarApart)], 65535));
+    }
+    return mean;
+}
+
+std::vector<float> averagedVoicing(const FrameScores& first, const FrameScores& second) {
+    if (first.voicing == nullptr || second.voicing == nullptr) {
+        return {};
+    }
+    std::vector<float> mean(first.frames);
+    std::transform(first.voicing, first.voicing + first.frames, second.voicing, mean.begin(), [](float a, float b) { return (a + b) / 2; });
+    return mean;
+}
+
 /** 跳过的垫词接在前一个字后面，行首的和第一个唱出来的字一起亮；行尾的不能拖到 lineLimit 以后 */
 void placeSkippedAsides(const Lyrics& lyrics, const Draft& draft, int line, int lineLimit, SongTiming& timing) {
     const int first = lyrics.firstUnit(line);
@@ -422,6 +480,8 @@ int lineLimit(const Lyrics& lyrics, const Draft& draft, int line, int trustedSta
 }
 
 void writeTimes(const FrameScores& scores, const Lyrics& lyrics, const Draft& draft, SongTiming& timing) {
+    timing.startMs.assign(lyrics.units(), -1);
+    timing.endMs.assign(lyrics.units(), -1);
     int trustedStart = scores.frames * kFrameMs;
     int followingStart = trustedStart;
     for (int line = lyrics.lines() - 1; line >= 0; --line) {
@@ -471,9 +531,6 @@ void packScores(const float* scores, int frames, int symbols, int stride, uint16
 
 SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::vector<int>& lineStartMs) {
     SongTiming timing;
-    timing.startMs.assign(lyrics.units(), -1);
-    timing.endMs.assign(lyrics.units(), -1);
-
     Draft draft = alignSong(scores, lyrics, {true, {}});
     const bool timed = static_cast<int>(lineStartMs.size()) == lyrics.lines();
     const std::optional<SongOffset> offset = timed ? voteOffset(lyrics, draft, lineStartMs) : std::nullopt;
@@ -484,14 +541,28 @@ SongTiming timeSong(const FrameScores& scores, const Lyrics& lyrics, const std::
         draft = alignSong(scores, lyrics, rules);
         timing.trusted = trustedLines(draft.confidence);
         trustCorroboratedLines(lyrics, draft, rules.hints, timing.trusted);
-    } else if (belongsToSong(scores, lyrics)) {
-        timing.trusted = trustedLines(draft.confidence);
-        trustMumbledLines(lyrics, draft, timed ? kAgainstLineTimes : kWithoutLineTimes, timing.trusted);
     } else {
-        timing.trusted.assign(lyrics.lines(), 0);
+        timing.trusted = trustedByVoice(scores, lyrics, draft, timed ? kAgainstLineTimes : kWithoutLineTimes);
     }
     dropMisordered(lyrics, draft, timing.trusted);
     writeTimes(scores, lyrics, draft, timing);
+    timing.confidence = std::move(draft.confidence);
+    return timing;
+}
+
+SongTiming timeSongTwice(const FrameScores& first, const FrameScores& second, const Lyrics& lyrics) {
+    const std::vector<uint16_t> values = averagedScores(first, second);
+    const std::vector<float> voicing = averagedVoicing(first, second);
+    const FrameScores both{values.data(), first.frames, first.symbols, voicing.empty() ? nullptr : voicing.data()};
+    const LineRules rules{true, {}};
+    Draft draft = alignSong(both, lyrics, rules);
+    SongTiming timing;
+    timing.trusted = trustedByVoice(both, lyrics, draft, kWithoutLineTimes);
+    dropMisordered(lyrics, draft, timing.trusted);
+    for (const FrameScores* alone : {&first, &second}) {
+        dropDisputed(lyrics, draft, alignSong(*alone, lyrics, rules), timing.trusted);
+    }
+    writeTimes(both, lyrics, draft, timing);
     timing.confidence = std::move(draft.confidence);
     return timing;
 }

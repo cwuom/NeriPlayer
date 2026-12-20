@@ -31,10 +31,12 @@ internal data class LyricAlignAssets(
     val pronunciation: File,
     val scores: ScoreLayout,
     val runtimeDirectory: File,
-    val abi: String
+    val abi: String,
+    /** 用来核对的另一个模型，没有时只听一遍 */
+    val second: File? = null
 ) {
     /** 换了模型或读音表，以前的对齐结果就要重新算；文件名里带有内容的校验值 */
-    val version: String get() = "${model.name}|${pronunciation.name}"
+    val version: String get() = listOfNotNull(model, pronunciation, second).joinToString("|") { it.name }
 }
 
 /**
@@ -62,7 +64,8 @@ internal class LyricAlignInstaller(
             pronunciation = files.modelFile(manifest.pronunciation),
             scores = manifest.scores,
             runtimeDirectory = runtimes.runtimeDirectory(target),
-            abi = target
+            abi = target,
+            second = manifest.second?.let(files::modelFile)
         )
     }
 
@@ -195,7 +198,7 @@ internal class LyricAlignInstaller(
     }
 
     private fun wanted(manifest: LyricAlignManifest): List<KaraokeRemoteFile> =
-        listOf(manifest.modelFor(tier), manifest.pronunciation)
+        listOfNotNull(manifest.modelFor(tier), manifest.second, manifest.pronunciation)
 
     private fun storedManifest(): LyricAlignManifest? = files.readManifest()?.let(::usableManifest)
 

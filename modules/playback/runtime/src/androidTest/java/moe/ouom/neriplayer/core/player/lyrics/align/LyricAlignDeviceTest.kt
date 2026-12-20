@@ -172,7 +172,8 @@ class LyricAlignDeviceTest {
             pronunciation = File(source, manifest.pronunciation.name),
             scores = manifest.scores,
             runtimeDirectory = store.runtimeDirectory(abi),
-            abi = abi
+            abi = abi,
+            second = manifest.second?.let { File(source, it.name) }
         )
     }
 

@@ -30,12 +30,13 @@ internal class ExecuTorchPhonemeModel private constructor(
     private val tensor = Tensor.fromBlob(input, longArrayOf(1L, MEL_BANDS.toLong(), MEL_FRAMES.toLong()))
     private val output by lazy { directFloats(SCORE_FRAMES * layout.columns) }
 
-    fun listen(song: HeardSong, window: Int) {
+    /** [listener] 是这个模型排在第几个 */
+    fun listen(song: HeardSong, listener: Int, window: Int) {
         song.readWindow(window, input)
         val scores = module.forward(EValue.from(tensor)).firstOrNull()?.toTensor() ?: error("model returned no tensor")
         check(scores.dtype() == DType.FLOAT) { "model output is not float32" }
         check(scores.numel() == SCORE_FRAMES.toLong() * layout.columns) { "unexpected model output size" }
-        song.storeScores(window, scores.directData(), layout)
+        song.storeScores(listener, window, scores.directData(), layout)
     }
 
     // 正常情况下输出张量直接指向运行库的内存，只有拿不到地址时才多拷一次

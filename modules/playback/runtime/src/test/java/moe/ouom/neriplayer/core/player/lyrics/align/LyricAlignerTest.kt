@@ -61,6 +61,27 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `lyrics without line times are listened to by both models`() = alignerTest { aligner ->
+        port.assets.value = assetsOf("m1", second = "m2")
+        // 间隔完全均匀的会被当成没有时间戳
+        val timed = listOf(LyricEntry("晴天", 1_000L, 2_300L), LyricEntry("花海", 2_300L, 3_000L))
+        val untimed = timed.map { it.copy(startTimeMs = 0L, endTimeMs = 0L) }
+
+        assertTrue(aligner.align(song, timed) { 0L }.toListUntilDone().last() is LyricAlignUpdate.Aligned)
+        assertTrue(aligner.align(song, untimed) { 0L }.toListUntilDone().last() is LyricAlignUpdate.Aligned)
+        // 只听过一遍的不够用，听过两遍的留着，另一份有行时间的歌词也能用
+        assertEquals(listOf(false, true), engine.twice)
+        assertTrue(engine.songs.first().closed)
+        aligner.await(song, timed.map { it.copy(text = it.text.reversed()) }) { 0L }
+        assertEquals(2, engine.listened)
+
+        // 只装了一个模型时还是听一遍
+        port.assets.value = assetsOf("m1")
+        aligner.await(song, untimed) { 0L }
+        assertEquals(listOf(false, true, false), engine.twice)
+    }
+
+    @Test
     fun `lyrics that already have words and empty lyrics are left alone`() = alignerTest { aligner ->
         val timed = entries.map { it.copy(words = listOf(WordTiming(it.startTimeMs, it.endTimeMs, 2))) }
 
@@ -609,6 +630,7 @@ class LyricAlignerTest {
     private class FakeEngine : LyricAlignEngine {
         val songs = ArrayList<FakeSong>()
         val heardAudio = ArrayList<TrackAudio>()
+        val twice = ArrayList<Boolean>()
         var listened = 0
         var busy = 0
         var rests = 0
@@ -624,11 +646,13 @@ class LyricAlignerTest {
         override suspend fun hear(
             audio: TrackAudio,
             assets: LyricAlignAssets,
+            twice: Boolean,
             onProgress: suspend (Float) -> Unit
         ): AlignableSong? {
             if (busy > 0) return null.also { busy-- }
             listened++
             heardAudio += audio
+            this.twice += twice
             error?.let { throw it }
             onProgress(0.5f)
             gate.await()
@@ -658,6 +682,13 @@ class LyricAlignerTest {
     }
 
     private companion object {
-        fun assetsOf(model: String) = LyricAlignAssets(File("/$model.pte"), File("/pron.bin"), ScoreLayout(127, voiced = true), File("/rt"), "arm64-v8a")
+        fun assetsOf(model: String, second: String? = null) = LyricAlignAssets(
+            model = File("/$model.pte"),
+            pronunciation = File("/pron.bin"),
+            scores = ScoreLayout(127, voiced = true),
+            runtimeDirectory = File("/rt"),
+            abi = "arm64-v8a",
+            second = second?.let { File("/$it.pte") }
+        )
     }
 }

@@ -36,14 +36,14 @@ internal object LyricAlignNativeBridge {
 
     fun pushAudio(handle: Long, mono: FloatArray, count: Int): Boolean = nativePushAudio(handle, mono, count)
 
-    /** 返回一共要计算几个窗口 */
-    fun finishAudio(handle: Long): Int = nativeFinishAudio(handle)
+    /** [listeners] 是一共有几个模型来听，返回每个模型要计算几个窗口 */
+    fun finishAudio(handle: Long, listeners: Int): Int = nativeFinishAudio(handle, listeners)
 
     fun readWindow(handle: Long, index: Int, target: FloatBuffer): Boolean = nativeReadWindow(handle, index, target)
 
-    /** [voiced] 时每一刻的 [symbols] 个得分后面还有一个数，说的是有没有人在唱 */
-    fun storeScores(handle: Long, index: Int, scores: FloatBuffer, symbols: Int, voiced: Boolean): Boolean =
-        nativeStoreScores(handle, index, scores, symbols, voiced)
+    /** 一个模型听完整首再换下一个；[voiced] 时每一刻的 [symbols] 个得分后面还有一个数，说的是有没有人在唱 */
+    fun storeScores(handle: Long, listener: Int, index: Int, scores: FloatBuffer, symbols: Int, voiced: Boolean): Boolean =
+        nativeStoreScores(handle, listener, index, scores, symbols, voiced)
 
     /** 返回歌词自带时间的整体偏移，或者 [NO_OFFSET]、[FAILED] */
     fun align(
@@ -77,7 +77,7 @@ internal object LyricAlignNativeBridge {
     private external fun nativePushAudio(handle: Long, mono: FloatArray, count: Int): Boolean
 
     @JvmStatic
-    private external fun nativeFinishAudio(handle: Long): Int
+    private external fun nativeFinishAudio(handle: Long, listeners: Int): Int
 
     @JvmStatic
     private external fun nativeReadWindow(handle: Long, index: Int, target: FloatBuffer): Boolean
@@ -85,6 +85,7 @@ internal object LyricAlignNativeBridge {
     @JvmStatic
     private external fun nativeStoreScores(
         handle: Long,
+        listener: Int,
         index: Int,
         scores: FloatBuffer,
         symbols: Int,

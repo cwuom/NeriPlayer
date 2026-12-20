@@ -801,6 +801,144 @@ bool malformedLyricsAreRejected() {
     return true;
 }
 
+/** 把第 [line] 行唱在 [seconds] */
+void singElsewhere(FakeSong& song, int line, double seconds) {
+    for (int unit = song.lyrics.firstUnit(line); unit < song.lyrics.lineEnds[line]; ++unit) {
+        song.sing(song.lyrics.symbols[unit], seconds + (unit - song.lyrics.firstUnit(line)) * 0.3);
+    }
+}
+
+/** 十行，第五行没有唱；[mistaken] 时模型在后面空着的地方听出了它，还很有把握 */
+FakeSong songWithAMistake(bool mistaken, double where = 21.6) {
+    FakeSong song(45.0);
+    for (int line = 0; line < 10; ++line) {
+        song.addLine(3.0 + line * 4.0, line, line != 4);
+    }
+    if (mistaken) {
+        singElsewhere(song, 4, where);
+    }
+    return song;
+}
+
+bool aMistakeOfOneListenerIsNotTrusted() {
+    FakeSong wrong = songWithAMistake(true);
+    FakeSong right = songWithAMistake(true, 19.0);
+    const SongTiming alone = timeSong(wrong.scores(), wrong.lyrics, {});
+    CHECK(alone.trusted == std::vector<uint8_t>(10, 1) && alone.confidence[4] > 0.9f);
+    for (const bool swapped : {false, true}) {
+        const SongTiming timing = timeSongTwice((swapped ? right : wrong).scores(), (swapped ? wrong : right).scores(), wrong.lyrics);
+        CHECK((timing.trusted == std::vector<uint8_t>{1, 1, 1, 1, 0, 1, 1, 1, 1, 1}));
+        for (int line = 0; line < 10; ++line) {
+            CHECK(line == 4 || std::abs(timing.startMs[wrong.lyrics.firstUnit(line)] - wrong.lineStarts[line]) <= 20);
+        }
+    }
+    return true;
+}
+
+bool aLineOnlyOneListenerHearsIsNotTrusted() {
+    FakeSong hears = songWithAMistake(true);
+    FakeSong silent = songWithAMistake(false);
+    const SongTiming timing = timeSongTwice(hears.scores(), silent.scores(), hears.lyrics);
+    CHECK((timing.trusted == std::vector<uint8_t>{1, 1, 1, 1, 0, 1, 1, 1, 1, 1}));
+    return true;
+}
+
+bool agreeingListenersAreTrusted() {
+    FakeSong first = ordinarySong(10);
+    FakeSong second = ordinarySong(10);
+    first.hold(3.0, 4.8);
+    second.hold(3.0, 4.8);
+    const SongTiming timing = timeSongTwice(first.scores(), second.scores(), first.lyrics);
+    CHECK(timing.trusted == std::vector<uint8_t>(10, 1));
+    CHECK(worstOnsetWithin(timing, first, 20) && !timing.offsetMs.has_value());
+    // 有没有人唱也取两边的平均，第一行的尾音一直拖到停唱
+    CHECK(std::abs(timing.endMs[3] - 4800) <= 20);
+    // 只有一边分辨有没有人唱时，不用它
+    const SongTiming unvoiced = timeSongTwice(first.scores(), ordinarySong(10).scores(), first.lyrics);
+    CHECK(unvoiced.trusted == timing.trusted && unvoiced.endMs[3] < 4500);
+    CHECK(timeSongTwice(first.scores(), second.scores(), songWithAMistake(false).lyrics).startMs.size() == 40);
+    return true;
+}
+
+/** 行首的垫词只有一边听见，不算放在了两个地方 */
+bool anAsideHeardOnceDoesNotCauseADispute() {
+    const auto song = [](bool audible) {
+        FakeSong made = ordinarySong(10);
+        // 第六行前面加一个垫词，比这一行早 1.6 秒
+        const int unit = made.lyrics.firstUnit(5);
+        const int symbol = 1 + (made.lyrics.symbols[unit] + 5) % (FakeSong::kSymbols - 1);
+        made.lyrics.symbols.insert(made.lyrics.symbols.begin() + unit, symbol);
+        made.lyrics.unitEnds.push_back(static_cast<int>(made.lyrics.symbols.size()));
+        for (std::size_t line = 5; line < made.lyrics.lineEnds.size(); ++line) {
+            ++made.lyrics.lineEnds[line];
+        }
+        made.lyrics.asides.assign(made.lyrics.unitEnds.size(), 0);
+        made.lyrics.asides[unit] = 1;
+        if (audible) {
+            made.sing(symbol, 21.4);
+        }
+        made.sharpen();
+        return made;
+    };
+    FakeSong heard = song(true);
+    FakeSong missed = song(false);
+    const SongTiming timing = timeSongTwice(heard.scores(), missed.scores(), heard.lyrics);
+    CHECK(timing.trusted == std::vector<uint8_t>(10, 1));
+    return true;
+}
+
+bool lyricsOfAnotherSongStayUntrustedTwice() {
+    const FakeSong other = ordinarySong(10);
+    FakeSong song(45.0);
+    for (int i = 0; i < 40; ++i) {
+        song.sing(1 + (i * i + 2 * i) % (FakeSong::kSymbols - 1), 3.0 + i);
+    }
+    CHECK(timeSongTwice(song.scores(), song.scores(), other.lyrics).trusted == std::vector<uint8_t>(10, 0));
+    return true;
+}
+
+/** 每个模型都从头听到尾，各自的结果分开存 */
+bool sessionKeepsTwoListenersApart() {
+    constexpr int kSymbols = 3;
+    SongSession session(kSampleRate);
+    const std::vector<float> input = noise(kSampleRate * 37);
+    session.push(input.data(), static_cast<int>(input.size()));
+    CHECK(session.finishAudio(0) == 0);
+    const int windows = session.finishAudio(2);
+    CHECK(windows == 3 && session.listeners() == 2);
+    std::vector<std::vector<float>> mels(windows, std::vector<float>(static_cast<std::size_t>(kMelBands) * kWindowMelFrames));
+    for (int window = 0; window < windows; ++window) {
+        CHECK(session.readWindow(window, mels[window].data()));
+    }
+    for (int listener = 0; listener < 2; ++listener) {
+        std::vector<float> output(static_cast<std::size_t>(kWindowScoreFrames) * kSymbols, 0.0f);
+        for (int frame = 0; frame < kWindowScoreFrames; ++frame) {
+            output[static_cast<std::size_t>(frame) * kSymbols + 1] = 1.0f + static_cast<float>(listener);
+        }
+        for (int window = 0; window < windows; ++window) {
+            CHECK(!session.ready() && session.scores(0).values == nullptr);
+            // 第二个模型听到的和第一个一模一样
+            std::vector<float> mel(mels[window].size());
+            CHECK(session.readWindow(window, mel.data()) && mel == mels[window]);
+            CHECK(!session.storeScores(1 - listener, window, output.data(), kSymbols, false));
+            CHECK(!session.storeScores(listener, window + 1, output.data(), kSymbols, false));
+            CHECK(!session.storeScores(listener, window - 1, output.data(), kSymbols, false));
+            CHECK(session.storeScores(listener, window, output.data(), kSymbols, false));
+            CHECK(session.readWindow(window, mel.data()) == (listener == 0));
+        }
+    }
+    CHECK(session.ready() && !session.readWindow(2, mels[2].data()));
+    for (int listener = 0; listener < 2; ++listener) {
+        const FrameScores scores = session.scores(listener);
+        CHECK(scores.frames == 37 * kScoreFramesPerSecond);
+        for (int frame = 0; frame < scores.frames; ++frame) {
+            CHECK(std::fabs(scores.at(frame, 1) - scores.at(frame, 0) - 1.0f - static_cast<float>(listener)) <= kScoreStep);
+        }
+    }
+    CHECK(session.scores(2).values == nullptr && session.scores(-1).values == nullptr);
+    return true;
+}
+
 /** voiced 时每帧多一个数，是有没有人唱 */
 bool sessionJoinsWindows(bool voiced) {
     constexpr int kSymbols = 5;
@@ -808,9 +946,9 @@ bool sessionJoinsWindows(bool voiced) {
     SongSession session(kSampleRate);
     const std::vector<float> input = noise(kSampleRate * 37);
     session.push(input.data(), static_cast<int>(input.size()));
-    CHECK(session.scores().values == nullptr);
-    const int windows = session.finishAudio();
-    CHECK(windows == 3 && session.finishAudio() == windows);
+    CHECK(session.scores(0).values == nullptr);
+    const int windows = session.finishAudio(1);
+    CHECK(windows == 3 && session.finishAudio(1) == windows);
     std::vector<float> mel(static_cast<std::size_t>(kMelBands) * kWindowMelFrames);
     CHECK(session.readWindow(2, mel.data()) && !session.readWindow(3, mel.data()) && !session.readWindow(-1, mel.data()));
     for (int window = 0; window < windows; ++window) {
@@ -821,18 +959,18 @@ bool sessionJoinsWindows(bool voiced) {
             output[static_cast<std::size_t>(frame) * stride + 1] = position;
             output[static_cast<std::size_t>(frame) * stride + stride - 1] = position + (voiced ? 7.0f : 0.0f);
         }
-        CHECK(!session.storeScores(window + 1, output.data(), kSymbols, voiced));
-        CHECK(window == 0 || !session.storeScores(window, output.data(), kSymbols + 1, voiced));
+        CHECK(!session.storeScores(0, window + 1, output.data(), kSymbols, voiced));
+        CHECK(window == 0 || !session.storeScores(0, window, output.data(), kSymbols + 1, voiced));
         CHECK(!session.ready());
-        CHECK(session.storeScores(window, output.data(), kSymbols, voiced));
+        CHECK(session.storeScores(0, window, output.data(), kSymbols, voiced));
         // 后面的窗口不受释放影响，前面的不能再取
         std::vector<float> later(mel.size());
         CHECK(!session.readWindow(window, later.data()));
         CHECK(window == 2 || (session.readWindow(2, later.data()) && later == mel));
     }
-    CHECK(session.ready() && !session.storeScores(windows, mel.data(), kSymbols, voiced));
+    CHECK(session.ready() && !session.storeScores(0, windows, mel.data(), kSymbols, voiced));
     CHECK(!session.readWindow(0, mel.data()));
-    const FrameScores scores = session.scores();
+    const FrameScores scores = session.scores(0);
     CHECK(scores.frames == 37 * kScoreFramesPerSecond && scores.symbols == kSymbols);
     for (int frame = 0; frame < scores.frames; ++frame) {
         const float position = static_cast<float>(frame) / 1000.0f;
@@ -853,7 +991,7 @@ bool sessionRunsNoWindowWithoutFrames() {
         SongSession session(kSampleRate);
         const std::vector<float> input = noise(samples);
         session.push(input.data(), samples);
-        CHECK(session.finishAudio() == windows);
+        CHECK(session.finishAudio(1) == windows);
     }
     return true;
 }
@@ -1075,7 +1213,13 @@ int main() {
         {"lineTimeSettlesATie", lineTimeSettlesATie},
         {"lineTimeSettlesATieBehindSilentAsides", lineTimeSettlesATieBehindSilentAsides},
         {"malformedLyricsAreRejected", malformedLyricsAreRejected},
+        {"aMistakeOfOneListenerIsNotTrusted", aMistakeOfOneListenerIsNotTrusted},
+        {"aLineOnlyOneListenerHearsIsNotTrusted", aLineOnlyOneListenerHearsIsNotTrusted},
+        {"agreeingListenersAreTrusted", agreeingListenersAreTrusted},
+        {"anAsideHeardOnceDoesNotCauseADispute", anAsideHeardOnceDoesNotCauseADispute},
+        {"lyricsOfAnotherSongStayUntrustedTwice", lyricsOfAnotherSongStayUntrustedTwice},
         {"sessionJoinsWindowsInOrder", sessionJoinsWindowsInOrder},
+        {"sessionKeepsTwoListenersApart", sessionKeepsTwoListenersApart},
         {"sessionRunsNoWindowWithoutFrames", sessionRunsNoWindowWithoutFrames},
         {"pronunciationsFollowTheLanguage", pronunciationsFollowTheLanguage},
         {"kanjiSplitsByReading", kanjiSplitsByReading},

@@ -185,11 +185,12 @@ JNIEXPORT jint JNICALL
 Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_nativeFinishAudio(
     JNIEnv* /*env*/,
     jclass /*clazz*/,
-    jlong handle
+    jlong handle,
+    jint listeners
 ) {
     Session* session = sessionFrom(handle);
     try {
-        return session == nullptr ? 0 : session->song.finishAudio();
+        return session == nullptr ? 0 : session->song.finishAudio(listeners);
     } catch (const std::bad_alloc&) {
         return 0;
     }
@@ -215,6 +216,7 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     JNIEnv* env,
     jclass /*clazz*/,
     jlong handle,
+    jint listener,
     jint index,
     jobject scores,
     jint symbols,
@@ -227,7 +229,7 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
     const jlong needed = static_cast<jlong>(neri::lyricalign::kWindowScoreFrames) * (symbols + (voiced ? 1 : 0));
     const float* values = floatAddress(env, scores, needed);
     try {
-        const bool stored = values != nullptr && session->song.storeScores(index, values, symbols, voiced != JNI_FALSE);
+        const bool stored = values != nullptr && session->song.storeScores(listener, index, values, symbols, voiced != JNI_FALSE);
         return stored ? JNI_TRUE : JNI_FALSE;
     } catch (const std::bad_alloc&) {
         return JNI_FALSE;
@@ -258,7 +260,8 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
         return kFailed;
     }
     try {
-        const FrameScores scores = session->song.scores();
+        const SongSession& song = session->song;
+        const FrameScores scores = song.scores(0);
         const Lyrics lyrics{
             copyInts(env, symbols),
             copyInts(env, unitEnds),
@@ -270,7 +273,10 @@ Java_moe_ouom_neriplayer_core_player_lyrics_align_engine_LyricAlignNativeBridge_
         if (!fits) {
             return kFailed;
         }
-        const auto timing = neri::lyricalign::timeSong(scores, lyrics, copyInts(env, lineStartMs));
+        const std::vector<int> starts = copyInts(env, lineStartMs);
+        const auto timing = song.listeners() > 1 && starts.empty() ?
+            neri::lyricalign::timeSongTwice(scores, song.scores(1), lyrics) :
+            neri::lyricalign::timeSong(scores, lyrics, starts);
         env->SetIntArrayRegion(times, 0, lyrics.units(), timing.startMs.data());
         env->SetIntArrayRegion(times, lyrics.units(), lyrics.units(), timing.endMs.data());
         env->SetFloatArrayRegion(confidence, 0, lyrics.lines(), timing.confidence.data());

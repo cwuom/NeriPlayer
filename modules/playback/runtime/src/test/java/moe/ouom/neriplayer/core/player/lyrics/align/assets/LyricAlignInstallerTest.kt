@@ -63,6 +63,42 @@ class LyricAlignInstallerTest {
     }
 
     @Test
+    fun `a second model published later is downloaded on its own`() {
+        release.publish()
+        release.installRuntime()
+        val one = runBlocking { release.installer().install { _, _ -> } }
+        assertNull(one.second)
+        val checker = ByteArray(2_000) { 5 }
+        release.publish(second = checker)
+        // 发布页上有了新的，装好的在更新以前照样能用
+        assertEquals(one, release.installer().installed())
+        release.requested.clear()
+
+        val both = runBlocking { release.installer().install { _, _ -> } }
+
+        assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "c.pte"), release.requested)
+        assertArrayEquals(checker, checkNotNull(both.second).readBytes())
+        assertEquals(one.model, both.model)
+        assertNotEquals(one.version, both.version)
+        assertEquals(both, release.installer().installed())
+        assertTrue(checkNotNull(both.second).delete())
+        assertNull(release.installer().installed())
+    }
+
+    @Test
+    fun `an import without the second model asks for it`() {
+        release.publish(second = ByteArray(2_000) { 5 })
+        release.installRuntime()
+
+        val incomplete = release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin")
+        assertEquals(KaraokeInstallFailure.INCOMPLETE_FILES, importFailure(listOf(incomplete)))
+
+        assertNotNull(import(*release.picked("c.pte").toTypedArray()).second)
+        release.installer().delete()
+        assertNotNull(import(release.pack(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin", "c.pte")).second)
+    }
+
+    @Test
     fun `deleting removes the model but not the runtime karaoke may be using`() {
         release.publish()
         release.installRuntime()
