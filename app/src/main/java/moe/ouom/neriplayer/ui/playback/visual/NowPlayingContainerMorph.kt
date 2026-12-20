@@ -153,16 +153,12 @@ internal fun NowPlayingContainerMorph(
     val progress = morph.progress
     val progressState = remember(progress) { progress.asState() }
     val startColor = { flight?.miniPlayerContainerColor ?: Color.Unspecified }
-    LaunchedEffect(flight) {
-        snapshotFlow { progress.value }.collect { flight?.nowPlayingMorphProgress = it }
-    }
     DisposableEffect(flight, progressState) {
         val owner = flight
         owner?.nowPlayingMorphProgressState = progressState
         onDispose {
             if (owner != null && owner.nowPlayingMorphProgressState === progressState) {
                 owner.nowPlayingMorphProgressState = null
-                owner.nowPlayingMorphProgress = 0f
             }
         }
     }
@@ -175,6 +171,8 @@ internal fun NowPlayingContainerMorph(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { geometry.origin = it.positionInWindow() }
+            // 卡片和飞行封面逐帧更新，单独录制以免连带重绘外层场景
+            .graphicsLayer()
             .drawBehind {
                 val p = progress.value.coerceIn(0f, 1f)
                 if (p >= 0.999f) return@drawBehind
