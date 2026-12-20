@@ -67,7 +67,7 @@ class KaraokeControllerTest {
     /** 开启时会同步读一次当前温度 */
     private var whenEnabled: () -> Unit = {}
     private val stored = MutableStateFlow("")
-    private val saved = ArrayList<String>()
+    private val saved = MutableStateFlow<List<String>>(emptyList())
     private val enabledChanges = ArrayList<Boolean>()
     private var pcmRefreshes = 0
     private lateinit var root: File
@@ -117,11 +117,11 @@ class KaraokeControllerTest {
         controller.updateSettings(KaraokeMixPreset.GUIDE_VOCAL::applyTo)
 
         assertEquals(0.3f, port.last.gains.vocal, 0f)
-        assertTrue(saved.isEmpty())
+        assertTrue(saved.value.isEmpty())
         advanceTimeBy(1_000)
 
-        assertEquals(1, saved.size)
-        assertEquals(0.3f, KaraokeSettingsCodec.decode(saved.single()).vocalLevel, 0f)
+        assertEquals(1, saved.value.size)
+        assertEquals(0.3f, KaraokeSettingsCodec.decode(saved.value.single()).vocalLevel, 0f)
     }
 
     @Test
@@ -321,12 +321,14 @@ class KaraokeControllerTest {
         // 导入在真实的 IO 线程上复制文件，之后的处理也留在那个线程
         // 先让选极致档时排下的保存落盘，导入期间测试线程上就没有别的任务和它同时改状态
         advanceTimeBy(SAVE_WAIT_MS)
+        val previousSaves = saved.value.size
         controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
         controller.state.first { it.models.any { model -> model.id == "p2" } && !it.install.busy }
-        advanceTimeBy(SAVE_WAIT_MS)
+        // 真实 IO 线程可能还没把保存任务排进虚拟时钟，等这次写入完成再检查
+        val updated = saved.first { it.size > previousSaves }
 
         assertEquals("p2", controller.state.value.selectedModelId)
-        assertEquals("p2", KaraokeSettingsCodec.decode(saved.last()).preferredModelId)
+        assertEquals("p2", KaraokeSettingsCodec.decode(updated.last()).preferredModelId)
     }
 
     @Test
@@ -928,19 +930,21 @@ class KaraokeControllerTest {
         runTest(UnconfinedTestDispatcher()) {
             if (installed) installFakeModel(withHeavy, npu)
             if (!cpuFiles) check(cpuWeights().delete())
+            val store = KaraokeAssetStore(root, catalog)
+            val downloader = KaraokeDownloader(OkHttpClient())
             val controller = KaraokeController(
                 KaraokeEnvironment(
                     scope = backgroundScope,
                     ioDispatcher = if (ioRunsLater) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
-                    installer = releaseUrl?.let { KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture, it) }
-                        ?: KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
+                    installer = releaseUrl?.let { KaraokeInstaller(store, downloader, ABI, npuArchitecture, it) }
+                        ?: KaraokeInstaller(store, downloader, ABI, npuArchitecture),
                     profile = profile,
                     npuGuard = KaraokeNpuGuard(File(root, "npu-attempts")),
                     powerCondition = power,
                     storedSettings = stored,
-                    saveSettings = { saved += it },
+                    saveSettings = { saved.value += it },
                     onEnabledChanged = { enabled ->
                         enabledChanges += enabled
                         if (enabled) whenEnabled() else power.value = KaraokePowerCondition()
@@ -967,9 +971,11 @@ class KaraokeControllerTest {
         File(root, "manifest.json").writeText(if (withHeavy) manifest.replace("\"}]", heavy) else manifest)
     }
 
+    private val catalog = KaraokeRuntimeCatalog("Features: fp asimd atomics")
+
     private fun writeFakeRuntime() {
         val runtime = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/$ABI").apply { mkdirs() }
-        checkNotNull(KaraokeRuntimeCatalog.librariesFor(ABI)).forEach { File(runtime, it.fileName).writeText("x") }
+        checkNotNull(catalog.librariesFor(ABI)).forEach { File(runtime, it.fileName).writeText("x") }
     }
 
     private fun writeFakeNpuRuntime() {

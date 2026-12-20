@@ -50,20 +50,24 @@ internal fun readKaraokeDeviceProfile(context: Context): KaraokeDeviceProfile {
         totalMemoryMb = ((memory?.totalMem ?: 0L) / BYTES_PER_MB).toInt(),
         chipset = chipset.orEmpty(),
         abi = KaraokeRuntimeCatalog.selectAbi(Build.SUPPORTED_ABIS.toList(), Process.is64Bit()),
-        matrixUnit = hasMatrixUnit(readCpuInfo())
+        matrixUnit = hasMatrixUnit(cpuInfo)
     )
 }
 
 /** 工作线程可能在核心间迁移，不能用单个核心的扩展代表整机 */
-internal fun hasMatrixUnit(cpuInfo: String): Boolean {
+internal fun hasMatrixUnit(cpuInfo: String): Boolean = allCoresSupport(cpuInfo) { "sme" in it }
+
+internal fun allCoresSupport(cpuInfo: String, supports: (List<String>) -> Boolean): Boolean {
     var found = false
     for (line in cpuInfo.lineSequence()) {
         if (line.substringBefore(':').trim() != "Features") continue
-        if ("sme" !in line.substringAfter(':').split(' ', '\t')) return false
+        if (!supports(line.substringAfter(':').split(' ', '\t'))) return false
         found = true
     }
     return found
 }
+
+internal val cpuInfo: String by lazy(::readCpuInfo)
 
 private fun readCpuInfo(): String = try {
     File("/proc/cpuinfo").readText()

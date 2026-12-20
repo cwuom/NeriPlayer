@@ -22,13 +22,17 @@ private val RuntimeInstallLock = Any()
  *     runtime/<运行库版本>/<ABI>/   已校验的运行库，NPU 运行库按架构分目录
  *     downloads/                    未完成的下载，可以续传
  */
-internal class KaraokeAssetStore(private val root: File) {
+internal class KaraokeAssetStore(
+    private val root: File,
+    val catalog: KaraokeRuntimeCatalog = KaraokeRuntimeCatalog.device
+) {
     private val modelsDirectory = File(root, "models")
     private val downloadsDirectory = File(root, "downloads")
 
     val usableBytes: Long get() = (root.takeIf(File::exists) ?: root.parentFile ?: root).usableSpace
 
-    fun runtimeDirectory(abi: String): File = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/$abi")
+    fun runtimeDirectory(abi: String): File =
+        File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/${catalog.directoryName(abi)}")
 
     fun npuDirectory(architecture: String): File = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
 
@@ -87,7 +91,7 @@ internal class KaraokeAssetStore(private val root: File) {
     }
 
     fun isRuntimeInstalled(abi: String): Boolean {
-        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
+        val libraries = catalog.librariesFor(abi) ?: return false
         return libraries.allIn(runtimeDirectory(abi))
     }
 
@@ -105,7 +109,7 @@ internal class KaraokeAssetStore(private val root: File) {
     }
 
     fun installRuntime(archive: File, abi: String): Boolean {
-        val libraries = KaraokeRuntimeCatalog.librariesFor(abi) ?: return false
+        val libraries = catalog.librariesFor(abi) ?: return false
         return installLibraries(archive, libraries, runtimeDirectory(abi))
     }
 
