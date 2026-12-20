@@ -38,6 +38,16 @@ class LyricVocabularyTest {
     }
 
     @Test
+    fun repeatedInitialsKeepDistinctCuesAndThePerLineLimit() {
+        assertEquals(evidence("微笑"), evidence("不开心，但开心又开心"))
+        assertEquals(evidence("开心", "开心"), evidence("笑声和笑脸，又笑开了花"))
+        assertEquals(evidence("开心", "开心"), evidence("happy happy 笑声"))
+        assertEquals(evidence("开心"), evidence("not happy, happy happy"))
+        assertEquals(evidence("开心", "快乐"), evidence("笑脸", "笑声"))
+        assertTrue(evidence("不甜甜甜", "并不开心，不开心").isEmpty())
+    }
+
+    @Test
     fun mixedScriptsRespectNegationAndWordBoundaries() {
         for (line in listOf(
             "我並不ＨＡＰＰＹ", "我不是很joyful", "not 開心", "I’m ｎｏｔ ｒｅａｌｌｙ ｈａｐｐｙ",

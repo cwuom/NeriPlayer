@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.audio.analysis
 
 import java.text.Normalizer
+import java.util.regex.Pattern
 import kotlin.math.exp
 import moe.ouom.neriplayer.data.model.insight.MusicMood
 
@@ -211,7 +212,13 @@ internal object LyricMoodLexicon {
         )
     )
 
-    private val wordPattern = Regex("[a-z0-9_']+")
+    private val phrasesByInitial = phrases.flatMap { (mood, entries) ->
+        entries.map { mood to it }
+    }.groupBy { it.second.first() }
+    private val wordMoods = buildMap {
+        for ((mood, entries) in words) for (word in entries) put(word, mood)
+    }
+    private val wordPattern = Pattern.compile("[a-z0-9_']+")
     // 只保留英文单词内部的撇号，包围引号不能截断否定词或固定搭配
     private val surroundingQuotes = Regex("(?<![a-z])'|'(?![a-z])")
     private val spaces = Regex("[ \\t]+")
@@ -238,29 +245,53 @@ internal object LyricMoodLexicon {
 
     /** 返回每种情绪 0..1 的证据强度；同一句反复唱只算两次，避免副歌一句话定调。 */
     fun evidence(lyrics: List<TimedLyric>): Map<MusicMood, Float> {
-        val lines = lyrics.groupingBy {
-            Normalizer.normalize(it.text, Normalizer.Form.NFKC).lowercase()
-                .replace('’', '\'').replace('‘', '\'').replace(surroundingQuotes, " ")
-                .replace(spaces, " ").trim()
-        }.eachCount()
+        val lines = lyrics.groupingBy { normalizedLine(it.text) }.eachCount()
         if (lines.isEmpty()) return emptyMap()
         val hits = HashMap<MusicMood, Float>()
+        val counts = IntArray(MusicMood.entries.size)
+        val initials = HashSet<Char>()
         for ((line, count) in lines) {
             val weight = count.coerceAtMost(2).toFloat()
-            val tokens = affirmedWords(line)
+            counts.fill(0)
+            initials.clear()
+            countPhrases(line, counts, initials)
+            countWords(line, counts)
             for (mood in MusicMood.entries) {
-                val found = phrases[mood].orEmpty().count { affirmedPhrase(line, it) } +
-                    words[mood].orEmpty().count { it in tokens }
+                val found = counts[mood.ordinal]
                 if (found > 0) hits.merge(mood, weight * found.coerceAtMost(2), Float::plus)
             }
         }
         return hits.mapValues { 1f - exp(-it.value / SATURATION) }
     }
 
+    private fun normalizedLine(text: String): String {
+        var line = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+            .replace('’', '\'').replace('‘', '\'')
+        if ('\'' in line) line = line.replace(surroundingQuotes, " ")
+        if (' ' in line || '\t' in line) line = line.replace(spaces, " ")
+        return line.trim()
+    }
+
+    // 同一首字只查一次，短语第一次被否定时仍要检查后面肯定的唱法
+    private fun countPhrases(line: String, counts: IntArray, initials: MutableSet<Char>) {
+        for (initial in line) {
+            val candidates = phrasesByInitial[initial] ?: continue
+            if (!initials.add(initial)) continue
+            for ((mood, phrase) in candidates) {
+                if (counts[mood.ordinal] < 2 && affirmedPhrase(line, phrase)) counts[mood.ordinal]++
+            }
+        }
+    }
+
     // 混排歌词中，英文词和中文短语都可能被另一种语言否定
-    private fun affirmedWords(line: String): Set<String> = buildSet {
-        for (match in wordPattern.findAll(line)) {
-            if (!negatedBefore(line, match.range.first)) add(match.value)
+    private fun countWords(line: String, counts: IntArray) {
+        if (line.none { it in 'a'..'z' }) return
+        val found = HashSet<String>()
+        val match = wordPattern.matcher(line)
+        while (match.find()) {
+            val word = match.group()
+            val mood = wordMoods[word] ?: continue
+            if (!negatedBefore(line, match.start()) && found.add(word)) counts[mood.ordinal]++
         }
     }
 
