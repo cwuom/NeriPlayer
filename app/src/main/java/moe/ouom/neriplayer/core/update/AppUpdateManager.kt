@@ -170,9 +170,9 @@ internal class AppUpdateManager(
 
     /** 系统安装被取消或失败后重试；安装包还在就不重新下载 */
     fun retryInstall() {
-        val current = state.value
+        val current = state.value as? AppUpdateState.Failed ?: return
         val candidate = current.candidate ?: return
-        val apk = (current as? AppUpdateState.Failed ?: return).apk
+        val apk = current.apk
         NPLogger.i(TAG, "重试安装更新: version=${candidate.version}, hasPackage=${apk?.isFile == true}")
         if (apk == null || !apk.isFile) {
             downloadAndInstall()
@@ -182,10 +182,20 @@ internal class AppUpdateManager(
         beginInstall(candidate, apk)
         scope.launch {
             try {
+                // 部分系统会立即中止后续会话，仅在用户点重试后改用系统的 APK 文件入口
+                if (current.error == AppUpdateError.InstallAborted) {
+                    val intent = installer.prepareApkIntent(apk, candidate.apk)
+                    if (intent != null) {
+                        mutableState.value = AppUpdateState.Installing(candidate, apk, AppUpdateConfirmation.Apk)
+                        mutableConfirmation.value = intent
+                        return@launch
+                    }
+                }
                 installer.install(apk)
             } catch (error: Exception) {
                 ensureActive()
-                mutableState.value = failure(error, candidate, apk)
+                val invalid = error is AppUpdateException && error.error == AppUpdateError.Verification
+                mutableState.value = failure(error, candidate, apk.takeUnless { invalid })
             }
         }
     }
@@ -193,12 +203,14 @@ internal class AppUpdateManager(
     fun onInstallStatus(status: AppUpdateInstallStatus, message: String?, confirmation: Intent?) {
         val installing = state.value as? AppUpdateState.Installing
         NPLogger.i(TAG, "安装会话状态: $status, message=$message, hasConfirmation=${confirmation != null}, installing=${installing != null}")
+        if (installing?.confirmation == AppUpdateConfirmation.Apk) return
+        if (status != AppUpdateInstallStatus.PendingUserAction) mutableConfirmation.value = null
         when (status) {
             AppUpdateInstallStatus.PendingUserAction -> mutableConfirmation.value = confirmation
             // 自更新成功时进程通常已被系统结束，能收到说明安装器保留了旧进程
             AppUpdateInstallStatus.Success -> mutableState.value = AppUpdateState.Idle
             AppUpdateInstallStatus.Aborted -> installing?.let {
-                mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, it.candidate, it.apk, null)
+                mutableState.value = AppUpdateState.Failed(AppUpdateError.InstallAborted, it.candidate, it.apk, message)
             }
             AppUpdateInstallStatus.Failed -> mutableState.value = AppUpdateState.Failed(
                 AppUpdateError.Install, installing?.candidate, installing?.apk, message
@@ -206,8 +218,18 @@ internal class AppUpdateManager(
         }
     }
 
-    fun consumeConfirmation(intent: Intent) {
-        mutableConfirmation.compareAndSet(intent, null)
+    fun consumeConfirmation(intent: Intent): AppUpdateConfirmation? {
+        if (!mutableConfirmation.compareAndSet(intent, null)) return null
+        return (state.value as? AppUpdateState.Installing)?.confirmation ?: AppUpdateConfirmation.Session
+    }
+
+    // 打开 APK 不会再收到原会话的广播，返回时要允许再次重试
+    fun onApkInstallerResult(success: Boolean) {
+        val installing = state.value as? AppUpdateState.Installing ?: return
+        if (installing.confirmation != AppUpdateConfirmation.Apk) return
+        mutableState.value = if (success) AppUpdateState.Idle else {
+            AppUpdateState.Failed(AppUpdateError.InstallAborted, installing.candidate, installing.apk)
+        }
     }
 
     /** 确认页拉不起来时会话不会再回调，转为安装失败让用户重试，而不是一直停在安装中 */

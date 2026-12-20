@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <cache-path
+        name="app_update"
+        path="app-update/" />
     <files-path
         name="managed_local_media_internal"
         path="NeriPlayer/" />
