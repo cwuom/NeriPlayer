@@ -18,17 +18,24 @@ internal class WebDavArchiveObjects(
     private val lease: WebDavArchiveLease?,
     private val receipts: Map<String, String>
 ) {
-    private val listing by lazy { client.listArchiveFiles(checkNotNull(lease)) }
-    private val etags by lazy {
-        val listed = if (lease == null) null else listing.getOrNull()
-        listed?.associate { it.path to it.etag } ?: client.listArchiveETags(manifestUrl, lease).getOrDefault(emptyMap())
-    }
+    private var listing: Result<List<WebDavArchiveEntry>>? = null
+    private var etags = emptyMap<String, String>()
     private val verified = ConcurrentHashMap<String, String>()
     val reused = AtomicInteger()
     val downloaded = AtomicInteger()
 
+    /** 核对缓存的回调不能挂起，目录要提前读好，取消同步才能立刻断开这次请求；读不到时全部照旧下载 */
+    suspend fun loadETags() {
+        if (receipts.isEmpty()) return
+        val listed = if (lease == null) null else listed(lease).getOrNull()
+        etags = listed?.associate { it.path to it.etag } ?: client.listArchiveETags(manifestUrl, lease).getOrDefault(emptyMap())
+    }
+
     /** 清理无引用对象用的严格列表，与核对共用同一次请求 */
-    fun entries(): List<WebDavArchiveEntry> = listing.getOrThrow()
+    suspend fun entries(): List<WebDavArchiveEntry> = listed(checkNotNull(lease)).getOrThrow()
+
+    private suspend fun listed(lease: WebDavArchiveLease): Result<List<WebDavArchiveEntry>> =
+        listing ?: client.listArchiveFiles(lease).also { listing = it }
 
     fun verifyCached(path: String): Boolean {
         val expected = receipts[path] ?: return false

@@ -260,12 +260,15 @@ class SyncArchiveMetadataBudgetTest {
 
     @Test fun theLocalLedgerNeverMakesAValidRemoteArchiveUnreadable() = runBlocking {
         val legacy = SyncSong(id = 9, matchedLyric = "源中的全文")
-        val earlier = (1..50).map { legacy.copy(matchedLyric = "本机保留的第 $it 份全文") }
+        val localOnly = SyncSong(id = 10, matchedLyric = "只有本机账本才有的全文")
+        val earlier = (1..50).map { legacy.copy(matchedLyric = "本机保留的第 $it 份全文") } + localOnly
         fixture(input, 4, legacy).use { archive ->
             val recovery = MemoryRecovery(earlier)
             val reader = repository(SyncArchiveMetadataLimits(maxObjects = 3), recovery)
             repeat(2) {
-                reader.readDataset(archive.content, reader.playbackDatasets, { it }, { it }, archive::fetch).getOrThrow().close()
+                reader.readDataset(archive.content, reader.playbackDatasets, { it }, { it }, archive::fetch).getOrThrow().use { dataset ->
+                    assertEquals(localOnly.matchedLyric, dataset.data.lyricOverrides.single { it.id == localOnly.id }.matchedLyric)
+                }
             }
             assertEquals(1, recovery.recoveries)
             assertEquals(earlier + legacy, recovery.preservedLyrics())

@@ -113,12 +113,13 @@ internal class WebDavSyncBackend(
     ): Result<SyncDatasetRemoteSnapshot<Version>> {
         val protocol = authorizedProtocol(content).getOrElse { return Result.failure(it) }
         val started = System.nanoTime()
+        objects.loadETags()
         val dataset = archive.readDataset(content, datasetStore, decoder::sanitize, decoder::sanitize, verifyRemoteObjects = true,
             cachedRemoteVerifier = { path, _ -> objects.verifyCached(path) }, fetch = objects::fetch)
             .onFailure { NPLogger.e(TAG, "Failed to read remote archive", it) }.getOrElse { return Result.failure(it) }
         NPLogger.i(TAG, "WebDAV archive read: ${(System.nanoTime() - started) / 1_000_000L} ms, " +
             "cached=${objects.reused.get()}, downloaded=${objects.downloaded.get()}")
-        webDavStorage.saveArchiveReceipts(maintenanceScope, objects.verifiedReceipts(archive.lastReferencedPaths))
+        rememberVerified(objects, archive.lastReferencedPaths)
         return observeCurrentSyncProtocol(
             SyncDatasetRemoteSnapshot(
                 dataset = sanitizeDataset(dataset),
@@ -126,6 +127,12 @@ internal class WebDavSyncBackend(
                 requiresMigrationUpload = requiresMigrationUpload || protocol < CURRENT_PROTOCOL_VERSION
             ), protocol, currentProtocolObserved
         )
+    }
+
+    /** 记录只用来省下一次下载，写不进去时照旧重新下载核对，不能让已经读好的归档作废 */
+    private fun rememberVerified(objects: WebDavArchiveObjects, paths: Set<String>) {
+        try { webDavStorage.saveArchiveReceipts(maintenanceScope, objects.verifiedReceipts(paths)) }
+        catch (error: Exception) { NPLogger.w(TAG, "Failed to save WebDAV archive receipts, objects will be downloaded again", error) }
     }
 
     /** 归档的版本；旧版本必须先得到迁移许可才继续下载 */
@@ -372,9 +379,10 @@ internal class WebDavSyncBackend(
 
     private suspend fun collectUnreferenced(content: ByteArray, expectedPaths: Set<String>, previousPaths: Set<String>, lease: WebDavArchiveLease) {
         val objects = archiveObjects(lease)
+        objects.loadETags()
         val current = archive.verifyRemoteClosure(content, { path, _ -> objects.verifyCached(path) }, objects::fetch).getOrThrow()
         require(current == expectedPaths) { "Published WebDAV closure does not match prepared archive" }
-        webDavStorage.saveArchiveReceipts(maintenanceScope, objects.verifiedReceipts(current))
+        rememberVerified(objects, current)
         deleteEligible(observeUnreferenced(current, previousPaths, objects), lease)
     }
 

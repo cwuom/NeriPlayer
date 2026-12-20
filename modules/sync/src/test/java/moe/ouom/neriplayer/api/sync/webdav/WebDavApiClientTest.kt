@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.api.sync.webdav
 
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.api.sync.testing.SyncHttpFixture
 import moe.ouom.neriplayer.data.model.sync.transport.WebDavConcurrencyToken
 import org.junit.Assert.assertArrayEquals
@@ -51,7 +52,7 @@ class WebDavApiClientTest {
     }
 
     @Test
-    fun `listing object ETags covers the manifest directory and skips query views`() {
+    fun `listing object ETags covers the manifest directory and skips query views`() = runBlocking {
         val name = "neriplayer-sync-v4-${"a".repeat(64)}.zst"
         val listing = """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/$name</d:href><d:propstat>
             <d:prop><d:resourcetype/><d:getetag>opaque</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status>

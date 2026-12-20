@@ -83,6 +83,7 @@ class SyncArchiveRepository private constructor(
     }
 
     suspend fun prepareCancellable(dataset: SyncDataset): SyncPreparedArchive = prepareSafely {
+        requireV4Legacy()
         val context = coroutineContext
         val original = prepareOriginal(dataset) { context.ensureActive() }
         bridge.prepare(original, retainedSource.resolve(legacySource), retainedSource.checksum, lastReferencedPaths) { context.ensureActive() }
@@ -137,7 +138,15 @@ class SyncArchiveRepository private constructor(
     }
 
     fun prepare(data: SyncData, checkActive: () -> Unit = {}): SyncPreparedArchive = prepareSafely {
+        requireV4Legacy()
         bridge.prepare(prepareOriginal(data, checkActive), retainedSource.resolve(legacySource), retainedSource.checksum, lastReferencedPaths, checkActive)
+    }
+
+    /** 只有共享正文形式的旧歌词来源写不进 V4，漏掉它会让其他设备失去这些歌词 */
+    private fun requireV4Legacy() {
+        if (sharedLegacy.current != null && legacySource == null) {
+            throw SyncArchiveCapacityException("Legacy lyric source requires sync archive v5")
+        }
     }
 
     internal fun prepareOriginal(data: SyncData, checkActive: () -> Unit = {}): SyncPreparedArchive {
@@ -165,8 +174,9 @@ class SyncArchiveRepository private constructor(
         verifyLegacyBudget(source.recordCount, source.rawDataBytes, openLegacySource(source), budget, checkActive)
     }
 
-    private fun verifyLegacyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
-        input.use { legacyArchive.verifyBudget(records, rawBytes, it, budget, checkActive) }
+    private fun verifyLegacyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget,
+        checkActive: () -> Unit, lyrics: SyncRecordLyrics = SyncRecordLyrics) {
+        input.use { legacyArchive.verifyBudget(records, rawBytes, it, budget, lyrics, checkActive) }
     }
 
     private inline fun prepareSafely(block: () -> SyncPreparedArchive): SyncPreparedArchive = try {
@@ -369,7 +379,8 @@ class SyncArchiveRepository private constructor(
         context.ensureActive()
         val recovery = legacyRecovery
         if (recovery != null && recovery.isCompleted(source.receipt)) {
-            verifyLegacyBudget(source.records, source.rawBytes, source.file.inputStream().buffered(), budget) { context.ensureActive() }
+            // 已恢复过的来源不再写入账本，但仍按同样的预算计量，否则同一份归档在两台设备上结果不同
+            verifyLegacyBudget(source.records, source.rawBytes, source.file.inputStream().buffered(), budget, { context.ensureActive() }, loaded.lyrics)
             return recovery.preservedLyrics().also { context.ensureActive() }
         }
         val data = legacyArchive.read(source, loaded.lyrics, budget) { context.ensureActive() }

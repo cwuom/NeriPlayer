@@ -73,14 +73,17 @@ class WebDavArchiveListingTest {
         assertThrows(IOException::class.java) { read("<d:response/>".repeat(100_001)) }
     }
 
-    @Test fun `validators are read entry by entry and unreadable entries are skipped`() {
-        val weak = "neriplayer-sync-v4-${"b".repeat(64)}.zst"
-        val untagged = "neriplayer-sync-v4-${"c".repeat(64)}.zst"
-        val items = item("/dav/$owned") + item("/dav/$weak", etag = "W/\"weak\"") +
-            item("/dav/$untagged").replace("<d:getetag>\"etag\"</d:getetag>", "") + item("/dav/neriplayer-sync-v4-${"d".repeat(64)}.zst", etag = "") +
+    @Test fun `validators are read entry by entry and entries that prove nothing are skipped`() {
+        fun name(letter: String) = "neriplayer-sync-v4-${letter.repeat(64)}.zst"
+        val bare = name("b")
+        val items = item("/dav/$owned") + item("/dav/$bare", etag = "bare-tag") +
+            item("/dav/${name("c")}").replace("<d:getetag>\"etag\"</d:getetag>", "") + item("/dav/${name("d")}", etag = "") +
+            item("/dav/${name("e")}", etag = "W/\"weak\"") + item("/dav/${name("f")}", etag = "w/\"weak\"") +
+            item("/dav/${name("0")}", collection = true) + item("/dav/${name("1")}/") +
+            item("/dav/${name("2")}", etag = "\"one\"") + item("/dav/${name("2")}", etag = "\"two\"") +
             item("/dav/notes.txt") + item("/other/$owned") + item("https://other.test/dav/$owned")
         val tags = WebDavArchiveListing.readETags(response(207, "<d:multistatus xmlns:d=\"DAV:\">$items</d:multistatus>"), root)
-        assertEquals(mapOf(owned to "\"etag\"", weak to "W/\"weak\""), tags)
+        assertEquals(mapOf(owned to "\"etag\"", bare to "bare-tag"), tags)
         assertThrows(WebDavApiException::class.java) { WebDavArchiveListing.readETags(response(403, ""), root) }
     }
 

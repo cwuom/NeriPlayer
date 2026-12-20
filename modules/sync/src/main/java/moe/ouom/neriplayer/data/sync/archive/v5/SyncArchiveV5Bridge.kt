@@ -74,7 +74,7 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
         }
 
         private fun patched(next: Records, remote: SyncArchiveV5Remote): SyncArchiveV5Main? {
-            val base = retained.find(remote.manifest.main.base) ?: return null
+            val base = retained.find(remote.manifest.main.base, checkActive) ?: return null
             val file = difference(base, next.file, remote.patchLimit * MAX_PATCH_RATIO) ?: return null
             val patch = SyncArchiveV4TreeWriter(objects, checkActive)
             val stream = patch.write(listOf(file))
@@ -112,14 +112,15 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
         }
     }
 
+    /** 只读取，不改变下一次发布的基线；调用方确认整份归档可用后再 [retain] */
     suspend fun load(content: ByteArray, maximumLyricBytes: Long, verifyRemote: Boolean,
         fetch: suspend (String) -> Result<ByteArray>,
         cachedRemoteVerifier: ((String, ByteArray) -> Boolean)?, checkActive: () -> Unit): SyncLoadedArchive {
-        remote = null
         val manifest = SyncArchiveV5Format.readManifest(content)
         // 正文总量写在清单里，超出本机承受范围时不必先下载
         if (manifest.pool.bodyBytes > maximumLyricBytes) throw SyncArchiveCapacityException("Sync lyrics exceed safe capacity")
-        requireStorage(manifest)
+        val reusable = retained.find(manifest.main.base, checkActive)
+        requireStorage(manifest, reusable)
         suspend fun part(stream: SyncArchiveV4Stream): Part =
             SyncArchiveV4TreeReader(objects, fetch, verifyRemote, cachedRemoteVerifier).let { Part(it.read(stream), it.refs) }
         val base = part(manifest.main.base.stream)
@@ -128,7 +129,7 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
         val pool = part(manifest.pool.stream)
         val workspace = SyncArchiveWorkspace.create(directory)
         try {
-            val baseFile = retained.find(manifest.main.base) ?: unpack(manifest.main.base, base.leaves, workspace.directory, "main.records", checkActive)
+            val baseFile = reusable ?: unpack(manifest.main.base, base.leaves, workspace.directory, "main.records", checkActive)
             val legacyFile = unpack(manifest.legacy, legacy.leaves, workspace.directory, "legacy.records", checkActive)
             requireLegacyRecords(manifest.legacy, legacyFile, checkActive)
             val bodies = SyncLyricPoolBodies.load(pool.leaves, manifest.pool, File(workspace.directory, "lyrics"),
@@ -136,7 +137,7 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
             val source = SyncLoadedLegacy(manifest.legacy.rawHash, manifest.legacy.records, manifest.legacy.rawBytes, legacyFile)
             return SyncLoadedArchive(manifest.header, manifest.main.records, manifest.main.rawBytes,
                 (base.refs + patch.refs + legacy.refs + pool.refs).mapTo(LinkedHashSet()) { it.path },
-                { open(manifest.main, baseFile, patch.leaves) }, source.takeIf { it.records > 0L }, workspace,
+                { open(manifest.main, baseFile, patch.leaves, checkActive) }, source.takeIf { it.records > 0L }, workspace,
                 SyncLyricPoolReader(bodies, maximumLyricBytes), bodies,
                 SyncLoadedRemote(SyncArchiveV5Remote(manifest, base.refs, patch.refs, legacy.refs, bodies.index), baseFile))
         } catch (failure: Throwable) {
@@ -158,10 +159,11 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
         retained.clear()
     }
 
-    private fun open(main: SyncArchiveV5Main, base: File, patch: List<SyncArchiveV4Ref>): InputStream {
+    private fun open(main: SyncArchiveV5Main, base: File, patch: List<SyncArchiveV4Ref>, checkActive: () -> Unit): InputStream {
         val input = base.inputStream().buffered()
         if (main.patch.root == null) return input
-        return SyncVerifiedRecords(SyncRecordPatch.apply(input, main.base.records, SyncArchiveV4InputStream(patch, objects).buffered()), main.rawBytes, main.rawHash)
+        val records = SyncRecordPatch.apply(input, main.base.records, SyncArchiveV4InputStream(patch, objects).buffered(), checkActive)
+        return SyncVerifiedRecords(records, main.rawBytes, main.rawHash)
     }
 
     private fun unpack(records: SyncArchiveV5Records, leaves: List<SyncArchiveV4Ref>, workspace: File, name: String, checkActive: () -> Unit): File {
@@ -184,9 +186,10 @@ internal class SyncArchiveV5Bridge(private val directory: File, private val rele
         }
     }
 
-    /** 还原后的大小写在清单里，放不下时在下载和解包之前就停止，不把设备存储写满 */
-    private fun requireStorage(manifest: SyncArchiveV5Manifest) {
-        val restored = Math.addExact(Math.addExact(manifest.main.base.rawBytes, manifest.legacy.rawBytes), manifest.pool.bodyBytes)
+    /** 还原后的大小写在清单里，放不下时在下载和解包之前就停止，不把设备存储写满；本机已有的基线不必再写一份 */
+    private fun requireStorage(manifest: SyncArchiveV5Manifest, reusableBase: File?) {
+        val base = if (reusableBase == null) manifest.main.base.rawBytes else 0L
+        val restored = Math.addExact(Math.addExact(base, manifest.legacy.rawBytes), manifest.pool.bodyBytes)
         val available = directory.usableSpace
         if (available > 0L && restored > available) throw SyncArchiveCapacityException("Sync archive exceeds available storage")
     }

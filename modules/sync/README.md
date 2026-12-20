@@ -194,7 +194,7 @@ V4 传输时每段歌词只存一份，读取时却要还原成每条记录都�
 - 生产读取强制验证完整远端对象闭包
 - 本地缓存命中不能证明远端对象存在
 - 完整读回并核对过的对象，按同步地址记下它的 ETag；上传成功本身不算核对。之后用一次目录列表核对，ETag 未变且本地缓存通过哈希校验的对象不再下载
-- 列表缺少该对象、没有 ETag 或 ETag 有变化时，照常下载并完整校验
+- 列表缺少该对象、没有 ETag、ETag 有变化，或只有弱 ETag、条目是目录、同一对象列出不同 ETag 而无法证明内容没变时，照常下载并完整校验
 
 #### WebDAV 租期上限与释放
 
@@ -506,7 +506,7 @@ V4 transfers each lyric once, but reading rebuilds a raw stream in which every r
 - Production reads verify the complete remote object closure
 - A local cache hit does not prove remote availability
 - The ETag of an object is recorded per target once it has been read back and verified; a successful upload alone does not count. Later reads check it with one directory listing, and objects with an unchanged ETag and a cached copy that passes its hash are not downloaded again
-- Objects that are missing from the listing, have no ETag, or have a different one are downloaded and fully verified as before
+- Objects that are missing from the listing, have no ETag, or have a different one are downloaded and fully verified as before. So are objects whose listing cannot prove the bytes unchanged: a weak ETag, a collection, or conflicting ETags for one object
 
 #### WebDAV lease cap and release
 

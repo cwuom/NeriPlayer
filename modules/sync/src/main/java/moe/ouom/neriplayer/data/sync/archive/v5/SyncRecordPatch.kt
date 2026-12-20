@@ -71,8 +71,13 @@ internal object SyncRecordPatch {
         return false
     }
 
-    /** 还原后的记录流；基线和补丁必须恰好用完，基线条数也要与清单一致 */
-    fun apply(base: InputStream, baseRecords: Long, patch: InputStream): InputStream = PatchedRecords(base, baseRecords, patch)
+    /** 还原后的记录流；基线和补丁必须恰好用完，基线条数也要与清单一致。两个输入都归它关闭，打开失败时也一样 */
+    fun apply(base: InputStream, baseRecords: Long, patch: InputStream, checkActive: () -> Unit): InputStream = try {
+        PatchedRecords(base, baseRecords, patch, checkActive)
+    } catch (failure: Throwable) {
+        for (input in listOf(patch, base)) try { input.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+        throw failure
+    }
 
     /** 在前方有限范围内找跳过与插入之和最小的公共记录；找不到就整段替换，由补丁大小决定是否重写基线 */
     private fun nearestCommon(source: Window, target: Window): Pair<Int, Int> {
@@ -94,6 +99,8 @@ internal object SyncRecordPatch {
     private class Window(private val frames: SyncRecordFrames) {
         private val buffer = ArrayDeque<SyncRecordFrame>()
         private val positions = HashMap<SyncRecordFrame, Long>()
+        /** 内容相同的记录很少，只有它们才记下后面各次出现的位置 */
+        private val repeats = HashMap<SyncRecordFrame, ArrayDeque<Long>>()
         private var first = 0L
         private var bytes = 0L
         val size: Int get() = buffer.size
@@ -114,14 +121,26 @@ internal object SyncRecordPatch {
         fun drop(): SyncRecordFrame {
             val frame = buffer.removeFirst()
             bytes -= frame.bytes.size
-            if (positions[frame] == first) positions.remove(frame)
             first++
+            advancePosition(frame)
             return frame
+        }
+
+        /** 窗口里还有同样的记录时改指向下一条，后面才能继续照抄 */
+        private fun advancePosition(frame: SyncRecordFrame) {
+            val later = repeats[frame]
+            if (later == null) {
+                positions.remove(frame)
+                return
+            }
+            positions[frame] = later.removeFirst()
+            if (later.isEmpty()) repeats.remove(frame)
         }
 
         private fun load(): Boolean {
             val frame = frames.next() ?: return false
-            positions.putIfAbsent(frame, first + buffer.size)
+            val position = first + buffer.size
+            if (positions.putIfAbsent(frame, position) != null) repeats.getOrPut(frame) { ArrayDeque() }.addLast(position)
             buffer.addLast(frame)
             bytes += frame.bytes.size
             return true
@@ -130,10 +149,12 @@ internal object SyncRecordPatch {
 
     private class Writer(private val output: OutputStream, private val maximum: Long) {
         private var copied = 0L
-        private var bytes = magic.size.toLong()
-        val fits: Boolean get() = bytes <= maximum
+        private var bytes = 0L
+        /** 放不下时停在上限以内，之后不再写出任何内容 */
+        var fits = true
+            private set
 
-        init { output.write(magic) }
+        init { write(magic) }
 
         fun copy() { copied++ }
 
@@ -146,10 +167,10 @@ internal object SyncRecordPatch {
             flushCopies()
             if (count == 0) return
             operation(ADD, count.toLong())
-            repeat(count) {
-                val frame = next().bytes
-                output.write(frame)
-                bytes += frame.size
+            var left = count
+            while (fits && left > 0) {
+                write(next().bytes)
+                left--
             }
         }
 
@@ -165,13 +186,19 @@ internal object SyncRecordPatch {
         }
 
         private fun operation(kind: Int, count: Long) {
-            val wire = SyncCompactWire.number((count shl 2) or kind.toLong())
-            output.write(wire)
-            bytes += wire.size
+            write(SyncCompactWire.number((count shl 2) or kind.toLong()))
+        }
+
+        private fun write(content: ByteArray) {
+            fits = fits && content.size <= maximum - bytes
+            if (!fits) return
+            output.write(content)
+            bytes += content.size
         }
     }
 
-    private class PatchedRecords(private val baseInput: InputStream, private var unread: Long, private val patch: InputStream) : InputStream() {
+    private class PatchedRecords(private val baseInput: InputStream, private var unread: Long, private val patch: InputStream,
+        private val checkActive: () -> Unit) : InputStream() {
         private val base = SyncRecordFrames(baseInput)
         private val added = SyncRecordFrames(patch)
         private var current = ByteArray(0)
@@ -199,7 +226,11 @@ internal object SyncRecordPatch {
                 val frame = (if (operation == ADD) added else base).next()
                 requireNotNull(frame) { "Sync patch refers to missing records" }
                 if (operation != ADD) unread--
-                if (operation == SKIP) continue
+                if (operation == SKIP) {
+                    // 大批删除会在一次读取里连续跳过很多记录，外层来不及检查取消
+                    checkActive()
+                    continue
+                }
                 current = frame.bytes
                 position = 0
             }

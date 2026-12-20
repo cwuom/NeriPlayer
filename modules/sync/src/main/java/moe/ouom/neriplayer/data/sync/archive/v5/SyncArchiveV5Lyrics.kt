@@ -1,6 +1,10 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package moe.ouom.neriplayer.data.sync.archive.v5
 
 import java.security.MessageDigest
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
 import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
@@ -133,6 +137,10 @@ internal class SyncLyricPoolReader(private val pool: SyncLyricPoolBodies, maximu
     override fun override(song: SyncSong): SyncSong = SyncLyricTexts.map(song, ::text)
 
     override fun container(song: SyncSong): SyncSong = song.also(::requireWithoutLyrics)
+
+    override fun measure(payload: ByteArray) {
+        for (key in sharedLyricKeys(ProtoBuf.decodeFromByteArray<SyncSong>(payload))) expansion.add(pool.size(key))
+    }
 
     private fun text(value: String?): String? {
         if (value.isNullOrEmpty()) return value

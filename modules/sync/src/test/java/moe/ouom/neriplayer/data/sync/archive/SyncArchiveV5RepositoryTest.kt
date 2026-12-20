@@ -202,6 +202,8 @@ class SyncArchiveV5RepositoryTest {
             manifest.copy(schema = 2),
             totals(main.base.records, -1), totals(-1, main.base.rawBytes), totals(main.base.rawBytes, main.base.rawBytes),
             totals(0, 5), totals(1, 5),
+            // 没有补丁时结果就是基线本身，大小也必须相同
+            manifest.copy(main = main.copy(rawBytes = main.rawBytes - 1)),
             manifest.copy(legacy = main.base.copy(rawBytes = SyncArchiveV5Format.MAX_LEGACY_BYTES + 1)),
             manifest.copy(main = main.copy(patch = stream.copy(rawBytes = main.rawBytes * 8))),
             manifest.copy(main = main.copy(patch = stream, rawBytes = main.base.rawBytes + stream.rawBytes + 1)),
@@ -271,6 +273,73 @@ class SyncArchiveV5RepositoryTest {
         val huge = SyncArchiveV5Format.manifest(manifest.copy(main = manifest.main.copy(rawBytes = 1L shl 55, base = manifest.main.base.copy(rawBytes = 1L shl 55, rawHash = "0".repeat(64)), rawHash = "0".repeat(64))))
         val failure = SyncArchiveRepository(temporary.newFolder()).read(huge) { error("must not download") }.exceptionOrNull()
         assertTrue(failure is SyncArchiveCapacityException)
+    }
+
+    @Test fun aRetainedBaseDoesNotNeedRoomForASecondCopy() = runBlocking {
+        val published = publish(library(200)) { it.prepareV5(this) }
+        val manifest = SyncArchiveV5Format.readManifest(published.content)
+        val folder = temporary.newFolder()
+        var free = Long.MAX_VALUE
+        val device = SyncArchiveRepository(object : File(folder.path) { override fun getUsableSpace() = free })
+        read(published, device).close()
+        free = manifest.pool.bodyBytes
+        assertTrue(manifest.main.base.rawBytes > 0)
+        read(published, device).close()
+        File(folder, "v5-base.records").delete()
+        val failure = device.read(published.content) { error("must not download") }.exceptionOrNull()
+        assertTrue("$failure", failure is SyncArchiveCapacityException)
+    }
+
+    @Test fun verifyingAPublicationKeepsTheStateOfTheNextOne() = runBlocking {
+        val writer = SyncArchiveRepository(temporary.newFolder())
+        writer.captureLegacyLyrics(SyncData(lyricOverrides = listOf(SyncSong(id = 9, album = "netease", originalLyric = "旧歌词".repeat(40)))))
+        val published = publish(library(20), writer) { it.prepareV5(this) }
+        val device = SyncArchiveRepository(temporary.newFolder())
+        dataset(device, published).use { dataset ->
+            assertEquals(published.objects.keys, device.verifyRemoteClosure(published.content, published::fetch).getOrThrow())
+            device.prepareV5(dataset).use { again -> assertEquals(published.objects.keys, again.paths) }
+        }
+    }
+
+    @Test fun aSharedLegacySourceIsNeverLeftOutOfAV4Archive() = runBlocking {
+        val old = SyncSong(id = 9, album = "netease", originalLyric = "旧歌词".repeat(40))
+        val writer = SyncArchiveRepository(temporary.newFolder())
+        writer.captureLegacyLyrics(SyncData(lyricOverrides = listOf(old)))
+        val published = publish(library(2), writer) { it.prepareV5(this) }
+        val reader = SyncArchiveRepository(temporary.newFolder())
+        dataset(reader, published).use { dataset ->
+            for (prepare in listOf<suspend () -> SyncPreparedArchive>(
+                { reader.prepare(library(2)) }, { reader.prepareCancellable(library(2)) }, { reader.prepareCancellable(dataset) })) {
+                val failure = runCatching { prepare().close() }.exceptionOrNull()
+                assertTrue("$failure", failure is SyncArchiveCapacityException)
+            }
+            val legacy = SyncArchiveV5Format.readManifest(published.content).legacy
+            assertEquals(1L, legacy.records)
+            assertEquals(legacy, SyncArchiveV5Format.readManifest(Published(reader.prepareV5(dataset)).content).legacy)
+        }
+    }
+
+    @Test fun aRecoveredLegacySourceStillCountsTowardsTheExpandedLyrics() = runBlocking {
+        val text = "歌词".repeat(50)
+        val legacy = SyncSong(id = 99, album = "netease", matchedLyric = text)
+        fun main(count: Int) = SyncData(lastModified = 1, lyricOverrides = (1L..count).map {
+            SyncSong(id = it, album = "netease", matchedLyric = text, lyricSyncEdited = true, lyricSyncRevision = 2) })
+        // 展开上限是正文上限的四倍，来源自己也占一份
+        for ((count, fits) in listOf(3 to true, 4 to false)) {
+            val writer = SyncArchiveRepository(temporary.newFolder())
+            writer.captureLegacyLyrics(SyncData(lyricOverrides = listOf(legacy)))
+            val published = publish(main(count), writer) { it.prepareV5(this) }
+            val manifest = SyncArchiveV5Format.readManifest(published.content)
+            for (recovered in listOf(false, true)) {
+                val recovery = LedgerRecovery().apply { if (recovered) receipts += manifest.legacy.rawHash }
+                val reader = SyncArchiveRepository(temporary.newFolder(), SyncArchiveMetadataLimits(), recovery,
+                    SyncArchiveExpandedLimits(SyncArchiveMetadataLimits(), manifest.pool.bodyBytes))
+                val result = reader.readDataset(published.content, reader.playbackDatasets, { it }, { it }, published::fetch)
+                result.getOrNull()?.close()
+                assertEquals("$count songs, recovered=$recovered: ${result.exceptionOrNull()}", fits, result.isSuccess)
+                if (!fits) assertTrue(result.exceptionOrNull() is SyncArchiveCapacityException)
+            }
+        }
     }
 
     @Test fun aLargeLegacySourceFitsEvenWhenTheLibraryItselfIsSmall() = runBlocking {

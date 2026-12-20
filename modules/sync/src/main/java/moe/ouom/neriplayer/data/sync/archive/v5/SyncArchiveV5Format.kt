@@ -101,14 +101,15 @@ internal object SyncArchiveV5Format {
         validateRecords(value.base)
         validateTotals(value.records, value.rawBytes, value.rawHash)
         SyncArchiveV4Format.validateStream(value.patch)
-        if (value.patch.root == null) {
-            require(value.records == value.base.records && value.rawHash == value.base.rawHash) { "Sync v5 records differ without a patch" }
-        }
+        if (value.patch.root == null) require(isBase(value)) { "Sync v5 records differ without a patch" }
         // 补丁只含操作和插入的记录，输出只能来自基线和补丁，两个方向都能在下载前算出上界
         val operations = Math.multiplyExact(Math.addExact(Math.addExact(value.base.records, value.records), 1L), OPERATION_BYTES)
         require(value.patch.rawBytes <= Math.addExact(operations, value.rawBytes)) { "Sync v5 patch exceeds its output" }
         require(value.rawBytes <= Math.addExact(value.base.rawBytes, value.patch.rawBytes)) { "Sync v5 records exceed their source" }
     }
+
+    private fun isBase(value: SyncArchiveV5Main): Boolean =
+        value.records == value.base.records && value.rawBytes == value.base.rawBytes && value.rawHash == value.base.rawHash
 
     private fun validateRecords(value: SyncArchiveV5Records) {
         SyncArchiveV4Format.validateStream(value.stream)

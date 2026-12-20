@@ -46,10 +46,14 @@ internal class SyncLyricPoolIndex(val groups: List<SyncLyricGroup>) {
 /** 已解码的正文放在工作区文件里，只有被引用的歌词才会变成字符串 */
 internal class SyncLyricPoolBodies private constructor(val index: SyncLyricPoolIndex, private val file: RandomAccessFile) : Closeable {
     fun read(key: SyncLyricKey): ByteArray {
-        val location = requireNotNull(index.find(key)) { "Missing shared lyric body" }
+        val location = locate(key)
         file.seek(location.offset)
         return ByteArray(location.size).also(file::readFully)
     }
+
+    fun size(key: SyncLyricKey): Int = locate(key).size
+
+    private fun locate(key: SyncLyricKey) = requireNotNull(index.find(key)) { "Missing shared lyric body" }
 
     override fun close() = file.close()
 

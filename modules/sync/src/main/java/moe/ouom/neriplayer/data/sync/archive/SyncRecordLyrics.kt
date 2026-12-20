@@ -8,5 +8,8 @@ internal interface SyncRecordLyrics {
     fun override(song: SyncSong): SyncSong = SyncLyricTexts.share(song)
     fun container(song: SyncSong): SyncSong = SyncLyricTexts.share(song)
 
+    /** 不还原文本，只把这条记录引用的歌词计入展开预算；全文内嵌时已随记录本身计量 */
+    fun measure(payload: ByteArray) = Unit
+
     companion object : SyncRecordLyrics
 }

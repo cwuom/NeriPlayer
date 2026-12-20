@@ -167,8 +167,7 @@ class WebDavApiClient(
                 parseFileContent(response, remoteUrl, cancel)
             }
             try {
-                if (lease != null) lease.executeCancellable(request, parse)
-                else executeWebDavArchiveRead(client.newCall(request.build()), parse)
+                executeCancellable(request, lease, parse)
             } catch (missing: WebDavFileNotFoundException) {
                 directoryProbe.requireExistsCancellable(remoteUrl, lease)
                 throw missing
@@ -244,16 +243,16 @@ class WebDavApiClient(
         }
     }
 
-    fun listArchiveFiles(lease: WebDavArchiveLease): Result<List<WebDavArchiveEntry>> = syncTransportResult {
-        execute(listingRequest(lease.root), lease) { response, _ -> WebDavArchiveListing.read(response, lease.root) }
+    suspend fun listArchiveFiles(lease: WebDavArchiveLease): Result<List<WebDavArchiveEntry>> = suspendSyncTransportResult {
+        executeCancellable(listingRequest(lease.root), lease) { response, _ -> WebDavArchiveListing.read(response, lease.root) }
     }.onFailure { NPLogger.w(TAG, "List WebDAV archive files failed", it) }
 
     /** 归档目录里各对象当前的 ETag，不要求服务器支持锁或强 ETag */
-    fun listArchiveETags(manifestUrl: String, lease: WebDavArchiveLease?): Result<Map<String, String>> = syncTransportResult {
+    suspend fun listArchiveETags(manifestUrl: String, lease: WebDavArchiveLease?): Result<Map<String, String>> = suspendSyncTransportResult {
         val root = lease?.root ?: WebDavArchiveLease.collectionRoot(manifestUrl)
         // query 可能选择其它资源视图，列出来的不一定是同一批对象
         if (root.encodedQuery != null) emptyMap()
-        else execute(listingRequest(root), lease) { response, _ -> WebDavArchiveListing.readETags(response, root) }
+        else executeCancellable(listingRequest(root), lease) { response, _ -> WebDavArchiveListing.readETags(response, root) }
     }.onFailure { NPLogger.w(TAG, "List WebDAV archive ETags failed, objects will be downloaded for verification", it) }
 
     private fun listingRequest(root: HttpUrl): Request.Builder =
@@ -274,6 +273,10 @@ class WebDavApiClient(
             }
         }
     }.onFailure { NPLogger.w(TAG, "Delete WebDAV archive object failed: path=${entry.path}", it) }
+
+    private suspend fun <T> executeCancellable(request: Request.Builder, lease: WebDavArchiveLease?, parse: (Response, () -> Unit) -> T): T =
+        if (lease != null) lease.executeCancellable(request, parse)
+        else executeWebDavArchiveRead(client.newCall(request.build()), parse)
 
     private fun <T> execute(request: Request.Builder, lease: WebDavArchiveLease?, parse: (Response, () -> Unit) -> T): T {
         if (lease != null) return lease.execute(request, parse)

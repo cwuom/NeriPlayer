@@ -107,6 +107,23 @@ class WebDavArchiveGcHttpTest {
     }
 
     @Test
+    fun `receipts that cannot be saved only cost another download`() = runTest {
+        for (locking in listOf(true, false)) {
+            val fixture = Fixture()
+            if (!locking) fixture.lockStatus = 403
+            fixture.receiptFailure = IllegalStateException("preferences are unavailable")
+            fixture.archive.playbackDatasets.fromLegacy(payload).use { data ->
+                fixture.backend.upload(data, WebDavSyncBackend.Version(null, true)).getOrThrow()
+            }
+            val before = fixture.objectReads()
+            repeat(2) {
+                fixture.backend.fetch().getOrThrow().dataset!!.use { assertEquals(payload.playlists.single().id, it.data.playlists.single().id) }
+            }
+            assertEquals(before + 2 * fixture.objectCount(), fixture.objectReads())
+        }
+    }
+
+    @Test
     fun `a legacy backup rewritten after it was read is merged again instead of being replaced`() = runTest {
         val fixture = Fixture()
         fixture.files["backup"] = "first".toByteArray()
@@ -1298,6 +1315,7 @@ class WebDavArchiveGcHttpTest {
         var uptimeMs = 1_000L
         var gcState = WebDavArchiveGcState()
         var receipts = emptyMap<String, String>()
+        var receiptFailure: Exception? = null
         var supported = false
         var lockStatus = 200
         var lockTimeout = "Second-300"
@@ -1327,7 +1345,7 @@ class WebDavArchiveGcHttpTest {
                 "saveLastRemoteFingerprint" -> { savedRemoteFingerprint = call.arguments[0] as String; null }
                 "archiveLockSupported" -> supported
                 "archiveReceipts" -> receipts
-                "saveArchiveReceipts" -> { receipts = call.arguments[1] as Map<String, String>; null }
+                "saveArchiveReceipts" -> { receiptFailure?.let { throw it }; receipts = call.arguments[1] as Map<String, String>; null }
                 "archiveGcState" -> gcState
                 "rememberArchiveLock" -> { supported = true; null }
                 "saveArchiveGcState" -> { gcState = call.arguments[1] as WebDavArchiveGcState; null }

@@ -105,9 +105,11 @@ internal class SyncLegacyLyricArchive(private val cache: SyncArchiveCache,
         return SyncData(lyricOverrides = candidates)
     }
 
-    fun verifyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget, checkActive: () -> Unit) {
-        SyncArchiveRecords.visitRetained(input, records, rawBytes, budget, checkActive) { kind, _ ->
+    fun verifyBudget(records: Long, rawBytes: Long, input: InputStream, budget: SyncArchiveMetadataBudget,
+        lyrics: SyncRecordLyrics = SyncRecordLyrics, checkActive: () -> Unit) {
+        SyncArchiveRecords.visitRetained(input, records, rawBytes, budget, checkActive) { kind, payload ->
             require(kind == LEGACY_RECORD_KIND) { "Legacy lyric source contains unrelated records" }
+            lyrics.measure(payload)
         }
     }
 
