@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -307,6 +308,7 @@ fun DetailScreen(
 ) {
 
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     val loadFailure = ui.error
     if (loadFailure != null && (ui.header == null || isNeteaseCollectionHeaderForRoute(ui.header, playlistId, playlistSource))) {
@@ -483,7 +485,7 @@ fun DetailScreen(
                                         val result = AppContainer.neteasePlaylistFavoriteSync.setFavorite(
                                             playlist = item, favorite = !isFavorite, offlineMode = offlineMode
                                         )
-                                        result.errorMessage?.let { snackbarHostState.showNeriSnackbar(context.getString(it)) }
+                                        result.errorMessage?.let { snackbarHostState.showNeriSnackbar(resources.getString(it)) }
                                     }
                                 }) {
                                     Icon(
