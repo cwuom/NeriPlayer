@@ -117,8 +117,8 @@ internal class LyricAlignInstaller(
 
     private fun neededFrom(manifest: ImportedFile): List<String> {
         val known = manifestText(manifest)?.let(::usableManifest) ?: return emptyList()
-        val runtime = abi?.let { runtimes.catalog.archiveFor(it, known.runtimePackages) }
-        return (wanted(known) + listOfNotNull(runtime)).map { it.name }
+        val runtime = abi?.let { runtimes.catalog.archivesFor(it, known.runtimePackages) }.orEmpty()
+        return (wanted(known) + runtime).map { it.name }
     }
 
     private fun installImports(picked: List<ImportedFile>): LyricAlignAssets {
@@ -175,7 +175,8 @@ internal class LyricAlignInstaller(
         var finished = 0L
         for (file in queue) {
             val part = files.partFile(file)
-            val source = if (file === KaraokeRuntimeCatalog.baselineArchive) karaokeBaseUrl else baseUrl
+            // 清单里没有的运行库只在卡拉 OK 的发布页上
+            val source = if (file === runtime && file !in manifest.runtimePackages.values) karaokeBaseUrl else baseUrl
             downloader.download(source + file.name, file, part) { onProgress(finished + it, total) }
             if (file === runtime) installRuntime(part, target) else files.installModel(part, file)
             finished += file.sizeBytes

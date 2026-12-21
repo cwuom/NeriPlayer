@@ -234,6 +234,31 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `an accelerated runtime comes along with the next model download`() {
+        val bytes = manifestJson().toByteArray()
+        runBlocking { installer().importFiles(listOf(KaraokeImportSource { bytes.inputStream() })) }
+        val manifest = checkNotNull(installer().cachedManifest())
+        val model = manifest.models.single()
+        val oldRuntime = store.runtimeDirectory(ABI).apply { mkdirs() }
+        checkNotNull(store.catalog.librariesFor(ABI)).forEach { File(oldRuntime, it.fileName).writeText("old") }
+        assertEquals(weights.size.toLong(), installer().pendingBytes(manifest, model))
+
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd atomics sme"))
+        val accelerated = KaraokeRuntimeCatalog.smeArchive
+        assertEquals(accelerated.sizeBytes + weights.size, installer().pendingBytes(manifest, model))
+        assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        }
+        assertEquals("/release/${accelerated.name}", server.takeRequest().url.encodedPath)
+
+        // 模型已经在手机上时，原来的运行库照样能用，不催着换
+        runBlocking { installer().importFiles(listOf(KaraokeImportSource { weights.inputStream() })) }
+        assertTrue(installer().isInstalled(model))
+        assertEquals(0L, installer().pendingBytes(manifest, model))
+        assertEquals(oldRuntime, checkNotNull(installer().specOf(model)).runtimeDirectory)
+    }
+
+    @Test
     fun `a partly downloaded file counts only for what is missing`() {
         files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
         val manifest = runBlocking { installer().refreshManifest() }

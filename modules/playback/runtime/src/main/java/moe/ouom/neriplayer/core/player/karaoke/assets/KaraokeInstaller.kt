@@ -12,7 +12,7 @@ import java.io.IOException
 
 /** 模型和运行库固定发布在这个 release 下，应用不经过 GitHub API，直接取文件 */
 internal const val KARAOKE_RELEASE_BASE_URL =
-    "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/"
+    "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/"
 internal const val KARAOKE_MANIFEST_NAME = "nvs-manifest.json"
 
 private const val MAX_MANIFEST_BYTES = 512L * 1024
@@ -135,12 +135,16 @@ internal class KaraokeInstaller(
 
     /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
-        val runtime = abi?.takeUnless(store::isRuntimeInstalled)?.let {
+        val runtime = abi?.takeIf { needsRuntime(it, model) }?.let {
             store.catalog.archiveFor(it, manifest.runtimePackages)
         }
         val weights = model.file.takeUnless(store::isInstalled)
         return listOfNotNull(runtime, weights).sumOf(store::missingBytes)
     }
+
+    // 装着的运行库能用就不催着换；反正要下载模型时，再一起换成最适合这台设备的
+    private fun needsRuntime(abi: String, model: KaraokeManifestModel): Boolean =
+        if (store.isInstalled(model.file)) !store.isRuntimeInstalled(abi) else !store.isBestRuntimeInstalled(abi)
 
     /** 读一遍磁盘：每个模型装了哪些版本、每个档位占多少空间，以及 target 的两个版本各差多少字节 */
     fun installedFiles(manifest: KaraokeManifest, target: KaraokeManifestModel?) = KaraokeInstalledFiles(
@@ -207,7 +211,7 @@ internal class KaraokeInstaller(
     ) {
         val targetAbi = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         requireSpace(pendingBytes(manifest, model))
-        if (!store.isRuntimeInstalled(targetAbi)) {
+        if (needsRuntime(targetAbi, model)) {
             val archive = store.catalog.archiveFor(targetAbi, manifest.runtimePackages)
             installArchive(archive, onProgress) { store.installRuntime(it, targetAbi) }
         }

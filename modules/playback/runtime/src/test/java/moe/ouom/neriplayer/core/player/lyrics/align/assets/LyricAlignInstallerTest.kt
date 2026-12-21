@@ -48,8 +48,15 @@ class LyricAlignInstallerTest {
     }
 
     @Test
-    fun `arm64 without LSE gets the shared runtime from karaoke even with the original lyric manifest`() {
-        LyricAlignReleaseServer(folder.root, KaraokeRuntimeCatalog("Features: fp asimd")).use { server ->
+    fun `arm64 without LSE gets the shared runtime from karaoke even with the original lyric manifest`() =
+        fetchesRuntimeFromKaraoke("Features: fp asimd", KaraokeRuntimeCatalog.baselineArchive.name)
+
+    @Test
+    fun `arm64 with sme gets the accelerated runtime from karaoke even with the original lyric manifest`() =
+        fetchesRuntimeFromKaraoke("Features: fp asimd atomics sme", KaraokeRuntimeCatalog.smeArchive.name)
+
+    private fun fetchesRuntimeFromKaraoke(features: String, archive: String) {
+        LyricAlignReleaseServer(folder.root, KaraokeRuntimeCatalog(features)).use { server ->
             server.publish(runtime = ByteArray(100))
             val installer = server.installer()
             val error = assertThrows(KaraokeInstallException::class.java) {
@@ -57,13 +64,24 @@ class LyricAlignInstallerTest {
             }
             assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
             assertEquals(
-                listOf("/release/$LYRIC_ALIGN_MANIFEST_NAME", "/karaoke/${KaraokeRuntimeCatalog.baselineArchive.name}"),
+                listOf("/release/$LYRIC_ALIGN_MANIFEST_NAME", "/karaoke/$archive"),
                 server.requestedPaths
             )
             server.installRuntime()
             val installed = runBlocking { installer.install { _, _ -> } }
             assertEquals(server.runtimes.runtimeDirectory(LyricAlignReleaseServer.ABI), installed.runtimeDirectory)
             assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"), server.requested.takeLast(3))
+        }
+    }
+
+    @Test
+    fun `the original runtime already on an sme device is used without another download`() {
+        LyricAlignReleaseServer(folder.root).use { it.installRuntime() }
+        LyricAlignReleaseServer(folder.root, KaraokeRuntimeCatalog("Features: fp asimd atomics sme")).use { server ->
+            server.publish(runtime = ByteArray(100))
+            val installed = runBlocking { server.installer().install { _, _ -> } }
+            assertEquals(LyricAlignReleaseServer.ABI, installed.runtimeDirectory.name)
+            assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "t.pte", "pron.bin"), server.requested)
         }
     }
 

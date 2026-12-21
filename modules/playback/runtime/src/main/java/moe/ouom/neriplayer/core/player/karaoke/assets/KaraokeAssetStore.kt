@@ -31,8 +31,16 @@ internal class KaraokeAssetStore(
 
     val usableBytes: Long get() = (root.takeIf(File::exists) ?: root.parentFile ?: root).usableSpace
 
-    fun runtimeDirectory(abi: String): File =
-        File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/${catalog.directoryName(abi)}")
+    /** 已经装好的那种构建；都没装时是最合适的那种该放的位置 */
+    fun runtimeDirectory(abi: String): File {
+        val builds = catalog.buildsFor(abi)
+        return directoryOf(builds.firstOrNull(::isBuildInstalled) ?: builds.first())
+    }
+
+    private fun directoryOf(build: KaraokeRuntimeBuild): File =
+        File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/${build.directoryName}")
+
+    private fun isBuildInstalled(build: KaraokeRuntimeBuild): Boolean = build.libraries.allIn(directoryOf(build))
 
     fun npuDirectory(architecture: String): File = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
 
@@ -90,10 +98,10 @@ internal class KaraokeAssetStore(
         return local.isFile && local.length() == file.sizeBytes
     }
 
-    fun isRuntimeInstalled(abi: String): Boolean {
-        val libraries = catalog.librariesFor(abi) ?: return false
-        return libraries.allIn(runtimeDirectory(abi))
-    }
+    fun isRuntimeInstalled(abi: String): Boolean = catalog.buildsFor(abi).any(::isBuildInstalled)
+
+    /** 装好的就是最适合这台设备的那种构建 */
+    fun isBestRuntimeInstalled(abi: String): Boolean = catalog.buildsFor(abi).firstOrNull()?.let(::isBuildInstalled) == true
 
     fun isNpuRuntimeInstalled(architecture: String): Boolean {
         val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
@@ -108,10 +116,8 @@ internal class KaraokeAssetStore(
         if (!verified.renameTo(modelFile(file))) throw IOException("cannot move model into place")
     }
 
-    fun installRuntime(archive: File, abi: String): Boolean {
-        val libraries = catalog.librariesFor(abi) ?: return false
-        return installLibraries(archive, libraries, runtimeDirectory(abi))
-    }
+    fun installRuntime(archive: File, abi: String): Boolean =
+        catalog.buildsFor(abi).any { installLibraries(archive, it.libraries, directoryOf(it)) }
 
     fun installNpuRuntime(archive: File, architecture: String): Boolean {
         val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false

@@ -43,6 +43,36 @@ class KaraokeRuntimeCatalogTest {
     }
 
     @Test
+    fun `the accelerated runtime is only offered where every core has sme and none has sme2`() {
+        val accelerated = KaraokeRuntimeCatalog("Features: fp asimd atomics sme")
+        assertEquals(listOf(KaraokeRuntimeCatalog.smeArchive, original), accelerated.archivesFor(arm64, published))
+        assertEquals(listOf(original), accelerated.archivesFor("x86_64", published))
+
+        val others = listOf("atomics sme sme2", "atomics sme\nFeatures: atomics", "atomics sme\nFeatures: atomics sme sme2")
+        for (features in others) {
+            assertEquals(listOf(original), KaraokeRuntimeCatalog("Features: $features").archivesFor(arm64, published))
+        }
+    }
+
+    @Test
+    fun `the original runtime keeps working until the accelerated one is installed`() {
+        val previous = KaraokeAssetStore(folder.root, modern).also { it.stubRuntime() }
+        val current = KaraokeAssetStore(folder.root, KaraokeRuntimeCatalog("Features: atomics sme"))
+        assertTrue(current.isRuntimeInstalled(arm64))
+        assertFalse(current.isBestRuntimeInstalled(arm64))
+        assertEquals(previous.runtimeDirectory(arm64), current.runtimeDirectory(arm64))
+
+        current.stubRuntime(File(previous.runtimeDirectory(arm64).parentFile, "arm64-v8a-sme"))
+        assertTrue(current.isBestRuntimeInstalled(arm64))
+        assertNotEquals(previous.runtimeDirectory(arm64), current.runtimeDirectory(arm64))
+    }
+
+    private fun KaraokeAssetStore.stubRuntime(directory: File = runtimeDirectory(arm64)) {
+        directory.mkdirs()
+        checkNotNull(catalog.librariesFor(arm64)).forEach { File(directory, it.fileName).writeText("stub") }
+    }
+
+    @Test
     fun `a pre-upgrade arm64 runtime cannot satisfy the baseline installation or hashes`() {
         val previous = KaraokeAssetStore(folder.root, modern)
         val current = KaraokeAssetStore(folder.root, baseline)
