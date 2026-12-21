@@ -25,8 +25,10 @@ package moe.ouom.neriplayer.data.local.media
 
 import android.content.Context
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.identity.remoteNeteaseSongIdOrNull
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
 
 internal fun normalizeLocalAlbumIdentity(
     album: String?,
@@ -60,6 +62,26 @@ internal fun isNeteaseManagedSourceStableKey(sourceStableKey: String?): Boolean 
         parts[2].isBlank()
 }
 
+/** 歌单排序、行内提示和本地专辑页共用的标题，保留原始 album 供旧歌曲识别来源 */
+fun SongItem.libraryAlbumTitle(): String {
+    val name = album.trim()
+    val netease = name.startsWith(LOCAL_SOURCE_ALBUM_PREFIX, ignoreCase = true)
+    if (netease && !hasNeteaseAlbumSource()) return name
+    val prefix = EXPLICIT_ALBUM_SOURCE.find(name)
+    val title = when {
+        prefix != null -> name.substring(prefix.range.last + 1)
+        netease -> normalizeLocalAlbumIdentity(name, usesFallbackAlbum = false, stripManagedSourcePrefix = true)
+        else -> name
+    }
+    return title.takeUnless(LocalSongSupport::isPlaceholderAlbum).orEmpty()
+}
+
+// 收藏导入会把 Netease 直接拼在专辑名前，普通本地文件里的同名开头要保留
+private fun SongItem.hasNeteaseAlbumSource(): Boolean =
+    channelId.equals(SongSourceTags.NETEASE, ignoreCase = true) ||
+        isNeteaseManagedSourceStableKey(sourceStableKey) ||
+        (channelId.isNullOrBlank() && remoteNeteaseSongIdOrNull() != null)
+
 fun SongItem.displayAlbum(context: Context): String = displayAlbum(context, null)
 
 // 批量发布车机队列时复用同一份本地专辑别名，避免为每首歌重新读取语言设置
@@ -84,4 +106,8 @@ fun SongItem.displayAlbum(context: Context, localAlbumNames: Set<String>?): Stri
     }
 }
 
-private const val LOCAL_SOURCE_ALBUM_PREFIX = "Netease"
+private const val LOCAL_SOURCE_ALBUM_PREFIX = SongSourceTags.NETEASE
+private val EXPLICIT_ALBUM_SOURCE = Regex(
+    """^(?:$LOCAL_SOURCE_ALBUM_PREFIX|(?:网易云|QQ)(?:音乐)?)\s*[-:：_|]+\s*""",
+    RegexOption.IGNORE_CASE
+)

@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.local.library.localAlbumSortPositions
 import moe.ouom.neriplayer.data.local.library.localSongFileName
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.local.media.libraryAlbumTitle
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.library.LocalTrackTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
@@ -79,7 +80,7 @@ internal fun sortLocalPlaylistSongs(
     songs: List<SongItem>,
     order: LocalPlaylistSortOrder,
     statsFor: (SongItem) -> LocalPlaylistSongPlayStats?,
-    albumOf: (SongItem) -> String = { it.album },
+    albumOf: (SongItem) -> String = SongItem::libraryAlbumTitle,
     collator: Collator = localPlaylistTitleCollator(),
     tagsOf: (SongItem) -> LocalTrackTags? = { null }
 ): List<SongItem> {

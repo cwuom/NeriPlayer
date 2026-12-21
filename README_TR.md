@@ -168,6 +168,7 @@ Protokol ve istemci davranışı için [API sözleşmesine](docs/music-server-ap
 - **Bağlantı tanıma**: NetEase Cloud Music, Bilibili ve YouTube Music içeriklerini çözümlemek için başlık veya kısa bağlantı içeren bir paylaşım metni yapıştırın.
 - **İçe aktarma ve toplu kapak görseli**: Paylaşım içe aktarma ve klasör tarama, ayrıca yerel şarkılar için tek dokunuşla toplu şarkı sözü ve kapak görseli eşleştirme ve gömme.
 - **Yerel sanatçılar ve çalma listeleri**: Sıralama, blok ekleme ve silme işlemleri için geri alma özelliğiyle görünen sanatçıya göre gruplandırılır.
+- Çalma listelerini albüme veya parça numarasına göre sıralarken ve yerel albümleri gruplandırırken `Netease`, `网易云-` ve `QQ-` gibi kaynak ön ekleri dikkate alınmaz. Özgün albüm bilgileri korunur.
 - **Şarkı ansiklopedisi**: Türler, dil, BPM, katkıda bulunanlar, yorum önizlemeleri, benzer şarkılar ve ilgili çalma listeleri.
 
 ### ⬇️ İndirmeler, önbellek ve depolama
