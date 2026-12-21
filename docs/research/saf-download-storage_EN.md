@@ -7,51 +7,51 @@
 | Item | Content |
 |---|---|
 | Document version | 1.1, 2026-12-22 |
-| Code described | The branch of [#1072](https://github.com/cwuom/NeriPlayer/pull/1072), commit `37118248e` (not merged at the time of writing). The transfer part in Section 4 is the same as in master `4acc033cb`; that PR does not change it |
+| Code described | The branch of [#1072](https://github.com/cwuom/NeriPlayer/pull/1072), commit `08368a6a2` (not merged at the time of writing). The transfer part in Section 4 is the same as in master `4acc033cb`; that PR does not change it |
 | First implementation | SAF download folder: 2026-03-24, commit [`7cfc2c9a8`](https://github.com/cwuom/NeriPlayer/commit/7cfc2c9a8); folder migration: same commit; background job and recovery after interruption: 2026-09-25, [#396](https://github.com/cwuom/NeriPlayer/pull/396); resumable downloads: 2026-07-03, commit [`721c228fc`](https://github.com/cwuom/NeriPlayer/commit/721c228fc) |
 | Main code | [`modules/download/logic`](../../modules/download/logic/) (rules) and [`modules/download/runtime`](../../modules/download/runtime/) (execution, storage, migration) |
 | Author | cwuom |
 
 ## What problems this solves, and how far
 
-Four things happen to a song in the app: it is **downloaded**, **added to the library**, found by a **scan** when the app is opened later, and **migrated** when the folder changes. All four go through SAF, where every query, rename and deletion is a cross-process call that takes from one or two milliseconds to a few tens of milliseconds. One call is not noticeable, but several thousand files turn it into tens of seconds or even hours. The four are therefore improved in the same way: ask once instead of several times, do not repeat what has not changed, run independent work at the same time, and continue after an interruption.
+NeriPlayer is an Android music player. This article covers four tasks: **downloading** a song; **adding** a finished download, or music already on the phone, to the library; **scanning** the folder to check the library against it; and **migrating** existing downloads when the download folder changes. In a folder chosen by the user, the app can read and write files only through Android's Storage Access Framework (SAF), which means talking to another process. In our tests most single-file operations took a few to a few tens of milliseconds, and listing a large folder could take seconds. One call is not noticeable, but several thousand files turn it into tens of seconds or even hours. The four are therefore improved in the same way: ask once instead of several times, do not repeat what has not changed, run independent work at the same time, and continue after an interruption.
 
-![The first approach, the current one and the time for each of the four](./images/saf/overview.en.svg)
+![The first approach, the previous version, this version and the time for each of the four](./images/saf/overview.en.svg)
 
 | | What the user ran into | How it works now | Effect | Details |
 |---|---|---|---|---|
 | Downloading | A lost connection or a kill means starting over; one slow connection holds back the whole song; an unfinished file may pass for a song | Resumes, fetches slices in parallel, publishes only after validation | No like-for-like timing | 4, 5.2 |
-| Adding a song | Every finished download scanned the whole library, slower with every song | Updates only this song | About 42 s per song at first (estimate); not timed separately now | 5.11, 5.12 |
-| Scanning | A long wait before songs appear; the list occasionally turns empty | Shows the last known library first, lists each folder once, skips unchanged metadata | About 28 s (estimate) → 0.7 to 1.9 s (measured) | 5.10, 8.6 |
+| Adding a song | Every finished download scanned the whole library, slower with every song | Updates only this song | About 42 s at first for the name checks and one scan (estimate); not timed separately now | 5.11, 5.12, 8.6 |
+| Scanning | A long wait before songs appear; the list occasionally turns empty | Shows the last known library first, lists each folder once, skips unchanged metadata | At first about 28 s for listing and reading attributes alone (estimate); 0.7 to 1.9 s for a complete scan in the previous version (measured) | 5.10, 8.6 |
 | Migrating to a new folder | More than ten minutes for 1,000 songs; may not finish after a kill | Parallel commits, metadata written once, continues from a journal | Over 2 hours (estimate) → 11 min 50 s → 3 min 18 s (measured) | 6, 8.1, 8.7 |
 
 Three versions are compared. The **first approach** is the project's first version with a user-chosen folder (`7cfc2c9a8`, 2026-03-24). It used `DocumentFile` from AndroidX, which is straightforward but costs one cross-process call per question. Its times are **estimates** from the single operations measured in Section 3; it was not run. The **previous version** is `24621b0b3`, which had already been optimized several times. **This version** is [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The main improvements to downloading, adding songs and scanning were already in the previous version. #1072 mainly changes migration and the commit lock shared by all writes.
 
 ### Downloading
 
-**The problem.** When the connection broke or the system reclaimed the app, everything downloaded so far was lost. Signed YouTube Music addresses throttle a single connection: in one log from before the change, 3.2 MB took 47.6 s, about 67 KB per second. The first approach copied the finished file to the user's folder directly under its final name, so a kill half-way left an incomplete "song".
+**The problem.** When the connection broke or the system reclaimed the app, everything downloaded so far was lost. Downloading from YouTube Music over a single connection is sometimes slow: in one log from before the change, 3.2 MB took 47.6 s, about 67 KB per second. That log alone does not show why. The first approach copied the finished file to the user's folder directly under its final name, so a kill half-way left an incomplete "song".
 
 **How it was improved.**
 
-1. **Resuming.** A checkpoint is saved after each piece of data is synchronized. Before continuing, the app confirms that the remote file is still the same one and otherwise starts again, so audio from two versions is never joined (Section 4.4).
-2. **Parallel slices.** YouTube Music audio whose address carries version and length information is cut into 512 KiB slices fetched over 4 connections. A slice that clearly lags is requested a second time, and the first copy to arrive counts (Section 4.4).
+1. **Resuming.** Downloaded data is synchronized to storage at intervals, and checkpoints are saved. Before continuing, the app confirms that the remote file is still the same one and otherwise starts again, so audio from two versions is never joined (Section 4.4).
+2. **Parallel slices.** YouTube Music audio whose address carries version and length information is cut into 512 KiB slices fetched with up to 4 concurrent requests. A slice that clearly lags is requested a second time if a slot is free, and the first successful response counts (Section 4.4).
 3. **Several songs at once, but none twice.** Six songs transfer at once by default, eight at most. Only one task may run for a song, and writes from an outdated task are rejected (Sections 4.2 and 4.3).
-4. **Validate, then publish.** Files stay in app-private storage until size, digest and duration have been checked. The final name appears last (Sections 4.6 and 5.2).
+4. **Validate, then publish.** Files stay in app-private storage until the transfer checks pass, and are then committed to the user's folder. After the audio has received its final name, it is checked once more together with its related files. The song enters the library only after that check passes and completion is recorded (Sections 4.6 and 5.2).
 
-**How far it got.** After a kill, only the part since the last synchronization is fetched again: about 1 MiB or half a second of data for a direct transfer, and at most about 4 MiB for parallel slices. Total download time depends on the network and the server. We made no comparison under equal conditions, so no speed-up is given.
+**How far it got.** A direct transfer synchronizes every 1 MiB or 0.5 s. Parallel slices are synchronized in order, with at most about 4 MiB of slices waiting for their turn. Where a download continues after a kill also depends on the saved checkpoint and on the check of the remote file; if that check fails, it starts again. Total download time depends on the network and the server. We made no comparison under equal conditions, so no speed-up is given.
 
 ### Adding a song
 
-**The problem.** With the first approach, every finished download invalidated the cache and scanned the whole library again. With 1,000 songs in the library, looking up existing names for the audio and metadata files alone took about 14 s, and the scan about 28 s, about 42 s together (estimates, Section 8.6). The more songs, the slower each addition.
+**The problem.** With the first approach, every finished download invalidated the cache and scanned the whole library again. With 1,000 songs in the library, looking up existing names for the audio and metadata files alone took about 14 s, and listing the folder about 28 s, about 42 s together (estimates, Section 8.6; scan requests can be merged, so not every song necessarily paid for all of it). The more songs, the slower each addition.
 
 **How it was improved.**
 
 1. **Update only this song.** Once its files are written and verified, the song is added directly to the in-memory folder snapshot and to the library, and the screen updates without listing the folder again (Section 5.11).
 2. **Write only what changed.** The database receives only changed rows, and changes within 1.2 seconds are merged. The fast index in the folder has 32 shards, of which only the one holding this song is rewritten.
-3. **Look up names in a cache.** The names in a folder are listed once and used by all writes in the next 60 seconds instead of searching for each file.
-4. **For music already on the phone, show first and read tags later.** Importing a folder first lists all songs by file name. With more than 256 songs, tags are read in the preview. Later automatic refreshes read only new and changed files (Section 5.12).
+3. **Look up names in a cache.** Remembered names are used first; a write normally accepts names listed within the last 60 seconds. The folder is listed again only if they are older or incomplete.
+4. **For music already on the phone, show first and read tags later.** The list is first built from file names and media library records. With more than 256 songs, the slower tag parsing is left to the preview. Later automatic refreshes read only new and changed files (Section 5.12).
 
-**How far it got.** Normally, adding a song no longer triggers a full folder scan; one is scheduled only in unusual cases such as a failed index write. The update of memory and database was not timed separately, and importing local music was not measured.
+**How far it got.** With a complete folder snapshot, adding a song no longer triggers a full folder scan. One may still happen if the snapshot is missing, when a batch download starts, or after a failed index write (Section 5.11). The update of memory and database was not timed separately, and importing local music was not measured.
 
 ### Scanning
 
@@ -60,41 +60,41 @@ Three versions are compared. The **first approach** is the project's first versi
 **How it was improved.**
 
 1. **Show first, scan later.** When the app starts, the list is filled from the library saved last time. The scan runs in the background and replaces it when done (Section 5.10).
-2. **Ask once.** The root, cover and lyrics folders are listed once each, and one query returns all attributes of all files. The number of queries falls from about 18,000 to 3.
+2. **Ask once.** The root, cover and lyrics folders are listed once each, and one query returns the attributes of all files in a folder. In the common layout, 3 listing queries replace about 18,000.
 3. **Skip what has not changed.** If a metadata file has the same identifier, size and modification time, the earlier parsing result is reused. Only new or changed files are opened, 4 in parallel.
-4. **Merge duplicate scans.** Only one scan runs per folder at a time, and later requests share its result.
+4. **Merge duplicate scans.** Requests to refresh the library share the scan that is already running.
 5. **Do not trust a bad result.** An incomplete listing keeps the previous library, a sudden empty one must be confirmed, and a result is discarded if a download, deletion or edit happened during the scan.
 
-**How far it got.** For 1,000 songs, the background scan after starting the app took 0.7 to 1.9 s (4 starts). Choosing the folder for the first time took 4.6 s (one run, reading all metadata).
+**How far it got.** For 1,000 songs in the previous version, the background scan after starting the app took 0.7 to 1.9 s (4 starts). When the folder is chosen for the first time, all metadata has to be read: the scan took 4.6 s, plus 1.15 s of preliminary checks (one run).
 
 ![Time to scan 1,000 songs in three situations](./images/saf/scan-time.en.svg)
 
-One thing is not solved. The previous version lists the folder completely 4 times per cold start, about 7 s of background reading in total. The list on screen does not wait for it, but it costs power and storage bandwidth. This version does not address it (Section 8.6).
+One thing is not solved. One cold start of the previous version recorded 4 rebuilds of the folder snapshot, about 7 s of background reading in total. The list on screen does not wait for them, but the work is repeated. This version does not address it (Section 8.6).
 
 ### Migrating to a new folder
 
-**The problem.** Changing the download folder means moving every file. The previous version still needed 11 min 50 s for 1,000 songs. In a test, a kill while old files were being deleted left the migration unfinished, with the app still pointing at an old folder holding only part of the songs.
+**The problem.** Changing the download folder means moving all downloaded songs with their metadata, covers and lyrics. The previous version still needed 11 min 50 s for 1,000 songs. In a test, a kill while old files were being deleted left the migration unfinished, with the app still pointing at an old folder holding only part of the songs.
 
 **How it was improved.**
 
 1. **Commits run in parallel.** Commits within one folder used to queue. Eligible files with different names can now commit at the same time (Section 5.8).
-2. **Metadata is written once.** The covers and lyrics it refers to are copied first, so their addresses are known when metadata is written and no rewrite is needed (Section 6.4).
+2. **Metadata is written once.** The covers and lyrics it refers to are copied first, so their addresses are known when metadata is written and most of it needs no rewrite (Section 6.4).
 3. **Copy records process only what changed.** Every 16 files, all previous records used to be decoded again (Section 6.2).
-4. **An interrupted deletion can continue.** Digests saved before the deletion are used to verify the new files, and then the remaining old files are deleted. Old files changed by another app are kept (Sections 6.5 and 6.6).
+4. **An interrupted deletion can continue.** Digests saved before the deletion are used to verify the new files, and then the remaining old files are deleted. Old files found to have been changed by another app are kept (Sections 6.5 and 6.6).
 
 **How far it got.** 1,000 songs went from 11 min 50 s to 3 min 18 s. After a kill during deletion, it took 58 s from reopening the app to completion. Section 8.7 compares the three generations and the effect of each change.
 
 ### What these numbers show
 
-All timings come from the internal storage of one phone and a generated library of small files, with one or two runs per migration configuration and three or four starts for scanning. They are enough to show the order of magnitude and where the bottlenecks are, but not to predict times on other phones, on SD cards or for libraries of large files. Figures marked as estimates add up the cost of single operations and were not run. No other app was measured, so no comparison with other apps is made. Section 10 lists all limitations.
+Storage timings come from the internal storage of one phone and a generated library of small files, with one or two runs per migration configuration, three or four cold starts for scanning, and a single run for choosing a folder for the first time. The download speed comes from a separate network log. Power use and the time until the first screen were not measured. They are enough to show the order of magnitude and where the bottlenecks are, but not to predict times on other phones, on SD cards or for libraries of large files. Figures marked as estimates add up the cost of single operations and were not run. No other app was measured, so no comparison with other apps is made. Section 10 lists all limitations.
 
 ## Abstract
 
-This article addresses an engineering problem: how to download, register, find and move thousands of files safely on a storage interface that offers only single-file operations, has high latency and can be modified by other apps at the same time, when the process may be terminated at any moment.
+This article addresses an engineering problem: how to download, register, find and move thousands of files safely on a storage interface that has high latency and limited bulk operations and can be modified by other apps at the same time, when the process may be terminated at any moment.
 
 The system has four parts. The transfer layer writes network data to app-private staging and uses durable checkpoints and strong validators to decide whether a download can resume. The storage layer commits a song's audio, metadata, cover and lyrics to the user's folder. Replacing one file takes five steps (temporary file, rename to backup, rename to target, confirm, delete backup), and rollback touches only documents whose identifiers prove that this write created them. The library layer adds and scans songs. A new download enters the in-memory library and the index directly, without listing the folder again. A scan obtains the attributes of all files with three listing queries, reads only metadata that changed, and does not use a result that is incomplete or out of date. The migration layer copies the whole library between two folders, with a journal that divides the work into phases: no source is deleted before every target has been verified, and after that point the migration only moves forward.
 
-For the library of small files used here, fewer provider calls and less waiting in line saved considerable time. Scanning 1,000 songs takes 0.7 to 1.9 s as measured, against an estimated 28 s for the first approach. In a microbenchmark, removing the folder lock from the commit steps raised the throughput of new files from about 14 to about 48 files/s; in the app, a lock per file name reduced the complete migration from 11 min 50 s to 5 min 05 s. In the resumed cleanup, replacing one-by-one deletion with a conditional batch reduced the deletion phase for about 3,650 source files from about 110 s to about 37 s. The article also records rejected designs, including writing directly under the final name, which was faster but could not prove who owned a file.
+For the library of small files used here, fewer provider calls and less waiting in line saved considerable time. For 1,000 songs, a complete scan in the previous version took 0.7 to 1.9 s as measured; in the first approach, listing files and reading attributes alone is estimated at 28 s. In a microbenchmark, removing the folder lock from the commit steps raised the throughput of new files from about 14 to about 48 files/s; in the app, a lock per file name reduced the complete migration from 11 min 50 s to 5 min 05 s, and writing metadata once together with other changes brought it to 3 min 18 s. In the resumed cleanup, replacing one-by-one deletion with a conditional batch reduced the deletion phase for about 3,650 source files from about 110 s to about 37 s. The article also records rejected designs, including writing directly under the final name, which was faster but could not prove who owned a file.
 
 The building blocks, such as write-ahead logging, commit by rename, content digests and striped locks, are established techniques [1][2]. The work here lies in applying them to the constraints of SAF and in reporting measurements and failures. No systematic search for similar systems was made, and no novelty is claimed.
 
@@ -515,7 +515,7 @@ Renaming the backup and writing the list can both fail, and each serves as the f
 
 Rebuilding a missing file requires that the name is still free. On SAF the caller first establishes that the name is free; the write then performs one rename and confirms the resulting name. If the name is taken, a provider that reports an error or chooses another name makes the write fail, and only the document written here is cleaned up. With a provider that silently overwrites a file of the same name on rename, these checks cannot guarantee create-only behaviour (Section 5.3). FileRoot can be stricter: the content goes to a temporary file, is synchronized and is published as x through a hard link. The system call fails if the target exists, so the check and the creation are one atomic operation.
 
-Some older storage does not support hard links. There the file is created with `O_CREAT|O_EXCL` and written directly, and a kill half-way leaves a damaged final file. A marker containing the intended content is therefore stored before the creation, and the file's inode identity is recorded after it. Recovery deletes the file only if the identity matches and the existing content is a **strict prefix** of the intended content. Both conditions are needed. Identity alone could delete the result of the user continuing to edit that file; a prefix check alone could delete an empty file that someone else has just created, since an empty file is a prefix of anything.
+Some older storage does not support hard links. There the file is created with `O_CREAT|O_EXCL` and written directly, and a kill half-way leaves a damaged final file. A marker containing the intended content is therefore stored before the creation, and the file's inode identity is recorded after it. Recovery deletes the file only if the identity matches and the existing content is a **strict prefix** of the intended content. Both conditions are needed. Identity alone could delete the result of the user continuing to edit that file; a prefix check alone could delete an empty file that someone else has just created, since an empty file is a prefix of anything. If the kill falls between the creation and the recording of the identity, nothing shows who created the empty file, so it is kept for the user to deal with. The names of temporary files and markers contain only a digest of the target name: the target name itself may be close to the 255-byte limit, and a suffix would exceed it.
 
 ### 5.7 Listing and caching
 
@@ -585,72 +585,72 @@ A scan turns the content of the folder into a list of songs. The folder is the a
 
 ![The scan, from starting the app to publishing the library](./images/saf/scan-flow.en.svg)
 
-**Show first.** At startup the library saved last time is read from the database. If the database has no usable record, the fast index in `NeriIndex/` is read from the folder. The index is divided by $\text{SHA-256}(\text{stableKey})$ into 32 JSON shards, each with a format version and a checksum. A damaged shard is ignored, and the scan fills the gap. This step only serves to show something soon; the result of the scan replaces it.
+**Show first.** At startup the last library is restored from the database, or from a backup or older record in app-private storage. If none of these is usable, the fast index in `NeriIndex/` is read from the folder, and only audio that is really present in the root folder is shown. The index is divided by $\text{SHA-256}(\text{stableKey})$ into 32 JSON shards, each with a format version and a checksum. A damaged shard is ignored, and the scan fills the gap. This step only serves to show something soon; the result of the scan replaces it.
 
-**List once.** One query per folder returns the identifier, name, type, size and modification time of all children. For a library of $F$ files, the first approach made 4 more queries per file, about $4F$ cross-process calls. Now there are three listing queries, for the root, `Covers` and `Lyrics`, regardless of $F$, which only affects the number of rows returned. Per-file queries are used only if a provider does not support the required columns.
+**List once.** One query per folder returns the identifier, name, type, size and modification time of all children. For a library of $F$ files, the first approach made 4 more queries per file, about $4F$ cross-process calls. Now the number of queries depends on the number of folders and not on $F$, which only affects how many rows are returned. In the common layout there are three, for the root, `Covers` and `Lyrics`; a temporary folder or several subfolders of the same kind add a few. If the query cannot be made or the provider is incompatible, the app falls back to per-file queries with `DocumentFile` and marks the result as incomplete.
 
 **Read only changed metadata.** A listing yields files; song title, source and cover reference are in `.npmeta.json`. With $M$ the set of metadata files and $C$ the cache of earlier parsing results, only
 
 $$\{\,m\in M : (\text{identifier},\text{size},\text{modification time})(m)\neq C(m)\,\}$$
 
-has to be read, together with files whose modification time is unknown. If nothing changed, the set is empty and none of the metadata of 1,000 songs is opened. Files that must be read are read 4 at a time.
+has to be read, together with files that have no cached result or an unknown modification time. Metadata not yet published is handled separately. If all 1,000 metadata files qualify for reuse, none is opened. Files that must be read are read 4 at a time.
 
-**Merge requests.** Startup, opening a page and reconciliation after a download may all ask for a scan. Only one scan runs per folder. Ordinary requests share the running one. If an ordinary scan is running and a new request demands a forced refresh, one more scan is queued behind it, and any number of further requests adds no other.
+**Merge requests.** Startup, opening a page and reconciliation after a download may all ask for a scan. Requests made through the library refresh are merged. Ordinary requests share the running scan. If an ordinary scan is running and a new request demands a forced refresh, one more scan is queued behind it, and any number of further requests adds no other. Confirming an empty result, and recovery steps that rebuild the folder snapshot directly, are not merged.
 
 **Refuse bad results.** A scan takes seconds, during which the folder and the library may change, and the provider may return a wrong listing. A result is published only after these checks:
 
 | Situation | Handling |
 |---|---|
-| Listing of the root folder incomplete (still loading, error, timeout) | Keep the previous library and scan again later |
-| There were songs before and the listing is empty now | Confirm again; meanwhile check whether known files still exist, without one query per song |
-| Cover or lyrics folder incomplete | Keep the previous list of covers or lyrics |
-| Metadata temporarily unreadable | Keep the previous library and retry later |
+| Listing of the root folder incomplete (still loading, error, timeout) | Keep the previous library. An ordinary scan then schedules a forced one; a forced scan that is also incomplete does not reschedule itself and waits for the next trigger |
+| There were songs before and the listing is empty now | For the same folder, check in the listing that all known audio is gone, then scan once more without the cache, and clear the library only if both agree; for a different folder, a complete empty result is accepted |
+| Cover or lyrics folder incomplete | Use the previous list if there is one, otherwise the part obtained now, marked as incomplete |
+| Metadata temporarily unreadable | Keep the previous library; scans are rescheduled as in the first row. Missing or damaged files are handled separately |
 | A song was added, deleted or edited during the scan | Discard this result and scan again |
-| A batch deletion or "clear downloads" is running | Scan after it ends |
+| A batch deletion or "clear downloads" is running | Normally scan after it ends; while recovering from a deletion of the whole library, confirmed entries may be refreshed |
 
 The fifth row uses revision numbers. Every change to the library increases the number; the scan records it at the start and compares it before publishing, and gives up if it differs. Otherwise this order would be possible: the scan finishes listing, a download then completes and its song appears, and finally the scan publishes its older list and the song disappears from the screen.
 
-**Save.** After a scan passes the checks, the database is updated, and only index shards whose content changed are rewritten. If a new song was written to the index during the scan, the full write of this scan is dropped, because it is based on an older state of the folder.
+**Save.** The library and the fast index are checked and saved separately. Once the library passes the checks above, the database is updated if anything changed. The background write of the fast index is scheduled as soon as the list of songs is built; it requires complete listings and metadata for every audio file, and rewrites only shards whose content changed. If a new song was written to the index during the scan, the full write of this scan is dropped, because it is based on an older state of the folder.
 
 ### 5.11 How a finished download enters the library
 
 ![Two ways into the library: finished downloads and music already on the phone](./images/saf/add-song.en.svg)
 
-When the commit of Section 5.2 is done, the app already knows everything about the song: the identifier, name and size of each file, as well as title, artist and cover. It does not need a scan to discover it. Each file is added to the in-memory folder snapshot once it is written. After the final audio is published and recorded in the ledger, the song is added to the library, replacing an existing entry of the same song, the screen updates, and the task is marked as complete.
+When the commit of Section 5.2 is done, the app already knows everything about the song: the identifier, name and size of each file, as well as title, artist and cover. It does not need a scan to discover it. Each file is added to the in-memory folder snapshot once it is written. After the final audio is published and recorded in the ledger, the song is added to the library, replacing an existing entry of the same song, and the screen updates.
 
-Three records are then written in the background, each concerning only this song:
+Three background writes are then scheduled, and the task is marked as complete:
 
 | Record | What is written | On failure |
 |---|---|---|
-| The library in the database | Changed rows; written 1.2 seconds after the last change, with the changes in between merged | The complete library is written instead; if that fails too, a scan is scheduled |
-| The single-song record in the database | One row for this song | Logged, and filled in by a later scan |
+| The library in the database | Changed rows; written 1.2 seconds after the last change, with the changes in between merged | The complete library is written instead; if that fails too, a scan is scheduled. With more than 2,048 pending changes, the complete library is written directly |
+| The single-song record in the database | One row for this song | Logged; a later write of the library may fill it in |
 | The fast index in the folder | 1 of 32 shards, about 31 songs per shard for 1,000 songs | A forced scan is scheduled |
 
-These records may be written late because the folder can rebuild all of them. The files are already in the user's folder and the metadata carries the completion flag, so even after a kill at this point the next scan finds the song.
+These records may be written late because the folder can rebuild all of them. The files are already in the user's folder and the metadata carries the completion flag. Even after a kill at this point, a later scan finds the song, provided that the audio, the metadata and the files it needs are intact and readable.
 
-**The cost is not entirely independent of library size.** Comparing the old and new list and rewriting the complete backup in app-private storage still grow with the number of songs, but both stay within the process or private storage and do not go through SAF. Choosing a unique file name needs the names already in the folder. They are listed once and cached for 60 seconds; the first write after that lists the folder again. With the slope of Section 3.2, one listing of 2,000 children takes about 0.7 s, and not every song pays for it.
+**The cost is not entirely independent of library size.** Comparing the old and new list and rewriting the complete backup in app-private storage still grow with the number of songs, but both stay within the process or private storage and do not go through SAF. Choosing a unique file name needs the names already in the folder. They are listed once and remembered, and a write normally accepts names listed within the last 60 seconds. If they are older or incomplete, or the folder is too large to be cached, the folder is listed again. With the slope of Section 3.2, one listing of 2,000 children takes about 0.7 s, and not every song pays for it.
 
-**When a scan still happens.** A failed index write, a timeout while adding cover or lyrics, audio that cannot be found right after it was written, and a batch download that starts without a complete folder snapshot. In the last case the scan runs in the background and does not block the first transfer.
+**When a scan still happens.** Committing audio without a complete folder snapshot, a failed index write, a timeout while adding cover or lyrics, audio that cannot be found right after it was written, and a batch download that starts without a complete folder snapshot. In the last case the scan runs in the background and does not block the first transfer.
 
 ### 5.12 Importing music already on the phone
 
 Besides downloads, the user can add music that is already on the phone, by choosing a folder or scanning the whole device. The files stay where they are and are neither copied nor changed.
 
-**Finding the files.** A scan of the whole device queries only the system media library (MediaStore), and one query returns title, artist, album, duration and path of all music. For a folder, the app queries the media library first and then walks the folder tree, because the media library contains only files that have been indexed, and a song copied a moment ago may be missing. The two results are merged without duplicates. The walk uses one query per folder for all children, plus queries of the cover and lyrics subfolders to match them with songs.
+**Finding the files.** A scan of the whole device asks the system media library (MediaStore) for indexed audio marked as music, with title, artist, album, duration and path, and then checks the candidates. For a folder, the app walks the folder tree; on Android 10 and later, if the scope of the query can be determined, it also queries the media library first. Both are needed, because the media library contains only files that have been indexed, and a song copied a moment ago may be missing. The two results are merged without duplicates. The walk uses one query per folder for all children, plus queries of the cover and lyrics subfolders to match them with songs.
 
-**Show first, read tags later.** Reading the tags embedded in audio requires opening the file, which is slow on SAF. The app first builds song entries from file names. With up to 256 songs, tags are read right away, up to 24 in parallel. With more, the list is returned first, and tags are read in the preview and completed before the import.
+**Show first, read tags later.** Reading the tags embedded in audio requires opening the file, which is slow on SAF. The app first builds song entries from file names and media library records. If one path of the scan yields up to 256 songs, tags are read right away, up to 24 in parallel. With more, the list is returned first, and the slower parsing continues in the preview. The import only reads what is needed to identify the selected songs and does not wait for all tags.
 
-**The user decides.** The preview lists the songs found, and only the selected ones are added. The others are recorded too, because the next automatic refresh would otherwise add them as new. The record is written before the import: if it cannot be saved, nothing is imported.
+**The user decides.** The preview lists the songs found, and only the selected ones are added. The others are recorded too, because the next automatic refresh would otherwise add them as new. This record is written before the import: if it cannot be saved, nothing is imported. After the import, the complete record of the scan is saved. If that fails, the import is not undone, and a later refresh completes the record.
 
-**Automatic refresh.** When it is enabled, the app scans these sources again at startup, when a related page is opened, and when the system media library changes. It first waits for a series of changes to settle (0.3 s for page requests, 3 s for media library changes), and two refreshes are at least 20 seconds apart. Each source has a table from file to modification time, against which a refresh compares:
+**Automatic refresh.** When it is enabled, the app scans these sources again at startup, when a related page is opened, and when the system media library changes. It first waits for a series of changes to settle (0.3 s for page requests, 3 s for media library changes), and two refreshes are at least 20 seconds apart. Each source has a table from file to modification time in seconds. A refresh compares against the files seen by all sources together, so a song left out in one source is not added through another:
 
 | Result | Handling |
 |---|---|
 | New file | Read its tags and add it, except files downloaded by the app and folders the user has removed |
-| Modification time changed | Read the tags of this file again |
-| Moved, but with the same media library identifier | Update the location and keep title, artist and cover edited by the user |
-| Unchanged | The file is not opened |
-| An existing entry was not found | Establish that the file really does not exist, check again after 2 seconds, and only then remove the entry; keep it if in doubt |
+| Both modification times known and different | Read the tags of this file again |
+| Path changed, but the content address shows the same file as in the playlist | Update the location and keep title, artist, cover and lyrics settings edited by the user |
+| Unchanged | Tags are not read again; the file may still be opened once to check that it is readable |
+| An existing entry was not found | Establish that the file really does not exist, check again after 2 seconds, and only then remove the entry from the "Local files" playlist; keep it if in doubt. Songs downloaded by the app are not affected |
 
 If a scan does not finish completely, the table of that source stays as it was, and the next refresh tries again. There are no timings for this part.
 
@@ -715,7 +715,7 @@ Metadata refers only to the audio, cover and lyrics of the same song, never to o
 
 $$\rho(m,R_a)=\rho(m,R).$$
 
-The premise follows from the format definition, but the implementation does not rely on it blindly. The rewrite phase still computes $\rho(m,R)$ with the complete mapping and skips a file only if the digest equals what was written; otherwise it rewrites the file as before. All 1,000 files were skipped in the phone run, and the fallback was never used. The old two-step procedure remains in use when the target is a private folder, when the metadata file replaces an existing one, or when an earlier file failed to copy.
+The premise follows from the format definition, but the implementation does not rely on it blindly. The rewrite phase still computes $\rho(m,R)$ with the complete mapping and skips a file only if the digest equals what was written; otherwise it rewrites the file as before. Before skipping, it also reads the source once more. If another app has edited it since the copy, the file is rewritten from its current content; otherwise cleanup would delete the edited source while the target still has the old content. This extra read was added after the measurements in Section 8, and its effect on the time was not measured. All 1,000 files were skipped in the phone run, and the fallback was never used. The old two-step procedure remains in use when the target is a private folder, when the metadata file replaces an existing one, or when an earlier file failed to copy.
 
 ### 6.5 Resumed cleanup
 
@@ -764,7 +764,7 @@ If the source folder cannot be listed completely for the moment, the journal is 
 
 ### 6.6 Checks before deletion
 
-In an ordinary migration, deletion follows verification directly and sources are not compared one by one again. A resumed cleanup may run hours later, and the user may have edited files in between. Each source is therefore compared with the plan before it is deleted: first name, size and modification time. With the content check flag set, the target's SHA-256 must also still be $h(s)$, and the source's SHA-256 must equal the value recorded during the copy. Older receipts may lack a source digest. Audio, covers and lyrics are copied byte for byte and can be compared with the target digest instead; metadata is rewritten, so it cannot be shown to be unchanged and is always kept.
+In an ordinary migration, deletion follows verification directly and sources are not compared one by one again. A resumed cleanup may run hours later, and the user may have edited files in between. Each source is therefore compared with the plan before it is deleted: first name, size and modification time. With the content check flag set, the target's SHA-256 must also still be $h(s)$, and the source's SHA-256 must equal the value recorded during the copy. Older receipts may lack a source digest. Audio, covers and lyrics are copied byte for byte and can be compared with the target digest instead; metadata is rewritten, so it cannot be shown to be unchanged and is always kept. Reading takes time, so the attributes of the target and the source are queried once more afterwards. If the target is gone or has changed, the source is not deleted this time; if the source has changed, it is kept.
 
 The longer the time between check and deletion, the more changes can be missed, while checking and deleting one file at a time is too slow (Section 3.4). The compromise works in waves of up to 64:
 
@@ -796,7 +796,7 @@ for each wave W (64 files)
 Three details come from problems found in review or testing.
 
 1. **"Changed" is final.** One version merely removed a changed file from the batch and then checked it again. If the user restored the original size and time at that moment, the file could still be deleted.
-2. **The quick check queries the source last.** The query closest to the deletion is then the one on the file about to be deleted.
+2. **Every check ends with a query on the source.** The query closest to the deletion is then the one on the file about to be deleted.
 3. **The condition is part of the delete statement.** MediaStore matches size and time in its row, so the deletion has no effect if it already knows that size or time changed. A change with the same size within the same second is not covered. Its row may lag behind the file, which makes this an additional layer and not a substitute for the checks before it. In a sample of 2,001 files, the size and time in the rows all agreed with `stat`.
 
 ### 6.7 Progress
@@ -837,7 +837,7 @@ Suppose the old folder holds one song, four files in total, and the migration ha
 | 5 | Killed again after deleting the metadata | Lyrics (edited) | Unchanged |
 | 6 | Reopened. The lyrics are on the kept list, so they are neither compared nor deleted; no other file remains, and all four targets pass verification again | Lyrics (edited) | `DIRECTORY_COMMITTED` |
 
-The new folder now has the complete song, with the content it had when it was migrated, and the old folder has the lyrics the user edited. The app does not merge the two, because it cannot tell which one the user wants. If the edit happens later and is found only by the check within a wave, the kept list is written after that wave's deletion, and a kill exactly in between leads to a different result (Section 6.8).
+The new folder now has the complete song, with the content it had when it was migrated, and the old folder has the lyrics the user edited. The app does not merge the two, because it cannot tell which one the user wants; the settings page says how many files stayed in the old folder, and access to that folder is not given up. If the edit happens later and is found only by the check within a wave, the kept list is written after that wave's deletion, and a kill exactly in between leads to a different result (Section 6.8).
 
 After time 1, the first implementation would have entered the copy procedure again, tried to read deleted files, failed, rolled back and retried until its attempts were used up. The difference is not whether there is a journal, but whether recovery accepts that deletion has begun.
 
@@ -947,7 +947,7 @@ Many of these problems arose where the handling of one failure fails again, for 
 
 ### 8.6 Time to scan
 
-Same phone, 1,000 songs, 4,500 files, internal storage. The refresh scan is timed by the app's own log, from starting to list the folder to having the list of songs.
+Same phone, 1,000 songs, 4,500 files, internal storage. The refresh scan is timed by the app's own log, from preparing the scan to having the list of songs, without publishing and saving.
 
 | Situation | Version | Time |
 |---|---|---|
@@ -956,15 +956,15 @@ Same phone, 1,000 songs, 4,500 files, internal storage. The refresh scan is time
 | Folder chosen for the first time, all 1,000 metadata files read | `24621b0b3` | 4,608 ms, plus 1,151 ms of preliminary checks (one run) |
 | First scan after the folder was rewritten, and another right after it | `3e1abcb70` | 3,324 ms, 992 ms (one run) |
 
-The ranges of the two versions after a cold start overlap, and no difference can be seen. #1072 does not change scanning, and the scan was not measured again after it. The list on screen is first shown from the saved library, but the time from tapping the icon to seeing the list was not measured.
+The ranges of the two versions after a cold start overlap, and no difference can be seen. #1072 does not change the main path for scanning the downloaded library, and the scan was not measured again on that version. The list on screen is first shown from the saved library, but the time from tapping the icon to seeing the list was not measured.
 
-**Estimate for the first approach.** `7cfc2c9a8` lists with `DocumentFile.listFiles()` and then reads the name, type, size and modification time of each file, one query per attribute. In Section 3, `findFile` costs about 1.87 ms per child and `listFiles` about 0.44 ms. The difference of 1.43 ms is the cost of reading one name. Assuming the same cost for all four attributes,
+**Estimate for the first approach.** `7cfc2c9a8` lists with `DocumentFile.listFiles()` and then reads the name, type, size and modification time of each file, one query per attribute. In Section 3, `findFile` costs about 1.87 ms per child and `listFiles` about 0.44 ms. Taking the difference of 1.43 ms as an approximation of the cost of reading one name, and assuming the same cost for all four attributes,
 
 $$4500\times(0.44+4\times1.43)\ \text{ms}\approx 27.7\ \text{s}.$$
 
-Opening 1,000 metadata files is not included. This version ran such a scan after every finished download. Before writing, it also looked for existing names: `findFile` for the audio, then another listing with every name read one by one, then `findFile` for the metadata, which amounts to three complete passes over a root folder of 2,000 children. At 4.6 s per pass for 2,000 children (Section 3.1), this is about 13.9 s. Together they give about 42 s, without the lookups for cover and lyrics. All of this is an estimate and was not run.
+Finding the cover and lyrics folders, opening 1,000 metadata files and building the list of songs are not included, so this cannot be divided by the complete scans in the table above. This version requested such a scan after every finished download, and requests could be merged. Before writing, it also looked for existing names: `findFile` for the audio, then another listing with every name read one by one, then `findFile` for the metadata, which amounts to three complete passes over a root folder of 2,000 children if no matching name is found early. At about 4.6 s per pass for 2,000 children (Section 3.1), this is about 14 s. Together they give about 42 s, without the lookups for cover and lyrics. All of this is an estimate and was not run.
 
-**Repetition that remains.** `24621b0b3` lists the folder completely 4 times per cold start. In one start these took 1,187, 2,330, 1,791 and 1,576 ms, 6.9 s in total, each reusing all 1,000 metadata results. Different startup steps request a forced refresh one after another without overlapping, so the merging of Section 5.10 does not apply. The older version has no corresponding log, so no comparison is possible. Sharing one listing among these steps is a clear improvement, but it affects the order of recovery at startup and has not been implemented.
+**Repetition that remains.** One cold start of `24621b0b3` recorded 4 rebuilds of the folder snapshot, taking 1,187, 2,330, 1,791 and 1,576 ms, 6.9 s in total, each reusing all 1,000 metadata results. These are timings of the snapshot rebuild and start and end at different points from the refresh scans in the table. Different startup steps request a forced refresh one after another without overlapping, so the merging of Section 5.10 does not apply. The older version has no corresponding log, so no comparison is possible. Sharing one listing among these steps is a clear improvement, but it affects the order of recovery at startup and has not been implemented.
 
 ### 8.7 Migration: three generations and the changes in this round
 
@@ -1016,7 +1016,7 @@ On the `.nomedia` row: between runs of the control program, the system media ser
 - The scan figures come from logs of `24621b0b3` and older versions. #1072 does not change scanning, and it was not measured again afterwards. Listing the folder 4 times per cold start remains unsolved (Section 8.6).
 - One or two runs per migration configuration (three for the single operations in Section 3.1) and no confidence intervals. The phone was in everyday use and background load was not controlled.
 - The three columns in Section 8.1 come from successive development versions. The third contains two changes whose contributions cannot be separated.
-- The figures in Section 8 were measured on `8d26f62e8` and earlier commits. `37118248e` merged master and split long functions and files afterwards. Review and unit tests found no change in behaviour, but it was not measured again on the phone.
+- The figures in Section 8 were measured on `8d26f62e8` and earlier commits. `37118248e` merged master and split long functions and files afterwards. Review and unit tests found no change in behaviour. After a review, `08368a6a2` added another read of the source metadata before the rewrite and another query of the attributes after the content check. Neither commit was measured again on the phone.
 - The library is synthetic and its files are small. Audio in real libraries ranges from a few to tens of megabytes, so copying would depend more on storage bandwidth.
 - SAF writes do not use `fsync`. Killing the process does not affect data already written, but a power loss or kernel crash may lose the most recent content. The digests in cleanup receipts come from bytes read during the copy or from reading again; a read may be served by the page cache and does not prove that the data reached the disk.
 - For audio newly written in the first run, verification uses the source digest computed during the copy and does not read the target again; only a resumed run does. If a provider silently corrupts data while writing, the first run may not notice.

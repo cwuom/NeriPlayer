@@ -5,9 +5,9 @@
 <text x="24" y="34" font-size="17" font-weight="600" fill="#191919">扫描已下载的曲库</text>
 <rect x="90.0" y="62.0" width="520.0" height="58.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
 <text x="350.0" y="86.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">打开应用：先显示上次保存的曲库</text>
-<text x="350.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">来自数据库，没有时读目录里的快速索引</text>
+<text x="350.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">来自数据库或私有备份，都没有时读快速索引</text>
 <polygon points="90.0,185.0 103.0,166.0 597.0,166.0 610.0,185.0 597.0,204.0 103.0,204.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
-<text x="350.0" y="190.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">这个目录已经有一次扫描在进行？</text>
+<text x="350.0" y="190.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">已经有一次曲库刷新在进行？</text>
 <rect x="680.0" y="156.0" width="340.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
 <text x="850.0" y="180.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">共用正在进行的这一次；要</text>
 <text x="850.0" y="200.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">求强制刷新时，再排一次</text>
@@ -17,7 +17,7 @@
 <polygon points="90.0,373.0 103.0,354.0 597.0,354.0 610.0,373.0 597.0,392.0 103.0,392.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
 <text x="350.0" y="378.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">列表完整，而且没有突然变空？</text>
 <rect x="680.0" y="344.0" width="340.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
-<text x="850.0" y="368.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">保留原来的曲库，稍后重扫</text>
+<text x="850.0" y="368.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">保留原来的曲库；普通扫描会再安排一次</text>
 <text x="850.0" y="388.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">突然变空时要再确认</text>
 <rect x="90.0" y="438.0" width="520.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
 <text x="350.0" y="462.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">标识、大小、时间都没变的元数据，用上次解析的结果</text>
@@ -29,7 +29,7 @@
 <rect x="680.0" y="606.0" width="340.0" height="38.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
 <text x="850.0" y="630.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">丢弃这次结果，稍后重扫</text>
 <rect x="90.0" y="680.0" width="520.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
-<text x="350.0" y="704.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">发布曲库并保存；索引只改写有变化的分片</text>
+<text x="350.0" y="704.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">发布曲库，有变化才写数据库</text>
 <polyline points="350.0,120.0 350.0,166.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
 <polyline points="350.0,204.0 350.0,250.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
 <rect x="354.0" y="217.0" width="20.5" height="18" fill="#ffffff" fill-opacity="0.92"/>

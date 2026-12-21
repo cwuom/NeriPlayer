@@ -9,8 +9,8 @@
 <rect x="60.0" y="94.0" width="440.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
 <text x="280.0" y="118.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">文件写进用户目录并通过核对（5.2 节）</text>
 <rect x="585.0" y="84.0" width="440.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
-<text x="805.0" y="108.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">选文件夹：先查系统媒体库，再逐个目录列一次</text>
-<text x="805.0" y="128.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">扫描整机：只查系统媒体库</text>
+<text x="805.0" y="108.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">选文件夹：查系统媒体库（条件允许时），再逐个目录列</text>
+<text x="805.0" y="128.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">扫描整机：查系统媒体库</text>
 <rect x="60.0" y="178.0" width="440.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
 <text x="280.0" y="202.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">内存中的目录快照加入新文件，不重新列目录</text>
 <polygon points="585.0,197.0 598.0,178.0 1012.0,178.0 1025.0,197.0 1012.0,216.0 598.0,216.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
@@ -21,8 +21,8 @@
 <text x="690.0" y="276.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">否：直接读标签</text>
 <text x="690.0" y="296.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">最多 24 个并行</text>
 <rect x="815.0" y="252.0" width="210.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
-<text x="920.0" y="276.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">是：先用文件名显示</text>
-<text x="920.0" y="296.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">标签在预览里补读</text>
+<text x="920.0" y="276.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">是：先显示列表</text>
+<text x="920.0" y="296.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">较慢的解析留到预览里</text>
 <rect x="60.0" y="346.0" width="210.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
 <text x="165.0" y="370.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">数据库只写变化的条目</text>
 <text x="165.0" y="390.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">1.2 秒内的改动合并</text>
@@ -33,7 +33,7 @@
 <text x="805.0" y="370.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">预览、勾选、加入曲库</text>
 <text x="805.0" y="390.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">记下每个文件的修改时间，没勾选的也记</text>
 <rect x="60.0" y="440.0" width="440.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
-<text x="280.0" y="464.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">索引写入失败时，才安排一次完整扫描</text>
+<text x="280.0" y="464.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">索引写入失败时，安排一次完整扫描</text>
 <rect x="585.0" y="440.0" width="440.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
 <text x="805.0" y="464.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">以后自动刷新：只读新增和改动过的文件</text>
 <polyline points="280.0,132.0 280.0,178.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>

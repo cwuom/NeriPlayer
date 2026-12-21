@@ -32,5 +32,5 @@
 <polyline points="311.0,211.0 311.0,221.0" fill="none" stroke="#191919" stroke-width="1.4" stroke-linejoin="round"/>
 <polyline points="330.6,211.0 330.6,221.0" fill="none" stroke="#191919" stroke-width="1.4" stroke-linejoin="round"/>
 <text x="340.6" y="221.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">0.7 to 1.9 (4 starts)</text>
-<text x="24.0" y="296.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Gray: estimate, without reading metadata. Third row: median, with the line from shortest to longest. The list is shown from the saved library first.</text>
+<text x="24.0" y="296.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">Gray: estimate, listing and attributes only. Third row: median, with the line from shortest to longest. The list is shown from the saved library first.</text>
 </svg>

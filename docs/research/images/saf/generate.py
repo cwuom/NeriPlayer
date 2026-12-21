@@ -199,34 +199,43 @@ class Fig:
 
 # ========================================================================
 def overview(lang):
-    f = Fig("overview", lang, 1080, ("一首歌的四件事：做了什么，优化到什么程度", "Four things that happen to a song: what was done, and how far it got"))
-    xs, ws = (90, 350, 650, 935), (120, 270, 290, 240)
-    for x, head in zip(xs[1:], (("最初的写法", "First approach"), ("现在的做法", "How it works now"), ("1,000 首歌的耗时", "Time for 1,000 songs"))):
-        f.text(x, 66, head, 14, SUB, weight=600)
+    f = Fig("overview", lang, 1200, ("一首歌的四件事：每一步改了什么", "Four things that happen to a song: what each step changed"))
+    xs, ws = (90, 282, 546, 810, 1068), (124, 206, 206, 206, 196)
+    heads = (("① 最初的写法", "1. First approach"), ("② 上一版", "2. Previous version"),
+             ("③ 这一版", "3. This version"), ("④ 1,000 首歌要多久", "4. Time, 1,000 songs"))
+    for x, head in zip(xs[1:], heads):
+        f.text(x, 66, head, 15, SUB, weight=600)
+    same = ("没有改动", "Not changed")
     data = [
         (("下载", "Download"),
-         ("断开或应用被杀，从头下载\n一首歌只用一条连接", "Starts over after a lost connection or a kill\nOne connection per song"),
-         ("从断点继续；YouTube Music 地址符合条件时\n4 条连接分片下载；校验后才算歌曲", "Continues from a checkpoint; eligible YouTube Music addresses use 4 connections; validated before it counts as a song"),
-         "note", ("没有同条件的前后对比", "No like-for-like comparison")),
+         ("断了就从头下", "Starts over if interrupted"),
+         ("从断点继续", "Continues where it stopped"),
+         "note", same,
+         "note", ("未测", "Not measured")),
         (("添加歌曲", "Add a song"),
-         ("每下完一首，整个曲库重新扫一遍", "Every finished download scans the whole library again"),
-         ("只更新这一首：内存、数据库，\n以及 32 个索引分片中的 1 个", "Updates only this song: memory, database and 1 of 32 index shards"),
-         "note", ("最初每首约 42 秒（推算）\n现在没有单独计时", "First: about 42 s per song (estimate)\nNow: not timed separately")),
+         ("每加一首，\n重扫整个曲库", "Rescans the whole library for each song"),
+         ("只更新这一首", "Updates only this song"),
+         "step", ("不同文件可并行提交", "Files commit in parallel"),
+         "note", ("约 42 秒一次（推算）\n→ 未测", "About 42 s each time (est.)\n→ not measured")),
         (("扫描", "Scan"),
-         ("每个文件单独查询 4 次\n约 18,000 次跨进程查询", "4 separate queries per file\nabout 18,000 cross-process queries"),
-         ("每个目录列一次，未变的元数据不再读；\n打开时先显示上次的曲库", "Lists each folder once, skips unchanged metadata; shows the last known library at once"),
-         "ok", ("约 28 秒（推算）→\n0.7 至 1.9 秒（实测）", "About 28 s (estimate) →\n0.7 to 1.9 s (measured)")),
-        (("换目录\n迁移", "Move to a\nnew folder"),
-         ("逐个复制，每写一个文件扫一遍目录\n中途被杀后没有记录", "Copies one by one, scanning the folder for each file\nNo record after a kill"),
-         ("8 个线程，元数据一次写成；\n被杀后按日志继续", "8 threads, metadata written once; continues from a journal after a kill"),
-         "ok", ("超过 2 小时（推算）→ 11 分 50 秒\n→ 3 分 18 秒（实测）", "Over 2 h (estimate) → 11 min 50 s → 3 min 18 s (measured)")),
+         ("每个文件查 4 次", "4 queries per file"),
+         ("每个目录只列一次", "Lists each folder once"),
+         "note", same,
+         "ok", ("约 28 秒（推算）\n→ 0.7 至 1.9 秒", "About 28 s (est.)\n→ 0.7 to 1.9 s")),
+        (("换目录迁移", "Move folder"),
+         ("一个一个复制", "Copies files one by one"),
+         ("8 个线程复制，\n提交要排队", "8 threads copy,\ncommits queue"),
+         "step", ("提交也并行，\n元数据只写一次", "Commits run in parallel, metadata written once"),
+         "ok", ("超过 2 小时（推算）\n→ 11 分 50 秒\n→ 3 分 18 秒", "Over 2 h (est.)\n→ 11 min 50 s\n→ 3 min 18 s")),
     ]
-    f.flow([[(f"n{i}", xs[0], ws[0], "note", n), (f"a{i}", xs[1], ws[1], "stop", a), (f"b{i}", xs[2], ws[2], "step", b), (f"t{i}", xs[3], ws[3], k, t)]
-            for i, (n, a, b, k, t) in enumerate(data)], top=82, gap=20)
+    f.flow([[(f"n{i}", xs[0], ws[0], "note", n), (f"a{i}", xs[1], ws[1], "stop", a), (f"b{i}", xs[2], ws[2], "step", b),
+             (f"c{i}", xs[3], ws[3], ck, c), (f"t{i}", xs[4], ws[4], tk, t)]
+            for i, (n, a, b, ck, c, tk, t) in enumerate(data)], top=86, gap=26)
     for i in range(len(data)):
-        f.edge(f"a{i}", f"b{i}", "h"); f.edge(f"b{i}", f"t{i}", "h")
-    f.text(24, f.height + 28, ("推算值由单次操作的实测开销相加得到，没有实际运行最初的版本。实测来自一部手机的内部存储。",
-                              "Estimates add up measured single operations; the first version was not run. Measurements come from the internal storage of one phone."), 12.5, SUB, "start")
+        for a, b in ("ab", "bc", "ct"):
+            f.edge(f"{a}{i}", f"{b}{i}", "h")
+    f.text(28, f.height + 28, ("没写“推算”的时间都是在一部手机上实测的。推算值由单次操作的实测开销相加得到，计入的步骤比实测少。",
+                              "Times without \"est.\" were measured on one phone. Estimates add up measured single operations and cover fewer steps."), 13, SUB, "start")
     f.save()
 
 
@@ -255,8 +264,8 @@ def scan_time(lang):
             end = spread[1]
         f.text(x0 + end * scale + 10, y + 17, label, 13, INK, "start", 600)
         y += 56
-    f.text(24, 296, ("灰色为推算值，不含读取元数据。第三行的柱长为中位数，横线为最短到最长。打开应用时列表先由已保存的曲库显示，不等扫描结束。",
-                     "Gray: estimate, without reading metadata. Third row: median, with the line from shortest to longest. The list is shown from the saved library first."), 12.5, SUB, "start")
+    f.text(24, 296, ("灰色为推算值，只含列举文件和读属性。第三行的柱长为中位数，横线为最短到最长。打开应用时列表先由已保存的曲库显示，不等扫描结束。",
+                     "Gray: estimate, listing and attributes only. Third row: median, with the line from shortest to longest. The list is shown from the saved library first."), 12.5, SUB, "start")
     f.save()
 
 
@@ -264,17 +273,17 @@ def scan_flow(lang):
     f = Fig("scan-flow", lang, 1080, ("扫描已下载的曲库", "Scanning the downloaded library"))
     m, r = 350, 850
     f.flow([
-        [("p", m, 520, "ok", ("打开应用：先显示上次保存的曲库\n来自数据库，没有时读目录里的快速索引", "App starts: show the last saved library first\nfrom the database, or else from the fast index in the folder"))],
-        [("q", m, 520, "ask", ("这个目录已经有一次扫描在进行？", "Is a scan of this folder already running?")),
+        [("p", m, 520, "ok", ("打开应用：先显示上次保存的曲库\n来自数据库或私有备份，都没有时读快速索引", "App starts: show the last saved library first\nfrom the database or a private backup, or else the fast index"))],
+        [("q", m, 520, "ask", ("已经有一次曲库刷新在进行？", "Is a library refresh already running?")),
          ("j", r, 340, "note", ("共用正在进行的这一次；要求强制刷新时，再排一次", "Share the running one; a forced refresh queues one more"))],
         [("l", m, 520, "step", ("根目录、Covers、Lyrics 各列一次\n一次取回名字、标识、类型、大小、修改时间", "List the root, Covers and Lyrics once each\nname, identifier, type, size and time in one query"))],
         [("c", m, 520, "ask", ("列表完整，而且没有突然变空？", "Is the listing complete, and not suddenly empty?")),
-         ("k", r, 340, "stop", ("保留原来的曲库，稍后重扫\n突然变空时要再确认", "Keep the previous library and scan again later\na sudden empty result has to be confirmed"))],
+         ("k", r, 340, "stop", ("保留原来的曲库；普通扫描会再安排一次\n突然变空时要再确认", "Keep the previous library; an ordinary scan is repeated\na sudden empty result has to be confirmed"))],
         [("d", m, 520, "step", ("标识、大小、时间都没变的元数据，用上次解析的结果\n只读新增和变化的，4 个并行", "Reuse parsed metadata whose identifier, size and time are unchanged\nread only new and changed ones, 4 in parallel"))],
         [("b", m, 520, "step", ("组成歌曲列表；未完成的下载不列入", "Build the song list; unfinished downloads are left out"))],
         [("v", m, 520, "ask", ("扫描期间曲库没有被下载、删除或编辑改动？", "Was the library left alone by downloads, deletions and edits during the scan?")),
          ("x", r, 340, "stop", ("丢弃这次结果，稍后重扫", "Discard this result and scan again later"))],
-        [("ok", m, 520, "ok", ("发布曲库并保存；索引只改写有变化的分片", "Publish and save the library; only changed index shards are rewritten"))],
+        [("ok", m, 520, "ok", ("发布曲库，有变化才写数据库", "Publish the library; write the database if anything changed"))],
     ], gap=36)
     for a, b in zip("p q l c d b v".split(), "q l c d b v ok".split()):
         f.edge(a, b, text={"q": ("否", "No"), "c": ("是", "Yes"), "v": ("是", "Yes")}.get(a))
@@ -289,16 +298,16 @@ def add_song(lang):
     f.text(b, 66, ("手机里已有的歌", "Music already on the phone"), 14, INK, weight=600)
     f.flow([
         [("a1", a, 440, "step", ("文件写进用户目录并通过核对（5.2 节）", "Files are in the user's folder and verified (Section 5.2)")),
-         ("b1", b, 440, "step", ("选文件夹：先查系统媒体库，再逐个目录列一次\n扫描整机：只查系统媒体库", "Folder: query the media library, then list each folder once\nWhole device: query the media library only"))],
+         ("b1", b, 440, "step", ("选文件夹：查系统媒体库（条件允许时），再逐个目录列\n扫描整机：查系统媒体库", "Folder: media library if possible, then list each folder\nWhole device: query the media library"))],
         [("a2", a, 440, "step", ("内存中的目录快照加入新文件，不重新列目录", "Add the new files to the in-memory snapshot, without listing the folder")),
          ("b2", b, 440, "ask", ("超过 256 首？", "More than 256 songs?"))],
         [("a3", a, 440, "ok", ("曲库加入或替换这一首，界面更新", "Add or replace this one song in the library; the screen updates")),
          ("b3", 690, 210, "step", ("否：直接读标签\n最多 24 个并行", "No: read the tags\nup to 24 in parallel")),
-         ("b4", 920, 210, "step", ("是：先用文件名显示\n标签在预览里补读", "Yes: show file names first\ntags are read in the preview"))],
+         ("b4", 920, 210, "step", ("是：先显示列表\n较慢的解析留到预览里", "Yes: show the list first\nslower parsing in the preview"))],
         [("a4", 165, 210, "note", ("数据库只写变化的条目\n1.2 秒内的改动合并", "Database: only changed rows\nchanges within 1.2 s are merged")),
          ("a5", 395, 210, "note", ("快速索引只改 1 个分片\n（共 32 个）", "Fast index: 1 shard\nof 32 is rewritten")),
          ("b5", b, 440, "ok", ("预览、勾选、加入曲库\n记下每个文件的修改时间，没勾选的也记", "Preview, select, add to the library\nremember the time of every file, selected or not"))],
-        [("a6", a, 440, "note", ("索引写入失败时，才安排一次完整扫描", "Only a failed index write schedules a full scan")),
+        [("a6", a, 440, "note", ("索引写入失败时，安排一次完整扫描", "A failed index write schedules a full scan")),
          ("b6", b, 440, "note", ("以后自动刷新：只读新增和改动过的文件", "Later refreshes read only new and changed files"))],
     ], top=84, gap=36)
     f.edge("a1", "a2"); f.edge("a2", "a3"); f.edge("a3", "a4", "z"); f.edge("a3", "a5", "z")
