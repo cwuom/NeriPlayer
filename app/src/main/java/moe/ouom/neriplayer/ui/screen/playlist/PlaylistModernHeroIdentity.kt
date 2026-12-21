@@ -57,7 +57,7 @@ internal fun PlaylistMaterialHeroIdentity(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         PlaylistHeroCover(
@@ -71,7 +71,7 @@ internal fun PlaylistMaterialHeroIdentity(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(bottom = 2.dp),
+                .padding(vertical = 1.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
