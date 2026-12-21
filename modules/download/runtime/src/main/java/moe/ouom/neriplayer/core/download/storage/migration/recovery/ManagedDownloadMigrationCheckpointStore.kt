@@ -1185,6 +1185,7 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                     journal.retainedSourceReferences.sorted().forEach(::put)
                 })
             }
+            if (journal.sourceContentCheckRequired) put("sourceContentCheckRequired", true)
             put("sourceEntryCount", journal.sourceEntryCount)
             put("deletedSourceAudioCount", journal.deletedSourceAudioCount.coerceAtLeast(0))
             put("sourceEntriesComplete", journal.sourceEntriesComplete)
@@ -1351,7 +1352,8 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 (0 until array.length()).mapNotNull { index ->
                     array.optString(index).trim().takeIf(String::isNotBlank)
                 }.toSet()
-            }.orEmpty()
+            }.orEmpty(),
+            sourceContentCheckRequired = root.optBoolean("sourceContentCheckRequired", false)
         )
     }
 

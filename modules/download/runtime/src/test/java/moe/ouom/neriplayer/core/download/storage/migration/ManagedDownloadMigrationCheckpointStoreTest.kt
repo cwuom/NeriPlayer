@@ -402,6 +402,7 @@ class ManagedDownloadMigrationCheckpointStoreTest {
             sourceEntryCount = 1,
             deletedSourceAudioCount = 2,
             retainedSourceReferences = setOf("content://source/kept-a", "content://source/kept-b"),
+            sourceContentCheckRequired = true,
             sourceEntries = listOf(
                 ManagedMigrationSourceEntry(
                     sourceReference = "content://source/track",

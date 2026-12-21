@@ -166,7 +166,12 @@ data class ManagedMigrationReplacementJournal(
      * 恢复收尾在删除前发现复制后被别的应用改过、决定留在旧目录的源引用。先落盘再删别的源文件，
      * 之后的重试不再把它们当作"和计划不一致"交回完整恢复，也不再删除它们
      */
-    val retainedSourceReferences: Set<String> = emptySet()
+    val retainedSourceReferences: Set<String> = emptySet(),
+    /**
+     * 恢复收尾要按源文件重建缺失的目标前置位并先落盘。之后每次删源前都逐个核对剩余源文件的内容摘要，
+     * 重启后也一样：重建以后就不能再靠"目标缺失时整批停下"保护被改过内容的源文件
+     */
+    val sourceContentCheckRequired: Boolean = false
 ) {
     /**
      * v1 日志没有记录完整源集合，不能用之后可能不完整的 Provider 扫描推断数量
