@@ -190,11 +190,13 @@ internal class DlnaTransportMonitor(
         val suppressRewind = seekSequenceChangedDuringPoll || (seekInFlight && !seekTargetReached)
         // 小爱等渲染器播完仍报 PLAYING 并把 RelTime 从曲尾拉回 00:00 重播同一 URI。
         // 这里冻结曲尾采样，让状态机有机会把“回绕重播”识别成曲末。
-        val playingRewind = !suppressRewind &&
+        val rewindDetectionEnabled = !suppressRewind &&
             transport == DlnaTransportState.PLAYING &&
             !session.userPausedOrStopped &&
             (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
-            positionSampleValid &&
+            positionSampleValid
+        // 首次回绕：曲尾 → 片头窗口内；后续确认：允许在候选位置上正常前进（轮询间隔下可能已到 2~3s）
+        val firstRewindSample = rewindDetectionEnabled &&
             DlnaCastStateMachine.isPlayingPositionRewind(
                 positionMs = posMs,
                 lastPlayingPositionMs = progress.lastPlayingPositionMs,
@@ -202,9 +204,19 @@ internal class DlnaTransportMonitor(
                 trackUri = reportedTrackUri,
                 lastPlayingTrackUri = progress.lastPlayingTrackUri
             )
+        val confirmationSample = rewindDetectionEnabled &&
+            progress.consecutivePlayingRewindPolls > 0 &&
+            DlnaCastStateMachine.isPlayingPositionRewindConfirmation(
+                positionMs = posMs,
+                candidatePositionMs = progress.playingRewindCandidatePositionMs,
+                durationMs = durMs,
+                trackUri = reportedTrackUri,
+                candidateTrackUri = progress.lastPlayingTrackUri
+            )
+        val playingRewind = firstRewindSample || confirmationSample
         if (playingRewind) {
             val rewindPolls = progress.consecutivePlayingRewindPolls + 1
-            progress.recordPlayingRewindPoll()
+            progress.recordPlayingRewindPoll(posMs.coerceAtLeast(0L))
             if (rewindPolls == 1) {
                 NPLogger.i(
                     DLNA_CAST_LOG_TAG,
@@ -259,6 +271,7 @@ internal class DlnaTransportMonitor(
                 trackUri = reportedTrackUri,
                 lastPlayingTrackUri = progress.lastPlayingTrackUri,
                 consecutivePlayingRewindPolls = progress.consecutivePlayingRewindPolls,
+                playingRewindCandidatePositionMs = progress.playingRewindCandidatePositionMs,
                 positionSampleValid = positionSampleValid
             )
         )

@@ -202,7 +202,7 @@ internal class DlnaRemoteCommands(
             val state = session.castState
             device = state.activeDevice ?: return
             seekSeq = seek.nextSeekSequence()
-            seek.markSeekRequested(target, nowBootMs)
+            seek.markSeekRequested(seekSeq, target, nowBootMs)
             seek.deferPausedSeek(null)
             progress.recordLastPlayingPosition(target)
             progress.resetPlayingRewindPolls()
@@ -233,7 +233,11 @@ internal class DlnaRemoteCommands(
         val expectedUdn = device.udn
 
         session.scope.launch {
-            controlClient.seekRelTime(device, target).onFailure { err ->
+            controlClient.seekRelTime(device, target).onSuccess {
+                // Seek 从 SOAP 成功返回才真正生效：从此刻重新计时生效后的抑制窗口，
+                // 避免 SOAP 在途耗时把原来 3s 窗口吃光、导致 seek 到开头被误判成曲尾回绕。
+                seek.markSeekSoapCompleted(seekSeq, monotonicBootElapsedMs())
+            }.onFailure { err ->
                 if (!session.isCurrentSessionAndTrack(expectedConnGen, activeTrackGen, expectedUdn)) return@onFailure
                 // Seek 失败时解除回绕抑制，避免把之后正常的曲末回绕也一并压掉
                 if (seek.seekSequence == seekSeq) seek.clearPendingSeek()

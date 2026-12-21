@@ -130,23 +130,39 @@ class DlnaCastStateOwnersTest {
         assertFalse(seek.matchesPendingSeekTarget(1_000L))
 
         val seq = seek.nextSeekSequence()
-        seek.markSeekRequested(targetMs = 179_000L, nowMonoMs = 1_000L)
+        seek.markSeekRequested(sequence = seq, targetMs = 179_000L, nowMonoMs = 1_000L)
 
         assertTrue(seek.isSeekInFlight(1_500L))
         // seek 刚发出时渲染器可能仍上报旧位置（例如 1000ms），不能视为已对齐目标
         assertFalse(seek.matchesPendingSeekTarget(1_000L))
         assertTrue(seek.matchesPendingSeekTarget(179_300L))
 
-        // 超过抑制窗口自动解除，避免 Seek 响应丢失后永久压制曲末回绕检测
-        assertFalse(seek.isSeekInFlight(4_000L))
-        assertFalse(seek.isSeekInFlight(4_500L))
+        // SOAP 仍在途（callTimeout 8s）时，即使超过原 3s 生效窗口也不能提前解除抑制
+        assertTrue(seek.isSeekInFlight(5_000L))
+        assertTrue(seek.isSeekInFlight(12_000L))
+
+        // SOAP 成功返回后从成功时刻重新计时 3s 生效窗口
+        seek.markSeekSoapCompleted(sequence = seq, nowMonoMs = 12_000L)
+        assertTrue(seek.isSeekInFlight(14_500L))
+        assertFalse(seek.isSeekInFlight(15_500L))
+        assertFalse(seek.matchesPendingSeekTarget(179_300L))
+
+        // 从未收到 SOAP 结果（响应丢失）→ 硬超时兜底自动解除
+        val seqStale = seek.nextSeekSequence()
+        seek.markSeekRequested(sequence = seqStale, targetMs = 0L, nowMonoMs = 20_000L)
+        assertTrue(seek.isSeekInFlight(21_000L))
+        // 旧序号的完成回调不能解除新 seek 的在途抑制
+        seek.markSeekSoapCompleted(sequence = seq, nowMonoMs = 21_500L)
+        assertTrue(seek.isSeekInFlight(22_000L))
+        assertFalse(seek.isSeekInFlight(36_000L))
 
         // Seek 失败时显式解除抑制
-        seek.markSeekRequested(targetMs = 0L, nowMonoMs = 5_000L)
-        assertTrue(seek.isSeekInFlight(5_100L))
+        val seqFail = seek.nextSeekSequence()
+        seek.markSeekRequested(sequence = seqFail, targetMs = 0L, nowMonoMs = 40_000L)
+        assertTrue(seek.isSeekInFlight(40_100L))
         seek.clearPendingSeek()
-        assertFalse(seek.isSeekInFlight(5_200L))
+        assertFalse(seek.isSeekInFlight(40_200L))
         assertFalse(seek.matchesPendingSeekTarget(0L))
-        assertEquals(seq, seek.seekSequence)
+        assertEquals(seqFail, seek.seekSequence)
     }
 }

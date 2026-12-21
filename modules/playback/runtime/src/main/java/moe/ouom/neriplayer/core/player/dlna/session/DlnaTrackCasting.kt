@@ -453,7 +453,11 @@ internal class DlnaTrackCasting(
         } else {
             if (effectiveStartPosMs > 1_500L && seek.seekSequence == seekSeqAtUriLoaded) {
                 val seekRes = controlClient.seekRelTime(device, effectiveStartPosMs)
-                if (seekRes.isFailure && seek.seekSequence == seekSeqAtUriLoaded) {
+                if (seekRes.isSuccess) {
+                    if (seek.seekSequence == seekSeqAtUriLoaded) {
+                        seek.markSeekSoapCompleted(seekSeqAtUriLoaded, monotonicBootElapsedMs())
+                    }
+                } else if (seek.seekSequence == seekSeqAtUriLoaded) {
                     seek.deferPausedSeek(effectiveStartPosMs)
                 }
             }
@@ -540,7 +544,11 @@ internal class DlnaTrackCasting(
             }
             val targetAfterDelay = targetToSendAfterDelay
             if (targetAfterDelay != null && !isStale()) {
-                controlClient.seekRelTime(device, targetAfterDelay)
+                val seqBeforeSend = seek.seekSequence
+                val seekRes = controlClient.seekRelTime(device, targetAfterDelay)
+                if (seekRes.isSuccess && seek.seekSequence == seqBeforeSend) {
+                    seek.markSeekSoapCompleted(seqBeforeSend, monotonicBootElapsedMs())
+                }
             }
         }
         if (isStale()) return

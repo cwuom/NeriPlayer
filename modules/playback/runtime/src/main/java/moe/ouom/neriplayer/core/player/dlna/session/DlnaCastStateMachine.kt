@@ -22,6 +22,8 @@ object DlnaCastStateMachine {
     private const val UNKNOWN_DURATION_REWIND_SOURCE_MS = 12_000L
     // 至少连续两次有效回绕采样才判定曲末，避免单次无效/片头采样误切歌
     private const val PLAYING_REWIND_CONFIRM_POLLS = 2
+    // 第二次确认采样允许相对候选位置正常前进的最大跨度（轮询 1s + 串行 SOAP 往返后可能已到 2~3s）
+    private const val PLAYING_REWIND_CONFIRM_MAX_ADVANCE_MS = 10_000L
 
     data class PollObservation(
         val previousState: DlnaTransportState,
@@ -42,6 +44,8 @@ object DlnaCastStateMachine {
         val trackUri: String? = null,
         val lastPlayingTrackUri: String? = null,
         val consecutivePlayingRewindPolls: Int = 0,
+        // 首次回绕采样（片头窗口内）的位置；-1 表示尚无候选，后续确认采样允许相对它正常前进
+        val playingRewindCandidatePositionMs: Long = -1L,
         // RelTime 是否来自渲染器的真实上报；NOT_IMPLEMENTED/NONE/缺字段被解析成 0 时为 false
         val positionSampleValid: Boolean = true
     )
@@ -70,13 +74,19 @@ object DlnaCastStateMachine {
                 obs.positionSampleValid &&
                 (obs.hasStartedPlayingInGeneration || obs.playCommandSentInGeneration) &&
                 obs.consecutivePlayingRewindPolls >= PLAYING_REWIND_CONFIRM_POLLS &&
-                isPlayingPositionRewind(
+                (isPlayingPositionRewind(
                     positionMs = obs.positionMs,
                     lastPlayingPositionMs = obs.lastPlayingPositionMs,
                     durationMs = obs.durationMs,
                     trackUri = obs.trackUri,
                     lastPlayingTrackUri = obs.lastPlayingTrackUri
-                )
+                ) || isPlayingPositionRewindConfirmation(
+                    positionMs = obs.positionMs,
+                    candidatePositionMs = obs.playingRewindCandidatePositionMs,
+                    durationMs = obs.durationMs,
+                    trackUri = obs.trackUri,
+                    candidateTrackUri = obs.lastPlayingTrackUri
+                ))
             ) {
                 return PollDecision.TrackEnded(obs.generationId)
             }
@@ -237,6 +247,30 @@ object DlnaCastStateMachine {
         if (!trackUri.isNullOrBlank() &&
             !lastPlayingTrackUri.isNullOrBlank() &&
             trackUri != lastPlayingTrackUri
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * 回绕后的第二次确认采样：允许在候选位置基础上正常前进（正常轮询间隔下第二次采样可能已到 2~3s），
+     * 不再要求两次都落在固定片头窗口内；前进过远、位置回退、换歌或越过曲目时长仍拒绝。
+     */
+    fun isPlayingPositionRewindConfirmation(
+        positionMs: Long,
+        candidatePositionMs: Long,
+        durationMs: Long,
+        trackUri: String?,
+        candidateTrackUri: String?
+    ): Boolean {
+        if (candidatePositionMs !in 0L..PLAYING_REWIND_CEILING_MS) return false
+        if (positionMs < candidatePositionMs) return false
+        if (positionMs - candidatePositionMs > PLAYING_REWIND_CONFIRM_MAX_ADVANCE_MS) return false
+        if (durationMs > 0L && positionMs >= durationMs) return false
+        if (!trackUri.isNullOrBlank() &&
+            !candidateTrackUri.isNullOrBlank() &&
+            trackUri != candidateTrackUri
         ) {
             return false
         }

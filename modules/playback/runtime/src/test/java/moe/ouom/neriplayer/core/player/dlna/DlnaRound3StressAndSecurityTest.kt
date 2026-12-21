@@ -335,6 +335,7 @@ class DlnaRound3StressAndSecurityTest {
             lastPlayingPositionMs: Long,
             userPaused: Boolean = false,
             consecutivePlayingRewindPolls: Int = 2,
+            playingRewindCandidatePositionMs: Long = -1L,
             positionSampleValid: Boolean = true
         ) = DlnaCastStateMachine.evaluatePoll(
             DlnaCastStateMachine.PollObservation(
@@ -351,6 +352,7 @@ class DlnaRound3StressAndSecurityTest {
                 trackUri = trackUri,
                 lastPlayingTrackUri = uri,
                 consecutivePlayingRewindPolls = consecutivePlayingRewindPolls,
+                playingRewindCandidatePositionMs = playingRewindCandidatePositionMs,
                 positionSampleValid = positionSampleValid
             )
         )
@@ -406,6 +408,35 @@ class DlnaRound3StressAndSecurityTest {
                 trackUri = uri,
                 lastPlayingPositionMs = 179_000L,
                 userPaused = true
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // 第二次确认采样因轮询间隔+串行 SOAP 已前进到片头窗口之外（如 00:03）：仍应确认曲末
+        assertEquals(
+            DlnaCastStateMachine.PollDecision.TrackEnded(7L),
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
+            )
+        )
+        // 候选之后前进过远（像用户拖动进度）：不能当成回绕确认
+        assertTrue(
+            playingPoll(
+                positionMs = 60_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        // 候选之后 URI 已换成下一首：不能当成同一首循环确认
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = "http://192.168.1.10:8080/next.flac",
+                lastPlayingPositionMs = 179_000L,
+                playingRewindCandidatePositionMs = 0L
             ) is DlnaCastStateMachine.PollDecision.SyncPlayback
         )
     }

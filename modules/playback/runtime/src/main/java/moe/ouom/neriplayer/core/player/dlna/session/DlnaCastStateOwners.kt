@@ -114,6 +114,10 @@ internal class DlnaTransportProgress {
     @Volatile
     var consecutivePlayingRewindPolls = 0
         private set
+    // 首次回绕采样落在片头窗口内的位置（-1 = 无候选）；后续确认采样允许在它基础上正常前进
+    @Volatile
+    var playingRewindCandidatePositionMs = -1L
+        private set
     @Volatile
     var playCommandConfirmedGen = -1L
         private set
@@ -168,12 +172,14 @@ internal class DlnaTransportProgress {
         lastPlayingTrackUri = uri
     }
 
-    fun recordPlayingRewindPoll() {
+    fun recordPlayingRewindPoll(candidatePositionMs: Long) {
+        if (consecutivePlayingRewindPolls == 0) playingRewindCandidatePositionMs = candidatePositionMs
         consecutivePlayingRewindPolls++
     }
 
     fun resetPlayingRewindPolls() {
         consecutivePlayingRewindPolls = 0
+        playingRewindCandidatePositionMs = -1L
     }
 
     fun recordLastPlayingSampleTime(sampleMonoMs: Long) {
@@ -185,6 +191,7 @@ internal class DlnaTransportProgress {
         lastPlayingSampleMonoMs = 0L
         lastPlayingTrackUri = null
         consecutivePlayingRewindPolls = 0
+        playingRewindCandidatePositionMs = -1L
     }
 
     fun confirmPlayCommandGeneration(generation: Long) {
@@ -232,37 +239,84 @@ internal class DlnaSeekState {
 
     // 用户 seek 发出后，渲染器可能还在上报 seek 前的旧位置；
     // 这段时间内禁止把轮询采样当成“曲尾回绕到片头”，直到看到接近目标位置的采样或超时。
-    @Volatile
+    // 抑制窗口覆盖“SOAP 在途 + 生效后一段时间”：在途期间不能因 3s 窗口到期就提前解除
+    // （SOAP callTimeout 达 8s），成功后再从成功时刻重新计时；另有硬超时兜底，避免响应丢失时永久压制。
+    private val suppressionLock = Any()
     private var pendingSeekTargetMs: Long? = null
-    @Volatile
+    private var pendingSeekSequence = -1L
+    private var seekSoapInFlight = false
     private var rewindSuppressionUntilMonoMs = 0L
+    private var seekHardDeadlineMonoMs = 0L
 
     fun nextSeekSequence(): Long = seekSequenceCounter.incrementAndGet()
 
-    fun markSeekRequested(targetMs: Long, nowMonoMs: Long) {
-        pendingSeekTargetMs = targetMs
-        rewindSuppressionUntilMonoMs = nowMonoMs + SEEK_REWIND_SUPPRESSION_MS
+    fun markSeekRequested(sequence: Long, targetMs: Long, nowMonoMs: Long) {
+        synchronized(suppressionLock) {
+            pendingSeekTargetMs = targetMs
+            pendingSeekSequence = sequence
+            seekSoapInFlight = true
+            rewindSuppressionUntilMonoMs = nowMonoMs + SEEK_REWIND_SUPPRESSION_MS
+            seekHardDeadlineMonoMs = nowMonoMs + SEEK_SOAP_IN_FLIGHT_TIMEOUT_MS
+        }
+    }
+
+    /** SOAP Seek 成功返回：从成功时刻重新计算生效后的抑制窗口。 */
+    fun markSeekSoapCompleted(sequence: Long, nowMonoMs: Long) {
+        synchronized(suppressionLock) {
+            if (pendingSeekTargetMs == null || pendingSeekSequence != sequence) return
+            seekSoapInFlight = false
+            rewindSuppressionUntilMonoMs = nowMonoMs + SEEK_REWIND_SUPPRESSION_MS
+            seekHardDeadlineMonoMs = maxOf(
+                seekHardDeadlineMonoMs,
+                nowMonoMs + SEEK_REWIND_SUPPRESSION_MS + SEEK_HARD_TIMEOUT_GRACE_MS
+            )
+        }
     }
 
     fun clearPendingSeek() {
-        pendingSeekTargetMs = null
-        rewindSuppressionUntilMonoMs = 0L
+        synchronized(suppressionLock) {
+            pendingSeekTargetMs = null
+            pendingSeekSequence = -1L
+            seekSoapInFlight = false
+            rewindSuppressionUntilMonoMs = 0L
+            seekHardDeadlineMonoMs = 0L
+        }
     }
 
-    /** 超时自动解除抑制，避免 Seek 响应丢失/失败后永久压制曲末检测。 */
+    /**
+     * 是否仍处于 seek 抑制期。
+     * - SOAP 在途：一直抑制到硬超时兜底（防止 3s 窗口先于 SOAP 生效而过期）；
+     * - SOAP 已完成：从成功时刻起再保留 3s 生效窗口；
+     * - 超过硬超时：自动解除，避免 Seek 响应丢失/失败后永久压制曲末检测。
+     */
     fun isSeekInFlight(nowMonoMs: Long): Boolean {
-        if (pendingSeekTargetMs == null) return false
-        if (nowMonoMs >= rewindSuppressionUntilMonoMs) {
-            pendingSeekTargetMs = null
-            rewindSuppressionUntilMonoMs = 0L
-            return false
+        synchronized(suppressionLock) {
+            if (pendingSeekTargetMs == null) return false
+            if (nowMonoMs >= seekHardDeadlineMonoMs) {
+                pendingSeekTargetMs = null
+                pendingSeekSequence = -1L
+                seekSoapInFlight = false
+                rewindSuppressionUntilMonoMs = 0L
+                seekHardDeadlineMonoMs = 0L
+                return false
+            }
+            if (seekSoapInFlight) return true
+            if (nowMonoMs >= rewindSuppressionUntilMonoMs) {
+                pendingSeekTargetMs = null
+                pendingSeekSequence = -1L
+                rewindSuppressionUntilMonoMs = 0L
+                seekHardDeadlineMonoMs = 0L
+                return false
+            }
+            return true
         }
-        return true
     }
 
     fun matchesPendingSeekTarget(observedPositionMs: Long): Boolean {
-        val target = pendingSeekTargetMs ?: return false
-        return kotlin.math.abs(observedPositionMs - target) <= SEEK_TARGET_TOLERANCE_MS
+        synchronized(suppressionLock) {
+            val target = pendingSeekTargetMs ?: return false
+            return kotlin.math.abs(observedPositionMs - target) <= SEEK_TARGET_TOLERANCE_MS
+        }
     }
 
     fun deferTrackSeek(positionMs: Long, generation: Long) {
@@ -296,5 +350,8 @@ internal class DlnaSeekState {
     private companion object {
         const val SEEK_REWIND_SUPPRESSION_MS = 3_000L
         const val SEEK_TARGET_TOLERANCE_MS = 1_500L
+        // SOAP callTimeout 为 8000ms，在途硬超时留足余量
+        const val SEEK_SOAP_IN_FLIGHT_TIMEOUT_MS = 15_000L
+        const val SEEK_HARD_TIMEOUT_GRACE_MS = 2_000L
     }
 }
