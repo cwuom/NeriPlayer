@@ -315,7 +315,9 @@ internal data class ManagedMigrationVerificationResult(
 
 internal data class ManagedMigrationCleanupResult(
     val failedFiles: Int,
-    val retryableFailedFiles: Int
+    val retryableFailedFiles: Int,
+    /** 删除前发现复制后被改过的源文件数；大于 0 时这一批一个都没删 */
+    val sourceChangedFiles: Int = 0
 )
 
 internal fun resolveMinimumMigrationAudioCount(

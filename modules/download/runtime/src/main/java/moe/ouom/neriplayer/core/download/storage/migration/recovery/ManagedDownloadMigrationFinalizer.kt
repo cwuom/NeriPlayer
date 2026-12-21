@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
 import moe.ouom.neriplayer.core.download.storage.backend.hasUnresolvedSafReplacement
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceExpectation
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MIGRATION_SOURCE_CHANGED_OPERATION
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
 import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
@@ -762,7 +763,8 @@ internal class ManagedDownloadMigrationFinalizer(
         copiedEntries: List<CopiedMigrationEntry>,
         sourceRoot: ManagedDownloadRootHandle,
         targetsAlreadyVerified: Boolean = false,
-        progressTracker: ManagedMigrationProgressReporter? = null
+        progressTracker: ManagedMigrationProgressReporter? = null,
+        requireUnchangedSources: Boolean = false
     ): ManagedMigrationCleanupResult = coroutineScope {
         if (copiedEntries.isEmpty()) {
             return@coroutineScope ManagedMigrationCleanupResult(
@@ -845,13 +847,19 @@ internal class ManagedDownloadMigrationFinalizer(
             emptyMap()
         } else {
             try {
-                // 删除前那次完整列举要和复制时看到的源文件一致：期间被别的应用改过的源文件保留
-                val expectations = deletionReferencesByIndex.associate { (index, reference) ->
-                    val source = copiedEntries[index].original.entry
-                    reference.externalReference to MigrationSourceExpectation(
-                        sizeBytes = source.sizeBytes,
-                        lastModifiedMs = source.lastModifiedMs
-                    )
+                // 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
+                // 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
+                val expectations = if (requireUnchangedSources) {
+                    deletionReferencesByIndex.associate { (index, reference) ->
+                        val source = copiedEntries[index].original.entry
+                        reference.externalReference to MigrationSourceExpectation(
+                            name = source.name,
+                            sizeBytes = source.sizeBytes,
+                            lastModifiedMs = source.lastModifiedMs
+                        )
+                    }
+                } else {
+                    emptyMap()
                 }
                 deleteReferences(
                     context,
@@ -896,6 +904,10 @@ internal class ManagedDownloadMigrationFinalizer(
             failedFiles = cleanupOutcomes.count(CleanupOutcome::failed),
             retryableFailedFiles = cleanupOutcomes.count { outcome ->
                 outcome.failed && outcome.retryable
+            },
+            sourceChangedFiles = deletionResults.values.count { result ->
+                result is StorageMutationResult.Unsupported &&
+                    result.operation == MIGRATION_SOURCE_CHANGED_OPERATION
             }
         )
     }

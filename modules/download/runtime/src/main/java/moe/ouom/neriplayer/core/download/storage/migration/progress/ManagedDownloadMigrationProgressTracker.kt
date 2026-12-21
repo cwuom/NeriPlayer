@@ -335,9 +335,13 @@ fun mergeMigrationProgressFloor(
         return newer.copy(fractionFloor = maxOf(newer.fractionFloor, olderShown))
             .boundedMigrationProgress()
     }
-    // 还在运行就说明没有完成：上一轮留下的"已完成"不能压住这次重试
+    // 还在运行就说明没有完成：上一轮留下的"已完成"不能压住这次重试；
+    // 反过来，旧一轮晚到的"已完成"也不能顶掉新一轮
     if (floor.stage == MigrationStage.FINALIZING && current.stage != MigrationStage.FINALIZING) {
         return current
+    }
+    if (current.stage == MigrationStage.FINALIZING && current.cleanupPass < floor.cleanupPass) {
+        return floor
     }
     if (current.stage == MigrationStage.CLEANING_UP && floor.stage == MigrationStage.CLEANING_UP) {
         val order = compareCleanupOrder(current, floor)

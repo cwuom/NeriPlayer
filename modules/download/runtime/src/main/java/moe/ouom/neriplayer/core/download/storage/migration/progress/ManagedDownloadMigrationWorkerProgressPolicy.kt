@@ -145,17 +145,26 @@ fun selectMigrationProgressCheckpoint(
     checkpointIds: Iterable<String>,
     readProgress: (String) -> MigrationProgress?
 ): MigrationProgress? {
+    val candidates = checkpointIds.mapNotNull(readProgress)
+    if (candidates.isEmpty()) return null
+    // 先认最新的一轮，只合并这一轮的检查点；更早几轮只用来决定进度条的下限，
+    // 不能拿它们的阶段和计数（尤其是"已完成"）顶掉最新一轮
+    val newestPass = candidates.maxOf(MigrationProgress::cleanupPass)
     var selected: MigrationProgress? = null
-    var maxPass = 0
-    checkpointIds.forEach { checkpointId ->
-        val candidate = readProgress(checkpointId) ?: return@forEach
-        maxPass = maxOf(maxPass, candidate.cleanupPass)
+    candidates.filter { it.cleanupPass == newestPass }.forEach { candidate ->
         selected = selected?.let { floor ->
             mergeMigrationProgressFloor(floor = floor, current = candidate)
         } ?: candidate
     }
-    // 下一轮的编号要比所有检查点都大，否则会和某个旧检查点同轮，被它较晚的步骤压住
-    return selected?.copy(cleanupPass = maxOf(maxPass, selected?.cleanupPass ?: 0))
+    val olderShown = candidates
+        .filter { it.cleanupPass < newestPass }
+        .maxOfOrNull { older ->
+            if (older.stage == MigrationStage.FINALIZING) older.fractionFloor else older.fraction
+        }
+        ?: 0f
+    return selected?.let { newest ->
+        newest.copy(fractionFloor = maxOf(newest.fractionFloor, olderShown))
+    }
 }
 
 internal data class MigrationProgressThrottleState(

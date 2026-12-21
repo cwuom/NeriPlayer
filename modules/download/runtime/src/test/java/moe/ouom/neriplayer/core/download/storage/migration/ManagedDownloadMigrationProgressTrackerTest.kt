@@ -277,6 +277,25 @@ class ManagedDownloadMigrationProgressTrackerTest {
     }
 
     @Test
+    fun `an older finished run never relabels a newer copying run as done`() {
+        val finishedA = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
+            .copy(stage = MigrationStage.FINALIZING, fractionFloor = 0.5f)
+        val copyingB = cleanupProgress(step = null, pass = 2, processed = 0, total = 0)
+            .copy(stage = MigrationStage.COPYING, copiedFiles = 400, copiedBytes = 0L)
+
+        listOf(listOf(finishedA, copyingB), listOf(copyingB, finishedA)).forEach { order ->
+            val selected = checkNotNull(
+                selectMigrationProgressCheckpoint(order.indices.map(Int::toString)) { order[it.toInt()] }
+            )
+            assertEquals(MigrationStage.COPYING, selected.stage)
+            assertEquals(2, selected.cleanupPass)
+            assertEquals(0.5f, selected.fractionFloor)
+        }
+        // 同样的两份进度直接合并，也不能让旧一轮的"已完成"顶掉新一轮
+        assertEquals(MigrationStage.COPYING, mergeMigrationProgressFloor(floor = copyingB, current = finishedA).stage)
+    }
+
+    @Test
     fun `the next run is numbered after every checkpoint`() {
         val copying = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
             .copy(stage = MigrationStage.COPYING)

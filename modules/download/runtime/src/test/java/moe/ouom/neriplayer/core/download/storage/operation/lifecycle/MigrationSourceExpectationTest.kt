@@ -5,26 +5,43 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 删除前的列举和复制时看到的源文件不一样，就说明复制后被改过，不能删 */
+/** 删除前的列举和本次恢复列举到的源文件不一样，就说明期间被改过，整批都不能删 */
 class MigrationSourceExpectationTest {
-    private fun current(size: Long, modified: Long) =
-        StoredEntry("song.mp3", "/src/song.mp3", "/src/song.mp3", "/src/song.mp3", size, modified)
+    private val expected = MigrationSourceExpectation(name = "song.mp3", sizeBytes = 100L, lastModifiedMs = 500L)
+
+    private fun current(
+        name: String = "song.mp3",
+        size: Long = 100L,
+        modified: Long = 500L,
+        directory: Boolean = false
+    ) = StoredEntry(name, "/src/song.mp3", "/src/song.mp3", "/src/song.mp3", size, modified, isDirectory = directory)
 
     @Test
     fun `unchanged source may be deleted`() {
-        assertFalse(MigrationSourceExpectation(5L, 1_000L).differsFrom(current(5L, 1_000L)))
+        assertFalse(expected.differsFrom(current()))
     }
 
     @Test
     fun `changed size or time keeps the source`() {
-        assertTrue(MigrationSourceExpectation(5L, 1_000L).differsFrom(current(6L, 1_000L)))
-        assertTrue(MigrationSourceExpectation(5L, 1_000L).differsFrom(current(5L, 2_000L)))
+        assertTrue(expected.differsFrom(current(size = 101L)))
+        assertTrue(expected.differsFrom(current(modified = 501L)))
     }
 
     @Test
-    fun `values the provider did not report are not compared`() {
-        assertFalse(MigrationSourceExpectation(0L, 1_000L).differsFrom(current(9L, 1_000L)))
-        assertFalse(MigrationSourceExpectation(5L, 0L).differsFrom(current(5L, 7L)))
-        assertFalse(MigrationSourceExpectation(5L, 1_000L).differsFrom(current(0L, 0L)))
+    fun `a known value turning unknown keeps the source`() {
+        assertTrue(expected.differsFrom(current(modified = 0L)))
+        assertTrue(expected.differsFrom(current(size = 0L, modified = 0L)))
+    }
+
+    @Test
+    fun `a rename or a directory under the same reference keeps the source`() {
+        assertTrue(expected.differsFrom(current(name = "other.mp3")))
+        assertTrue(expected.differsFrom(current(size = 0L, modified = 0L, directory = true)))
+    }
+
+    @Test
+    fun `values unknown at copy time are not compared`() {
+        val unknown = MigrationSourceExpectation(name = "song.mp3", sizeBytes = 0L, lastModifiedMs = 0L)
+        assertFalse(unknown.differsFrom(current(size = 9L, modified = 7L)))
     }
 }

@@ -1507,31 +1507,35 @@ internal class SafStorageBackend(
         initialResult: StorageWriteResult
     ): StorageWriteResult {
         // 第一步只删 URI 证明是自己的文档：改名返回的新 URI，或者临时文件自己的 URI。
-        // 临时文件 URI 还在时不管它现在叫什么都是这次写入的文档；查不到就什么也不删
+        // 临时文件 URI 还在时不管它现在叫什么都是这次写入的文档；查不到就什么也不删。
+        // 这一步失败也要继续往下处理备份，不能把旧内容扔在备份名下就返回
+        var ownCleanupError: Throwable? = null
         finalUri?.let { uri ->
-            deleteSafDocumentAndConfirm(uri)?.let { error ->
-                return storageWriteFailure(error)
-            }
+            deleteSafDocumentAndConfirm(uri)?.let { error -> ownCleanupError = error }
         }
         when (val temporary = queryDocument(temporaryUri)) {
             is SafQueryResult.Found -> deleteSafDocumentAndConfirm(temporaryUri)?.let { error ->
-                return storageWriteFailure(error)
+                ownCleanupError = ownCleanupError?.apply { addSuppressed(error) } ?: error
             }
             SafQueryResult.Missing -> Unit
-            SafQueryResult.OutOfScope -> return StorageWriteResult.OutOfScope
-            SafQueryResult.PermissionLost -> return StorageWriteResult.PermissionLost
-            is SafQueryResult.ProviderFailure -> return StorageWriteResult.ProviderFailure(temporary.error)
+            SafQueryResult.OutOfScope -> ownCleanupError = ownCleanupError
+                ?: IllegalArgumentException("SAF 临时文件不在当前树范围内")
+            SafQueryResult.PermissionLost -> ownCleanupError = ownCleanupError
+                ?: SecurityException("SAF 临时文件权限丢失")
+            is SafQueryResult.ProviderFailure -> ownCleanupError = ownCleanupError
+                ?.apply { addSuppressed(temporary.error) } ?: temporary.error
         }
         // 第二步看目标名：自己的文档都删掉以后，名字空着才把备份改回去；被占或列不完整时
-        // 那个文档的归属无法证明，备份换成清理永远不碰的名字保留，并告诉上层别删这个目标
+        // （包括自己的文档没删掉）那个文档的归属无法证明，备份换成清理永远不碰的名字保留，
+        // 并告诉上层别删这个目标
         val plan = planSafReplacementRestore(
             hasBackup = backupUri != null,
             targetName = targetNameState(parentUri, displayName)
         )
+        var restoreError: Throwable? = null
         if (plan.restoreBackup && backupUri != null) {
-            restoreBackupAndConfirm(backupUri, displayName)?.let { error ->
+            restoreError = restoreBackupAndConfirm(backupUri, displayName)?.also { error ->
                 NPLogger.e("SafStorageBackend", "SAF 替换失败后旧文件未能恢复，只剩备份: $displayName, backup=$backupUri", error)
-                return storageWriteFailure(error)
             }
         }
         if (plan.quarantineBackup && backupUri != null) {
@@ -1543,10 +1547,14 @@ internal class SafStorageBackend(
                 "SAF 替换失败后目标名下的文档归属不明，保留它和旧内容: $displayName"
             )
             return StorageWriteResult.ProviderFailure(
-                SafReplacementUnresolvedException("SAF 替换失败后同名文件归属不明: $displayName")
+                SafReplacementUnresolvedException("SAF 替换失败后同名文件归属不明: $displayName").apply {
+                    ownCleanupError?.let { addSuppressed(it) }
+                }
             )
         }
-        return initialResult
+        return ownCleanupError?.let(::storageWriteFailure)
+            ?: restoreError?.let(::storageWriteFailure)
+            ?: initialResult
     }
 
     private fun targetNameState(parentUri: Uri, displayName: String): SafTargetNameState {

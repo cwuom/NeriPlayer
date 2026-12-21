@@ -89,6 +89,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
     private val replacementJournalWorkId get() = request.replacementJournalWorkId
     private val onReplacementJournalUpdated get() = request.onReplacementJournalUpdated
     private val persistedProgress get() = request.persistedProgress
+    // 恢复收尾半路交回完整恢复时，完整恢复要算作更新的一轮，不被收尾已经报出的步骤压住
+    @Volatile private var lastResumeProgress: MigrationProgress? = null
     private val normalizedProgressOwner get() = request.normalizedProgressOwner
     private val persistedCopyReceipts get() = request.persistedCopyReceipts
     private val onCopyReceipt get() = request.onCopyReceipt
@@ -508,12 +510,11 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 receipt.sourceSubdirectory == remaining.subdirectory
         }
         // 清单快路径不检查源文件是否还在，这里必须重新完整列举
-        val sourceScan = migrationScan.scanMigrationSources(
+        val managedSources = migrationScan.collectManagedMigrationEntries(
             context = context,
             root = sourceRoot,
             allowMetadataLessAudio = directoryAccess.shouldIndexMetadataLessAudio(fromDirectoryUri)
         )
-        val managedSources = sourceScan.managedEntries
         managedSources.firstOrNull { !matchesPlan(it) }?.let { changed ->
             NPLogger.w(
                 TAG,
@@ -521,7 +522,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
             )
             return null
         }
-        val remainingPlannedFiles = sourceScan.allFiles
+        // 第二次列举在解析元数据之后：解析期间被别的应用改过的源文件在这里就能发现
+        val remainingPlannedFiles = migrationScan.listMigrationSourceFiles(context, sourceRoot)
             .filter { file -> file.entry.reference.trim() in plannedSourcesByReference }
         remainingPlannedFiles.firstOrNull { !matchesPlan(it) }?.let { changed ->
             NPLogger.w(
@@ -544,9 +546,16 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
             },
             onProgress = { progress ->
+                lastResumeProgress = progress
                 migrationProgressSession.publish(normalizedProgressOwner, progress)
             },
             initialProgress = persistedProgress
+        )
+        // 复制早就完成了：已复制的文件数和字节数照实显示，不从零开始
+        progressTracker.seedCompletedCopies(
+            journal.cleanupReceipts.map { receipt ->
+                ManagedMigrationEntry(subdirectory = receipt.sourceSubdirectory, entry = receipt.targetEntry)
+            }
         )
         progressTracker.startCleanupStep(
             MigrationCleanupStep.CHECKING_TARGETS,
@@ -610,8 +619,18 @@ internal class ManagedDownloadStorageMigrationAttempt(
             copiedEntries = remainingCopies,
             sourceRoot = sourceRoot,
             targetsAlreadyVerified = true,
-            progressTracker = progressTracker
+            progressTracker = progressTracker,
+            requireUnchangedSources = true
         )
+        if (cleanupResult.sourceChangedFiles > 0) {
+            // 删除前的最后一次列举发现源文件变了：这一批一个都没删，交回完整恢复重新复制
+            NPLogger.w(
+                TAG,
+                "已校验迁移的源文件在删除前变化，未删除任何源文件，改走完整恢复: " +
+                    "changed=${cleanupResult.sourceChangedFiles}"
+            )
+            return null
+        }
         if (cleanupResult.failedFiles == 0) {
             onReplacementJournalUpdated(
                 verifiedJournal.copy(
@@ -818,7 +837,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             onProgress = { progress ->
                 migrationProgressSession.publish(normalizedProgressOwner, progress)
             },
-            initialProgress = persistedProgress
+            initialProgress = lastResumeProgress ?: persistedProgress
         )
         progressTracker.startPreparing(migrationEntries.firstOrNull()?.entry?.name)
         val persistedNames = mergePersistedMigrationTargetNames(
@@ -1347,7 +1366,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 )
             }
         }
-        progressTracker.finishAll()
+        // 有源文件没删掉时不报“已完成”：那份进度会被保存下来，压住下一次重试
+        if (cleanupResult.failedFiles == 0) progressTracker.finishAll()
 
         snapshotPublication.invalidateSnapshotCache(context)
         return MigrationResult(

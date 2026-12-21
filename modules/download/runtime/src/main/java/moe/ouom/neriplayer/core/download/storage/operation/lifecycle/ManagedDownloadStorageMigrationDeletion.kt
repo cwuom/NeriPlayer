@@ -98,21 +98,33 @@ internal class ManagedDownloadStorageMigrationDeletion(
             val trustedByExternalReference = trustedReferences.associateBy(
                 TrustedManagedRef::externalReference
             )
-            val changedSources = linkedSetOf<TrustedManagedRef>()
+            // 要求源文件不变时，删除前这次列举里只要有一个源文件和复制时不同（或找不到对应条目），
+            // 整批都不删：交回上层重新复制，不留下删了一半的源目录
+            val changedSources = references.filter { reference ->
+                val expected = expectations[reference.externalReference] ?: return@filter false
+                val current = enumeratedEntries[reference.externalReference]
+                val changed = current == null || expected.differsFrom(current)
+                if (changed) {
+                    NPLogger.w(
+                        TAG,
+                        "迁移删除前发现源文件已在复制后变化: name=${expected.name}->${current?.name}, " +
+                            "size=${expected.sizeBytes}->${current?.sizeBytes}, " +
+                            "mtime=${expected.lastModifiedMs}->${current?.lastModifiedMs}, " +
+                            "directory=${current?.isDirectory}"
+                    )
+                }
+                changed
+            }.toSet()
+            if (changedSources.isNotEmpty()) {
+                NPLogger.w(TAG, "迁移删除前有源文件变化，整批保留: changed=${changedSources.size}, count=${references.size}")
+                val keep = StorageMutationResult.Unsupported(MIGRATION_SOURCE_CHANGED_OPERATION)
+                return@withLock references.associateWith { reference ->
+                    if (reference in changedSources) keep else StorageMutationResult.Unsupported("source batch kept")
+                }
+            }
             val eligibleReferences = references.asSequence()
                 .mapNotNull { reference ->
-                    val expected = expectations[reference.externalReference]
-                    val current = enumeratedEntries[reference.externalReference]
-                    if (expected != null && current != null && expected.differsFrom(current)) {
-                        NPLogger.w(
-                            TAG,
-                            "迁移删除前发现源文件已在复制后变化，保留源: name=${current.name}, " +
-                                "size=${expected.sizeBytes}->${current.sizeBytes}, " +
-                                "mtime=${expected.lastModifiedMs}->${current.lastModifiedMs}"
-                        )
-                        changedSources += reference
-                        null
-                    } else if (reference.externalReference in trustedByExternalReference) {
+                    if (reference.externalReference in trustedByExternalReference) {
                         reference
                     } else {
                         NPLogger.w(
@@ -193,12 +205,8 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 references.forEach { reference ->
                     put(
                         reference,
-                        if (reference in changedSources) {
-                            StorageMutationResult.Unsupported("source changed after copy")
-                        } else {
-                            eligibleResults[reference.externalReference]
-                                ?: StorageMutationResult.OutOfScope
-                        }
+                        eligibleResults[reference.externalReference]
+                            ?: StorageMutationResult.OutOfScope
                     )
                 }
             }
@@ -435,18 +443,22 @@ internal fun classifyMigrationDeleteFailure(
     }
 }
 
+internal const val MIGRATION_SOURCE_CHANGED_OPERATION = "source changed after copy"
+
 /**
- * 复制时看到的源文件大小和修改时间。删除前的完整列举和它不一致，说明复制后源文件被改过，
- * 目标里没有这次改动，删掉源文件就会丢数据。SAF 记不清的值（0）不参与比较
+ * 复制时看到的源文件。删除前的完整列举和它不一致（改名、变成目录、大小或修改时间不同，
+ * 或原本知道的值变成未知），说明复制后源文件可能被改过，目标里没有这次改动，不能删。
+ * 复制时就不知道的值（0）不参与比较
  */
 internal data class MigrationSourceExpectation(
+    val name: String,
     val sizeBytes: Long,
     val lastModifiedMs: Long
 ) {
     fun differsFrom(current: StoredEntry): Boolean {
-        val sizeChanged = sizeBytes > 0L && current.sizeBytes > 0L && current.sizeBytes != sizeBytes
-        val timeChanged = lastModifiedMs > 0L && current.lastModifiedMs > 0L &&
-            current.lastModifiedMs != lastModifiedMs
+        if (current.isDirectory || current.name != name) return true
+        val sizeChanged = sizeBytes > 0L && current.sizeBytes != sizeBytes
+        val timeChanged = lastModifiedMs > 0L && current.lastModifiedMs != lastModifiedMs
         return sizeChanged || timeChanged
     }
 }

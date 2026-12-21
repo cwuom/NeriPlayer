@@ -71,26 +71,6 @@ internal class ManagedDownloadStorageMigrationScan(
         return migrationSourceFilesFrom(refresh)
     }
 
-    /**
-     * 恢复收尾同时需要受管条目和全部源文件：只列举一次源目录（SAF 上一次完整列举要几秒），
-     * 两份清单来自同一个快照，也不会彼此不一致
-     */
-    internal fun scanMigrationSources(
-        context: Context,
-        root: RootHandle,
-        allowMetadataLessAudio: Boolean
-    ): MigrationSourceScan {
-        val refresh = treeDirectories.refreshManagedMigrationEntries(context, root)
-        requireCompleteMigrationDirectoryScan(
-            root = root,
-            isComplete = refresh.isComplete
-        )
-        return MigrationSourceScan(
-            managedEntries = managedMigrationEntriesFrom(context, refresh, allowMetadataLessAudio),
-            allFiles = migrationSourceFilesFrom(refresh)
-        )
-    }
-
     private fun migrationSourceFilesFrom(
         refresh: ManagedDownloadTreeDirectories.ManagedMigrationEntriesRefresh
     ): List<ManagedMigrationEntry> {
@@ -424,8 +404,3 @@ internal fun mergePersistedReplacementPlan(
         persistedJournal = persistedJournal
     )
 }
-
-internal data class MigrationSourceScan(
-    val managedEntries: List<ManagedMigrationEntry>,
-    val allFiles: List<ManagedMigrationEntry>
-)
