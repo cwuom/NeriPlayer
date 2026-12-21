@@ -119,6 +119,8 @@ internal class NowPlayingSongEditOwner(
 
     fun isLyricsButtonBusy(): Boolean = isLyricsEditorOpening || isOriginalInfoRestoring
 
+    fun isSaveButtonBusy(): Boolean = savingInProgress || isFillingLyrics
+
     fun canOpenLyricsEditor(): Boolean = canEditFields() && !isLyricsEditorOpening
 
     private fun canStartEditAction(): Boolean = canEditFields() && !disposed

@@ -87,7 +87,9 @@ class NowPlayingSongEditOwnerTest {
         }
         owner.fillSelectedLyrics(Mockito.mock(android.content.Context::class.java), local, selected, viewModel, SnackbarHostState())
         owner.requestSave(local, { error("must wait for lyrics") }, { error("must wait for lyrics") })
+        assertTrue(owner.isSaveButtonBusy())
         complete(true, "")
+        assertFalse(owner.isSaveButtonBusy())
         assertTrue(owner.canEditFields())
         assertTrue(owner.showFillLyricsMetadataWriteBackConfirmState.value)
     }

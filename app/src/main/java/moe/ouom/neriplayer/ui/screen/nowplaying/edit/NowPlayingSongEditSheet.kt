@@ -389,7 +389,7 @@ fun EditSongInfoSheet(
             actions = {
                 EditSongActionRow(
                     isRestoring = isOriginalInfoRestoring,
-                    isSaving = isSaving || owner.isFillingLyrics,
+                    isSaving = owner.isSaveButtonBusy(),
                     isCoverImporting = isCoverImporting,
                     onSearch = {
                         viewModel.prepareForSearch(songName)

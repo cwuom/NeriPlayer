@@ -53,24 +53,33 @@ class ResolvedLocalMediaSource private constructor(
 
         fun writableSidecarFile(context: Context, song: SongItem): ResolvedLocalMediaSource? {
             val reference = song.localFilePath ?: return null
-            val anchor = song.mediaUri ?: return null
-            val item = anchor.toUri()
-            if (item.scheme != "content" || item.authority != "media" || !isMediaStoreAudioItemPath(item.pathSegments)) {
-                return null
-            }
+            val item = song.mediaUri?.takeIf(::isMediaStoreAudioItem) ?: return null
             val file = readableDeclaredDirectFile(song, reference) ?: return null
-            val anchorFile = referenceFile(context, anchor)
-            // 媒体条目仍可读时必须核实两者指向同一文件，否则沿用播放器的失效引用回退
-            if (anchorFile != null && anchorFile != file) return null
-            if (anchorFile == null && canReadDocument(context, anchor)) return null
-            try {
-                if (!canCreateSidecarTemporaryFile(file)) return null
-            } catch (_: IOException) {
-                return null
-            } catch (_: SecurityException) {
-                return null
+            val anchor = sidecarAnchor(context, item, reference, file) ?: return null
+            return if (canCreateSidecarBeside(file)) ResolvedLocalMediaSource(reference, anchor, song) else null
+        }
+
+        private fun isMediaStoreAudioItem(reference: String): Boolean {
+            val uri = reference.toUri()
+            return uri.scheme == "content" && uri.authority == "media" && isMediaStoreAudioItemPath(uri.pathSegments)
+        }
+
+        /** 媒体条目仍可读时必须核实两者指向同一文件，否则沿用播放器的失效引用回退 */
+        private fun sidecarAnchor(context: Context, item: String, reference: String, file: File): String? {
+            val itemFile = referenceFile(context, item)
+            return when {
+                itemFile != null -> item.takeIf { itemFile == file }
+                canReadDocument(context, item) -> null
+                else -> reference
             }
-            return if (anchorFile == null) direct(song, reference) else ResolvedLocalMediaSource(reference, anchor, song)
+        }
+
+        private fun canCreateSidecarBeside(file: File): Boolean = try {
+            canCreateSidecarTemporaryFile(file)
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
 
         fun recoverFromFolderGrant(context: Context, song: SongItem): ResolvedLocalMediaSource? {
