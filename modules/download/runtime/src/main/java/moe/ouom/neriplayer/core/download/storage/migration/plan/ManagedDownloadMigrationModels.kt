@@ -316,7 +316,7 @@ internal data class ManagedMigrationVerificationResult(
 internal data class ManagedMigrationCleanupResult(
     val failedFiles: Int,
     val retryableFailedFiles: Int,
-    /** 删除前发现复制后被改过的源文件数；大于 0 时这一批一个都没删 */
+    /** 删除前发现复制后被别的应用改过、因此留在旧目录没删的源文件数；不算失败 */
     val sourceChangedFiles: Int = 0
 )
 

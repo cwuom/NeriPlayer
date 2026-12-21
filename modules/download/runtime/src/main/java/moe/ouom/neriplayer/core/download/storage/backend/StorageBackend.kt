@@ -318,6 +318,8 @@ internal class SafStorageBackend(
     private val parentDocumentCache: SafParentDocumentCache<SafQueryResult> =
         sharedParentDocumentCache(context)
 ) : StorageBackend {
+    private val protectedBackups by lazy { SafProtectedBackupStore.forContext(context) }
+
     companion object {
         private val sharedParentDocumentCaches = WeakHashMap<Context, SafParentDocumentCache<SafQueryResult>>()
 
@@ -1440,7 +1442,7 @@ internal class SafStorageBackend(
         displayName: String
     ): StorageWriteResult? {
         val children = when (val result = queryChildren(parentUri)) {
-            is SafChildrenResult.Found -> result.entries
+            is SafChildrenResult.Found -> result
             SafChildrenResult.Missing -> {
                 return StorageWriteResult.ProviderFailure(
                     IllegalStateException("SAF 写入前父目录不可见")
@@ -1452,15 +1454,26 @@ internal class SafStorageBackend(
                 return StorageWriteResult.ProviderFailure(result.error)
             }
         }
-        val backups = children.filter { entry ->
+        val backups = children.entries.filter { entry ->
             isSafBackupName(entry.displayName, displayName)
         }
         if (backups.isEmpty()) {
             return null
         }
-        val finalExists = children.any { entry -> entry.displayName == displayName }
+        val protectedUris = backups.mapNotNull { backup ->
+            (backup.reference as? StorageReference.SafRef)?.uri?.takeIf(protectedBackups::isProtected)
+        }.toSet()
+        if (protectedUris.isNotEmpty() && !children.complete) {
+            // 受保护的备份只在列举完整时处理，看不清就整个写入先停下
+            return StorageWriteResult.ProviderFailure(
+                IllegalStateException("SAF 目录列举未完成，受保护的备份暂不处理")
+            )
+        }
+        val finalExists = children.entries.any { entry -> entry.displayName == displayName }
         if (finalExists) {
             backups.forEach { backup ->
+                // 受保护的备份是归属不明时留下的唯一旧内容：目标名已有文件时不删它，也不恢复
+                if ((backup.reference as? StorageReference.SafRef)?.uri in protectedUris) return@forEach
                 val backupUri = (backup.reference as? StorageReference.SafRef)?.uri
                     ?: return StorageWriteResult.ProviderFailure(
                         IllegalStateException("SAF 备份缺少文档引用")
@@ -1482,6 +1495,10 @@ internal class SafStorageBackend(
             )
         return restoreBackupAndConfirm(backupUri, displayName)
             ?.let(::storageWriteFailure)
+            ?: run {
+                protectedBackups.release(backupUri)
+                null
+            }
     }
 
     private fun safBackupName(displayName: String): String = ".${displayName}.backup"
@@ -1541,6 +1558,9 @@ internal class SafStorageBackend(
         if (plan.quarantineBackup && backupUri != null) {
             quarantineBackup(backupUri, displayName)
         }
+        if (plan.protectBackup && backupUri != null) {
+            protectedBackups.protect(backupUri)
+        }
         if (plan.unresolved) {
             NPLogger.w(
                 "SafStorageBackend",
@@ -1573,16 +1593,21 @@ internal class SafStorageBackend(
     private fun quarantineBackup(backupUri: Uri, displayName: String) {
         val keepName = ".$displayName.${UUID.randomUUID()}$SAF_UNRESOLVED_BACKUP_SUFFIX"
         val error = try {
-            DocumentsContract.renameDocument(context.contentResolver, backupUri, keepName)
-                ?.let { renamed -> confirmSafDocumentName(renamed, keepName) }
-                ?: IllegalStateException("provider rename returned no uri")
+            val renamed = DocumentsContract.renameDocument(context.contentResolver, backupUri, keepName)
+            if (renamed == null) {
+                IllegalStateException("provider rename returned no uri")
+            } else {
+                confirmSafDocumentName(renamed, keepName)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             error
         }
         if (error != null) {
-            NPLogger.e("SafStorageBackend", "SAF 替换失败后备份未能改为保留名，原样留下: $displayName, backup=$backupUri", error)
+            // 改名失败时备份还叫 .backup：记进保护清单，写入前的核对看到它不会删
+            protectedBackups.protect(backupUri)
+            NPLogger.e("SafStorageBackend", "SAF 替换失败后备份未能改为保留名，原样留下并保护: $displayName, backup=$backupUri", error)
         } else {
             NPLogger.w("SafStorageBackend", "SAF 替换失败后旧内容保存在: $keepName")
         }
@@ -1966,7 +1991,8 @@ internal enum class SafTargetNameState { Free, Taken, Unknown }
 internal data class SafReplacementRestorePlan(
     val restoreBackup: Boolean,
     val quarantineBackup: Boolean,
-    val unresolved: Boolean
+    val unresolved: Boolean,
+    val protectBackup: Boolean = false
 )
 
 /**
@@ -1982,9 +2008,68 @@ internal fun planSafReplacementRestore(
         quarantineBackup = false,
         unresolved = false
     )
-    SafTargetNameState.Taken, SafTargetNameState.Unknown -> SafReplacementRestorePlan(
+    // 名字被占：备份改名另存，清理和核对都不再认它
+    SafTargetNameState.Taken -> SafReplacementRestorePlan(
         restoreBackup = false,
         quarantineBackup = hasBackup,
         unresolved = true
     )
+    // 列不完整只是暂时看不清：备份原名留着并记入保护清单，下次写入前列清楚了再决定恢复还是保留
+    SafTargetNameState.Unknown -> SafReplacementRestorePlan(
+        restoreBackup = false,
+        quarantineBackup = false,
+        unresolved = true,
+        protectBackup = hasBackup
+    )
+}
+
+/**
+ * SAF 替换失败、目标名下文档归属不明时留下的旧内容备份。只靠文件名表达"别删"不够：
+ * 改名可能失败，列举可能暂时不完整。这里把备份的 URI 记在应用私有目录里，
+ * 写入前的备份核对看到记录过的备份不会删除，确认目标名空着后才恢复并移出清单
+ */
+internal class SafProtectedBackupStore(private val file: java.io.File) {
+    private val lock = Any()
+
+    fun protect(uri: Uri) = synchronized(lock) {
+        val current = readLocked()
+        if (uri.toString() in current) return@synchronized
+        writeLocked(current + uri.toString())
+    }
+
+    fun release(uri: Uri) = synchronized(lock) {
+        val current = readLocked()
+        if (uri.toString() !in current) return@synchronized
+        writeLocked(current - uri.toString())
+    }
+
+    fun isProtected(uri: Uri): Boolean = synchronized(lock) { uri.toString() in readLocked() }
+
+    private fun readLocked(): Set<String> = runCatching {
+        if (!file.isFile) emptySet() else file.readLines(Charsets.UTF_8).filter(String::isNotBlank).toSet()
+    }.getOrElse { error ->
+        NPLogger.e("SafStorageBackend", "受保护备份清单读取失败", error)
+        emptySet()
+    }
+
+    private fun writeLocked(entries: Set<String>) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val temporary = java.io.File(file.parentFile, file.name + ".tmp")
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(entries.joinToString("\n").toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            if (!temporary.renameTo(file)) error("rename failed")
+        }.onFailure { error -> NPLogger.e("SafStorageBackend", "受保护备份清单写入失败", error) }
+    }
+
+    companion object {
+        private val stores = java.util.concurrent.ConcurrentHashMap<String, SafProtectedBackupStore>()
+
+        fun forContext(context: Context): SafProtectedBackupStore {
+            val file = java.io.File(context.applicationContext?.noBackupFilesDir ?: context.noBackupFilesDir, "saf-protected-backups.txt")
+            return stores.getOrPut(file.absolutePath) { SafProtectedBackupStore(file) }
+        }
+    }
 }

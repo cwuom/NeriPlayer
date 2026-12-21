@@ -885,6 +885,10 @@ internal class ManagedDownloadMigrationFinalizer(
                 val reference = migrationEntry.original.entry.toTrustedManagedRef()
                 val result = reference?.let(deletionResults::get)
                     ?: StorageMutationResult.OutOfScope
+                if (result.isSourceChangedAfterCopy()) {
+                    // 复制后被别的应用改过的源文件故意留在旧目录，不算清理失败
+                    return@mapIndexed CleanupOutcome(failed = false, retryable = false)
+                }
                 if (!result.isCleanupConfirmed()) {
                     NPLogger.w(
                         tag,
@@ -905,10 +909,7 @@ internal class ManagedDownloadMigrationFinalizer(
             retryableFailedFiles = cleanupOutcomes.count { outcome ->
                 outcome.failed && outcome.retryable
             },
-            sourceChangedFiles = deletionResults.values.count { result ->
-                result is StorageMutationResult.Unsupported &&
-                    result.operation == MIGRATION_SOURCE_CHANGED_OPERATION
-            }
+            sourceChangedFiles = deletionResults.values.count { result -> result.isSourceChangedAfterCopy() }
         )
     }
 
@@ -1666,3 +1667,6 @@ internal class ManagedDownloadMigrationFinalizer(
         private const val HASH_BUFFER_SIZE_BYTES = 64 * 1024
     }
 }
+
+private fun StorageMutationResult.isSourceChangedAfterCopy(): Boolean =
+    this is StorageMutationResult.Unsupported && operation == MIGRATION_SOURCE_CHANGED_OPERATION

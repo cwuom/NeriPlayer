@@ -98,8 +98,8 @@ internal class ManagedDownloadStorageMigrationDeletion(
             val trustedByExternalReference = trustedReferences.associateBy(
                 TrustedManagedRef::externalReference
             )
-            // 要求源文件不变时，删除前这次列举里只要有一个源文件和复制时不同（或找不到对应条目），
-            // 整批都不删：交回上层重新复制，不留下删了一半的源目录
+            // 要求源文件不变时，删除前这次列举里和复制时不同（或找不到对应条目）的源文件保留不删：
+            // 目标里没有这次改动，删了就丢了。其余源文件照常删除
             val changedSources = references.filter { reference ->
                 val expected = expectations[reference.externalReference] ?: return@filter false
                 val current = enumeratedEntries[reference.externalReference]
@@ -116,15 +116,13 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 changed
             }.toSet()
             if (changedSources.isNotEmpty()) {
-                NPLogger.w(TAG, "迁移删除前有源文件变化，整批保留: changed=${changedSources.size}, count=${references.size}")
-                val keep = StorageMutationResult.Unsupported(MIGRATION_SOURCE_CHANGED_OPERATION)
-                return@withLock references.associateWith { reference ->
-                    if (reference in changedSources) keep else StorageMutationResult.Unsupported("source batch kept")
-                }
+                NPLogger.w(TAG, "迁移删除前有源文件变化，保留这些源文件: changed=${changedSources.size}, count=${references.size}")
             }
             val eligibleReferences = references.asSequence()
                 .mapNotNull { reference ->
-                    if (reference.externalReference in trustedByExternalReference) {
+                    if (reference in changedSources) {
+                        null
+                    } else if (reference.externalReference in trustedByExternalReference) {
                         reference
                     } else {
                         NPLogger.w(
@@ -205,8 +203,12 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 references.forEach { reference ->
                     put(
                         reference,
-                        eligibleResults[reference.externalReference]
-                            ?: StorageMutationResult.OutOfScope
+                        if (reference in changedSources) {
+                            StorageMutationResult.Unsupported(MIGRATION_SOURCE_CHANGED_OPERATION)
+                        } else {
+                            eligibleResults[reference.externalReference]
+                                ?: StorageMutationResult.OutOfScope
+                        }
                     )
                 }
             }

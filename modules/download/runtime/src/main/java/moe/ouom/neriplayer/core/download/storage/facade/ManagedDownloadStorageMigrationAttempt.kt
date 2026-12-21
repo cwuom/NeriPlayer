@@ -89,8 +89,6 @@ internal class ManagedDownloadStorageMigrationAttempt(
     private val replacementJournalWorkId get() = request.replacementJournalWorkId
     private val onReplacementJournalUpdated get() = request.onReplacementJournalUpdated
     private val persistedProgress get() = request.persistedProgress
-    // 恢复收尾半路交回完整恢复时，完整恢复要算作更新的一轮，不被收尾已经报出的步骤压住
-    @Volatile private var lastResumeProgress: MigrationProgress? = null
     private val normalizedProgressOwner get() = request.normalizedProgressOwner
     private val persistedCopyReceipts get() = request.persistedCopyReceipts
     private val onCopyReceipt get() = request.onCopyReceipt
@@ -546,7 +544,6 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
             },
             onProgress = { progress ->
-                lastResumeProgress = progress
                 migrationProgressSession.publish(normalizedProgressOwner, progress)
             },
             initialProgress = persistedProgress
@@ -623,13 +620,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
             requireUnchangedSources = true
         )
         if (cleanupResult.sourceChangedFiles > 0) {
-            // 删除前的最后一次列举发现源文件变了：这一批一个都没删，交回完整恢复重新复制
+            // 删除前的最后一次列举发现有源文件被别的应用改过：那几个文件留在旧目录不删，
+            // 其余照常提交。这里不交回完整恢复：部分源文件已删时重做复制会改坏已校验的目标
             NPLogger.w(
                 TAG,
-                "已校验迁移的源文件在删除前变化，未删除任何源文件，改走完整恢复: " +
-                    "changed=${cleanupResult.sourceChangedFiles}"
+                "已校验迁移的源文件在删除前变化，保留在旧目录: changed=${cleanupResult.sourceChangedFiles}"
             )
-            return null
         }
         if (cleanupResult.failedFiles == 0) {
             onReplacementJournalUpdated(
@@ -659,7 +655,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         snapshotPublication.invalidateSnapshotCache(context)
         return MigrationResult(
             movedFiles = verifiedJournal.cleanupReceipts.size,
-            skippedFiles = 0,
+            skippedFiles = cleanupResult.sourceChangedFiles,
             cleanupFailedFiles = cleanupResult.failedFiles,
             cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
         )
@@ -837,7 +833,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             onProgress = { progress ->
                 migrationProgressSession.publish(normalizedProgressOwner, progress)
             },
-            initialProgress = lastResumeProgress ?: persistedProgress
+            initialProgress = persistedProgress
         )
         progressTracker.startPreparing(migrationEntries.firstOrNull()?.entry?.name)
         val persistedNames = mergePersistedMigrationTargetNames(

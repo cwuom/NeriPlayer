@@ -296,6 +296,30 @@ class ManagedDownloadMigrationProgressTrackerTest {
     }
 
     @Test
+    fun `within one run the finished state wins whatever order the checkpoints come in`() {
+        val cleaning = cleanupProgress(step = MigrationCleanupStep.DELETING_SOURCES, pass = 0, processed = 3, total = 5)
+        val finished = cleaning.copy(stage = MigrationStage.FINALIZING)
+        listOf(listOf(cleaning, finished), listOf(finished, cleaning)).forEach { order ->
+            val selected = checkNotNull(
+                selectMigrationProgressCheckpoint(order.indices.map(Int::toString)) { order[it.toInt()] }
+            )
+            assertEquals(MigrationStage.FINALIZING, selected.stage)
+        }
+        assertEquals(MigrationStage.FINALIZING, mergeMigrationProgressFloor(floor = finished, current = cleaning).stage)
+    }
+
+    @Test
+    fun `a newer run copying again is shown instead of the older run's cleanup step`() {
+        val olderCleanup = cleanupProgress(step = MigrationCleanupStep.DELETING_SOURCES, pass = 1, processed = 2, total = 2)
+        val newerCopy = cleanupProgress(step = null, pass = 2, processed = 0, total = 0)
+            .copy(stage = MigrationStage.COPYING, copiedFiles = 1)
+        val merged = mergeMigrationProgressFloor(floor = olderCleanup, current = newerCopy)
+        assertEquals(MigrationStage.COPYING, merged.stage)
+        assertEquals(2, merged.cleanupPass)
+        assertTrue(merged.fraction >= olderCleanup.fraction)
+    }
+
+    @Test
     fun `the next run is numbered after every checkpoint`() {
         val copying = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
             .copy(stage = MigrationStage.COPYING)
