@@ -20,6 +20,32 @@ import androidx.compose.ui.graphics.BlendMode
 
 class AdvancedLyricsViewTest {
     @Test
+    fun `initial placement starts on the first singing line or the next line in an interlude`() {
+        val lines = List(300) { index -> SyncedLine("line $index", null, index * 1000, index * 1000 + 750) }
+        assertEquals(0, initialAdvancedLyricIndex(emptyList(), 1_000, false))
+        assertEquals(0, initialAdvancedLyricIndex(lines, 0, false))
+        assertEquals(253, initialAdvancedLyricIndex(lines, 253_200, false))
+        assertEquals(254, initialAdvancedLyricIndex(lines, 253_750, false))
+        assertEquals(299, initialAdvancedLyricIndex(lines, Int.MAX_VALUE, false))
+        assertEquals(0, initialAdvancedLyricIndex(lines, 253_200, true))
+    }
+
+    @Test
+    fun `initial placement includes overlapping accompaniment and ends at its exclusive boundary`() {
+        val main = buildAdvancedSyncedLyrics(
+            null, null, listOf(LyricEntry("a", 1000, 1500, listOf(WordTiming(1000, 1500, 1)))), emptyList()
+        ).lines.single() as KaraokeLine.MainKaraokeLine
+        val backing = KaraokeLine.AccompanimentKaraokeLine(emptyList(), null, main.alignment, 1400, 2600)
+        val lines = listOf(
+            SyncedLine("first", null, 0, 500),
+            main.copy(accompanimentLines = listOf(backing)),
+            SyncedLine("next", null, 1800, 3000)
+        )
+        assertEquals(1, initialAdvancedLyricIndex(lines, 2400, false))
+        assertEquals(2, initialAdvancedLyricIndex(lines, 2600, false))
+    }
+
+    @Test
     fun `timed text skips empty spans and clamps overflow without dropping the remaining characters`() {
         val entry = LyricEntry(
             text = "开场\uD834\uDD1E尾声",

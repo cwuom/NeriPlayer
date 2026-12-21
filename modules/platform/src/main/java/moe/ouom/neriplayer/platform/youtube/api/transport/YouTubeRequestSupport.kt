@@ -479,7 +479,7 @@ fun buildYouTubeMusicMediaUri(videoId: String, playlistId: String? = null): Stri
 }
 
 fun extractYouTubeMusicVideoId(mediaUri: String?): String? {
-    if (mediaUri.isNullOrBlank()) {
+    if (mediaUri.isNullOrBlank() || "//" !in mediaUri) {
         return null
     }
 

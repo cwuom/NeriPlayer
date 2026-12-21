@@ -218,6 +218,10 @@ class NowPlayingManualPerformanceReplayTest {
             waitUntil("second fixture song playing") {
                 PlayerManager.currentSongFlow.value?.id == songs[1].id && PlayerManager.isPlayingFlow.value
             }
+            val roundTrips = InstrumentationRegistry.getArguments().getString("lyricsRoundTrips")?.toInt() ?: 0
+            repeat(roundTrips) { index ->
+                replayLyricsRoundTrip(scenario, output, index)
+            }
             if (InstrumentationRegistry.getArguments().getString("captureCleanPanels") == "true") {
                 saveWindow(output, "player")
                 clickText(context.getString(CoreCommonR.string.nowplaying_more_options))
@@ -271,6 +275,19 @@ class NowPlayingManualPerformanceReplayTest {
         }
     }
 
+    private fun replayLyricsRoundTrip(scenario: ActivityScenario<MainActivity>, output: File, index: Int) {
+        val lyrics = context.getString(CoreCommonR.string.lyrics_title)
+        val cover = context.getString(CoreCommonR.string.lyrics_back_to_cover)
+        fun awaitButton(label: String) = waitUntil("toolbar button '$label' visible") {
+            nativeNodes(label).any { it.contentDescription?.toString() == label }
+        }
+        awaitButton(lyrics)
+        measure(scenario, output, "cover-to-lyrics-$index") { clickText(lyrics, bottommost = true) }
+        awaitButton(cover)
+        measure(scenario, output, "lyrics-to-cover-$index") { clickText(cover, bottommost = true) }
+        awaitButton(lyrics)
+    }
+
     private fun assumeNoSyncTargets() {
         val noTargets = runCatching {
             // 不打开 WebDavStorage，避免开库失败时的恢复流程改动已有账号
@@ -287,7 +304,8 @@ class NowPlayingManualPerformanceReplayTest {
 
     private fun scenarioWindow(scenario: ActivityScenario<MainActivity>): Window? {
         var window: Window? = null
-        scenario.onActivity { window = it.window }
+        // 逐字动画在高刷下可能持续刷新，读取窗口无需等待主线程空闲
+        instrumentation.runOnMainSync { scenario.onActivity { window = it.window } }
         return window
     }
 
@@ -352,7 +370,8 @@ class NowPlayingManualPerformanceReplayTest {
                 frame.getMetric(FrameMetrics.GPU_DURATION)
             } else -1L
             val row = longArrayOf(SystemClock.elapsedRealtimeNanos(), dropped.toLong()) +
-                LongArray(metrics.size) { frame.getMetric(metrics[it]) } + longArrayOf(deadline, gpu)
+                LongArray(metrics.size) { frame.getMetric(metrics[it]) } +
+                longArrayOf(deadline, gpu, frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP))
             synchronized(samples) { samples.add(row) }
         }
 
@@ -369,7 +388,7 @@ class NowPlayingManualPerformanceReplayTest {
                 check(drained.await(2, TimeUnit.SECONDS)) { "FrameMetrics callback queue did not drain" }
                 val rows = synchronized(samples) { samples.toList() }
                 file.bufferedWriter().use { writer ->
-                    writer.appendLine("callbackMonotonicNs,droppedReports,totalNs,drawNs,layoutNs,animationNs,syncNs,commandNs,swapNs,unknownNs,deadlineNs,gpuNs")
+                    writer.appendLine("callbackMonotonicNs,droppedReports,totalNs,drawNs,layoutNs,animationNs,syncNs,commandNs,swapNs,unknownNs,deadlineNs,gpuNs,intendedVsyncNs")
                     rows.forEach { writer.appendLine(it.joinToString(",")) }
                 }
                 check(rows.isNotEmpty()) { "没有收到 FrameMetrics，不能生成性能对比" }
@@ -404,6 +423,7 @@ class NowPlayingManualPerformanceReplayTest {
         }
         inject(MotionEvent.ACTION_DOWN)
         SystemClock.sleep(48L)
+        Log.i(Tag, "nativeRelease upNs=${System.nanoTime()}")
         inject(MotionEvent.ACTION_UP)
     }
 

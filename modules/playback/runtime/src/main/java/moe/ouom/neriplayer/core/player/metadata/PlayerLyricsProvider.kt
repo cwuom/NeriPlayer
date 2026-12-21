@@ -69,7 +69,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVid
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
-import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.alignSubtitleLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
@@ -325,7 +325,7 @@ object PlayerLyricsProvider {
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
     private fun parseBestLyricEntries(rawLyric: String): List<LyricEntry> {
-        return parseNeteaseLyricsAuto(rawLyric)
+        return parsePlaybackLyricTimeline(rawLyric)
     }
 
     internal fun clearAmllLyricsCache() {

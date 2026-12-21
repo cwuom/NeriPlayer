@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -165,6 +166,34 @@ class PlaybackLyricOverrideProjectionTest {
     }
 
     @Test
+    fun `committing prepared active and shuffle lyrics does not walk either playlist again`() {
+        var reads = 0
+        fun counted(items: List<SongItem>) = object : AbstractList<SongItem>() {
+            override val size: Int = items.size
+            override fun get(index: Int): SongItem {
+                reads++
+                return items[index]
+            }
+        }
+        val edited = song()
+        val untouched = edited.copy(id = 2)
+        val active = counted(listOf(edited, untouched))
+        val shuffle = counted(listOf(untouched, edited))
+        val projection = PlaybackLyricOverrideProjection(listOf(edit()))
+        val projectOnCommit = projection.preparePlaylists(active, shuffle)
+        reads = 0
+        val result = projectOnCommit(active)
+        val restore = projectOnCommit(shuffle)
+        assertEquals(0, reads)
+        assertEquals("edit", result.first().matchedLyric)
+        assertSame(untouched, result.last())
+        assertSame(untouched, restore.first())
+        assertEquals("edit", restore.last().matchedLyric)
+        val replacement = listOf(edited.copy(name = "renamed"))
+        assertEquals("renamed", projectOnCommit(replacement).single().name)
+    }
+
+    @Test
     fun `restored queue and shuffle restore receive reset without changing transport state`() {
         val stale = song().copy(matchedLyric = "old", lyricSyncEdited = true, lyricSyncRevision = 10)
         val snapshot = RestoredPlayerStateSnapshot(listOf(stale), 0, "https://media", 2, true,
@@ -175,6 +204,75 @@ class PlaybackLyricOverrideProjectionTest {
         assertEquals(false, restored.playlist.single().lyricSyncEdited)
         assertEquals(20L, restored.shuffleRestorePlaylist!!.single().lyricSyncRevision)
         assertSame(restored, projection.restoredSnapshot(restored))
+    }
+
+    @Test
+    fun `a new selection in the same prepared queue skips storage until lyrics or targets change`() = runTest {
+        val refresh = PlaybackLyricRefresh()
+        val versions = MutableStateFlow(4L)
+        val songs = listOf(song(), song().copy(id = 2))
+        val restore = songs.reversed()
+        var targets = PlaybackLyricTargets(songs.first(), songs, restore)
+        var reads = 0
+        suspend fun runRefresh(source: MutableStateFlow<Long> = versions) {
+            refresh.apply(source, { targets }, { reads++; emptyList() }) { _, _ -> true }
+        }
+        runRefresh()
+        targets = PlaybackLyricTargets(songs.last(), songs, restore)
+        runRefresh()
+        assertEquals(1, reads)
+        versions.value++
+        runRefresh()
+        targets = PlaybackLyricTargets(songs.last().copy(), songs, restore)
+        runRefresh()
+        targets = PlaybackLyricTargets(songs.last(), songs.toList(), restore)
+        runRefresh()
+        targets = PlaybackLyricTargets(songs.last(), targets.active, null)
+        runRefresh()
+        runRefresh(MutableStateFlow(versions.value))
+        assertEquals(6, reads)
+    }
+
+    @Test
+    fun `a failed read or a version that changes mid-read cannot suppress the next refresh`() = runTest {
+        val refresh = PlaybackLyricRefresh()
+        val changes = MutableStateFlow(1L)
+        val track = song()
+        val targets = PlaybackLyricTargets(track, listOf(track), null)
+        var reads = 0
+        suspend fun runRefresh() = refresh.apply(changes, { targets }, {
+            reads++
+            if (reads == 1) error("interrupted storage")
+            if (reads == 2) changes.value++
+            emptyList()
+        }) { _, _ -> true }
+        assertTrue(runCatching { runRefresh() }.isFailure)
+        runRefresh()
+        runRefresh()
+        runRefresh()
+        assertEquals(3, reads)
+    }
+
+    @Test
+    fun `stable targets build their identity set once even when checking again before publication`() = runTest {
+        val targets = Targets(song(), List(2_000) { song().copy(id = it.toLong()) }, null)
+        var keyScans = 0
+        var committed = false
+        applyFilteredPlaybackLyricOverrides(
+            readTargets = { targets },
+            identityKeys = {
+                keyScans++
+                playbackLyricIdentityKeys(it.current, it.active, it.shuffle)
+            },
+            readOverrides = { emptyList() },
+            applyIfCurrent = { expected, _ ->
+                assertSame(targets, expected)
+                committed = true
+                true
+            }
+        )
+        assertTrue(committed)
+        assertEquals(1, keyScans)
     }
 
     @Test

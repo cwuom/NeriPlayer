@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortSheet
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
 import moe.ouom.neriplayer.ui.screen.playlist.sort.labelRes
 import moe.ouom.neriplayer.ui.screen.playlist.sort.localPlaylistSortHint
+import moe.ouom.neriplayer.ui.component.common.LazyListItemKeys
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -152,6 +153,9 @@ internal fun LocalPlaylistDetailModernContent(
 ) {
     with(contentScope) {
         val currentContentScope by rememberUpdatedState(contentScope)
+        val songKeys = remember(displayedSongs) {
+            LazyListItemKeys<SongItem, String> { _, song -> song.stableKey() }
+        }
         SideEffect {
             reorderState.updatePresentedOrder { key ->
                 val songIndex = displayedSongs.indexOfFirst { it.stableKey() == key }
@@ -513,10 +517,10 @@ internal fun LocalPlaylistDetailModernContent(
                 // 列表
                 itemsIndexed(
                     items = displayedSongs,
-                    key = { _, song -> song.stableKey() },
+                    key = songKeys,
                     contentType = { _, _ -> "local_playlist_song" }
                 ) { revIndex, song ->
-                    val songKey = remember(song) { song.stableKey() }
+                    val songKey = songKeys(revIndex, song)
                     LocalPlaylistReorderableItem(
                         state = reorderState,
                         key = songKey,

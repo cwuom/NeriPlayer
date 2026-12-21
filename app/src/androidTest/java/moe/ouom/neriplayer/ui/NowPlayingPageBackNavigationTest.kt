@@ -49,7 +49,10 @@ import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayCover
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreen
+import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -291,6 +294,35 @@ class NowPlayingPageBackNavigationTest {
         }
     }
 
+    @Test
+    fun lyricsAndCoverSharePlaybackCollectorsUntilThePlayerCloses() {
+        val muted = MutableStateFlow(false)
+        val position = MutableStateFlow(0L)
+        val source = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
+            override val audioRouteMuteSuppressedFlow = muted
+            override val playbackPositionFlow = position
+        }
+        render(UiStyle.Material, tablet = false, retainedLyricsPage = true, source = source)
+        composeRule.onNodeWithTag("lyricsScreen", useUnmergedTree = true).assertIsDisplayed()
+        fun assertCollectors(expected: Int) = composeRule.runOnIdle {
+            assertEquals("route mute", expected, muted.subscriptionCount.value)
+            assertEquals("playback position", expected, position.subscriptionCount.value)
+        }
+        assertCollectors(1)
+        pressSystemBack()
+        advance(96L)
+        muted.value = true
+        position.value = 2_000L
+        advance(32L)
+        assertCollectors(1)
+        advance(1_000L)
+        composeRule.onNodeWithTag("nowPlayingBackButton", useUnmergedTree = true).assertIsDisplayed()
+        assertCollectors(1)
+        pressSystemBack()
+        advance(600L)
+        assertCollectors(0)
+    }
+
     private fun assertPhoneLyricsBack(style: UiStyle, previewEnabled: Boolean = true) {
         render(style, tablet = false, retainedLyricsPage = true, previewEnabled = previewEnabled)
         composeRule.onNodeWithTag("lyricsScreen", useUnmergedTree = true).assertIsDisplayed()
@@ -414,7 +446,8 @@ class NowPlayingPageBackNavigationTest {
         tablet: Boolean,
         retainedLyricsPage: Boolean,
         previewEnabled: Boolean = true,
-        compactLandscape: Boolean = false
+        compactLandscape: Boolean = false,
+        source: NowPlayingPlaybackSource = PlayerManagerNowPlayingPlaybackSource
     ) {
         lyricsPage = retainedLyricsPage
         composeRule.setContent {
@@ -432,6 +465,7 @@ class NowPlayingPageBackNavigationTest {
             }
             CompositionLocalProvider(
                 LocalConfiguration provides configuration,
+                LocalNowPlayingPlaybackSource provides source,
                 LocalPredictiveBackPreviewEnabled provides previewEnabled
             ) {
                 FittedTestViewport(width.dp, height.dp) {
@@ -460,7 +494,7 @@ class NowPlayingPageBackNavigationTest {
                             Box(Modifier.fillMaxSize().testTag(PlayerContent)) {
                                 NowPlayingScreen(
                                     onNavigateUp = ::closePlayer,
-                                    showLyricsScreen = lyricsPage,
+                                    showLyricsScreen = { lyricsPage },
                                     onShowLyricsScreenChange = { lyricsPage = it },
                                     onEnterAlbum = {},
                                     lyricBlurEnabled = false,

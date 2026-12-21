@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,6 +89,16 @@ class YouTubeRequestSupportBoundaryTest {
             headers
         )
         assertTrue(auth.buildYouTubeInnertubeRequestHeaders().getValue("Authorization").startsWith("SAPISIDHASH "))
+    }
+
+    @Test
+    fun `ordinary local paths are ignored and network path references still work`() {
+        for (value in listOf(null, "", "/tracks/A song.wav", "/sdcard/Music/a.wav",
+            "music.youtube.com/watch?v=local", "ytmusic:video/local", "file:///storage/a.wav")) {
+            assertNull(value, extractYouTubeMusicVideoId(value))
+        }
+        assertEquals("video", extractYouTubeMusicVideoId("//youtu.be/video"))
+        assertEquals("song", extractYouTubeMusicVideoId("https://music.youtube.com/watch?v=song"))
     }
 
     @Test

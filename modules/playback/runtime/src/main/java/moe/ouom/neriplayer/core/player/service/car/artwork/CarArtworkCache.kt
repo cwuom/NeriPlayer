@@ -20,7 +20,7 @@ internal fun carArtworkKey(songKey: String, source: String?): String {
         digest.update(0)
         digest.update(bytes)
     }
-    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return digest.digest().toHexString()
 }
 
 internal fun carArtworkKeyFromPath(encodedPath: String?): String? =

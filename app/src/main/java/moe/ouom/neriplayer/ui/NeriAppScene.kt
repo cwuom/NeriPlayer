@@ -426,7 +426,7 @@ internal fun AppNowPlayingLayer(
             onNavigateUp = { nowPlaying.show = false },
             onPhoneLandscapeBack = onPhoneLandscapeBack,
             onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
-            showLyricsScreen = nowPlaying.showLyrics,
+            showLyricsScreen = { nowPlaying.showLyrics },
             onShowLyricsScreenChange = { nowPlaying.showLyrics = it },
             onEnterAlbum = onEnterAlbum,
             onEnterArtist = onEnterArtist,
