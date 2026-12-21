@@ -106,6 +106,14 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastPlayingPositionMs = 0L
         private set
+    // 只记录渲染器真实上报的 PLAYING 采样，不受 seek 时乐观写入 target 的影响。
+    // seek 失败回滚必须用这份值，否则连续 seek 时会把上一次未确认的 target 当成真实进度。
+    @Volatile
+    var lastObservedPlayingPositionMs = 0L
+        private set
+    @Volatile
+    var lastObservedPlayingSampleMonoMs = 0L
+        private set
     // 最近一次 PLAYING 采样对应的 TrackURI，用来区分“同一首循环重播”和“已经切成下一首”
     @Volatile
     var lastPlayingTrackUri: String? = null
@@ -159,9 +167,25 @@ internal class DlnaTransportProgress {
         consecutiveEndPausedPolls = 0
     }
 
+    /** 渲染器真实上报的 PLAYING 采样：同时更新回绕判定基线和失败回滚基线。 */
     fun recordLastPlayingSample(positionMs: Long, sampleMonoMs: Long) {
         lastPlayingPositionMs = positionMs
         lastPlayingSampleMonoMs = sampleMonoMs
+        lastObservedPlayingPositionMs = positionMs
+        lastObservedPlayingSampleMonoMs = sampleMonoMs
+    }
+
+    /** seek 发出后乐观写入的目标位置：只影响回绕判定基线，不污染真实采样基线。 */
+    fun recordOptimisticSeekTarget(positionMs: Long, nowMonoMs: Long) {
+        lastPlayingPositionMs = positionMs
+        lastPlayingSampleMonoMs = if (positionMs > 0L) nowMonoMs else 0L
+    }
+
+    /** seek 被拒绝：把基线恢复到最后一份真实采样并清空回绕候选。 */
+    fun restoreObservedPlayingSample() {
+        lastPlayingPositionMs = lastObservedPlayingPositionMs
+        lastPlayingSampleMonoMs = lastObservedPlayingSampleMonoMs
+        resetPlayingRewindPolls()
     }
 
     fun recordLastPlayingPosition(positionMs: Long) {
@@ -189,6 +213,8 @@ internal class DlnaTransportProgress {
     fun clearLastPlayingSample() {
         lastPlayingPositionMs = 0L
         lastPlayingSampleMonoMs = 0L
+        lastObservedPlayingPositionMs = 0L
+        lastObservedPlayingSampleMonoMs = 0L
         lastPlayingTrackUri = null
         consecutivePlayingRewindPolls = 0
         playingRewindCandidatePositionMs = -1L
@@ -353,5 +379,38 @@ internal class DlnaSeekState {
         // SOAP callTimeout 为 8000ms，在途硬超时留足余量
         const val SEEK_SOAP_IN_FLIGHT_TIMEOUT_MS = 15_000L
         const val SEEK_HARD_TIMEOUT_GRACE_MS = 2_000L
+    }
+}
+
+/**
+ * 所有 Seek 路径（直接 seek、暂停期间延期到 Play 成功后的 seek）共用的抑制/回滚记账。
+ * 缺任一条路径都会在“曲尾 → 片头”的 seek 被拒绝/重试时留下未确认的曲尾基线，进而误切歌。
+ */
+internal class DlnaSeekGuard(
+    private val progress: DlnaTransportProgress,
+    private val seek: DlnaSeekState
+) {
+    /** 发出 Seek 前：重新 arm 抑制窗口、写入乐观目标、清空回绕候选。 */
+    fun begin(targetMs: Long, nowMonoMs: Long, trackGeneration: Long): Long {
+        val sequence = seek.nextSeekSequence()
+        seek.markSeekRequested(sequence, targetMs, nowMonoMs)
+        progress.recordOptimisticSeekTarget(targetMs, nowMonoMs)
+        progress.resetPlayingRewindPolls()
+        if (progress.playCommandConfirmedGen == trackGeneration) {
+            progress.recordPlayCommandStart(targetMs)
+            progress.recordPlayCommandTime(nowMonoMs)
+        }
+        return sequence
+    }
+
+    fun completed(sequence: Long, nowMonoMs: Long) {
+        seek.markSeekSoapCompleted(sequence, nowMonoMs)
+    }
+
+    /** Seek 失败：只有序号仍属本次请求才回滚，避免覆盖更新的 seek。 */
+    fun failed(sequence: Long) {
+        if (seek.seekSequence != sequence) return
+        progress.restoreObservedPlayingSample()
+        seek.clearPendingSeek()
     }
 }

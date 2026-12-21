@@ -188,4 +188,53 @@ class DlnaCastStateOwnersTest {
         assertFalse(seek.matchesPendingSeekTarget(0L))
         assertEquals(seqFail, seek.seekSequence)
     }
+
+    @Test
+    fun `overlapping failed seeks roll back to renderer observed progress`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek)
+
+        // 渲染器真实进度停在 1s
+        progress.recordLastPlayingSample(1_000L, 5_000L)
+        // 第一次 seek 到 179s 只写入乐观 target，不能污染真实采样基线
+        val first = guard.begin(179_000L, 6_000L, 1L)
+        assertEquals(1_000L, progress.lastObservedPlayingPositionMs)
+        // 第二次 seek 到 178s 若从 lastPlayingPositionMs 抓快照就会存下未确认的 179s
+        val second = guard.begin(178_000L, 6_100L, 1L)
+        assertEquals(1_000L, progress.lastObservedPlayingPositionMs)
+
+        // 旧序号失败不得回滚；最新序号失败必须恢复到 1s 的真实采样
+        guard.failed(first)
+        assertEquals(178_000L, progress.lastPlayingPositionMs)
+        guard.failed(second)
+        assertEquals(1_000L, progress.lastPlayingPositionMs)
+        assertEquals(5_000L, progress.lastPlayingSampleMonoMs)
+        assertEquals(0, progress.consecutivePlayingRewindPolls)
+        assertEquals(-1L, progress.playingRewindCandidatePositionMs)
+        assertFalse(seek.isSeekInFlight(6_200L))
+    }
+
+    @Test
+    fun `deferred paused seek arms rewind protection with the same bookkeeping`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek)
+
+        // 暂停态 Seek 被拒绝后，失败回滚把基线恢复到曲尾 179s
+        progress.recordLastPlayingSample(179_000L, 1_000L)
+        // Play 成功后延期重试 seek 到 0s：必须像直接 seek 一样重新 arm 抑制并清零回绕候选
+        val deferred = guard.begin(0L, 2_000L, 1L)
+        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(0, progress.consecutivePlayingRewindPolls)
+        assertTrue(seek.isSeekInFlight(2_100L))
+        assertTrue(seek.matchesPendingSeekTarget(0L))
+        assertEquals(0L, progress.playCommandStartPosMs)
+
+        // 延期重试失败：恢复 179s 真实采样并解除抑制；0s/3s 后续采样不会把它拼成曲末回绕
+        guard.failed(deferred)
+        assertEquals(179_000L, progress.lastPlayingPositionMs)
+        assertEquals(1_000L, progress.lastPlayingSampleMonoMs)
+        assertFalse(seek.isSeekInFlight(2_200L))
+    }
 }
