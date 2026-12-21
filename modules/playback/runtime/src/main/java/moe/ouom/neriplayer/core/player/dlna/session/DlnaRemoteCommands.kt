@@ -196,13 +196,16 @@ internal class DlnaRemoteCommands(
         val device: DlnaDevice
         val expectedConnGen: Long
         val activeTrackGen: Long
+        val nowBootMs = monotonicBootElapsedMs()
+        var seekSeq = -1L
         synchronized(session.sessionStateLock) {
             val state = session.castState
             device = state.activeDevice ?: return
-            seek.nextSeekSequence()
+            seekSeq = seek.nextSeekSequence()
+            seek.markSeekRequested(target, nowBootMs)
             seek.deferPausedSeek(null)
             progress.recordLastPlayingPosition(target)
-            val nowBootMs = monotonicBootElapsedMs()
+            progress.resetPlayingRewindPolls()
             progress.recordLastPlayingSampleTime(if (target > 0L) nowBootMs else 0L)
             if (progress.playCommandConfirmedGen == session.trackGeneration) {
                 progress.recordPlayCommandStart(target)
@@ -232,6 +235,8 @@ internal class DlnaRemoteCommands(
         session.scope.launch {
             controlClient.seekRelTime(device, target).onFailure { err ->
                 if (!session.isCurrentSessionAndTrack(expectedConnGen, activeTrackGen, expectedUdn)) return@onFailure
+                // Seek 失败时解除回绕抑制，避免把之后正常的曲末回绕也一并压掉
+                if (seek.seekSequence == seekSeq) seek.clearPendingSeek()
                 if (!session.desiredRemotePlaying || session.castState.transportState == DlnaTransportState.PAUSED_PLAYBACK) {
                     seek.deferPausedSeek(target)
                 } else {

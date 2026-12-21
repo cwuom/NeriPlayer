@@ -121,4 +121,32 @@ class DlnaCastStateOwnersTest {
         assertEquals(-1L, seek.latestRequestedSeekGen)
         assertNull(seek.pendingPausedSeekMs)
     }
+
+    @Test
+    fun `pending seek suppresses rewind detection until target is observed or timeout expires`() {
+        val seek = DlnaSeekState()
+
+        assertFalse(seek.isSeekInFlight(1_000L))
+        assertFalse(seek.matchesPendingSeekTarget(1_000L))
+
+        val seq = seek.nextSeekSequence()
+        seek.markSeekRequested(targetMs = 179_000L, nowMonoMs = 1_000L)
+
+        assertTrue(seek.isSeekInFlight(1_500L))
+        // seek 刚发出时渲染器可能仍上报旧位置（例如 1000ms），不能视为已对齐目标
+        assertFalse(seek.matchesPendingSeekTarget(1_000L))
+        assertTrue(seek.matchesPendingSeekTarget(179_300L))
+
+        // 超过抑制窗口自动解除，避免 Seek 响应丢失后永久压制曲末回绕检测
+        assertFalse(seek.isSeekInFlight(4_000L))
+        assertFalse(seek.isSeekInFlight(4_500L))
+
+        // Seek 失败时显式解除抑制
+        seek.markSeekRequested(targetMs = 0L, nowMonoMs = 5_000L)
+        assertTrue(seek.isSeekInFlight(5_100L))
+        seek.clearPendingSeek()
+        assertFalse(seek.isSeekInFlight(5_200L))
+        assertFalse(seek.matchesPendingSeekTarget(0L))
+        assertEquals(seq, seek.seekSequence)
+    }
 }

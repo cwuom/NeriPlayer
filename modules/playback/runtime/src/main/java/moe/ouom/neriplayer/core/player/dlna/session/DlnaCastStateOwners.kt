@@ -230,7 +230,40 @@ internal class DlnaSeekState {
     var pendingPausedSeekMs: Long? = null
         private set
 
+    // 用户 seek 发出后，渲染器可能还在上报 seek 前的旧位置；
+    // 这段时间内禁止把轮询采样当成“曲尾回绕到片头”，直到看到接近目标位置的采样或超时。
+    @Volatile
+    private var pendingSeekTargetMs: Long? = null
+    @Volatile
+    private var rewindSuppressionUntilMonoMs = 0L
+
     fun nextSeekSequence(): Long = seekSequenceCounter.incrementAndGet()
+
+    fun markSeekRequested(targetMs: Long, nowMonoMs: Long) {
+        pendingSeekTargetMs = targetMs
+        rewindSuppressionUntilMonoMs = nowMonoMs + SEEK_REWIND_SUPPRESSION_MS
+    }
+
+    fun clearPendingSeek() {
+        pendingSeekTargetMs = null
+        rewindSuppressionUntilMonoMs = 0L
+    }
+
+    /** 超时自动解除抑制，避免 Seek 响应丢失/失败后永久压制曲末检测。 */
+    fun isSeekInFlight(nowMonoMs: Long): Boolean {
+        if (pendingSeekTargetMs == null) return false
+        if (nowMonoMs >= rewindSuppressionUntilMonoMs) {
+            pendingSeekTargetMs = null
+            rewindSuppressionUntilMonoMs = 0L
+            return false
+        }
+        return true
+    }
+
+    fun matchesPendingSeekTarget(observedPositionMs: Long): Boolean {
+        val target = pendingSeekTargetMs ?: return false
+        return kotlin.math.abs(observedPositionMs - target) <= SEEK_TARGET_TOLERANCE_MS
+    }
 
     fun deferTrackSeek(positionMs: Long, generation: Long) {
         pendingTrackSeekMs = positionMs
@@ -258,5 +291,10 @@ internal class DlnaSeekState {
 
     fun deferPausedSeek(positionMs: Long?) {
         pendingPausedSeekMs = positionMs
+    }
+
+    private companion object {
+        const val SEEK_REWIND_SUPPRESSION_MS = 3_000L
+        const val SEEK_TARGET_TOLERANCE_MS = 1_500L
     }
 }

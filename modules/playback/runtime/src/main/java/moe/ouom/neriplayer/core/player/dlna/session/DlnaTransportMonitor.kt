@@ -25,6 +25,7 @@ internal fun interface DlnaRendererDisconnectPort {
 internal class DlnaTransportMonitor(
     private val session: DlnaCastSession,
     private val progress: DlnaTransportProgress,
+    private val seek: DlnaSeekState,
     private val tracks: DlnaTrackCasting,
     private val controlClient: UpnpControlClient,
     private val mediaServer: DlnaMediaServer,
@@ -66,6 +67,8 @@ internal class DlnaTransportMonitor(
                 session.castState.activeDevice?.udn == device.udn
             ) {
                 val activeTrackGen = session.trackGeneration
+                // 采样前绑定 seek 序号：若本次轮询期间用户发起了 seek，这份采样的位置可能已过期，不能参与回绕判定
+                val pollSeekSeq = seek.seekSequence
                 val transport = controlClient.getTransportState(device).getOrNull()
                 val posInfo = controlClient.getPositionInfo(device).getOrNull()
                 val vol = if (session.castState.volumeSupported) {
@@ -100,7 +103,7 @@ internal class DlnaTransportMonitor(
                     }
                     publishTrackPoll(
                         device, connectionGen, activeTrackGen, transport, posInfo, vol, nowMonoMs,
-                        elapsedSinceLastPlayingMs, playCmdSentForGen, elapsedSincePlayCmdMs
+                        elapsedSinceLastPlayingMs, playCmdSentForGen, elapsedSincePlayCmdMs, pollSeekSeq
                     )
                 } else if (vol != null && session.connectionGeneration == connectionGen) {
                     session.updateCastState { it.copy(remoteVolume = vol) }
@@ -165,22 +168,33 @@ internal class DlnaTransportMonitor(
         nowMonoMs: Long,
         elapsedSinceLastPlayingMs: Long,
         playCmdSentForGen: Boolean,
-        elapsedSincePlayCmdMs: Long
+        elapsedSincePlayCmdMs: Long,
+        pollSeekSeq: Long
     ) {
         val stoppedLike = transport == DlnaTransportState.STOPPED ||
             transport == DlnaTransportState.NO_MEDIA_PRESENT
         progress.recordStoppedPoll(stoppedLike)
 
+        val positionSampleValid = posInfo?.positionReported == true
         val posMs = posInfo?.positionMs ?: session.castState.remotePositionMs
         val durMs = posInfo?.durationMs?.takeIf { it > 0L }
             ?: session.castState.currentSnapshot?.durationMs
             ?: session.castState.remoteDurationMs
         val reportedTrackUri = posInfo?.trackUri
+        // seek 期间渲染器会继续上报 seek 前的旧位置：轮询跨过 seek、或采样仍未对齐 seek 目标时，
+        // 都不能把这份采样用于回绕判定/曲末判定，也不能覆盖 lastPlayingPositionMs。
+        val seekSequenceChangedDuringPoll = pollSeekSeq != seek.seekSequence
+        val seekInFlight = seek.isSeekInFlight(nowMonoMs)
+        val seekTargetReached = seekInFlight && positionSampleValid && seek.matchesPendingSeekTarget(posMs)
+        if (seekTargetReached && !seekSequenceChangedDuringPoll) seek.clearPendingSeek()
+        val suppressRewind = seekSequenceChangedDuringPoll || (seekInFlight && !seekTargetReached)
         // 小爱等渲染器播完仍报 PLAYING 并把 RelTime 从曲尾拉回 00:00 重播同一 URI。
         // 这里冻结曲尾采样，让状态机有机会把“回绕重播”识别成曲末。
-        val playingRewind = transport == DlnaTransportState.PLAYING &&
+        val playingRewind = !suppressRewind &&
+            transport == DlnaTransportState.PLAYING &&
             !session.userPausedOrStopped &&
             (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
+            positionSampleValid &&
             DlnaCastStateMachine.isPlayingPositionRewind(
                 positionMs = posMs,
                 lastPlayingPositionMs = progress.lastPlayingPositionMs,
@@ -200,13 +214,15 @@ internal class DlnaTransportMonitor(
             }
         } else {
             progress.resetPlayingRewindPolls()
-            if (transport == DlnaTransportState.PLAYING && posMs > 0L) {
+            if (transport == DlnaTransportState.PLAYING && posMs > 0L && positionSampleValid && !suppressRewind) {
                 progress.recordLastPlayingSample(posMs, nowMonoMs)
                 progress.recordPlayingTrackUri(reportedTrackUri)
             }
         }
         if (!session.userPausedOrStopped &&
             (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
+            !suppressRewind &&
+            positionSampleValid &&
             transport == DlnaTransportState.PAUSED_PLAYBACK &&
             DlnaCastStateMachine.isPausedAtTrackEnd(
                 positionMs = posMs,
@@ -242,7 +258,8 @@ internal class DlnaTransportMonitor(
                 elapsedSincePlayCommandMs = elapsedSincePlayCmdMs,
                 trackUri = reportedTrackUri,
                 lastPlayingTrackUri = progress.lastPlayingTrackUri,
-                consecutivePlayingRewindPolls = progress.consecutivePlayingRewindPolls
+                consecutivePlayingRewindPolls = progress.consecutivePlayingRewindPolls,
+                positionSampleValid = positionSampleValid
             )
         )
         if (decision !is DlnaCastStateMachine.PollDecision.KeepPolling ||

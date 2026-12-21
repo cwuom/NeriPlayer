@@ -334,7 +334,8 @@ class DlnaRound3StressAndSecurityTest {
             trackUri: String?,
             lastPlayingPositionMs: Long,
             userPaused: Boolean = false,
-            consecutivePlayingRewindPolls: Int = 1
+            consecutivePlayingRewindPolls: Int = 2,
+            positionSampleValid: Boolean = true
         ) = DlnaCastStateMachine.evaluatePoll(
             DlnaCastStateMachine.PollObservation(
                 previousState = DlnaTransportState.PLAYING,
@@ -349,7 +350,8 @@ class DlnaRound3StressAndSecurityTest {
                 lastPlayingPositionMs = lastPlayingPositionMs,
                 trackUri = trackUri,
                 lastPlayingTrackUri = uri,
-                consecutivePlayingRewindPolls = consecutivePlayingRewindPolls
+                consecutivePlayingRewindPolls = consecutivePlayingRewindPolls,
+                positionSampleValid = positionSampleValid
             )
         )
 
@@ -357,6 +359,26 @@ class DlnaRound3StressAndSecurityTest {
         assertEquals(
             DlnaCastStateMachine.PollDecision.TrackEnded(7L),
             playingPoll(positionMs = 0L, trackUri = uri, lastPlayingPositionMs = 179_000L)
+        )
+
+        // 单次回绕采样不足以判定曲末（渲染器偶发跳变不能直接切歌），需连续确认
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                consecutivePlayingRewindPolls = 1
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
+        // RelTime=NOT_IMPLEMENTED 被解析成 0 的无效采样不能当作曲末
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 179_000L,
+                positionSampleValid = false
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
         )
 
         // URI 已经变成下一首 → 不能当成同一首循环
@@ -389,24 +411,18 @@ class DlnaRound3StressAndSecurityTest {
     }
 
     @Test
-    fun transportStateMachine_pausedAtTrackEndWithUnknownDuration() {
-        // 小爱播完把 TrackDuration 报成 0、RelTime 拉回 00:00：播过足够久才算曲末
+    fun transportStateMachine_pausedWithUnknownDurationDoesNotAdvanceQueue() {
+        // TrackDuration=0 时无法区分“渲染器端暂停在曲首”和“播完回到曲首”：
+        // 暂停路径不得仅凭位置归零判曲末，否则用户在音响上暂停会被误判成播完而自动切歌
         assertTrue(
-            DlnaCastStateMachine.isPausedAtTrackEnd(
+            !DlnaCastStateMachine.isPausedAtTrackEnd(
                 positionMs = 0L,
                 durationMs = 0L,
                 lastPlayingPositionMs = 90_000L
             )
         )
-        assertTrue(
-            !DlnaCastStateMachine.isPausedAtTrackEnd(
-                positionMs = 0L,
-                durationMs = 0L,
-                lastPlayingPositionMs = 0L
-            )
-        )
 
-        fun pausedPoll(endPausedPolls: Int) = DlnaCastStateMachine.evaluatePoll(
+        fun pausedPoll(endPausedPolls: Int, positionSampleValid: Boolean = true) = DlnaCastStateMachine.evaluatePoll(
             DlnaCastStateMachine.PollObservation(
                 previousState = DlnaTransportState.PLAYING,
                 currentState = DlnaTransportState.PAUSED_PLAYBACK,
@@ -418,11 +434,31 @@ class DlnaRound3StressAndSecurityTest {
                 hasStartedPlayingInGeneration = true,
                 consecutiveStoppedPolls = 0,
                 lastPlayingPositionMs = 90_000L,
-                consecutiveEndPausedPolls = endPausedPolls
+                consecutiveEndPausedPolls = endPausedPolls,
+                positionSampleValid = positionSampleValid
             )
         )
-        assertEquals(DlnaCastStateMachine.PollDecision.KeepPolling, pausedPoll(0))
-        assertEquals(DlnaCastStateMachine.PollDecision.TrackEnded(9L), pausedPoll(2))
+        assertTrue(pausedPoll(0) is DlnaCastStateMachine.PollDecision.SyncPlayback)
+        assertTrue(pausedPoll(2) is DlnaCastStateMachine.PollDecision.SyncPlayback)
+
+        // 即使时长已知，RelTime 无效（被解析成 0 占位）的暂停采样也不能判曲末
+        val invalidPausedSample = DlnaCastStateMachine.evaluatePoll(
+            DlnaCastStateMachine.PollObservation(
+                previousState = DlnaTransportState.PLAYING,
+                currentState = DlnaTransportState.PAUSED_PLAYBACK,
+                positionMs = 0L,
+                durationMs = 180_000L,
+                userPausedOrStopped = false,
+                generationId = 9L,
+                activeGenerationId = 9L,
+                hasStartedPlayingInGeneration = true,
+                consecutiveStoppedPolls = 0,
+                lastPlayingPositionMs = 178_000L,
+                consecutiveEndPausedPolls = 2,
+                positionSampleValid = false
+            )
+        )
+        assertTrue(invalidPausedSample is DlnaCastStateMachine.PollDecision.SyncPlayback)
     }
 
     private fun verifyPlayerManagerDlnaDelegation() {

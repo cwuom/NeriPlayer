@@ -20,6 +20,8 @@ object DlnaCastStateMachine {
     private const val PLAYING_REWIND_TAIL_LONG_MS = 6_000L
     private const val PLAYING_REWIND_TAIL_SHORT_MS = 2_500L
     private const val UNKNOWN_DURATION_REWIND_SOURCE_MS = 12_000L
+    // 至少连续两次有效回绕采样才判定曲末，避免单次无效/片头采样误切歌
+    private const val PLAYING_REWIND_CONFIRM_POLLS = 2
 
     data class PollObservation(
         val previousState: DlnaTransportState,
@@ -39,7 +41,9 @@ object DlnaCastStateMachine {
         val elapsedSincePlayCommandMs: Long = 0L,
         val trackUri: String? = null,
         val lastPlayingTrackUri: String? = null,
-        val consecutivePlayingRewindPolls: Int = 0
+        val consecutivePlayingRewindPolls: Int = 0,
+        // RelTime 是否来自渲染器的真实上报；NOT_IMPLEMENTED/NONE/缺字段被解析成 0 时为 false
+        val positionSampleValid: Boolean = true
     )
 
     sealed class PollDecision {
@@ -61,10 +65,11 @@ object DlnaCastStateMachine {
 
         if (obs.currentState == DlnaTransportState.PLAYING) {
             // 小爱等渲染器整首播完仍报 PLAYING，把 RelTime 拉回 0 重播同一 URI。
-            // 只有“播到过曲尾 + 同一 URI + 位置回绕到片头”才判定曲末，避免误伤用户中途拖动进度。
+            // 只有“真实上报的时间戳 + 播到过曲尾 + 同一 URI + 连续回绕到片头”才判定曲末，避免误伤用户拖动进度或把无效时间戳当曲末。
             if (!obs.userPausedOrStopped &&
+                obs.positionSampleValid &&
                 (obs.hasStartedPlayingInGeneration || obs.playCommandSentInGeneration) &&
-                obs.consecutivePlayingRewindPolls > 0 &&
+                obs.consecutivePlayingRewindPolls >= PLAYING_REWIND_CONFIRM_POLLS &&
                 isPlayingPositionRewind(
                     positionMs = obs.positionMs,
                     lastPlayingPositionMs = obs.lastPlayingPositionMs,
@@ -97,6 +102,7 @@ object DlnaCastStateMachine {
 
         if (obs.currentState == DlnaTransportState.PAUSED_PLAYBACK) {
             if (!obs.userPausedOrStopped &&
+                obs.positionSampleValid &&
                 (obs.hasStartedPlayingInGeneration || obs.playCommandSentInGeneration) &&
                 isPausedAtTrackEnd(
                     positionMs = obs.positionMs,
@@ -253,12 +259,10 @@ object DlnaCastStateMachine {
             playCommandStartPositionMs = playCommandStartPositionMs,
             elapsedSincePlayCommandMs = elapsedSincePlayCommandMs
         )
-        // 小爱等渲染器播完后 TrackDuration 报 0 且 RelTime 回 00:00：
-        // 没有时长可用时，用“确实播过足够久 + 位置回到片头”兜底，不能像以前一样直接 false。
+        // 未知时长（TrackDuration=0）时无法区分“渲染器端暂停在曲首”和“播完回到曲首”，
+        // 不能仅凭位置归零判曲末，否则用户在音响上暂停会被误判成播完而自动切歌。
         if (durationMs <= 0L) {
-            return positionMs in 0L..TRACK_END_REWIND_CEILING_MS &&
-                lastPlayingPositionMs >= UNKNOWN_DURATION_REWIND_SOURCE_MS &&
-                projectedPlayingMs >= UNKNOWN_DURATION_REWIND_SOURCE_MS
+            return false
         }
         val tailToleranceMs = if (durationMs > 15_000L) 6_500L else 2_500L
         val endThresholdMs = (durationMs - tailToleranceMs).coerceAtLeast(1_000L)
