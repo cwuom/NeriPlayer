@@ -1,5 +1,13 @@
 package moe.ouom.neriplayer.ui.screen
 
+import android.view.KeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -9,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
+import moe.ouom.neriplayer.ui.screen.nowplaying.portraitLyricsPageAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -119,6 +128,29 @@ class NowPlayingLyricsToolbarBehaviorTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun portraitMoreOpensLyricsWithKeyboard() {
+        render(wideLandscape = false)
+        composeRule.runOnIdle { sheetVisible.value = true }
+        val lyrics = composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_title))
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        val next = composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
+        next.performScrollTo().requestFocus()
+        next.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        lyrics.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value && currentPage.intValue == LyricsPage }
+        composeRule.runOnIdle { assertEquals(1, sheetDismissals) }
+    }
+
+    @Test
+    fun wideLayoutDoesNotOfferASeparateLyricsPage() {
+        render(wideLandscape = true)
+        composeRule.runOnIdle { sheetVisible.value = true }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_title)).assertDoesNotExist()
+    }
+
     @Test
     fun hiddenTimerClosesMoreAndCallsTheSameAction() {
         render(wideLandscape = false)
@@ -195,6 +227,9 @@ class NowPlayingLyricsToolbarBehaviorTest {
                                     onEnterAlbum = { error("歌词行为入口不能进入专辑") },
                                     onNavigateUp = { error("歌词行为入口不能退出播放页") },
                                     onShowQualitySwitch = { error("歌词行为入口不能切换音质") },
+                                    onOpenLyrics = portraitLyricsPageAction(
+                                        wideLandscape, lyricContent.lyrics.isNotEmpty()
+                                    ) { currentPage.intValue = if (it) LyricsPage else CoverPage },
                                     toolbar = actions
                                 ),
                                 snackbarHostState = remember { SnackbarHostState() },

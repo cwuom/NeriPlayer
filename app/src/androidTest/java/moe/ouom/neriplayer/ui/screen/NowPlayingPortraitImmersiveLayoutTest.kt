@@ -41,6 +41,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingControlPlacement
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
@@ -89,6 +90,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             SettingsRepository(context).apply {
                 setNowPlayingImmersiveMode(true)
                 setNowPlayingToolbarDockEnabled(true)
+                setNowPlayingToolbarItems(PlaybackToolbarItem.defaults)
                 setUiDensityScale(1f)
             }
         }

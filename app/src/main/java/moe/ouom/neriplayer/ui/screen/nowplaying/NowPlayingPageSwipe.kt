@@ -16,6 +16,13 @@ internal val NowPlayingPageSwipeThreshold = 96.dp
 
 internal enum class NowPlayingPageSwipeDirection { Left, Right }
 
+/** 仅当竖屏封面能进入独立歌词页时，才在更多菜单显示切页入口。 */
+internal fun portraitLyricsPageAction(
+    wideLandscape: Boolean,
+    hasLyrics: Boolean,
+    showLyrics: (Boolean) -> Unit
+): (() -> Unit)? = if (wideLandscape || !hasLyrics) null else ({ showLyrics(true) })
+
 internal fun isNowPlayingPageSwipe(
     totalDragPx: Float,
     thresholdPx: Float,

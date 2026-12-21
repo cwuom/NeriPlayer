@@ -228,6 +228,7 @@ private class MoreOptionsFontScaleActions(
 
 private class MoreOptionsMainActions(
     val toolbar: PlaybackToolbarActions?,
+    val onOpenLyrics: (() -> Unit)?,
     private val owner: MoreOptionsSheetOwner,
     private val originalSong: SongItem,
     private val onShowSongDetails: (SongItem) -> Unit,
@@ -284,6 +285,7 @@ internal class MoreOptionsSheetNavigation(
     val onShowQualitySwitch: () -> Unit = {},
     val startWithListenTogether: Boolean = false,
     val toolbar: PlaybackToolbarActions? = null,
+    val onOpenLyrics: (() -> Unit)? = null,
     val onEnterArtist: (NeteaseArtistSummary) -> Unit = {},
     val onEnterPlaylist: (PlaylistSummary) -> Unit = {},
     /** 百科页「查看全部评论」：先关掉更多面板，再由宿主打开原生评论面板。 */
@@ -354,7 +356,7 @@ private fun MoreOptionsSheetContent(
     val currentTranslationFontScale = fontSettings.scales.scaleFor(translationFontScaleTarget)
 
     val mainActions = MoreOptionsMainActions(
-        navigation.toolbar,
+        navigation.toolbar, navigation.onOpenLyrics,
         session.owner, originalSong, navigation.onShowSongDetails,
         navigation.onShowQualitySwitch, navigation.onEnterAlbum, navigation.onNavigateUp
     )
@@ -926,6 +928,7 @@ private fun MoreOptionsMainPageContent(
         onEnterAlbum = actions.onAlbum,
         onDismissSheet = actions.onDismissSheet,
         toolbar = actions.toolbar,
+        onOpenLyrics = actions.onOpenLyrics,
         offlineMode = offlineMode
     )
 }

@@ -169,6 +169,7 @@ internal fun MoreOptionsMainContent(
     onEnterAlbum: (AlbumSummary) -> Unit,
     onDismissSheet: (() -> Unit) -> Unit,
     toolbar: PlaybackToolbarActions? = null,
+    onOpenLyrics: (() -> Unit)? = null,
     offlineMode: Boolean
 ) {
     val scrollState = rememberScrollState()
@@ -234,6 +235,7 @@ internal fun MoreOptionsMainContent(
             )
         }
         MoreOptionsGroup {
+            OpenLyricsPageItem(onOpenLyrics, onDismissSheet)
             LyricsActions(
                 lyricFontScale = lyricFontScale,
                 translationFontScale = translationFontScale,
@@ -493,6 +495,17 @@ internal fun DownloadProgressContent(task: DownloadTask?) {
             )
         )
     }
+}
+
+@Composable
+private fun OpenLyricsPageItem(onOpenLyrics: (() -> Unit)?, dismiss: (() -> Unit) -> Unit) {
+    if (onOpenLyrics == null) return
+    MoreOptionsItem(
+        title = stringResource(CoreCommonR.string.lyrics_title),
+        icon = Icons.Outlined.Subtitles,
+        hue = MoreHueViolet,
+        onClick = { dismiss(onOpenLyrics) }
+    )
 }
 
 @Composable
