@@ -133,6 +133,36 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     }
 
     @Test
+    fun `a target edited between the check and the write is not overwritten`() = runBlocking {
+        writeTarget(mediaUri = targetAudio.file.toURI().toString(), sourceModifiedAt = OLD_RESUME_MODIFIED_AT)
+        var targetReads = 0
+        val racing = finalizer(readHook = { reference ->
+            // 第一次读是预检，第二次是写入前的复查：在两次之间用户改了标题
+            if (reference == targetMetadata.entry.reference && ++targetReads == 2) {
+                writeTarget(
+                    mediaUri = targetAudio.file.toURI().toString(),
+                    sourceModifiedAt = OLD_RESUME_MODIFIED_AT,
+                    title = "edited"
+                )
+            }
+        })
+        try {
+            racing.repairChangedMetadataTargets(
+                context = mock(Context::class.java),
+                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
+                assetCopies = listOf(assetCopy()),
+                candidates = listOf(candidate())
+            )
+            fail("expected targetChanged")
+        } catch (error: ManagedDownloadMigrationException) {
+            assertFalse(error.retryWithinEntry)
+        }
+        assertEquals(2, targetReads)
+        assertEquals(0, writes)
+        assertEquals("edited", JSONObject(targetMetadata.file.readText()).getString("title"))
+    }
+
+    @Test
     fun `a file that appeared under the missing target name is never overwritten`() = runBlocking {
         targetMetadata.file.writeText("someone else's file")
         try {
@@ -396,11 +426,18 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         return sha256MigrationContent(ByteArrayInputStream(rendered.toByteArray(Charsets.UTF_8)))
     }
 
-    private fun finalizer(parallelism: Int = 1, protectBackups: Boolean = true) = ManagedDownloadMigrationFinalizer(
+    private fun finalizer(
+        parallelism: Int = 1,
+        protectBackups: Boolean = true,
+        readHook: (String) -> Unit = {}
+    ) = ManagedDownloadMigrationFinalizer(
         tag = "ManagedDownloadMigrationFinalizerRepairTest",
         rewriteParallelism = { parallelism },
         deleteParallelism = { 1 },
-        readText = { _, reference -> File(reference).readText() },
+        readText = { _, reference ->
+            readHook(reference)
+            File(reference).readText()
+        },
         entryReader = InputStreamManagedMigrationEntryReader { _, entry ->
             File(entry.reference).inputStream()
         },

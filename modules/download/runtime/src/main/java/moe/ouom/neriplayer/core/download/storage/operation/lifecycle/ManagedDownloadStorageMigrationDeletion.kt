@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -42,8 +43,9 @@ import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle 
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 
-/** 要求源文件不变时每批删除的文件数：批越小，列举和删除之间能被改动的时间越短 */
-private const val MIGRATION_DELETE_RECHECK_CHUNK = 64
+/** 要求源文件不变时，一个文件最多尝试删除几次；每次之前都重新核对 */
+private const val MIGRATION_GUARDED_DELETE_ATTEMPTS = 3
+private const val MIGRATION_GUARDED_DELETE_RETRY_DELAY_MS = 50L
 
 internal class ManagedDownloadStorageMigrationDeletion(
     private val migrationCleanupTrustLock: Mutex,
@@ -153,6 +155,16 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 .toList()
             val eligibleResults = if (eligibleReferences.isEmpty()) {
                 emptyMap()
+            } else if (expectations.isNotEmpty()) {
+                deleteGuardedReferences(
+                    context = context,
+                    root = root,
+                    references = eligibleReferences,
+                    trustedReferenceSet = trustedReferenceSet,
+                    sourceGuard = checkNotNull(sourceGuard),
+                    onDeleteStarted = onDeleteStarted,
+                    onDeleteFinished = onDeleteFinished
+                )
             } else {
                 val deletePolicy = deletion.buildManagedDeletePolicy(
                     context = context,
@@ -161,55 +173,18 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 )
                 val deleteParallelism = migrationDeleteParallelism(root).coerceAtLeast(1)
                 val startedAtMs = System.currentTimeMillis()
-                // 要求源文件不变时分小批删除，每批删除前逐个重新查一次属性：列举之后、删除途中被改的文件
-                // 也能留下来。没有这个要求时整批一次删完，和以前一样
-                val deleteChunks = if (expectations.isEmpty()) {
-                    listOf(eligibleReferences)
-                } else {
-                    eligibleReferences.chunked(MIGRATION_DELETE_RECHECK_CHUNK)
-                }
-                val deletedExternalReferences = linkedSetOf<String>()
-                val attemptedReferences = mutableListOf<TrustedManagedRef>()
-                val lateChangedReferences = linkedSetOf<String>()
-                val lateUnavailableReferences = linkedSetOf<String>()
-                for (chunk in deleteChunks) {
-                    val toDelete = if (expectations.isEmpty()) {
-                        chunk
-                    } else {
-                        val rechecked = recheckSourcesBeforeDelete(
-                            context, root, chunk, expectations, sourceGuard?.contentCheck, deleteParallelism
-                        )
-                        val changed = rechecked.filterValues { it == SourceRecheck.CHANGED }.keys
-                        lateUnavailableReferences += rechecked.filterValues { it == SourceRecheck.UNAVAILABLE }.keys
-                        if (changed.isNotEmpty()) {
-                            NPLogger.w(TAG, "迁移删除途中发现源文件已变化，保留这些源文件: changed=${changed.size}")
-                            try {
-                                sourceGuard?.onSourcesRetained?.invoke(changed.toSet())
-                            } catch (error: kotlinx.coroutines.CancellationException) {
-                                throw error
-                            } catch (error: Throwable) {
-                                throw MigrationSourceRetentionFailure(error)
-                            }
-                            lateChangedReferences += changed
-                        }
-                        chunk.filter { rechecked[it.externalReference] == SourceRecheck.UNCHANGED }
+                val deleteResult = referenceDeleteExecutor.deleteReferencesConcurrently(
+                    context = context,
+                    references = eligibleReferences,
+                    deletePolicy = deletePolicy,
+                    parallelism = deleteParallelism,
+                    onDeleteStarted = onDeleteStarted,
+                    onDeleteAttemptFinished = { reference, _ ->
+                        onDeleteFinished(reference)
                     }
-                    if (toDelete.isEmpty()) continue
-                    val chunkResult = referenceDeleteExecutor.deleteReferencesConcurrently(
-                        context = context,
-                        references = toDelete,
-                        deletePolicy = deletePolicy,
-                        parallelism = deleteParallelism,
-                        onDeleteStarted = onDeleteStarted,
-                        onDeleteAttemptFinished = { reference, _ ->
-                            onDeleteFinished(reference)
-                        }
-                    )
-                    deletedExternalReferences += chunkResult.deletedReferences
-                    attemptedReferences += toDelete
-                }
-                val unresolvedReferences = attemptedReferences.filterNot { reference ->
-                    reference.externalReference in deletedExternalReferences
+                )
+                val unresolvedReferences = eligibleReferences.filterNot { reference ->
+                    reference.externalReference in deleteResult.deletedReferences
                 }
                 val classifyLimiter = Semaphore(deleteParallelism)
                 val unresolvedResults = coroutineScope {
@@ -233,15 +208,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 }
                 val resultsByExternalReference = eligibleReferences.associate { reference ->
                     reference.externalReference to if (
-                        reference.externalReference in deletedExternalReferences
+                        reference.externalReference in deleteResult.deletedReferences
                     ) {
                         StorageMutationResult.Deleted
-                    } else if (reference.externalReference in lateChangedReferences) {
-                        StorageMutationResult.Unsupported(MIGRATION_SOURCE_CHANGED_OPERATION)
-                    } else if (reference.externalReference in lateUnavailableReferences) {
-                        StorageMutationResult.ProviderFailure(
-                            IllegalStateException("删除前无法重新确认源文件属性")
-                        )
                     } else {
                         unresolvedResults[reference.externalReference]
                             ?: StorageMutationResult.ProviderFailure(
@@ -274,48 +243,123 @@ internal class ManagedDownloadStorageMigrationDeletion(
 
     private enum class SourceRecheck { UNCHANGED, CHANGED, UNAVAILABLE }
 
-    /** 删除前逐个重新查源文件：不见了或属性和复制时不同算变化，查不到（Provider 出错）不删、按失败重试 */
-    private suspend fun recheckSourcesBeforeDelete(
+    /**
+     * 要求源文件不变时逐个删除：每个文件都在自己的任务里先核对、紧接着删除，删除失败要重试时再核对一次。
+     * 核对和删除之间只剩一次 Provider 调用的时间；SAF 没有"内容不变才删除"的操作，这一点无法再缩短
+     */
+    private suspend fun deleteGuardedReferences(
         context: Context,
         root: RootHandle,
-        chunk: List<TrustedManagedRef>,
-        expectations: Map<String, MigrationSourceExpectation>,
-        contentCheck: (suspend (String) -> MigrationSourceContentCheck)?,
-        parallelism: Int
-    ): Map<String, SourceRecheck> = coroutineScope {
+        references: List<TrustedManagedRef>,
+        trustedReferenceSet: Set<String>,
+        sourceGuard: MigrationSourceGuard,
+        onDeleteStarted: (TrustedManagedRef) -> Unit,
+        onDeleteFinished: (TrustedManagedRef) -> Unit
+    ): Map<String, StorageMutationResult> = coroutineScope {
+        val parallelism = migrationDeleteParallelism(root).coerceAtLeast(1)
         val limiter = Semaphore(parallelism)
-        chunk.map { reference ->
+        // 保留记录要按顺序落盘：并发写日志会互相覆盖
+        val retentionLock = Mutex()
+        val startedAtMs = System.currentTimeMillis()
+        val results = references.map { reference ->
             async(Dispatchers.IO) {
-                val key = reference.externalReference
-                val expected = expectations[key] ?: return@async key to SourceRecheck.UNCHANGED
                 limiter.withPermit {
-                    val probe = StoredEntry(
-                        name = expected.name,
-                        reference = key,
-                        mediaUri = key,
-                        localFilePath = key.takeIf { it.startsWith("/") },
-                        sizeBytes = expected.sizeBytes,
-                        lastModifiedMs = expected.lastModifiedMs,
-                        isDirectory = false
-                    )
-                    val attributes = when (val found = lookupMigrationTargetEntry(context, root, probe)) {
-                        is MigrationTargetLookup.Found ->
-                            if (expected.differsFrom(found.entry)) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED
-                        MigrationTargetLookup.Missing -> SourceRecheck.CHANGED
-                        MigrationTargetLookup.Unavailable -> SourceRecheck.UNAVAILABLE
-                    }
-                    key to if (attributes != SourceRecheck.UNCHANGED || contentCheck == null) {
-                        attributes
-                    } else {
-                        when (contentCheck(key)) {
-                            MigrationSourceContentCheck.UNCHANGED -> SourceRecheck.UNCHANGED
-                            MigrationSourceContentCheck.SOURCE_CHANGED -> SourceRecheck.CHANGED
-                            MigrationSourceContentCheck.UNVERIFIED -> SourceRecheck.UNAVAILABLE
+                    val key = reference.externalReference
+                    var started = false
+                    var outcome: StorageMutationResult? = null
+                    for (attempt in 1..MIGRATION_GUARDED_DELETE_ATTEMPTS) {
+                        when (recheckSourceBeforeDelete(context, root, key, sourceGuard)) {
+                            SourceRecheck.CHANGED -> {
+                                NPLogger.w(TAG, "迁移删除前发现源文件已变化，保留: ${sourceGuard.expectations[key]?.name}")
+                                retentionLock.withLock {
+                                    try {
+                                        sourceGuard.onSourcesRetained(setOf(key))
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Throwable) {
+                                        throw MigrationSourceRetentionFailure(error)
+                                    }
+                                }
+                                outcome = StorageMutationResult.Unsupported(MIGRATION_SOURCE_CHANGED_OPERATION)
+                            }
+                            SourceRecheck.UNAVAILABLE -> outcome = StorageMutationResult.ProviderFailure(
+                                IllegalStateException("删除前无法重新确认源文件")
+                            )
+                            SourceRecheck.UNCHANGED -> {
+                                if (!started) {
+                                    started = true
+                                    onDeleteStarted(reference)
+                                }
+                                val deleted = try {
+                                    deletion.deleteInternal(
+                                        context = context,
+                                        reference = key,
+                                        allowedRoot = root,
+                                        trustedReferences = trustedReferenceSet,
+                                        invalidateSnapshot = false
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Throwable) {
+                                    NPLogger.w(TAG, "迁移清理删除失败: $key", error)
+                                    false
+                                }
+                                if (deleted) outcome = StorageMutationResult.Deleted
+                            }
                         }
+                        if (outcome != null) break
+                        delay(MIGRATION_GUARDED_DELETE_RETRY_DELAY_MS * attempt)
                     }
+                    onDeleteFinished(reference)
+                    key to (outcome ?: try {
+                        classifyMigrationDeleteFailure(context, reference)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Throwable) {
+                        error.toMigrationDeletionResult()
+                    })
                 }
             }
         }.awaitAll().toMap()
+        NPLogger.d(
+            TAG,
+            "迁移源清理完成: requested=${references.size}, " +
+                "unresolved=${results.values.count { it != StorageMutationResult.Deleted }}, " +
+                "costMs=${System.currentTimeMillis() - startedAtMs}, parallelism=$parallelism, guarded=true"
+        )
+        results
+    }
+
+    /** 删除前重新查一个源文件：不见了或属性和复制时不同算变化，查不到（Provider 出错）不删、按失败重试 */
+    private suspend fun recheckSourceBeforeDelete(
+        context: Context,
+        root: RootHandle,
+        key: String,
+        sourceGuard: MigrationSourceGuard
+    ): SourceRecheck {
+        val expected = sourceGuard.expectations[key] ?: return SourceRecheck.UNCHANGED
+        val probe = StoredEntry(
+            name = expected.name,
+            reference = key,
+            mediaUri = key,
+            localFilePath = key.takeIf { it.startsWith("/") },
+            sizeBytes = expected.sizeBytes,
+            lastModifiedMs = expected.lastModifiedMs,
+            isDirectory = false
+        )
+        val attributes = when (val found = lookupMigrationTargetEntry(context, root, probe)) {
+            is MigrationTargetLookup.Found ->
+                if (expected.differsFrom(found.entry)) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED
+            MigrationTargetLookup.Missing -> SourceRecheck.CHANGED
+            MigrationTargetLookup.Unavailable -> SourceRecheck.UNAVAILABLE
+        }
+        val contentCheck = sourceGuard.contentCheck
+        if (attributes != SourceRecheck.UNCHANGED || contentCheck == null) return attributes
+        return when (contentCheck(key)) {
+            MigrationSourceContentCheck.UNCHANGED -> SourceRecheck.UNCHANGED
+            MigrationSourceContentCheck.SOURCE_CHANGED -> SourceRecheck.CHANGED
+            MigrationSourceContentCheck.UNVERIFIED -> SourceRecheck.UNAVAILABLE
+        }
     }
 
     internal suspend fun deleteEnumeratedMigrationReference(

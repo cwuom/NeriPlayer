@@ -355,6 +355,13 @@ internal class ManagedDownloadMigrationFinalizer(
                             }
                             createRootTextIfAbsent(context, targetRoot, copied.copiedEntry.name, expected)
                         } else {
+                            // 预检和写入之间可能等了别的候选：写入前再读一次目标，用户刚改过就停下，不覆盖
+                            val currentText = readRepairText(context, copied.copiedEntry.reference, copied)
+                            if (!differsOnlyInRepairableField(expected, currentText)) {
+                                throw ManagedDownloadMigrationException.targetChanged(
+                                    "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
+                                )
+                            }
                             writeRootTextWithKnownEntry(
                                 context,
                                 targetRoot,
@@ -364,6 +371,8 @@ internal class ManagedDownloadMigrationFinalizer(
                             )
                         }
                     } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: ManagedDownloadMigrationException) {
                         throw error
                     } catch (error: Throwable) {
                         throw ManagedDownloadMigrationException.transient(
