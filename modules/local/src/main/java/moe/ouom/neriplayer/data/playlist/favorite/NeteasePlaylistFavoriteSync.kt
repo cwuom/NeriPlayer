@@ -60,7 +60,7 @@ class NeteasePlaylistFavoriteSync(
     private suspend fun saveLocal(playlist: FavoritePlaylist, favorite: Boolean): FavoritePlaylistEdit {
         return runCatchingNonCancellation {
             if (favorite) {
-                local.addFavorite(
+                local.addFavoriteWithResult(
                     id = playlist.id,
                     name = playlist.name,
                     coverUrl = playlist.coverUrl,
@@ -68,7 +68,7 @@ class NeteasePlaylistFavoriteSync(
                     source = playlist.source,
                     songs = playlist.songs
                 )
-            } else local.removeFavorite(playlist.id, playlist.source)
+            } else local.removeFavoriteWithResult(playlist.id, playlist.source)
         }.getOrElse { error ->
             NPLogger.w("NeteasePlaylistFavoriteSync", "Could not save playlist favorite", error)
             FavoritePlaylistEdit.Failed

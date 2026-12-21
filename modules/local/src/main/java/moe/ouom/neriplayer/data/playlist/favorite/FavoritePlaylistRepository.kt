@@ -55,7 +55,7 @@ import java.io.IOException
 
 private const val TAG = "FavoritePlaylistRepo"
 
-enum class FavoritePlaylistEdit { Changed, Unchanged, Failed }
+internal enum class FavoritePlaylistEdit { Changed, Unchanged, Failed }
 
 class FavoritePlaylistRepository internal constructor(
     private val context: Context,
@@ -273,6 +273,20 @@ class FavoritePlaylistRepository internal constructor(
         playlistId: String? = null,
         subtitle: String? = null,
         songs: List<SongItem>
+    ) {
+        addFavoriteWithResult(id, name, coverUrl, trackCount, source, browseId, playlistId, subtitle, songs)
+    }
+
+    internal suspend fun addFavoriteWithResult(
+        id: Long,
+        name: String,
+        coverUrl: String?,
+        trackCount: Int,
+        source: String,
+        browseId: String? = null,
+        playlistId: String? = null,
+        subtitle: String? = null,
+        songs: List<SongItem>
     ): FavoritePlaylistEdit {
         return withContext(Dispatchers.IO) {
             initialLoad.await()
@@ -355,7 +369,11 @@ class FavoritePlaylistRepository internal constructor(
         }
     }
 
-    suspend fun removeFavorite(id: Long, source: String): FavoritePlaylistEdit {
+    suspend fun removeFavorite(id: Long, source: String) {
+        removeFavoriteWithResult(id, source)
+    }
+
+    internal suspend fun removeFavoriteWithResult(id: Long, source: String): FavoritePlaylistEdit {
         return withContext(Dispatchers.IO) {
             initialLoad.await()
             mutex.withLock {
