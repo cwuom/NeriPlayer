@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.*
 import moe.ouom.neriplayer.core.download.MigrationReplacementBackupCandidate
@@ -26,6 +27,7 @@ import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadReference
 import moe.ouom.neriplayer.core.download.storage.facade.*
 import moe.ouom.neriplayer.core.download.storage.facade.isMissingReplacementBackup
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
+import moe.ouom.neriplayer.core.download.storage.reference.ManagedMediaStoreDelete
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupResult
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationProgressReporter
 import moe.ouom.neriplayer.core.download.storage.operation.*
@@ -47,7 +49,7 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 private const val MIGRATION_GUARDED_DELETE_ATTEMPTS = 3
 private const val MIGRATION_GUARDED_DELETE_RETRY_DELAY_MS = 50L
 
-/** 要按内容核对时一批先核对几个再删：读内容和删除同时进行会在 MediaProvider 里互相等，慢好几倍 */
+/** 一批核对几个再一起删。逐个发 SAF 删除在 MediaProvider 里只能排队，每个约 30 ms；一次批量调用快一个量级 */
 private const val MIGRATION_GUARDED_DELETE_WAVE = 64
 
 internal class ManagedDownloadStorageMigrationDeletion(
@@ -264,11 +266,31 @@ internal class ManagedDownloadStorageMigrationDeletion(
         // 只删这次完整列举里出现过的引用：deleteOnce 不再自己校验根目录
         val (trusted, untrusted) = references.partition { it.externalReference in trustedReferenceSet }
         untrusted.forEach(onDeleteFinished)
+        // 核对时顺便查好每个源文件在媒体库里的行；对应不上的走逐个删除
+        val mediaTargets = java.util.concurrent.ConcurrentHashMap<String, ManagedMediaStoreDelete.Target>()
         val outcomes = deleteInCheckedWaves(
             items = trusted,
             parallelism = parallelism,
-            // 没有内容核对时一个文件只查一次属性，不用分批
-            waveSize = if (sourceGuard.contentCheck == null) null else MIGRATION_GUARDED_DELETE_WAVE,
+            waveSize = MIGRATION_GUARDED_DELETE_WAVE,
+            prepareBatchDelete = { reference ->
+                val key = reference.externalReference
+                if (key.startsWith("content://")) {
+                    ManagedMediaStoreDelete.mapDocument(context, android.net.Uri.parse(key))
+                        ?.let { target -> mediaTargets[key] = target }
+                }
+                mediaTargets.containsKey(key)
+            },
+            deleteBatch = { batch ->
+                val expected = batch.mapNotNull { reference ->
+                    val target = mediaTargets[reference.externalReference] ?: return@mapNotNull null
+                    val source = sourceGuard.expectations[reference.externalReference] ?: return@mapNotNull null
+                    ManagedMediaStoreDelete.ExpectedTarget(target, source.sizeBytes, source.lastModifiedMs)
+                }
+                val gone = ManagedMediaStoreDelete.deleteUnchanged(context, expected)
+                batch.filterTo(linkedSetOf()) { reference ->
+                    mediaTargets[reference.externalReference]?.document in gone
+                }
+            },
             fullCheck = { reference ->
                 recheckSourceBeforeDelete(context, root, reference.externalReference, sourceGuard)
             },
@@ -341,7 +363,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
     ): SourceRecheck? {
         val expected = sourceGuard.expectations[key] ?: return null
         if (expected.sizeBytes <= 0L || expected.lastModifiedMs <= 0L) return null
-        if (sourceGuard.targetUnchangedSinceContentCheck?.invoke(key) != true) return null
+        if (sourceGuard.contentCheck != null && sourceGuard.targetUnchangedSinceContentCheck?.invoke(key) != true) {
+            return null
+        }
         // 源文件放在最后查：它和删除之间不再隔着别的调用
         return recheckSourceBeforeDelete(context, root, key, sourceGuard, withContent = false)
     }
@@ -648,14 +672,18 @@ internal enum class SourceRecheck { UNCHANGED, CHANGED, UNAVAILABLE }
 internal enum class GuardedDeleteOutcome { DELETED, CHANGED, UNAVAILABLE, DELETE_FAILED }
 
 /**
- * 核对过才删。[waveSize] 不为 null 时一批文件先全部做完整核对，再逐个删除；每个文件紧挨着删除之前做一次
- * [quickCheck]，说不准（null）就重新完整核对。删除失败要重试时总是重新完整核对，不沿用之前的结论。
- * 一个文件最多尝试删除 [MIGRATION_GUARDED_DELETE_ATTEMPTS] 次
+ * 核对过才删，一批 [waveSize] 个：
+ * 1. 整批并行做完整核对，并准备批量删除（[prepareBatchDelete]，只读）；
+ * 2. 整批并行做一次 [quickCheck]，仍没变的用一次 [deleteBatch] 调用一起删，它返回确认删掉的那些；
+ * 3. 没进批量的逐个删除：紧挨着删除之前 [quickCheck]，说不准（null）就重新完整核对。
+ * 批量没删掉的和要重试的总是重新完整核对，不沿用之前的结论。一个文件最多逐个删 [MIGRATION_GUARDED_DELETE_ATTEMPTS] 次
  */
 internal suspend fun <T : Any> deleteInCheckedWaves(
     items: List<T>,
     parallelism: Int,
-    waveSize: Int?,
+    waveSize: Int,
+    prepareBatchDelete: suspend (T) -> Boolean,
+    deleteBatch: suspend (List<T>) -> Set<T>,
     fullCheck: suspend (T) -> SourceRecheck,
     quickCheck: suspend (T) -> SourceRecheck?,
     onChanged: suspend (T) -> Unit,
@@ -667,8 +695,8 @@ internal suspend fun <T : Any> deleteInCheckedWaves(
     suspend fun <R> inParallel(wave: List<T>, block: suspend (T) -> R): List<Pair<T, R>> =
         wave.map { item -> async(Dispatchers.IO) { limiter.withPermit { item to block(item) } } }.awaitAll()
 
-    suspend fun deleteOne(item: T, prechecked: SourceRecheck?): GuardedDeleteOutcome {
-        var started = false
+    suspend fun deleteOne(item: T, prechecked: SourceRecheck?, alreadyStarted: Boolean): GuardedDeleteOutcome {
+        var started = alreadyStarted
         for (attempt in 1..MIGRATION_GUARDED_DELETE_ATTEMPTS) {
             val check = when {
                 attempt > 1 || prechecked == null -> fullCheck(item)
@@ -694,11 +722,30 @@ internal suspend fun <T : Any> deleteInCheckedWaves(
     }
 
     val outcomes = LinkedHashMap<T, GuardedDeleteOutcome>(items.size)
-    val waves = if (waveSize == null) listOf(items) else items.chunked(waveSize)
-    for (wave in waves) {
-        val prechecked = if (waveSize == null) emptyMap() else inParallel(wave) { fullCheck(it) }.toMap()
-        outcomes += inParallel(wave) { item ->
-            deleteOne(item, prechecked[item]).also { onFinished(item) }
+    for (wave in items.chunked(waveSize)) {
+        val checked = inParallel(wave) { item ->
+            val check = fullCheck(item)
+            check to (check == SourceRecheck.UNCHANGED && prepareBatchDelete(item))
+        }
+        val prechecked = checked.associateTo(HashMap<T, SourceRecheck?>()) { (item, result) -> item to result.first }
+        val batch = inParallel(checked.filter { it.second.second }.map { it.first }) { item -> quickCheck(item) }
+            .filter { (_, check) -> check == SourceRecheck.UNCHANGED }
+            .map { it.first }
+        if (batch.isNotEmpty()) {
+            batch.forEach(onDeleteStarted)
+            val deleted = withContext(Dispatchers.IO) { deleteBatch(batch) }
+            batch.forEach { item ->
+                if (item in deleted) {
+                    outcomes[item] = GuardedDeleteOutcome.DELETED
+                    onFinished(item)
+                } else {
+                    // 可能是删除那一刻条件对不上：重新完整核对再决定
+                    prechecked[item] = null
+                }
+            }
+        }
+        outcomes += inParallel(wave.filterNot(outcomes::containsKey)) { item ->
+            deleteOne(item, prechecked[item], alreadyStarted = item in batch).also { onFinished(item) }
         }
     }
     outcomes

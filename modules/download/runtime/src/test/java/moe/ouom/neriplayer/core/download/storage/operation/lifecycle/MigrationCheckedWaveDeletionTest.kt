@@ -14,6 +14,8 @@ class MigrationCheckedWaveDeletionTest {
     private class Files(
         val quick: (String) -> SourceRecheck? = { SourceRecheck.UNCHANGED },
         val delete: (String, Int) -> Boolean = { _, _ -> true },
+        val batchable: (String) -> Boolean = { false },
+        val batchDelete: (List<String>) -> Set<String> = { it.toSet() },
         val full: (String, Int) -> SourceRecheck = { _, _ -> SourceRecheck.UNCHANGED }
     ) {
         val fullChecks = ConcurrentHashMap<String, AtomicInteger>()
@@ -22,11 +24,19 @@ class MigrationCheckedWaveDeletionTest {
         val retained = ConcurrentHashMap.newKeySet<String>()
         val finished = ConcurrentLinkedQueue<String>()
 
-        fun run(names: List<String>, waveSize: Int?) = runBlocking {
+        val batches = ConcurrentLinkedQueue<List<String>>()
+
+        fun run(names: List<String>, waveSize: Int) = runBlocking {
             deleteInCheckedWaves(
                 items = names,
                 parallelism = 4,
                 waveSize = waveSize,
+                prepareBatchDelete = { name -> batchable(name) },
+                deleteBatch = { batch ->
+                    batches += batch
+                    batch.forEach { events += "delete $it" }
+                    batchDelete(batch)
+                },
                 fullCheck = { name ->
                     events += "check $name"
                     full(name, fullChecks.getOrPut(name) { AtomicInteger() }.incrementAndGet())
@@ -102,16 +112,42 @@ class MigrationCheckedWaveDeletionTest {
     }
 
     @Test
-    fun `without waves every file is fully checked right before its delete`() {
+    fun `a wave goes in one batch call and only unchanged files are in it`() {
         val files = Files(
-            quick = { error("not used without waves") },
-            full = { name, _ -> if (name == "f3") SourceRecheck.CHANGED else SourceRecheck.UNCHANGED }
+            batchable = { it != "f1" },
+            quick = {
+                when (it) {
+                    "f3" -> SourceRecheck.CHANGED
+                    "f4" -> null
+                    else -> SourceRecheck.UNCHANGED
+                }
+            },
+            full = { name, n -> if (name == "f4" && n == 2) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED }
         )
-        val outcomes = files.run(names, waveSize = null)
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertEquals(3, files.batches.size)
+        val batched = files.batches.flatten().toSet()
+        assertEquals(names.toSet() - setOf("f1", "f3", "f4"), batched)
+        assertEquals(GuardedDeleteOutcome.DELETED, outcomes["f1"])
+        assertEquals(setOf("f1"), files.deletes.keys.toSet())
+        assertEquals(setOf("f3", "f4"), files.retained.toSet())
+        assertEquals(names.sorted(), files.finished.sorted())
+    }
+
+    @Test
+    fun `a file the batch did not delete is fully checked again before any retry`() {
+        val files = Files(
+            batchable = { true },
+            batchDelete = { batch -> batch.toSet() - setOf("f3", "f5") },
+            full = { name, n -> if (name == "f3" && n == 2) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED }
+        )
+        val outcomes = files.run(names, waveSize = 8)
 
         assertEquals(GuardedDeleteOutcome.CHANGED, outcomes["f3"])
-        assertEquals(19, outcomes.values.count { it == GuardedDeleteOutcome.DELETED })
-        val events = files.events.toList()
-        (names - "f3").forEach { assertTrue(events.indexOf("check $it") < events.indexOf("delete $it")) }
+        assertFalse(files.deletes.containsKey("f3"))
+        assertEquals(GuardedDeleteOutcome.DELETED, outcomes["f5"])
+        assertEquals(2, files.fullChecks.getValue("f5").get())
+        assertEquals(names.sorted(), files.finished.sorted())
     }
 }
