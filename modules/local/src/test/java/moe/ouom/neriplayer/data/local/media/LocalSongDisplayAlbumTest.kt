@@ -25,6 +25,30 @@ class LocalSongDisplayAlbumTest {
     }
 
     @Test
+    fun `library titles recognize netease imports and keep unrelated album names`() {
+        val imported = remote("Netease十一月的萧邦").copy(channelId = "netease")
+        assertEquals("十一月的萧邦", imported.libraryAlbumTitle())
+        assertEquals("十一月的萧邦", imported.copy(channelId = null).libraryAlbumTitle())
+        assertEquals("Night", remote("Netease - Night").libraryAlbumTitle())
+        assertEquals("Night", remote(" netease：Night ").copy(mediaUri = null).libraryAlbumTitle())
+        assertEquals("Netease Album", imported.copy(album = "Netease Album").libraryAlbumTitle())
+        assertEquals("", imported.copy(album = "Netease").libraryAlbumTitle())
+        assertEquals("Night", local("Netease-Night", sourceStableKey = "123|netease|").libraryAlbumTitle())
+        assertEquals("Netease-Night", local("Netease-Night").libraryAlbumTitle())
+        assertEquals("NeteaseRecords", remote("NeteaseRecords").copy(channelId = "youtubeMusic").libraryAlbumTitle())
+    }
+
+    @Test
+    fun `library titles require a separator after a source label`() {
+        assertEquals("Night", local(" 网易云音乐 - Night ").libraryAlbumTitle())
+        assertEquals("Night", local("qq音乐：Night").libraryAlbumTitle())
+        assertEquals("QQ音乐会", local("QQ音乐会").libraryAlbumTitle())
+        assertEquals("网易云之声", local("网易云之声").libraryAlbumTitle())
+        assertEquals("Live-QQ-Night", local("Live-QQ-Night").libraryAlbumTitle())
+        assertEquals("", local("QQ-本地文件").libraryAlbumTitle())
+    }
+
+    @Test
     fun `local songs show the local album identity with the localized local files name`() {
         assertEquals(LOCALIZED_LOCAL_FILES, local(album = LocalSongSupport.LOCAL_ALBUM_IDENTITY).displayAlbum(context))
         assertEquals("Night Album", local(album = " Night Album").displayAlbum(context))
