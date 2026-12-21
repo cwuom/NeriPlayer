@@ -84,29 +84,6 @@ class DlnaCastStateOwnersTest {
     }
 
     @Test
-    fun `failed seek restores pre-seek playing sample and clears rewind state`() {
-        val progress = DlnaTransportProgress()
-
-        // seek 前真实播放采样停在片头 1s，并已出现一次回绕候选
-        progress.recordLastPlayingSample(1_000L, 5_000L)
-        progress.recordPlayingRewindPoll(0L)
-        assertEquals(1, progress.consecutivePlayingRewindPolls)
-
-        // seek 发起：把未确认的目标位置（曲尾 179s）写入基线
-        progress.recordLastPlayingPosition(179_000L)
-        assertEquals(179_000L, progress.lastPlayingPositionMs)
-
-        // seek 被渲染器拒绝：恢复 seek 前采样 + 清空回绕状态（seekRemote 失败回调的动作）
-        progress.recordLastPlayingSample(1_000L, 5_000L)
-        progress.resetPlayingRewindPolls()
-
-        assertEquals(1_000L, progress.lastPlayingPositionMs)
-        assertEquals(5_000L, progress.lastPlayingSampleMonoMs)
-        assertEquals(0, progress.consecutivePlayingRewindPolls)
-        assertEquals(-1L, progress.playingRewindCandidatePositionMs)
-    }
-
-    @Test
     fun `a pending track seek is read once and only for its own generation`() {
         val seek = DlnaSeekState()
 
@@ -190,73 +167,86 @@ class DlnaCastStateOwnersTest {
     }
 
     @Test
-    fun `overlapping failed seeks roll back to renderer observed progress`() {
+    fun `only the latest failed seek drops its unconfirmed target`() {
         val progress = DlnaTransportProgress()
         val seek = DlnaSeekState()
-        val guard = DlnaSeekGuard(progress, seek)
+        val guard = DlnaSeekGuard(progress, seek, Any())
 
-        // 渲染器真实进度停在 1s
         progress.recordLastPlayingSample(1_000L, 5_000L)
-        // 第一次 seek 到 179s 只写入乐观 target，不能污染真实采样基线
+        progress.confirmPlayCommandGeneration(1L)
+        progress.recordPlayingRewindPoll(0L)
         val first = guard.begin(179_000L, 6_000L, 1L)
-        assertEquals(1_000L, progress.lastObservedPlayingPositionMs)
-        // 第二次 seek 到 178s 若从 lastPlayingPositionMs 抓快照就会存下未确认的 179s
-        val second = guard.begin(178_000L, 6_100L, 1L)
-        assertEquals(1_000L, progress.lastObservedPlayingPositionMs)
-
-        // 旧序号失败不得回滚；最新序号失败必须恢复到 1s 的真实采样
-        guard.failed(first)
-        assertEquals(178_000L, progress.lastPlayingPositionMs)
-        guard.failed(second)
-        assertEquals(1_000L, progress.lastPlayingPositionMs)
-        assertEquals(5_000L, progress.lastPlayingSampleMonoMs)
         assertEquals(0, progress.consecutivePlayingRewindPolls)
-        assertEquals(-1L, progress.playingRewindCandidatePositionMs)
+        val second = guard.begin(178_000L, 6_100L, 1L)
+
+        // 旧序号失败不得影响更新的 seek；最新的失败后不能留下从未生效的曲尾目标
+        assertFalse(guard.failed(first))
+        assertEquals(178_000L, progress.lastPlayingPositionMs)
+        assertEquals(178_000L, progress.playCommandStartPosMs)
+        assertTrue(seek.isSeekInFlight(6_200L))
+        assertTrue(guard.failed(second))
+        assertEquals(0L, progress.playCommandStartPosMs)
+        assertEquals(0L, progress.playCommandSentBootMs)
+        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(0L, progress.lastPlayingSampleMonoMs)
         assertFalse(seek.isSeekInFlight(6_200L))
+    }
+
+    @Test
+    fun `a seek queued while the track was loading counts from the moment it is accepted`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek, Any())
+
+        val sequence = guard.begin(175_000L, 1_000L, 1L)
+        guard.completed(sequence, 9_000L)
+
+        assertEquals(175_000L, progress.lastPlayingPositionMs)
+        assertEquals(9_000L, progress.lastPlayingSampleMonoMs)
+
+        // 已经采到目标位置后，迟到的回调不能把进度拉回目标
+        seek.clearPendingSeek()
+        progress.recordLastPlayingSample(178_000L, 12_000L)
+        guard.completed(sequence, 12_500L)
+        assertEquals(178_000L, progress.lastPlayingPositionMs)
+    }
+
+    @Test
+    fun `a seek sent long after it was requested is protected again`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek, Any())
+
+        val sequence = guard.begin(175_000L, 1_000L, 1L)
+        assertFalse(seek.isSeekInFlight(20_000L))
+        guard.resend(sequence, 175_000L, 20_000L)
+        assertTrue(seek.isSeekInFlight(20_100L))
+        assertEquals(20_000L, progress.lastPlayingSampleMonoMs)
+
+        // 已被更新的 seek 取代时不能盖掉它的目标
+        guard.begin(60_000L, 20_200L, 1L)
+        guard.resend(sequence, 175_000L, 20_300L)
+        assertEquals(60_000L, progress.lastPlayingPositionMs)
+        assertTrue(seek.matchesPendingSeekTarget(60_000L))
     }
 
     @Test
     fun `deferred paused seek arms rewind protection with the same bookkeeping`() {
         val progress = DlnaTransportProgress()
         val seek = DlnaSeekState()
-        val guard = DlnaSeekGuard(progress, seek)
+        val guard = DlnaSeekGuard(progress, seek, Any())
 
-        // 暂停态 Seek 被拒绝后，失败回滚把基线恢复到曲尾 179s
         progress.recordLastPlayingSample(179_000L, 1_000L)
         // Play 成功后延期重试 seek 到 0s：必须像直接 seek 一样重新 arm 抑制并清零回绕候选
         val deferred = guard.begin(0L, 2_000L, 1L)
-        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(1L, progress.lastPlayingPositionMs)
         assertEquals(0, progress.consecutivePlayingRewindPolls)
         assertTrue(seek.isSeekInFlight(2_100L))
         assertTrue(seek.matchesPendingSeekTarget(0L))
         assertEquals(0L, progress.playCommandStartPosMs)
 
-        // 延期重试失败：恢复 179s 真实采样并解除抑制；0s/3s 后续采样不会把它拼成曲末回绕
         guard.failed(deferred)
-        assertEquals(179_000L, progress.lastPlayingPositionMs)
-        assertEquals(1_000L, progress.lastPlayingSampleMonoMs)
-        assertFalse(seek.isSeekInFlight(2_200L))
-    }
-
-    @Test
-    fun `valid zero observation is recorded for rollback without overwriting rewind source`() {
-        val progress = DlnaTransportProgress()
-        val seek = DlnaSeekState()
-        val guard = DlnaSeekGuard(progress, seek)
-
-        // 曲尾采样先冻结了回绕判定基线
-        progress.recordLastPlayingSample(179_000L, 1_000L)
-        // 成功 seek 到 0 后收到有效 PLAYING/00:00：只更新回滚基线
-        progress.recordObservedZeroPosition(2_000L)
-        assertEquals(0L, progress.lastObservedPlayingPositionMs)
-        assertEquals(2_000L, progress.lastObservedPlayingSampleMonoMs)
-        assertEquals(179_000L, progress.lastPlayingPositionMs)
-
-        // 后续 seek 被拒：必须回滚到 0s，而不是旧的 179s
-        val next = guard.begin(60_000L, 3_000L, 1L)
-        guard.failed(next)
         assertEquals(0L, progress.lastPlayingPositionMs)
-        assertEquals(2_000L, progress.lastPlayingSampleMonoMs)
-        assertEquals(0, progress.consecutivePlayingRewindPolls)
+        assertFalse(seek.isSeekInFlight(2_200L))
     }
 }

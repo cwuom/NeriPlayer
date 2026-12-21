@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.core.player.dlna.server.DlnaLanAddressResolver
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_IDLE_POLL_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_NEAR_END_POLL_INTERVAL_MS
-import moe.ouom.neriplayer.core.player.dlna.session.DLNA_NEAR_END_POLL_TAIL_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_POLL_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DLNA_STARTUP_PAUSE_GRACE_MS
 import moe.ouom.neriplayer.core.player.dlna.session.DelegatingLanSocketFactory
@@ -140,30 +139,13 @@ class DlnaSessionHardeningTest {
         assertEquals(DLNA_POLL_INTERVAL_MS, dlnaPollIntervalMs(userPausedOrStopped = false, desiredRemotePlaying = true))
         assertEquals(DLNA_POLL_INTERVAL_MS, dlnaPollIntervalMs(userPausedOrStopped = true, desiredRemotePlaying = true))
 
-        // 曲尾 5s 内切到快轮询，确保回绕后能尽快拿到第二份确认采样，减少旧歌续播
         assertEquals(
             DLNA_NEAR_END_POLL_INTERVAL_MS,
-            dlnaPollIntervalMs(
-                userPausedOrStopped = false,
-                desiredRemotePlaying = true,
-                transportState = DlnaTransportState.PLAYING,
-                positionMs = 178_000L,
-                durationMs = 180_000L
-            )
+            dlnaPollIntervalMs(userPausedOrStopped = false, desiredRemotePlaying = true, nearReplayPoint = true)
         )
         assertEquals(
-            DLNA_POLL_INTERVAL_MS,
-            dlnaPollIntervalMs(
-                userPausedOrStopped = false,
-                desiredRemotePlaying = true,
-                transportState = DlnaTransportState.PLAYING,
-                positionMs = 170_000L,
-                durationMs = 180_000L
-            )
-        )
-        assertEquals(
-            DLNA_NEAR_END_POLL_TAIL_MS,
-            5_000L
+            DLNA_IDLE_POLL_INTERVAL_MS,
+            dlnaPollIntervalMs(userPausedOrStopped = true, desiredRemotePlaying = false, nearReplayPoint = true)
         )
     }
 

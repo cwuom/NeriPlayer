@@ -27,7 +27,7 @@ internal class DlnaRemoteCommands(
     private val trackPort: DlnaRemoteCommandPort,
     private val pollNudge: DlnaPollNudge
 ) {
-    private val seekGuard = DlnaSeekGuard(progress, seek)
+    private val seekGuard = DlnaSeekGuard(progress, seek, session.sessionStateLock)
     private val volumeMutex = Mutex()
 
     @Volatile
@@ -92,9 +92,7 @@ internal class DlnaRemoteCommands(
                     val seekStale = { !session.isCurrentSessionAndTrack(expectedConnGen, expectedTrackGen, expectedUdn) }
                     awaitReadyForPostPlaySeek(device, controlClient, seekStale) { session.desiredRemotePlaying }
                     if (!seekStale() && seek.seekSequence == prePausedSeekSeq) {
-                        // 延迟 seek 与直接 seek 一样重新 arm 抑制并清空回绕基线：
-                        // 渲染器拒绝暂停态 Seek 后恢复到曲尾 179s，Play 成功后重试到 0s；
-                        // 若这里不重新记账，重试后的 0s/3s 采样会被拼成曲末回绕而误切歌。
+                        // 与直接 seek 一样记账，否则从曲尾拖回片头的重试会被当成曲末回绕而误切歌
                         val deferredSeekSeq = seekGuard.begin(pendingSeek, monotonicBootElapsedMs(), expectedTrackGen)
                         controlClient.seekRelTime(device, pendingSeek)
                             .onSuccess { seekGuard.completed(deferredSeekSeq, monotonicBootElapsedMs()) }
@@ -203,14 +201,11 @@ internal class DlnaRemoteCommands(
         val device: DlnaDevice
         val expectedConnGen: Long
         val activeTrackGen: Long
-        val nowBootMs = monotonicBootElapsedMs()
-        var seekSeq = -1L
+        val seekSeq: Long
         synchronized(session.sessionStateLock) {
             val state = session.castState
             device = state.activeDevice ?: return
-            // 回滚基线由 seekGuard 统一从“渲染器真实采样”读取，不再从 lastPlayingPositionMs 抓快照：
-            // 后者可能已是上一次 seek 的未确认 target，连续 seek 会把它误当成真实进度。
-            seekSeq = seekGuard.begin(target, nowBootMs, session.trackGeneration)
+            seekSeq = seekGuard.begin(target, monotonicBootElapsedMs(), session.trackGeneration)
             seek.deferPausedSeek(null)
             progress.resetEndPausedPolls()
             session.updateCastState { it.copy(remotePositionMs = target) }
@@ -240,8 +235,8 @@ internal class DlnaRemoteCommands(
                 seekGuard.completed(seekSeq, monotonicBootElapsedMs())
             }.onFailure { err ->
                 if (!session.isCurrentSessionAndTrack(expectedConnGen, activeTrackGen, expectedUdn)) return@onFailure
-                // Seek 未生效：恢复真实采样基线后再解除抑制，未确认 target 不能留在 rewind source 里。
-                seekGuard.failed(seekSeq)
+                // 已被更新的 seek 取代，过期的目标不能再留给恢复播放时重试
+                if (!seekGuard.failed(seekSeq)) return@onFailure
                 if (!session.desiredRemotePlaying || session.castState.transportState == DlnaTransportState.PAUSED_PLAYBACK) {
                     seek.deferPausedSeek(target)
                 } else {

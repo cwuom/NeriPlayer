@@ -106,14 +106,6 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastPlayingPositionMs = 0L
         private set
-    // 只记录渲染器真实上报的 PLAYING 采样，不受 seek 时乐观写入 target 的影响。
-    // seek 失败回滚必须用这份值，否则连续 seek 时会把上一次未确认的 target 当成真实进度。
-    @Volatile
-    var lastObservedPlayingPositionMs = 0L
-        private set
-    @Volatile
-    var lastObservedPlayingSampleMonoMs = 0L
-        private set
     // 最近一次 PLAYING 采样对应的 TrackURI，用来区分“同一首循环重播”和“已经切成下一首”
     @Volatile
     var lastPlayingTrackUri: String? = null
@@ -138,7 +130,7 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastObservedTransportState = DlnaTransportState.UNKNOWN
         private set
-    // 观测到“播完仍报 PLAYING 并从 00:00 重播同一 URI”的渲染器 UDN；后续曲目在曲尾前提前切歌
+    // 已确认“播完仍报 PLAYING 并从 00:00 重播同一 URI”的渲染器 UDN；只对它启用曲尾快轮询和提前切歌
     @Volatile
     private var replaysAtEofUdn: String? = null
 
@@ -177,39 +169,9 @@ internal class DlnaTransportProgress {
         consecutiveEndPausedPolls = 0
     }
 
-    /** 渲染器真实上报的 PLAYING 采样：同时更新回绕判定基线和失败回滚基线。 */
     fun recordLastPlayingSample(positionMs: Long, sampleMonoMs: Long) {
         lastPlayingPositionMs = positionMs
-        lastPlayingSampleMonoMs = sampleMonoMs
-        lastObservedPlayingPositionMs = positionMs
-        lastObservedPlayingSampleMonoMs = sampleMonoMs
-    }
-
-    /**
-     * 记录有效的 00:00 PLAYING 采样（例如成功 seek 到片头后）。
-     * 只更新失败回滚用的真实采样基线，不覆盖曲尾回绕判定用的 lastPlayingPositionMs：
-     * 自然播完回绕到片头的 0s 采样不能把冻结的曲尾基线冲掉。
-     */
-    fun recordObservedZeroPosition(nowMonoMs: Long) {
-        lastObservedPlayingPositionMs = 0L
-        lastObservedPlayingSampleMonoMs = nowMonoMs
-    }
-
-    /** seek 发出后乐观写入的目标位置：只影响回绕判定基线，不污染真实采样基线。 */
-    fun recordOptimisticSeekTarget(positionMs: Long, nowMonoMs: Long) {
-        lastPlayingPositionMs = positionMs
-        lastPlayingSampleMonoMs = if (positionMs > 0L) nowMonoMs else 0L
-    }
-
-    /** seek 被拒绝：把基线恢复到最后一份真实采样并清空回绕候选。 */
-    fun restoreObservedPlayingSample() {
-        lastPlayingPositionMs = lastObservedPlayingPositionMs
-        lastPlayingSampleMonoMs = lastObservedPlayingSampleMonoMs
-        resetPlayingRewindPolls()
-    }
-
-    fun recordLastPlayingPosition(positionMs: Long) {
-        lastPlayingPositionMs = positionMs
+        lastPlayingSampleMonoMs = if (positionMs > 0L) sampleMonoMs else 0L
     }
 
     fun recordPlayingTrackUri(uri: String?) {
@@ -226,18 +188,11 @@ internal class DlnaTransportProgress {
         playingRewindCandidatePositionMs = -1L
     }
 
-    fun recordLastPlayingSampleTime(sampleMonoMs: Long) {
-        lastPlayingSampleMonoMs = sampleMonoMs
-    }
-
     fun clearLastPlayingSample() {
         lastPlayingPositionMs = 0L
         lastPlayingSampleMonoMs = 0L
-        lastObservedPlayingPositionMs = 0L
-        lastObservedPlayingSampleMonoMs = 0L
         lastPlayingTrackUri = null
-        consecutivePlayingRewindPolls = 0
-        playingRewindCandidatePositionMs = -1L
+        resetPlayingRewindPolls()
     }
 
     fun confirmPlayCommandGeneration(generation: Long) {
@@ -306,16 +261,18 @@ internal class DlnaSeekState {
         }
     }
 
-    /** SOAP Seek 成功返回：从成功时刻重新计算生效后的抑制窗口。 */
-    fun markSeekSoapCompleted(sequence: Long, nowMonoMs: Long) {
+    /** SOAP Seek 成功返回：从成功时刻重新计算生效后的抑制窗口，返回仍在等待生效的目标位置。 */
+    fun markSeekSoapCompleted(sequence: Long, nowMonoMs: Long): Long? {
         synchronized(suppressionLock) {
-            if (pendingSeekTargetMs == null || pendingSeekSequence != sequence) return
+            val targetMs = pendingSeekTargetMs
+            if (targetMs == null || pendingSeekSequence != sequence) return null
             seekSoapInFlight = false
             rewindSuppressionUntilMonoMs = nowMonoMs + SEEK_REWIND_SUPPRESSION_MS
             seekHardDeadlineMonoMs = maxOf(
                 seekHardDeadlineMonoMs,
                 nowMonoMs + SEEK_REWIND_SUPPRESSION_MS + SEEK_HARD_TIMEOUT_GRACE_MS
             )
+            return targetMs
         }
     }
 
@@ -357,6 +314,9 @@ internal class DlnaSeekState {
             return true
         }
     }
+
+    /** Seek 已被渲染器接受，正在等位置生效 */
+    fun isSeekAccepted(): Boolean = synchronized(suppressionLock) { pendingSeekTargetMs != null && !seekSoapInFlight }
 
     fun matchesPendingSeekTarget(observedPositionMs: Long): Boolean {
         synchronized(suppressionLock) {
@@ -403,34 +363,60 @@ internal class DlnaSeekState {
 }
 
 /**
- * 所有 Seek 路径（直接 seek、暂停期间延期到 Play 成功后的 seek）共用的抑制/回滚记账。
+ * 所有 Seek 路径（直接 seek、装载期间排队的 seek、暂停期间延期到 Play 成功后的 seek）共用的记账。
  * 缺任一条路径都会在“曲尾 → 片头”的 seek 被拒绝/重试时留下未确认的曲尾基线，进而误切歌。
+ * [stateLock] 与轮询采样共用，保证“检查序号 + 改写基线”不会和新的 seek 或采样交错。
  */
 internal class DlnaSeekGuard(
     private val progress: DlnaTransportProgress,
-    private val seek: DlnaSeekState
+    private val seek: DlnaSeekState,
+    private val stateLock: Any
 ) {
     /** 发出 Seek 前：重新 arm 抑制窗口、写入乐观目标、清空回绕候选。 */
-    fun begin(targetMs: Long, nowMonoMs: Long, trackGeneration: Long): Long {
+    fun begin(targetMs: Long, nowMonoMs: Long, trackGeneration: Long): Long = synchronized(stateLock) {
         val sequence = seek.nextSeekSequence()
-        seek.markSeekRequested(sequence, targetMs, nowMonoMs)
-        progress.recordOptimisticSeekTarget(targetMs, nowMonoMs)
-        progress.resetPlayingRewindPolls()
+        arm(sequence, targetMs, nowMonoMs)
         if (progress.playCommandConfirmedGen == trackGeneration) {
             progress.recordPlayCommandStart(targetMs)
             progress.recordPlayCommandTime(nowMonoMs)
         }
-        return sequence
+        sequence
     }
 
+    /** 装载期间排队的 seek 真正发出时重新记账：准备音源可能要很久，请求时开的抑制窗口早已超时。 */
+    fun resend(sequence: Long, targetMs: Long, nowMonoMs: Long) {
+        synchronized(stateLock) {
+            if (seek.seekSequence == sequence) arm(sequence, targetMs, nowMonoMs)
+        }
+    }
+
+    private fun arm(sequence: Long, targetMs: Long, nowMonoMs: Long) {
+        seek.markSeekRequested(sequence, targetMs, nowMonoMs)
+        recordTarget(targetMs, nowMonoMs)
+        progress.resetPlayingRewindPolls()
+    }
+
+    // 基线为 0 表示“不知道播到哪”，此时 STOPPED/00:00 会被当成播完；拖回片头是确定的位置，记成 1
+    private fun recordTarget(targetMs: Long, nowMonoMs: Long) = progress.recordLastPlayingSample(targetMs.coerceAtLeast(1L), nowMonoMs)
+
+    /** 从渲染器接受的时刻起算：装载期间排队的 seek 不能把准备音源的时间也算成已播放。 */
     fun completed(sequence: Long, nowMonoMs: Long) {
-        seek.markSeekSoapCompleted(sequence, nowMonoMs)
+        synchronized(stateLock) {
+            seek.markSeekSoapCompleted(sequence, nowMonoMs)?.let { recordTarget(it, nowMonoMs) }
+        }
     }
 
-    /** Seek 失败：只有序号仍属本次请求才回滚，避免覆盖更新的 seek。 */
-    fun failed(sequence: Long) {
-        if (seek.seekSequence != sequence) return
-        progress.restoreObservedPlayingSample()
+    /**
+     * Seek 失败：目标位置从未生效，而更早的采样可能已被前一次成功的 seek 作废，两者都不能当曲尾基线。
+     * 直接丢掉，由下一份真实采样重新建立。序号已被更新的 seek 取代时不处理并返回 false。
+     */
+    fun failed(sequence: Long): Boolean = synchronized(stateLock) {
+        if (seek.seekSequence != sequence) return false
+        progress.clearLastPlayingSample()
+        // begin 把目标位置写成了推算起点，留着会让随后的暂停被推算成已到曲尾
+        progress.recordPlayCommandStart(0L)
+        progress.recordPlayCommandTime(0L)
         seek.clearPendingSeek()
+        true
     }
 }
