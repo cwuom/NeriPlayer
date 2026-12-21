@@ -120,7 +120,7 @@ class NowPlayingPhoneLandscapeActionsTest {
                 FittedTestViewport(560.dp, height) {
                     SharedTransitionLayout {
                         val sharedTransitionScope = this
-                        AnimatedContent(targetState = false, label = "phone_actions_fixture") { _ ->
+                        AnimatedContent(targetState = true, label = "phone_actions_fixture") { phoneLandscape ->
                             NowPlayingWideLayout(
                                 controlsAtBottom = false,
                                 progressAtBottom = false,
@@ -151,7 +151,7 @@ class NowPlayingPhoneLandscapeActionsTest {
                                         if (dragAmount > 60) onNavigateUp()
                                     }
                                 },
-                                phoneLandscape = true,
+                                phoneLandscape = phoneLandscape,
                                 phoneTopActions = { Box(Modifier.height(56.dp)) }
                             )
                         }
