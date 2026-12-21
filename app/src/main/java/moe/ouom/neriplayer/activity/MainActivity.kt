@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
@@ -130,6 +131,7 @@ import moe.ouom.neriplayer.core.startup.player.PlayerPreloadedInitializer
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeRecoveryCoordinator
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
 import moe.ouom.neriplayer.data.model.settings.bootstrap.BootstrapSettingsSnapshot
@@ -276,27 +278,6 @@ internal fun LocalizedAppContent(
     )
 }
 
-private fun MainActivity.setNeriContent(
-    safeModeActive: Boolean,
-    content: @Composable () -> Unit
-) {
-    setContent {
-        val configuration = LocalConfiguration.current
-        val hideNavigationBar = shouldHideTabletNavigationBar(
-            smallestScreenWidthDp = configuration.smallestScreenWidthDp,
-            isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            safeModeActive = safeModeActive
-        )
-        CompositionLocalProvider(
-            LocalActivity provides this@setNeriContent,
-            LocalActivityResultRegistryOwner provides this@setNeriContent,
-            LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
-            LocalOverlayNavigationBarHidden provides hideNavigationBar,
-            content = content
-        )
-    }
-}
-
 /** 主界面，清单里注册的是 [AppHostActivity]，同名组件只是默认图标的桌面入口 */
 abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
@@ -319,6 +300,9 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
     private var safeModeActive = false
+    private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
+    private var hideTabletNavigationBar = false
+    private var navigationBarHidden by mutableStateOf(false)
     private var nowPlayingOrientationState = NowPlayingOrientationState()
     private var temporaryOrientation: Int? = null
     private var preferHighRefreshRate = false
@@ -418,6 +402,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         observePreferredHighRefreshRate()
         enableNeriEdgeToEdge()
         applyNavigationBarVisibility()
+        observeTabletNavigationBarPreference()
         observeImeDismissal()
         window.applyMainWindowBackground(
             StartupThemeResolver.resolveSnapshotUseDark(
@@ -427,8 +412,20 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
 
+    private fun setNeriContent(content: @Composable () -> Unit) {
+        setContent {
+            CompositionLocalProvider(
+                LocalActivity provides this@MainActivity,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
+                LocalOverlayNavigationBarHidden provides navigationBarHidden,
+                content = content
+            )
+        }
+    }
+
     private fun setSafeModeContent(startupThemeSnapshot: ThemePreferenceSnapshot) {
-        setNeriContent(safeModeActive = safeModeActive) {
+        setNeriContent {
             val uiDensityScale by settingsRepository.uiDensityScaleFlow
                 .collectAsStateWithLifecycle(initialValue = 1.0f)
             AppUiDensityRoot(uiDensityScale) {
@@ -460,7 +457,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         startupLoadingStartedAtMs: Long,
         startupContentReady: AtomicBoolean
     ) {
-        setNeriContent(safeModeActive = safeModeActive) {
+        setNeriContent {
             MainAppContent(startup, startupLoadingStartedAtMs, startupContentReady)
         }
     }
@@ -1322,18 +1319,36 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
+    private fun observeTabletNavigationBarPreference() {
+        if (safeModeActive) return
+        // 在本机偏好读出前始终保留导航栏，避免启动时短暂隐藏车机操作栏
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                settingsRepository.settingFlow(AutoSettingsSchema.general.hideTabletNavigationBar).collect { enabled ->
+                    if (hideTabletNavigationBar != enabled) {
+                        hideTabletNavigationBar = enabled
+                        applyNavigationBarVisibility()
+                    }
+                }
+            }
+        }
+    }
+
     private fun applyNavigationBarVisibility() {
         window.applyNeriSystemBarTransparency()
         val configuration = resources.configuration
-        val hideNavigationBar = shouldHideTabletNavigationBar(
+        navigationBarHidden = shouldHideTabletNavigationBar(
             smallestScreenWidthDp = configuration.smallestScreenWidthDp,
             isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            safeModeActive = safeModeActive
+            safeModeActive = safeModeActive,
+            hideRequested = hideTabletNavigationBar,
+            uiMode = configuration.uiMode,
+            isAutomotive = isAutomotive
         )
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         // 隐藏导航栏时仍允许侧边返回，避免平板首滑只唤出系统栏
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-        if (hideNavigationBar) {
+        if (navigationBarHidden) {
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars())
