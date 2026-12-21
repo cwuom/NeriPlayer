@@ -341,9 +341,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
     ): SourceRecheck? {
         val expected = sourceGuard.expectations[key] ?: return null
         if (expected.sizeBytes <= 0L || expected.lastModifiedMs <= 0L) return null
-        val source = recheckSourceBeforeDelete(context, root, key, sourceGuard, withContent = false)
-        if (source != SourceRecheck.UNCHANGED) return source
-        return if (sourceGuard.targetUnchangedSinceContentCheck?.invoke(key) == true) source else null
+        if (sourceGuard.targetUnchangedSinceContentCheck?.invoke(key) != true) return null
+        // 源文件放在最后查：它和删除之间不再隔着别的调用
+        return recheckSourceBeforeDelete(context, root, key, sourceGuard, withContent = false)
     }
 
     /**
