@@ -41,7 +41,7 @@ internal fun SettingsPlatformSyncCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled,
                 enabled = neteaseSignedIn,
                 disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
@@ -49,7 +49,7 @@ internal fun SettingsPlatformSyncCard(
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
                 enabled = biliSignedIn,
                 disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
@@ -57,7 +57,7 @@ internal fun SettingsPlatformSyncCard(
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.serverPlayHistorySyncEnabled,
                 enabled = serverConfigured,
                 disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required,
@@ -70,23 +70,33 @@ internal fun SettingsPlatformSyncCard(
                 highlightPulse = highlightPulse,
                 onHighlightFinished = onHighlightFinished
             )
+            PlatformSyncSwitch(
+                setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled,
+                testTag = "settingsNeteasePlaylistSync",
+                enabled = neteaseSignedIn,
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
+                highlightTargetId = highlightTargetId,
+                highlightPulse = highlightPulse,
+                onHighlightFinished = onHighlightFinished
+            )
         }
     }
 }
 
 @Composable
-private fun PlayHistorySyncSwitch(
+private fun PlatformSyncSwitch(
     setting: AutoSettingSpec<Boolean>,
     enabled: Boolean,
     disabledDescriptionRes: Int,
     highlightTargetId: String?,
     highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    onHighlightFinished: (() -> Unit)?,
+    testTag: String = "settingsPlayHistorySync:${setting.key}"
 ) {
     val description = if (enabled) setting.descriptionRes else disabledDescriptionRes
     AutoSettingSpecSwitchItem(
         setting = setting,
-        modifier = Modifier.testTag("settingsPlayHistorySync:${setting.key}"),
+        modifier = Modifier.testTag(testTag),
         enabled = enabled,
         supportingContent = { Text(stringResource(description)) },
         highlightTargetId = highlightTargetId,

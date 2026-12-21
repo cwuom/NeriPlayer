@@ -6,11 +6,16 @@ import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.store.FavoritePlaylistRoomStore
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +31,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 
 class FavoritePlaylistRepositoryEditingTest {
@@ -123,6 +129,107 @@ class FavoritePlaylistRepositoryEditingTest {
         val tombstone = stored().single { it.id == 1L && it.source == "netease" }
         assertEquals(Triple(true, 0, 30L), Triple(tombstone.isDeleted, tombstone.trackCount, tombstone.sortOrder))
         verify(syncStorage, times(1)).markSyncMutation()
+    }
+
+    @Test
+    fun `only changed hearts are sent and successful subscriptions refresh the library`() = runTest {
+        val repository = repository(backgroundScope)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        `when`(session.isCurrent).thenReturn(true)
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, flowOf(true)) { session }
+        var refreshes = 0
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            sync.subscriptionChanges.collect { refreshes++ }
+        }
+        val playlist = favorite(42, "Gym", 20)
+
+        repeat(2) {
+            assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, true, false))
+        }
+        assertTrue(repository.isFavorite(42, "netease"))
+        repeat(2) {
+            assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, false, false))
+        }
+        assertTrue(stored().single().isDeleted)
+        verify(session).setPlaylistSubscribed(42, true)
+        verify(session).setPlaylistSubscribed(42, false)
+        assertEquals(2, refreshes)
+    }
+
+    @Test
+    fun `disabled sync offline edits and other collections stay local`() = runTest {
+        val repository = repository(backgroundScope)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        val enabled = MutableStateFlow(false)
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, enabled) { session }
+        val playlist = favorite(42, "Gym", 20)
+
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, true, false))
+        enabled.value = true
+        for (item in listOf(playlist.copy(id = -1), playlist.copy(source = "neteaseAlbum"), playlist.copy(source = "qq"))) {
+            assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(item, true, false))
+        }
+        assertEquals(4, repository.favorites.value.size)
+        assertEquals(NeteasePlaylistFavoriteSync.Result.RemoteFailed, sync.setFavorite(playlist, false, true))
+        assertFalse(repository.isFavorite(42, "netease"))
+        verifyNoInteractions(session)
+    }
+
+    @Test
+    fun `changing the switch while saving never authorizes a delayed write`() = runTest {
+        val repository = repository(backgroundScope)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        val enabled = MutableStateFlow(false)
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, enabled) { session }
+        val playlist = favorite(42, "Gym", 20)
+        doAnswer {
+            enabled.value = !enabled.value
+            1L
+        }.`when`(syncStorage).markSyncMutation()
+
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, true, false))
+        assertTrue(enabled.value)
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, false, false))
+        assertFalse(enabled.value)
+        verifyNoInteractions(session)
+    }
+
+    @Test
+    fun `missing or switched accounts and rejected subscriptions keep the local edit`() = runTest {
+        val repository = repository(backgroundScope)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        `when`(session.isCurrent).thenReturn(false, true)
+        doAnswer { throw IOException("rejected") }.`when`(session).setPlaylistSubscribed(42, true)
+        var loggedIn = false
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, flowOf(true)) {
+            session.takeIf { loggedIn }
+        }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            sync.subscriptionChanges.collect { error("Failed writes must not refresh the library") }
+        }
+        val playlist = favorite(42, "Gym", 20)
+        val failed = NeteasePlaylistFavoriteSync.Result.RemoteFailed
+        assertEquals(failed, sync.setFavorite(playlist, true, false))
+        loggedIn = true
+        assertEquals(failed, sync.setFavorite(playlist, false, false))
+        assertEquals(failed, sync.setFavorite(playlist, true, false))
+        assertFalse(stored().single().isDeleted)
+        verify(session, never()).setPlaylistSubscribed(42, false)
+        verify(session).setPlaylistSubscribed(42, true)
+    }
+
+    @Test
+    fun `failed local edits do not reach NetEase`() = runTest {
+        primary.writeText("{broken")
+        val repository = repository(backgroundScope, loaded = false)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, flowOf(true)) { session }
+        val playlist = favorite(42, "Gym", 20)
+
+        assertEquals(NeteasePlaylistFavoriteSync.Result.LocalFailed, sync.setFavorite(playlist, true, false))
+        assertEquals(NeteasePlaylistFavoriteSync.Result.LocalFailed, sync.setFavorite(playlist, false, false))
+        verifyNoInteractions(session)
+        assertEquals("{broken", primary.readText())
     }
 
     @Test

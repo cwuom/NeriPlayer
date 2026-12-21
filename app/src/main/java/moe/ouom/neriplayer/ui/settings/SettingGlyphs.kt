@@ -264,6 +264,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "bili_login" -> g(Icons.Rounded.LiveTv, Pink)
     "youtube_login" -> g(Icons.Rounded.SmartDisplay, Red)
     "favorite_target" -> g(Icons.Rounded.Favorite, Red)
+    "netease_playlist_sync_enabled" -> g(Icons.Rounded.LibraryMusic, Red)
     "netease_play_history_sync_enabled" -> g(Icons.Rounded.History, Red)
     "bili_play_history_sync_enabled" -> g(Icons.Rounded.History, Pink)
     "server_play_history_sync_enabled" -> g(Icons.Rounded.History, Teal)

@@ -55,6 +55,8 @@ import java.io.IOException
 
 private const val TAG = "FavoritePlaylistRepo"
 
+enum class FavoritePlaylistEdit { Changed, Unchanged, Failed }
+
 class FavoritePlaylistRepository internal constructor(
     private val context: Context,
     private val roomStore: FavoritePlaylistRoomStore = FavoritePlaylistRoomStore(
@@ -271,11 +273,11 @@ class FavoritePlaylistRepository internal constructor(
         playlistId: String? = null,
         subtitle: String? = null,
         songs: List<SongItem>
-    ) {
-        withContext(Dispatchers.IO) {
+    ): FavoritePlaylistEdit {
+        return withContext(Dispatchers.IO) {
             initialLoad.await()
             mutex.withLock {
-            if (!ensureInitializedLocked()) return@withContext
+            if (!ensureInitializedLocked()) return@withContext FavoritePlaylistEdit.Failed
             val list = _snapshots.value.toMutableList()
             val existingIndex = list.indexOfFirst { it.id == id && it.source == source }
             val existing = list.getOrNull(existingIndex)
@@ -309,7 +311,11 @@ class FavoritePlaylistRepository internal constructor(
             }
             NPLogger.i(TAG, "收藏歌单: id=$id, 来源=$source, 传入歌曲=${songs.size}, 保存歌曲=${merged.songs.size}, 覆盖已有=${existingIndex >= 0}")
 
-            publish(list)
+            when {
+                !publish(list) -> FavoritePlaylistEdit.Failed
+                existing?.isDeleted == false -> FavoritePlaylistEdit.Unchanged
+                else -> FavoritePlaylistEdit.Changed
+            }
             }
         }
     }
@@ -349,20 +355,20 @@ class FavoritePlaylistRepository internal constructor(
         }
     }
 
-    suspend fun removeFavorite(id: Long, source: String) {
-        withContext(Dispatchers.IO) {
+    suspend fun removeFavorite(id: Long, source: String): FavoritePlaylistEdit {
+        return withContext(Dispatchers.IO) {
             initialLoad.await()
             mutex.withLock {
-            if (!ensureInitializedLocked()) return@withContext
+            if (!ensureInitializedLocked()) return@withContext FavoritePlaylistEdit.Failed
             val list = _snapshots.value.toMutableList()
             val existingIndex = list.indexOfFirst { it.id == id && it.source == source }
             if (existingIndex == -1) {
-                return@withContext
+                return@withContext FavoritePlaylistEdit.Unchanged
             }
 
             val existing = list[existingIndex]
             if (existing.isDeleted) {
-                return@withContext
+                return@withContext FavoritePlaylistEdit.Unchanged
             }
 
             NPLogger.i(TAG, "取消收藏歌单: id=$id, 来源=$source, 原有歌曲=${existing.songs.size}")
@@ -377,7 +383,7 @@ class FavoritePlaylistRepository internal constructor(
                 modifiedAt = System.currentTimeMillis(),
                 isDeleted = true
             )
-            publish(list)
+            if (publish(list)) FavoritePlaylistEdit.Changed else FavoritePlaylistEdit.Failed
             }
         }
     }

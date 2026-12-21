@@ -50,6 +50,15 @@ abstract class PlaybackSettingsSection protected constructor() {
         iconRes = CoreCommonR.drawable.ic_baseline_favorite_24
     )
 
+    @AutoSetting(order = 9, ui = SettingUiType.Custom, exportable = false)
+    val neteasePlaylistSyncEnabled = autoSwitchSetting(
+        key = "netease_playlist_sync_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_netease_playlist_sync,
+        descriptionRes = CoreCommonR.string.settings_netease_playlist_sync_desc,
+        icon = AutoSettingIcon.LibraryMusic
+    )
+
     @AutoSetting(
         key = "playback_fade_in",
         type = SettingValueType.Boolean,
