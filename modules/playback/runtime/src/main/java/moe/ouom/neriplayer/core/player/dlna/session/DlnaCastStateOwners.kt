@@ -175,6 +175,16 @@ internal class DlnaTransportProgress {
         lastObservedPlayingSampleMonoMs = sampleMonoMs
     }
 
+    /**
+     * 记录有效的 00:00 PLAYING 采样（例如成功 seek 到片头后）。
+     * 只更新失败回滚用的真实采样基线，不覆盖曲尾回绕判定用的 lastPlayingPositionMs：
+     * 自然播完回绕到片头的 0s 采样不能把冻结的曲尾基线冲掉。
+     */
+    fun recordObservedZeroPosition(nowMonoMs: Long) {
+        lastObservedPlayingPositionMs = 0L
+        lastObservedPlayingSampleMonoMs = nowMonoMs
+    }
+
     /** seek 发出后乐观写入的目标位置：只影响回绕判定基线，不污染真实采样基线。 */
     fun recordOptimisticSeekTarget(positionMs: Long, nowMonoMs: Long) {
         lastPlayingPositionMs = positionMs

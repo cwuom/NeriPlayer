@@ -225,7 +225,19 @@ internal class DlnaTransportMonitor(
                 )
             }
         } else {
+            val naturalRewindCandidatePending = progress.consecutivePlayingRewindPolls > 0
             progress.resetPlayingRewindPolls()
+            // 成功 seek 到片头后也会收到有效的 PLAYING/00:00 采样；它必须进入失败回滚基线，
+            // 否则下一次 seek 被拒时会恢复到上一次的曲尾 179s，把正常播放的 0s/3s 拼成曲末回绕。
+            // 自然回绕候选进行中时不能记录，否则会冲掉冻结的曲尾基线导致漏判真实曲末。
+            if (transport == DlnaTransportState.PLAYING &&
+                posMs == 0L &&
+                positionSampleValid &&
+                !suppressRewind &&
+                !naturalRewindCandidatePending
+            ) {
+                progress.recordObservedZeroPosition(nowMonoMs)
+            }
             if (transport == DlnaTransportState.PLAYING && posMs > 0L && positionSampleValid && !suppressRewind) {
                 progress.recordLastPlayingSample(posMs, nowMonoMs)
                 progress.recordPlayingTrackUri(reportedTrackUri)

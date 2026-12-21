@@ -237,4 +237,26 @@ class DlnaCastStateOwnersTest {
         assertEquals(1_000L, progress.lastPlayingSampleMonoMs)
         assertFalse(seek.isSeekInFlight(2_200L))
     }
+
+    @Test
+    fun `valid zero observation is recorded for rollback without overwriting rewind source`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek)
+
+        // 曲尾采样先冻结了回绕判定基线
+        progress.recordLastPlayingSample(179_000L, 1_000L)
+        // 成功 seek 到 0 后收到有效 PLAYING/00:00：只更新回滚基线
+        progress.recordObservedZeroPosition(2_000L)
+        assertEquals(0L, progress.lastObservedPlayingPositionMs)
+        assertEquals(2_000L, progress.lastObservedPlayingSampleMonoMs)
+        assertEquals(179_000L, progress.lastPlayingPositionMs)
+
+        // 后续 seek 被拒：必须回滚到 0s，而不是旧的 179s
+        val next = guard.begin(60_000L, 3_000L, 1L)
+        guard.failed(next)
+        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(2_000L, progress.lastPlayingSampleMonoMs)
+        assertEquals(0, progress.consecutivePlayingRewindPolls)
+    }
 }

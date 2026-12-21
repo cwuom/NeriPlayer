@@ -423,6 +423,27 @@ class DlnaRound3StressAndSecurityTest {
             ) is DlnaCastStateMachine.PollDecision.SyncPlayback
         )
 
+        // 成功 seek 到片头后 0s 采样已进回滚基线；下一次 seek 被拒回滚到 0s 时，
+        // 正常 0s/3s 采样同样不能拼成曲末回绕（若基线仍是 179s 就会误切歌）。
+        assertTrue(
+            playingPoll(
+                positionMs = 0L,
+                trackUri = uri,
+                lastPlayingPositionMs = 0L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 0L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
         // 用户主动暂停后的回绕 → 不能切歌
         assertTrue(
             playingPoll(
