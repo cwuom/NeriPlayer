@@ -92,6 +92,15 @@ internal fun localCoverLookupKey(uri: Uri, resolved: ResolvedInspectableLocalMed
     }
 }
 
+private fun imageExtensionOf(name: String): String? {
+    val dot = name.lastIndexOf('.')
+    if (dot < 0) return null
+    val length = name.length - dot - 1
+    return imageExtensions.firstOrNull { extension ->
+        extension.length == length && name.regionMatches(dot + 1, extension, 0, length, ignoreCase = true)
+    }
+}
+
 internal class DirectoryFileIndexCache {
     /** 大目录只保留有界的热缓存，避免扫描歌曲越多内存和 GC 越来越高 */
     private val directoryFileIndexCache = object : LinkedHashMap<String, DirectoryFileIndex>(
@@ -119,25 +128,21 @@ internal class DirectoryFileIndexCache {
         }
 
         // 列举失败通常是暂时的权限或文件系统问题，空结果不能写进缓存
-        // 这里只为封面和 Covers 目录建立索引，不把同目录的音频对象复制到内存
-        val listedChildren = directory.listFiles { child ->
-            child.isDirectory && child.name.equals("Covers", ignoreCase = true) ||
-                child.isFile && imageExtensions.any { extension ->
-                    child.name.substringAfterLast('.', "")
-                        .equals(extension, ignoreCase = true)
-                }
-        }?.take(DIRECTORY_FILE_INDEX_MAX_CHILDREN)?.toList()
-            ?: return DirectoryFileIndex(
-                directoryLastModifiedMs = directoryLastModifiedMs,
-                cachedAtElapsedMs = nowElapsedMs,
-                files = emptyList(),
-                directories = emptyList()
-            )
+        // 先按名字筛选，避免对每首音频和每份歌词都访问文件系统
+        val candidates = directory.listFiles { _, name ->
+            name.equals("Covers", ignoreCase = true) || imageExtensionOf(name) != null
+        } ?: return DirectoryFileIndex(
+            directoryLastModifiedMs = directoryLastModifiedMs,
+            cachedAtElapsedMs = nowElapsedMs,
+            files = emptyList(),
+            directories = emptyList()
+        )
         val indexedFiles = ArrayList<File>()
         val indexedDirectories = ArrayList<File>()
-        listedChildren.forEach { child ->
-            if (child.isDirectory) {
-                indexedDirectories += child
+        for (child in candidates) {
+            if (indexedFiles.size + indexedDirectories.size >= DIRECTORY_FILE_INDEX_MAX_CHILDREN) break
+            if (child.name.equals("Covers", ignoreCase = true)) {
+                if (child.isDirectory) indexedDirectories += child
             } else if (child.isFile) {
                 indexedFiles += child
             }
@@ -315,12 +320,11 @@ internal class FileCoverLookup(
                 ?.let { return it }
         }
         val children = directoryIndex.directoryFileIndex(directory).files
-        return children
+        return children.asSequence()
             .filter { child ->
-                child.isFile &&
-                imageExtensions.any { extension ->
-                    coverSidecarNameMatches(child.name, baseName, extension)
-                }
+                val name = child.name
+                val extension = imageExtensionOf(name) ?: return@filter false
+                coverSidecarNameMatches(name, baseName, extension) && child.isFile
             }
             .minByOrNull { child -> child.name }
             ?.takeIf(File::isFile)

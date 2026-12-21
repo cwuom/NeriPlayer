@@ -1053,7 +1053,7 @@ object PlayerManager {
         bypassWarning: Boolean = false,
         continuePlayback: () -> Unit,
         cancelPlayback: (() -> Unit)? = null
-    ): Boolean = usbExclusiveLoudPlaybackConfirmationOwner.request(
+    ): Boolean = usbExclusivePlaybackEnabled && usbExclusiveLoudPlaybackConfirmationOwner.request(
         commandSource = commandSource,
         bypassWarning = bypassWarning,
         snapshot = PlayerManagerUsbLoudPlaybackSnapshotPort::capture,

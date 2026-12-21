@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 
 internal data class NowPlayingLyricsLoadRequest(
     val context: Context,
@@ -371,5 +372,8 @@ private fun LanSharedPresentation.toLoadedLyricsState(): LoadedLyricsState {
     val original = lines(lyrics)
     val translated = lines(translations)
     val phonetic = lines(romanized)
-    return LoadedLyricsState(null, null, null, original, translated, phonetic, original, translated, phonetic)
+    return LoadedLyricsState(
+        null, null, null, original, translated, phonetic,
+        original.flattenWordTimedEntries(), translated.flattenWordTimedEntries(), phonetic
+    )
 }

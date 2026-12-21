@@ -10,7 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import org.junit.Assert.assertEquals
@@ -34,7 +34,7 @@ class HostPredictiveBackTransitionTest {
     private lateinit var transition: Transition<String?>
     private var diagnosticPhase: String? = null
 
-    private fun setHost(seekEnabled: Boolean = true) {
+    private fun setHost(seekEnabled: Boolean = true, readTargetState: (() -> String?)? = null) {
         composeRule.setContent {
             CompositionLocalProvider(LocalPredictiveBackPreviewEnabled provides true) {
                 transition = rememberHostPredictiveBackTransition(
@@ -46,7 +46,8 @@ class HostPredictiveBackTransitionTest {
                         selected = null
                     },
                     label = "test_host",
-                    seekEnabled = seekEnabled
+                    seekEnabled = seekEnabled,
+                    readTargetState = readTargetState
                 )
                 val visibility by transition.animateFloat(
                     transitionSpec = { tween(DURATION_MS, easing = LinearEasing) },
@@ -296,6 +297,33 @@ class HostPredictiveBackTransitionTest {
         assertEquals(DETAIL, transition.currentState)
         assertEquals(1f, detailVisibility, 0.001f)
         assertTrue(seekedBacks.isEmpty())
+    }
+
+    @Test
+    fun `observing the target resumes after a cancelled preview and hands back the next gesture`() {
+        setHost(readTargetState = { selected })
+        startGesture(0.6f)
+        assertEquals(0.4f, detailVisibility, 0.02f)
+        composeRule.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        composeRule.waitForIdle()
+        assertEquals(DETAIL, transition.currentState)
+        assertEquals(1f, detailVisibility, 0.001f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { selected = null }
+        repeat(8) { advanceFrame() }
+        assertTrue("取消手势后仍应响应普通切页", detailVisibility in 0.2f..0.8f)
+        composeRule.runOnIdle { selected = DETAIL }
+        assertOrdinaryReversalIsContinuous(expectedTarget = DETAIL)
+
+        composeRule.mainClock.autoAdvance = true
+        startGesture(0.25f)
+        assertEquals(0.75f, detailVisibility, 0.02f)
+        composeRule.runOnIdle { dispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), seekedBacks)
+        assertEquals(null, transition.currentState)
+        assertEquals(0f, detailVisibility, 0.001f)
     }
 
     @Test

@@ -15,7 +15,7 @@ import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
-import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
@@ -178,7 +178,7 @@ internal fun buildNowPlayingFastLyricsState(
 
 private fun parseFastLyric(raw: String?, bypass: Boolean): List<LyricEntry> {
     if (raw.isNullOrBlank() || bypass) return emptyList()
-    return parseNeteaseLyricsAuto(raw)
+    return parsePlaybackLyricTimeline(raw)
 }
 
 internal fun buildPreferredLyricSourceState(

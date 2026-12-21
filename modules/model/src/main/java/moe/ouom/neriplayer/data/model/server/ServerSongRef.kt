@@ -7,10 +7,12 @@ import java.util.Base64
 import java.util.UUID
 import moe.ouom.neriplayer.data.model.SongItem
 
+private const val SERVER_MEDIA_PREFIX = "neri-server://"
+
 /** Reversible, account-scoped identity. No credentials or server addresses are stored here. */
 data class ServerSongRef(val profileId: String, val songId: String) {
     val audioId: String get() = "v1:$profileId:${encode(songId)}"
-    val mediaUri: String get() = "neri-server://$profileId/song/${encode(songId)}"
+    val mediaUri: String get() = "$SERVER_MEDIA_PREFIX$profileId/song/${encode(songId)}"
     val cacheKey: String get() = "subsonic:$audioId:raw:v1"
     // Compatibility value for SongItem's Long fields; deduplication and API requests use the full ref.
     val numericId: Long get() = surrogateId("song:$audioId")
@@ -24,9 +26,10 @@ data class ServerSongRef(val profileId: String, val songId: String) {
         const val CHANNEL = "subsonic"
         const val RESOURCE_HOST = "neri-server.invalid"
 
-        fun from(song: SongItem): ServerSongRef? = fromAudioId(song.audioId)
-            ?.takeIf { song.channelId == CHANNEL }
-            ?: fromMediaUri(song.mediaUri)
+        fun from(song: SongItem): ServerSongRef? {
+            if (song.channelId == CHANNEL) fromAudioId(song.audioId)?.let { return it }
+            return fromMediaUri(song.mediaUri)
+        }
 
         fun fromAudioId(raw: String?): ServerSongRef? = safely {
             val parts = raw?.split(':', limit = 3) ?: return@safely null
@@ -35,7 +38,9 @@ data class ServerSongRef(val profileId: String, val songId: String) {
         }
 
         fun fromMediaUri(raw: String?): ServerSongRef? = safely {
-            val uri = URI(raw ?: return@safely null)
+            // 生成队列身份时每首歌都会经过这里，普通本地路径无须构造 URI
+            if (raw?.startsWith(SERVER_MEDIA_PREFIX) != true) return@safely null
+            val uri = URI(raw)
             if (uri.scheme != "neri-server" || uri.rawAuthority != uri.host || uri.rawQuery != null || uri.rawFragment != null) return@safely null
             val parts = uri.path.split('/')
             if (parts.size != 3 || parts[1] != "song") return@safely null
@@ -64,4 +69,4 @@ data class ServerSongRef(val profileId: String, val songId: String) {
 }
 
 fun SongItem.isServerSong(): Boolean = channelId == ServerSongRef.CHANNEL ||
-    mediaUri?.startsWith("neri-server://") == true
+    mediaUri?.startsWith(SERVER_MEDIA_PREFIX) == true

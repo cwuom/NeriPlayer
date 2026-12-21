@@ -8,6 +8,23 @@ import org.junit.Test
 
 class BilingualLyricDisplayTest {
     @Test
+    fun `script boundaries use complete code points and keep non latin scripts intact`() {
+        val source = listOf(
+            "Été🌟 𠀀山", "𠀀山 It’s here", "L’été を歌う", "かな汉字Test", "Hello中文Again",
+            "作词：张三", "Guitar: 张三", "Hello: 世界", "e\u0301te 漢字", "𝄞𠀀", "Привет 你好"
+        ).mapIndexed { i, text -> line(text, i * 1_000L, i * 1_000L + 950L) }
+        val display = prepareBilingualLyricDisplay(source)
+        assertEquals(source.indices.toList(), display.sourceIndices)
+        assertEquals(
+            listOf(
+                "Été🌟\n𠀀山", "𠀀山\nIt’s here", "L’été を歌う", "かな汉字Test", "Hello中文Again",
+                "作词：张三", "Guitar: 张三", "Hello:\n世界", "e\u0301te\n漢字", "𝄞𠀀", "Привет 你好"
+            ),
+            display.lyrics.map { it.text }
+        )
+    }
+
+    @Test
     fun `same timestamp lines share one display interval without changing source lyrics`() {
         val source = listOf(
             line("Once I was seven years old my momma told me", 20_500L, 20_500L),

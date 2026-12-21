@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -58,6 +59,7 @@ class NowPlayingUnderlayOcclusionTest {
     private val draws = AtomicInteger()
     private val mounts = AtomicInteger()
     private val disposals = AtomicInteger()
+    private var playerPlaced = false
     private lateinit var morph: NowPlayingMorphState
 
     @Before
@@ -107,7 +109,7 @@ class NowPlayingUnderlayOcclusionTest {
                             ) {
                                 NowPlayingAccentBackdrop(
                                     request = backdropAccentRequest(null, "underlay-fixture", true, 0, true),
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier.fillMaxSize().onPlaced { playerPlaced = true }
                                 )
                             }
                         } else if (!attachMorph) {
@@ -118,6 +120,23 @@ class NowPlayingUnderlayOcclusionTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun openingSpringStartsAfterPlacementWithoutAnExtraIdleFrame() {
+        composeRule.runOnIdle { visible = true }
+        val frames = List(7) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.runOnIdle { playerPlaced to morph.progress.value }
+        }
+        val placed = frames.indexOfFirst { it.first }
+        val moving = frames.indexOfFirst { it.second > 0f }
+        assertTrue("player was never placed: $frames", placed >= 0)
+        assertTrue("expected a settled start and one clock frame: $frames", moving - placed in 1..2)
+        assertEquals(0f, frames[placed].second, 0f)
+        assertTrue("opening skipped the beginning of the spring: $frames", frames[moving].second < 0.06f)
+        assertTrue("spring did not continue: $frames", moving < frames.lastIndex &&
+            frames[moving + 1].second > frames[moving].second)
     }
 
     @Test

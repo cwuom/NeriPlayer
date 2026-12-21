@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -105,6 +108,7 @@ class LocalPlaylistReorderBottomBoundaryTest {
     private var observedMiniPlayerBounds: Rect? = null
     private var oneDpPx = 0f
     private var dragSlopPx = 0f
+    private var coverUnderOfflineHint = 0
     private var tabSelectionCount = 0
     private var miniPlayerExpansionCount = 0
     private val receivedSystemPointer = AtomicReference<ReceivedSystemPointer?>(null)
@@ -492,6 +496,8 @@ class LocalPlaylistReorderBottomBoundaryTest {
                 LocalOverscrollFactory provides AdvancedGlassOverscrollFactory
             ) {
                 MaterialTheme {
+                    coverUnderOfflineHint = MaterialTheme.colorScheme.errorContainer.copy(alpha = OfflineHintAlpha)
+                        .compositeOver(ComposeColor(DraggedCoverColor)).toArgb()
                     val backgroundBackdrop = rememberAdvancedGlassBackdrop()
                     val contentBackdrop = rememberAdvancedGlassBackdrop()
                     glassBackgroundBackdrop = backgroundBackdrop
@@ -665,7 +671,15 @@ class LocalPlaylistReorderBottomBoundaryTest {
         val expectedTop = (activatedBounds.top + delta).coerceAtLeast(rootBounds.top)
         val expectedBottom = (activatedBounds.bottom + delta).coerceAtMost(rootBounds.bottom)
         val tolerance = 4f * oneDpPx
-        val sample = captureCover(expectedTop - tolerance, expectedBottom + tolerance)
+        // 横幅盖在拖动行上，只在文字和内边距对应的交集内按叠色找边缘
+        val hint = composeRule.onNode(
+            hasText(context.getString(CoreCommonR.string.offline_mode_bottom_hint)), useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
+        val covered = Rect(
+            activatedBounds.left - tolerance, hint.top - OfflineHintPaddingDp * oneDpPx,
+            activatedBounds.right + tolerance, hint.bottom + OfflineHintPaddingDp * oneDpPx
+        )
+        val sample = captureCover(expectedTop - tolerance, expectedBottom + tolerance, covered = covered)
         assertTrue("the cover was not painted at the held position: $diagnostics", sample.pixelCount >= MinimumCoverPixels)
         val actual = requireNotNull(sample.bounds)
         assertEquals("the cover top did not follow the pointer: $diagnostics", expectedTop, actual.top, tolerance)
@@ -682,7 +696,8 @@ class LocalPlaylistReorderBottomBoundaryTest {
         topInRoot: Float,
         bottomInRoot: Float,
         leftInRoot: Float? = null,
-        rightInRoot: Float? = null
+        rightInRoot: Float? = null,
+        covered: Rect? = null
     ): CoverSample {
         val root = composeRule.onRoot(useUnmergedTree = true)
         val rootBounds = root.fetchSemanticsNode().boundsInRoot
@@ -705,11 +720,11 @@ class LocalPlaylistReorderBottomBoundaryTest {
         for (y in top until bottom) {
             for (x in left until right) {
                 val pixel = image.getPixel(x, y)
-                if (abs(Color.red(pixel) - Color.red(DraggedCoverColor)) <= CoverChannelTolerance &&
-                    abs(Color.green(pixel) - Color.green(DraggedCoverColor)) <= CoverChannelTolerance &&
-                    abs(Color.blue(pixel) - Color.blue(DraggedCoverColor)) <= CoverChannelTolerance
-                ) {
-                    matches++
+                val original = matchesCoverColor(pixel, DraggedCoverColor)
+                val behindHint = covered != null && matchesCoverColor(pixel, coverUnderOfflineHint) &&
+                    Offset(rootBounds.left + x / scaleX, rootBounds.top + y / scaleY) in covered
+                if (original || behindHint) {
+                    if (original) matches++
                     leftPixel = minOf(leftPixel, x)
                     topPixel = minOf(topPixel, y)
                     rightPixel = maxOf(rightPixel, x)
@@ -725,6 +740,11 @@ class LocalPlaylistReorderBottomBoundaryTest {
         )
         return CoverSample(bounds, matches)
     }
+
+    private fun matchesCoverColor(pixel: Int, expected: Int): Boolean =
+        abs(Color.red(pixel) - Color.red(expected)) <= CoverChannelTolerance &&
+            abs(Color.green(pixel) - Color.green(expected)) <= CoverChannelTolerance &&
+            abs(Color.blue(pixel) - Color.blue(expected)) <= CoverChannelTolerance
 
     private data class CoverSample(val bounds: Rect?, val pixelCount: Int)
 
@@ -776,6 +796,8 @@ class LocalPlaylistReorderBottomBoundaryTest {
         const val UiTimeoutMs = 15_000L
         const val ScrollTolerance = 0.01f
         const val DraggedCoverColor = 0xFF18D6C8.toInt()
+        const val OfflineHintAlpha = 0.92f
+        const val OfflineHintPaddingDp = 10f
         const val MinimumCoverPixels = 100
         const val CoverChannelTolerance = 4
     }

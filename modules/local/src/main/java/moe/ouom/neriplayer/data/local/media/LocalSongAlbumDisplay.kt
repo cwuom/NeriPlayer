@@ -60,10 +60,15 @@ internal fun isNeteaseManagedSourceStableKey(sourceStableKey: String?): Boolean 
         parts[2].isBlank()
 }
 
-fun SongItem.displayAlbum(context: Context): String {
+fun SongItem.displayAlbum(context: Context): String = displayAlbum(context, null)
+
+// 批量发布车机队列时复用同一份本地专辑别名，避免为每首歌重新读取语言设置
+fun SongItem.displayAlbum(context: Context, localAlbumNames: Set<String>?): String {
     val normalized = album.trim()
     if (normalized.isBlank()) return normalized
-    val displayValue = if (LocalSongSupport.isLocalSong(this, context)) {
+    val names = localAlbumNames ?: LocalFilesPlaylist.candidateNames(context)
+    val local = !localFilePath.isNullOrBlank() || LocalSongSupport.isLocalSong(album, mediaUri, albumId, names)
+    val displayValue = if (local) {
         normalizeLocalAlbumIdentity(
             album = normalized,
             usesFallbackAlbum = false,
@@ -72,10 +77,7 @@ fun SongItem.displayAlbum(context: Context): String {
     } else {
         normalized
     }
-    return if (
-        displayValue == LocalSongSupport.LOCAL_ALBUM_IDENTITY ||
-        LocalFilesPlaylist.matches(displayValue, context)
-    ) {
+    return if (LocalSongSupport.isKnownLocalAlbum(displayValue, names)) {
         context.getString(CoreCommonR.string.local_files)
     } else {
         displayValue
