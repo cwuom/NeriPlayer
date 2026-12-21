@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.media.inspection.mediaStoreDisplayName
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -360,7 +361,7 @@ internal class LocalSongAssetWriter(
             localFilePath = if (playbackReference.startsWith('/')) playbackReference else null,
             localFileName = song.localFileName?.takeIf(String::isNotBlank)
                 ?: localFileNameFromFileReference(playbackReference)
-                ?: LocalMediaSupport.mediaStoreDisplayName(engine.application, playbackReference.toUri())
+                ?: mediaStoreDisplayName(engine.application, playbackReference.toUri())
         )
     }
 

@@ -153,11 +153,7 @@ fun EditSongInfoSheet(
 
     // 监听当前播放的歌曲, 歌曲信息在别处改动后也能更新UI
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val actualSong = if (currentSong?.sameIdentityAs(originalSong) == true) {
-        currentSong!!
-    } else {
-        originalSong
-    }
+    val actualSong = currentSong?.takeIf { it.sameIdentityAs(originalSong) } ?: originalSong
     val actualSongKey = actualSong.stableKey()
     val canReplaceCoverFromLocalFile = shouldAllowLocalCoverReplacement(actualSong, context)
     val resolvedDisplayCoverUrl = rememberSongDisplayCoverUrl(actualSong)

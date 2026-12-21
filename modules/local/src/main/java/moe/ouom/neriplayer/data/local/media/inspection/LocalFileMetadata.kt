@@ -462,6 +462,13 @@ private fun ResolvedInspectableLocalMedia.knownSizeBytes(): Long? = queried.size
 
 private fun ResolvedInspectableLocalMedia.knownLastModifiedMs(): Long? = queried.lastModifiedMs ?: file?.lastModified()
 
+fun mediaStoreDisplayName(context: Context, uri: Uri): String? {
+    if (!isMediaStoreUri(uri)) return null
+    return queryContentInfo(context, uri).displayName?.takeIf {
+        it.isNotBlank() && it != "." && it != ".." && '/' !in it && '\\' !in it
+    }
+}
+
 internal fun queryContentInfo(context: Context, uri: Uri): QueriedContentInfo {
     val resolver = context.contentResolver
     directFilePath(uri)?.let { filePath -> return directFileContentInfo(resolver, File(filePath)) }

@@ -20,6 +20,7 @@ import android.provider.DocumentsContract
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
+import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
 import moe.ouom.neriplayer.data.local.media.metadata.withMetadataRecoveryDescriptors
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -183,6 +184,13 @@ class LocalMediaWriteAccessPlanTest {
             LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
             LocalMediaWriteAccess.planSidecars(context, song)
         )
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `legacy media store cannot identify a document volume from an audio URI`() {
+        val item = Uri.parse("content://media/external_primary/audio/media/42")
+        assertEquals(null, mediaStoreDocumentVolumeId(item, null))
     }
 
     @Test

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -734,6 +735,7 @@ internal fun resolveExternalStorageTreeUri(
 }
 
 internal fun mediaStoreDocumentVolumeId(uri: Uri, volumeName: String?): String? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
     // 聚合媒体库可能同时包含手机和存储卡上同名的目录
     val volume = uri.pathSegments.firstOrNull().takeUnless { it == MediaStore.VOLUME_EXTERNAL } ?: volumeName
     return when (volume) {

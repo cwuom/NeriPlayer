@@ -39,7 +39,6 @@ import moe.ouom.neriplayer.data.local.media.document.DocumentTreeCache
 import moe.ouom.neriplayer.data.local.media.document.LocalAssetCacheInvalidation
 import moe.ouom.neriplayer.data.local.media.inspection.LocalMediaScanner
 import moe.ouom.neriplayer.data.local.media.inspection.inspectQuickImpl
-import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
 import moe.ouom.neriplayer.data.local.media.inspection.resolveDurationFastImpl
 import moe.ouom.neriplayer.data.local.media.inspection.resolveMediaStoreDurationsFastImpl
 import moe.ouom.neriplayer.data.local.media.inspection.toSongItemImpl
@@ -211,13 +210,6 @@ object LocalMediaSupport {
     fun invalidateSafReadCaches() = documentCache.invalidateSafReadCaches()
 
     fun resolveLocalFile(context: Context, uri: Uri): File? = localResolveLocalFile(context, uri)
-
-    fun mediaStoreDisplayName(context: Context, uri: Uri): String? {
-        if (!isMediaStoreUri(uri)) return null
-        return queryContentInfo(context, uri).displayName?.takeIf {
-            it.isNotBlank() && it != "." && it != ".." && '/' !in it && '\\' !in it
-        }
-    }
 
     fun inspectQuick(
         context: Context,
