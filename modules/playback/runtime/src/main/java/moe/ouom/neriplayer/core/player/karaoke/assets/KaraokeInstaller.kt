@@ -212,8 +212,11 @@ internal class KaraokeInstaller(
         val targetAbi = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         requireSpace(pendingBytes(manifest, model))
         if (needsRuntime(targetAbi, model)) {
-            val archive = store.catalog.archiveFor(targetAbi, manifest.runtimePackages)
-            installArchive(archive, onProgress) { store.installRuntime(it, targetAbi) }
+            store.installFirstRuntime(targetAbi, manifest.runtimePackages) { archive ->
+                installArchive(archive, onProgress) { store.installRuntime(it, targetAbi) }
+            }
+            // 运行库已经能用，没下载完的那些不会再续传
+            store.catalog.archivesFor(targetAbi, manifest.runtimePackages).forEach { store.partFile(it).delete() }
         }
         if (!store.isInstalled(model.file)) installWeights(model.file, onProgress)
         deleteOlder(manifest, model)

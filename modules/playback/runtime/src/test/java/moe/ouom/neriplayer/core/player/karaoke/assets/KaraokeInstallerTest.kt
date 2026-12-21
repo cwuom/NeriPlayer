@@ -246,16 +246,76 @@ class KaraokeInstallerTest {
         store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd atomics sme"))
         val accelerated = KaraokeRuntimeCatalog.smeArchive
         assertEquals(accelerated.sizeBytes + weights.size, installer().pendingBytes(manifest, model))
-        assertThrows(KaraokeInstallException::class.java) {
-            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
-        }
+        // 加速包拿不到时，原来的运行库还能用，模型照样装上
+        runBlocking { installer().install(manifest, model) { _, _, _ -> } }
         assertEquals("/release/${accelerated.name}", server.takeRequest().url.encodedPath)
+        assertEquals("/release/m.pte", server.takeRequest().url.encodedPath)
+        assertEquals(2, server.requestCount)
 
-        // 模型已经在手机上时，原来的运行库照样能用，不催着换
-        runBlocking { installer().importFiles(listOf(KaraokeImportSource { weights.inputStream() })) }
+        // 模型已经在手机上时，不催着换运行库
         assertTrue(installer().isInstalled(model))
         assertEquals(0L, installer().pendingBytes(manifest, model))
         assertEquals(oldRuntime, checkNotNull(installer().specOf(model)).runtimeDirectory)
+    }
+
+    @Test
+    fun `a damaged accelerated package is replaced by the standard one`() = runBlocking {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        files["fast.zip"] = ByteArray(TwoBuildRuntime.fastZip.size)
+
+        installer().install(manifest, model) { _, _, _ -> }
+
+        assertTrue(installer().isInstalled(model))
+        assertFalse(store.isBestRuntimeInstalled(ABI))
+        assertEquals("plain", File(store.runtimeDirectory(ABI), "libexecutorch.so").readText())
+        assertEquals(emptyList<File>(), File(root, "downloads").listFiles().orEmpty().toList())
+
+        // 发布页恢复之后，装新模型时会再换成加速的那种
+        files["fast.zip"] = TwoBuildRuntime.fastZip
+        store.deleteModel(model.file)
+        installer().install(manifest, model) { _, _, _ -> }
+        assertTrue(store.isBestRuntimeInstalled(ABI))
+    }
+
+    @Test
+    fun `without any package that can be fetched the model is not downloaded either`() {
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+        val (manifest, model) = twoBuildRelease()
+        files -= "plain.zip"
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking { installer().install(manifest, model) { _, _, _ -> } }
+        }
+
+        assertEquals(KaraokeInstallFailure.NOT_PUBLISHED, error.failure)
+        assertEquals(listOf("fast.zip", "plain.zip"), List(server.requestCount) { server.takeRequest().url.pathSegments.last() })
+    }
+
+    @Test
+    fun `a full disk is reported at once instead of trying another package`() {
+        val tried = ArrayList<String>()
+        store = KaraokeAssetStore(root, TwoBuildRuntime.catalog)
+
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking {
+                store.installFirstRuntime(ABI, TwoBuildRuntime.packages) {
+                    tried += it.name
+                    throw KaraokeInstallException(KaraokeInstallFailure.STORAGE)
+                }
+            }
+        }
+
+        assertEquals(KaraokeInstallFailure.STORAGE, error.failure)
+        assertEquals(listOf("fast.zip"), tried)
+    }
+
+    /** 加速包不在发布页上，标准包和模型都在 */
+    private fun twoBuildRelease(): Pair<KaraokeManifest, KaraokeManifestModel> {
+        files["plain.zip"] = TwoBuildRuntime.plainZip
+        val published = parseKaraokeManifest(manifestJson(), KaraokeRuntimeCatalog.RUNTIME_ID) as KaraokeManifestResult.Usable
+        val manifest = published.manifest.copy(runtimePackages = TwoBuildRuntime.packages)
+        return manifest to manifest.models.single()
     }
 
     @Test

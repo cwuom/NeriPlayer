@@ -168,28 +168,32 @@ internal class LyricAlignInstaller(
 
     private suspend fun download(manifest: LyricAlignManifest, onProgress: (Long, Long) -> Unit) {
         val target = abi ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        val runtime = missingRuntime(manifest, target)
-        val queue = listOfNotNull(runtime) + wanted(manifest).filterNot(files::isInstalled)
-        checkSpace(queue)
-        val total = queue.sumOf { it.sizeBytes }
+        val queue = wanted(manifest).filterNot(files::isInstalled)
+        checkSpace(listOfNotNull(missingRuntime(manifest, target)) + queue)
+        var total = queue.sumOf { it.sizeBytes }
         var finished = 0L
+        if (!runtimes.isRuntimeInstalled(target)) {
+            val models = total
+            runtimes.installFirstRuntime(target, manifest.runtimePackages) { archive ->
+                total = models + archive.sizeBytes
+                // 清单里没有的运行库只在卡拉 OK 的发布页上
+                val source = if (archive in manifest.runtimePackages.values) baseUrl else karaokeBaseUrl
+                val part = files.partFile(archive)
+                downloader.download(source + archive.name, archive, part) { onProgress(it, total) }
+                installRuntime(part, target)
+                finished = archive.sizeBytes
+            }
+        }
         for (file in queue) {
             val part = files.partFile(file)
-            // 清单里没有的运行库只在卡拉 OK 的发布页上
-            val source = if (file === runtime && file !in manifest.runtimePackages.values) karaokeBaseUrl else baseUrl
-            downloader.download(source + file.name, file, part) { onProgress(finished + it, total) }
-            if (file === runtime) installRuntime(part, target) else files.installModel(part, file)
+            downloader.download(baseUrl + file.name, file, part) { onProgress(finished + it, total) }
+            files.installModel(part, file)
             finished += file.sizeBytes
         }
     }
 
     private fun missingRuntime(manifest: LyricAlignManifest, target: String): KaraokeRemoteFile? =
-        if (runtimes.isRuntimeInstalled(target)) {
-            null
-        } else {
-            runtimes.catalog.archiveFor(target, manifest.runtimePackages)
-                ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        }
+        if (runtimes.isRuntimeInstalled(target)) null else runtimes.catalog.archiveFor(target, manifest.runtimePackages)
 
     private fun checkSpace(queue: List<KaraokeRemoteFile>) {
         if (files.usableBytes < queue.sumOf(files::missingBytes) + STORAGE_MARGIN_BYTES) {

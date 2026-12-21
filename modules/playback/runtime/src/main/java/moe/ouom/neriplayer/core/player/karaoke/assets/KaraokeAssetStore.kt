@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -13,6 +14,31 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
 
 /** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
 private val RuntimeInstallLock = Any()
+
+/**
+ * 按顺序找第一种内容可信的构建
+ *
+ * 内容和内置哈希不同的目录永远载入不了，留着会挡住后面能用的构建，也会让安装检查以为已经装好，所以当场删掉
+ */
+internal fun firstTrustedBuild(parent: File, builds: List<KaraokeRuntimeBuild>): KaraokeRuntimeBuild? =
+    synchronized(RuntimeInstallLock) {
+        builds.firstOrNull { build ->
+            val directory = File(parent, build.directoryName)
+            val trusted = runtimeDirectoryIsTrusted(directory, build.libraries)
+            if (!trusted && isChanged(directory, build.libraries)) directory.deleteRecursively()
+            trusted
+        }
+    }
+
+/** 确实有文件的内容不对；读不出来可能只是暂时的，不算 */
+private fun isChanged(directory: File, libraries: List<KaraokeRuntimeLibrary>): Boolean = libraries.any { library ->
+    val file = File(directory, library.fileName)
+    try {
+        file.isFile && sha256Of(file) != library.sha256
+    } catch (_: IOException) {
+        false
+    }
+}
 
 /**
  * 卡拉 OK 文件在应用私有目录里的布局，歌词对齐的模型在另一个根目录下用同样的布局
@@ -118,6 +144,31 @@ internal class KaraokeAssetStore(
 
     fun installRuntime(archive: File, abi: String): Boolean =
         catalog.buildsFor(abi).any { installLibraries(archive, it.libraries, directoryOf(it)) }
+
+    /**
+     * 从最合适的构建开始装，拿不到或者内容不对就换下一种
+     *
+     * 更合适的构建只是更快，不能因为它装不上就什么都用不了；已经有能用的构建时，装不上就接着用原来的
+     * @throws KaraokeInstallException 一种都装不上，手机上也没有能用的
+     */
+    suspend fun installFirstRuntime(
+        abi: String,
+        packages: Map<String, KaraokeRemoteFile>,
+        install: suspend (KaraokeRemoteFile) -> Unit
+    ) {
+        var failure = KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
+        for (archive in catalog.archivesFor(abi, packages)) {
+            try {
+                return install(archive)
+            } catch (error: KaraokeInstallException) {
+                // 空间不够时换一个包也装不下
+                if (error.failure == KaraokeInstallFailure.STORAGE) throw error
+                if (isRuntimeInstalled(abi)) return
+                failure = error
+            }
+        }
+        throw failure
+    }
 
     fun installNpuRuntime(archive: File, architecture: String): Boolean {
         val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false

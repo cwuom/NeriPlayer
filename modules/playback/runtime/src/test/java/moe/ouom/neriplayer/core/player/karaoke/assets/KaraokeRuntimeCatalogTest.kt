@@ -73,6 +73,38 @@ class KaraokeRuntimeCatalogTest {
     }
 
     @Test
+    fun `a changed accelerated runtime gives way to the intact original one and is offered again`() {
+        val store = KaraokeAssetStore(folder.root, TwoBuildRuntime.catalog)
+        val parent = checkNotNull(store.runtimeDirectory(arm64).parentFile)
+        TwoBuildRuntime.place(parent, "$arm64-sme", "changed")
+        TwoBuildRuntime.place(parent, arm64, "plain")
+        assertTrue(store.isBestRuntimeInstalled(arm64))
+
+        assertEquals(arm64, firstTrustedBuild(parent, TwoBuildRuntime.catalog.buildsFor(arm64))?.directoryName)
+
+        assertFalse(store.isBestRuntimeInstalled(arm64))
+        assertTrue(store.isRuntimeInstalled(arm64))
+        assertEquals(File(parent, arm64), store.runtimeDirectory(arm64))
+
+        TwoBuildRuntime.place(parent, "$arm64-sme", "fast")
+        assertEquals("$arm64-sme", firstTrustedBuild(parent, TwoBuildRuntime.catalog.buildsFor(arm64))?.directoryName)
+        assertTrue(File(parent, arm64).exists())
+    }
+
+    @Test
+    fun `without any intact runtime nothing is loaded and the next install brings one`() {
+        val store = KaraokeAssetStore(folder.root, TwoBuildRuntime.catalog)
+        val parent = checkNotNull(store.runtimeDirectory(arm64).parentFile)
+        val builds = TwoBuildRuntime.catalog.buildsFor(arm64)
+        assertNull(firstTrustedBuild(parent, builds))
+
+        TwoBuildRuntime.place(parent, arm64, "changed")
+        assertTrue(store.isRuntimeInstalled(arm64))
+        assertNull(firstTrustedBuild(parent, builds))
+        assertFalse(store.isRuntimeInstalled(arm64))
+    }
+
+    @Test
     fun `a pre-upgrade arm64 runtime cannot satisfy the baseline installation or hashes`() {
         val previous = KaraokeAssetStore(folder.root, modern)
         val current = KaraokeAssetStore(folder.root, baseline)

@@ -25,23 +25,8 @@ internal class KaraokeRuntimeBuild(
  * 无论文件来自发布页、镜像还是手动导入，哈希不符就不会被载入
  * 默认使用 Maven Central 的 ExecuTorch 1.5.1 和 fbjni 0.7.0，兼容包和 SME 加速包只替换同版本的 libexecutorch.so
  */
-internal class KaraokeRuntimeCatalog(features: String) {
-    // 原版 JNI 直接执行 LSE，部分虚拟机还会报告无法使用的 SME2
-    private val useBaseline = !allCoresSupport(features) {
-        "atomics" in it && ("sme2" !in it || "sme" in it)
-    }
-
-    // 加速包只在有 SME、没有 SME2 的芯片上核对过结果，其余设备继续用原版
-    private val useSme = !useBaseline && allCoresSupport(features) { "sme" in it && "sme2" !in it }
-
-    private val builds: Map<String, List<KaraokeRuntimeBuild>> = mapOf(
-        ARM64 to when {
-            useBaseline -> listOf(baseline)
-            useSme -> listOf(sme, original)
-            else -> listOf(original)
-        },
-        X86_64 to listOf(x86)
-    )
+internal class KaraokeRuntimeCatalog(private val builds: Map<String, List<KaraokeRuntimeBuild>>) {
+    constructor(features: String) : this(mapOf(ARM64 to arm64BuildsFor(features), X86_64 to listOf(x86)))
 
     /** 这台设备能用的构建，最合适的排在最前；后面的如果已经装好，也可以接着用 */
     fun buildsFor(abi: String): List<KaraokeRuntimeBuild> = builds[abi].orEmpty()
@@ -91,6 +76,15 @@ internal class KaraokeRuntimeCatalog(features: String) {
             )
         )
 
+        private fun arm64BuildsFor(features: String): List<KaraokeRuntimeBuild> {
+            // 原版 JNI 直接执行 LSE，部分虚拟机还会报告无法使用的 SME2
+            val runsOriginal = allCoresSupport(features) { "atomics" in it && ("sme2" !in it || "sme" in it) }
+            if (!runsOriginal) return listOf(baseline)
+            // 加速包只在有 SME、没有 SME2 的芯片上核对过结果，其余设备继续用原版
+            val runsSme = allCoresSupport(features) { "sme" in it && "sme2" !in it }
+            return if (runsSme) listOf(sme, original) else listOf(original)
+        }
+
         /** 按依赖顺序排列：后面的库依赖前面的库 */
         private fun arm64(executorch: String) = listOf(
             KaraokeRuntimeLibrary("libc++_shared.so", "3e852764502d06e0cf1080d532ae7c608b7649d946a3a9d7e84e3d4b7d683214"),
@@ -136,18 +130,25 @@ internal object KaraokeNativeRuntime {
     private var loaded = false
     private var failed = false
 
-    /** 载入后又装了另一种构建时，这个进程接着用已经载入的那份，下次启动才换 */
+    /**
+     * [directory] 里的文件被改过时，换用同一处另一种仍然可信的构建
+     * 载入后又装了另一种构建时，这个进程接着用已经载入的那份，下次启动才换
+     */
     @Synchronized
     fun ensureLoaded(directory: File, abi: String): Boolean {
         if (loaded) return true
         if (failed) return false
         val builds = KaraokeRuntimeCatalog.device.buildsFor(abi)
-        val build = builds.firstOrNull { it.directoryName == directory.name }
-        if (build == null || !runtimeDirectoryIsTrusted(directory, build.libraries)) {
+        val build = directory.parentFile?.let { firstTrustedBuild(it, builds) }
+        if (build == null) {
             NPLogger.e(TAG, "runtime files missing or changed: $directory")
             return false
         }
-        return try {
+        return load(File(directory.parentFile, build.directoryName), build, builds)
+    }
+
+    private fun load(directory: File, build: KaraokeRuntimeBuild, builds: List<KaraokeRuntimeBuild>): Boolean =
+        try {
             build.libraries.forEach { System.load(File(directory, it.fileName).absolutePath) }
             installLoaderDelegate(directory)
             loaded = true
@@ -160,7 +161,6 @@ internal object KaraokeNativeRuntime {
             NPLogger.e(TAG, "runtime load failed", error)
             false
         }
-    }
 
     // ExecuTorch 的 Java 类初始化时会按库名再请求一次加载，这里把库名指回已校验的文件
     private fun installLoaderDelegate(directory: File) {
