@@ -75,8 +75,23 @@ object ManagedDownloadTreeMutationLocks {
         return !PROVIDER_NUMBERED_NAME.matches(displayName)
     }
 
+    /**
+     * Unicode Default_Ignorable_Code_Point 的 BMP 部分（DerivedCoreProperties.txt）
+     * Android 内核的 NFDICF 比较会直接丢掉这些字符，"song\u115F.flac" 和 "song.flac" 是同一个文件；
+     * BMP 以外的那几段由代理字符检查拦下
+     */
+    private val DEFAULT_IGNORABLE_RANGES = listOf(
+        0x00AD..0x00AD, 0x034F..0x034F, 0x061C..0x061C, 0x115F..0x1160, 0x17B4..0x17B5,
+        0x180B..0x180F, 0x200B..0x200F, 0x202A..0x202E, 0x2060..0x206F, 0x3164..0x3164,
+        0xFE00..0xFE0F, 0xFEFF..0xFEFF, 0xFFA0..0xFFA0, 0xFFF0..0xFFF8
+    )
+
+    internal fun isDefaultIgnorable(character: Char): Boolean {
+        return DEFAULT_IGNORABLE_RANGES.any { character.code in it }
+    }
+
     private fun isProviderRewrittenChar(character: Char): Boolean {
-        return character in FAT_INVALID_CHARACTERS || Character.isSurrogate(character) ||
+        return character in FAT_INVALID_CHARACTERS || Character.isSurrogate(character) || isDefaultIgnorable(character) ||
             when (Character.getType(character).toByte()) {
                 Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR,
                 Character.PARAGRAPH_SEPARATOR, Character.UNASSIGNED, Character.PRIVATE_USE -> true
@@ -118,7 +133,7 @@ object ManagedDownloadTreeMutationLocks {
      * 测试用 Python casefold + NFD（与 f2fs casefold 相同）生成的全表核对
      */
     internal fun entryName(displayName: String): String {
-        var folded = Normalizer.normalize(displayName, Normalizer.Form.NFKD)
+        var folded = Normalizer.normalize(displayName.filterNot(::isDefaultIgnorable), Normalizer.Form.NFKD)
         // 先做大小写映射再去组合符号：ᾳ 的下标 iota 大写后才变成 Ι；两轮覆盖 ẞ → ß → ss 这种两步映射
         repeat(2) {
             folded = Normalizer.normalize(

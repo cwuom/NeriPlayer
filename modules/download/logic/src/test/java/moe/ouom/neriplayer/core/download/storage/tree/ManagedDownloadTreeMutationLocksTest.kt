@@ -151,6 +151,11 @@ class ManagedDownloadTreeMutationLocksTest {
             "x\u0085t.lrc",
             "zero\u200Bwidth.flac",
             "rtl\u202Eflac.txt",
+            "song\u115F.flac",
+            "song (1)\uFE0F.flac",
+            "hangul\u3164filler.flac",
+            "soft\u00ADhyphen.flac",
+            "mongolian\u180Bvs.flac",
             "长".repeat(67) + ".flac"
         ).forEach { name ->
             assertFalse(name, ManagedDownloadTreeMutationLocks.isConcurrentCommitSafeName(name))
@@ -196,6 +201,8 @@ class ManagedDownloadTreeMutationLocksTest {
             "\uFB00.flac" to "ff.flac",
             "\u1E9E.flac" to "ss.flac",
             "\u1FB3.flac" to "\u03b1\u03b9.flac",
+            "song\u115F.flac" to "song.flac",
+            "song (1)\uFE0F.flac" to "song (1).flac",
             "Caf\u00e9.flac" to "cafe\u0301.flac"
         ).forEach { (first, second) ->
             assertEquals(
