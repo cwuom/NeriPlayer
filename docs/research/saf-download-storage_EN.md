@@ -1,24 +1,100 @@
 [English](./saf-download-storage_EN.md) | [中文](./saf-download-storage.md)
 
-# Download Storage and Resumable Folder Migration on Android's Storage Access Framework
+# Managing a Music Library through Android's Storage Access Framework: Downloading, Adding Songs, Scanning and Folder Migration
 
-> **Summary**　An Android app without all-files access reads and writes a folder chosen by the user through the Storage Access Framework (SAF). SAF has no transactions and no "replace or delete only if unchanged" operation, and a provider may change file names. This article describes how NeriPlayer implements downloads, storage and folder migration on that interface, with the goal that the process can be killed at any step and continue later, and does not delete or overwrite a file it cannot prove to be its own. Section 6.8 states where SAF prevents this from being achieved completely. Files are written to a temporary document and committed by renaming. The digest of every target is journaled before the first source file is deleted. If the process is killed while sources are being deleted, each remaining source is checked again when the migration continues, and a file that fails the check stays where it is. On the internal storage of one phone, migrating 1,000 songs (4,500 files) went from 11 min 50 s to 3 min 18 s. After a kill during source deletion, reopening the app finished the migration in 58 s; previously this case could not finish. These figures come from one phone with one or two runs per migration configuration. SD cards and third-party providers were not tested.
+> **Summary**　An Android app without all-files access can manage a folder chosen by the user through the Storage Access Framework (SAF). Every operation is a cross-process call, there are no transactions and no "replace or delete only if unchanged", and a provider may change file names. This article describes how NeriPlayer handles four parts of managing a library on that interface: downloading, adding songs to the library, scanning for existing songs, and migrating to a new folder. The goal is that the process may be killed at any time without losing finished work where possible, and without deleting or overwriting a file it cannot prove to be its own; Section 6.8 states where SAF prevents this from being achieved completely. Downloads continue from a checkpoint and are published only after validation. Adding a song updates only that song. A scan lists each folder once and skips metadata that has not changed. A migration verifies every target and records it in a journal before it deletes sources. On the internal storage of one phone, the background scan of 1,000 songs (4,500 files) takes 0.7 to 1.9 s, against an estimated 28 s for the first approach. Migration went from 11 min 50 s in the previous version to 3 min 18 s, and after a kill during source deletion it finished 58 s after reopening the app. Downloading has no comparison under equal conditions, and adding a single song was not timed separately. SD cards, third-party providers and other phones were not tested.
 
 | Item | Content |
 |---|---|
-| Document version | 1.0, 2026-12-22 |
+| Document version | 1.1, 2026-12-22 |
 | Code described | The branch of [#1072](https://github.com/cwuom/NeriPlayer/pull/1072), commit `37118248e` (not merged at the time of writing). The transfer part in Section 4 is the same as in master `4acc033cb`; that PR does not change it |
 | First implementation | SAF download folder: 2026-03-24, commit [`7cfc2c9a8`](https://github.com/cwuom/NeriPlayer/commit/7cfc2c9a8); folder migration: same commit; background job and recovery after interruption: 2026-09-25, [#396](https://github.com/cwuom/NeriPlayer/pull/396); resumable downloads: 2026-07-03, commit [`721c228fc`](https://github.com/cwuom/NeriPlayer/commit/721c228fc) |
 | Main code | [`modules/download/logic`](../../modules/download/logic/) (rules) and [`modules/download/runtime`](../../modules/download/runtime/) (execution, storage, migration) |
 | Author | cwuom |
 
+## What problems this solves, and how far
+
+Four things happen to a song in the app: it is **downloaded**, **added to the library**, found by a **scan** when the app is opened later, and **migrated** when the folder changes. All four go through SAF, where every query, rename and deletion is a cross-process call that takes from one or two milliseconds to a few tens of milliseconds. One call is not noticeable, but several thousand files turn it into tens of seconds or even hours. The four are therefore improved in the same way: ask once instead of several times, do not repeat what has not changed, run independent work at the same time, and continue after an interruption.
+
+![The first approach, the current one and the time for each of the four](./images/saf/overview.en.svg)
+
+| | What the user ran into | How it works now | Effect | Details |
+|---|---|---|---|---|
+| Downloading | A lost connection or a kill means starting over; one slow connection holds back the whole song; an unfinished file may pass for a song | Resumes, fetches slices in parallel, publishes only after validation | No like-for-like timing | 4, 5.2 |
+| Adding a song | Every finished download scanned the whole library, slower with every song | Updates only this song | About 42 s per song at first (estimate); not timed separately now | 5.11, 5.12 |
+| Scanning | A long wait before songs appear; the list occasionally turns empty | Shows the last known library first, lists each folder once, skips unchanged metadata | About 28 s (estimate) → 0.7 to 1.9 s (measured) | 5.10, 8.6 |
+| Migrating to a new folder | More than ten minutes for 1,000 songs; may not finish after a kill | Parallel commits, metadata written once, continues from a journal | Over 2 hours (estimate) → 11 min 50 s → 3 min 18 s (measured) | 6, 8.1, 8.7 |
+
+Three versions are compared. The **first approach** is the project's first version with a user-chosen folder (`7cfc2c9a8`, 2026-03-24). It used `DocumentFile` from AndroidX, which is straightforward but costs one cross-process call per question. Its times are **estimates** from the single operations measured in Section 3; it was not run. The **previous version** is `24621b0b3`, which had already been optimized several times. **This version** is [#1072](https://github.com/cwuom/NeriPlayer/pull/1072). The main improvements to downloading, adding songs and scanning were already in the previous version. #1072 mainly changes migration and the commit lock shared by all writes.
+
+### Downloading
+
+**The problem.** When the connection broke or the system reclaimed the app, everything downloaded so far was lost. Signed YouTube Music addresses throttle a single connection: in one log from before the change, 3.2 MB took 47.6 s, about 67 KB per second. The first approach copied the finished file to the user's folder directly under its final name, so a kill half-way left an incomplete "song".
+
+**How it was improved.**
+
+1. **Resuming.** A checkpoint is saved after each piece of data is synchronized. Before continuing, the app confirms that the remote file is still the same one and otherwise starts again, so audio from two versions is never joined (Section 4.4).
+2. **Parallel slices.** YouTube Music audio whose address carries version and length information is cut into 512 KiB slices fetched over 4 connections. A slice that clearly lags is requested a second time, and the first copy to arrive counts (Section 4.4).
+3. **Several songs at once, but none twice.** Six songs transfer at once by default, eight at most. Only one task may run for a song, and writes from an outdated task are rejected (Sections 4.2 and 4.3).
+4. **Validate, then publish.** Files stay in app-private storage until size, digest and duration have been checked. The final name appears last (Sections 4.6 and 5.2).
+
+**How far it got.** After a kill, only the part since the last synchronization is fetched again: about 1 MiB or half a second of data for a direct transfer, and at most about 4 MiB for parallel slices. Total download time depends on the network and the server. We made no comparison under equal conditions, so no speed-up is given.
+
+### Adding a song
+
+**The problem.** With the first approach, every finished download invalidated the cache and scanned the whole library again. With 1,000 songs in the library, looking up existing names for the audio and metadata files alone took about 14 s, and the scan about 28 s, about 42 s together (estimates, Section 8.6). The more songs, the slower each addition.
+
+**How it was improved.**
+
+1. **Update only this song.** Once its files are written and verified, the song is added directly to the in-memory folder snapshot and to the library, and the screen updates without listing the folder again (Section 5.11).
+2. **Write only what changed.** The database receives only changed rows, and changes within 1.2 seconds are merged. The fast index in the folder has 32 shards, of which only the one holding this song is rewritten.
+3. **Look up names in a cache.** The names in a folder are listed once and used by all writes in the next 60 seconds instead of searching for each file.
+4. **For music already on the phone, show first and read tags later.** Importing a folder first lists all songs by file name. With more than 256 songs, tags are read in the preview. Later automatic refreshes read only new and changed files (Section 5.12).
+
+**How far it got.** Normally, adding a song no longer triggers a full folder scan; one is scheduled only in unusual cases such as a failed index write. The update of memory and database was not timed separately, and importing local music was not measured.
+
+### Scanning
+
+**The problem.** A scan answers which songs are in the folder now. The first approach asked for the name, type, size and modification time of each file separately. A library of 1,000 songs has 4,500 files, which means about 18,000 cross-process queries and an estimated 28 s, with no songs on screen meanwhile. The system also occasionally returns an incomplete or even empty listing. Taking it at face value makes the whole library disappear from the screen.
+
+**How it was improved.**
+
+1. **Show first, scan later.** When the app starts, the list is filled from the library saved last time. The scan runs in the background and replaces it when done (Section 5.10).
+2. **Ask once.** The root, cover and lyrics folders are listed once each, and one query returns all attributes of all files. The number of queries falls from about 18,000 to 3.
+3. **Skip what has not changed.** If a metadata file has the same identifier, size and modification time, the earlier parsing result is reused. Only new or changed files are opened, 4 in parallel.
+4. **Merge duplicate scans.** Only one scan runs per folder at a time, and later requests share its result.
+5. **Do not trust a bad result.** An incomplete listing keeps the previous library, a sudden empty one must be confirmed, and a result is discarded if a download, deletion or edit happened during the scan.
+
+**How far it got.** For 1,000 songs, the background scan after starting the app took 0.7 to 1.9 s (4 starts). Choosing the folder for the first time took 4.6 s (one run, reading all metadata).
+
+![Time to scan 1,000 songs in three situations](./images/saf/scan-time.en.svg)
+
+One thing is not solved. The previous version lists the folder completely 4 times per cold start, about 7 s of background reading in total. The list on screen does not wait for it, but it costs power and storage bandwidth. This version does not address it (Section 8.6).
+
+### Migrating to a new folder
+
+**The problem.** Changing the download folder means moving every file. The previous version still needed 11 min 50 s for 1,000 songs. In a test, a kill while old files were being deleted left the migration unfinished, with the app still pointing at an old folder holding only part of the songs.
+
+**How it was improved.**
+
+1. **Commits run in parallel.** Commits within one folder used to queue. Eligible files with different names can now commit at the same time (Section 5.8).
+2. **Metadata is written once.** The covers and lyrics it refers to are copied first, so their addresses are known when metadata is written and no rewrite is needed (Section 6.4).
+3. **Copy records process only what changed.** Every 16 files, all previous records used to be decoded again (Section 6.2).
+4. **An interrupted deletion can continue.** Digests saved before the deletion are used to verify the new files, and then the remaining old files are deleted. Old files changed by another app are kept (Sections 6.5 and 6.6).
+
+**How far it got.** 1,000 songs went from 11 min 50 s to 3 min 18 s. After a kill during deletion, it took 58 s from reopening the app to completion. Section 8.7 compares the three generations and the effect of each change.
+
+### What these numbers show
+
+All timings come from the internal storage of one phone and a generated library of small files, with one or two runs per migration configuration and three or four starts for scanning. They are enough to show the order of magnitude and where the bottlenecks are, but not to predict times on other phones, on SD cards or for libraries of large files. Figures marked as estimates add up the cost of single operations and were not run. No other app was measured, so no comparison with other apps is made. Section 10 lists all limitations.
+
 ## Abstract
 
-This article addresses an engineering problem: how to write and move many files safely on a storage interface that offers only single-file operations, has high latency and can be modified by other apps at the same time, when the process may be terminated at any moment.
+This article addresses an engineering problem: how to download, register, find and move thousands of files safely on a storage interface that offers only single-file operations, has high latency and can be modified by other apps at the same time, when the process may be terminated at any moment.
 
-The system has three layers. The transfer layer writes network data to app-private staging and uses durable checkpoints and strong validators to decide whether a download can resume. The storage layer commits a song's audio, metadata, cover and lyrics to the user's folder. Replacing one file takes five steps (temporary file, rename to backup, rename to target, confirm, delete backup), and rollback touches only documents whose identifiers prove that this write created them. The migration layer copies the whole library between two folders, with a journal that divides the work into phases: no source is deleted before every target has been verified, and after that point the migration only moves forward.
+The system has four parts. The transfer layer writes network data to app-private staging and uses durable checkpoints and strong validators to decide whether a download can resume. The storage layer commits a song's audio, metadata, cover and lyrics to the user's folder. Replacing one file takes five steps (temporary file, rename to backup, rename to target, confirm, delete backup), and rollback touches only documents whose identifiers prove that this write created them. The library layer adds and scans songs. A new download enters the in-memory library and the index directly, without listing the folder again. A scan obtains the attributes of all files with three listing queries, reads only metadata that changed, and does not use a result that is incomplete or out of date. The migration layer copies the whole library between two folders, with a journal that divides the work into phases: no source is deleted before every target has been verified, and after that point the migration only moves forward.
 
-For the library of small files used here, fewer provider calls and less waiting in line shortened the migration considerably. In a microbenchmark, removing the folder lock from the commit steps raised the throughput of new files from about 14 to about 48 files/s; in the app, a lock per file name reduced the complete migration from 11 min 50 s to 5 min 05 s. Replacing one-by-one deletion with a conditional batch reduced the deletion phase for about 3,650 source files from about 110 s to about 37 s. The article also records rejected designs, including writing directly under the final name, which was faster but could not prove who owned a file.
+For the library of small files used here, fewer provider calls and less waiting in line saved considerable time. Scanning 1,000 songs takes 0.7 to 1.9 s as measured, against an estimated 28 s for the first approach. In a microbenchmark, removing the folder lock from the commit steps raised the throughput of new files from about 14 to about 48 files/s; in the app, a lock per file name reduced the complete migration from 11 min 50 s to 5 min 05 s. In the resumed cleanup, replacing one-by-one deletion with a conditional batch reduced the deletion phase for about 3,650 source files from about 110 s to about 37 s. The article also records rejected designs, including writing directly under the final name, which was faster but could not prove who owned a file.
 
 The building blocks, such as write-ahead logging, commit by rename, content digests and striped locks, are established techniques [1][2]. The work here lies in applying them to the constraints of SAF and in reporting measurements and failures. No systematic search for similar systems was made, and no novelty is claimed.
 
@@ -26,7 +102,7 @@ The building blocks, such as write-ahead logging, commit by rename, content dige
 
 ### 1.1 Why SAF
 
-Since Android 11, an app without all-files access generally cannot read or write arbitrary paths on shared storage directly. To place music where the user wants it, such as a folder under `Music/`, an SD card or storage offered by another app, the app asks the user to grant a folder in the system picker. It receives a tree URI of the form `content://` and operates on the documents in it through `DocumentsContract` [3]. Requests for internal storage are handled by the system's ExternalStorageProvider and reach the actual file system through MediaProvider and FUSE [5]. Every create, rename, query and delete is a cross-process call.
+Since Android 11, an app without all-files access generally cannot read or write arbitrary paths on shared storage directly. The system media library (MediaStore) is another way in, but it is organized by media items and is not suited to managing lyrics, metadata and other files in a folder the user has chosen. To place music where the user wants it, such as a folder under `Music/`, an SD card or storage offered by another app, the app asks the user to grant a folder in the system picker. It receives a tree URI of the form `content://` and operates on the documents in it through `DocumentsContract` [3]. Requests for internal storage are handled by the system's ExternalStorageProvider and reach the actual file system through MediaProvider and FUSE [5]. Every create, rename, query and delete is a cross-process call.
 
 App-private storage has none of these restrictions and is much faster, but it is deleted when the app is uninstalled and is invisible to other players and file managers. Both locations are therefore supported, as `FileRoot` and `TreeRoot` in the code.
 
@@ -34,11 +110,11 @@ App-private storage has none of these restrictions and is much faster, but it is
 
 | Operation | What can be relied on | What cannot |
 |---|---|---|
-| `createDocument` | Returns the URI of the new document | That the name equals the request: on a clash, the provider on the test phone produces `f00000 (1).bin` without an error; illegal characters and long names may also be changed |
+| `createDocument` | Returns the URI of the new document on success; on failure it may return null or throw | That the name equals the request: on a clash, the provider on the test phone produces `f00000 (1).bin` without an error; illegal characters and long names may also be changed |
 | `renameDocument` | Returns the document's URI on success; the documentation states that the identifier may change, which invalidates the old URI [4] | Uniform behaviour when the target name is taken; replacing an existing file |
 | `deleteDocument` | Reports success or failure | "Delete only if the content is still this" |
 | Query of children | Name, identifier, size and modification time in one call | That the result is complete: `EXTRA_LOADING` means it is still loading. The size may be unknown; migration treats any non-positive size as insufficient proof that a file is unchanged |
-| Output stream | Content is readable after closing | Durability across power loss: the SAF write path does not call `fsync` |
+| Output stream | On internal storage, content is readable after closing; other providers depend on their implementation | Durability across power loss: the SAF write path does not call `fsync` |
 | Several files | Nothing | Any form of transaction |
 
 On a local file system, `rename()` is the usual way to replace a target atomically. Pillai et al. found that 10 of the 11 applications they studied depend on atomic file updates, and that this guarantee varies with file system and configuration [1]. SAF does not even define a uniform "rename and replace", so a replacement must take several steps whose intermediate states can be recognized.
@@ -61,20 +137,51 @@ Out of scope are data not yet on disk after a kernel crash or power loss (the Fi
 The design serves the following five rules. For a migration, $s$ is a source file, $t(s)$ its target, and $h(s)$ the target digest (SHA-256) recorded in the cleanup receipt. In a first run this is the expected digest computed during the copy; a resumed run reads the target again and compares it (see Section 10).
 
 - **I1 (evidence before deletion)**　Before $s$ is deleted, $t(s)$ is fully written and a cleanup receipt containing $h(s)$ is in the journal.
-- **I2 (never delete other people's files)**　Rollback and recovery delete only documents proven to have been created by this operation. Without proof the document is kept. The exception is the cleanup of leftover backups, which recognizes them by their name pattern without checking the origin of each one (Section 5.4).
-- **I3 (never overwrite unknown content)**　A replacement applies only to a target identified beforehand. If the name was free, the write may only create, not replace.
-- **I4 (changed means kept)**　If $s$ is found to differ from what was copied, it is kept. This verdict is not reconsidered in the same run.
+- **I2 (never delete other people's files)**　After a failed write, the rollback deletes only document identifiers obtained by this write. Deleting migration sources is governed by I1 and I4 instead. The exception is the cleanup of leftover backups, which recognizes them by their name pattern without checking the origin of each one (Section 5.4).
+- **I3 (never overwrite unknown content)**　Replacing a known target checks its identifier and name again, and a create-only write never replaces an existing file. An ordinary write that is given only a name replaces whatever file has that name at the moment of the commit.
+- **I4 (changed means kept)**　If the resumed cleanup finds before deletion that $s$ differs from what was copied, it is kept, and this verdict is not reconsidered in the same run. An ordinary migration deletes right after verification and does not compare sources one by one (Section 6.6).
 - **I5 (unknown is not no)**　A failed query, an incomplete listing or an unknown size never counts as "missing" or "unchanged". The lookup step of an ordinary write does not fully meet this yet (Section 5.7).
 
 I1 is meant to prevent the loss of songs, I2 to I4 protect the user's own files, and I5 keeps the first four from failing through a wrong judgement. Section 6.8 states how far I4 can be achieved on SAF.
 
+### 1.5 Terms and notation
+
+| Term | Meaning |
+|---|---|
+| Provider | The system component or app that answers SAF requests. Internal storage is served by the system's ExternalStorageProvider |
+| Document identifier | The identifier the provider gives each file. It is how a file is located; replacing or cleaning up a file additionally checks its name, folder, size, time or digest |
+| Commit | Making a completely written file appear under its final name |
+| Source, target | A file in the old folder before the migration, and its counterpart in the new folder |
+| Copy receipt | A durable record that this source has been copied to that target |
+| Cleanup receipt | A durable record that this target has been verified, with its digest. A source may be deleted only if one exists |
+| Resumed cleanup | The dedicated path after a kill during source deletion, which only checks and finishes the deletion |
+| Kept list | Source files that were found changed and stay in the old folder |
+| Content check flag | A flag in the journal. Once set, every deletion must first compare file content |
+
+| Symbol | Meaning |
+|---|---|
+| $S$, $s$, $t(s)$ | The set of planned source files, one source file, its target |
+| $h(s)$ | The target digest (SHA-256) recorded in the cleanup receipt |
+| $K\subseteq S$ | The kept list |
+| $P$, $x$, $\text{key}(x)$ | A folder, a file name, the lock key computed from the name |
+| $T$, $E$, $B$ | The temporary file, the old file and the backup in one write |
+| $n$, $N$ | Number of children in a folder, number of samples |
+
+The system model is as follows. The app is one process that may be terminated between any two calls or in the middle of one. Calls that have returned remain in effect. Several calls may be in progress. Each may or may not have taken effect, and writing data or a batch may be partly done. A single rename is assumed to leave either the old or the new state. The caller cannot tell and has to query again after a restart. Other apps may modify the same folder at any time and are not bound by this app's locks. Within a single call the provider behaves as documented, but it may change names and may return an incomplete listing.
+
 ## 2. Background and related work
 
-**Write-ahead logging** makes an intention or evidence durable before an irreversible action, and recovery uses the log to decide whether to continue or undo [2]. The migration journal follows this principle but does not record before and after images of each step. The source files themselves are the data from which work can be redone, so the journal holds only the phase, the plan and the digest of each target.
+**Write-ahead logging** makes an intention or evidence durable before an irreversible action, and recovery uses the log to decide whether to continue or undo [2]. The migration journal follows this principle but does not record before and after images of each step. The source files themselves are the data from which work can be redone, so the journal holds only the phase, the plan, the replacements, the digest of each target, the kept list and the content check flag.
 
-**Commit by rename** writes a temporary file and makes it appear under its final name with one rename, so readers never see half a file. ALICE and related work show that whether this is crash-safe depends on the order in which data become durable [1].
+**Commit by rename** writes a temporary file and makes it appear under its final name with one rename, so on a file system where renames take effect atomically, readers never see half a file. Whether this holds on SAF depends on the provider, and publishing audio includes a copy, an exception described in Section 5.2. ALICE and related work show that whether this is crash-safe depends on the order in which data become durable [1].
 
 **Bulk interfaces.** Android's documentation states that shared storage is accessed through FUSE since Android 11, that apps listing or deleting many files are affected most, and that they should use the bulk interfaces of the content provider [5]. The measurements in Section 3.4 agree with this.
+
+**Crash-only design.** Candea and Fox proposed keeping only one recovery path: a normal stop is treated like a crash, and starting means recovering [9]. Background work on Android can be terminated by the system at any time, which is a similar situation. The resumed cleanup in this article starts again from the journal and relies on nothing that would have to run at a "normal exit".
+
+**Hedged requests.** Dean and Barroso describe how a few slow requests hold back a large system, and the practice of sending a slow request a second time and using whichever finishes first [7]. The parallel download uses the same idea (Section 4.4), at the scale of 4 connections on one phone.
+
+**Leases.** The leases of Gray and Cheriton attach a time limit to ownership, so that a failed holder does not occupy a resource forever [10]. In this project the lease for host admission expires after 30 seconds. The folder lease serves to keep downloads and migration apart. It disappears with the process, and the durable journal takes over from there.
 
 ## 3. The cost of SAF operations
 
@@ -92,6 +199,8 @@ A small separate app placed 100 to 8,000 children in a granted folder and timed 
 | 8,000 | 2,906 | 3,499 | 14,936 | 1.7 | 5.3 | 1.6 | 41 | 31 |
 
 Listing times vary widely (0.9 s to 3.8 s for 8,000 children). The order of the 2,000 and 4,000 rows carries no meaning; only the overall trend does.
+
+![Listing and findFile slow down as the folder grows, while renaming stays the same](./images/saf/operation-cost.en.svg)
 
 ### 3.2 Two ways to find a file
 
@@ -116,9 +225,9 @@ A second microbenchmark ran the app's commit steps with 8 threads in a folder of
 | Create (query, rename, confirm) | 161 ms | 48 files/s | 582 ms | 14 files/s |
 | Replace (two renames, confirm, delete backup) | 489 ms | 16 files/s | 1,579 ms | 5 files/s |
 
-Little's law $L=\lambda W$ serves as a rough consistency check; strictly, $W$ is a mean, for which the median stands in here. Assuming that the mean number in flight equals the number of threads, $L=8$, and without a lock, $\lambda=8/0.161\approx 50$ files/s, close to the measured 48. With the lock, $8/0.582\approx 14$ also agrees. With the lock, one file completes every 71 to 77 ms on average; compared with the result without it, this points to the folder lock as the main bottleneck.
+Little's law $L=\lambda W$ [8] serves as a rough consistency check; strictly, $W$ is a mean, for which the median stands in here. Assuming that the mean number in flight equals the number of threads, $L=8$, and without a lock, $\lambda=8/0.161\approx 50$ files/s, close to the measured 48. With the lock, $8/0.582\approx 14$ also agrees. With the lock, one new file completes every 76 and 71 ms on average in the two rounds; compared with the result without it, this points to the folder lock as the main bottleneck.
 
-Deletion behaves differently. With one `deleteDocument` call per file, each file still costs about 30 ms on average even with 16 concurrent tasks, the same as a single call measured alone. With the 30 ms measured separately in Section 3.1, 3,654 files need $3654\times 30\ \text{ms}\approx 110$ s, and the deletion phase of a real migration, checks included, also took 110 s. This suggests that the provider largely serializes deletions internally. It is an inference from timing; the provider's locks were not inspected. One MediaStore `applyBatch` that deletes 64 files takes 80 to 130 ms, or 1 to 2 ms per file.
+Deletion behaves differently. With one `deleteDocument` call per file, one file still completes only every 30 ms or so on average even with 16 concurrent tasks (checks included), about the same as a single call measured alone. With the 30 ms measured separately in Section 3.1, 3,654 files need $3654\times 30\ \text{ms}\approx 110$ s, and the deletion phase of a real migration, checks included, also took 110 s. This suggests that the provider largely serializes deletions internally. It is an inference from timing; the provider's locks were not inspected. One MediaStore `applyBatch` that deletes 64 files takes 80 to 130 ms, or 1 to 2 ms per file.
 
 ### 3.5 Consequences for the design
 
@@ -127,31 +236,61 @@ Deletion behaves differently. With one `deleteDocument` call per file, each file
 3. Do not write twice what can be written once (Section 6.4).
 4. Delete in batches, but not at the price of skipping checks (Section 6.6).
 
+### 3.6 Spread and uncertainty of the fits
+
+Medians hide the variation. The table shows the distribution for 8,000 children, in ms, with the samples of three rounds pooled.
+
+| Operation | Samples | Lower quartile | Median | Upper quartile | 90th percentile | Maximum |
+|---|---:|---:|---:|---:|---:|---:|
+| List folder once | 21 | 2,012 | 2,906 | 3,383 | 3,596 | 3,809 |
+| `findFile`, last child | 9 | 14,134 | 14,936 | 16,048 | 16,531 | 16,921 |
+| Query one by identifier | 180 | 1.3 | 1.7 | 2.0 | 2.3 | 6.0 |
+| Create | 45 | 4.4 | 5.3 | 6.7 | 8.8 | 23.7 |
+| Rename | 45 | 36.2 | 41.4 | 47.2 | 60.4 | 87.8 |
+| Delete | 45 | 28.5 | 30.9 | 37.5 | 42.2 | 52.9 |
+
+Least-squares fits of $T(n)=a+bn$ follow. "Fit to medians" uses the six medians and "fit to all samples" uses every raw sample; ± gives the standard error.
+
+| Operation | Slope $b$, fit to medians (ms per child) | Slope $b$, fit to all samples (ms per child) | $R^2$, all samples | Slope in each round |
+|---|---:|---:|---:|---|
+| List folder once | 0.352 ± 0.041 | 0.329 ± 0.015 | 0.79 | 0.35, 0.36, 0.39 |
+| `findFile` | 1.874 ± 0.068 | 1.858 ± 0.048 | 0.96 | 1.74, 2.00, 2.12 |
+| Rename | 0.0010 ± 0.0007 | 0.0010 ± 0.0004 | 0.03 | none above 0.001 |
+| Delete | 0.0006 ± 0.0007 | 0.0008 ± 0.0002 | 0.09 | none above 0.001 |
+
+The slopes in each round are fits to the medians per folder size within that round, listed in ascending order. The standard errors assume independent samples. Samples within a round may be correlated, so the standard errors may understate the uncertainty; the difference between the three rounds serves as a reference. Even if the slope for renaming is real, going from 100 to 8,000 children adds only about 8 ms to a typical 36 ms. That is the sense in which the cost hardly depends on folder size.
+
+### 3.7 Estimating migration time from single operations
+
+Can the microbenchmarks explain the migration on the phone? If a phase handles $m$ files and the microbenchmark gives a throughput of $\lambda$, the estimate is $m/\lambda$.
+
+| Phase | Files $m$ | Throughput $\lambda$ | Estimate | Measured | Estimate / measured |
+|---|---:|---:|---:|---:|---:|
+| Copy, folder lock | 4,500 | 13.6 files/s (commit steps only) | 331 s | about 375 s | 0.88 |
+| Rewrite metadata, folder lock | 1,000 | 5.0 files/s | 200 s | about 270 s | 0.74 |
+| Copy, lock per file name | 4,500 | 43.6 files/s (create, write, rename, with journal) | 103 s | 173 s | 0.60 |
+| Rewrite metadata, lock per file name | 1,000 | 16 files/s | 62 s | about 90 s (extrapolated) | 0.69 |
+| Delete sources one by one | 3,654 | 1 / 29.7 ms | 109 s | 110 s | 0.99 |
+
+With the folder lock, the commit steps alone explain most of the copying time, which agrees with the lock being the main bottleneck. With a lock per file name, the estimate covers only 60% to 70% of the measured time. The rest may come from parts the model leaves out: reading the source, computing digests, storing receipts, confirming names, and the work of the system media service on new files. These were not measured separately, so the new main bottleneck cannot be named. The 90 s in the table are extrapolated from a rate of about 11 files/s; the full duration of that phase was not recorded. That row was measured on `729baa20b` and the copying row on `90fa95c9c`; copying took about 170 and 173 s in the two versions.
+
+The same method gives an estimate for the first approach (`7cfc2c9a8`). It copies one file at a time and calls `findFile` once before creating each file. The name does not exist in the new folder yet, so every call scans all existing children, which costs about as much as finding the last child in Section 3.1. If a folder ends up with $n$ files and already holds $k$ at the $k$-th write, the lookups take
+
+$$\sum_{k=0}^{n-1} b\,k= \frac{b\,n(n-1)}{2},\qquad b=1.87\ \text{ms}.$$
+
+The library has 2,000 files in the root folder, 1,000 covers and 1,500 lyric files. These contribute 3,738, 934 and 2,102 s, about 6,775 s in total, or 1 h 53 min. Interpolating the measured medians instead of using the straight line gives about 7,500 s, or 2 h 5 min. In addition, every cover or lyric file requires another lookup of its subfolder in the root folder, 2,500 in all. With about 2,000 files in the root, listing alone adds about 980 s; the time to read individual names depends on where the subfolder appears and is not included. The first approach therefore needs **more than two hours**, nearly all of it in lookups that grow with the square of the number of files. The previous version indexes the names in the target folders in advance, which removes this part. The estimate only adds up single operations. The first version was not run, the duration of its complete migration is unknown, and the figure should be read as an order of magnitude.
+
+Batch deletion can be broken down in the same way. The two runs deleted 3,674 and 3,599 files in waves of up to 64, or 58 and 57 waves. At 80 to 130 ms per batch call, the calls take only 4.6 to 7.5 s in total, while the deletion phase took 36.7 and 32.5 s. The other 25 to 32 s were not broken down. They may include checks, MediaStore queries, confirmation through SAF, separate journal writes for the 20 changed files (the counter hardly moved for about 12 s, see Section 8.3) and scheduling. The batch call itself is now a small part. Going faster would first require measuring these items separately, and fewer checks would affect the window described in Section 6.8.
+
 ## 4. Download pipeline
 
 ### 4.1 Operation state machine
 
 Each download has a durable record (an operation) in the Room database. The task list on screen is a projection of it. The main states are shown below; a few queueing states, such as waiting for a host or for a storage change, are omitted.
 
-```mermaid
-stateDiagram-v2
-    [*] --> QUEUED
-    QUEUED --> RUNNING
-    RUNNING --> COMMITTING: transferred and validated
-    COMMITTING --> CORE_COMMITTED: audio and core metadata stored
-    CORE_COMMITTED --> ASSETS_ENRICHING
-    ASSETS_ENRICHING --> COMPLETED: final file published
-    QUEUED --> RETRYABLE
-    RUNNING --> RETRYABLE: network error, stall, process restart
-    COMMITTING --> RETRYABLE
-    RETRYABLE --> RUNNING: backoff elapsed
-    RETRYABLE --> INVALID: retries exhausted
-    RUNNING --> CANCEL_REQUESTED
-    RETRYABLE --> CANCEL_REQUESTED
-    CANCEL_REQUESTED --> CORE_COMMITTED: commit happened before the cancel
-```
+![Main states of a download operation and their transitions](./images/saf/operation-states.en.svg)
 
-`CORE_COMMITTED` is the dividing line. A failure before it returns to `RETRYABLE` and keeps the downloaded part in staging if it can still be verified. After it the audio is safe, and a failure affects only the cover, lyrics and tags; the operation can stop at `DEGRADED_COMPLETE` and be completed later. If a cancel request arrives after the commit, the commit wins, so there is never a file on disk whose record says "cancelled".
+`CORE_COMMITTED` is the dividing line. A failure before it returns to `RETRYABLE` and keeps the downloaded part in staging if it can still be verified. After it the staged audio and the core metadata are in the user's folder, and a failure does not require another download. Publication may still have to be recovered; whether a song is published is decided by its publication state and the final audio file. If the cover, lyrics or tags fail, the operation can stop at `DEGRADED_COMPLETE` and be completed later. If a cancel request arrives after the commit, the commit wins, so there is never a file on disk whose record says "cancelled".
 
 State writes use compare-and-set: the SQL condition requires the current state to be one of the allowed predecessors and the user not to have requested a stop. Zero updated rows means that someone else changed the state, and the caller must give up.
 
@@ -175,9 +314,14 @@ A watchdog checks once per second. After 30 seconds without network activity it 
 
 The working file lives in the app-private folder `files/download_staging/<operation id>/`, so the user's folder shows no unfinished download during the network transfer. Resuming raises two questions: can the local bytes be trusted, and is the remote file still the same one?
 
-**Local bytes.** The progress checkpoint is written only after `fsync`. If the file is longer than the checkpoint on recovery, it is first truncated to the checkpoint, because the excess may exist only in the page cache or be half written. Direct transfers synchronize every 1 MiB or 500 ms, so a kill costs at most that much retransmission, provided the remote file is unchanged and resuming is possible.
+**Local bytes.** The progress checkpoint is written only after `fsync`. If the file is longer than the checkpoint on recovery, it is first truncated to the checkpoint, because the excess may exist only in the page cache or be half written. Direct transfers trigger a synchronization after every 1 MiB or 500 ms, so a kill costs only the part since the last checkpoint, provided the remote file is unchanged and resuming is possible. The two values are triggers, not strict limits; the actual amount also depends on the size of each write and on when the checkpoint is saved.
 
 **Remote file.** Equal length does not mean equal content. A direct transfer therefore resumes only if a strong ETag was saved, and sends `If-Range` with it. Without a strong ETag it starts from the beginning. The HTTP specification requires a strong comparison for `If-Range`, and the server should return the full content if the condition fails [6].
+
+![Decisions made when a direct transfer resumes](./images/saf/resume.en.svg)
+
+<details>
+<summary>Steps as text</summary>
 
 ```text
 Resume (direct transfer)
@@ -187,22 +331,60 @@ Resume (direct transfer)
       delete the partial file, send a plain request, done
   if n = 0: send a plain request, done
   request Range: bytes=n-, If-Range: ETag, Accept-Encoding: identity
-  206: Content-Range starts at n, the ETag matches the record, a known
-       body length equals the range, a recorded total is the same → append
+  206: Content-Range starts at n and the ETag matches the record;
+       a known body length equals the length of the range;
+       a recorded total equals the total in Content-Range → append
        otherwise delete the partial file and start again
   200: delete the partial file and take the full content
   416: complete only if "bytes */N" and N = n = file length
        otherwise delete the partial file and start again
 ```
 
+</details>
+
 There are two other transfer modes.
 
 | Mode | Used for | Basis for resuming |
 |---|---|---|
-| Chunked range | googlevideo addresses; parallel if the address carries `lmt` and `clen`, with 4 threads and 512 KiB slices | `itag`, `lmt` and `clen` replace the ETag. Slices queue in memory and are appended and synchronized strictly in order, so the file is always a prefix |
+| Chunked range | googlevideo addresses; parallel if the address carries `lmt` and `clen`, with 4 threads and 512 KiB slices | `itag`, `lmt` and `clen` replace the ETag. If responses carry `Last-Modified`, it must stay the same. Slices queue in memory and are appended and synchronized strictly in order, so the file is always contiguous |
 | HLS | Segmented playlists | A checkpoint follows each written and synchronized segment: playlist digest, next segment index, number of durable bytes, SHA-256 of the durable prefix |
 
-HLS recomputes the SHA-256 of the prefix when it resumes and starts again if anything differs. The parallel mode does not write files with holes. Slices that arrive out of order cost memory, bounded by a 4 MiB window. In return all three modes keep the same property: the working file is a contiguous prefix of the correct result. Whether to continue from its end is then decided by the evidence of each mode.
+HLS recomputes the SHA-256 of the prefix when it resumes and starts again if anything differs. The parallel mode does not write files with holes. Slices that arrive out of order cost memory; the window covers at most 4 MiB of data. In return all three modes resume from the same thing: a contiguous, synchronized piece. Whether it still belongs to the current remote file is decided by the evidence of each mode.
+
+#### Scheduling parallel slices
+
+A single connection to a signed address often cannot use the full bandwidth, and connections may differ in speed by more than ten times. The scheduler ([`RangeSliceScheduler.kt`](../../modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/RangeSliceScheduler.kt)) follows these rules:
+
+- the remaining range is cut into 512 KiB slices, at most 4 requests run at once, and a free connection takes the next slice;
+- at most 8 slices may be taken but not yet written, which corresponds to $8\times 512\ \text{KiB}=4\ \text{MiB}$ of data; duplicate requests have buffers of their own, so actual use can be higher;
+- only when the first slice in line is complete is it written to the file and synchronized with `fsync`, after which the checkpoint moves to its end;
+- if a slice clearly lags and a connection is free, the same range is requested a second time; whichever finishes first counts and the other is cancelled.
+
+The third rule keeps the working file a contiguous prefix. The argument is short: the checkpoint starts at $n$ and the first $n$ bytes are valid; every write starts at the current end and is exactly the next slice; the checkpoint advances only after the write is synchronized. After a kill, everything before the checkpoint is still a prefix, and anything behind it is cut off on recovery. The price is that slices finished out of order but not yet written are downloaded again, at most 4 MiB.
+
+"Clearly lags" is decided as follows. Let $m$ be the median duration of the full slices completed in this download (the larger of the middle two for an even number; no hedging before a full slice has completed), $e$ the time since this request started, $r$ the bytes received, $g$ the time since the first byte, and $\ell$ the slice length. A second request is considered only if $e\ge\max(1500\ \text{ms},m)$, and sent if
+
+$$\begin{cases} e\ge 2m, & r=0\ \text{or}\ g=0,\\[2pt] (\ell-r)\,g/r>2m, & \text{otherwise}.\end{cases}$$
+
+For example, let $m=800$ ms and suppose a slice received 128 KiB within 1,700 ms, with $g=1600$ ms. The remaining 384 KiB would take about $384/128\times1600=4800$ ms, more than $2m=1600$ ms, so a second request is sent. If the whole network becomes slow, $m$ grows as well: with $m=3000$ ms, the same $e$ does not even meet the first condition. On a network that is slow all along, the threshold therefore rises too and duplicate requests are fewer, although one that turns slow suddenly can still cause several in a row. Each slice is hedged at most once; the extra traffic was not measured. A short final slice below 512 KiB does not enter the median, so that slices of different length are not compared.
+
+A response may return only the first part of the requested range; the rest is requested next. If the start or total length is not as expected and no second request for that slice succeeds, the whole working file is discarded and the download starts again. A 416 halves the range and retries, down to 128 KiB, and starts again if that fails too. An ordinary read error discards nothing, and the synchronized part is kept.
+
+#### The HLS checkpoint
+
+The checkpoint file ([`AudioHlsResumeStore.kt`](../../modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioHlsResumeStore.kt)) has these fields.
+
+| Field | Meaning | Check on recovery |
+|---|---|---|
+| `format` | Always written as `hls-resume-v2` | Not checked at present |
+| `playlistDigestSha256` | Digest of the number of segments, each segment's normalized address, durations and similar fields | Must equal that of the current playlist |
+| `nextSegmentIndex` | Next segment to download | Within $[0,\text{segments}]$; if 0, the durable byte count must be 0 |
+| `durableBytes` | Synchronized bytes | Not larger than the actual file; the excess is cut off |
+| `durablePrefixSha256` | SHA-256 of those bytes | Recomputed from the file and must be equal |
+| `operationId` | The download operation it belongs to | Not used if it belongs to another operation; an old checkpoint without an owner is first claimed by the current operation and used once that is saved |
+| `mediaSequence` | First sequence number of the playlist | Not compared separately; the tag is part of the playlist digest |
+
+HLS has nothing like an ETag for the whole file, so two things are checked: the parts of the playlist covered by the digest are unchanged, and the local bytes are unchanged since the checkpoint was saved. If the server replaces the content behind the same segment address, neither check notices. The checkpoint is first written to disk by atomic replacement, and the state in memory is updated only after that succeeds. If the write fails, memory keeps the old value, so the app never believes something was saved that is gone after a restart.
 
 ### 4.5 Retries
 
@@ -210,11 +392,11 @@ One execution makes up to 6 attempts with pauses of 1, 2, 4, 5 and 5 seconds, 17
 
 $$d_k=\min\left(2^{k-1}\ \text{s},\ 300\ \text{s}\right).$$
 
-Automatic retries stop once the number of failures reaches a limit: 8 for transient network errors, 6 for general errors, stalls and storage errors, 3 for missing sources and integrity errors. Having no network and waiting for Wi‑Fi do not count (the latter has no timer either and waits for the network to change), since a long time offline would otherwise use up every attempt. Integrity errors are not retried within the same execution, because an immediate retry would probably give the same result.
+With the limits below, the longest actual wait is 64 seconds, and the cap of 300 seconds is not reached. Automatic retries stop once the number of failures reaches a limit: 8 for transient network errors, 6 for general errors, stalls and storage errors, 3 for missing sources and integrity errors. Having no network and waiting for Wi‑Fi do not count (the latter has no timer either and waits for the network to change), since a long time offline would otherwise use up every attempt. Integrity errors are not retried within the same execution, because an immediate retry would probably give the same result.
 
 ### 4.6 Validation before publication
 
-After the transfer the file must be non-empty, have the expected size, match the MD5 if the source provides one, decode to the expected duration, and keep its size while being inspected.
+After the transfer the file must be non-empty, have the expected size, match the MD5 if the source provides one, have a parsed duration within the tolerance below, and keep its size while being inspected.
 
 A file that is too small always fails. A small excess is tolerated because some servers declare slightly less than they send. The tolerance for duration is
 
@@ -241,20 +423,39 @@ When "clear all downloads" runs concurrently with downloads, the worst case is t
 | `NeriLibrary.json` | Library identifier and format version | Detects a switch to a different library |
 | `NeriIndex/` | Fast index in 32 shards | Only speeds up display; ignored and rebuilt by scanning if damaged |
 
-Whether a song exists is decided by the actual folder listing. Whether it is complete is decided by the completion flag in `.npmeta.json`. The database and the index can both be lost and rebuilt by scanning the folder. References inside the metadata are absolute, however, so they may break if the folder is copied elsewhere with a file manager instead of the app: while preparing the tests, a copied library scanned as 0 songs until its references were rewritten. Changing folders should go through the migration in the app.
+Whether a song exists is decided by the actual folder listing. Whether it is complete is decided by the completion flag in `.npmeta.json` together with the publication state and the final audio file; the flag alone is not enough. The database and the index can both be lost and rebuilt by scanning the folder. References inside the metadata are absolute, however, so they may break if the folder is copied elsewhere with a file manager instead of the app: while preparing the tests, a copied library scanned as 0 songs until its references were rewritten. Changing folders should go through the migration in the app.
 
 ### 5.2 Commit order for one song
 
-1. Reserve a unique final name, write pending metadata into `.tmp/` and read it back.
+![A song passes through private staging, .tmp and its final place](./images/saf/song-commit.en.svg)
+
+1. Choose a final name that is currently unused, write pending metadata into `.tmp/` and read it back.
 2. Write the audio from private staging into `.tmp/`.
 3. Mark the audio as committed and update the database.
-4. Write cover and lyrics in parallel, then the tags embedded in the audio.
-5. Write the metadata with the completion flag.
-6. Publish the audio from `.tmp/` to the root, verify it and update the ledger.
+4. Write cover and lyrics in parallel.
+5. Write the tags embedded in the audio.
+6. Write the metadata with the completion flag.
+7. Publish the audio from `.tmp/` to the root, verify it and update the ledger.
 
-The audio appears under its final name last, so step 6 is the only point at which another player could see an unfinished file. This step copies rather than moves, because not every provider supports moving between folders. During the copy the final name refers to a file that is not complete yet. A "publication pending" flag in the metadata keeps this app from treating it as a finished song, but other apps do not see the flag. A receipt (source, target, owner, SHA-256) is stored before the copy starts. After an interruption the target is rewritten only if every item matches; otherwise the audio is kept and waits for recovery.
+The audio appears under its final name last, so step 7 is the only point at which another player could see an unfinished file. This step copies rather than moves, because not every provider supports moving between folders. During the copy the final name refers to a file that is not complete yet. A "publication pending" flag in the metadata keeps this app from treating it as a finished song, but other apps do not see the flag. A receipt (source, target, owner, SHA-256) is stored before the copy starts. After an interruption the target is rewritten only if every item matches; otherwise the audio is kept and waits for recovery. The checks cover the content of the source and the identity of the target, not the current content of the target. If another app has edited this unfinished file in place, that edit is overwritten.
+
+The fields of the publication receipt and their use are as follows. The owner is stored in the metadata around the receipt and is checked as well:
+
+| Field | Content | Check after an interruption |
+|---|---|---|
+| `sourceName`, `sourceReference` | The source in `.tmp/` | The name must match, and so must the document identifier if the caller supplies one |
+| `targetName`, `targetReference` | The target in the root folder | Must equal the name and document identifier supplied by the caller |
+| `sha256` | Digest of the source | Recomputed and compared if the source still exists |
+| `fileIdentity` | Device and inode number of the target, private folders only | Confirmed again after opening, and only then is the file truncated |
+
+Recovery first checks the ownership of the receipt and the identity of the target. Once both are confirmed, there are three outcomes. If the source exists and its digest matches, the target is truncated, copied again and verified. If the source is definitely gone (lost permission or a failed query does not count) and the target's digest equals `sha256`, the copy had finished and only the final steps are missing, so work continues from there. In every other case the existing files are kept, no copy is started, and the next recovery tries again. A repeated copy can itself fail and leave an incomplete target, which the next recovery handles by the same rules. `fileIdentity` guards against one particular case: between the check and the opening, the target is replaced by the user's own file of the same name.
 
 ### 5.3 SAF write protocol for one file
+
+![The complete write of one file, with the part inside the lock framed by a dashed line](./images/saf/write-protocol.en.svg)
+
+<details>
+<summary>Steps as text</summary>
 
 ```text
 write(folder P, name x, content b)
@@ -271,23 +472,27 @@ write(folder P, name x, content b)
       if E exists: rename E to backup B, confirm the name
       rename T to x; query the returned identifier, confirm the name is exactly x
       delete B and confirm
-    provider cannot rename, E absent: create x directly and copy from T
+    provider cannot rename, E absent: create x directly, copy from T, confirm the name, delete T
     provider cannot rename, E exists: report unsupported, leave E alone
   release commitLock
   success: temporary-file journal ← remove T
   failure or cancellation: reconcile with the journal, delete only what is confirmed to be T
 ```
 
+</details>
+
 The temporary file is written outside the lock. If the provider can rename, only queries, the content guard, renames, confirmations and the deletion of the backup remain inside; otherwise the copy of the whole file is inside as well. Confirming the name after a rename is essential: the provider may turn `x.lrc` into `x (1).lrc`, in which case the write succeeded but did not produce the file the caller asked for. It is also the fallback for an incomplete listing: if the listing missed x, a provider that avoids the clash or reports an error makes the write fail and roll back. A provider that silently overwrites on rename would not be caught here. How providers behave in this case was not tested specifically.
 
 ### 5.4 Crash points
+
+![What name x, the backup and the temporary file hold after each step of a replacement](./images/saf/crash-states.en.svg)
 
 Suppose a replacement is killed at one of these points:
 
 | Killed | State of the user's folder | Recovery |
 |---|---|---|
 | While writing the temporary file | Old file intact, one extra temporary file | Deleted at startup according to the journal, only if its name still carries this write's random token |
-| After the old file became the backup | Name x is missing; backup and temporary file exist | Startup deletes the temporary file; the next write to x by name restores the backup if there is only one, and stops if there are several |
+| After the old file became the backup | Name x is missing; backup and temporary file exist | Startup deletes the temporary file; the next write to x by name restores the backup if exactly one is recoverable, and stops if there are several |
 | After the temporary file became x | New file intact, one extra backup | The next write to x by name deletes the backup, unless it is protected |
 | After the backup was deleted | New file intact | Nothing to do |
 
@@ -308,23 +513,28 @@ Renaming the backup and writing the list can both fail, and each serves as the f
 
 ### 5.6 Create-only writes
 
-Rebuilding a missing file requires that the name is still free. On SAF the caller first establishes that the name is free; the write then performs one rename and confirms the resulting name. If the name is taken, the provider reports an error or chooses another name. Both count as failures, and only the document written here is cleaned up. FileRoot can be stricter: the content goes to a temporary file, is synchronized and is published as x through a hard link. The system call fails if the target exists, so the check and the creation are one atomic operation.
+Rebuilding a missing file requires that the name is still free. On SAF the caller first establishes that the name is free; the write then performs one rename and confirms the resulting name. If the name is taken, a provider that reports an error or chooses another name makes the write fail, and only the document written here is cleaned up. With a provider that silently overwrites a file of the same name on rename, these checks cannot guarantee create-only behaviour (Section 5.3). FileRoot can be stricter: the content goes to a temporary file, is synchronized and is published as x through a hard link. The system call fails if the target exists, so the check and the creation are one atomic operation.
 
 Some older storage does not support hard links. There the file is created with `O_CREAT|O_EXCL` and written directly, and a kill half-way leaves a damaged final file. A marker containing the intended content is therefore stored before the creation, and the file's inode identity is recorded after it. Recovery deletes the file only if the identity matches and the existing content is a **strict prefix** of the intended content. Both conditions are needed. Identity alone could delete the result of the user continuing to edit that file; a prefix check alone could delete an empty file that someone else has just created, since an empty file is a prefix of anything.
 
 ### 5.7 Listing and caching
 
-One query returns identifier, name, type, size and modification time. A result with `EXTRA_LOADING` or `EXTRA_ERROR` is marked incomplete. The folder cache, rollback and backup protection never use it to prove that a name is absent. The lookup of an existing file in an ordinary write does not check this mark yet and relies on the name confirmation in Section 5.3. If a folder that used to have content suddenly lists as empty, two consecutive identical results are required before this is believed. Queries run on at most 4 threads with a 10-second timeout, and concurrent queries for the same folder are merged.
+One query returns identifier, name, type, size and modification time. A result with `EXTRA_LOADING` or `EXTRA_ERROR` is marked incomplete. The folder cache, the check of the target name during a rollback, and the checks made while protected backups exist never use it to prove that a name is absent. The mark is not yet checked when an ordinary write looks up an existing file, in the listing interface of the storage layer, or when leftover backups are settled while none is protected; the listing interface currently always reports a complete result. Not every path therefore meets I5. The ordinary write relies on the name confirmation in Section 5.3. If a folder that used to have content suddenly lists as empty, two consecutive identical results are required before this is believed. Queries run on at most 4 threads with a 10-second timeout, and concurrent queries for the same folder are merged.
 
 ### 5.8 Locking by file name
 
-Each folder used to have a single commit lock, so 8 worker threads actually queued (Section 3.4). With a lock per file name, commits to different names can run in parallel. The difficulty is that different names do not always mean different files:
+Each folder used to have a single commit lock, so 8 worker threads actually queued (Section 3.4). With a lock per file name, commits to different names can run in parallel; they still wait if the state of the target is unknown, if the name may be rewritten, or if they happen to share a stripe. The difficulty is that different names do not always mean different files:
 
 - shared storage ignores case, so `Song.lrc` and `song.LRC` are the same file;
 - names are compared after Unicode normalization, so "é" as one code point equals "e" plus a combining accent;
 - providers rewrite names. Review produced a counterexample: A writes `x.lrc` as create-only and receives `x (1).lrc` because of a clash, while B is replacing `x (1).lrc`. When A rolls back by deleting the document it received, it deletes what B has just committed.
 
 There are therefore two levels: a read-write lock per folder and 64 global striped locks.
+
+![Which lock is taken, depending on the target state and the file name](./images/saf/lock-choice.en.svg)
+
+<details>
+<summary>Steps as text</summary>
 
 ```text
 commitLock(P, x)
@@ -334,9 +544,22 @@ commitLock(P, x)
       take the write lock of P
 ```
 
+</details>
+
 `key(x)` drops default-ignorable code points of the Basic Multilingual Plane, applies NFKD, then twice converts to upper case, to lower case and to NFKD, which approximates case folding, and finally removes combining marks. The full-width `Ｓｏｎｇ.FLAC` and `song.flac` get the same key, for example. It merges too much on purpose: treating two files as one costs a little parallelism, whereas the opposite mistake could damage data. A test checks the folding for each of the 1,506 code points that change in Unicode 15.1.
 
-"Will not be rewritten" requires that the name is not empty, contains no characters illegal on FAT, no control or format characters, line or paragraph separators, private-use or unassigned code points and no surrogates, does not begin or end with white space or a dot, does not have the form `… (n)` or `… (n).ext`, and is at most 200 bytes long in UTF-8. The last limit comes from the backup name: `.` + name + `.` + UUID (36 bytes) + `.backup` (7 bytes) is 45 bytes longer than the original, and a file name may have at most 255 bytes. This allows 210 bytes for the original; the implementation uses the more conservative 200.
+Some examples, with the computed key:
+
+| File name | Key | Remark |
+|---|---|---|
+| `Ｓｏｎｇ.FLAC` | `song.flac` | NFKD turns full-width letters into ordinary ones, then case is unified |
+| `Straße.lrc` | `strasse.lrc` | "ß" becomes "SS" in upper case |
+| `STRASSE.lrc` | `strasse.lrc` | Same key as the row above; the two wait for each other |
+| `Café.lrc`, "é" as U+00E9 | `cafe.lrc` | The accent is removed after decomposition |
+| `Café.lrc`, "e" followed by U+0301 | `cafe.lrc` | Looks the same as the row above and has the same key; the file system decides whether they are one file |
+| `Cafe.lrc` | `cafe.lrc` | A different file from the two rows above, but it still waits: this is the intended excess merging |
+
+"Will not be rewritten" is judged from the name alone; the provider is not asked. It requires that the name is not empty, contains no characters illegal on FAT, no control or format characters, line or paragraph separators, default-ignorable code points of the Basic Multilingual Plane, private-use or unassigned code points and no surrogates, does not begin or end with white space or a dot, does not have the form `… (n)` or `… (n).ext`, and is at most 200 bytes long in UTF-8. The last limit comes from the backup name: `.` + name + `.` + UUID (36 bytes) + `.backup` (7 bytes) is 45 bytes longer than the original, and a file name may have at most 255 bytes. This allows 210 bytes for the original; the implementation uses the more conservative 200.
 
 Different names may share a stripe, which only causes waiting. With 8 threads and evenly distributed keys, the probability that at least two collide is
 
@@ -344,28 +567,100 @@ $$1-\prod_{i=0}^{7}\left(1-\frac{i}{64}\right)\approx 0.37 .$$
 
 A colliding pair runs one after the other and the rest are unaffected, so the number of stripes was not increased. Requesting the write lock of a folder while holding its read lock would deadlock; the code throws an exception in that case.
 
+### 5.9 Properties of the write protocol
+
+These are arguments, not formal proofs. They assume the system model in Section 1.5 and a provider that does not silently overwrite an existing file on rename. Properties 1 and 3 also require that no other app touches these files at the same time and that completed writes survive the end of the process.
+
+**Property 1: whenever the process is killed, the user's folder holds at least one complete copy of the old or the new content of x.** Follow the steps in Section 5.4. Before E is renamed to B, the old content is at x. After that and until B is deleted, the old content is at B. B is deleted only after x has been confirmed to be the new document, and by then the new content is complete. If the process is killed during a rename call, the call either took effect or did not, and both results appear in the figure. Note that "the folder holds the content" does not mean "under the right name": in the third column, x is missing for a while.
+
+**Property 2: a rollback deletes only document identifiers obtained by this write.** It deletes the document returned by the rename and the temporary file's own identifier, and deletes nothing it cannot query. What currently occupies the name x decides only whether the backup can be renamed back, not what is deleted. A file created by another app at a different path is therefore never selected, even if its size, time and content are the same. There is one known gap. The system storage provider builds document identifiers from paths. If another app recreates the file at the path of x or of the temporary file before the rollback, or edits it in place, the identifier stays the same and the rollback cannot tell the difference. SAF offers no identifier that is independent of the path, so nothing further is done about it.
+
+**Property 3: two commits running in parallel in one folder never act on the same file.** Let their names be $x$ and $y$. If either name does not satisfy the rules of Section 5.8, that commit takes the write lock, and the two do not overlap. Otherwise the provider is assumed to keep the names, so the actual names are $x$ and $y$. If the file system considers them equal, then $\text{key}(x)=\text{key}(y)$, both use the same striped lock, and again they do not overlap. Two commits that do overlap therefore concern different files.
+
+Property 3 depends on "equal for the file system implies equal keys". Tests cover this, but they do not prove it: they check every code point that changes under the case folding table of Unicode 15.1. If a kernel uses a newer Unicode table, the added code points are not covered. Folder locks are also separate for each grant: one physical folder reached through two different grants has two locks, and the code does not recognize such aliases. The locks also work only within this process and have no effect on other apps; on that side the protection is Property 2 and the confirmation of names.
+
+### 5.10 Scanning the downloaded library
+
+A scan turns the content of the folder into a list of songs. The folder is the authority (Section 5.1), so it is checked every time the app starts, but the user should not have to wait for it.
+
+![The scan, from starting the app to publishing the library](./images/saf/scan-flow.en.svg)
+
+**Show first.** At startup the library saved last time is read from the database. If the database has no usable record, the fast index in `NeriIndex/` is read from the folder. The index is divided by $\text{SHA-256}(\text{stableKey})$ into 32 JSON shards, each with a format version and a checksum. A damaged shard is ignored, and the scan fills the gap. This step only serves to show something soon; the result of the scan replaces it.
+
+**List once.** One query per folder returns the identifier, name, type, size and modification time of all children. For a library of $F$ files, the first approach made 4 more queries per file, about $4F$ cross-process calls. Now there are three listing queries, for the root, `Covers` and `Lyrics`, regardless of $F$, which only affects the number of rows returned. Per-file queries are used only if a provider does not support the required columns.
+
+**Read only changed metadata.** A listing yields files; song title, source and cover reference are in `.npmeta.json`. With $M$ the set of metadata files and $C$ the cache of earlier parsing results, only
+
+$$\{\,m\in M : (\text{identifier},\text{size},\text{modification time})(m)\neq C(m)\,\}$$
+
+has to be read, together with files whose modification time is unknown. If nothing changed, the set is empty and none of the metadata of 1,000 songs is opened. Files that must be read are read 4 at a time.
+
+**Merge requests.** Startup, opening a page and reconciliation after a download may all ask for a scan. Only one scan runs per folder. Ordinary requests share the running one. If an ordinary scan is running and a new request demands a forced refresh, one more scan is queued behind it, and any number of further requests adds no other.
+
+**Refuse bad results.** A scan takes seconds, during which the folder and the library may change, and the provider may return a wrong listing. A result is published only after these checks:
+
+| Situation | Handling |
+|---|---|
+| Listing of the root folder incomplete (still loading, error, timeout) | Keep the previous library and scan again later |
+| There were songs before and the listing is empty now | Confirm again; meanwhile check whether known files still exist, without one query per song |
+| Cover or lyrics folder incomplete | Keep the previous list of covers or lyrics |
+| Metadata temporarily unreadable | Keep the previous library and retry later |
+| A song was added, deleted or edited during the scan | Discard this result and scan again |
+| A batch deletion or "clear downloads" is running | Scan after it ends |
+
+The fifth row uses revision numbers. Every change to the library increases the number; the scan records it at the start and compares it before publishing, and gives up if it differs. Otherwise this order would be possible: the scan finishes listing, a download then completes and its song appears, and finally the scan publishes its older list and the song disappears from the screen.
+
+**Save.** After a scan passes the checks, the database is updated, and only index shards whose content changed are rewritten. If a new song was written to the index during the scan, the full write of this scan is dropped, because it is based on an older state of the folder.
+
+### 5.11 How a finished download enters the library
+
+![Two ways into the library: finished downloads and music already on the phone](./images/saf/add-song.en.svg)
+
+When the commit of Section 5.2 is done, the app already knows everything about the song: the identifier, name and size of each file, as well as title, artist and cover. It does not need a scan to discover it. Each file is added to the in-memory folder snapshot once it is written. After the final audio is published and recorded in the ledger, the song is added to the library, replacing an existing entry of the same song, the screen updates, and the task is marked as complete.
+
+Three records are then written in the background, each concerning only this song:
+
+| Record | What is written | On failure |
+|---|---|---|
+| The library in the database | Changed rows; written 1.2 seconds after the last change, with the changes in between merged | The complete library is written instead; if that fails too, a scan is scheduled |
+| The single-song record in the database | One row for this song | Logged, and filled in by a later scan |
+| The fast index in the folder | 1 of 32 shards, about 31 songs per shard for 1,000 songs | A forced scan is scheduled |
+
+These records may be written late because the folder can rebuild all of them. The files are already in the user's folder and the metadata carries the completion flag, so even after a kill at this point the next scan finds the song.
+
+**The cost is not entirely independent of library size.** Comparing the old and new list and rewriting the complete backup in app-private storage still grow with the number of songs, but both stay within the process or private storage and do not go through SAF. Choosing a unique file name needs the names already in the folder. They are listed once and cached for 60 seconds; the first write after that lists the folder again. With the slope of Section 3.2, one listing of 2,000 children takes about 0.7 s, and not every song pays for it.
+
+**When a scan still happens.** A failed index write, a timeout while adding cover or lyrics, audio that cannot be found right after it was written, and a batch download that starts without a complete folder snapshot. In the last case the scan runs in the background and does not block the first transfer.
+
+### 5.12 Importing music already on the phone
+
+Besides downloads, the user can add music that is already on the phone, by choosing a folder or scanning the whole device. The files stay where they are and are neither copied nor changed.
+
+**Finding the files.** A scan of the whole device queries only the system media library (MediaStore), and one query returns title, artist, album, duration and path of all music. For a folder, the app queries the media library first and then walks the folder tree, because the media library contains only files that have been indexed, and a song copied a moment ago may be missing. The two results are merged without duplicates. The walk uses one query per folder for all children, plus queries of the cover and lyrics subfolders to match them with songs.
+
+**Show first, read tags later.** Reading the tags embedded in audio requires opening the file, which is slow on SAF. The app first builds song entries from file names. With up to 256 songs, tags are read right away, up to 24 in parallel. With more, the list is returned first, and tags are read in the preview and completed before the import.
+
+**The user decides.** The preview lists the songs found, and only the selected ones are added. The others are recorded too, because the next automatic refresh would otherwise add them as new. The record is written before the import: if it cannot be saved, nothing is imported.
+
+**Automatic refresh.** When it is enabled, the app scans these sources again at startup, when a related page is opened, and when the system media library changes. It first waits for a series of changes to settle (0.3 s for page requests, 3 s for media library changes), and two refreshes are at least 20 seconds apart. Each source has a table from file to modification time, against which a refresh compares:
+
+| Result | Handling |
+|---|---|
+| New file | Read its tags and add it, except files downloaded by the app and folders the user has removed |
+| Modification time changed | Read the tags of this file again |
+| Moved, but with the same media library identifier | Update the location and keep title, artist and cover edited by the user |
+| Unchanged | The file is not opened |
+| An existing entry was not found | Establish that the file really does not exist, check again after 2 seconds, and only then remove the entry; keep it if in doubt |
+
+If a scan does not finish completely, the table of that source stays as it was, and the next refresh tries again. There are no timings for this part.
+
 ## 6. Folder migration
 
 ### 6.1 Phases
 
 When the user changes the download folder, the app moves the whole library. A library of 1,000 songs has about 4,500 files: 1,000 each of audio, metadata and covers, and 1,500 lyric files.
 
-```mermaid
-flowchart TD
-    A["Take the folder lease, wait for downloads to settle"] --> B["List the source folder completely"]
-    B --> C["Plan target names, journal: PLANNED"]
-    C --> D["Copy audio, covers and lyrics in parallel, hashing on the way"]
-    D --> E["Write final metadata with corrected references"]
-    E --> F["Verify every target"]
-    F --> G["Store cleanup receipts first, then journal: TARGETS_VERIFIED"]
-    G --> G2["Remove backups of replaced files; stop on failure"]
-    G2 --> H["Delete source files"]
-    H --> I["Journal: DIRECTORY_COMMITTED"]
-    I --> J["Switch the folder setting, publish the new library"]
-    F -- "any failure" --> R["Roll back: delete new targets, restore backups; sources untouched"]
-    H -- "killed and restarted" --> K["Resumed cleanup (6.5)"]
-    K --> I
-```
+![All phases from taking the lease to switching folders](./images/saf/migration-phases.en.svg)
 
 If a single target fails verification, the deletion phase is not entered (I1). Copying uses 8 parallel workers when either side is SAF and 16 when both sides are private folders. Deletion uses 16.
 
@@ -381,13 +676,30 @@ If a single target fails verification, the deletion phase is not entered (I1). C
 | Content check flag | When a target is missing or its identifier is no longer valid, before dealing with it | Every later deletion must compare content |
 | `DIRECTORY_COMMITTED` | After the sources are dealt with, before the setting changes | No more copying or deleting; the replacement journal and cleanup receipts are verified again, then the folder is switched |
 
-Every journal write confirms that the current job still owns the request. If the user has started another migration, the write fails and the old job stops. An early implementation ignored this failure, so a superseded job could continue deleting; it now throws.
+Every journal write confirms that the current job still owns the request. If the user has started another migration, the write fails and the old job stops at that point; nothing is checked between two writes. An early implementation ignored this failure, so a superseded job could continue deleting; it now throws.
 
 Copy receipts used to rewrite the whole index after every 16 files. For 4,500 files there are 282 batches (the last with 4 files), each decoding all previous receipts, which adds up to about
 
 $$\sum_{j=1}^{281}16j\approx 6.3\times10^{5}$$
 
-decodings. The implementation went over the index several times per batch; counted from the source, it performed 1,902,936 decodings and 564 full writes; the number of decodings and the amount of data written were quadratic in the number of files. Now the verified index is cached, each batch encodes only its own receipts and writes only those that changed, which removes the quadratic decoding. The index itself is still regenerated for each batch, but each entry is only a digest string.
+decodings. The implementation went over the index several times per batch; counted from the source, it performed 1,902,936 decodings and 564 full writes; the number of decodings and the amount of data written were quadratic in the number of files. Now the verified index is cached, each batch encodes only its own receipts and writes only those that changed, which removes the quadratic decoding. The complete index is still regenerated for each batch, so the amount written still depends on the number of files, but each entry is only a digest string.
+
+After a restart, the journal phase and the state of the folder together decide which path is taken. The order matters: first the phase and whether a plan exists, then replacements and the completeness of cleanup receipts, and only then what remains in the source folder. If several rows apply, the condition checked first decides:
+
+| Journal | Source folder | Handling |
+|---|---|---|
+| Only a request, no plan | Available | Start from the beginning |
+| `PLANNED`, cleanup receipts incomplete | Available | Keep the original target names; files whose copy receipts still match source and target are not copied again |
+| `PLANNED` or `TARGETS_VERIFIED`, cleanup receipts complete, no replacements | Available, remaining files match the plan | Resumed cleanup (Section 6.5) |
+| Same, but remaining files do not match the plan | Available | Full procedure; if a kept list or the content check flag exists, stop and wait for the user |
+| Migration with replacements | Available | Full procedure; backups left by replacements are handled according to the journal |
+| Not finished | Unavailable | Keep the journal and retry later; this does not count as "the sources are gone" |
+| No journal | Unavailable | If the target was committed earlier, verify it and finish; otherwise report a failure |
+| Not finished, cleanup receipts complete | Available, but nothing to migrate | Verify all targets again and write `DIRECTORY_COMMITTED`; the lower bound on the number of audio files must also hold before switching |
+| Not finished, cleanup receipts incomplete | Available, but nothing to migrate | Treat the listing as incomplete and retry later |
+| `DIRECTORY_COMMITTED` | Any | Verify the replacement journal and cleanup receipts again, then switch folders |
+
+`PLANNED` together with complete cleanup receipts looks contradictory, but it has two sources. The current code stores the receipts first and updates the phase afterwards, and may be killed in between. Older versions set the phase back to `PLANNED` when their recovery failed but did not delete the receipts. Receipts are written only after every target has passed verification, so they are more trustworthy than the phase. "Complete" means that there are as many receipts as recorded sources, each one valid and no source repeated; each remaining file is also matched to its own receipt.
 
 ### 6.3 When the target already has files
 
@@ -397,19 +709,24 @@ Names that differ only in case, and whose correspondence cannot be determined, a
 
 ### 6.4 Writing metadata once
 
-A metadata file contains references (URIs) to the cover and lyrics. After the copy they must point to the new files, whose URIs are known only once those files exist. Metadata used to be copied unchanged and then rewritten one by one after everything else. A rewrite is a replacement, which costs two renames and one deletion on SAF, or about four and a half minutes for 1,000 files.
+A metadata file contains references (URIs) to the cover and lyrics. After the copy they must point to the new files, whose URIs are known only once those files exist. Metadata used to be copied unchanged and then rewritten after everything else, in parallel but with commits in a queue. A rewrite is a replacement, which costs two renames and one deletion on SAF, or about four and a half minutes for 1,000 files.
 
 Metadata refers only to the audio, cover and lyrics of the same song, never to other metadata. It is therefore enough to copy the other files first and compute the final content before metadata is written for the first time. Let $R_a$ be the reference mapping of non-metadata files, $R$ the complete mapping, and $\rho(m,R)$ the result of rewriting source metadata $m$. If $m$ contains no reference to metadata, then
 
 $$\rho(m,R_a)=\rho(m,R).$$
 
-The premise follows from the format definition, but the implementation does not rely on it blindly. The rewrite phase still computes $\rho(m,R)$ with the complete mapping and skips a file only if the digest equals what was written; otherwise it rewrites the file as before. All 1,000 files were skipped in the phone run, and the fallback was never used. The old two-step procedure remains in use when the target is a private folder, when there are replacements, or when a file failed to copy.
+The premise follows from the format definition, but the implementation does not rely on it blindly. The rewrite phase still computes $\rho(m,R)$ with the complete mapping and skips a file only if the digest equals what was written; otherwise it rewrites the file as before. All 1,000 files were skipped in the phone run, and the fallback was never used. The old two-step procedure remains in use when the target is a private folder, when the metadata file replaces an existing one, or when an earlier file failed to copy.
 
 ### 6.5 Resumed cleanup
 
-After a kill during deletion, the source folder holds some of the files and the target folder is complete. The first implementation treated this as an ordinary retry. It planned again, entered the copy procedure, tried to read deleted sources while rewriting metadata, rolled back, and stopped after using up its attempts. No data were lost, since the target was complete, but the migration could not finish and the app kept pointing at the old folder with only part of the songs. Forcing the app to stop after 611 songs had been deleted reproduced this on the phone.
+After a kill during deletion, the source folder holds some of the files and the target folder is complete. The first implementation treated this as an ordinary retry. It planned again, entered the copy procedure, tried to read deleted source metadata while rewriting it, rolled back, and stopped after using up its attempts. No data were lost, since the target was complete, but the migration could not finish and the app kept pointing at the old folder with only part of the songs. Forcing the app to stop after 611 songs had been deleted reproduced this on the phone.
 
 If the journal holds complete cleanup receipts, a restart now takes a different path:
+
+![Decisions and steps of the resumed cleanup](./images/saf/resumed-cleanup.en.svg)
+
+<details>
+<summary>Steps as text</summary>
 
 ```text
 Resumed cleanup
@@ -422,11 +739,12 @@ Resumed cleanup
      otherwise do not take this path
   2. Read every target again according to its receipt and compute SHA-256
        equal                                        → accept
-       identifier changed, found by name and equal  → update the receipt
+       identifier changed, found by name and equal  → set the content check
+                                                      flag, update the receipt
        metadata differs only in sourceModifiedAtMs,
          or is missing under its name               → repair
-       any other difference, or a failed query      → stop, delete nothing
-  3. Repair: recompute from the source metadata; the digest must equal h(s)
+       any other difference, or a failed query      → stop, delete no source
+  3. Repair: the source metadata must still exist; recompute from it; the digest must equal h(s)
      in the receipt; write it, then read all targets again
   4. Write the journal once more to confirm ownership of the request
   5. Check and delete the remaining sources in batches (6.6)
@@ -434,19 +752,26 @@ Resumed cleanup
      (changed files kept on purpose are not failures)
 ```
 
-Step 1 lists twice because the first listing also parses metadata and takes longer; a file changed in the meantime is caught by the second. A size of 0 may mean unknown and does not prove that a file is unchanged (I5).
+</details>
 
-Step 3 deals with what older versions left behind. When their recovery failed, they rewrote target metadata with a different rule for filling in the time, so the content differed in the single field `sourceModifiedAtMs`, and they could leave individual files under a backup name. A repair does not accept "looks about right": the digest of the recomputed bytes must equal the digest verified originally, and the existing target may differ only in that one field. An early version merely required "equal apart from the time". Review pointed out that this would accept wrong references, so the original digest became the criterion.
+Step 1 lists twice because the first listing also parses metadata and takes longer; a change made in the meantime is caught by the second if it shows in size or time, and otherwise only by comparing content. The second listing considers only files in the plan; other new files are neither compared nor deleted. A size of 0 may mean unknown and does not prove that a file is unchanged (I5).
+
+Step 3 deals with what older versions left behind. When their recovery failed, they rewrote target metadata with a different rule for filling in the time, so the content differed in the single field `sourceModifiedAtMs`, and they could leave individual files under a backup name. A repair requires that the corresponding source metadata is still in the old folder; otherwise the migration stops. It also does not accept "looks about right": the digest of the recomputed bytes must equal the digest verified originally, and the existing target may differ only in that one field. An early version merely required "equal apart from the time". Review pointed out that this would accept wrong references, so the original digest became the criterion.
 
 When a target is missing or its identifier is no longer valid, the content check flag is set in the journal before the target is relinked or rebuilt. If the process is killed after the rebuild, the next run cannot see that a target had been missing. A missing target also means that the assumption "nobody has touched the files since they were verified" no longer holds, so deleting a source must compare content from then on, not only size and time.
 
-If the remaining files do not match the plan, control returns to the full procedure. If the journal already has kept sources or the content check flag, however, the full procedure would rebuild the journal and lose them, so the migration stops and waits for the user.
+If the source folder cannot be listed completely for the moment, the journal is kept and the attempt is repeated later. If the remaining files do not match the plan, control returns to the full procedure. If the journal already has kept sources or the content check flag, however, the full procedure would rebuild the journal and lose them, so the migration stops and waits for the user.
 
 ### 6.6 Checks before deletion
 
 In an ordinary migration, deletion follows verification directly and sources are not compared one by one again. A resumed cleanup may run hours later, and the user may have edited files in between. Each source is therefore compared with the plan before it is deleted: first name, size and modification time. With the content check flag set, the target's SHA-256 must also still be $h(s)$, and the source's SHA-256 must equal the value recorded during the copy. Older receipts may lack a source digest. Audio, covers and lyrics are copied byte for byte and can be compared with the target digest instead; metadata is rewritten, so it cannot be shown to be unchanged and is always kept.
 
-The longer the time between check and deletion, the more changes can be missed, while checking and deleting one file at a time is too slow (Section 3.4). The compromise works in waves of 64:
+The longer the time between check and deletion, the more changes can be missed, while checking and deleting one file at a time is too slow (Section 3.4). The compromise works in waves of up to 64:
+
+![Checks, batch deletion and follow-up for one wave of 64 source files](./images/saf/checked-waves.en.svg)
+
+<details>
+<summary>Steps as text</summary>
 
 ```text
 for each wave W (64 files)
@@ -466,6 +791,8 @@ for each wave W (64 files)
   verdict "unavailable": do not delete now, report a retryable failure
 ```
 
+</details>
+
 Three details come from problems found in review or testing.
 
 1. **"Changed" is final.** One version merely removed a changed file from the batch and then checked it again. If the user restored the original size and time at that moment, the file could still be deleted.
@@ -478,9 +805,41 @@ A resumed cleanup has its own steps: checking, repairing metadata, checking agai
 
 ### 6.8 Windows that cannot be closed
 
-SAF has no compare-and-delete. If the last check ends at $t_c$ and the deletion takes effect at $t_d$, a change made by another app within $(t_c,t_d)$ may disappear together with the file. For a single deletion the window is one provider call. For a batch it is the time the rest of the wave needs for its quick checks plus the batch call of 80 to 130 ms, partly covered by the condition in the delete statement. The same kind of window exists for renames and replacements.
+SAF has no compare-and-delete. If the last check ends at $t_c$ and the deletion takes effect at $t_d$, a change made by another app within $(t_c,t_d)$ may disappear together with the file. For a single deletion, the window consists of scheduling, queueing and execution in the provider after the last check; if content is compared as well, the time to read both files is added. A batch also waits for the quick checks of the rest of the wave, partly covered by the condition in the delete statement. A whole batch call took 80 to 130 ms; the actual window of each file was not measured. The same kind of window exists for renames and replacements.
 
 One further guarantee is weaker. A "changed" verdict found within a wave is written to the kept list only after the batch deletion of that wave returns. If the process is killed exactly in between, the verdict is lost and the next run has to judge again. If the change still shows in size or time, the remaining files do not match the plan, the migration returns to the full procedure or stops, and the user may have to start it again. If only the content check reveals it, that file is kept and the rest continues. If the file has meanwhile been restored to its original size and time and the content check is off, the change can no longer be recognized.
+
+### 6.9 Why a kill half-way does not lose songs
+
+This section explains why the invariants of Section 1.4 hold at each point of termination. Again this is an argument, not a formal proof.
+
+**I1 (evidence before deletion).** In the ordinary procedure the order is: all targets pass verification, cleanup receipts are stored, `TARGETS_VERIFIED` is written, backups are removed, sources are deleted. Each step waits until the previous one has been stored successfully. If the process is killed before the receipts are stored, no source has been deleted. If it is killed later, every source has a receipt. A resumed cleanup requires complete receipts and reads all targets again before it deletes anything. When $s$ is deleted, $h(s)$ has therefore been stored. This guarantees that a deletion has evidence behind it. If another app deletes or damages the new file after the verification, the journal cannot bring the content back.
+
+**Running again is safe.** Let the sources not yet dealt with at the start of a recovery be
+
+$$U=\{\,s\in S\setminus K : s\ \text{is still in the old folder}\,\}.$$
+
+As long as recovery stays on the resumed cleanup path, $S$ is the original plan; files that appear later do not belong to it and are not deleted. If control returns to the full procedure, the plan is rebuilt from the folder as it is then. In the first case, each successful deletion, and each decision to keep a file that has reached the journal, removes one element from $U$, and no step adds one unless another app recreates such a file at its old path. If every run deals with at least one file and saves the result, $U$ is empty after finitely many runs. The migration then completes in the first run in which the targets pass verification again and the journal is written.
+
+**The conditions of this argument matter.** Checking the targets again stores no intermediate result and starts from the beginning at each launch. In the last run of Section 8.3, the deletion phase took 32.5 of 58 seconds, and the other 25.5 or so cover startup, listing, checking and the final steps after deletion, which were not recorded separately. A process that is always killed within that time makes no progress. Nothing is lost in that case, but the migration does not finish. Storing the progress and trusting it in the next run would shorten this time, but changes to targets between two runs would then go unnoticed, so it was not done.
+
+### 6.10 Example: killed twice in a row
+
+Suppose the old folder holds one song, four files in total, and the migration has reached the deletion phase.
+
+| Time | What happens | Old folder | Journal |
+|---|---|---|---|
+| 0 | All four targets pass verification | Audio, metadata, cover, lyrics | `TARGETS_VERIFIED`, 4 cleanup receipts |
+| 1 | Killed after deleting audio and cover | Metadata, lyrics | Unchanged |
+| 2 | Reopened. Two listings show that the two remaining files match the plan; the digests of all four targets are recomputed and equal the receipts | Metadata, lyrics | Written again to confirm ownership |
+| 3 | Before the deletion phase lists the folder again, the user adds a line to the lyrics in a file manager | Metadata, lyrics (edited) | Unchanged |
+| 4 | The new listing shows a different size for the lyrics: it goes on the kept list before any deletion starts | Metadata, lyrics (edited) | Lyrics added to the kept list |
+| 5 | Killed again after deleting the metadata | Lyrics (edited) | Unchanged |
+| 6 | Reopened. The lyrics are on the kept list, so they are neither compared nor deleted; no other file remains, and all four targets pass verification again | Lyrics (edited) | `DIRECTORY_COMMITTED` |
+
+The new folder now has the complete song, with the content it had when it was migrated, and the old folder has the lyrics the user edited. The app does not merge the two, because it cannot tell which one the user wants. If the edit happens later and is found only by the check within a wave, the kept list is written after that wave's deletion, and a kill exactly in between leads to a different result (Section 6.8).
+
+After time 1, the first implementation would have entered the copy procedure again, tried to read deleted files, failed, rolled back and retried until its attempts were used up. The difference is not whether there is a journal, but whether recovery accepts that deletion has begun.
 
 ## 7. Evaluation setup
 
@@ -494,7 +853,27 @@ One further guarantee is weaker. A "changed" verdict found within a wave is writ
 
 **Automated tests.** Host unit tests cover parts of migration, commit, recovery, progress and name locking, with fakes in place of the provider. No automated test runs the complete resumed cleanup end to end; it was tested only on the phone.
 
-**Code review.** GPT-6.3 Astra reviewed the changes statically, round by round. It read the code and ran nothing on the device. We confirmed each reported problem against the code before fixing it and submitting the next round.
+**Code review.** GPT-6.3 Astra reviewed the changes statically, round by round. It read the code and ran nothing on the device. Some problems were also reproduced with simulated providers, and the phone tests were run by scripts and by hand. We checked each reported problem against the code, fixed the confirmed ones, recorded open issues and accepted limits, and then submitted the next round.
+
+The table relates the main properties to tests. The numbers are test methods per class; all of them run on the host.
+
+| Property | Test class | Tests |
+|---|---|---:|
+| Generation and ownership of transfer slots | `DownloadTransferPermitRegistryTest` | 19 |
+| Stall detection | `DownloadTransferWatchdogTest` | 5 |
+| Order, hedging and cancellation of parallel slices | `AudioDownloadParallelRangeTransferTest` | 23 |
+| Resume requests and judging responses | `AudioDownloadTransferPolicyTest` | 19 |
+| HLS checkpoint | `AudioHlsResumeStoreTest` | 10 |
+| Number and spacing of retries | `DownloadRetryPolicyTest` | 5 |
+| Validation before publication | `AudioDownloadPayloadValidationTest`, `FinalizedMp4AudioProbeTest` | 8, 28 |
+| Fence for clearing downloads | `PersistentDownloadClearFenceStoreTest` | 9 |
+| Ownership of temporary files | `SafRenamedTemporaryOwnershipTest`, `ManagedTemporaryWriteJournalTest` | 9, 7 |
+| Create-only writes in private folders | `FileStorageBackendTest` | 12 |
+| Commit, replacement and rollback | `ManagedDownloadStorageCommitWriterTest` | 21 |
+| File name locks and folding table | `ManagedDownloadTreeMutationLocksTest` | 12 |
+| Checking and deleting in waves | `MigrationCheckedWaveDeletionTest`, `ManagedMediaStoreDeleteTest` | 7, 5 |
+| Judging whether a source changed | `MigrationSourceExpectationTest` | 5 |
+| Metadata repair | `ManagedDownloadMigrationFinalizerRepairTest` | 13 |
 
 ## 8. Results
 
@@ -502,7 +881,7 @@ One further guarantee is weaker. A "changed" verdict found within a wave is writ
 
 Same phone, 1,000 songs, empty target, no interruption. Phase times come from polling file counts and from logs, with a precision of a few seconds.
 
-| Phase | Before (`24621b0b3`) | Lock per file name (`729baa20b`) | Plus metadata written once and incremental receipts (`90fa95c9c`) |
+| Phase | Previous version (`24621b0b3`) | Lock per file name (`729baa20b`) | Plus metadata written once and incremental receipts (`90fa95c9c`) |
 |---|---:|---:|---:|
 | Copy audio | 170 s (with metadata) | 63 s (with metadata) | 40 s |
 | Copy covers | 90 s | about 37 s | 51 s |
@@ -511,9 +890,9 @@ Same phone, 1,000 songs, empty target, no interruption. Phase times come from po
 | Rewrite metadata, verify, delete, finish | about 340 s | about 134 s | 25 s |
 | **Total** | **11 min 50 s** | **5 min 05 s** (5 min 06 s when repeated) | **3 min 18 s** |
 
-An earlier version (`3e1abcb70`) took 11 min 40 s, not materially different from "before"; both use the folder lock. The first and third columns are single runs. File hashes agreed in all three configurations, and all metadata pointed to the new folder.
+An earlier version (`3e1abcb70`) took 11 min 40 s, not materially different from the previous version; both use the folder lock. The first and third columns are single runs. In every run, the hashes of audio, covers and lyrics agreed with those before the migration, and all metadata pointed to the new folder.
 
-The largest gain is in the rewrite phase: with both changes, the work after copying fell from 134 to 146 s (two runs) to 25 s, and every full rewrite of metadata was skipped. Covers took longer in the third column than in the second, which is variation between single runs and should not be read as an effect of the change.
+Between the second and third columns, the largest change is in the work after copying: it fell from 134 to 146 s (two runs) to 25 s, and every full rewrite of metadata was skipped. Covers took longer in the third column than in the second; the available runs are not enough to say why.
 
 A control program without the app's procedure serves as a rough reference. For the same 4,500 files, writing directly under the final name took about 20 s, and writing a hidden temporary file followed by a rename about 163 s (one run), similar to the app's 173 s of copying. The conditions were not identical. The control program had no journal and no verification, but it called `fsync` for every file, and its cover folder had no `.nomedia`, so the system generated thumbnails at the same time; a planned isolated repetition produced no result. It is therefore not a strict lower bound, but it suggests that commit by rename is an important part of the copying time. Section 9 explains why it was kept.
 
@@ -524,7 +903,7 @@ A control program without the app's procedure serves as a rough reference. For t
 | Planning | `90fa95c9c` | 212 s | All files agree |
 | Copying audio (433 copied) | `90fa95c9c` | 287 s | All files agree |
 | Writing metadata (347 written) | `90fa95c9c` | 336 s | All files agree |
-| Verification | `90fa95c9c` | 388 s | All files agree |
+| 2 s after copying ended (meant to hit verification) | `90fa95c9c` | 388 s | All files agree |
 | Deleting sources | `90fa95c9c` | — | **Did not finish** (Section 6.5), no data lost |
 | Deleting sources | `d3dc0603f` | 231 s | All files agree |
 
@@ -542,7 +921,7 @@ All rows were killed while deleting source files. Times run from reopening the a
 | `9036cf918` | Wave checked, then quick recheck | Conditional batch | 103 metadata files damaged, changes during deletion | 36.7 s | 80 s | All 20 kept |
 | `8d26f62e8` | Same, with "changed" as a final verdict | Conditional batch | No damage, changes during deletion | 32.5 s | **58 s** | All 20 kept |
 
-The last four runs deleted between 3,459 and 3,674 files each. In every run the remaining files had matching hashes. In the last two runs, the count hardly moved for about 12 s while the 20 changed files were being recorded, because each kept file is written to the journal first. A run without changes was not measured. Another app was in the foreground for part of the last run.
+The last four runs deleted between 3,459 and 3,674 files each. In every run, the audio, covers and lyrics not edited by the script passed the hash check. In the last two runs, the count hardly moved for about 12 s while the 20 changed files were being recorded, because each kept file is written to the journal first. A run without changes was not measured. Another app was in the foreground for part of the last run.
 
 The first row is the counterexample to its design. After the check, a file waited for the rest of its wave before it was deleted, and the changes to 2 files made exactly then were lost. In the second row files are handled one at a time and no longer wait for the rest of the wave. All 20 were kept in that run, but the deletion phase took about four times as long. The third row resulted from a wrong diagnosis, described in Section 9.
 
@@ -550,11 +929,11 @@ In one test late at night, ColorOS froze the app after the phone locked, althoug
 
 ### 8.4 Libraries left behind by older versions
 
-The stuck state of Section 6.5 was produced with an old version, and the new version was then installed. The old version had changed the time field in 608 target metadata files. Repairing them one at a time ran at about 3.4 files/s, and the screen did not change for about three and a half minutes. In parallel, 235 files took 21 s, about 11 files/s. Sixteen workers are only about three times as fast, which suggests that renames and other provider operations are still largely serialized. In another run 7 targets existed only under backup names, which the first version of the repair could not handle. After rebuilding of missing targets was added (`a8856d949`), all 335 metadata files were restored, in 69 s overall, but 7 old backups and 3 empty temporary files were left behind. Lookup by name and create-only writes were added later and are not covered by this measurement.
+The stuck state of Section 6.5 was produced with an old version, and the new version was then installed. The old version had changed the time field in 608 target metadata files. Repairing them one at a time ran at about 3.4 files/s, and the screen did not change for about three and a half minutes. In parallel, 235 files took 21 s, about 11 files/s. Sixteen workers are about 3.3 times as fast, so scaling is limited. The two runs differ in number of files and conditions, and the limiting step was not located. In another run 7 targets existed only under backup names, which the first version of the repair could not handle. After rebuilding of missing targets was added (`a8856d949`), all 335 metadata files were restored, in 69 s overall, but 7 old backups and 3 empty temporary files were left behind. Lookup by name and create-only writes were added later and are not covered by this measurement.
 
 ### 8.5 Problems found by review
 
-Resumed cleanup and write rollback went through 24 rounds of review; rounds 21, 22 and 24 concluded that the code was fit for use. The main problems fall into the categories below. The numbers list representative rounds, and a round may appear in several categories.
+Resumed cleanup and write rollback went through 24 rounds of review; rounds 21, 22 and 24 found no blocking problem in their respective revisions, given the accepted limits of SAF. The main problems fall into the categories below. The numbers list representative rounds, and a round may appear in several categories.
 
 | Category | Example | Rounds |
 |---|---|---|
@@ -566,6 +945,56 @@ Resumed cleanup and write rollback went through 24 rounds of review; rounds 21, 
 
 Many of these problems arose where the handling of one failure fails again, for example when a query fails during rollback or the process is killed during recovery. Such paths rarely run in normal use and have to be constructed deliberately.
 
+### 8.6 Time to scan
+
+Same phone, 1,000 songs, 4,500 files, internal storage. The refresh scan is timed by the app's own log, from starting to list the folder to having the list of songs.
+
+| Situation | Version | Time |
+|---|---|---|
+| Background scan after a cold start | `24621b0b3` | 1,302, 1,160, 668, 1,852 ms |
+| Background scan after a cold start | `3e1abcb70` (older) | 941, 1,631, 1,480 ms |
+| Folder chosen for the first time, all 1,000 metadata files read | `24621b0b3` | 4,608 ms, plus 1,151 ms of preliminary checks (one run) |
+| First scan after the folder was rewritten, and another right after it | `3e1abcb70` | 3,324 ms, 992 ms (one run) |
+
+The ranges of the two versions after a cold start overlap, and no difference can be seen. #1072 does not change scanning, and the scan was not measured again after it. The list on screen is first shown from the saved library, but the time from tapping the icon to seeing the list was not measured.
+
+**Estimate for the first approach.** `7cfc2c9a8` lists with `DocumentFile.listFiles()` and then reads the name, type, size and modification time of each file, one query per attribute. In Section 3, `findFile` costs about 1.87 ms per child and `listFiles` about 0.44 ms. The difference of 1.43 ms is the cost of reading one name. Assuming the same cost for all four attributes,
+
+$$4500\times(0.44+4\times1.43)\ \text{ms}\approx 27.7\ \text{s}.$$
+
+Opening 1,000 metadata files is not included. This version ran such a scan after every finished download. Before writing, it also looked for existing names: `findFile` for the audio, then another listing with every name read one by one, then `findFile` for the metadata, which amounts to three complete passes over a root folder of 2,000 children. At 4.6 s per pass for 2,000 children (Section 3.1), this is about 13.9 s. Together they give about 42 s, without the lookups for cover and lyrics. All of this is an estimate and was not run.
+
+**Repetition that remains.** `24621b0b3` lists the folder completely 4 times per cold start. In one start these took 1,187, 2,330, 1,791 and 1,576 ms, 6.9 s in total, each reusing all 1,000 metadata results. Different startup steps request a forced refresh one after another without overlapping, so the merging of Section 5.10 does not apply. The older version has no corresponding log, so no comparison is possible. Sharing one listing among these steps is a clear improvement, but it affects the order of recovery at startup and has not been implemented.
+
+### 8.7 Migration: three generations and the changes in this round
+
+![Differences between the first approach, the previous version and this version](./images/saf/evolution.en.svg)
+
+| Aspect | First approach | Previous version | This version |
+|---|---|---|---|
+| Looking up existing names | Scans a folder at least once for every file written | Indexes the names in the target folders in advance | Same as the previous version |
+| Copying | One at a time | Up to 8 in parallel; commits within a folder queue | Up to 8 in parallel; eligible different names commit at the same time |
+| Addresses in metadata | Not updated, still point to the old folder | Copied unchanged, then rewritten in parallel with queued commits | Written once if eligible |
+| Evidence for deleting sources | No error while copying any file | SHA-256 computed while copying, length checked, target digests saved before deletion | Same; after an interruption, targets are verified against these digests and sources are checked for changes |
+| Killed half-way | No progress record; a partly written file remains | Copying can continue; a kill during deletion did not finish in the test | Continued in all five phases tested |
+| 1,000 songs | Over 2 hours (estimate, Section 3.7) | 11 min 50 s | 3 min 18 s |
+
+![Duration of a complete migration in three versions](./images/saf/migration-time.en.svg)
+
+Faster ways of writing exist. A reference program that uses no temporary files, no journal and no verification writes the 4,500 files in about 20 s (Section 8.1). The price is that after a kill it cannot tell which files are complete, or which are its own. The aim is therefore not speed alone, but as much speed as possible for a process that may be killed at any time.
+
+![Five problems, the change made for each, and the measured result](./images/saf/problems.en.svg)
+
+| Problem | Cause | Before | This version | Details |
+|---|---|---|---|---|
+| Changing the folder is still slow | Commits within a folder queue; metadata is written twice | 11 min 50 s for 1,000 songs | 3 min 18 s | 5.8, 6.4, 8.1 |
+| Killed while deleting old files, the migration did not finish in the test | After a restart it entered the copy procedure again and did not handle deleted sources correctly | Stopped after using up its retries, still pointing at the old folder | Finished 58 s after reopening | 6.5, 8.3 |
+| Old files just edited by another app may be deleted with the rest (one development version) | Too much time between check and deletion | 2 of 20 edited files were deleted | All 20 kept | 6.6, 8.3 |
+| Checking and deleting one file at a time is too slow (one development version) | With 16 concurrent tasks, one file still completed only every 30 ms or so | 110 s for about 3,650 files | 33 to 37 s | 3.4, 6.6 |
+| Progress does not move for a long time | The overall count kept showing copied files during later steps | Stuck at "17 / 4500" for about 3.5 min | Each step has its own count; the repair rate rose from about 3.4 to about 11 files/s | 6.7, 8.4 |
+
+The "2 of 20" and "110 s" figures come from development versions that were never released. Most of the reduction from 11 min 50 s to about 5 minutes comes from parallel commits. Writing metadata once and the improved copy records were added together and brought about 5 minutes down to 3 min 18 s. Their separate contributions were not measured.
+
 ## 9. Negative results and abandoned approaches
 
 | Approach | Motivation | Problem found | Current design |
@@ -575,7 +1004,7 @@ Many of these problems arose where the handling of one failure fails again, for 
 | Place `.nomedia` in the folder while copying | Pause the system media scan and reduce interference | One run of the control program took 379 s to copy and another 47 s to remove `.nomedia`; a second took 28 s and 13 s. Too variable | Not used |
 | Check 64 files first, then delete them one by one | Reads and deletions were thought to block each other | Deletion still took 110 s. The more likely cause is that each single call costs about 30 ms | Conditional batch deletion |
 | Check only once per wave | Fewer reads | 2 of 20 changed files wrongly deleted | Quick recheck before the batch |
-| Return to the full procedure when resumed cleanup finds a change | Reuse existing code | Deleted sources can no longer take part in the reference mapping, which corrupts verified targets | Changed files stay in the old folder and the rest completes |
+| Return to the full procedure when resumed cleanup finds a change | Reuse existing code | Deleted sources can no longer take part in the reference mapping, which corrupts verified targets | Files found changed after resumed cleanup has begun stay in the old folder and the rest completes |
 | Accept "equal apart from the time" in repairs | Compatibility with metadata rewritten by older versions | Accepts wrong references | The recomputed digest must equal the one verified originally |
 
 On the `.nomedia` row: between runs of the control program, the system media service was still processing files from the previous run, and times could differ more than tenfold. These data show only that there was no stable gain, not that the approach is necessarily slower.
@@ -583,6 +1012,8 @@ On the `.nomedia` row: between runs of the control program, the system media ser
 ## 10. Limitations and threats to validity
 
 - One phone, one system, internal storage. SD cards, USB storage, cloud document providers and the MediaProvider of other vendors were not tested. Batch deletion is enabled only for the system's external storage provider; other providers take a slower path that was not measured.
+- Downloading has no before-and-after timing under equal conditions. Adding a single song, importing local music and the time from tapping the icon to seeing the list were not measured. The figures for the first approach are estimates; it was not run.
+- The scan figures come from logs of `24621b0b3` and older versions. #1072 does not change scanning, and it was not measured again afterwards. Listing the folder 4 times per cold start remains unsolved (Section 8.6).
 - One or two runs per migration configuration (three for the single operations in Section 3.1) and no confidence intervals. The phone was in everyday use and background load was not controlled.
 - The three columns in Section 8.1 come from successive development versions. The third contains two changes whose contributions cannot be separated.
 - The figures in Section 8 were measured on `8d26f62e8` and earlier commits. `37118248e` merged master and split long functions and files afterwards. Review and unit tests found no change in behaviour, but it was not measured again on the phone.
@@ -615,8 +1046,63 @@ A similar feature in another project needs at least the following: judge ownersh
 | 2026-07-09 | Fewer SAF queries, faster indexing and finalization, commits `e8d5d79ec`, `199bd1007` and others |
 | 2026-09-25 | Background migration job and recovery, [#396](https://github.com/cwuom/NeriPlayer/pull/396) |
 | 2026-10-07 | Upgrade from older versions and download stability, [#499](https://github.com/cwuom/NeriPlayer/pull/499) |
+| 2026-11-16 | Library snapshots are streamed at startup, so large libraries no longer exhaust memory, [#667](https://github.com/cwuom/NeriPlayer/pull/667) |
+| 2026-12-06 | Parallel slices for YouTube Music, [#873](https://github.com/cwuom/NeriPlayer/pull/873) |
+| 2026-12-18 | Automatic refresh of local music sources, [#975](https://github.com/cwuom/NeriPlayer/pull/975) |
 | 2026-12-21 | Measurements begin; lock per file name, metadata written once, resumed cleanup |
 | 2026-12-22 | Conditional batch deletion; `8d26f62e8` passes on the phone; [#1072](https://github.com/cwuom/NeriPlayer/pull/1072) |
+
+## Appendix A: Parameters
+
+The last column distinguishes three origins: measured (data in this article), derived (follows from another constraint) and judgement (a reasonable value, with no comparison made).
+
+| Parameter | Value | Origin |
+|---|---|---|
+| Songs downloaded at once | 6 by default, 8 at most | Judgement |
+| Audio commits at once | 2 | Judgement |
+| Stall | 30 s without network activity, checked every 1 s | Judgement |
+| Synchronization interval of direct transfers | 1 MiB or 500 ms | Judgement: a balance between retransmission and the number of synchronizations |
+| Parallel slices | 4 requests, 512 KiB each, window of 8 | Window derived from 4 MiB of data, the rest judgement |
+| Hedging | A free connection, and an elapsed time of at least 1.5 s and the median $m$; without any byte received, at least $2m$; otherwise an estimated remaining time above $2m$; once per slice | Judgement |
+| Keeping staged files | 7 days | Judgement |
+| Automatic retries | Stop after 8 / 6 / 3 failures; longest actual wait 64 s (formula capped at 300 s) | Judgement |
+| Folder queries | 4 threads, 10 s timeout | Judgement |
+| Cache of names in a folder | 60 s for writes, 2 s for ordinary listings | Judgement |
+| Reading metadata and building songs during a scan | 4 in parallel each | Judgement |
+| Target duration of a scan | 3 s; a longer scan is logged as a warning | Judgement |
+| Shards of the fast index | 32 | Judgement |
+| Delay before the library is written to the database | 1.2 s after the last change | Judgement |
+| Importing local music: show first, read tags later | Above 256 songs; up to 24 tag reads in parallel | Judgement |
+| Automatic refresh of local music | At least 20 s apart; waits 0.3 s (pages) or 3 s (media library) after a change | Judgement |
+| Striped locks | 64 | Derived: at least one collision among 8 threads has a probability of about 0.37 and affects only speed |
+| Length of names that may commit in parallel | At most 200 bytes | Derived: 255 minus the 45 extra bytes of a backup name, with some reserve |
+| Parallel copies in a migration | 8 with SAF, 16 for private folders | Judgement; the microbenchmark compared 1 and 8 threads and the control program that creates files directly also 16, but complete migrations were not compared |
+| Parallel source deletions | 16 | Judgement; single deletions still completed only every 30 ms or so (Section 3.4), and other degrees of concurrency were not compared |
+| Copy receipts per batch | 16 | Judgement: after a kill, the unsaved batch and the files in progress are registered again |
+| Files per checked wave | 64 | Measured to work; other sizes were not compared |
+| Attempts to delete one file (resumed cleanup) | 3, with 50 and 100 ms between them; the file may have been in one batch deletion before | Judgement |
+
+## Appendix B: Fields of the migration journal and receipts
+
+They are defined in [`ManagedDownloadMigrationModels.kt`](../../modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/plan/ManagedDownloadMigrationModels.kt). `sourceContentCheckRequired` and `retainedSourceReferences` were added by #1072.
+
+| Record | Fields | Use |
+|---|---|---|
+| Journal | `workId`, `fromDirectoryUri`, `toDirectoryUri` | Which migration it belongs to |
+| | `phase` | `PLANNED`, `TARGETS_VERIFIED`, `DIRECTORY_COMMITTED` |
+| | `version` | Journal version, now 2; decides whether the number of sources can be trusted |
+| | `sourceEntries`, `sourceEntriesComplete`, `sourceEntryCount` | The planned sources ($S$), whether this list is complete, and their number |
+| | `deletedSourceAudioCount`, `cleanupComplete` | Source audio files confirmed as gone, used for the lower bound on audio files; whether cleanup has finished |
+| | `targetNamesByReference` | Target name of each source |
+| | `replacements`, `backupNamespace` | Existing files to be replaced, and how their backups are named |
+| | `cleanupReceipts` | Cleanup receipts |
+| | `retainedSourceReferences` | The kept list ($K$) |
+| | `sourceContentCheckRequired` | The content check flag |
+| Source entry | Identifier, name, subfolder, size, modification time, creation time and its origin | Deciding whether a source still matches the plan |
+| Copy receipt | Source identifier, name, subfolder, size, time, creation time and `sourceDigest` (optional); target entry and `verifiedTargetDigest` (optional); `createdNew`; `sourceAuthoritative`; `replacementBackup` | Avoiding repeated copies; telling new files from replacements during a rollback |
+| Cleanup receipt | Source identifier, name, subfolder and creation time; target entry; `targetDigest` | $h(s)$, the precondition for deleting a source |
+
+`createdNew` is easy to overlook. A rollback may delete only targets created by this run. If a target existed before, deleting it would lose a file of the user's, and its backup must be restored instead. If the source is already gone, `sourceAuthoritative` and the backup also decide whether the target is kept, verified or rolled back.
 
 ## References
 
@@ -626,5 +1112,9 @@ A similar feature in another project needs at least the following: judge ownersh
 4. Android Developers. [DocumentsContract](https://developer.android.com/reference/android/provider/DocumentsContract). Accessed December 2026.
 5. Android Open Source Project. [Scoped storage](https://source.android.com/docs/core/storage/scoped). Accessed December 2026.
 6. R. Fielding, M. Nottingham, J. Reschke. [RFC 9110: HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110). 2022. See Section 13.1.5 for `If-Range` and Section 14.4 for `Content-Range`.
+7. J. Dean, L. A. Barroso. [The Tail at Scale](https://doi.org/10.1145/2408776.2408794). Communications of the ACM 56(2), 2013, pp. 74–80.
+8. J. D. C. Little. [A Proof for the Queuing Formula: L = λW](https://doi.org/10.1287/opre.9.3.383). Operations Research 9(3), 1961, pp. 383–387.
+9. G. Candea, A. Fox. [Crash-Only Software](https://www.usenix.org/conference/hotos-ix/crash-only-software). HotOS IX, 2003.
+10. C. Gray, D. Cheriton. [Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency](https://doi.org/10.1145/74850.74870). SOSP 1989, pp. 202–210.
 
 This article is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see Section 6 of [resource origins and licence scope](./resources-and-licensing_EN.md).

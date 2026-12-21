@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 470" width="1080" height="470" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>一首歌的四件事：做了什么，优化到什么程度</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="469" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">一首歌的四件事：做了什么，优化到什么程度</text>
+<text x="350.0" y="66.0" font-size="14" fill="#666666" text-anchor="middle" font-weight="600">最初的写法</text>
+<text x="650.0" y="66.0" font-size="14" fill="#666666" text-anchor="middle" font-weight="600">现在的做法</text>
+<text x="935.0" y="66.0" font-size="14" fill="#666666" text-anchor="middle" font-weight="600">1,000 首歌的耗时</text>
+<rect x="30.0" y="102.0" width="120.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="90.0" y="126.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">下载</text>
+<rect x="215.0" y="92.0" width="270.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="350.0" y="116.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">断开或应用被杀，从头下载</text>
+<text x="350.0" y="136.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">一首歌只用一条连接</text>
+<rect x="505.0" y="82.0" width="290.0" height="78.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="650.0" y="106.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">从断点继续；YouTube</text>
+<text x="650.0" y="126.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Music 地址符合条件时</text>
+<text x="650.0" y="146.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">4 条连接分片下载；校验后才算歌曲</text>
+<rect x="815.0" y="102.0" width="240.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="935.0" y="126.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">没有同条件的前后对比</text>
+<rect x="30.0" y="190.0" width="120.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="90.0" y="214.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">添加歌曲</text>
+<rect x="215.0" y="190.0" width="270.0" height="38.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="350.0" y="214.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">每下完一首，整个曲库重新扫一遍</text>
+<rect x="505.0" y="180.0" width="290.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="650.0" y="204.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">只更新这一首：内存、数据库，</text>
+<text x="650.0" y="224.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">以及 32 个索引分片中的 1 个</text>
+<rect x="815.0" y="180.0" width="240.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="935.0" y="204.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">最初每首约 42 秒（推算）</text>
+<text x="935.0" y="224.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">现在没有单独计时</text>
+<rect x="30.0" y="268.0" width="120.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="90.0" y="292.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">扫描</text>
+<rect x="215.0" y="258.0" width="270.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="350.0" y="282.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">每个文件单独查询 4 次</text>
+<text x="350.0" y="302.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">约 18,000 次跨进程查询</text>
+<rect x="505.0" y="258.0" width="290.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="650.0" y="282.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">每个目录列一次，未变的元数据不再读；</text>
+<text x="650.0" y="302.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">打开时先显示上次的曲库</text>
+<rect x="815.0" y="258.0" width="240.0" height="58.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="935.0" y="282.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">约 28 秒（推算）→</text>
+<text x="935.0" y="302.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">0.7 至 1.9 秒（实测）</text>
+<rect x="30.0" y="346.0" width="120.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="90.0" y="370.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">换目录</text>
+<text x="90.0" y="390.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">迁移</text>
+<rect x="215.0" y="346.0" width="270.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="350.0" y="370.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">逐个复制，每写一个文件扫一遍目录</text>
+<text x="350.0" y="390.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">中途被杀后没有记录</text>
+<rect x="505.0" y="346.0" width="290.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="650.0" y="370.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">8 个线程，元数据一次写成；</text>
+<text x="650.0" y="390.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">被杀后按日志继续</text>
+<rect x="815.0" y="336.0" width="240.0" height="78.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="935.0" y="360.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">超过 2 小时（推算）</text>
+<text x="935.0" y="380.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">→ 11 分 50 秒</text>
+<text x="935.0" y="400.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">→ 3 分 18 秒（实测）</text>
+<polyline points="485.0,121.0 505.0,121.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="795.0,121.0 815.0,121.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="485.0,209.0 505.0,209.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="795.0,209.0 815.0,209.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="485.0,287.0 505.0,287.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="795.0,287.0 815.0,287.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="485.0,375.0 505.0,375.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="795.0,375.0 815.0,375.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="24.0" y="442.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">推算值由单次操作的实测开销相加得到，没有实际运行最初的版本。实测来自一部手机的内部存储。</text>
+</svg>

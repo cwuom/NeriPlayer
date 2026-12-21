@@ -74,7 +74,7 @@ The research-relevant parts of NeriPlayer are described in separate technical do
 | [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
 | [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
 | [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
-| [Download storage and folder migration](./docs/research/saf-download-storage_EN.md) | Commit protocol, resumable folder migration and measurements on the Storage Access Framework |
+| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
 | [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
 | [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
 

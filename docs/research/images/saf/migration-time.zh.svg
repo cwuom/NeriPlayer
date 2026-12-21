@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 352" width="900" height="352" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>1,000 首歌（4,500 个文件）完整迁移的耗时</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="899" height="351" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">1,000 首歌（4,500 个文件）完整迁移的耗时</text>
+<text x="24.0" y="58.0" font-size="13" fill="#666666" text-anchor="start" font-weight="400">单位：秒；一部手机的内部存储，每个版本一到两轮</text>
+<rect x="270.0" y="76.0" width="12.0" height="12.0" rx="2" fill="#257de0" stroke="none" stroke-width="1.3"/>
+<text x="288.0" y="87.0" font-size="13" fill="#666666" text-anchor="start" font-weight="400">复制音频、封面、歌词、元数据</text>
+<rect x="496.0" y="76.0" width="12.0" height="12.0" rx="2" fill="#f47230" stroke="none" stroke-width="1.3"/>
+<text x="514.0" y="87.0" font-size="13" fill="#666666" text-anchor="start" font-weight="400">改写元数据、核对、删除、收尾</text>
+<polyline points="270.0,104.0 270.0,278.0" fill="none" stroke="#c2c2c2" stroke-width="1" stroke-linejoin="round"/>
+<text x="270.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">0</text>
+<polyline points="342.0,104.0 342.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="342.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100</text>
+<polyline points="414.0,104.0 414.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="414.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">200</text>
+<polyline points="486.0,104.0 486.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="486.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">300</text>
+<polyline points="558.0,104.0 558.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="558.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">400</text>
+<polyline points="630.0,104.0 630.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="630.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">500</text>
+<polyline points="702.0,104.0 702.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="702.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">600</text>
+<polyline points="774.0,104.0 774.0,278.0" fill="none" stroke="#e7e7e7" stroke-width="1" stroke-linejoin="round"/>
+<text x="774.0" y="296.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">700</text>
+<text x="258.0" y="133.0" font-size="13" fill="#191919" text-anchor="end" font-weight="400">上一版（24621b0b3）</text>
+<rect x="270.0" y="116.0" width="269.0" height="24.0" rx="0" fill="#257de0" stroke="none" stroke-width="1.3"/>
+<rect x="541.0" y="116.0" width="244.1" height="24.0" rx="3" fill="#f47230" stroke="none" stroke-width="1.3"/>
+<text x="405.0" y="133.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">375</text>
+<text x="662.0" y="133.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">339</text>
+<text x="794.1" y="133.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">11 分 50 秒</text>
+<text x="258.0" y="189.0" font-size="13" fill="#191919" text-anchor="end" font-weight="400">按文件名加锁（729baa20b）</text>
+<rect x="270.0" y="172.0" width="122.1" height="24.0" rx="0" fill="#257de0" stroke="none" stroke-width="1.3"/>
+<rect x="394.1" y="172.0" width="96.5" height="24.0" rx="3" fill="#f47230" stroke="none" stroke-width="1.3"/>
+<text x="331.6" y="189.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">171</text>
+<text x="441.4" y="189.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">134</text>
+<text x="499.6" y="189.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">5 分 05 秒</text>
+<text x="258.0" y="236.0" font-size="13" fill="#191919" text-anchor="end" font-weight="400">再加元数据一次写成、</text>
+<text x="258.0" y="254.0" font-size="13" fill="#191919" text-anchor="end" font-weight="400">凭据增量写入（90fa95c9c）</text>
+<rect x="270.0" y="228.0" width="123.6" height="24.0" rx="0" fill="#257de0" stroke="none" stroke-width="1.3"/>
+<rect x="395.6" y="228.0" width="18.0" height="24.0" rx="3" fill="#f47230" stroke="none" stroke-width="1.3"/>
+<text x="332.3" y="245.0" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">173</text>
+<text x="422.6" y="245.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">3 分 18 秒</text>
+<text x="24.0" y="324.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">分段由文件数轮询和日志得到，精度为数秒；最后一行橙色部分为 25 秒。</text>
+</svg>

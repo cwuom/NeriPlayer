@@ -2,7 +2,7 @@
 
 # NeriPlayer research documents
 
-> Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments. The article on download storage and folder migration was added on 2026-12-22; the migration code it describes is in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072).
+> Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments. The article on library management was added on 2026-12-22; the migration code it describes is in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072).
 
 These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [project README](../../README_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
 
@@ -17,7 +17,7 @@ These documents are intended for researchers and developers who need to understa
 | [USB exclusive output](./usb-exclusive-output_EN.md) | A UAC1 / UAC2 driver in user space | 2026-07-10 | Host tests; a few checks with physical DACs |
 | [Synchronized playback](./synchronized-playback_EN.md) | Scheduled start on a LAN and online Listen Together | 2026-03-27 / 2026-10-29 | Comparison with the upstream algorithm, loopback network tests; acoustic error not measured |
 | [Data sync](./data-sync_EN.md) | Merging data from several devices through GitHub or WebDAV | 2026-01-08 | Scale tests; V4 passed 9 tests against three locally deployed WebDAV servers (#495), V5 not tested against real servers |
-| [Download storage and folder migration](./saf-download-storage_EN.md) | Downloads, commit protocol and resumable folder migration on Android's Storage Access Framework | 2026-03-24 | Internal storage of one phone: cost of operations, time to migrate 1,000 songs, recovery after forced stops; no SD card or other phone |
+| [Library management: downloading, adding songs, scanning and folder migration](./saf-download-storage_EN.md) | Downloading, adding and scanning songs, and resumable folder migration on Android's Storage Access Framework | 2026-03-24 | Internal storage of one phone: cost of operations, time to scan and migrate 1,000 songs, recovery after forced stops; no before-and-after comparison for downloads, no SD card or other phone |
 | [Resource origins and licence scope](./resources-and-licensing_EN.md) | Ownership and licences of code, models, data and brand | — | — |
 
 Measurements and their test environments are collected in the [benchmark summary](../benchmarks/README_EN.md). "First implemented" is the author date of the first commit containing the feature; commits and pull requests are given in each document.
