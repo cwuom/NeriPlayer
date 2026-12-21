@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.lyrics
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
-import moe.ouom.neriplayer.core.player.metadata.resolveLyricTextForPlayback
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.isServerSong
@@ -43,16 +42,7 @@ internal fun buildBackgroundRawLyrics(
 internal fun effectiveRawLyric(
     inputs: NowPlayingLyricsBackgroundInputs,
     variant: ManagedLyricVariant
-): String? {
-    inputs.song.confirmedLyricFor(variant)?.let { return it }
-    val local = inputs.local.lyricFor(variant)
-    val stored = inputs.song.storedLyricFor(variant)
-    val downloaded = inputs.downloaded.lyricFor(variant)
-    if (inputs.managed) {
-        return resolveManagedDownloadFastLyricText(inputs.local, inputs.downloaded, stored, variant)
-    }
-    return resolveLyricTextForPlayback(false, local, stored, downloaded)
-}
+): String? = resolveNowPlayingLyricText(inputs.song, inputs.managed, inputs.local, inputs.downloaded, variant)
 
 internal suspend fun resolveBackgroundOriginal(
     inputs: NowPlayingLyricsBackgroundInputs,
