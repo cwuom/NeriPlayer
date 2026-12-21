@@ -593,6 +593,7 @@ internal class ManagedDownloadStorageCommitWriter(
                     return replaceFileIfUnchanged(target, displayName, encoded, existingContentGuard)
                 }
                 if (expectedAbsent) {
+                    recoverInterruptedExclusiveCreate(target)
                     // 调用方要求名字空着：先写好临时文件，再用硬链接发布。link 在名字已被占时失败，
                     // 不会像 rename 那样替换掉别人刚放下的文件；不支持硬链接时也只失败，不退回替换
                     return createFileIfAbsent(root.dir, target, displayName, encoded)
@@ -701,7 +702,7 @@ internal class ManagedDownloadStorageCommitWriter(
         // 正式名字先被占、内容后写：中途被杀会留下半截文件。先落盘一个标记，记下这次独占创建的文件身份，
         // 下次恢复时凭它确认半截文件是自己的再清掉（recoverInterruptedExclusiveCreate）
         val marker = exclusiveCreateMarker(target)
-        writeDurably(marker, "")
+        writeDurably(marker, exclusiveCreateMarkerText("", encoded))
         val channel = try {
             java.nio.channels.FileChannel.open(
                 target.toPath(),
@@ -718,7 +719,7 @@ internal class ManagedDownloadStorageCommitWriter(
         }
         try {
             channel.use { output ->
-                writeDurably(marker, exclusiveCreateFileKey(target))
+                writeDurably(marker, exclusiveCreateMarkerText(exclusiveCreateFileKey(target), encoded))
                 val buffer = java.nio.ByteBuffer.wrap(encoded)
                 while (buffer.hasRemaining()) output.write(buffer)
                 output.force(true)
@@ -1880,6 +1881,10 @@ private fun exclusiveCreateFileKey(target: File): String =
         java.nio.file.LinkOption.NOFOLLOW_LINKS
     ).fileKey()?.toString().orEmpty()
 
+/** 标记第一行是独占创建出的文件身份（还没记下时为空），其余是这次要写入的完整内容 */
+private fun exclusiveCreateMarkerText(fileKey: String, encoded: ByteArray): String =
+    fileKey + "\n" + encoded.toString(Charsets.UTF_8)
+
 private fun writeDurably(file: File, text: String) {
     java.io.FileOutputStream(file).use { output ->
         output.write(text.toByteArray(Charsets.UTF_8))
@@ -1889,8 +1894,10 @@ private fun writeDurably(file: File, text: String) {
 }
 
 /**
- * 不支持硬链接时的独占创建写到一半被杀，正式名字下留着自己的半截文件：标记里的文件身份和它一致
- * （还没来得及记身份时只认空文件）就删掉它和标记，返回 true。认不出是自己的就不动那个文件
+ * 不支持硬链接时的独占创建写到一半被杀，正式名字下可能留着自己的半截文件。只有同时满足才删：
+ * - 标记里记下的文件身份和它一致（还没来得及记身份时只认空文件）；
+ * - 它的内容是这次要写入内容的真前缀（写完整的文件保留）。
+ * 其余情况一律不动那个文件，只删掉过期的标记。删掉半截文件返回 true
  */
 internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
     val marker = exclusiveCreateMarker(target)
@@ -1899,13 +1906,28 @@ internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
         marker.delete()
         return false
     }
-    val recorded = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull() ?: return false
-    val ours = if (recorded.isEmpty()) {
+    val markerText = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull() ?: return false
+    val newline = markerText.indexOf('\n')
+    if (newline < 0) {
+        marker.delete()
+        return false
+    }
+    val recordedKey = markerText.substring(0, newline).trim()
+    val expected = markerText.substring(newline + 1).toByteArray(Charsets.UTF_8)
+    val sameFile = if (recordedKey.isEmpty()) {
         target.isFile && target.length() == 0L
     } else {
-        runCatching { exclusiveCreateFileKey(target) }.getOrNull() == recorded
+        runCatching { exclusiveCreateFileKey(target) }.getOrNull() == recordedKey
     }
-    if (!ours) {
+    val actual = if (sameFile && target.isFile && target.length() < expected.size) {
+        runCatching { target.readBytes() }.getOrNull()
+    } else {
+        null
+    }
+    val partialOfOurs = actual != null &&
+        actual.size < expected.size &&
+        actual.indices.all { index -> actual[index] == expected[index] }
+    if (!partialOfOurs) {
         marker.delete()
         return false
     }

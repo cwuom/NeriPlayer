@@ -324,35 +324,48 @@ class ManagedDownloadStorageCommitWriterTest {
         val root = tempFolder.newFolder("interrupted-create")
         val target = File(root, "song.npmeta.json")
         val marker = exclusiveCreateMarker(target)
-
-        // 身份已记下、内容写到一半：是自己的，删掉，名字空出来
-        target.writeText("{\"title\":")
-        val key = java.nio.file.Files.readAttributes(
+        val content = "{\"title\":\"song\"}"
+        fun key() = java.nio.file.Files.readAttributes(
             target.toPath(),
             java.nio.file.attribute.BasicFileAttributes::class.java
         ).fileKey().toString()
-        marker.writeText(key)
+
+        // 身份已记下、内容写到一半：是自己的，删掉，名字空出来
+        target.writeText("{\"title\":")
+        marker.writeText(key() + "\n" + content)
         assertTrue(recoverInterruptedExclusiveCreate(target))
         assertFalse(target.exists())
         assertFalse(marker.exists())
 
         // 还没记身份：只认空文件
         target.writeText("")
-        marker.writeText("")
+        marker.writeText("\n" + content)
         assertTrue(recoverInterruptedExclusiveCreate(target))
         assertFalse(target.exists())
 
-        // 还没记身份而名字下是有内容的文件：不是自己的，不动它
-        target.writeText("someone else")
-        marker.writeText("")
+        // 已经写完整（只是标记没删掉）：保留
+        target.writeText(content)
+        marker.writeText(key() + "\n" + content)
         assertFalse(recoverInterruptedExclusiveCreate(target))
-        assertEquals("someone else", target.readText())
+        assertEquals(content, target.readText())
         assertFalse(marker.exists())
 
-        // 记下的身份对不上：不动它
-        marker.writeText("(dev=1,ino=1)")
+        // 同一个文件被原地写成别的内容：不是这次写入的半截，不动它
+        target.writeText("{\"other\":1}")
+        marker.writeText(key() + "\n" + content)
         assertFalse(recoverInterruptedExclusiveCreate(target))
-        assertEquals("someone else", target.readText())
+        assertEquals("{\"other\":1}", target.readText())
+
+        // 还没记身份而名字下是有内容的文件：不动它
+        target.writeText("{\"title\":")
+        marker.writeText("\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
+
+        // 记下的身份对不上：不动它
+        marker.writeText("(dev=1,ino=1)\n" + content)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
     }
 
     @Test
