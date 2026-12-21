@@ -460,8 +460,10 @@ internal class ManagedDownloadStorageMigrationAttempt(
      * 任何一项对不上都交回原流程，不删任何东西
      */
     /**
-     * 剩余要删的源文件逐个按内容核对：音频、封面、歌词读摘要，和复制后校验过的目标摘要比较；
-     * 元数据的目标是改写过的，按首次复制的方式从源文件重新生成后再比较。返回内容已经不同的源引用
+     * 剩余要删的源文件逐个按内容核对，返回内容已经不同的源引用：
+     * - 复制时记下了源文件原始字节的摘要：直接比较原始字节（元数据也一样，不经过解析）；
+     * - 没有记下：音频、封面、歌词是逐字节副本，和目标摘要比较；元数据的目标是改写过的，
+     *   按首次复制的方式从源文件重新生成后再比较
      */
     private suspend fun sourcesChangedSinceCopy(
         targetRoot: RootHandle,
@@ -470,10 +472,22 @@ internal class ManagedDownloadStorageMigrationAttempt(
         progressTracker: ManagedMigrationProgressReporter
     ): Set<String> = coroutineScope {
         if (copies.isEmpty()) return@coroutineScope emptySet()
-        val (metadata, assets) = copies.partition { copy ->
-            ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name)
+        fun recordedSourceDigest(copy: CopiedMigrationEntry): String? {
+            val reference = copy.original.entry.reference
+            return (persistedCopyReceipts[reference] ?: persistedCopyReceipts[reference.trim()])
+                ?.sourceDigest
+                ?.takeIf(String::isNotBlank)
         }
-        progressTracker.startCleanupStep(MigrationCleanupStep.RECHECKING_TARGETS, copies.size)
+        val (metadata, assets) = copies.partition { copy ->
+            ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name) &&
+                recordedSourceDigest(copy) == null
+        }
+        NPLogger.i(
+            TAG,
+            "删源前核对源文件内容: total=${copies.size}, " +
+                "rawDigest=${copies.count { recordedSourceDigest(it) != null }}, regenerated=${metadata.size}"
+        )
+        progressTracker.startCleanupStep(MigrationCleanupStep.CHECKING_SOURCES, copies.size)
         val limiter = kotlinx.coroutines.sync.Semaphore(
             moe.ouom.neriplayer.core.download.storage.operation.migrationRewriteParallelism(targetRoot).coerceAtLeast(1)
         )
@@ -482,8 +496,9 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 limiter.withPermit {
                     val sourceDigest = migrationReceipts.readMigrationTargetDigest(context, copy.original.entry)
                     progressTracker.advanceCleanupStep(copy.original.entry.name)
+                    val expectedDigest = recordedSourceDigest(copy) ?: copy.verifiedTargetDigest
                     copy.original.entry.reference.trim()
-                        .takeUnless { sourceDigest.equals(copy.verifiedTargetDigest, ignoreCase = true) }
+                        .takeUnless { sourceDigest.equals(expectedDigest, ignoreCase = true) }
                 }
             }
         }
