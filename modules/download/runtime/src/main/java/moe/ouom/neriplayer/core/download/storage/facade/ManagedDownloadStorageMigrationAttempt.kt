@@ -107,6 +107,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         val availableSourceRoot = checkNotNull(sourceRoot)
         val source = prepareMigrationSource(availableSourceRoot, targetRoot)
         finishIfSourceEmpty(targetRoot, persistedPhase, source)?.let { return it }
+        finishVerifiedMigrationCleanup(availableSourceRoot, targetRoot, source)?.let { return it }
 
         val prepared = prepareMigrationCopies(availableSourceRoot, targetRoot, source)
         val copies = copyMigrationEntries(availableSourceRoot, targetRoot, prepared)
@@ -439,6 +440,175 @@ internal class ManagedDownloadStorageMigrationAttempt(
         }
 
         return null
+    }
+
+    /**
+     * 目标已全部校验并写好清理凭据后，在删除源文件途中被杀时，接着删完剩下的源文件再提交
+     *
+     * 重新走复制流程会去读已经删掉的源元数据，改写全部失败并反复回滚，迁移永远停在半路。
+     * 只有清理凭据覆盖全部计划源条目时才走这里（凭据只在全部目标校验通过后才写入，
+     * 旧版本恢复失败后日志可能被改回 PLANNED，但凭据仍在）。删除前要求：
+     * - 每个剩余的受管源文件都在最初的计划里，大小和修改时间与计划一致，并且有清理凭据；
+     * - 源目录里所有属于计划的文件（包括已不再关联歌曲的封面、歌词）同样与计划一致；
+     * - 全部目标文件按清理凭据重新读取并核对摘要，不复用旧摘要。
+     * 任何一项对不上都交回原流程，不删任何东西
+     */
+    private suspend fun finishVerifiedMigrationCleanup(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        source: PreparedMigrationSource
+    ): MigrationResult? {
+        val journal = source.journal ?: return null
+        // 指纹必须和最初落盘的计划比较：清单恢复失败时，本轮的 journal 会被当前扫描结果覆盖
+        val originalJournal = persistedReplacementJournal ?: return null
+        if (
+            journal.phase != ManagedMigrationReplacementJournalPhase.TARGETS_VERIFIED &&
+            journal.phase != ManagedMigrationReplacementJournalPhase.PLANNED ||
+            journal.replacements.isNotEmpty() ||
+            originalJournal.replacements.isNotEmpty() ||
+            originalJournal.sourceEntries.isEmpty() ||
+            !hasCompleteMigrationCleanupReceipts(journal)
+        ) {
+            return null
+        }
+        val cleanupReceiptsBySource = journal.cleanupReceipts.associateBy { receipt ->
+            receipt.sourceReference.trim()
+        }
+        val plannedSourcesByReference = originalJournal.sourceEntries.associateBy { entry ->
+            entry.sourceReference.trim()
+        }
+        fun matchesPlan(remaining: ManagedMigrationEntry): Boolean {
+            val reference = remaining.entry.reference.trim()
+            val planned = plannedSourcesByReference[reference] ?: return false
+            val receipt = cleanupReceiptsBySource[reference] ?: return false
+            // 复制时记下的源指纹也必须一致：计划清单在两次中断之间可能被当前扫描覆盖过
+            val copied = persistedCopyReceipts[remaining.entry.reference]
+                ?: persistedCopyReceipts[reference]
+            if (
+                copied != null && (
+                    copied.sourceSizeBytes != remaining.entry.sizeBytes ||
+                        copied.sourceLastModifiedMs != remaining.entry.lastModifiedMs
+                    )
+            ) {
+                return false
+            }
+            // SAF 把未知大小记成 0，0 字节不能当作“没变”的证据
+            return planned.sizeBytes > 0L &&
+                planned.lastModifiedMs > 0L &&
+                planned.sourceName == remaining.entry.name &&
+                planned.sourceSubdirectory == remaining.subdirectory &&
+                planned.sizeBytes == remaining.entry.sizeBytes &&
+                planned.lastModifiedMs == remaining.entry.lastModifiedMs &&
+                receipt.sourceName == remaining.entry.name &&
+                receipt.sourceSubdirectory == remaining.subdirectory
+        }
+        // 清单快路径不检查源文件是否还在，这里必须重新完整列举
+        val managedSources = migrationScan.collectManagedMigrationEntries(
+            context = context,
+            root = sourceRoot,
+            allowMetadataLessAudio = directoryAccess.shouldIndexMetadataLessAudio(fromDirectoryUri)
+        )
+        managedSources.firstOrNull { !matchesPlan(it) }?.let { changed ->
+            NPLogger.w(
+                TAG,
+                "已校验迁移的剩余源文件与计划不一致，改走完整恢复: name=${changed.entry.name}"
+            )
+            return null
+        }
+        val remainingPlannedFiles = migrationScan.listMigrationSourceFiles(context, sourceRoot)
+            .filter { file -> file.entry.reference.trim() in plannedSourcesByReference }
+        remainingPlannedFiles.firstOrNull { !matchesPlan(it) }?.let { changed ->
+            NPLogger.w(
+                TAG,
+                "已校验迁移的剩余计划文件已变化，改走完整恢复: name=${changed.entry.name}"
+            )
+            return null
+        }
+        NPLogger.i(
+            TAG,
+            "迁移目标已校验，继续删除剩余源文件: phase=${journal.phase}, " +
+                "remaining=${remainingPlannedFiles.size}, receipts=${journal.cleanupReceipts.size}"
+        )
+        migrationReceipts.verifyCommittedMigrationReplacementJournal(
+            context = context,
+            targetRoot = targetRoot,
+            journal = journal
+        )
+        migrationReceipts.verifyMigrationCleanupReceipts(
+            context = context,
+            targetRoot = targetRoot,
+            journal = journal,
+            rereadEveryTarget = true
+        )
+        if (
+            targetPreviouslyCommitted ||
+            !committedMigrationReceiptsMeetAudioMinimum(journal, source.minimumAudioCount)
+        ) {
+            migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                context = context,
+                targetRoot = targetRoot,
+                toDirectoryUri = toDirectoryUri,
+                minimumAudioCount = source.minimumAudioCount
+            )
+        }
+        val remainingCopies = remainingPlannedFiles.map { remaining ->
+            val receipt = checkNotNull(cleanupReceiptsBySource[remaining.entry.reference.trim()])
+            CopiedMigrationEntry(
+                original = remaining,
+                copiedEntry = receipt.targetEntry,
+                createdNew = false,
+                verifiedTargetDigest = receipt.targetDigest
+            )
+        }
+        val progressTracker = ManagedMigrationProgressReporter(
+            totalFiles = journal.cleanupReceipts.size,
+            totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
+            metadataFilesTotal = journal.cleanupReceipts.count {
+                ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
+            },
+            onProgress = { progress ->
+                migrationProgressSession.publish(normalizedProgressOwner, progress)
+            },
+            initialProgress = persistedProgress
+        )
+        val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed(
+            context = context,
+            copiedEntries = remainingCopies,
+            sourceRoot = sourceRoot,
+            targetsAlreadyVerified = true,
+            progressTracker = progressTracker
+        )
+        if (cleanupResult.failedFiles == 0) {
+            onReplacementJournalUpdated(
+                journal.copy(
+                    phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
+                    cleanupComplete = true
+                )
+            )
+            try {
+                onTargetVerified()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                NPLogger.w(
+                    TAG,
+                    "迁移目录已提交但目录设置回写失败，保留替换日志等待重试: " + error.message,
+                    error
+                )
+                throw ManagedDownloadMigrationException.transient(
+                    "迁移目录已提交但目录设置回写失败，保留事务等待重试",
+                    error
+                )
+            }
+        }
+        progressTracker.finishAll()
+        snapshotPublication.invalidateSnapshotCache(context)
+        return MigrationResult(
+            movedFiles = journal.cleanupReceipts.size,
+            skippedFiles = 0,
+            cleanupFailedFiles = cleanupResult.failedFiles,
+            cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
+        )
     }
 
     private suspend fun prepareMigrationCopies(

@@ -69,8 +69,9 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun verifyMigrationCleanupReceipts(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
-    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal)
+        journal: ManagedMigrationReplacementJournal,
+        rereadEveryTarget: Boolean = false
+    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal, rereadEveryTarget)
 
     internal suspend fun buildMigrationTargetIndexFromReceipts(
         context: Context,
@@ -284,7 +285,8 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun verifyMigrationCleanupReceiptsImpl(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
+        journal: ManagedMigrationReplacementJournal,
+        rereadEveryTarget: Boolean = false
     ) = coroutineScope {
         if (journal.cleanupReceipts.isEmpty()) return@coroutineScope
         val verificationLimiter = Semaphore(
@@ -306,6 +308,7 @@ internal class ManagedDownloadStorageMigrationReceipts(
                         )
                     }
                     val digest = if (
+                        !rereadEveryTarget &&
                         canReuseMigrationTargetDigest(
                             expectedSizeBytes = receipt.targetEntry.sizeBytes,
                             actualSizeBytes = target.sizeBytes,
