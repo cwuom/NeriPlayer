@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MicExternalOn
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Timer
@@ -52,7 +51,6 @@ internal val PlaybackToolbarItem.titleRes: Int
         PlaybackToolbarItem.KARAOKE -> CoreCommonR.string.karaoke_title
         PlaybackToolbarItem.ADD -> CoreCommonR.string.playlist_add_to
         PlaybackToolbarItem.SHARE -> CoreCommonR.string.toolbar_share_song
-        PlaybackToolbarItem.LISTEN_TOGETHER -> CoreCommonR.string.listen_together_title
     }
 
 internal val PlaybackToolbarItem.icon: ImageVector
@@ -63,7 +61,6 @@ internal val PlaybackToolbarItem.icon: ImageVector
         PlaybackToolbarItem.KARAOKE -> Icons.Outlined.MicExternalOn
         PlaybackToolbarItem.ADD -> Icons.AutoMirrored.Outlined.PlaylistAdd
         PlaybackToolbarItem.SHARE -> Icons.Outlined.Share
-        PlaybackToolbarItem.LISTEN_TOGETHER -> Icons.Outlined.Headphones
     }
 
 internal class PlaybackToolbarActions(
@@ -75,7 +72,6 @@ internal class PlaybackToolbarActions(
     val onVolume: () -> Unit,
     val onAddToPlaylist: () -> Unit,
     val onShare: () -> Unit,
-    val onListenTogether: () -> Unit,
     val onHiddenKaraokePanel: () -> Unit
 ) {
     fun action(item: PlaybackToolbarItem): () -> Unit = when (item) {
@@ -84,7 +80,6 @@ internal class PlaybackToolbarActions(
         PlaybackToolbarItem.OUTPUT -> onVolume
         PlaybackToolbarItem.ADD -> onAddToPlaylist
         PlaybackToolbarItem.SHARE -> onShare
-        PlaybackToolbarItem.LISTEN_TOGETHER -> onListenTogether
         PlaybackToolbarItem.KARAOKE -> onHiddenKaraokePanel
     }
 }

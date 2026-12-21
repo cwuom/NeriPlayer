@@ -111,7 +111,6 @@ class NowPlayingPhoneLandscapeActionsTest {
             onSleepTimer = { clickedActions += "timer" },
             onVolume = { clickedActions += "volume" },
             onShare = { clickedActions += "share" },
-            onListenTogether = {},
             onHiddenKaraokePanel = {},
             onAddToPlaylist = { clickedActions += "add" }
         )

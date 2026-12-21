@@ -50,19 +50,18 @@ class PlaybackToolbarEditorTest {
     )
 
     @Test
-    fun fullToolbarCanCancelReplaceAndReset() {
-        render()
+    fun editorShowsOnePlaybackDeviceAndHidesReplacementPromptWhenAllActionsAreSelected() {
+        render(PlaybackToolbarItem.decode("listen_together,queue,timer,volume,karaoke,add"))
         val share = PlaybackToolbarItem.SHARE
-        val listen = PlaybackToolbarItem.LISTEN_TOGETHER
+        val output = PlaybackToolbarItem.OUTPUT
+        rule.onNodeWithText(context.getString(CoreCommonR.string.listen_together_title)).assertDoesNotExist()
+        rule.onNodeWithText(title(output)).assertExists()
         rule.onNodeWithText(title(share)).performClick()
         assertEquals(PlaybackToolbarItem.defaults + share, changes.single())
-        repeat(2) { rule.onNodeWithText(title(listen)).performClick() }
-        assertEquals(1, changes.size)
-        rule.onNodeWithText(title(listen)).performClick()
-        rule.onNodeWithContentDescription(
-            context.getString(CoreCommonR.string.toolbar_replace_with, title(PlaybackToolbarItem.KARAOKE), title(listen))
-        ).performClick()
-        assertEquals(listOf("queue", "timer", "volume", "listen_together", "add", "share"), changes.last().map { it.id })
+        rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_full)).assertDoesNotExist()
+        remove(output).performClick()
+        rule.onNodeWithText(title(output)).performClick()
+        assertEquals(listOf("queue", "timer", "karaoke", "add", "share", "volume"), changes.last().map { it.id })
         rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_reset)).performClick()
         assertEquals(PlaybackToolbarItem.defaults, changes.last())
     }

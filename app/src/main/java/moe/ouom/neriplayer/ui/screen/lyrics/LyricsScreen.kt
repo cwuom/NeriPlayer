@@ -336,7 +336,6 @@ fun LyricsScreen(
     var showSongNameMenu by remember { mutableStateOf(false) }
     var showArtistMenu by remember { mutableStateOf(false) }
     var showMoreOptions by remember { mutableStateOf(false) }
-    var startWithListenTogether by remember { mutableStateOf(false) }
     var detailSong by remember { mutableStateOf<SongItem?>(null) }
     var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingSyncConfirmLabel by remember { mutableIntStateOf(CoreCommonR.string.favorite_add) }
@@ -390,10 +389,6 @@ fun LyricsScreen(
         onVolume = { showVolumeSheet = true },
         onAddToPlaylist = { showAddSheet = true },
         onShare = rememberShareSongAction(currentSong, queue, snackbarHostState),
-        onListenTogether = {
-            startWithListenTogether = true
-            showMoreOptions = true
-        },
         onHiddenKaraokePanel = rememberHiddenKaraokePanel()
     )
 
@@ -669,10 +664,7 @@ fun LyricsScreen(
             // 更多按钮
             HapticIconButton(
                 onClick = {
-                    if (secondaryActionsEnabled) {
-                        startWithListenTogether = false
-                        showMoreOptions = true
-                    }
+                    if (secondaryActionsEnabled) showMoreOptions = true
                 },
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
@@ -715,7 +707,6 @@ fun LyricsScreen(
                         onShowSongDetails = { detailSong = it },
                         onEnterAlbum = onEnterAlbum,
                         onNavigateUp = onExitNowPlaying,
-                        startWithListenTogether = startWithListenTogether,
                         toolbar = toolbarActions
                     ),
                     snackbarHostState = snackbarHostState,

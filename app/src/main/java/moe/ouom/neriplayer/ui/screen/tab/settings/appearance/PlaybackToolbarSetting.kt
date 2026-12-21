@@ -178,6 +178,8 @@ private fun ToolbarCandidates(
     pending: PlaybackToolbarItem?,
     onSelect: (PlaybackToolbarItem) -> Unit
 ) {
+    val available = PlaybackToolbarItem.entries - items.toSet()
+    if (available.isEmpty()) return
     val hint = when {
         pending != null -> stringResource(CoreCommonR.string.toolbar_select_replacement, stringResource(pending.titleRes))
         items.size == PlaybackToolbarItem.MAX_VISIBLE -> stringResource(CoreCommonR.string.toolbar_full)
@@ -185,7 +187,7 @@ private fun ToolbarCandidates(
     }
     Text(hint, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (PlaybackToolbarItem.entries - items.toSet()).forEach { item ->
+        available.forEach { item ->
             FilterChip(
                 selected = pending == item,
                 onClick = { onSelect(item) },

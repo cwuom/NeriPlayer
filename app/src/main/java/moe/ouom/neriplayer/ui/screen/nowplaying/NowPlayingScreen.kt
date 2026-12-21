@@ -627,7 +627,7 @@ fun NowPlayingScreen(
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
     var previousLyricsScreenState by remember { mutableStateOf(false) }
     var showMoreOptions by remember { mutableStateOf(false) }
-    var startWithListenTogether by remember { mutableStateOf(false) }
+    var showVolumeSheet by remember { mutableStateOf(false) }
     var showCommentSheet by remember { mutableStateOf(false) }
     var showQualitySwitchDialog by remember { mutableStateOf(false) }
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -721,7 +721,7 @@ fun NowPlayingScreen(
     var contentVisible by remember { mutableStateOf(false) }
 
     // 控制音量弹窗的显示
-    var showVolumeSheet by remember { mutableStateOf(false) }
+    val dismissPlaybackOutput: () -> Unit = { showVolumeSheet = false }
 
     val currentLyricSourceKey = currentSong?.stableKey()
     val lyricsLoadOwner = rememberNowPlayingLyricsLoadOwner(
@@ -1409,10 +1409,8 @@ fun NowPlayingScreen(
                                 if (secondaryActionsEnabled) lyricShareInitialLine = entry
                             }
                             val onCoverComment: () -> Unit = secondaryAction { showCommentSheet = true }
-                            val onCoverMoreOptions: () -> Unit = secondaryAction {
-                                startWithListenTogether = false
-                                showMoreOptions = true
-                            }
+                            val onCoverMoreOptions: () -> Unit = secondaryAction { showMoreOptions = true }
+                            val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
                             val coverToolbarActions = PlaybackToolbarActions(
                                 items = toolbarItems,
                                 enabled = secondaryActionsEnabled,
@@ -1422,10 +1420,6 @@ fun NowPlayingScreen(
                                 onVolume = { showVolumeSheet = true },
                                 onAddToPlaylist = { showAddSheet = true },
                                 onShare = rememberShareSongAction(currentSong, queue, snackbarHostState),
-                                onListenTogether = {
-                                    startWithListenTogether = true
-                                    showMoreOptions = true
-                                },
                                 onHiddenKaraokePanel = rememberHiddenKaraokePanel()
                             )
 
@@ -1737,12 +1731,11 @@ fun NowPlayingScreen(
                                         hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
                                     ),
                                     navigation = MoreOptionsSheetNavigation(
-                                        onDismiss = { showMoreOptions = false },
+                                        onDismiss = dismissCoverMoreOptions,
                                         onShowSongDetails = { detailSong = it },
                                         onEnterAlbum = onEnterAlbum,
                                         onNavigateUp = onNavigateUp,
                                         onShowQualitySwitch = { showQualitySwitchDialog = true },
-                                        startWithListenTogether = startWithListenTogether,
                                         toolbar = coverToolbarActions,
                                         onOpenLyrics = nowPlayingLyricsPageAction(
                                             tabletLandscape, isLyricsMode, coverLyricsAvailable, onShowLyricsScreenChange
@@ -1766,7 +1759,7 @@ fun NowPlayingScreen(
                         }
 
                         if (showVolumeSheet) {
-                            PlaybackOutputSheet(onDismiss = { showVolumeSheet = false })
+                            PlaybackOutputSheet(onDismiss = dismissPlaybackOutput)
                         }
 
                         if (artistPickerCandidates.isNotEmpty()) {

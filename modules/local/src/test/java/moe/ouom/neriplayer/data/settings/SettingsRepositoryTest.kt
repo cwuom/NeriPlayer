@@ -141,6 +141,29 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun legacyListenTogetherMigratesToPlaybackDeviceWithoutChangingTheOrderOfOtherItems() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val storage = AutoSettingsRepository(context)
+            val repository = SettingsRepository(context)
+            val examples = listOf(
+                "listen_together" to listOf("volume"),
+                "queue, listen_together ,share" to listOf("queue", "volume", "share"),
+                "listen_together,queue,timer,volume,karaoke,add,share" to
+                    listOf("queue", "timer", "volume", "karaoke", "add", "share"),
+                "volume,queue,listen_together,share,volume" to listOf("volume", "queue", "share"),
+                "queue,listen_together,listen_together,add" to listOf("queue", "volume", "add")
+            )
+            for ((legacy, expected) in examples) {
+                storage.setNowPlayingToolbarItems(legacy)
+                val migrated = repository.nowPlayingToolbarItemsFlow.first()
+                assertEquals(legacy, expected, migrated.map { it.id })
+                repository.setNowPlayingToolbarItems(migrated)
+                assertEquals(expected.joinToString(","), storage.nowPlayingToolbarItemsFlow.first())
+            }
+        }
+    }
+
+    @Test
     fun tabletDisplayDefaultsDoNotReplacePersistedChoices() {
         val preferences = PlaybackControlLayoutPreferences(
             nowPlayingPlacement = NowPlayingControlPlacement.LOWER,

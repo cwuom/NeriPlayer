@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 
 import android.app.Application
+import android.media.AudioManager
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.getCurrentAudioDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,22 +39,32 @@ class PlaybackToolbarButtonsTest {
         onVolume = { calls += "volume" },
         onAddToPlaylist = { calls += "add" },
         onShare = { calls += "share" },
-        onListenTogether = { calls += "listen" },
         onHiddenKaraokePanel = { calls += "karaoke" }
     )
 
-    private fun button(item: PlaybackToolbarItem) = rule.onNodeWithContentDescription(context.getString(item.titleRes))
+    private fun button(item: PlaybackToolbarItem) = rule.onNodeWithContentDescription(
+        if (item == PlaybackToolbarItem.OUTPUT) {
+            val (device, _) = getCurrentAudioDevice(context.getSystemService(AudioManager::class.java), context)
+            context.getString(CoreCommonR.string.playback_output_and_listen_together, device)
+        } else {
+            context.getString(item.titleRes)
+        }
+    )
+
+    private fun standaloneListenTogether() =
+        rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.listen_together_title))
 
     @Test
     fun customizedButtonsKeepTheirOrderAndCallbacks() {
-        val items = listOf(PlaybackToolbarItem.LISTEN_TOGETHER, PlaybackToolbarItem.QUEUE, PlaybackToolbarItem.SHARE)
+        val items = PlaybackToolbarItem.decode("listen_together,queue,volume,share")
         rule.setContent {
             Row { PlaybackToolbarButtons(actions(items), 20.dp, Color.Red, Color.Black) }
         }
         val positions = items.map { button(it).fetchSemanticsNode().boundsInRoot.left }
         assertTrue(positions.zipWithNext().all { (left, right) -> left < right })
         items.forEach { button(it).performClick() }
-        assertEquals(listOf("listen", "queue", "share"), calls)
+        assertEquals(listOf("queue", "volume", "share"), calls)
+        standaloneListenTogether().assertDoesNotExist()
         rule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
     }
 
@@ -68,7 +80,7 @@ class PlaybackToolbarButtonsTest {
             }
         }
         button(PlaybackToolbarItem.SHARE).assertDoesNotExist()
-        button(PlaybackToolbarItem.LISTEN_TOGETHER).assertDoesNotExist()
+        standaloneListenTogether().assertDoesNotExist()
         button(PlaybackToolbarItem.QUEUE).assertDoesNotExist()
         rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running)).performClick()
         assertEquals(listOf("dismiss", "timer"), calls)
@@ -76,7 +88,7 @@ class PlaybackToolbarButtonsTest {
 
     @Test
     fun previewDoesNotRunRealActions() {
-        val items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.SHARE, PlaybackToolbarItem.LISTEN_TOGETHER)
+        val items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.SHARE, PlaybackToolbarItem.OUTPUT)
         rule.setContent {
             Row { PlaybackToolbarButtons(actions(items, enabled = false), 20.dp, Color.Red, Color.Black) }
         }

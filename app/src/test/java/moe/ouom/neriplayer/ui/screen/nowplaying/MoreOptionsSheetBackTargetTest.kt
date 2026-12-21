@@ -11,11 +11,10 @@ import org.junit.Test
 
 class MoreOptionsSheetBackTargetTest {
 
-    private fun owner(initialPage: MoreOptionsPage = MoreOptionsPage.MAIN) = MoreOptionsSheetOwner(
+    private fun owner() = MoreOptionsSheetOwner(
         scope = CoroutineScope(Dispatchers.Unconfined),
         hide = {},
         expand = {},
-        initialPage = initialPage,
         onDismiss = {}
     )
 
@@ -33,16 +32,6 @@ class MoreOptionsSheetBackTargetTest {
         owner.back()
         assertEquals(MoreOptionsPage.MAIN, owner.page)
         assertFalse(owner.canGoBackToMainPage)
-    }
-
-    @Test
-    fun `a sheet opened straight on a sub page dismisses instead of showing the main page`() {
-        val owner = owner(initialPage = MoreOptionsPage.LYRIC_BEHAVIOR)
-
-        assertFalse(owner.canGoBackToMainPage)
-        owner.open(MoreOptionsPage.MAIN)
-        owner.open(MoreOptionsPage.FONT_SIZE)
-        assertTrue(owner.canGoBackToMainPage)
     }
 
     @Test
@@ -67,13 +56,6 @@ class MoreOptionsSheetBackTargetTest {
         owner.open(MoreOptionsPage.ENCYCLOPEDIA)
 
         assertFalse(owner.canPredictiveDismiss)
-    }
-
-    @Test
-    fun `a sheet opened straight on a sub page owns the back gesture because it dismisses`() {
-        val owner = owner(initialPage = MoreOptionsPage.LYRIC_BEHAVIOR)
-
-        assertTrue(owner.canPredictiveDismiss)
     }
 
     @Test

@@ -102,9 +102,6 @@ internal enum class MoreOptionsPage {
     ENCYCLOPEDIA
 }
 
-internal fun resolveMoreOptionsInitialPage(startWithListenTogether: Boolean): MoreOptionsPage =
-    if (startWithListenTogether) MoreOptionsPage.LISTEN_TOGETHER else MoreOptionsPage.MAIN
-
 internal class MoreOptionsBiliTargetOwner(
     private val resolveTarget: (SongItem) -> BiliVideoSkipTarget?
 ) {
@@ -126,13 +123,12 @@ internal class MoreOptionsSheetOwner(
     private val scope: CoroutineScope,
     private val hide: suspend () -> Unit,
     private val expand: suspend () -> Unit,
-    private val initialPage: MoreOptionsPage = MoreOptionsPage.MAIN,
     private val onDismiss: () -> Unit
 ) {
     val biliTargetOwner = MoreOptionsBiliTargetOwner { song ->
         BiliVideoSkipPlaybackController.activeTargetFor(song)
     }
-    var page by mutableStateOf(initialPage)
+    var page by mutableStateOf(MoreOptionsPage.MAIN)
         private set
     var isDismissing by mutableStateOf(false)
         private set
@@ -154,13 +150,11 @@ internal class MoreOptionsSheetOwner(
 
     /** 返回会回到面板主页；会直接关闭面板或正在保存时为 false，交给弹层自身或保存期间的拦截处理 */
     val canGoBackToMainPage: Boolean
-        get() = !isEditSongSaving && page != MoreOptionsPage.MAIN &&
-            !(page == initialPage && initialPage != MoreOptionsPage.MAIN)
+        get() = !isEditSongSaving && page != MoreOptionsPage.MAIN
 
     fun back() {
         if (isEditSongSaving) return
-        if (page == initialPage && initialPage != MoreOptionsPage.MAIN) dismiss()
-        else page = MoreOptionsPage.MAIN
+        page = MoreOptionsPage.MAIN
     }
 
     fun setEditSaving(saving: Boolean) {
@@ -283,7 +277,6 @@ internal class MoreOptionsSheetNavigation(
     val onEnterAlbum: (AlbumSummary) -> Unit,
     val onNavigateUp: () -> Unit,
     val onShowQualitySwitch: () -> Unit = {},
-    val startWithListenTogether: Boolean = false,
     val toolbar: PlaybackToolbarActions? = null,
     val onOpenLyrics: (() -> Unit)? = null,
     val onEnterArtist: (NeteaseArtistSummary) -> Unit = {},
@@ -303,10 +296,9 @@ private fun rememberMoreOptionsSheetSession(
     return remember(sheetState, coroutineScope) {
         MoreOptionsSheetSession(
             sheetState,
-            MoreOptionsSheetOwner(
-                coroutineScope, sheetState::hide, sheetState::expand,
-                initialPage = resolveMoreOptionsInitialPage(navigation.startWithListenTogether)
-            ) { latestOnDismiss.value() }
+            MoreOptionsSheetOwner(coroutineScope, sheetState::hide, sheetState::expand) {
+                latestOnDismiss.value()
+            }
         )
     }
 }

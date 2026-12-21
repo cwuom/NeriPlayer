@@ -190,7 +190,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
             enabled = true,
             sleepTimerActive = true,
             onQueue = {}, onSleepTimer = { timerRequests++ }, onVolume = {},
-            onAddToPlaylist = {}, onShare = {}, onListenTogether = {}, onHiddenKaraokePanel = {}
+            onAddToPlaylist = {}, onShare = {}, onHiddenKaraokePanel = {}
         )
         composeRule.setContent {
             MaterialTheme {

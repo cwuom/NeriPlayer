@@ -7,16 +7,24 @@ enum class PlaybackToolbarItem(val id: String) {
     OUTPUT("volume"),
     KARAOKE("karaoke"),
     ADD("add"),
-    SHARE("share"),
-    LISTEN_TOGETHER("listen_together");
+    SHARE("share");
 
     companion object {
         const val MAX_VISIBLE = 6
         val defaults = listOf(QUEUE, TIMER, OUTPUT, KARAOKE, ADD)
         private val byId = entries.associateBy { it.id }
 
-        fun decode(raw: String): List<PlaybackToolbarItem> =
-            raw.splitToSequence(',').mapNotNull { byId[it.trim()] }
+        private const val LEGACY_LISTEN_TOGETHER_ID = "listen_together"
+
+        fun decode(raw: String): List<PlaybackToolbarItem> {
+            val ids = raw.split(',').map(String::trim)
+            // 优先保留已配置的播放设备位置；否则在旧「一起听」的位置显示合并入口。
+            val replaceLegacy = OUTPUT.id !in ids
+            return ids.asSequence()
+                .mapNotNull { id ->
+                    if (replaceLegacy && id == LEGACY_LISTEN_TOGETHER_ID) OUTPUT else byId[id]
+                }
                 .distinct().take(MAX_VISIBLE).toList().ifEmpty { defaults }
+        }
     }
 }
