@@ -2,7 +2,7 @@
 
 # NeriPlayer research documents
 
-> Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments.
+> Document version 1.0, 2026-12-21, for master `24621b0b3`; each document states the code and model versions it was checked against. The documents describe only merged code, released models and completed experiments. The article on library management was added on 2026-12-22; the migration code it describes is in [#1072](https://github.com/cwuom/NeriPlayer/pull/1072).
 
 These documents are intended for researchers and developers who need to understand, verify or cite the technical work in NeriPlayer. Each document states the problem addressed, the existing methods adopted, the parts designed in this project, the measurement method and results, and the attempts that did not succeed. For using the app, see the [project README](../../README_EN.md); for modules and code structure, see the [architecture quick reference](../architecture/README_EN.md).
 
@@ -17,6 +17,7 @@ These documents are intended for researchers and developers who need to understa
 | [USB exclusive output](./usb-exclusive-output_EN.md) | A UAC1 / UAC2 driver in user space | 2026-07-10 | Host tests; a few checks with physical DACs |
 | [Synchronized playback](./synchronized-playback_EN.md) | Scheduled start on a LAN and online Listen Together | 2026-03-27 / 2026-10-29 | Comparison with the upstream algorithm, loopback network tests; acoustic error not measured |
 | [Data sync](./data-sync_EN.md) | Merging data from several devices through GitHub or WebDAV | 2026-01-08 | Scale tests; V4 passed 9 tests against three locally deployed WebDAV servers (#495), V5 not tested against real servers |
+| [Library management: downloading, adding songs, scanning and folder migration](./saf-download-storage_EN.md) | Downloading, adding and scanning songs, and resumable folder migration on Android's Storage Access Framework | 2026-03-24 | Internal storage of one phone: cost of operations, time to scan and migrate 1,000 songs, recovery after forced stops; no before-and-after comparison for downloads, no SD card or other phone |
 | [Resource origins and licence scope](./resources-and-licensing_EN.md) | Ownership and licences of code, models, data and brand | — | — |
 
 Measurements and their test environments are collected in the [benchmark summary](../benchmarks/README_EN.md). "First implemented" is the author date of the first commit containing the feature; commits and pull requests are given in each document.
@@ -37,6 +38,7 @@ Commit or merge dates in UTC+8.
 |---|---|
 | 2025-08-09 | First commit of the repository |
 | 2026-01-08 | Playlist and history sync through GitHub |
+| 2026-03-24 | Download folder of the user's choice through the Storage Access Framework, with folder migration |
 | 2026-03-27 | Listening together online and WebDAV sync (TheSmallHanCat, [#85](https://github.com/cwuom/NeriPlayer/pull/85)) |
 | 2026-07-10 to 07-20 | USB exclusive output: UAC1, UAC2, explicit feedback |
 | 2026-07-14 | Per-track loudness normalization; playlist sync switched to causal tokens |
@@ -67,7 +69,7 @@ The full list is on the [GitHub contributors page](https://github.com/cwuom/Neri
 
 ## Use of AI tools
 
-This project uses AI coding assistants to write code, design and run experiments, keep records, and write and translate these documents. Since 2026-11-29 the pull request template has required a statement on AI use and the models involved ([#768](https://github.com/cwuom/NeriPlayer/pull/768)); the related pull requests name Claude Opus 5.5, Claude Fable 5.2 and the GPT-6 series. Part of the blind listening and annotation was performed by GPT-6.3 Astra rather than human listeners, and these results are marked in the text. The public code archive of lyric alignment further states that most of its code, experiment scripts, analysis and documentation were written by Claude (Anthropic) through Claude Code, while the research goals, data selection, on-device trials and release decisions were the maintainer's. AI tools are not listed as authors; the maintainer is responsible for the content.
+This project uses AI coding assistants to write code, design and run experiments, keep records, and write and translate these documents. Since 2026-11-29 the pull request template has required a statement on AI use and the models involved ([#768](https://github.com/cwuom/NeriPlayer/pull/768)); the related pull requests name Claude Opus 5.5, Claude Opus 5.6, Claude Fable 5.2 and the GPT-6 series. Part of the blind listening and annotation was performed by GPT-6.3 Astra rather than human listeners, and these results are marked in the text. The public code archive of lyric alignment further states that most of its code, experiment scripts, analysis and documentation were written by Claude (Anthropic) through Claude Code, while the research goals, data selection, on-device trials and release decisions were the maintainer's. AI tools are not listed as authors; the maintainer is responsible for the content.
 
 ## How to cite
 
@@ -92,6 +94,6 @@ These documents and the [benchmark summary](../benchmarks/README_EN.md) are lice
 
 ## Measurements not covered
 
-As of 2026-12-21 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel. The training and evaluation scripts of vocal separation and the original experiment logs of both model projects are not public.
+As of 2026-12-21 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel; folder migration on SD cards and other phones. The training and evaluation scripts of vocal separation and the original experiment logs of both model projects are not public.
 
 Corrections and missing references can be reported as [issues](https://github.com/cwuom/NeriPlayer/issues).
