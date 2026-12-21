@@ -1907,28 +1907,32 @@ private fun writeDurably(file: File, text: String) {
  * 其余情况一律不动那个文件，只删掉过期的标记。删掉半截文件返回 true
  */
 internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
-    val marker = exclusiveCreateMarker(target)
-    if (!marker.isFile) return false
-    if (!target.exists()) {
-        marker.delete()
+    val markerPath = exclusiveCreateMarker(target).toPath()
+    val targetPath = target.toPath()
+    // 只把明确的"不存在"当作不存在；其余查询或读取失败一律保留标记和文件，下次再判断
+    val markerAttributes = readAttributesOrMissing(markerPath) ?: return false
+    if (markerAttributes === MISSING_ATTRIBUTES || !markerAttributes.isRegularFile) return false
+    val targetAttributes = readAttributesOrMissing(targetPath) ?: return false
+    if (targetAttributes === MISSING_ATTRIBUTES) {
+        deleteMarkerQuietly(markerPath)
         return false
     }
-    val markerText = runCatching { marker.readText(Charsets.UTF_8) }.getOrNull() ?: return false
+    val markerText = runCatching { String(java.nio.file.Files.readAllBytes(markerPath), Charsets.UTF_8) }
+        .getOrNull() ?: return false
     val newline = markerText.indexOf('\n')
     if (newline < 0) {
-        marker.delete()
+        deleteMarkerQuietly(markerPath)
         return false
     }
     val recordedKey = markerText.substring(0, newline).trim()
     val expected = markerText.substring(newline + 1).toByteArray(Charsets.UTF_8)
-    // 读不出来（身份或内容）和确认不是自己的要分开：读不出来时标记和文件都留着，下次再判断
-    val sameFile = if (recordedKey.isEmpty()) {
-        target.isFile && target.length() == 0L
+    val sameFile = targetAttributes.isRegularFile && if (recordedKey.isEmpty()) {
+        targetAttributes.size() == 0L
     } else {
-        (runCatching { exclusiveCreateFileKey(target) }.getOrNull() ?: return false) == recordedKey
+        targetAttributes.fileKey()?.toString() == recordedKey
     }
-    val actual = if (sameFile && target.isFile && target.length() < expected.size) {
-        runCatching { target.readBytes() }.getOrNull() ?: return false
+    val actual = if (sameFile && targetAttributes.size() < expected.size) {
+        runCatching { java.nio.file.Files.readAllBytes(targetPath) }.getOrNull() ?: return false
     } else {
         null
     }
@@ -1936,10 +1940,47 @@ internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
         actual.size < expected.size &&
         actual.indices.all { index -> actual[index] == expected[index] }
     if (!partialOfOurs) {
-        marker.delete()
+        deleteMarkerQuietly(markerPath)
         return false
     }
-    if (!target.delete() && target.exists()) return false
-    marker.delete()
+    try {
+        java.nio.file.Files.delete(targetPath)
+    } catch (_: java.nio.file.NoSuchFileException) {
+        // 已经没了，同样算清理完成
+    } catch (_: Exception) {
+        return false
+    }
+    deleteMarkerQuietly(markerPath)
     return true
+}
+
+private val MISSING_ATTRIBUTES: java.nio.file.attribute.BasicFileAttributes =
+    object : java.nio.file.attribute.BasicFileAttributes {
+        override fun lastModifiedTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun lastAccessTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun creationTime() = java.nio.file.attribute.FileTime.fromMillis(0)
+        override fun isRegularFile() = false
+        override fun isDirectory() = false
+        override fun isSymbolicLink() = false
+        override fun isOther() = false
+        override fun size() = 0L
+        override fun fileKey(): Any? = null
+    }
+
+/** 文件不存在返回 MISSING_ATTRIBUTES；其他查询失败返回 null */
+private fun readAttributesOrMissing(path: java.nio.file.Path): java.nio.file.attribute.BasicFileAttributes? =
+    try {
+        java.nio.file.Files.readAttributes(
+            path,
+            java.nio.file.attribute.BasicFileAttributes::class.java,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS
+        )
+    } catch (_: java.nio.file.NoSuchFileException) {
+        MISSING_ATTRIBUTES
+    } catch (_: Exception) {
+        null
+    }
+
+private fun deleteMarkerQuietly(path: java.nio.file.Path) {
+    runCatching { java.nio.file.Files.deleteIfExists(path) }
 }
