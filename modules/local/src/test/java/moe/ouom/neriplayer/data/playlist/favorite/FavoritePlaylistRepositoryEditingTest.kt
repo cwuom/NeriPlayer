@@ -5,12 +5,20 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.local.database.store.FavoritePlaylistRoomStore
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
@@ -154,6 +162,41 @@ class FavoritePlaylistRepositoryEditingTest {
         verify(session).setPlaylistSubscribed(42, true)
         verify(session).setPlaylistSubscribed(42, false)
         assertEquals(2, refreshes)
+    }
+
+    @Test
+    fun `a stalled subscription preserves remote order without delaying local edits`() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Dispatchers.IO)
+        val repository = repository(scope)
+        val session = mock(NeteaseClient.FavoriteSession::class.java)
+        `when`(session.isCurrent).thenReturn(true)
+        val started = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        doAnswer {
+            started.complete(Unit)
+            check(release.await(15, TimeUnit.SECONDS))
+        }.`when`(session).setPlaylistSubscribed(42, true)
+        val sync = NeteasePlaylistFavoriteSync(scope, repository, flowOf(true)) { session }
+        val playlist = favorite(42, "Gym", 20)
+
+        val add = async { sync.setFavorite(playlist, true, false) }
+        try {
+            withTimeout(5_000) { started.await() }
+            val remove = async { sync.setFavorite(playlist, false, false) }
+            withTimeout(5_000) {
+                repository.favorites.first { it.none { item -> item.id == 42L } }
+                val offline = sync.setFavorite(playlist.copy(id = 43), true, true)
+                assertEquals(NeteasePlaylistFavoriteSync.Result.RemoteFailed, offline)
+            }
+            assertTrue(repository.isFavorite(43, "netease"))
+            verify(session, never()).setPlaylistSubscribed(42, false)
+            release.countDown()
+            assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, add.await())
+            assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, remove.await())
+            verify(session).setPlaylistSubscribed(42, false)
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test

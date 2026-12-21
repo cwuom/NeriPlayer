@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.data.playlist.favorite
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -27,6 +29,7 @@ class NeteasePlaylistFavoriteSync(
     }
 
     private val mutex = Mutex()
+    private var lastRequest: Job? = null
     private val changes = MutableSharedFlow<Unit>()
     val subscriptionChanges = changes.asSharedFlow()
 
@@ -39,15 +42,18 @@ class NeteasePlaylistFavoriteSync(
         } else null
         return scope.async {
             val syncRequested = eligible && runCatchingNonCancellation { enabled.first() }.getOrDefault(false)
-            mutex.withLock {
+            val previous = mutex.withLock {
                 when (saveLocal(playlist, favorite)) {
-                    FavoritePlaylistEdit.Failed -> Result.LocalFailed
-                    FavoritePlaylistEdit.Unchanged -> Result.Saved
-                    FavoritePlaylistEdit.Changed -> if (syncRequested) {
-                        sync(session, playlist.id, favorite)
-                    } else Result.Saved
+                    FavoritePlaylistEdit.Failed -> return@async Result.LocalFailed
+                    FavoritePlaylistEdit.Unchanged -> return@async Result.Saved
+                    FavoritePlaylistEdit.Changed -> if (!syncRequested) return@async Result.Saved
                 }
+                if (session == null) return@withLock null
+                // 只在锁内按本地保存顺序排队，网络延迟不应阻塞后续本地操作
+                lastRequest.also { lastRequest = coroutineContext.job }
             }
+            previous?.join()
+            sync(session, playlist.id, favorite)
         }.await()
     }
 
