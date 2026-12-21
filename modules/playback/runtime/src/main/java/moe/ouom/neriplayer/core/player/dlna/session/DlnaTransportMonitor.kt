@@ -175,8 +175,35 @@ internal class DlnaTransportMonitor(
         val durMs = posInfo?.durationMs?.takeIf { it > 0L }
             ?: session.castState.currentSnapshot?.durationMs
             ?: session.castState.remoteDurationMs
-        if (transport == DlnaTransportState.PLAYING && posMs > 0L) {
-            progress.recordLastPlayingSample(posMs, nowMonoMs)
+        val reportedTrackUri = posInfo?.trackUri
+        // 小爱等渲染器播完仍报 PLAYING 并把 RelTime 从曲尾拉回 00:00 重播同一 URI。
+        // 这里冻结曲尾采样，让状态机有机会把“回绕重播”识别成曲末。
+        val playingRewind = transport == DlnaTransportState.PLAYING &&
+            !session.userPausedOrStopped &&
+            (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
+            DlnaCastStateMachine.isPlayingPositionRewind(
+                positionMs = posMs,
+                lastPlayingPositionMs = progress.lastPlayingPositionMs,
+                durationMs = durMs,
+                trackUri = reportedTrackUri,
+                lastPlayingTrackUri = progress.lastPlayingTrackUri
+            )
+        if (playingRewind) {
+            val rewindPolls = progress.consecutivePlayingRewindPolls + 1
+            progress.recordPlayingRewindPoll()
+            if (rewindPolls == 1) {
+                NPLogger.i(
+                    DLNA_CAST_LOG_TAG,
+                    "renderer replayed same track from start while PLAYING: gen=$activeTrackGen, " +
+                        "lastPlayingPositionMs=${progress.lastPlayingPositionMs}, positionMs=$posMs, durationMs=$durMs"
+                )
+            }
+        } else {
+            progress.resetPlayingRewindPolls()
+            if (transport == DlnaTransportState.PLAYING && posMs > 0L) {
+                progress.recordLastPlayingSample(posMs, nowMonoMs)
+                progress.recordPlayingTrackUri(reportedTrackUri)
+            }
         }
         if (!session.userPausedOrStopped &&
             (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
@@ -212,7 +239,10 @@ internal class DlnaTransportMonitor(
                 elapsedSinceLastPlayingPollMs = elapsedSinceLastPlayingMs,
                 playCommandSentInGeneration = playCmdSentForGen,
                 playCommandStartPositionMs = progress.playCommandStartPosMs,
-                elapsedSincePlayCommandMs = elapsedSincePlayCmdMs
+                elapsedSincePlayCommandMs = elapsedSincePlayCmdMs,
+                trackUri = reportedTrackUri,
+                lastPlayingTrackUri = progress.lastPlayingTrackUri,
+                consecutivePlayingRewindPolls = progress.consecutivePlayingRewindPolls
             )
         )
         if (decision !is DlnaCastStateMachine.PollDecision.KeepPolling ||

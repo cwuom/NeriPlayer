@@ -106,6 +106,14 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastPlayingPositionMs = 0L
         private set
+    // 最近一次 PLAYING 采样对应的 TrackURI，用来区分“同一首循环重播”和“已经切成下一首”
+    @Volatile
+    var lastPlayingTrackUri: String? = null
+        private set
+    // PLAYING 下连续观察到“曲尾回绕到片头”的次数；>0 时冻结 lastPlayingPositionMs 防止采样被片头值覆盖
+    @Volatile
+    var consecutivePlayingRewindPolls = 0
+        private set
     @Volatile
     var playCommandConfirmedGen = -1L
         private set
@@ -156,11 +164,28 @@ internal class DlnaTransportProgress {
         lastPlayingPositionMs = positionMs
     }
 
+    fun recordPlayingTrackUri(uri: String?) {
+        lastPlayingTrackUri = uri
+    }
+
+    fun recordPlayingRewindPoll() {
+        consecutivePlayingRewindPolls++
+    }
+
+    fun resetPlayingRewindPolls() {
+        consecutivePlayingRewindPolls = 0
+    }
+
     fun recordLastPlayingSampleTime(sampleMonoMs: Long) {
         lastPlayingSampleMonoMs = sampleMonoMs
     }
 
-    fun clearLastPlayingSample() = recordLastPlayingSample(0L, 0L)
+    fun clearLastPlayingSample() {
+        lastPlayingPositionMs = 0L
+        lastPlayingSampleMonoMs = 0L
+        lastPlayingTrackUri = null
+        consecutivePlayingRewindPolls = 0
+    }
 
     fun confirmPlayCommandGeneration(generation: Long) {
         playCommandConfirmedGen = generation
