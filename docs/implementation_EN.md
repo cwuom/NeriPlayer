@@ -181,7 +181,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Now Playing, Lyrics, artist detail and Settings limit content width on tablets and adjust the bottom action area.
 - Landscape uses a left navigation rail, and portrait uses bottom navigation.
 - The rail shows a label only for the selected item, and its option group is vertically centered.
-- Landscape hides system navigation. An edge swipe reveals it temporarily, and portrait restores it.
+- The system navigation bar stays visible by default. The main window and dialogs hide it only in landscape when the user enables “Hide system navigation bar in landscape” on this device, the smallest width is at least 600 dp, and safe mode is off. Car mode and devices that declare the automotive feature always keep the bar visible. Settings backups omit this preference.
 - The tablet mini player adds previous and next buttons. Narrow windows keep only play/pause and swipe.
 - Portrait Now Playing limits artwork and control widths to leave room for lyrics.
 - The portrait Lyrics page uses a centered reading pane and compact controls.

@@ -172,6 +172,16 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.AutoAwesome
         )
 
+        // 部分车机上报的是普通平板配置，不能从其他设备的备份继承隐藏偏好
+        @AutoSetting(order = 47, exportable = false)
+        val hideTabletNavigationBar = autoSwitchSetting(
+            key = "hide_tablet_navigation_bar",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_hide_tablet_navigation_bar,
+            descriptionRes = CoreCommonR.string.settings_hide_tablet_navigation_bar_desc,
+            icon = AutoSettingIcon.Home
+        )
+
         @AutoSetting(
             key = "dev_mode_enabled",
             type = SettingValueType.Boolean,

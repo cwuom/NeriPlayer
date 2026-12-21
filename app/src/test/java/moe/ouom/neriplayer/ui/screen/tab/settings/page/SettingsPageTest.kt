@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSections
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.PLAYBACK_LOUDNESS_SOURCE_OFFSETS_TARGET_ID
+import moe.ouom.neriplayer.ui.settings.unavailableSettingKeysForDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -16,6 +17,26 @@ import org.mockito.Mockito
 import org.mockito.stubbing.Answer
 
 class SettingsPageTest {
+    @Test
+    fun tabletNavigationSearchFollowsSwitchAvailability() {
+        val resources = settingsStringResources()
+        val target = "setting:hide_tablet_navigation_bar"
+        val entries = buildSettingsSearchEntries(
+            resources,
+            unavailableKeys = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = true)
+        )
+        val control = entries.single { it.targetId == target }
+        assertEquals(SettingsPage.General, control.page)
+        for (query in listOf("导航栏", "navigation bar")) {
+            assertTrue(control in searchSettingsEntries(entries, query, limit = 8))
+        }
+        val unsupported = buildSettingsSearchEntries(
+            resources,
+            unavailableKeys = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = false)
+        )
+        assertTrue(unsupported.none { it.targetId == target })
+    }
+
     @Test
     fun dockSearchOpensTheToolbarEditorEntry() {
         val setting = AutoSettingsMetadata.settings.first { it.keyName == "nowplaying_toolbar_items" }
