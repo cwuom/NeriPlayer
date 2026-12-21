@@ -450,6 +450,15 @@ class ManagedDownloadMigrationFinalizerRepairTest {
             file.writeText(content)
             entry("target", name).entry
         },
+        replaceRootTextIfUnchanged = { _, _, name, content, known, guard ->
+            knownEntryPassed = known
+            knownEntryCaptured = true
+            val file = File(File(directory, "target"), name)
+            if (!file.inputStream().use(guard)) throw java.io.IOException("target changed: $name")
+            synchronized(this) { writes++ }
+            file.writeText(content)
+            entry("target", name).entry
+        },
         createRootTextIfAbsent = { _, _, name, content ->
             createOnlyCalls++
             val file = File(File(directory, "target"), name)

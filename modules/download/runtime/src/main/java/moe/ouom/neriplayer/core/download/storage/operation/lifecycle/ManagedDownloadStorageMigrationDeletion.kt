@@ -266,8 +266,11 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 limiter.withPermit {
                     val key = reference.externalReference
                     var started = false
-                    var outcome: StorageMutationResult? = null
+                    // 只删这次完整列举里出现过的引用：deleteOnce 不再自己校验根目录
+                    var outcome: StorageMutationResult? =
+                        StorageMutationResult.OutOfScope.takeIf { key !in trustedReferenceSet }
                     for (attempt in 1..MIGRATION_GUARDED_DELETE_ATTEMPTS) {
+                        if (outcome != null) break
                         when (recheckSourceBeforeDelete(context, root, key, sourceGuard)) {
                             SourceRecheck.CHANGED -> {
                                 NPLogger.w(TAG, "迁移删除前发现源文件已变化，保留: ${sourceGuard.expectations[key]?.name}")
@@ -291,13 +294,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
                                     onDeleteStarted(reference)
                                 }
                                 val deleted = try {
-                                    deletion.deleteInternal(
-                                        context = context,
-                                        reference = key,
-                                        allowedRoot = root,
-                                        trustedReferences = trustedReferenceSet,
-                                        invalidateSnapshot = false
-                                    )
+                                    deleteOnce(context, key)
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Throwable) {
@@ -328,6 +325,24 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 "costMs=${System.currentTimeMillis() - startedAtMs}, parallelism=$parallelism, guarded=true"
         )
         results
+    }
+
+    /**
+     * 只发一次删除请求：不换别名、不换删除方式、不在内部重试。引用已经在这次完整列举的信任集合里，
+     * 重试由调用方在重新核对之后决定
+     */
+    private fun deleteOnce(context: Context, key: String): Boolean {
+        return when {
+            key.startsWith("content://") ->
+                try {
+                    android.provider.DocumentsContract.deleteDocument(context.contentResolver, android.net.Uri.parse(key))
+                } catch (error: java.io.FileNotFoundException) {
+                    false
+                }
+            key.startsWith("file://") -> android.net.Uri.parse(key).path?.let { path -> java.io.File(path).delete() } ?: false
+            key.startsWith("/") -> java.io.File(key).delete()
+            else -> false
+        }
     }
 
     /** 删除前重新查一个源文件：不见了或属性和复制时不同算变化，查不到（Provider 出错）不删、按失败重试 */

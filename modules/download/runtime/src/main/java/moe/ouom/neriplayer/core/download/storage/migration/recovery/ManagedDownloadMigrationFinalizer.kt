@@ -195,6 +195,20 @@ internal class ManagedDownloadMigrationFinalizer(
     ) -> StoredEntry? = { context, root, name, content, _ ->
         writeRootText(context, root, name, content)
     },
+    /**
+     * 替换已知目标，但在写入器的提交锁内、新内容已落盘、替换之前把已有目标交给 guard 再判断一次；
+     * guard 返回 false 时不替换、抛出异常。没有接上这个写入器时一律失败，不退回普通写入
+     */
+    private val replaceRootTextIfUnchanged: (
+        Context,
+        ManagedDownloadRootHandle,
+        String,
+        String,
+        StoredEntry,
+        (java.io.InputStream) -> Boolean
+    ) -> StoredEntry? = { _, _, name, _, _, _ ->
+        throw java.io.IOException("没有可用的带核对替换写入: $name")
+    },
     /** 只在名字空着时创建：名字已被占（哪怕是刚出现的）就失败，绝不替换已有文档 */
     private val createRootTextIfAbsent: (
         Context,
@@ -362,13 +376,19 @@ internal class ManagedDownloadMigrationFinalizer(
                                     "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
                                 )
                             }
-                            writeRootTextWithKnownEntry(
+                            // 写入器在提交锁内、替换前再读一次：上面这次读取之后被改过也不会被覆盖
+                            replaceRootTextIfUnchanged(
                                 context,
                                 targetRoot,
                                 copied.copiedEntry.name,
                                 expected,
                                 copied.copiedEntry
-                            )
+                            ) { input ->
+                                differsOnlyInRepairableField(
+                                    expected,
+                                    input.readBytes().toString(Charsets.UTF_8)
+                                )
+                            }
                         }
                     } catch (error: CancellationException) {
                         throw error

@@ -577,13 +577,21 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         content: String,
         expectedAbsent: Boolean = false,
-        knownTargetEntry: StoredEntry? = null
+        knownTargetEntry: StoredEntry? = null,
+        /** 替换前（提交锁内、新内容已落盘）读一次已有目标，返回 false 时不替换 */
+        existingContentGuard: ((java.io.InputStream) -> Boolean)? = null
     ): StoredEntry? {
+        require(existingContentGuard == null || knownTargetEntry != null && !expectedAbsent) {
+            "existingContentGuard needs a known existing target"
+        }
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
                 knownTargetEntry?.let { known -> requireKnownFileTarget(known, target) }
                 val encoded = content.toByteArray(Charsets.UTF_8)
+                if (existingContentGuard != null) {
+                    return replaceFileIfUnchanged(target, displayName, encoded, existingContentGuard)
+                }
                 if (expectedAbsent) {
                     // 调用方要求名字空着：先写好临时文件，再用硬链接发布。link 在名字已被占时失败，
                     // 不会像 rename 那样替换掉别人刚放下的文件；不支持硬链接时也只失败，不退回替换
@@ -635,10 +643,53 @@ internal class ManagedDownloadStorageCommitWriter(
                     knownExistingReference = effectiveKnownTargetReference,
                     // 外部文件管理器可能在缓存有效期内改名，失败时回退完整查找
                     fallbackOnOptimisticCommitFailure =
-                        cachedHint.fallbackOnOptimisticCommitFailure
+                        cachedHint.fallbackOnOptimisticCommitFailure,
+                    existingContentGuard = existingContentGuard
                 ) { output -> output.write(encoded) }
             }
         }
+    }
+
+    /** 普通文件目录：新内容写到同目录临时文件并落盘，持有目标锁后读一次已有目标，没被改过才替换 */
+    private fun replaceFileIfUnchanged(
+        target: File,
+        displayName: String,
+        encoded: ByteArray,
+        existingContentGuard: (java.io.InputStream) -> Boolean
+    ): StoredEntry {
+        val parent = target.parentFile ?: throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = File(parent, ".${displayName}.${java.util.UUID.randomUUID()}.replace")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.flush()
+                output.fd.sync()
+            }
+            FileStorageMutationLocks.withTargetLockBlocking(target) {
+                run {
+                    if (!target.isFile) throw IOException("文件写入目标已不存在: $displayName")
+                    if (!target.inputStream().use(existingContentGuard)) {
+                        throw moe.ouom.neriplayer.core.download.storage.backend.StorageTargetChangedException(
+                            "文件写入目标内容已变化: $displayName"
+                        )
+                    }
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                }
+            }
+        } finally {
+            temporary.delete()
+        }
+        val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
+            target = target,
+            expectedSizeBytes = encoded.size.toLong(),
+            description = displayName
+        )
+        return ManagedDownloadStoredEntryMapper.fromFile(target).copy(sizeBytes = verifiedSize)
     }
 
     private fun createFileIfAbsent(
@@ -1085,6 +1136,7 @@ internal class ManagedDownloadStorageCommitWriter(
         expectedAbsent: Boolean = false,
         knownExistingReference: String? = null,
         fallbackOnOptimisticCommitFailure: Boolean = false,
+        existingContentGuard: ((java.io.InputStream) -> Boolean)? = null,
         writer: suspend (java.io.OutputStream) -> Unit
     ): StoredEntry {
         val backend = moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend(
@@ -1114,6 +1166,7 @@ internal class ManagedDownloadStorageCommitWriter(
                     existingReference = StorageReference.SafRef(
                         knownExistingReference.toUri()
                     ),
+                    existingContentGuard = existingContentGuard,
                     writer = ::writeCounting
                 )
             } else {

@@ -153,6 +153,16 @@ internal fun createManagedMigrationFinalizer(
             knownTargetEntry = knownEntry
         )
     },
+    replaceRootTextIfUnchanged = { context, root, displayName, content, knownEntry, guard ->
+        commitWriter.writeRootText(
+            context = context,
+            root = root,
+            displayName = displayName,
+            content = content,
+            knownTargetEntry = knownEntry,
+            existingContentGuard = guard
+        )
+    },
     createRootTextIfAbsent = { context, root, displayName, content ->
         commitWriter.writeRootText(
             context = context,

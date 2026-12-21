@@ -474,15 +474,21 @@ internal class SafStorageBackend(
         ).logWriteFailure(target)
     }
 
+    /**
+     * existingContentGuard 不为 null 时，在提交锁内、临时文件已写好、改名替换之前读一次已有目标交给它判断；
+     * 返回 false（目标在调用方核对之后被改过）就不替换，已有文件原样保留
+     */
     internal suspend fun replaceKnownRecoverable(
         target: StorageTarget.SafTarget,
         existingReference: StorageReference.SafRef,
+        existingContentGuard: ((InputStream) -> Boolean)? = null,
         writer: suspend (OutputStream) -> Unit
     ): StorageWriteResult {
         return writeSafRecoverable(
             safTarget = target,
             expectedAbsent = false,
             knownExistingReference = existingReference,
+            existingContentGuard = existingContentGuard,
             writer = writer
         ).logWriteFailure(target)
     }
@@ -491,6 +497,7 @@ internal class SafStorageBackend(
         safTarget: StorageTarget.SafTarget,
         expectedAbsent: Boolean,
         knownExistingReference: StorageReference.SafRef? = null,
+        existingContentGuard: ((InputStream) -> Boolean)? = null,
         writer: suspend (OutputStream) -> Unit
     ): StorageWriteResult = withContext(ioDispatcher) {
         if (safTarget.displayName.isBlank() || safTarget.displayName == "." || safTarget.displayName == "..") {
@@ -714,6 +721,30 @@ internal class SafStorageBackend(
                                 )
                             )
                         )
+                    }
+                    if (existingContentGuard != null) {
+                        val unchanged = try {
+                            context.contentResolver.openInputStream(knownExistingReference.uri)
+                                ?.use(existingContentGuard)
+                                ?: throw java.io.IOException("cannot open known SAF target")
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Throwable) {
+                            return@commit cleanupTemporarySafWriteFailure(
+                                temporaryUri,
+                                StorageWriteResult.ProviderFailure(error)
+                            )
+                        }
+                        if (!unchanged) {
+                            return@commit cleanupTemporarySafWriteFailure(
+                                temporaryUri,
+                                StorageWriteResult.ProviderFailure(
+                                    StorageTargetChangedException(
+                                        "known SAF target content changed: ${safTarget.displayName}"
+                                    )
+                                )
+                            )
+                        }
                     }
                     existing.document.toStat(knownExistingReference.uri)
                 }

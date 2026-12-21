@@ -320,6 +320,50 @@ class ManagedDownloadStorageCommitWriterTest {
     }
 
     @Test
+    fun `guarded file replace keeps a target that changed before the swap`() {
+        val root = tempFolder.newFolder("guarded-replace")
+        val target = File(root, "song.npmeta.json").apply { writeText("old") }
+        val known = StoredEntry(
+            name = target.name,
+            reference = target.absolutePath,
+            mediaUri = "file://${target.absolutePath}",
+            localFilePath = target.absolutePath,
+            sizeBytes = target.length(),
+            lastModifiedMs = target.lastModified()
+        )
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            try {
+                writer.writeRootText(
+                    mock(Context::class.java), fileRoot, target.name, "new",
+                    knownTargetEntry = known,
+                    existingContentGuard = { input -> input.readBytes().toString(Charsets.UTF_8) == "something else" }
+                )
+                fail("expected the changed target to stop the replace")
+            } catch (expected: java.io.IOException) {
+            }
+            assertEquals("old", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+
+            writer.writeRootText(
+                mock(Context::class.java), fileRoot, target.name, "new",
+                knownTargetEntry = known,
+                existingContentGuard = { input -> input.readBytes().toString(Charsets.UTF_8) == "old" }
+            )
+            assertEquals("new", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+        }
+    }
+
+    @Test
     fun `file create-only write never replaces an existing file and leaves no temporary`() {
         val root = tempFolder.newFolder("create-only")
         val target = File(root, "song.npmeta.json")
