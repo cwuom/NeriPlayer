@@ -40,7 +40,9 @@ import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import kotlin.math.abs
 import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.migrationCleanupStepLabelId
 
 internal const val MANAGED_LIBRARY_PROCESSING_Z_INDEX = 3f
 internal val MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE = 96.dp
@@ -179,7 +181,8 @@ internal fun managedProcessingTitleResource(
 }
 
 internal fun managedProcessingStageResource(
-    stage: MigrationStage?
+    stage: MigrationStage?,
+    cleanupStep: MigrationCleanupStep? = null
 ): Int? = when (stage) {
     MigrationStage.PREPARING ->
         CoreCommonR.string.settings_download_directory_migrating_stage_preparing
@@ -190,7 +193,7 @@ internal fun managedProcessingStageResource(
     MigrationStage.VERIFYING ->
         CoreCommonR.string.settings_download_directory_migrating_stage_verifying
     MigrationStage.CLEANING_UP ->
-        CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
+        migrationCleanupStepLabelId(cleanupStep)
     MigrationStage.FINALIZING ->
         CoreCommonR.string.settings_download_directory_migrating
     null -> null
@@ -413,7 +416,10 @@ internal data class ManagedProcessingStageRow(val labelResource: Int) : ManagedP
 
 internal fun managedProcessingStageRow(
     migrationProgress: MigrationProgress?
-): ManagedProcessingOptionalRow = managedProcessingStageResource(migrationProgress?.stage)
+): ManagedProcessingOptionalRow = managedProcessingStageResource(
+    migrationProgress?.stage,
+    migrationProgress?.cleanupStep
+)
     ?.let(::ManagedProcessingStageRow) ?: HiddenManagedProcessingRow
 
 @Composable

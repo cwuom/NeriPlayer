@@ -269,7 +269,7 @@ internal class ManagedDownloadMigrationFinalizer(
         targetRoot: ManagedDownloadRootHandle,
         assetCopies: List<CopiedMigrationEntry>,
         candidates: List<ManagedMetadataRepairCandidate>,
-        progressTracker: ManagedMigrationProgressReporter? = null
+        onTargetRepaired: (String) -> Unit = {}
     ): List<CopiedMigrationEntry> = coroutineScope {
         if (candidates.isEmpty()) return@coroutineScope emptyList()
         val render = finalMetadataRenderer(assetCopies)
@@ -317,7 +317,6 @@ internal class ManagedDownloadMigrationFinalizer(
         repairs.map { (copied, expected, expectedDigest) ->
             async(Dispatchers.IO) {
                 limiter.withPermit {
-                    progressTracker?.startRewrite(copied.copiedEntry.name)
                     val rewritten = try {
                         writeRootTextWithKnownEntry(
                             context,
@@ -346,7 +345,7 @@ internal class ManagedDownloadMigrationFinalizer(
                             error
                         )
                     }
-                    progressTracker?.finishRewrite(copied.copiedEntry.name)
+                    onTargetRepaired(copied.copiedEntry.name)
                     val done = written.incrementAndGet()
                     if (done % REPAIR_LOG_INTERVAL == 0 || done == repairs.size) {
                         NPLogger.i(tag, "迁移目标元数据修复进度: $done / ${repairs.size}")

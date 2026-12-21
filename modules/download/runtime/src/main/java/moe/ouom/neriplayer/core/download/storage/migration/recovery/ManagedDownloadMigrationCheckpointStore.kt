@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 import moe.ouom.neriplayer.core.download.StoredEntry
@@ -1048,6 +1049,10 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             put("verificationFilesTotal", progress.verificationFilesTotal)
             put("verifiedBytes", progress.verifiedBytes)
             put("verificationBytesTotal", progress.verificationBytesTotal)
+            // 可选字段：旧版本读到会忽略，新版本读旧进度时按普通清理处理
+            progress.cleanupStep?.let { step -> put("cleanupStep", step.name) }
+            if (progress.cleanupPass > 0) put("cleanupPass", progress.cleanupPass)
+            if (progress.fractionFloor > 0f) put("fractionFloor", progress.fractionFloor.toDouble())
             progress.currentFileName?.let { currentFileName ->
                 put("currentFileName", currentFileName)
             }
@@ -1100,7 +1105,15 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             verificationFilesTotal = verificationFilesTotal,
             verifiedBytes = root.optLong("verifiedBytes", 0L).coerceAtLeast(0L),
             verificationBytesTotal = root.optLong("verificationBytesTotal", 0L)
-                .coerceAtLeast(0L)
+                .coerceAtLeast(0L),
+            cleanupStep = MigrationCleanupStep.entries.firstOrNull { candidate ->
+                candidate.name == root.optString("cleanupStep").trim()
+            }.takeIf { stage == MigrationStage.CLEANING_UP },
+            cleanupPass = root.optInt("cleanupPass", 0).coerceAtLeast(0),
+            fractionFloor = root.optDouble("fractionFloor", 0.0).toFloat()
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
         )
     }
 
@@ -1133,7 +1146,10 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 .coerceAtMost(verificationFilesTotal),
             verificationFilesTotal = verificationFilesTotal,
             verifiedBytes = progress.verifiedBytes.coerceAtLeast(0L),
-            verificationBytesTotal = progress.verificationBytesTotal.coerceAtLeast(0L)
+            verificationBytesTotal = progress.verificationBytesTotal.coerceAtLeast(0L),
+            cleanupStep = progress.cleanupStep.takeIf { progress.stage == MigrationStage.CLEANING_UP },
+            cleanupPass = progress.cleanupPass.coerceAtLeast(0),
+            fractionFloor = progress.fractionFloor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         )
     }
 

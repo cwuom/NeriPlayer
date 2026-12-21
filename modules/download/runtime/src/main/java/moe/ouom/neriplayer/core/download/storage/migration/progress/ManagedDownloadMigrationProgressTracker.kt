@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.migration.progress
 
 import moe.ouom.neriplayer.core.download.storage.MIGRATION_PROGRESS_EMIT_INTERVAL_MS
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 
@@ -34,6 +35,14 @@ internal class ManagedDownloadMigrationProgressTracker(
     private var verificationBytesTotal = 0L
     private var cleanupFilesProcessed = 0
     private var cleanupFilesTotal = 0
+    private var cleanupStep: MigrationCleanupStep? = null
+    // 每个跟踪器对应一次运行：比保存下来的上一轮大一
+    private val runPass = (initialProgress?.cleanupPass ?: 0).coerceAtLeast(0) + 1
+    // 上一轮已经显示到的进度；上一轮已完成（FINALIZING）说明这次是失败后的重试，不沿用 100%
+    private val fractionFloor = initialProgress
+        ?.takeIf { it.stage != MigrationStage.FINALIZING }
+        ?.fraction
+        ?: 0f
     private var lastEmitAtMs = 0L
     private var lastEmittedStage: MigrationStage? = null
     private var resumeFloor = initialProgress
@@ -233,6 +242,28 @@ internal class ManagedDownloadMigrationProgressTracker(
         }
     }
 
+    /** 恢复收尾进入新的步骤：计数从零开始，总数是这一步要处理的条目数 */
+    fun startCleanupStep(step: MigrationCleanupStep, totalEntries: Int) {
+        synchronized(lock) {
+            stage = MigrationStage.CLEANING_UP
+            cleanupStep = step
+            cleanupFilesProcessed = 0
+            cleanupFilesTotal = totalEntries.coerceAtLeast(0)
+            currentFileName = null
+            emitLocked(force = true)
+        }
+    }
+
+    /** 当前恢复收尾步骤完成一个条目；可以从多个线程调用 */
+    fun advanceCleanupStep(fileName: String?) {
+        synchronized(lock) {
+            stage = MigrationStage.CLEANING_UP
+            currentFileName = fileName
+            cleanupFilesProcessed = (cleanupFilesProcessed + 1).coerceAtMost(cleanupFilesTotal)
+            emitLocked(force = cleanupFilesProcessed >= cleanupFilesTotal)
+        }
+    }
+
     fun finishAll() {
         synchronized(lock) {
             stage = MigrationStage.FINALIZING
@@ -276,7 +307,10 @@ internal class ManagedDownloadMigrationProgressTracker(
             verificationFilesProcessed = verificationFilesProcessed,
             verificationFilesTotal = verificationFilesTotal,
             verifiedBytes = completedVerificationBytes + inFlightVerificationBytes,
-            verificationBytesTotal = verificationBytesTotal
+            verificationBytesTotal = verificationBytesTotal,
+            cleanupStep = cleanupStep.takeIf { stage == MigrationStage.CLEANING_UP },
+            cleanupPass = runPass,
+            fractionFloor = fractionFloor
         )
         val floor = resumeFloor
         val visibleProgress = mergeMigrationProgressFloor(floor, currentProgress)
@@ -292,8 +326,30 @@ fun mergeMigrationProgressFloor(
     current: MigrationProgress
 ): MigrationProgress {
     floor ?: return current
+    // 还在运行就说明没有完成：上一轮留下的"已完成"不能压住这次重试
+    if (floor.stage == MigrationStage.FINALIZING && current.stage != MigrationStage.FINALIZING) {
+        return current
+    }
+    if (current.stage == MigrationStage.CLEANING_UP && floor.stage == MigrationStage.CLEANING_UP) {
+        val order = compareCleanupOrder(current, floor)
+        if (order != 0) {
+            // 换了一轮或换了步骤：计数属于不同的步骤，不能取最大值混在一起，
+            // 以更新的那一轮、那一步为准；进度条停在已经显示到的位置，不往回退
+            val newer = if (order > 0) current else floor
+            val older = if (order > 0) floor else current
+            return newer.copy(
+                fractionFloor = maxOf(newer.fractionFloor, older.fraction),
+                totalFiles = maxOf(current.totalFiles, floor.totalFiles).coerceAtLeast(0),
+                totalBytes = maxOf(current.totalBytes, floor.totalBytes).coerceAtLeast(0L),
+                processedFiles = maxOf(current.processedFiles, floor.processedFiles).coerceAtLeast(0),
+                copiedFiles = maxOf(current.copiedFiles, floor.copiedFiles).coerceAtLeast(0),
+                copiedBytes = maxOf(current.copiedBytes, floor.copiedBytes).coerceAtLeast(0L)
+            ).boundedMigrationProgress()
+        }
+    }
     if (current.stage.ordinal >= floor.stage.ordinal) {
         return current.copy(
+            fractionFloor = maxOf(current.fractionFloor, floor.fractionFloor),
             totalFiles = maxOf(current.totalFiles, floor.totalFiles).coerceAtLeast(0),
             processedFiles = maxOf(current.processedFiles, floor.processedFiles)
                 .coerceAtLeast(0)
@@ -352,10 +408,24 @@ private fun isMigrationProgressAtLeast(
         MigrationStage.VERIFYING ->
             current.verificationFilesProcessed >= floor.verificationFilesProcessed &&
                 current.verifiedBytes >= floor.verifiedBytes
-        MigrationStage.CLEANING_UP ->
-            current.cleanupFilesProcessed >= floor.cleanupFilesProcessed
+        MigrationStage.CLEANING_UP -> {
+            val order = compareCleanupOrder(current, floor)
+            order > 0 || order == 0 && current.cleanupFilesProcessed >= floor.cleanupFilesProcessed
+        }
         MigrationStage.FINALIZING -> true
     }
+}
+
+/**
+ * 先比第几轮运行，再比同一轮里的步骤（普通清理没有步骤，排在最前）。两个方向的结果对称，
+ * 旧 Worker 晚到的进度不会压住新 Worker
+ */
+private fun compareCleanupOrder(current: MigrationProgress, floor: MigrationProgress): Int {
+    val pass = current.cleanupPass.compareTo(floor.cleanupPass)
+    if (pass != 0) return pass
+    val currentStep = current.cleanupStep?.ordinal ?: -1
+    val floorStep = floor.cleanupStep?.ordinal ?: -1
+    return currentStep.compareTo(floorStep)
 }
 
 private fun MigrationProgress.boundedMigrationProgress():

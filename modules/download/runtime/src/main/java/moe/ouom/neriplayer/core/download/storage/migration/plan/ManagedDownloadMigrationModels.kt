@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration.plan
 
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressTracker
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedMigrationProgressEntry
 import java.io.IOException
@@ -430,6 +431,14 @@ internal class ManagedMigrationProgressReporter(
 
     fun finishCleanup(fileName: String?) {
         delegate.finishCleanup(fileName)
+    }
+
+    fun startCleanupStep(step: MigrationCleanupStep, totalEntries: Int) {
+        delegate.startCleanupStep(step, totalEntries)
+    }
+
+    fun advanceCleanupStep(fileName: String?) {
+        delegate.advanceCleanupStep(fileName)
     }
 
     fun finishAll() {

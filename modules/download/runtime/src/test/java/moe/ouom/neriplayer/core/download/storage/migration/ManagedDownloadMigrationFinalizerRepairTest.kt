@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import android.content.Context
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -242,15 +243,20 @@ class ManagedDownloadMigrationFinalizerRepairTest {
             totalFiles = 40,
             totalBytes = 0L,
             metadataFilesTotal = candidates.size,
-            onProgress = { synchronized(progressEvents) { progressEvents += it.metadataFilesProcessed } }
+            onProgress = {
+                if (it.cleanupStep == MigrationCleanupStep.REPAIRING_METADATA) {
+                    synchronized(progressEvents) { progressEvents += it.cleanupFilesProcessed }
+                }
+            }
         )
+        progress.startCleanupStep(MigrationCleanupStep.REPAIRING_METADATA, totalEntries = candidates.size)
 
         val repaired = repairer.repairChangedMetadataTargets(
             context = mock(Context::class.java),
             targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
             assetCopies = assets,
             candidates = candidates,
-            progressTracker = progress
+            onTargetRepaired = progress::advanceCleanupStep
         )
 
         assertEquals(20, writes)
@@ -265,7 +271,6 @@ class ManagedDownloadMigrationFinalizerRepairTest {
                 copied.verifiedTargetDigest
             )
         }
-        progress.finishAll()
         assertEquals(20, synchronized(progressEvents) { progressEvents.maxOrNull() })
     }
 

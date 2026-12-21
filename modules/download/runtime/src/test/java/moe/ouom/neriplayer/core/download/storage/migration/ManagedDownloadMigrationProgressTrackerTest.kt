@@ -3,8 +3,12 @@ package moe.ouom.neriplayer.core.download.storage.migration
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressTracker
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedMigrationProgressEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
+import moe.ouom.neriplayer.core.download.MigrationStage
+import moe.ouom.neriplayer.core.download.storage.migration.progress.mergeMigrationProgressFloor
 
 class ManagedDownloadMigrationProgressTrackerTest {
     @Test
@@ -134,6 +138,157 @@ class ManagedDownloadMigrationProgressTrackerTest {
         assertEquals(0, updates.last().stageProcessed)
         assertEquals(3, updates.last().stageTotal)
     }
+
+    @Test
+    fun `resumed cleanup steps move past an older cleanup floor`() {
+        val updates = mutableListOf<MigrationProgress>()
+        val floor = cleanupProgress(step = null, pass = 0, processed = 17, total = 4500)
+        var clock = 0L
+        val tracker = ManagedDownloadMigrationProgressTracker(
+            totalFiles = 4500,
+            totalBytes = 0L,
+            metadataFilesTotal = 1000,
+            onProgress = updates::add,
+            nowMs = { clock += 1_000L; clock },
+            initialProgress = floor
+        )
+
+        tracker.startCleanupStep(MigrationCleanupStep.CHECKING_TARGETS, totalEntries = 3500)
+        tracker.advanceCleanupStep("a.mp3")
+        tracker.advanceCleanupStep("b.mp3")
+        assertEquals(MigrationCleanupStep.CHECKING_TARGETS, updates.last().cleanupStep)
+        assertEquals(2, updates.last().stageProcessed)
+        assertEquals(3500, updates.last().stageTotal)
+
+        tracker.startCleanupStep(MigrationCleanupStep.REPAIRING_METADATA, totalEntries = 235)
+        repeat(235) { tracker.advanceCleanupStep("song$it.npmeta.json") }
+        assertEquals(MigrationCleanupStep.REPAIRING_METADATA, updates.last().cleanupStep)
+        assertEquals(235, updates.last().stageProcessed)
+        assertEquals(235, updates.last().stageTotal)
+
+        tracker.startCleanupStep(MigrationCleanupStep.DELETING_SOURCES, totalEntries = 2970)
+        tracker.startCleanup(totalEntries = 2970, fileName = null)
+        tracker.finishCleanup("a.mp3")
+        assertEquals(MigrationCleanupStep.DELETING_SOURCES, updates.last().cleanupStep)
+        assertEquals(1, updates.last().stageProcessed)
+        assertEquals(2970, updates.last().stageTotal)
+        val fractions = updates.filter { it.cleanupPass == 1 }.map { it.fraction }
+        assertEquals(fractions.sorted(), fractions)
+    }
+
+    @Test
+    fun `a newer resume pass is not held back by the previous pass`() {
+        val older = cleanupProgress(MigrationCleanupStep.DELETING_SOURCES, pass = 1, processed = 900, total = 1000)
+        val newer = cleanupProgress(MigrationCleanupStep.CHECKING_TARGETS, pass = 2, processed = 5, total = 3500)
+
+        val merged = mergeMigrationProgressFloor(floor = older, current = newer)
+
+        assertEquals(2, merged.cleanupPass)
+        assertEquals(MigrationCleanupStep.CHECKING_TARGETS, merged.cleanupStep)
+        assertEquals(5, merged.cleanupFilesProcessed)
+        assertEquals(3500, merged.cleanupFilesTotal)
+        // 旧一轮的进度晚到时不能把新一轮的显示拉回去
+        assertEquals(newer.cleanupStep, mergeMigrationProgressFloor(floor = newer, current = older).cleanupStep)
+        assertEquals(2, mergeMigrationProgressFloor(floor = newer, current = older).cleanupPass)
+    }
+
+    @Test
+    fun `a later run's plain cleanup replaces an earlier stepped floor and not the reverse`() {
+        val stepped = cleanupProgress(MigrationCleanupStep.DELETING_SOURCES, pass = 1, processed = 900, total = 1000)
+        val laterPlain = cleanupProgress(step = null, pass = 2, processed = 3, total = 4500)
+        val stalePlain = cleanupProgress(step = null, pass = 0, processed = 17, total = 4500)
+
+        val merged = mergeMigrationProgressFloor(floor = stepped, current = laterPlain)
+        assertEquals(null, merged.cleanupStep)
+        assertEquals(3, merged.cleanupFilesProcessed)
+        assertEquals(4500, merged.cleanupFilesTotal)
+
+        // 上一个 Worker 晚到的普通清理进度不能顶掉新一轮的步骤进度
+        val kept = mergeMigrationProgressFloor(floor = stepped, current = stalePlain)
+        assertEquals(MigrationCleanupStep.DELETING_SOURCES, kept.cleanupStep)
+        assertEquals(900, kept.cleanupFilesProcessed)
+        assertEquals(1, kept.cleanupPass)
+    }
+
+    @Test
+    fun `a restart never moves the bar backwards`() {
+        val updates = mutableListOf<MigrationProgress>()
+        val floor = cleanupProgress(MigrationCleanupStep.DELETING_SOURCES, pass = 1, processed = 900, total = 1000)
+        var clock = 0L
+        val tracker = ManagedDownloadMigrationProgressTracker(
+            totalFiles = 4500,
+            totalBytes = 0L,
+            metadataFilesTotal = 1000,
+            onProgress = updates::add,
+            nowMs = { clock += 1_000L; clock },
+            initialProgress = floor
+        )
+
+        tracker.startCleanupStep(MigrationCleanupStep.CHECKING_TARGETS, totalEntries = 3500)
+        tracker.advanceCleanupStep("a.mp3")
+
+        assertEquals(2, updates.last().cleanupPass)
+        assertEquals(MigrationCleanupStep.CHECKING_TARGETS, updates.last().cleanupStep)
+        assertEquals(1, updates.last().stageProcessed)
+        updates.forEach { assertTrue(it.fraction >= floor.fraction) }
+    }
+
+    @Test
+    fun `a finished floor from a failed cleanup does not hold back the retry`() {
+        val finished = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
+            .copy(stage = MigrationStage.FINALIZING)
+        var clock = 0L
+        val updates = mutableListOf<MigrationProgress>()
+        val tracker = ManagedDownloadMigrationProgressTracker(
+            totalFiles = 4500,
+            totalBytes = 0L,
+            metadataFilesTotal = 1000,
+            onProgress = updates::add,
+            nowMs = { clock += 1_000L; clock },
+            initialProgress = finished
+        )
+
+        tracker.startCleanupStep(MigrationCleanupStep.CHECKING_TARGETS, totalEntries = 3500)
+        tracker.advanceCleanupStep("a.mp3")
+
+        assertEquals(MigrationStage.CLEANING_UP, updates.last().stage)
+        assertEquals(1, updates.last().stageProcessed)
+        assertTrue(updates.last().fraction < 1f)
+    }
+
+    @Test
+    fun `cleanup step survives the work data round trip`() {
+        val progress = cleanupProgress(MigrationCleanupStep.RECHECKING_TARGETS, pass = 3, processed = 7, total = 3500)
+
+            .copy(fractionFloor = 0.985f)
+        val restored = checkNotNull(migrationProgressFromWorkData(migrationProgressToWorkData(progress)))
+
+        assertEquals(0.985f, restored.fractionFloor)
+        assertEquals(MigrationCleanupStep.RECHECKING_TARGETS, restored.cleanupStep)
+        assertEquals(3, restored.cleanupPass)
+        assertEquals(7, restored.stageProcessed)
+        assertEquals(3500, restored.stageTotal)
+    }
+
+    private fun cleanupProgress(
+        step: MigrationCleanupStep?,
+        pass: Int,
+        processed: Int,
+        total: Int
+    ) = MigrationProgress(
+        stage = MigrationStage.CLEANING_UP,
+        totalFiles = 4500,
+        processedFiles = 4500,
+        copiedFiles = 4500,
+        copiedBytes = 0L,
+        totalBytes = 0L,
+        metadataFilesProcessed = 0,
+        metadataFilesTotal = 1000,
+        cleanupFilesProcessed = processed,
+        cleanupFilesTotal = total,
+        cleanupStep = step,
+        cleanupPass = pass
+    )
 
     private fun entry(name: String, sizeBytes: Long): ManagedMigrationProgressEntry {
         return ManagedMigrationProgressEntry(

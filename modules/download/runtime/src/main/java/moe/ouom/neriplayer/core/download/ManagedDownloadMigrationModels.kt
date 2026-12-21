@@ -18,6 +18,17 @@ data class MigrationResult(
             cleanupRetryableFailedFiles == cleanupFailedFiles
 }
 
+/**
+ * 校验通过后在删源途中被杀、重启接着收尾时，CLEANING_UP 阶段内部的几个步骤。
+ * 普通迁移的清理不设置步骤（null），行为和以前一样
+ */
+enum class MigrationCleanupStep {
+    CHECKING_TARGETS,
+    REPAIRING_METADATA,
+    RECHECKING_TARGETS,
+    DELETING_SOURCES
+}
+
 enum class MigrationStage {
     PREPARING,
     COPYING,
@@ -42,7 +53,13 @@ data class MigrationProgress(
     val verificationFilesProcessed: Int = 0,
     val verificationFilesTotal: Int = 0,
     val verifiedBytes: Long = 0L,
-    val verificationBytesTotal: Long = 0L
+    val verificationBytesTotal: Long = 0L,
+    /** 恢复收尾的步骤；null 表示普通清理 */
+    val cleanupStep: MigrationCleanupStep? = null,
+    /** 第几次运行；每次 Worker 重新开始加一，新一轮的清理进度不会被上一轮晚到的进度压住 */
+    val cleanupPass: Int = 0,
+    /** 重启前屏幕上已经显示到的进度；新一轮从头计数时进度条不往回退 */
+    val fractionFloor: Float = 0f
 ) {
     val stageProcessed: Int
         get() = when (stage) {
@@ -94,10 +111,22 @@ data class MigrationProgress(
                 MigrationStage.COPYING -> 0.02f + copyProgress * 0.83f
                 MigrationStage.REWRITING_METADATA -> 0.85f + rewriteProgress * 0.07f
                 MigrationStage.VERIFYING -> 0.92f + verificationProgress * 0.05f
-                MigrationStage.CLEANING_UP -> 0.97f + cleanupProgress * 0.02f
+                MigrationStage.CLEANING_UP -> cleanupStepFraction(cleanupStep, cleanupProgress)
                 MigrationStage.FINALIZING -> 1f
-            }.coerceIn(0f, 1f)
+            }.coerceAtLeast(fractionFloor).coerceIn(0f, 1f)
         }
+}
+
+/** 恢复收尾的几个步骤各占 0.97..0.99 中的一段，步骤之间进度条只会往前走 */
+private fun cleanupStepFraction(step: MigrationCleanupStep?, stepProgress: Float): Float {
+    val (start, width) = when (step) {
+        null -> 0.97f to 0.02f
+        MigrationCleanupStep.CHECKING_TARGETS -> 0.970f to 0.004f
+        MigrationCleanupStep.REPAIRING_METADATA -> 0.974f to 0.006f
+        MigrationCleanupStep.RECHECKING_TARGETS -> 0.980f to 0.004f
+        MigrationCleanupStep.DELETING_SOURCES -> 0.984f to 0.006f
+    }
+    return start + stepProgress * width
 }
 
 internal data class OrphanMigrationReplacementRecoveryResult(

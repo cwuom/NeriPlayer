@@ -319,6 +319,51 @@ class ManagedDownloadStorageCommitWriterTest {
     }
 
     @Test
+    fun `file text write refuses to recreate a known target that vanished`() {
+        val root = tempFolder.newFolder("known-target")
+        val target = File(root, "song.npmeta.json").apply { writeText("old") }
+        val known = StoredEntry(
+            name = target.name,
+            reference = target.absolutePath,
+            mediaUri = "file://${target.absolutePath}",
+            localFilePath = target.absolutePath,
+            sizeBytes = target.length(),
+            lastModifiedMs = target.lastModified()
+        )
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "new", knownTargetEntry = known)
+            assertEquals("new", target.readText())
+
+            // 已知目标是别名文件时照旧按名字写，不能让旧版本的别名元数据写不进去
+            val alias = File(root, "song.npmeta (1).json").apply { writeText("alias") }
+            val aliasKnown = known.copy(
+                name = alias.name,
+                reference = alias.absolutePath,
+                localFilePath = alias.absolutePath
+            )
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "again", knownTargetEntry = aliasKnown)
+            assertEquals("again", target.readText())
+            assertEquals("alias", alias.readText())
+
+            target.delete()
+            val vanished = runCatching {
+                writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "bad", knownTargetEntry = known)
+            }.exceptionOrNull()
+            assertTrue(vanished is IOException)
+            assertFalse(target.exists())
+        }
+    }
+
+    @Test
     fun `failed migration copy releases the reserved target for retry`() {
         val root = tempFolder.newFolder("target")
         val registry = ManagedDownloadTreeChildRegistry(Long.MIN_VALUE, 0L, 0L) {}

@@ -68,6 +68,7 @@ import moe.ouom.neriplayer.core.download.storage.MIGRATION_PENDING_ARTIFACT_BLOC
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 
@@ -97,6 +98,10 @@ internal fun migrationProgressToWorkData(
             progress.cleanupFilesProcessed,
         ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_FILES_TOTAL to
             progress.cleanupFilesTotal,
+        ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_STEP to
+            (progress.cleanupStep?.name ?: ""),
+        ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_PASS to progress.cleanupPass,
+        ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION_FLOOR to progress.fractionFloor,
         ManagedDownloadMigrationWorker.KEY_PROGRESS_HAS_CURRENT_FILE to
             (progress.currentFileName != null),
         ManagedDownloadMigrationWorker.KEY_PROGRESS_CURRENT_FILE to
@@ -218,7 +223,16 @@ fun migrationProgressFromWorkData(
         verificationBytesTotal = data.getLong(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_VERIFICATION_BYTES_TOTAL,
             0L
-        ).coerceAtLeast(0L)
+        ).coerceAtLeast(0L),
+        cleanupStep = data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_STEP)
+            ?.let { name -> MigrationCleanupStep.entries.firstOrNull { it.name == name } }
+            ?.takeIf { stage == MigrationStage.CLEANING_UP },
+        cleanupPass = data.getInt(ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_PASS, 0)
+            .coerceAtLeast(0),
+        fractionFloor = data.getFloat(ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION_FLOOR, 0f)
+            .takeIf { it.isFinite() }
+            ?.coerceIn(0f, 1f)
+            ?: 0f
     )
 }
 
@@ -832,9 +846,13 @@ class ManagedDownloadMigrationWorker(
                     ?.takeIf(String::isNotBlank)
                     ?: migrationWorkId,
                 onReplacementJournalUpdated = { journal ->
+                    // 替换日志写不进去就不能继续：后面的删源和提交都要靠它在被杀后恢复。
+                    // 请求已被新任务接管时停下，重试启动时会发现自己已被替换并退出
                     checkpointStore.recordReplacementJournalIfCurrent(
                         ownerWorkId = migrationWorkId,
                         journal = journal
+                    ) ?: throw ManagedDownloadMigrationException.transient(
+                        "迁移请求已被新任务接管，替换日志未写入，停止当前迁移"
                     )
                 },
                 persistedProgress = persistedProgress,
@@ -1471,6 +1489,9 @@ class ManagedDownloadMigrationWorker(
         const val KEY_PROGRESS_CLEANUP_FILES_PROCESSED =
             "progress_cleanup_files_processed"
         const val KEY_PROGRESS_CLEANUP_FILES_TOTAL = "progress_cleanup_files_total"
+        const val KEY_PROGRESS_CLEANUP_STEP = "progress_cleanup_step"
+        const val KEY_PROGRESS_CLEANUP_PASS = "progress_cleanup_pass"
+        const val KEY_PROGRESS_FRACTION_FLOOR = "progress_fraction_floor"
         const val KEY_PROGRESS_HAS_CURRENT_FILE = "progress_has_current_file"
         const val KEY_PROGRESS_CURRENT_FILE = "progress_current_file"
 

@@ -70,8 +70,9 @@ internal class ManagedDownloadStorageMigrationReceipts(
         context: Context,
         targetRoot: RootHandle,
         journal: ManagedMigrationReplacementJournal,
-        rereadEveryTarget: Boolean = false
-    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal, rereadEveryTarget)
+        rereadEveryTarget: Boolean = false,
+        onTargetChecked: (String) -> Unit = {}
+    ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal, rereadEveryTarget, onTargetChecked)
 
     /**
      * 和 [verifyMigrationCleanupReceipts] 一样重新读取每个目标，但摘要对不上时不抛出，
@@ -81,9 +82,10 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun collectChangedMigrationCleanupTargets(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
+        journal: ManagedMigrationReplacementJournal,
+        onTargetChecked: (String) -> Unit = {}
     ): List<ChangedMigrationCleanupTarget> =
-        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal)
+        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal, onTargetChecked)
 
     internal suspend fun buildMigrationTargetIndexFromReceipts(
         context: Context,
@@ -298,7 +300,8 @@ internal class ManagedDownloadStorageMigrationReceipts(
         context: Context,
         targetRoot: RootHandle,
         journal: ManagedMigrationReplacementJournal,
-        rereadEveryTarget: Boolean = false
+        rereadEveryTarget: Boolean = false,
+        onTargetChecked: (String) -> Unit = {}
     ) = coroutineScope {
         if (journal.cleanupReceipts.isEmpty()) return@coroutineScope
         val verificationLimiter = Semaphore(
@@ -337,6 +340,7 @@ internal class ManagedDownloadStorageMigrationReceipts(
                             "迁移清理凭据目标内容已变化: ${receipt.targetEntry.name}"
                         )
                     }
+                    onTargetChecked(receipt.targetEntry.name)
                 }
             }
         }.awaitAll()
@@ -345,7 +349,8 @@ internal class ManagedDownloadStorageMigrationReceipts(
     internal suspend fun collectChangedMigrationCleanupTargetsImpl(
         context: Context,
         targetRoot: RootHandle,
-        journal: ManagedMigrationReplacementJournal
+        journal: ManagedMigrationReplacementJournal,
+        onTargetChecked: (String) -> Unit = {}
     ): List<ChangedMigrationCleanupTarget> = coroutineScope {
         if (journal.cleanupReceipts.isEmpty()) return@coroutineScope emptyList()
         val verificationLimiter = Semaphore(
@@ -368,6 +373,7 @@ internal class ManagedDownloadStorageMigrationReceipts(
                     }
                     // 救援前必须重新读取每个目标，不按大小和时间复用旧摘要
                     val digest = readMigrationTargetDigest(context, target)
+                    onTargetChecked(receipt.targetEntry.name)
                     ChangedMigrationCleanupTarget(receipt, currentTarget = target)
                         .takeUnless { digest.equals(receipt.targetDigest, ignoreCase = true) }
                 }

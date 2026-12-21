@@ -1500,13 +1500,26 @@ internal class SafStorageBackend(
         displayName: String,
         initialResult: StorageWriteResult
     ): StorageWriteResult {
-        val observedFinalUri = finalUri ?: when (val lookup = findNamedSafChild(parentUri, displayName)) {
-            is NamedSafChild.Found -> lookup.uri
-            NamedSafChild.Missing -> null
-            NamedSafChild.OutOfScope -> return StorageWriteResult.OutOfScope
-            NamedSafChild.PermissionLost -> return StorageWriteResult.PermissionLost
-            is NamedSafChild.ProviderFailure -> {
-                return StorageWriteResult.ProviderFailure(lookup.error)
+        val observedFinalUri = finalUri ?: when (
+            val owned = findOwnedRenamedTemporary(parentUri, temporaryUri, displayName)
+        ) {
+            OwnedRenamedTemporary.RenamedInPlace -> temporaryUri
+            OwnedRenamedTemporary.NotRenamed, OwnedRenamedTemporary.NameFree -> null
+            OwnedRenamedTemporary.NameTakenUnproven -> {
+                // 临时文件的 URI 已经查不到，目标名下又有一个文档：它多半是改了名的临时文件，
+                // 但无法证明。不删它，也不把备份改回原名去和它抢名字；旧内容留在备份里
+                NPLogger.w(
+                    "SafStorageBackend",
+                    "SAF 替换失败后无法确认同名文件归属，保留同名文件和备份: $displayName, backup=$backupUri"
+                )
+                return StorageWriteResult.ProviderFailure(
+                    IllegalStateException("SAF 替换失败后同名文件归属不明: $displayName")
+                )
+            }
+            OwnedRenamedTemporary.OutOfScope -> return StorageWriteResult.OutOfScope
+            OwnedRenamedTemporary.PermissionLost -> return StorageWriteResult.PermissionLost
+            is OwnedRenamedTemporary.ProviderFailure -> {
+                return StorageWriteResult.ProviderFailure(owned.error)
             }
         }
         observedFinalUri?.let { uri ->
@@ -1523,19 +1536,49 @@ internal class SafStorageBackend(
             ?: initialResult
     }
 
-    private fun findNamedSafChild(parentUri: Uri, displayName: String): NamedSafChild {
-        return when (val children = queryChildren(parentUri)) {
-            is SafChildrenResult.Found -> {
-                val reference = children.entries.firstOrNull { entry ->
-                    entry.displayName == displayName
-                }?.reference as? StorageReference.SafRef
-                reference?.let { NamedSafChild.Found(it.uri) } ?: NamedSafChild.Missing
-            }
-            SafChildrenResult.Missing -> NamedSafChild.Missing
-            SafChildrenResult.OutOfScope -> NamedSafChild.OutOfScope
-            SafChildrenResult.PermissionLost -> NamedSafChild.PermissionLost
-            is SafChildrenResult.ProviderFailure -> NamedSafChild.ProviderFailure(children.error)
+    /**
+     * 临时文件改名到目标名的调用抛错或没返回新 URI 时，改名可能已经生效。只认 URI 本身：
+     * 临时文件的 URI 还在且已叫目标名，说明原地改名成功，那就是自己的文件；还叫临时名，
+     * 说明没改成。URI 查不到时目标名下的文档无法证明归属，只看名字是否空着
+     */
+    private fun findOwnedRenamedTemporary(
+        parentUri: Uri,
+        temporaryUri: Uri,
+        displayName: String
+    ): OwnedRenamedTemporary {
+        val temporaryName = when (val temporary = queryDocument(temporaryUri)) {
+            is SafQueryResult.Found -> temporary.document.displayName
+            SafQueryResult.Missing -> null
+            SafQueryResult.OutOfScope -> return OwnedRenamedTemporary.OutOfScope
+            SafQueryResult.PermissionLost -> return OwnedRenamedTemporary.PermissionLost
+            is SafQueryResult.ProviderFailure -> return OwnedRenamedTemporary.ProviderFailure(temporary.error)
         }
+        val nameTaken = if (temporaryName != null) {
+            false
+        } else {
+            when (val children = queryChildren(parentUri)) {
+                is SafChildrenResult.Found -> children.entries.any { it.displayName == displayName }
+                SafChildrenResult.Missing -> false
+                SafChildrenResult.OutOfScope -> return OwnedRenamedTemporary.OutOfScope
+                SafChildrenResult.PermissionLost -> return OwnedRenamedTemporary.PermissionLost
+                is SafChildrenResult.ProviderFailure -> return OwnedRenamedTemporary.ProviderFailure(children.error)
+            }
+        }
+        return classifyUnconfirmedSafRename(temporaryName, displayName, nameTaken)
+    }
+
+    internal sealed interface OwnedRenamedTemporary {
+        /** 临时文件 URI 没变，已经叫目标名：就是自己的文件 */
+        data object RenamedInPlace : OwnedRenamedTemporary
+        /** 临时文件还叫临时名：改名没有发生 */
+        data object NotRenamed : OwnedRenamedTemporary
+        /** 临时文件 URI 查不到，目标名空着：可以放心把备份改回原名 */
+        data object NameFree : OwnedRenamedTemporary
+        /** 临时文件 URI 查不到，目标名被占：无法证明归属，保留现场 */
+        data object NameTakenUnproven : OwnedRenamedTemporary
+        data object OutOfScope : OwnedRenamedTemporary
+        data object PermissionLost : OwnedRenamedTemporary
+        data class ProviderFailure(val error: Throwable) : OwnedRenamedTemporary
     }
 
     private fun deleteSafDocumentAndConfirm(uri: Uri): Throwable? {
@@ -1608,13 +1651,6 @@ internal class SafStorageBackend(
         }
     }
 
-    private sealed interface NamedSafChild {
-        data class Found(val uri: Uri) : NamedSafChild
-        data object Missing : NamedSafChild
-        data object OutOfScope : NamedSafChild
-        data object PermissionLost : NamedSafChild
-        data class ProviderFailure(val error: Throwable) : NamedSafChild
-    }
 
     private sealed interface DirectSafCreateResult {
         data class Created(val uri: Uri) : DirectSafCreateResult
@@ -1898,4 +1934,19 @@ private fun Cursor.getNullableString(column: String): String? {
 private fun Cursor.getNullableLong(column: String): Long? {
     val index = getColumnIndex(column)
     return if (index >= 0 && !isNull(index)) getLong(index) else null
+}
+
+/**
+ * 改名调用失败后，按临时文件 URI 现在的名字（查不到为 null）和目标名是否被占，判断现场。
+ * 大小、修改时间都不能当作归属证明
+ */
+internal fun classifyUnconfirmedSafRename(
+    temporaryCurrentName: String?,
+    targetName: String,
+    targetNameTaken: Boolean
+): SafStorageBackend.OwnedRenamedTemporary = when {
+    temporaryCurrentName == targetName -> SafStorageBackend.OwnedRenamedTemporary.RenamedInPlace
+    temporaryCurrentName != null -> SafStorageBackend.OwnedRenamedTemporary.NotRenamed
+    targetNameTaken -> SafStorageBackend.OwnedRenamedTemporary.NameTakenUnproven
+    else -> SafStorageBackend.OwnedRenamedTemporary.NameFree
 }

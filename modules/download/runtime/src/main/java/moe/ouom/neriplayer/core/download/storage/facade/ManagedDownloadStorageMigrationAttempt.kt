@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntry
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationProgressReporter
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -505,11 +506,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 receipt.sourceSubdirectory == remaining.subdirectory
         }
         // 清单快路径不检查源文件是否还在，这里必须重新完整列举
-        val managedSources = migrationScan.collectManagedMigrationEntries(
+        val sourceScan = migrationScan.scanMigrationSources(
             context = context,
             root = sourceRoot,
             allowMetadataLessAudio = directoryAccess.shouldIndexMetadataLessAudio(fromDirectoryUri)
         )
+        val managedSources = sourceScan.managedEntries
         managedSources.firstOrNull { !matchesPlan(it) }?.let { changed ->
             NPLogger.w(
                 TAG,
@@ -517,7 +519,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             )
             return null
         }
-        val remainingPlannedFiles = migrationScan.listMigrationSourceFiles(context, sourceRoot)
+        val remainingPlannedFiles = sourceScan.allFiles
             .filter { file -> file.entry.reference.trim() in plannedSourcesByReference }
         remainingPlannedFiles.firstOrNull { !matchesPlan(it) }?.let { changed ->
             NPLogger.w(
@@ -531,6 +533,23 @@ internal class ManagedDownloadStorageMigrationAttempt(
             "迁移目标已校验，继续删除剩余源文件: phase=${journal.phase}, " +
                 "remaining=${remainingPlannedFiles.size}, receipts=${journal.cleanupReceipts.size}"
         )
+        // 从这里起一定走恢复收尾，不会再交回完整流程：进度按收尾步骤报告。
+        // 跟踪器每次运行都是新的一轮，上一轮停下时留下的进度不会压住这一轮
+        val progressTracker = ManagedMigrationProgressReporter(
+            totalFiles = journal.cleanupReceipts.size,
+            totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
+            metadataFilesTotal = journal.cleanupReceipts.count {
+                ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
+            },
+            onProgress = { progress ->
+                migrationProgressSession.publish(normalizedProgressOwner, progress)
+            },
+            initialProgress = persistedProgress
+        )
+        progressTracker.startCleanupStep(
+            MigrationCleanupStep.CHECKING_TARGETS,
+            journal.cleanupReceipts.size
+        )
         migrationReceipts.verifyCommittedMigrationReplacementJournal(
             context = context,
             targetRoot = targetRoot,
@@ -539,7 +558,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
         val changedTargets = migrationReceipts.collectChangedMigrationCleanupTargets(
             context = context,
             targetRoot = targetRoot,
-            journal = journal
+            journal = journal,
+            onTargetChecked = progressTracker::advanceCleanupStep
         )
         val verifiedJournal = if (changedTargets.isEmpty()) {
             journal
@@ -549,7 +569,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 journal = journal,
                 changedTargets = changedTargets,
                 managedSources = managedSources,
-                remainingPlannedFiles = remainingPlannedFiles
+                remainingPlannedFiles = remainingPlannedFiles,
+                progressTracker = progressTracker
             )
         }
         if (
@@ -575,16 +596,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 verifiedTargetDigest = receipt.targetDigest
             )
         }
-        val progressTracker = ManagedMigrationProgressReporter(
-            totalFiles = verifiedJournal.cleanupReceipts.size,
-            totalBytes = verifiedJournal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
-            metadataFilesTotal = verifiedJournal.cleanupReceipts.count {
-                ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
-            },
-            onProgress = { progress ->
-                migrationProgressSession.publish(normalizedProgressOwner, progress)
-            },
-            initialProgress = persistedProgress
+        // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
+        // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
+        onReplacementJournalUpdated(verifiedJournal)
+        progressTracker.startCleanupStep(
+            MigrationCleanupStep.DELETING_SOURCES,
+            remainingCopies.size
         )
         val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed(
             context = context,
@@ -616,7 +633,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 )
             }
         }
-        progressTracker.finishAll()
+        // 有源文件没删掉时不报“已完成”：那份进度会被保存下来，压住下一次重试
+        if (cleanupResult.failedFiles == 0) progressTracker.finishAll()
         snapshotPublication.invalidateSnapshotCache(context)
         return MigrationResult(
             movedFiles = verifiedJournal.cleanupReceipts.size,
@@ -636,7 +654,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
         journal: ManagedMigrationReplacementJournal,
         changedTargets: List<ChangedMigrationCleanupTarget>,
         managedSources: List<ManagedMigrationEntry>,
-        remainingPlannedFiles: List<ManagedMigrationEntry>
+        remainingPlannedFiles: List<ManagedMigrationEntry>,
+        progressTracker: ManagedMigrationProgressReporter
     ): ManagedMigrationReplacementJournal {
         val managedByReference = managedSources.associateBy { it.entry.reference.trim() }
         val remainingByReference = remainingPlannedFiles.associateBy { it.entry.reference.trim() }
@@ -695,14 +714,9 @@ internal class ManagedDownloadStorageMigrationAttempt(
             "迁移目标元数据与清理凭据不一致，源文件仍在，按源文件恢复首次校验的内容: " +
                 "count=${candidates.size}"
         )
-        val repairProgress = ManagedMigrationProgressReporter(
-            totalFiles = journal.cleanupReceipts.size,
-            totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
-            metadataFilesTotal = candidates.size,
-            onProgress = { progress ->
-                migrationProgressSession.publish(normalizedProgressOwner, progress)
-            },
-            initialProgress = persistedProgress
+        progressTracker.startCleanupStep(
+            MigrationCleanupStep.REPAIRING_METADATA,
+            candidates.size
         )
         val repairStartedAtNs = System.nanoTime()
         val repaired = migrationFinalizer.repairChangedMetadataTargets(
@@ -710,7 +724,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             targetRoot = targetRoot,
             assetCopies = assetCopies,
             candidates = candidates,
-            progressTracker = repairProgress
+            onTargetRepaired = progressTracker::advanceCleanupStep
         )
         NPLogger.i(
             TAG,
@@ -718,11 +732,10 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 "costMs=${(System.nanoTime() - repairStartedAtNs) / 1_000_000L}"
         )
         // 摘要不变；只有写入换了文档身份时才需要把新文档记进凭据
+        val changedBySource = changedTargets.associateBy { it.receipt.sourceReference.trim() }
         val movedTargets = repaired
             .filterNot { copied ->
-                val receipt = changedTargets.first {
-                    it.receipt.sourceReference.trim() == copied.original.entry.reference.trim()
-                }.receipt
+                val receipt = checkNotNull(changedBySource[copied.original.entry.reference.trim()]).receipt
                 areEquivalentMigrationTargetIdentity(receipt.targetEntry, copied.copiedEntry)
             }
             .associateBy { it.original.entry.reference.trim() }
@@ -737,11 +750,16 @@ internal class ManagedDownloadStorageMigrationAttempt(
             ).also { updated -> onReplacementJournalUpdated(updated) }
         }
         // 修复花了时间，删源前把全部目标按凭据重新读一遍，修复项的摘要必须回到首次校验的摘要
+        progressTracker.startCleanupStep(
+            MigrationCleanupStep.RECHECKING_TARGETS,
+            repairedJournal.cleanupReceipts.size
+        )
         migrationReceipts.verifyMigrationCleanupReceipts(
             context = context,
             targetRoot = targetRoot,
             journal = repairedJournal,
-            rereadEveryTarget = true
+            rereadEveryTarget = true,
+            onTargetChecked = progressTracker::advanceCleanupStep
         )
         return repairedJournal
     }

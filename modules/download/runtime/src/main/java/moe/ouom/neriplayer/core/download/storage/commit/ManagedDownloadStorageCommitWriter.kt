@@ -557,6 +557,20 @@ internal class ManagedDownloadStorageCommitWriter(
         }
     }
 
+    /**
+     * 和 SAF 一样：调用方给出的已知目标就是这个路径时，它必须还在；不在了就不按名字新建，
+     * 交给调用方按失败处理。已知目标是别的路径（旧版本留下的 "(1)" 别名元数据等）时照旧按名字写
+     */
+    private fun requireKnownFileTarget(known: StoredEntry, target: File) {
+        val knownPath = known.localFilePath?.takeIf(String::isNotBlank)
+            ?: known.reference.takeIf { it.startsWith("/") }
+            ?: return
+        if (File(knownPath).canonicalPath != target.canonicalPath) return
+        if (!target.isFile) {
+            throw IOException("已知目标已不存在: ${known.name}")
+        }
+    }
+
     fun writeRootText(
         context: Context,
         root: ManagedDownloadRootHandle,
@@ -568,6 +582,7 @@ internal class ManagedDownloadStorageCommitWriter(
         return when (root) {
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
+                knownTargetEntry?.let { known -> requireKnownFileTarget(known, target) }
                 val encoded = content.toByteArray(Charsets.UTF_8)
                 writeFileEntry(root = root.dir, target = target, displayName = displayName) { output ->
                     output.write(encoded)
