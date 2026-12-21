@@ -1,0 +1,150 @@
+package moe.ouom.neriplayer.core.download.storage.tree
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManagedDownloadTreeMutationLocksTest {
+    private val executor = Executors.newFixedThreadPool(2)
+    private val folder = "com.android.externalstorage.documents|primary:Music|primary:Music/${System.nanoTime()}"
+
+    @After
+    fun tearDown() {
+        executor.shutdownNow()
+    }
+
+    @Test
+    fun `commits of different names in one folder run at the same time`() {
+        val bothInside = CountDownLatch(2)
+        val first = "a.flac"
+        val second = distinctStripeName(first)
+
+        val tasks = listOf(first, second).map { name ->
+            executor.submit<Boolean> {
+                ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, name) {
+                    bothInside.countDown()
+                    bothInside.await(2, TimeUnit.SECONDS)
+                }
+            }
+        }
+
+        assertTrue(tasks.all { it.get(5, TimeUnit.SECONDS) })
+    }
+
+    @Test
+    fun `names that differ only in case or unicode form share one lock`() {
+        val composed = "Caf\u00e9.flac"
+        val decomposed = "cafe\u0301.FLAC"
+
+        assertEquals(
+            ManagedDownloadTreeMutationLocks.entryName(composed),
+            ManagedDownloadTreeMutationLocks.entryName(decomposed)
+        )
+        assertEquals(
+            ManagedDownloadTreeMutationLocks.entryStripe(folder, composed),
+            ManagedDownloadTreeMutationLocks.entryStripe(folder, decomposed)
+        )
+        assertWaitsWhileHeld(
+            hold = { block -> ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, composed, block) },
+            contender = { ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, decomposed) { true } }
+        )
+    }
+
+    @Test
+    fun `a whole-folder operation waits for a running commit`() {
+        assertWaitsWhileHeld(
+            hold = { block -> ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, "song.flac", block) },
+            contender = { ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder) { true } }
+        )
+    }
+
+    @Test
+    fun `a commit waits for a running whole-folder operation`() {
+        assertWaitsWhileHeld(
+            hold = { block -> ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder, block) },
+            contender = { ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, "song.flac") { true } }
+        )
+    }
+
+    @Test
+    fun `the folder lock holder can still commit inside the same folder`() {
+        val committed = ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder) {
+            ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, "song.flac") {
+                ManagedDownloadTreeMutationLocks.isFolderWriteLocked(folder)
+            }
+        }
+
+        assertTrue(committed)
+        assertFalse(ManagedDownloadTreeMutationLocks.isFolderWriteLocked(folder))
+        assertEquals(0, ManagedDownloadTreeMutationLocks.folderReadLockCount(folder))
+    }
+
+    @Test
+    fun `asking for the folder lock inside a commit fails instead of hanging`() {
+        val error = assertThrows(IllegalStateException::class.java) {
+            ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, "song.flac") {
+                ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder) { Unit }
+            }
+        }
+
+        assertTrue(error.message.orEmpty().contains(folder))
+        assertEquals(0, ManagedDownloadTreeMutationLocks.folderReadLockCount(folder))
+    }
+
+    @Test
+    fun `locks are released when the block throws`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ManagedDownloadTreeMutationLocks.withEntryKeyLock(folder, "song.flac") {
+                throw IllegalArgumentException("boom")
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder) {
+                throw IllegalArgumentException("boom")
+            }
+        }
+
+        assertEquals(0, ManagedDownloadTreeMutationLocks.folderReadLockCount(folder))
+        assertFalse(ManagedDownloadTreeMutationLocks.isFolderWriteLocked(folder))
+        assertTrue(
+            executor.submit<Boolean> {
+                ManagedDownloadTreeMutationLocks.withFolderKeyLock(folder) { true }
+            }.get(2, TimeUnit.SECONDS)
+        )
+    }
+
+    private fun assertWaitsWhileHeld(
+        hold: (() -> Unit) -> Unit,
+        contender: () -> Boolean
+    ) {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = executor.submit {
+            hold {
+                held.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(held.await(2, TimeUnit.SECONDS))
+        val waiting = executor.submit<Boolean> { contender() }
+
+        assertThrows(TimeoutException::class.java) { waiting.get(200, TimeUnit.MILLISECONDS) }
+        release.countDown()
+        holder.get(2, TimeUnit.SECONDS)
+        assertTrue(waiting.get(2, TimeUnit.SECONDS))
+    }
+
+    private fun distinctStripeName(first: String): String {
+        val stripe = ManagedDownloadTreeMutationLocks.entryStripe(folder, first)
+        return (0 until 1_000).asSequence()
+            .map { index -> "song-$index.flac" }
+            .first { name -> ManagedDownloadTreeMutationLocks.entryStripe(folder, name) != stripe }
+    }
+}
