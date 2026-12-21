@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.progress.migrationWor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -572,7 +573,9 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             normalizedReceipts[reference] = receipt
         }
         if (normalizedReceipts.isEmpty()) return 0
+        val startedAtMs = (System.nanoTime() / 1_000_000L)
         val existingSuffixes = reliableCopyReceiptSuffixes(normalizedWorkId)
+        val indexCheckedAtMs = (System.nanoTime() / 1_000_000L)
         val updatedSuffixes = existingSuffixes.toMutableSet()
         val editor = preferences.edit()
         normalizedReceipts.forEach { (sourceReference, receipt) ->
@@ -593,6 +596,11 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 "无法持久化迁移复制凭据"
             )
         }
+        recordCopyReceiptCost(
+            indexCheckMs = indexCheckedAtMs - startedAtMs,
+            commitMs = (System.nanoTime() / 1_000_000L) - indexCheckedAtMs,
+            receiptCount = updatedSuffixes.size
+        )
         return normalizedReceipts.size
     }
 
@@ -848,6 +856,25 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             ?.let { raw ->
                 runCatching { decodeCopyReceipt(JSONObject(raw)) }.getOrNull()
             }
+    }
+
+    private var copyReceiptBatches = 0
+    private var copyReceiptIndexCheckMs = 0L
+    private var copyReceiptCommitMs = 0L
+
+    /** 凭据批次的累计耗时，每 32 批打一行，用来判断凭据存储是否拖慢迁移 */
+    private fun recordCopyReceiptCost(indexCheckMs: Long, commitMs: Long, receiptCount: Int) {
+        copyReceiptBatches += 1
+        copyReceiptIndexCheckMs += indexCheckMs
+        copyReceiptCommitMs += commitMs
+        if (copyReceiptBatches % 32 == 0) {
+            NPLogger.d(
+                "ManagedDownloadMigrationCheckpointStore",
+                "迁移复制凭据累计耗时: batches=$copyReceiptBatches, receipts=$receiptCount, " +
+                    "indexCheckMs=$copyReceiptIndexCheckMs, commitMs=$copyReceiptCommitMs, " +
+                    "lastIndexCheckMs=$indexCheckMs, lastCommitMs=$commitMs"
+            )
+        }
     }
 
     private fun reliableCopyReceiptSuffixes(workId: String): Set<String> {
