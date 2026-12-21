@@ -14,7 +14,7 @@ data class MigrationResult(
     val canSwitchDirectory: Boolean
         get() = skippedFiles == 0
     val canReleasePreviousPermission: Boolean
-        get() = canSwitchDirectory && cleanupFailedFiles == 0
+        get() = canSwitchDirectory && cleanupFailedFiles == 0 && retainedSourceFiles == 0
     val hasOnlyRetryableCleanupFailures: Boolean
         get() = cleanupFailedFiles > 0 &&
             cleanupRetryableFailedFiles == cleanupFailedFiles

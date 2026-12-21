@@ -1041,9 +1041,6 @@ internal class ManagedDownloadMigrationFinalizer(
     ): MetadataRewriteOutcome {
         progressTracker?.startRewrite(copied.copiedEntry.name)
         try {
-            if (isAlreadyFinalMetadata(copied, referenceMap, sortedReferenceReplacements)) {
-                return MetadataRewriteOutcome(copied = copied, failed = false)
-            }
             val sourceAuthoritativeCopy = copied.createdNew || copied.sourceAuthoritative
             val rewriteInput = try {
                 val sourceMetadata = measureMetadataRewriteIo(
@@ -1053,6 +1050,9 @@ internal class ManagedDownloadMigrationFinalizer(
                     readText(context, copied.original.entry.reference)
                 }
                     ?: throw IllegalStateException("无法读取源 metadata: ${copied.original.entry.name}")
+                if (isAlreadyFinalMetadata(copied, sourceMetadata, referenceMap, sortedReferenceReplacements)) {
+                    return MetadataRewriteOutcome(copied = copied, failed = false)
+                }
                 val targetMetadata = if (sourceAuthoritativeCopy) {
                     null
                 } else {
@@ -1171,14 +1171,21 @@ internal class ManagedDownloadMigrationFinalizer(
 
     /**
      * 复制阶段只用音频、封面和歌词的引用写成最终内容；这里用完整引用表再算一遍，
-     * 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同
+     * 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同。
+     * 源文件也要还是写成时读到的那份：复制之后被别的应用改过，就按现在的内容重写，
+     * 不然收尾会删掉改过的源文件，而目标里还是旧内容
      */
     private fun isAlreadyFinalMetadata(
         copied: CopiedMigrationEntry,
+        currentSource: String,
         referenceMap: Map<String, String>,
         sortedReferenceReplacements: List<ManagedMetadataReferenceReplacement>
     ): Boolean {
         val finalizedSource = copied.finalizedFromSourceText
+        if (finalizedSource != null && finalizedSource != currentSource) {
+            NPLogger.w(tag, "源元数据在复制后变化，按现在的内容重写: ${copied.copiedEntry.name}")
+            return false
+        }
         if (copied.metadataFinalized && finalizedSource != null && copied.verifiedTargetDigest != null) {
             val expected = enrichMigratedMetadataTemporalFields(
                 metadata = rewriteMetadataReferencesPrepared(

@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
 import moe.ouom.neriplayer.core.download.storage.STREAM_COPY_BUFFER_SIZE_BYTES
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResult
@@ -658,8 +659,8 @@ internal class ManagedDownloadStorageCommitWriter(
         encoded: ByteArray,
         existingContentGuard: (java.io.InputStream) -> Boolean
     ): StoredEntry {
-        val parent = target.parentFile ?: throw IOException("文件写入目标没有父目录: $displayName")
-        val temporary = File(parent, ".${displayName}.${java.util.UUID.randomUUID()}.replace")
+        if (target.parentFile == null) throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.replace")
         try {
             java.io.FileOutputStream(temporary).use { output ->
                 output.write(encoded)
@@ -738,8 +739,8 @@ internal class ManagedDownloadStorageCommitWriter(
         displayName: String,
         encoded: ByteArray
     ): StoredEntry {
-        val parent = target.parentFile ?: throw IOException("文件写入目标没有父目录: $displayName")
-        val temporary = File(parent, ".${displayName}.${java.util.UUID.randomUUID()}.create")
+        if (target.parentFile == null) throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.create")
         try {
             java.io.FileOutputStream(temporary).use { output ->
                 output.write(encoded)
@@ -1871,7 +1872,15 @@ internal fun resolveManagedFileSubdirectory(root: File, desiredName: String): Fi
 }
 
 internal fun exclusiveCreateMarker(target: File): File =
-    File(target.parentFile, ".${target.name}.npcreate")
+    shortTemporaryFile(target, "npcreate")
+
+/** 同目录的隐藏文件，名字只用目标名的摘要：目标名本身就可能接近 255 字节的上限，再加后缀会写不了 */
+internal fun shortTemporaryFile(target: File, suffix: String): File {
+    val digest = sha256MigrationContent(target.name.byteInputStream()).take(SHORT_TEMPORARY_DIGEST_LENGTH)
+    return File(target.parentFile, ".np-$digest.$suffix")
+}
+
+private const val SHORT_TEMPORARY_DIGEST_LENGTH = 32
 
 private fun exclusiveCreateFileKey(target: File): String =
     java.nio.file.Files.readAttributes(
@@ -1902,7 +1911,7 @@ private fun writeDurably(file: File, text: String) {
 
 /**
  * 不支持硬链接时的独占创建写到一半被杀，正式名字下可能留着自己的半截文件。只有同时满足才删：
- * - 标记里记下的文件身份和它一致（还没来得及记身份时只认空文件）；
+ * - 标记里记下的文件身份和它一致。还没来得及记身份就被杀时证明不了是谁的，空文件也不删；
  * - 它的内容是这次要写入内容的真前缀（写完整的文件保留）。
  * 其余情况一律不动那个文件，只删掉过期的标记。删掉半截文件返回 true
  */
@@ -1926,11 +1935,9 @@ internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
     }
     val recordedKey = markerText.substring(0, newline).trim()
     val expected = markerText.substring(newline + 1).toByteArray(Charsets.UTF_8)
-    val sameFile = targetAttributes.isRegularFile && if (recordedKey.isEmpty()) {
-        targetAttributes.size() == 0L
-    } else {
+    val sameFile = targetAttributes.isRegularFile &&
+        recordedKey.isNotEmpty() &&
         targetAttributes.fileKey()?.toString() == recordedKey
-    }
     val actual = if (sameFile && targetAttributes.size() < expected.size) {
         runCatching { java.nio.file.Files.readAllBytes(targetPath) }.getOrNull() ?: return false
     } else {

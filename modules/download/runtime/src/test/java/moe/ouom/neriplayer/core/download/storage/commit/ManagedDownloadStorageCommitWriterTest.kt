@@ -337,11 +337,12 @@ class ManagedDownloadStorageCommitWriterTest {
         assertFalse(target.exists())
         assertFalse(marker.exists())
 
-        // 还没记身份：只认空文件
+        // 还没记身份就被杀：空文件也可能是别的应用建的，证明不了就不删，只清掉标记
         target.writeText("")
         marker.writeText("\n" + content)
-        assertTrue(recoverInterruptedExclusiveCreate(target))
-        assertFalse(target.exists())
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists())
+        assertFalse(marker.exists())
 
         // 已经写完整（只是标记没删掉）：保留
         target.writeText(content)
@@ -366,6 +367,25 @@ class ManagedDownloadStorageCommitWriterTest {
         marker.writeText("(dev=1,ino=1)\n" + content)
         assertFalse(recoverInterruptedExclusiveCreate(target))
         assertTrue(target.exists())
+    }
+
+    @Test
+    fun `temporary names stay within the file name limit for the longest legal target`() {
+        val root = tempFolder.newFolder("long-names")
+        val target = File(root, "歌".repeat(85))
+        assertEquals(255, target.name.toByteArray().size)
+        val names = listOf(
+            shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.create"),
+            shortTemporaryFile(target, "${java.util.UUID.randomUUID()}.replace"),
+            File(exclusiveCreateMarker(target).path + ".tmp")
+        )
+        names.forEach { file ->
+            assertTrue(file.name.startsWith("."))
+            assertTrue(file.name.toByteArray().size <= 255)
+            file.writeText("x")
+        }
+        assertEquals(exclusiveCreateMarker(target), exclusiveCreateMarker(target))
+        assertFalse(exclusiveCreateMarker(target) == exclusiveCreateMarker(File(root, "other")))
     }
 
     @Test

@@ -102,14 +102,15 @@ class SafRenamedTemporaryOwnershipTest {
     }
 
     @Test
-    fun `a finished migration that kept changed sources still switches the directory`() {
+    fun `a finished migration that kept changed sources switches the directory but keeps the old grant`() {
         val result = moe.ouom.neriplayer.core.download.MigrationResult(
             movedFiles = 10,
             skippedFiles = 0,
             retainedSourceFiles = 1
         )
         assertTrue(result.canSwitchDirectory)
-        assertTrue(result.canReleasePreviousPermission)
+        // 旧目录里还有用户的文件，授权放掉就再也打不开了
+        assertFalse(result.canReleasePreviousPermission)
     }
 
     @Test

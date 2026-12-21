@@ -106,9 +106,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             ?: throw ManagedDownloadMigrationException.permanent("目标下载目录不可用")
         val sourceRoot = directoryAccess.resolveRoot(context, fromDirectoryUri)
         val persistedPhase = persistedReplacementJournal?.phase
-        if (finishPreviouslyCommitted(targetRoot, sourceRoot, persistedPhase)) {
-            return MigrationResult(movedFiles = 0, skippedFiles = 0)
-        }
+        finishPreviouslyCommitted(targetRoot, sourceRoot, persistedPhase)?.let { return it }
 
         val availableSourceRoot = checkNotNull(sourceRoot)
         val source = prepareMigrationSource(availableSourceRoot, targetRoot)
@@ -132,7 +130,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         targetRoot: RootHandle,
         sourceRoot: RootHandle?,
         persistedPhase: ManagedMigrationReplacementJournalPhase?
-    ): Boolean {
+    ): MigrationResult? {
         if (persistedPhase == ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED) {
             val committedJournal = requireNotNull(persistedReplacementJournal)
             val committedMinimumAudioCount = resolveMinimumMigrationAudioCount(
@@ -163,7 +161,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 )
             }
             onTargetVerified()
-            return true
+            return previouslyCommittedMigrationResult(committedJournal)
         }
         if (shouldRetryActiveMigrationJournal(
                 phase = persistedPhase,
@@ -203,10 +201,10 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 )
             )
             onTargetVerified()
-            return true
+            return MigrationResult(movedFiles = 0, skippedFiles = 0)
         }
 
-        return false
+        return null
     }
 
     private suspend fun prepareMigrationSource(
@@ -476,23 +474,20 @@ internal class ManagedDownloadStorageMigrationAttempt(
             ?.takeIf(String::isNotBlank)
         val verifiedTargetDigest = copy.verifiedTargetDigest ?: return MigrationSourceContentCheck.UNVERIFIED
         return try {
-            // 先记下目标的属性再读内容：读完以后目标又变了，删除前比较属性就能看出来
             checkedTargets.remove(reference)
-            val targetBefore = lookupMigrationTargetEntry(context, targetRoot, copy.copiedEntry)
-            val targetDigest = migrationReceipts.readMigrationTargetDigest(context, copy.copiedEntry)
-            if (!targetDigest.equals(verifiedTargetDigest, ignoreCase = true)) {
-                NPLogger.w(TAG, "删源前目标已不是校验过的内容，这次不删源文件: ${copy.copiedEntry.name}")
-                return MigrationSourceContentCheck.UNVERIFIED
-            }
-            if (targetBefore is MigrationTargetLookup.Found) checkedTargets[reference] = targetBefore.entry
-            if (recordedSourceDigest == null && ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name)) {
-                return MigrationSourceContentCheck.SOURCE_CHANGED
-            }
-            val sourceDigest = migrationReceipts.readMigrationTargetDigest(context, copy.original.entry)
-            if (sourceDigest.equals(recordedSourceDigest ?: verifiedTargetDigest, ignoreCase = true)) {
-                MigrationSourceContentCheck.UNCHANGED
-            } else {
-                MigrationSourceContentCheck.SOURCE_CHANGED
+            val isMetadata = ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name)
+            checkSourceAgainstTarget(
+                expectedTargetDigest = verifiedTargetDigest,
+                expectedSourceDigest = recordedSourceDigest ?: verifiedTargetDigest.takeUnless { isMetadata },
+                lookupTarget = { lookupMigrationTargetEntry(context, targetRoot, copy.copiedEntry) },
+                targetDigest = { migrationReceipts.readMigrationTargetDigest(context, copy.copiedEntry) },
+                sourceDigest = { migrationReceipts.readMigrationTargetDigest(context, copy.original.entry) },
+                // 删除前的快速核对拿它比较，看目标有没有再变
+                onTargetConfirmed = { target -> checkedTargets[reference] = target }
+            ).also { result ->
+                if (result == MigrationSourceContentCheck.UNVERIFIED) {
+                    NPLogger.w(TAG, "删源前目标不见了或已不是校验过的内容，这次不删源文件: ${copy.copiedEntry.name}")
+                }
             }
         } catch (error: CancellationException) {
             throw error
@@ -1620,3 +1615,11 @@ internal class ManagedDownloadStorageMigrationAttempt(
         )
     }
 }
+
+/** 提交后被杀、重启时直接按日志报告结果：留在旧目录的文件要照样告诉用户，旧目录的授权也不能放掉 */
+internal fun previouslyCommittedMigrationResult(journal: ManagedMigrationReplacementJournal): MigrationResult =
+    MigrationResult(
+        movedFiles = journal.cleanupReceipts.size,
+        skippedFiles = 0,
+        retainedSourceFiles = journal.retainedSourceReferences.size
+    )

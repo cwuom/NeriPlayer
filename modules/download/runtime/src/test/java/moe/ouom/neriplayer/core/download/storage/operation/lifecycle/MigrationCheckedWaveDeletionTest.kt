@@ -173,4 +173,86 @@ class MigrationCheckedWaveDeletionTest {
         assertTrue(files.deletes.isEmpty())
         assertFalse(files.batches.flatten().any { it == "f3" || it == "f5" })
     }
+
+    private fun target(size: Long, modified: Long) = MigrationTargetLookup.Found(
+        moe.ouom.neriplayer.core.download.StoredEntry(
+            name = "song.mp3", reference = "/t/song.mp3", mediaUri = "/t/song.mp3", localFilePath = "/t/song.mp3",
+            sizeBytes = size, lastModifiedMs = modified, isDirectory = false
+        )
+    )
+
+    private fun checkContent(
+        lookups: List<MigrationTargetLookup>,
+        targetDigest: String = "a",
+        sourceDigest: String = "a",
+        expectedSource: String? = "a"
+    ): Pair<MigrationSourceContentCheck, Int> = runBlocking {
+        val remaining = lookups.toMutableList()
+        var confirmed = 0
+        checkSourceAgainstTarget(
+            expectedTargetDigest = "A",
+            expectedSourceDigest = expectedSource,
+            lookupTarget = { remaining.removeAt(0) },
+            targetDigest = { targetDigest },
+            sourceDigest = { sourceDigest },
+            onTargetConfirmed = { confirmed++ }
+        ) to confirmed
+    }
+
+    @Test
+    fun `a target that vanishes or changes while the source is read keeps the source`() {
+        val present = target(10, 100)
+        assertEquals(MigrationSourceContentCheck.UNCHANGED to 1, checkContent(listOf(present, present)))
+        listOf(
+            MigrationTargetLookup.Missing,
+            MigrationTargetLookup.Unavailable,
+            target(11, 100),
+            target(10, 101)
+        ).forEach { after ->
+            assertEquals(MigrationSourceContentCheck.UNVERIFIED to 0, checkContent(listOf(present, after)))
+        }
+        assertEquals(
+            MigrationSourceContentCheck.UNVERIFIED to 0,
+            checkContent(listOf(MigrationTargetLookup.Unavailable))
+        )
+    }
+
+    @Test
+    fun `content check tells a changed target from a changed source`() {
+        val present = target(10, 100)
+        assertEquals(
+            MigrationSourceContentCheck.UNVERIFIED to 0,
+            checkContent(listOf(present), targetDigest = "b")
+        )
+        assertEquals(
+            MigrationSourceContentCheck.SOURCE_CHANGED to 0,
+            checkContent(listOf(present), sourceDigest = "b")
+        )
+        assertEquals(
+            MigrationSourceContentCheck.SOURCE_CHANGED to 0,
+            checkContent(listOf(present), expectedSource = null)
+        )
+    }
+
+    @Test
+    fun `source attributes are compared again after its content was read`() = runBlocking {
+        suspend fun recheck(content: MigrationSourceContentCheck?, vararg attributes: SourceRecheck): SourceRecheck {
+            val remaining = attributes.toMutableList()
+            return recheckSourceAroundContent(
+                attributes = { remaining.removeAt(0) },
+                content = content?.let { result -> { result } }
+            ).also { assertTrue(remaining.isEmpty()) }
+        }
+        val same = SourceRecheck.UNCHANGED
+        assertEquals(same, recheck(MigrationSourceContentCheck.UNCHANGED, same, same))
+        assertEquals(SourceRecheck.CHANGED, recheck(MigrationSourceContentCheck.UNCHANGED, same, SourceRecheck.CHANGED))
+        assertEquals(
+            SourceRecheck.UNAVAILABLE,
+            recheck(MigrationSourceContentCheck.UNCHANGED, same, SourceRecheck.UNAVAILABLE)
+        )
+        assertEquals(SourceRecheck.CHANGED, recheck(MigrationSourceContentCheck.SOURCE_CHANGED, same))
+        assertEquals(SourceRecheck.UNAVAILABLE, recheck(MigrationSourceContentCheck.UNVERIFIED, same))
+        assertEquals(SourceRecheck.CHANGED, recheck(MigrationSourceContentCheck.UNCHANGED, SourceRecheck.CHANGED))
+        assertEquals(same, recheck(null, same))
+    }
 }

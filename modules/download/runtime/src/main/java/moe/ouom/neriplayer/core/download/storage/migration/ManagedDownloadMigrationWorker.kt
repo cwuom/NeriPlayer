@@ -895,6 +895,7 @@ class ManagedDownloadMigrationWorker(
                 workDataOf(
                     KEY_MOVED_FILES to migrationResult.movedFiles,
                     KEY_CLEANUP_FAILED_FILES to migrationResult.cleanupFailedFiles,
+                    KEY_RETAINED_SOURCE_FILES to migrationResult.retainedSourceFiles,
                     KEY_VERIFIED_MINIMUM_AUDIO_COUNT to verifiedMinimumAudioCount
                 )
             )
@@ -1288,6 +1289,7 @@ class ManagedDownloadMigrationWorker(
         const val KEY_MOVED_FILES = "moved_files"
         const val KEY_SKIPPED_FILES = "skipped_files"
         const val KEY_CLEANUP_FAILED_FILES = "cleanup_failed_files"
+        const val KEY_RETAINED_SOURCE_FILES = "retained_source_files"
         const val KEY_VERIFIED_MINIMUM_AUDIO_COUNT = "verified_minimum_audio_count"
         const val KEY_ERROR_MESSAGE = "error_message"
         const val KEY_PROGRESS_STAGE = "progress_stage"

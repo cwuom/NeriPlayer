@@ -432,19 +432,17 @@ internal class ManagedDownloadStorageMigrationDeletion(
             lastModifiedMs = expected.lastModifiedMs,
             isDirectory = false
         )
-        val attributes = when (val found = lookupMigrationTargetEntry(context, root, probe)) {
-            is MigrationTargetLookup.Found ->
-                if (expected.differsFrom(found.entry)) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED
-            MigrationTargetLookup.Missing -> SourceRecheck.CHANGED
-            MigrationTargetLookup.Unavailable -> SourceRecheck.UNAVAILABLE
-        }
-        val contentCheck = sourceGuard.contentCheck.takeIf { withContent }
-        if (attributes != SourceRecheck.UNCHANGED || contentCheck == null) return attributes
-        return when (contentCheck(key)) {
-            MigrationSourceContentCheck.UNCHANGED -> SourceRecheck.UNCHANGED
-            MigrationSourceContentCheck.SOURCE_CHANGED -> SourceRecheck.CHANGED
-            MigrationSourceContentCheck.UNVERIFIED -> SourceRecheck.UNAVAILABLE
-        }
+        return recheckSourceAroundContent(
+            attributes = {
+                when (val found = lookupMigrationTargetEntry(context, root, probe)) {
+                    is MigrationTargetLookup.Found ->
+                        if (expected.differsFrom(found.entry)) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED
+                    MigrationTargetLookup.Missing -> SourceRecheck.CHANGED
+                    MigrationTargetLookup.Unavailable -> SourceRecheck.UNAVAILABLE
+                }
+            },
+            content = sourceGuard.contentCheck?.takeIf { withContent }?.let { check -> { check(key) } }
+        )
     }
 
     internal suspend fun deleteEnumeratedMigrationReference(
@@ -776,6 +774,52 @@ internal suspend fun <T : Any> deleteInCheckedWaves(
         }
     }
     outcomes
+}
+
+/**
+ * 源文件的一次完整核对：先比较属性，需要时再按内容核对。读内容要花时间，源文件可能在这期间被改，
+ * 所以内容没变时最后再比较一次属性；这一步和删除之间不再隔着别的读取
+ */
+internal suspend fun recheckSourceAroundContent(
+    attributes: suspend () -> SourceRecheck,
+    content: (suspend () -> MigrationSourceContentCheck)?
+): SourceRecheck {
+    val before = attributes()
+    if (before != SourceRecheck.UNCHANGED || content == null) return before
+    return when (content()) {
+        MigrationSourceContentCheck.UNCHANGED -> attributes()
+        MigrationSourceContentCheck.SOURCE_CHANGED -> SourceRecheck.CHANGED
+        MigrationSourceContentCheck.UNVERIFIED -> SourceRecheck.UNAVAILABLE
+    }
+}
+
+/**
+ * 按内容核对一个源文件和它的目标。顺序是：目标属性、目标内容、源内容、目标属性。
+ * 最后那次查询必须还能找到目标，而且大小和时间没变：读源文件期间目标被删或被改时，源文件可能是最后一份，不能删
+ */
+internal suspend fun checkSourceAgainstTarget(
+    expectedTargetDigest: String,
+    /** 期望的源内容摘要；null 表示证明不了源文件没变，留在旧目录 */
+    expectedSourceDigest: String?,
+    lookupTarget: suspend () -> MigrationTargetLookup,
+    targetDigest: suspend () -> String,
+    sourceDigest: suspend () -> String,
+    onTargetConfirmed: (StoredEntry) -> Unit
+): MigrationSourceContentCheck {
+    val before = lookupTarget() as? MigrationTargetLookup.Found ?: return MigrationSourceContentCheck.UNVERIFIED
+    if (!targetDigest().equals(expectedTargetDigest, ignoreCase = true)) return MigrationSourceContentCheck.UNVERIFIED
+    if (expectedSourceDigest == null || !sourceDigest().equals(expectedSourceDigest, ignoreCase = true)) {
+        return MigrationSourceContentCheck.SOURCE_CHANGED
+    }
+    val after = lookupTarget() as? MigrationTargetLookup.Found ?: return MigrationSourceContentCheck.UNVERIFIED
+    if (
+        after.entry.sizeBytes != before.entry.sizeBytes ||
+        after.entry.lastModifiedMs != before.entry.lastModifiedMs
+    ) {
+        return MigrationSourceContentCheck.UNVERIFIED
+    }
+    onTargetConfirmed(after.entry)
+    return MigrationSourceContentCheck.UNCHANGED
 }
 
 internal enum class MigrationSourceContentCheck {
