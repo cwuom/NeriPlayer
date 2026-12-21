@@ -66,7 +66,8 @@ internal fun KaraokeToolbarButton(
     activeColor: Color,
     normalColor: Color,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onOpenPanel: (() -> Unit)? = null
 ) {
     val controller = remember { Karaoke.controllerOrNull() }
     if (controller == null) {
@@ -78,7 +79,7 @@ internal fun KaraokeToolbarButton(
     var hintVisible by remember { mutableStateOf(false) }
     // 打开过面板就已经知道长按的用途，之后不再提示
     val openPanel = {
-        panelOpen = true
+        if (onOpenPanel == null) panelOpen = true else onOpenPanel()
         hintVisible = false
         controller.updateSettings { it.copy(panelHintSeen = true) }
     }

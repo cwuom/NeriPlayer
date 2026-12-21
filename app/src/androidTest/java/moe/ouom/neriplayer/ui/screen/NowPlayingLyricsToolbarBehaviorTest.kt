@@ -1,5 +1,15 @@
 package moe.ouom.neriplayer.ui.screen
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.performScrollTo
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -13,9 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,13 +46,8 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsFontSettings
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
-import moe.ouom.neriplayer.ui.screen.nowplaying.isNowPlayingPhoneLandscape
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverActionToolbar
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarLayoutSpec
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarStatus
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingLyricsToolbarAction
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.shouldAdjustNowPlayingLyricsBehavior
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,8 +69,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
     private lateinit var viewModel: NowPlayingViewModel
     private val currentPage = mutableIntStateOf(CoverPage)
     private val sheetVisible = mutableStateOf(false)
-    private var adjustmentRequests = 0
-    private var pageSwitches = 0
+    private var timerRequests = 0
     private var sheetDismissals = 0
 
     @Before
@@ -89,87 +91,52 @@ class NowPlayingLyricsToolbarBehaviorTest {
     }
 
     @Test
-    fun tabletCoverActionOpensLyricBehaviorAndDoneClosesTheSheet() {
-        render(wideLandscape = true, lyricsShowing = false)
+    fun tabletMoreOpensLyricBehaviorAndDoneReturnsToMenu() {
+        render(wideLandscape = true)
         openLyricBehavior()
-        assertLyricBehaviorOptions(expectedPage = CoverPage)
-
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_done))
-            .assertIsDisplayed().performClick()
-        assertSheetDismissed(expectedPage = CoverPage)
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_done)).performClick()
+        assertBackAtMenu()
     }
 
     @Test
-    fun tabletWideLyricsActionOpensLyricBehaviorAndBackClosesTheSheet() {
-        render(wideLandscape = true, lyricsShowing = true)
+    fun narrowTabletMoreReturnsToMenuWithoutSwitchingPages() {
+        render(wideLandscape = true, width = 400.dp, height = 300.dp)
         openLyricBehavior()
-        assertLyricBehaviorOptions(expectedPage = LyricsPage)
-
         Espresso.pressBack()
-        assertSheetDismissed(expectedPage = LyricsPage)
+        assertBackAtMenu()
     }
 
     @Test
-    fun narrowTabletLandscapeToolbarUsesAdjustmentAndDoneKeepsTheCoverSelected() {
-        render(
-            wideLandscape = false,
-            lyricsShowing = false,
-            isLandscape = true,
-            smallestScreenWidthDp = 600,
-            width = 400.dp,
-            height = 300.dp
-        )
-        openLyricBehavior()
-        assertLyricBehaviorOptions(expectedPage = CoverPage)
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_done))
+    fun portraitSwipesSwitchPagesWithoutAnExtraButton() {
+        render(wideLandscape = false)
+        composeRule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
+        composeRule.onNodeWithTag("pages").performTouchInput { swipeLeft() }
+        composeRule.runOnIdle { assertEquals(LyricsPage, currentPage.intValue) }
+        composeRule.onNodeWithTag("pages").performTouchInput { swipeRight() }
+        composeRule.runOnIdle {
+            assertEquals(CoverPage, currentPage.intValue)
+            assertFalse(sheetVisible.value)
+        }
+    }
+
+    @Test
+    fun hiddenTimerClosesMoreAndCallsTheSameAction() {
+        render(wideLandscape = false)
+        composeRule.runOnIdle { sheetVisible.value = true }
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running))
             .assertIsDisplayed().performClick()
-        assertSheetDismissed(expectedPage = CoverPage)
-    }
-
-    @Test
-    fun narrowTabletLandscapeToolbarUsesAdjustmentAndBackKeepsLyricsSelected() {
-        render(
-            wideLandscape = false,
-            lyricsShowing = true,
-            isLandscape = true,
-            smallestScreenWidthDp = 600,
-            width = 400.dp,
-            height = 300.dp
-        )
-        openLyricBehavior()
-        assertLyricBehaviorOptions(expectedPage = LyricsPage)
-        Espresso.pressBack()
-        assertSheetDismissed(expectedPage = LyricsPage)
-    }
-
-    @Test
-    fun portraitLyricsActionSwitchesPagesWithoutOpeningTheSheet() {
-        render(wideLandscape = false, lyricsShowing = false)
-        val lyricsDescription = context.getString(CoreCommonR.string.lyrics_title)
-        composeRule.onNodeWithContentDescription(lyricsDescription)
-            .assertIsDisplayed().assertIsEnabled().performClick()
-        composeRule.waitForIdle()
-        assertPortraitPage(expectedPage = LyricsPage, expectedSwitches = 1)
-
-        composeRule.onNodeWithContentDescription(lyricsDescription)
-            .assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertPortraitPage(expectedPage = CoverPage, expectedSwitches = 2)
+        composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
+        composeRule.runOnIdle {
+            assertEquals(1, timerRequests)
+            assertEquals(1, sheetDismissals)
+        }
     }
 
     private fun render(
         wideLandscape: Boolean,
-        lyricsShowing: Boolean,
-        isLandscape: Boolean = wideLandscape,
-        smallestScreenWidthDp: Int = if (wideLandscape) 800 else 360,
         width: Dp = if (wideLandscape) 1280.dp else 360.dp,
         height: Dp = if (wideLandscape) 800.dp else 840.dp
     ) {
-        val lyricsAdjustBehavior = shouldAdjustNowPlayingLyricsBehavior(
-            isLandscape,
-            isNowPlayingPhoneLandscape(isLandscape, smallestScreenWidthDp)
-        )
-        currentPage.intValue = if (lyricsShowing) LyricsPage else CoverPage
         val song = SongItem(
             id = -493_101L,
             name = "歌词工具栏测试歌曲",
@@ -186,55 +153,29 @@ class NowPlayingLyricsToolbarBehaviorTest {
             hasTranslation = true,
             hasPhonetic = true
         )
-        val actions = NowPlayingCoverToolbarActions(
-            onQueue = {},
-            onSleepTimer = {},
-            onVolume = {},
-            onLyrics = resolveNowPlayingLyricsToolbarAction(
-                lyricsAdjustBehavior = lyricsAdjustBehavior,
-                onAdjust = {
-                    adjustmentRequests++
-                    sheetVisible.value = true
-                },
-                onSwitchPage = {
-                    pageSwitches++
-                    currentPage.intValue = if (currentPage.intValue == CoverPage) LyricsPage else CoverPage
-                }
-            ),
-            onAddToPlaylist = {}
+        val actions = PlaybackToolbarActions(
+            items = listOf(PlaybackToolbarItem.ADD, PlaybackToolbarItem.QUEUE),
+            enabled = true,
+            sleepTimerActive = true,
+            onQueue = {}, onSleepTimer = { timerRequests++ }, onVolume = {},
+            onAddToPlaylist = {}, onShare = {}, onListenTogether = {}, onHiddenKaraokePanel = {}
         )
         composeRule.setContent {
             MaterialTheme {
-                FittedTestViewport(
-                    width = width,
-                    height = height,
-                    layoutOnlyTextInput = true
-                ) {
-                    Box(Modifier.fillMaxSize()) {
+                FittedTestViewport(width, height) {
+                    val forward = currentPage.intValue == CoverPage
+                    val pages = Modifier.fillMaxSize().testTag("pages")
+                    Box(if (wideLandscape) pages else pages.nowPlayingPageSwipe(
+                        Unit, if (forward) NowPlayingPageSwipeDirection.Left else NowPlayingPageSwipeDirection.Right
+                    ) { currentPage.intValue = if (forward) LyricsPage else CoverPage }) {
                         SharedTransitionLayout {
-                            val sharedTransitionScope = this
-                            AnimatedContent(
-                                targetState = currentPage.intValue,
-                                label = "lyrics_toolbar_fixture_page"
-                            ) { page ->
+                            val shared = this
+                            AnimatedContent(currentPage.intValue, label = "pages") { page ->
                                 NowPlayingCoverActionToolbar(
-                                    spec = NowPlayingCoverToolbarLayoutSpec(
-                                        wideLandscape = wideLandscape,
-                                        compactPortrait = false,
-                                        docked = true,
-                                        iconSize = 24.dp,
-                                        minimumTouchTarget = 48.dp,
-                                        lyricsAdjustBehavior = lyricsAdjustBehavior
-                                    ),
-                                    status = NowPlayingCoverToolbarStatus(
-                                        sleepTimerActive = false,
-                                        lyricsAvailable = true,
-                                        lyricsShowing = page == LyricsPage,
-                                        activeColor = Color.Magenta,
-                                        karaokeEnabled = true
-                                    ),
+                                    spec = NowPlayingCoverToolbarLayoutSpec(wideLandscape, false, true, 24.dp, 48.dp),
+                                    activeColor = if (page == CoverPage) Color.Magenta else Color.Blue,
                                     actions = actions,
-                                    sharedTransitionScope = sharedTransitionScope,
+                                    sharedTransitionScope = shared,
                                     animatedVisibilityScope = this
                                 )
                             }
@@ -254,7 +195,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
                                     onEnterAlbum = { error("歌词行为入口不能进入专辑") },
                                     onNavigateUp = { error("歌词行为入口不能退出播放页") },
                                     onShowQualitySwitch = { error("歌词行为入口不能切换音质") },
-                                    startWithLyricBehavior = true
+                                    toolbar = actions
                                 ),
                                 snackbarHostState = remember { SnackbarHostState() },
                                 fontSettings = MoreOptionsFontSettings(
@@ -279,53 +220,22 @@ class NowPlayingLyricsToolbarBehaviorTest {
     }
 
     private fun openLyricBehavior() {
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_title))
-            .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
-            .assertIsDisplayed().assertIsEnabled().performClick()
-        composeRule.waitUntil(UiTimeoutMs) {
-            composeRule.onAllNodesWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
-                .fetchSemanticsNodes().size == 1
-        }
-        composeRule.waitForIdle()
-    }
-
-    private fun assertLyricBehaviorOptions(expectedPage: Int) {
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertIsDisplayed()
+        composeRule.runOnIdle { sheetVisible.value = true }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_translation_use_phonetic)).assertIsDisplayed()
-        composeRule.runOnIdle {
-            assertEquals(expectedPage, currentPage.intValue)
-            assertEquals(1, adjustmentRequests)
-            assertEquals(0, pageSwitches)
-            assertEquals(0, sheetDismissals)
-        }
     }
 
-    private fun assertSheetDismissed(expectedPage: Int) {
-        composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value && sheetDismissals == 1 }
+    private fun assertBackAtMenu() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists()
+        Espresso.pressBack()
+        composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
         composeRule.runOnIdle {
-            assertEquals(expectedPage, currentPage.intValue)
-            assertEquals(1, adjustmentRequests)
-            assertEquals(0, pageSwitches)
+            assertEquals(CoverPage, currentPage.intValue)
             assertEquals(1, sheetDismissals)
-        }
-    }
-
-    private fun assertPortraitPage(expectedPage: Int, expectedSwitches: Int) {
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyrics_adjust_behavior))
-            .assertDoesNotExist()
-        composeRule.runOnIdle {
-            assertEquals(expectedPage, currentPage.intValue)
-            assertEquals(expectedSwitches, pageSwitches)
-            assertEquals(0, adjustmentRequests)
-            assertEquals(0, sheetDismissals)
-            assertFalse(sheetVisible.value)
         }
     }
 

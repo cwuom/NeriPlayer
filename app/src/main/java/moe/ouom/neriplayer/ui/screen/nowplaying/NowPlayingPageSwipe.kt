@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -22,7 +28,25 @@ internal fun isNowPlayingPageSwipe(
 /**
  * 横向切页手势: 只在抬手时按累计位移判断, 中途回拖或被系统取消都不触发
  */
+@Composable
 internal fun Modifier.nowPlayingPageSwipe(
+    key: Any?,
+    direction: NowPlayingPageSwipeDirection,
+    onSwipe: () -> Unit
+): Modifier {
+    val label = stringResource(
+        if (direction == NowPlayingPageSwipeDirection.Left) CoreCommonR.string.lyrics_title
+        else CoreCommonR.string.lyrics_back_to_cover
+    )
+    return semantics {
+        customActions = listOf(CustomAccessibilityAction(label) {
+            onSwipe()
+            true
+        })
+    }.pageSwipeInput(key, direction, onSwipe)
+}
+
+private fun Modifier.pageSwipeInput(
     key: Any?,
     direction: NowPlayingPageSwipeDirection,
     onSwipe: () -> Unit

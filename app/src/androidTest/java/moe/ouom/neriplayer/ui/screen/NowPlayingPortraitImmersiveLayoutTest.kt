@@ -360,7 +360,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             val toolbarButtons = listOf(CoreCommonR.string.playlist_queue, CoreCommonR.string.sleep_timer_short,
                 CoreCommonR.string.playlist_add_to).map(::button)
             toolbarButtons.forEach { assertFullyVisible(it, viewport) }
-            assertFullyVisible(composeRule.onNodeWithTag("nowPlayingLyricsAction"), viewport)
+            composeRule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
             val playbackBottom = (playbackButtons + primary).maxOf { it.getUnclippedBoundsInRoot().bottom }
             val toolbarTop = toolbarButtons.minOf { it.getUnclippedBoundsInRoot().top }
             assertTrue("播放控件不能与底部工具栏重叠: playbackBottom=$playbackBottom toolbarTop=$toolbarTop",

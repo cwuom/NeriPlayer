@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.data.settings
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.combine
 import moe.ouom.neriplayer.common.locale.DeviceLocale
@@ -239,6 +240,13 @@ class SettingsRepository(private val context: Context) {
 
     val nowPlayingToolbarDockEnabledFlow: Flow<Boolean> =
         autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
+
+    val nowPlayingToolbarItemsFlow = autoSettingsRepository.nowPlayingToolbarItemsFlow
+        .map { PlaybackToolbarItem.decode(it) }.distinctUntilChanged()
+
+    suspend fun setNowPlayingToolbarItems(items: List<PlaybackToolbarItem>) {
+        autoSettingsRepository.setNowPlayingToolbarItems(items.joinToString(",") { it.id })
+    }
 
     val playbackControlLayoutPreferencesFlow: Flow<PlaybackControlLayoutPreferences> =
         deviceDefaultSettingFlow { preferences, smallestScreenWidthDp ->

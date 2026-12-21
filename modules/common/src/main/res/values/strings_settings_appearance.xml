@@ -46,6 +46,17 @@
     <string name="settings_nowplaying_cover_lyrics_desc">在正在播放的封面页显示逐行歌词</string>
     <string name="settings_nowplaying_progress_quality_switch">进度条下方显示当前音质</string>
     <string name="settings_nowplaying_progress_quality_switch_desc">显示在进度条下方；音质切换入口位于更多选项</string>
+    <string name="settings_toolbar_items">自定义底部工具栏</string>
+    <string name="settings_toolbar_items_desc">调整播放页和歌词页的按钮与顺序</string>
+    <string name="toolbar_remove">移除%1$s</string>
+    <string name="toolbar_replace">替换</string>
+    <string name="toolbar_replace_with">将%1$s替换为%2$s</string>
+    <string name="toolbar_select_replacement">用「%1$s」替换上方哪个按钮？</string>
+    <string name="toolbar_available">更多功能</string>
+    <string name="toolbar_full">点选下方功能以替换按钮</string>
+    <string name="toolbar_share_song">分享歌曲</string>
+    <string name="toolbar_reset">恢复默认</string>
+    <string name="toolbar_count">已显示 %1$d / %2$d</string>
     <string name="settings_nowplaying_toolbar_dock">底部工具栏使用 Dock 样式</string>
     <string name="settings_nowplaying_toolbar_dock_desc">为播放页底部工具栏显示圆角 Dock 容器</string>
     <string name="settings_nowplaying_toolbar_dock_disabled_by_control_position">主播放控件已贴底，为避免与 Dock 重叠，Dock 效果暂时关闭</string>

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.platform.LocalDensity
@@ -101,8 +102,8 @@ internal enum class MoreOptionsPage {
     ENCYCLOPEDIA
 }
 
-internal fun resolveMoreOptionsInitialPage(startWithLyricBehavior: Boolean): MoreOptionsPage =
-    if (startWithLyricBehavior) MoreOptionsPage.LYRIC_BEHAVIOR else MoreOptionsPage.MAIN
+internal fun resolveMoreOptionsInitialPage(startWithListenTogether: Boolean): MoreOptionsPage =
+    if (startWithListenTogether) MoreOptionsPage.LISTEN_TOGETHER else MoreOptionsPage.MAIN
 
 internal class MoreOptionsBiliTargetOwner(
     private val resolveTarget: (SongItem) -> BiliVideoSkipTarget?
@@ -226,6 +227,7 @@ private class MoreOptionsFontScaleActions(
 }
 
 private class MoreOptionsMainActions(
+    val toolbar: PlaybackToolbarActions?,
     private val owner: MoreOptionsSheetOwner,
     private val originalSong: SongItem,
     private val onShowSongDetails: (SongItem) -> Unit,
@@ -274,13 +276,14 @@ class MoreOptionsFontSettings(
     val onChange: (LyricFontScaleTarget, Float) -> Unit
 )
 
-class MoreOptionsSheetNavigation(
+internal class MoreOptionsSheetNavigation(
     val onDismiss: () -> Unit,
     val onShowSongDetails: (SongItem) -> Unit,
     val onEnterAlbum: (AlbumSummary) -> Unit,
     val onNavigateUp: () -> Unit,
     val onShowQualitySwitch: () -> Unit = {},
-    val startWithLyricBehavior: Boolean = false,
+    val startWithListenTogether: Boolean = false,
+    val toolbar: PlaybackToolbarActions? = null,
     val onEnterArtist: (NeteaseArtistSummary) -> Unit = {},
     val onEnterPlaylist: (PlaylistSummary) -> Unit = {},
     /** 百科页「查看全部评论」：先关掉更多面板，再由宿主打开原生评论面板。 */
@@ -300,7 +303,7 @@ private fun rememberMoreOptionsSheetSession(
             sheetState,
             MoreOptionsSheetOwner(
                 coroutineScope, sheetState::hide, sheetState::expand,
-                initialPage = resolveMoreOptionsInitialPage(navigation.startWithLyricBehavior)
+                initialPage = resolveMoreOptionsInitialPage(navigation.startWithListenTogether)
             ) { latestOnDismiss.value() }
         )
     }
@@ -309,7 +312,7 @@ private fun rememberMoreOptionsSheetSession(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @NonRestartableComposable
-fun MoreOptionsSheet(
+internal fun MoreOptionsSheet(
     viewModel: NowPlayingViewModel,
     originalSong: SongItem,
     queue: List<SongItem>,
@@ -351,6 +354,7 @@ private fun MoreOptionsSheetContent(
     val currentTranslationFontScale = fontSettings.scales.scaleFor(translationFontScaleTarget)
 
     val mainActions = MoreOptionsMainActions(
+        navigation.toolbar,
         session.owner, originalSong, navigation.onShowSongDetails,
         navigation.onShowQualitySwitch, navigation.onEnterAlbum, navigation.onNavigateUp
     )
@@ -921,6 +925,7 @@ private fun MoreOptionsMainPageContent(
         onShowQualitySwitch = actions.onShowQuality,
         onEnterAlbum = actions.onAlbum,
         onDismissSheet = actions.onDismissSheet,
+        toolbar = actions.toolbar,
         offlineMode = offlineMode
     )
 }

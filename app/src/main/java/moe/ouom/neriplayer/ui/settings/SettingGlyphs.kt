@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.settings
 
+import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -192,6 +193,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "show_cover_source_badge" -> g(Icons.Rounded.Sell, Teal)
     "nowplaying_song_title_marquee_enabled" -> g(Icons.Rounded.TextFields, Blue)
     "nowplaying_keep_screen_on" -> g(Icons.Rounded.LightMode, Orange)
+    "nowplaying_toolbar_items" -> g(Icons.Rounded.Reorder, Teal)
     "nowplaying_toolbar_dock_enabled" -> g(Icons.Rounded.CallToAction, Slate)
     "nowplaying_immersive_mode" -> g(Icons.Rounded.Fullscreen, Indigo)
     "nowplaying_cover_lyrics_enabled" -> g(Icons.Rounded.Lyrics, Violet)

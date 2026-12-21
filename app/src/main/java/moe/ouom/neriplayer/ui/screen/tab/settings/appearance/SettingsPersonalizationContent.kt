@@ -288,6 +288,7 @@ internal fun SettingsPersonalizationControlsCard(
             highlightPulse = highlightPulse,
             onHighlightFinished = onHighlightFinished
         )
+        PlaybackToolbarSetting(settingsRepository, scope, highlightTargetId, highlightPulse, onHighlightFinished)
         PlaybackControlLayoutSettings(
             preferences = playbackControlLayoutPreferences,
             onPreferencesChange = { preferences ->

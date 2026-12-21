@@ -106,7 +106,7 @@ class NowPlayingTabletopLayoutTest {
 
         listOf(360.dp, 412.dp, 590.dp, 661.dp, 900.dp).forEach { width ->
             val metrics = metrics(DpSize(width, 793.dp), fold)
-            val toolbar = resolvePlaybackActionToolbarLayout(metrics.columnWidth, 0.dp, 22.dp, 48.dp)
+            val toolbar = resolvePlaybackActionToolbarLayout(metrics.columnWidth, 0.dp, 22.dp, 48.dp, itemCount = 6)
 
             assertTrue(
                 "$width 宽的窗口里工具栏按键太窄: $toolbar", toolbar.minimumInteractiveComponentSize >= 45.dp

@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.screen
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
@@ -352,7 +356,7 @@ class NowPlayingLyricsFirstFrameRenderingTest {
                 composeRule.mainClock.currentTime to artworkBounds(captures.resolve("frame-00.png"))
             )
 
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("lyricsScreenContent").performTouchInput { swipeRight() }
             repeat(48) { index ->
                 composeRule.mainClock.advanceTimeBy(16L)
                 composeRule.waitForIdle()
@@ -458,9 +462,9 @@ class NowPlayingLyricsFirstFrameRenderingTest {
     private fun recordOrdinaryReturns() {
         composeRule.mainClock.autoAdvance = false
         repeat(3) {
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").performClick()
+            composeRule.onRoot().performTouchInput { swipeLeft() }
             replayPageTransition()
-            composeRule.onNodeWithTag("nowPlayingLyricsAction").performClick()
+            composeRule.onNodeWithTag("lyricsScreenContent").performTouchInput { swipeRight() }
             replayPageTransition()
         }
     }

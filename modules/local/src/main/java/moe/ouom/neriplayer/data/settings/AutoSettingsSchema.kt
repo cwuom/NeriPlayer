@@ -757,6 +757,18 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Home
         )
 
+        @AutoSetting(
+            key = "nowplaying_toolbar_items",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 41,
+            ui = SettingUiType.Custom
+        )
+        val nowPlayingToolbarItems = autoSetting(
+            titleRes = CoreCommonR.string.settings_toolbar_items,
+            descriptionRes = CoreCommonR.string.settings_toolbar_items_desc
+        )
+
         @AutoSetting(order = 42)
         val nowPlayingImmersiveMode = autoSwitchSetting(
             key = "nowplaying_immersive_mode",

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
@@ -118,6 +119,24 @@ class SettingsRepositoryTest {
                 assertEquals(mode, repository.bluetoothMetadataModeFlow.first())
                 assertEquals(mode.storageValue, generatedRepository.bluetoothMetadataModeFlow.first())
             }
+        }
+    }
+
+    @Test
+    fun toolbarDefaultsAndSavedOrderSurviveReloadAndInvalidIds() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val repository = SettingsRepository(context)
+            val defaults = listOf("queue", "timer", "volume", "karaoke", "add")
+            assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+            val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
+            repository.setNowPlayingToolbarItems(custom)
+            assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
+            val storage = AutoSettingsRepository(context)
+            assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
+            storage.setNowPlayingToolbarItems("lyrics,unknown,share,share,queue,timer,volume,karaoke,add,listen_together")
+            assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+            storage.setNowPlayingToolbarItems("lyrics,unknown")
+            assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
         }
     }
 

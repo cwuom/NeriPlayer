@@ -31,8 +31,8 @@ import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingWideLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverActionToolbar
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarActions
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverToolbarStatus
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverToolbarLayoutSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -98,16 +98,21 @@ class NowPlayingPhoneLandscapeActionsTest {
             action.assertIsDisplayed().performTouchInput { click(center) }
         }
         composeRule.runOnIdle {
-            assertEquals(listOf("queue", "timer", "volume", "lyrics", "add"), clickedActions)
+            assertEquals(listOf("queue", "timer", "volume", "add", "share"), clickedActions)
         }
     }
 
     private fun render(height: Dp, onNavigateUp: () -> Unit = {}) {
-        val actions = NowPlayingCoverToolbarActions(
+        val actions = PlaybackToolbarActions(
+            items = PlaybackToolbarItem.defaults + PlaybackToolbarItem.SHARE,
+            enabled = true,
+            sleepTimerActive = false,
             onQueue = { clickedActions += "queue" },
             onSleepTimer = { clickedActions += "timer" },
             onVolume = { clickedActions += "volume" },
-            onLyrics = { clickedActions += "lyrics" },
+            onShare = { clickedActions += "share" },
+            onListenTogether = {},
+            onHiddenKaraokePanel = {},
             onAddToPlaylist = { clickedActions += "add" }
         )
         composeRule.setContent {
@@ -115,7 +120,7 @@ class NowPlayingPhoneLandscapeActionsTest {
                 FittedTestViewport(560.dp, height) {
                     SharedTransitionLayout {
                         val sharedTransitionScope = this
-                        AnimatedContent(targetState = false, label = "phone_actions_fixture") { lyricsShowing ->
+                        AnimatedContent(targetState = false, label = "phone_actions_fixture") { _ ->
                             NowPlayingWideLayout(
                                 controlsAtBottom = false,
                                 progressAtBottom = false,
@@ -132,10 +137,9 @@ class NowPlayingPhoneLandscapeActionsTest {
                                             dockEnabled = true,
                                             iconSize = 20.dp,
                                             minimumTouchTarget = 48.dp,
-                                            compactHeight = compact,
-                                            lyricsAdjustBehavior = false
+                                            compactHeight = compact
                                         ),
-                                        status = NowPlayingCoverToolbarStatus(false, true, lyricsShowing, Color.Magenta, true),
+                                        activeColor = Color.Magenta,
                                         actions = actions,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = this

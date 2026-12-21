@@ -178,6 +178,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 ### 🎧 Playback and audio quality
 
 - **Multi-source and local playback**: NetEase Cloud Music, Bilibili, YouTube Music, and local audio share one queue.
+- **Customize the bottom toolbar** by searching for “Dock” in Settings. Choose one to six buttons for both Now Playing and Lyrics. Drag the handles to reorder them. Hidden actions remain available under More. On phones, swipe left to view available lyrics and right to return to the cover.
 - **Playback fallback**: NetEase lowers quality first; with the Bilibili fallback on, candidates are matched by title, artist, and duration, and repeated failures are skipped.
 - **YouTube Music compatibility**: valid identity cookies are kept and rotated; if a cached `player.js` or playback candidate fails, playback falls back to EJS / HLS.
 - **Audio effects**: self-built DSP with built-in presets, a 10-band equalizer, AutoEQ import, per-track loudness leveling (remembers each song, reads ReplayGain tags, per-source offsets), and 32-bit high-resolution output. Everything is bypassed when off.

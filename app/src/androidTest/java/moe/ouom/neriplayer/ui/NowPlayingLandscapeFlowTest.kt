@@ -511,6 +511,13 @@ class NowPlayingLandscapeFlowTest {
         composeRule.onNodeWithTag("nowPlayingPlayerPane", useUnmergedTree = true)
             .performTouchInput { swipeRight() }
         waitForLandscapePage("nowPlayingLandscapeCoverPage", "nowPlayingLandscapeLyricsPage")
+        if (phone) {
+            composeRule.onNodeWithTag("nowPlayingPlayerPane", useUnmergedTree = true)
+                .performTouchInput { swipeLeft() }
+            waitForLandscapePage("nowPlayingLandscapeLyricsPage", "nowPlayingLandscapeCoverPage")
+            composeRule.onNodeWithTag("nowPlayingBackButton").performClick()
+            waitForLandscapePage("nowPlayingLandscapeCoverPage", "nowPlayingLandscapeLyricsPage")
+        }
         assertPlaybackInformationVisible(!phone, "nowPlayingLandscapeCoverPage")
         capture(context, "cover-return")
     }
@@ -556,22 +563,13 @@ class NowPlayingLandscapeFlowTest {
 
     private fun verifyImmersiveTabletLyricsAction(context: Context) {
         val settings = SettingsRepository(context)
-        val localized = LanguageManager.localizedContext(context, LanguageManager.getCurrentLanguage(context))
-        val adjustLabel = localized.getString(CoreCommonR.string.lyrics_adjust_behavior)
         runBlocking { settings.setNowPlayingImmersiveMode(true) }
-        fun awaitLyricsAdjustment() {
-            composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
-                composeRule.mainClock.advanceTimeBy(64L)
-                composeRule.onNodeWithTag("nowPlayingLyricsAction").fetchSemanticsNode()
-                    .config.getOrNull(SemanticsProperties.ContentDescription)?.contains(adjustLabel) == true
-            }
-        }
-        awaitLyricsAdjustment()
+        composeRule.mainClock.advanceTimeBy(512L)
         verifyLandscapeLyricsAction(context, "nowPlayingLandscapeCoverPage")
         assertPlaybackInformationVisible(true, "nowPlayingLandscapeCoverPage")
         capture(context, "immersive-tablet-lyrics-adjustment")
         runBlocking { settings.setNowPlayingImmersiveMode(false) }
-        awaitLyricsAdjustment()
+        composeRule.mainClock.advanceTimeBy(512L)
     }
 
     private fun verifyLandscapeLyricsAction(context: Context, pageTag: String) {
@@ -582,8 +580,19 @@ class NowPlayingLandscapeFlowTest {
         val doneText = localized.getString(CoreCommonR.string.action_done)
         val page = composeRule.onNodeWithTag(pageTag, useUnmergedTree = true)
         val pageBounds = page.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        composeRule.onNodeWithTag("nowPlayingLyricsAction")
-            .assertContentDescriptionEquals(title).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
+        fun openAdjustment() {
+            composeRule.onNodeWithContentDescription(localized.getString(CoreCommonR.string.nowplaying_more_options))
+                .assertIsDisplayed().performClick()
+            composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
+                composeRule.mainClock.advanceTimeBy(64L)
+                composeRule.onAllNodesWithText(title).fetchSemanticsNodes().size == 1
+            }
+            composeRule.mainClock.advanceTimeBy(512L)
+            scrollPausedOptionIntoView(title).assertIsDisplayed().performClick()
+            composeRule.mainClock.advanceTimeBy(512L)
+        }
+        openAdjustment()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             listOf(title, translation, phonetics, doneText).all { label ->
@@ -616,6 +625,9 @@ class NowPlayingLandscapeFlowTest {
         done.assertIsDisplayed()
         capture(context, "lyrics-adjust-$pageTag")
         done.performClick()
+        composeRule.mainClock.advanceTimeBy(512L)
+        composeRule.onNodeWithText(translation).assertDoesNotExist()
+        Espresso.pressBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
@@ -623,12 +635,15 @@ class NowPlayingLandscapeFlowTest {
         assertEquals("调整歌词不能切换当前播放页", pageBounds, page.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         composeRule.onNodeWithTag(if (pageTag == "nowPlayingLandscapeCoverPage") "nowPlayingLandscapeLyricsPage"
             else "nowPlayingLandscapeCoverPage", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithTag("nowPlayingLyricsAction").performClick()
+        openAdjustment()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(doneText).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.mainClock.advanceTimeBy(500L)
+        Espresso.pressBack()
+        composeRule.mainClock.advanceTimeBy(512L)
+        composeRule.onNodeWithText(translation).assertDoesNotExist()
         Espresso.pressBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
@@ -943,8 +958,8 @@ class NowPlayingLandscapeFlowTest {
             assertPlaybackInformationVisible(true)
             capture(context, "tablet-portrait-player")
             val localized = LanguageManager.localizedContext(context, LanguageManager.getCurrentLanguage(context))
-            composeRule.onNodeWithTag("nowPlayingLyricsAction")
-                .assertContentDescriptionEquals(localized.getString(CoreCommonR.string.lyrics_title)).performClick()
+            composeRule.onNodeWithTag("nowPlayingTabletPortraitLayout", useUnmergedTree = true)
+                .performTouchInput { swipeLeft() }
             composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
                 composeRule.mainClock.advanceTimeBy(64L)
                 composeRule.onAllNodesWithTag("lyricsScreen", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
@@ -963,8 +978,8 @@ class NowPlayingLandscapeFlowTest {
             assertPlaybackInformationVisible(true)
             assertPlayerWindowAppearance(scenario)
             capture(context, "tablet-portrait-player-recreated")
-            composeRule.onNodeWithTag("nowPlayingLyricsAction")
-                .assertContentDescriptionEquals(localized.getString(CoreCommonR.string.lyrics_title)).performClick()
+            composeRule.onNodeWithTag("nowPlayingTabletPortraitLayout", useUnmergedTree = true)
+                .performTouchInput { swipeLeft() }
             composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
                 composeRule.mainClock.advanceTimeBy(64L)
                 composeRule.onAllNodesWithTag("lyricsScreen", useUnmergedTree = true).fetchSemanticsNodes().size == 1 &&

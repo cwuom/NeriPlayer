@@ -73,16 +73,16 @@ class NowPlayingSecondaryActionsTest {
     }
 
     @Test
-    fun `direct lyric adjustment initializes the existing owner and done closes its sheet`() = runBlocking {
+    fun `direct listen together opens its own page and back closes the sheet`() = runBlocking {
         val calls = mutableListOf<String>()
         val owner = MoreOptionsSheetOwner(
             scope = this,
             hide = { calls += "hide" },
             expand = {},
-            initialPage = resolveMoreOptionsInitialPage(startWithLyricBehavior = true),
+            initialPage = resolveMoreOptionsInitialPage(startWithListenTogether = true),
             onDismiss = { calls += "dismiss" }
         )
-        assertEquals(MoreOptionsPage.LYRIC_BEHAVIOR, owner.page)
+        assertEquals(MoreOptionsPage.LISTEN_TOGETHER, owner.page)
         owner.setEditSaving(true)
         owner.back()
         assertTrue(calls.isEmpty())
@@ -90,7 +90,7 @@ class NowPlayingSecondaryActionsTest {
         owner.back()
         yield()
         assertEquals(listOf("hide", "dismiss"), calls)
-        assertEquals(MoreOptionsPage.MAIN, resolveMoreOptionsInitialPage(startWithLyricBehavior = false))
+        assertEquals(MoreOptionsPage.MAIN, resolveMoreOptionsInitialPage(startWithListenTogether = false))
     }
 
     @Test

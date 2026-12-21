@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -166,6 +168,7 @@ internal fun MoreOptionsMainContent(
     onShowQualitySwitch: () -> Unit,
     onEnterAlbum: (AlbumSummary) -> Unit,
     onDismissSheet: (() -> Unit) -> Unit,
+    toolbar: PlaybackToolbarActions? = null,
     offlineMode: Boolean
 ) {
     val scrollState = rememberScrollState()
@@ -176,6 +179,7 @@ internal fun MoreOptionsMainContent(
             .verticalScroll(scrollState)
             .padding(bottom = 32.dp)
     ) {
+        if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
         // 常用操作两列平铺, 其余设置类入口按主题分组成列表
         MoreOptionsTileGrid {
             DownloadOrDetailsAction(
@@ -568,49 +572,60 @@ private fun ShareSongAction(
     snackbarHostState: SnackbarHostState,
     onDismissSheet: (() -> Unit) -> Unit
 ) {
-    val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.action_share),
         icon = Icons.Outlined.Share,
         hue = MoreHueBlue,
-        onClick = share@{
-            if (song.isLocalSong()) {
-                coroutineScope.launch {
-                    val shared = runCatching {
-                        LocalMediaSupport.shareSongFile(context, song)
-                    }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrDefault(false)
-                    if (shared) {
-                        onDismissSheet {}
-                    } else {
-                        snackbarHostState.showNeriSnackbar(
-                            composeResources.getString(CoreCommonR.string.local_song_share_failed)
-                        )
-                    }
-                }
-                return@share
-            }
-
-            val shareUrl = buildRemoteSongShareUrl(song, queue)
-            val shareText = if (shareUrl.isNullOrBlank()) {
-                "${song.displayName()} - ${song.displayArtist()}"
-            } else {
-                composeResources.getString(
-                    CoreCommonR.string.nowplaying_share_song,
-                    song.displayName(),
-                    song.displayArtist(),
-                    shareUrl,
-                )
-            }
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_TEXT, shareText)
-                type = "text/plain"
-            }
-            val shareIntent = Intent.createChooser(sendIntent, null)
-            onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
-        }
+        onClick = rememberShareSongAction(song, queue, snackbarHostState, onDismissSheet)
     )
+}
+
+@Composable
+internal fun rememberShareSongAction(
+    song: SongItem?,
+    queue: List<SongItem>,
+    snackbarHostState: SnackbarHostState,
+    onDismissSheet: (() -> Unit) -> Unit = { it() }
+): () -> Unit {
+    val context = LocalContext.current
+    val composeResources = LocalResources.current
+    val coroutineScope = rememberCoroutineScope()
+    return share@{
+        if (song == null) return@share
+        if (song.isLocalSong()) {
+            coroutineScope.launch {
+                val shared = runCatching {
+                    LocalMediaSupport.shareSongFile(context, song)
+                }.logFailure("SongShare") { "Share local song failed: songId=${song.id}" }.getOrDefault(false)
+                if (shared) {
+                    onDismissSheet {}
+                } else {
+                    snackbarHostState.showNeriSnackbar(
+                        composeResources.getString(CoreCommonR.string.local_song_share_failed)
+                    )
+                }
+            }
+            return@share
+        }
+
+        val shareUrl = buildRemoteSongShareUrl(song, queue)
+        val shareText = if (shareUrl.isNullOrBlank()) {
+            "${song.displayName()} - ${song.displayArtist()}"
+        } else {
+            composeResources.getString(
+                CoreCommonR.string.nowplaying_share_song,
+                song.displayName(),
+                song.displayArtist(),
+                shareUrl,
+            )
+        }
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            putExtra(Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        val shareIntent = Intent.createChooser(sendIntent, null)
+        onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
+    }
 }
 
 @Composable
