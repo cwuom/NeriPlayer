@@ -39,10 +39,12 @@ internal class ManagedDownloadMigrationProgressTracker(
     // 每个跟踪器对应一次运行：比保存下来的上一轮大一
     private val runPass = (initialProgress?.cleanupPass ?: 0).coerceAtLeast(0) + 1
     // 上一轮已经显示到的进度；上一轮已完成（FINALIZING）说明这次是失败后的重试，不沿用 100%
-    private val fractionFloor = initialProgress
+    // 换步骤时还会抬到上一步已经显示到的位置，免得浮点误差让进度条退一点
+    private var fractionFloor = initialProgress
         ?.takeIf { it.stage != MigrationStage.FINALIZING }
         ?.fraction
         ?: 0f
+    private var lastVisibleFraction = 0f
     private var lastEmitAtMs = 0L
     private var lastEmittedStage: MigrationStage? = null
     private var resumeFloor = initialProgress
@@ -245,6 +247,7 @@ internal class ManagedDownloadMigrationProgressTracker(
     /** 恢复收尾进入新的步骤：计数从零开始，总数是这一步要处理的条目数 */
     fun startCleanupStep(step: MigrationCleanupStep, totalEntries: Int) {
         synchronized(lock) {
+            fractionFloor = maxOf(fractionFloor, lastVisibleFraction)
             stage = MigrationStage.CLEANING_UP
             cleanupStep = step
             cleanupFilesProcessed = 0
@@ -317,6 +320,7 @@ internal class ManagedDownloadMigrationProgressTracker(
         if (floor != null && isMigrationProgressAtLeast(currentProgress, floor)) {
             resumeFloor = null
         }
+        lastVisibleFraction = visibleProgress.fraction
         onProgress(visibleProgress)
     }
 }

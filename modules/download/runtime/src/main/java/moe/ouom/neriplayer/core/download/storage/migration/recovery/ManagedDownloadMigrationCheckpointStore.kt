@@ -1180,6 +1180,11 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 }
             })
             put("cleanupComplete", journal.cleanupComplete)
+            if (journal.retainedSourceReferences.isNotEmpty()) {
+                put("retainedSourceReferences", org.json.JSONArray().apply {
+                    journal.retainedSourceReferences.sorted().forEach(::put)
+                })
+            }
             put("sourceEntryCount", journal.sourceEntryCount)
             put("deletedSourceAudioCount", journal.deletedSourceAudioCount.coerceAtLeast(0))
             put("sourceEntriesComplete", journal.sourceEntriesComplete)
@@ -1341,7 +1346,12 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
             sourceEntryCount = sourceEntryCount,
             sourceEntries = sourceEntries,
             deletedSourceAudioCount = deletedSourceAudioCount,
-            sourceEntriesComplete = sourceEntriesComplete
+            sourceEntriesComplete = sourceEntriesComplete,
+            retainedSourceReferences = root.optJSONArray("retainedSourceReferences")?.let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    array.optString(index).trim().takeIf(String::isNotBlank)
+                }.toSet()
+            }.orEmpty()
         )
     }
 

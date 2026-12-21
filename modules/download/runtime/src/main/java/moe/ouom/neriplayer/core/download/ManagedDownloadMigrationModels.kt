@@ -7,7 +7,9 @@ data class MigrationResult(
     val movedFiles: Int,
     val skippedFiles: Int,
     val cleanupFailedFiles: Int = 0,
-    val cleanupRetryableFailedFiles: Int = 0
+    val cleanupRetryableFailedFiles: Int = 0,
+    /** 复制后被别的应用改过、按设计留在旧目录的源文件数；迁移本身已完成，不算跳过或失败 */
+    val retainedSourceFiles: Int = 0
 ) {
     val canSwitchDirectory: Boolean
         get() = skippedFiles == 0

@@ -844,7 +844,8 @@ internal class SafStorageBackend(
             ?.let { it as? StorageReference.SafRef }
             ?.uri
             ?.let { existingUri ->
-                val backupName = if (knownExistingReference == null) {
+                // 有受保护的旧备份时固定备份名可能还被它占着，改用一次性的名字
+                val backupName = if (knownExistingReference == null && !protectedBackups.hasAny()) {
                     safBackupName(safTarget.displayName)
                 } else {
                     ".${safTarget.displayName}.${UUID.randomUUID()}.backup"
@@ -1457,18 +1458,18 @@ internal class SafStorageBackend(
         val backups = children.entries.filter { entry ->
             isSafBackupName(entry.displayName, displayName)
         }
+        if (!children.complete && protectedBackups.hasAny()) {
+            // 有受保护的备份时只在列举完整时核对：列不全可能正好漏掉它，看不清就整个写入先停下
+            return StorageWriteResult.ProviderFailure(
+                IllegalStateException("SAF 目录列举未完成，受保护的备份暂不处理")
+            )
+        }
         if (backups.isEmpty()) {
             return null
         }
         val protectedUris = backups.mapNotNull { backup ->
             (backup.reference as? StorageReference.SafRef)?.uri?.takeIf(protectedBackups::isProtected)
         }.toSet()
-        if (protectedUris.isNotEmpty() && !children.complete) {
-            // 受保护的备份只在列举完整时处理，看不清就整个写入先停下
-            return StorageWriteResult.ProviderFailure(
-                IllegalStateException("SAF 目录列举未完成，受保护的备份暂不处理")
-            )
-        }
         val finalExists = children.entries.any { entry -> entry.displayName == displayName }
         if (finalExists) {
             backups.forEach { backup ->
@@ -2031,25 +2032,29 @@ internal fun planSafReplacementRestore(
 internal class SafProtectedBackupStore(private val file: java.io.File) {
     private val lock = Any()
 
+    /** 清单读不出来时不覆盖它：原记录还在文件里，读取恢复后照样生效 */
     fun protect(uri: Uri) = synchronized(lock) {
-        val current = readLocked()
+        val current = readLocked() ?: return@synchronized
         if (uri.toString() in current) return@synchronized
         writeLocked(current + uri.toString())
     }
 
     fun release(uri: Uri) = synchronized(lock) {
-        val current = readLocked()
+        val current = readLocked() ?: return@synchronized
         if (uri.toString() !in current) return@synchronized
         writeLocked(current - uri.toString())
     }
 
-    fun isProtected(uri: Uri): Boolean = synchronized(lock) { uri.toString() in readLocked() }
+    /** 读不出清单时按"受保护"处理：宁可留下备份，也不误删 */
+    fun isProtected(uri: Uri): Boolean = synchronized(lock) { readLocked()?.contains(uri.toString()) ?: true }
 
-    private fun readLocked(): Set<String> = runCatching {
-        if (!file.isFile) emptySet() else file.readLines(Charsets.UTF_8).filter(String::isNotBlank).toSet()
+    fun hasAny(): Boolean = synchronized(lock) { readLocked()?.isNotEmpty() ?: true }
+
+    private fun readLocked(): Set<String>? = runCatching {
+        if (!file.exists()) emptySet() else file.readLines(Charsets.UTF_8).filter(String::isNotBlank).toSet()
     }.getOrElse { error ->
         NPLogger.e("SafStorageBackend", "受保护备份清单读取失败", error)
-        emptySet()
+        null
     }
 
     private fun writeLocked(entries: Set<String>) {

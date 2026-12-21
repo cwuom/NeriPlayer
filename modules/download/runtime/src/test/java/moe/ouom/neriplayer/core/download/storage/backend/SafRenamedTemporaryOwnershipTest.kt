@@ -60,6 +60,35 @@ class SafRenamedTemporaryOwnershipTest {
     }
 
     @Test
+    fun `an unreadable protected list keeps every backup and is never overwritten`() {
+        val dir = java.nio.file.Files.createTempDirectory("saf-protected-bad").toFile()
+        try {
+            // 清单位置被一个目录占着，读不出来
+            val file = java.io.File(dir, "saf-protected-backups.txt").apply { mkdirs() }
+            val store = SafProtectedBackupStore(file)
+            val uri = android.net.Uri.parse("content://p/tree/t/document/.x.backup")
+            assertTrue(store.isProtected(uri))
+            assertTrue(store.hasAny())
+            store.protect(uri)
+            store.release(uri)
+            assertTrue(file.isDirectory)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a finished migration that kept changed sources still switches the directory`() {
+        val result = moe.ouom.neriplayer.core.download.MigrationResult(
+            movedFiles = 10,
+            skippedFiles = 0,
+            retainedSourceFiles = 1
+        )
+        assertTrue(result.canSwitchDirectory)
+        assertTrue(result.canReleasePreviousPermission)
+    }
+
+    @Test
     fun `a new file whose name got taken is still reported as unresolved`() {
         val plan = planSafReplacementRestore(hasBackup = false, targetName = SafTargetNameState.Taken)
         assertFalse(plan.restoreBackup)

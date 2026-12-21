@@ -161,7 +161,12 @@ data class ManagedMigrationReplacementJournal(
     val deletedSourceAudioCount: Int = 0,
     /** 区分完整空源扫描和旧版本的未知数量 */
     val sourceEntriesComplete: Boolean =
-        sourceEntryCount > 0 || sourceEntries.isNotEmpty() || deletedSourceAudioCount > 0
+        sourceEntryCount > 0 || sourceEntries.isNotEmpty() || deletedSourceAudioCount > 0,
+    /**
+     * 恢复收尾在删除前发现复制后被别的应用改过、决定留在旧目录的源引用。先落盘再删别的源文件，
+     * 之后的重试不再把它们当作"和计划不一致"交回完整恢复，也不再删除它们
+     */
+    val retainedSourceReferences: Set<String> = emptySet()
 ) {
     /**
      * v1 日志没有记录完整源集合，不能用之后可能不完整的 Provider 扫描推断数量

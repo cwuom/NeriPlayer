@@ -169,14 +169,14 @@ internal fun createManagedMigrationFinalizer(
             root,
             onDeleteStarted,
             onDeleteFinished,
-            expectations ->
+            sourceGuard ->
         migrationDeletion.deleteEnumeratedMigrationReferences(
             context = context,
             references = references,
             root = root,
             onDeleteStarted = onDeleteStarted,
             onDeleteFinished = onDeleteFinished,
-            expectations = expectations
+            sourceGuard = sourceGuard
         )
     },
     rewriteMetadataReferences = ::rewriteManagedMetadataReferences,

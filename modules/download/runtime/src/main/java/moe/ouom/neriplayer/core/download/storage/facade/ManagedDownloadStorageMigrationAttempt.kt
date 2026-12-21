@@ -513,7 +513,11 @@ internal class ManagedDownloadStorageMigrationAttempt(
             root = sourceRoot,
             allowMetadataLessAudio = directoryAccess.shouldIndexMetadataLessAudio(fromDirectoryUri)
         )
-        managedSources.firstOrNull { !matchesPlan(it) }?.let { changed ->
+        // 上一轮已经决定留在旧目录的源文件不再和计划比较，也不再删除
+        val retainedReferences = journal.retainedSourceReferences
+        managedSources.firstOrNull {
+            it.entry.reference.trim() !in retainedReferences && !matchesPlan(it)
+        }?.let { changed ->
             NPLogger.w(
                 TAG,
                 "已校验迁移的剩余源文件与计划不一致，改走完整恢复: name=${changed.entry.name}"
@@ -522,7 +526,10 @@ internal class ManagedDownloadStorageMigrationAttempt(
         }
         // 第二次列举在解析元数据之后：解析期间被别的应用改过的源文件在这里就能发现
         val remainingPlannedFiles = migrationScan.listMigrationSourceFiles(context, sourceRoot)
-            .filter { file -> file.entry.reference.trim() in plannedSourcesByReference }
+            .filter { file ->
+                val reference = file.entry.reference.trim()
+                reference in plannedSourcesByReference && reference !in retainedReferences
+            }
         remainingPlannedFiles.firstOrNull { !matchesPlan(it) }?.let { changed ->
             NPLogger.w(
                 TAG,
@@ -607,6 +614,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
         // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
         onReplacementJournalUpdated(verifiedJournal)
+        var committingJournal = verifiedJournal
         progressTracker.startCleanupStep(
             MigrationCleanupStep.DELETING_SOURCES,
             remainingCopies.size
@@ -617,7 +625,13 @@ internal class ManagedDownloadStorageMigrationAttempt(
             sourceRoot = sourceRoot,
             targetsAlreadyVerified = true,
             progressTracker = progressTracker,
-            requireUnchangedSources = true
+            requireUnchangedSources = true,
+            onSourcesRetained = { references ->
+                committingJournal = committingJournal.copy(
+                    retainedSourceReferences = committingJournal.retainedSourceReferences + references
+                )
+                onReplacementJournalUpdated(committingJournal)
+            }
         )
         if (cleanupResult.sourceChangedFiles > 0) {
             // 删除前的最后一次列举发现有源文件被别的应用改过：那几个文件留在旧目录不删，
@@ -629,7 +643,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         }
         if (cleanupResult.failedFiles == 0) {
             onReplacementJournalUpdated(
-                verifiedJournal.copy(
+                committingJournal.copy(
                     phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
                     cleanupComplete = true
                 )
@@ -655,7 +669,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
         snapshotPublication.invalidateSnapshotCache(context)
         return MigrationResult(
             movedFiles = verifiedJournal.cleanupReceipts.size,
-            skippedFiles = cleanupResult.sourceChangedFiles,
+            skippedFiles = 0,
+            retainedSourceFiles = committingJournal.retainedSourceReferences.size,
             cleanupFailedFiles = cleanupResult.failedFiles,
             cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
         )

@@ -143,6 +143,31 @@ class ManagedDownloadMigrationProgressTrackerTest {
     }
 
     @Test
+    fun `finishing a step and starting the next never moves the bar back`() {
+        val updates = mutableListOf<MigrationProgress>()
+        var clock = 0L
+        val tracker = ManagedDownloadMigrationProgressTracker(
+            totalFiles = 100,
+            totalBytes = 0L,
+            metadataFilesTotal = 0,
+            onProgress = updates::add,
+            nowMs = { clock += 1_000L; clock }
+        )
+        listOf(
+            MigrationCleanupStep.CHECKING_TARGETS,
+            MigrationCleanupStep.REPAIRING_METADATA,
+            MigrationCleanupStep.RECHECKING_TARGETS,
+            MigrationCleanupStep.DELETING_SOURCES
+        ).forEach { step ->
+            tracker.startCleanupStep(step, totalEntries = 100)
+            repeat(100) { tracker.advanceCleanupStep("f$it") }
+        }
+        updates.zipWithNext().forEach { (before, after) ->
+            assertTrue("${before.fraction} -> ${after.fraction}", after.fraction >= before.fraction)
+        }
+    }
+
+    @Test
     fun `resumed cleanup steps move past an older cleanup floor`() {
         val updates = mutableListOf<MigrationProgress>()
         val floor = cleanupProgress(step = null, pass = 0, processed = 17, total = 4500)
