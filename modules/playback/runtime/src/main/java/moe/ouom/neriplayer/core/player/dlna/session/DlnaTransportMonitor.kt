@@ -69,9 +69,16 @@ internal class DlnaTransportMonitor(
                 val activeTrackGen = session.trackGeneration
                 // 采样前绑定 seek 序号：若本次轮询期间用户发起了 seek，这份采样的位置可能已过期，不能参与回绕判定
                 val pollSeekSeq = seek.seekSequence
+                val nearEndFastPoll = isNearTrackEndPollWindow(
+                    transportState = session.castState.transportState,
+                    positionMs = session.castState.remotePositionMs,
+                    durationMs = session.castState.currentSnapshot?.durationMs?.takeIf { it > 0L }
+                        ?: session.castState.remoteDurationMs
+                )
                 val transport = controlClient.getTransportState(device).getOrNull()
                 val posInfo = controlClient.getPositionInfo(device).getOrNull()
-                val vol = if (session.castState.volumeSupported) {
+                // 曲尾快轮询期间省掉音量查询，缩短每轮串行 SOAP 耗时
+                val vol = if (!nearEndFastPoll && session.castState.volumeSupported) {
                     controlClient.getVolume(device).getOrNull()
                 } else null
 
@@ -223,6 +230,24 @@ internal class DlnaTransportMonitor(
                 candidateTrackUri = progress.lastPlayingTrackUri
             )
         val playingRewind = firstRewindSample || confirmationSample
+        // 曲尾 5s 快轮询已经把基线冻结在曲尾附近；同一 URI 从曲尾有效跳回片头时无需再等第二轮采样，
+        // 否则旧歌从 00:00 重播的时间会再叠加一轮 SOAP 往返。首份采样即直接切歌。
+        val immediateRewindCutover = firstRewindSample &&
+            durMs > 0L &&
+            progress.lastPlayingPositionMs >= (durMs - DLNA_NEAR_END_POLL_TAIL_MS).coerceAtLeast(0L) &&
+            progress.hasStartedPlayingInGeneration
+        if (immediateRewindCutover) {
+            NPLogger.i(
+                DLNA_CAST_LOG_TAG,
+                "renderer rewound at track end, cutting over immediately: gen=$activeTrackGen, " +
+                    "lastPlayingPositionMs=${progress.lastPlayingPositionMs}, positionMs=$posMs, durationMs=$durMs"
+            )
+            // 优先用已经预取并注册好的下一首流直接切换，省掉重新解析 URL + 转码预处理的时间
+            if (!tracks.cutOverToQueuedNextIfReady(device, connectionGen, activeTrackGen)) {
+                dispatchTrackEndedFromPoll(connectionGen, activeTrackGen)
+            }
+            return
+        }
         if (playingRewind) {
             val rewindPolls = progress.consecutivePlayingRewindPolls + 1
             progress.recordPlayingRewindPoll(posMs.coerceAtLeast(0L))

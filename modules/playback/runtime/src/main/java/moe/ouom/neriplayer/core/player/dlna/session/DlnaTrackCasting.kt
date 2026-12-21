@@ -720,13 +720,72 @@ internal class DlnaTrackCasting(
         }
     }
 
+    /**
+     * 曲尾回绕时直接用已预取并注册的下一首流切换渲染器，跳过重新解析 URL / 转码预处理，
+     * 缩短旧歌从 00:00 重播的时长。成功后按 gapless 晋升路径推进队列；失败返回 false 由调用方走常规切歌。
+     */
+    suspend fun cutOverToQueuedNextIfReady(
+        device: DlnaDevice,
+        connectionGen: Long,
+        forTrackGen: Long
+    ): Boolean {
+        var next: QueuedNextTrack? = null
+        nextUriMutex.withLock {
+            val q = queuedNext ?: return false
+            if (session.connectionGeneration != connectionGen ||
+                session.trackGeneration != forTrackGen ||
+                q.connectionGen != connectionGen ||
+                q.forGenerationId != forTrackGen ||
+                q.queueRevision != queueRevisionCounter.get() ||
+                q.streamUrl.isBlank() ||
+                q.streamPath.isBlank() ||
+                q.didl.isBlank()
+            ) {
+                return false
+            }
+            next = q
+        }
+        val preparedNext = next ?: return false
+        if (session.userPausedOrStopped) return false
+        val switched = session.transportMutex.withLock {
+            if (session.connectionGeneration != connectionGen ||
+                session.trackGeneration != forTrackGen
+            ) {
+                return false
+            }
+            if (controlClient.stop(device).isFailure) return false
+            if (controlClient.setAvTransportUri(device, preparedNext.streamUrl, preparedNext.didl).isFailure) {
+                return false
+            }
+            controlClient.play(device).isSuccess
+        }
+        if (!switched) return false
+        NPLogger.i(
+            DLNA_CAST_LOG_TAG,
+            "cut over to prepared next track at EOF: id=${preparedNext.song.id}, fromGen=$forTrackGen"
+        )
+        val promoted = promoteGaplessNextTrack(
+            device = device,
+            connectionGen = connectionGen,
+            observedNext = preparedNext,
+            posInfo = UpnpControlClient.PositionInfo(
+                positionMs = 0L,
+                durationMs = preparedNext.snapshot.durationMs,
+                trackUri = preparedNext.streamUrl,
+                positionReported = true
+            ),
+            vol = session.castState.remoteVolume
+        )
+        return promoted
+    }
+
     suspend fun promoteGaplessNextTrack(
         device: DlnaDevice,
         connectionGen: Long,
         observedNext: QueuedNextTrack,
         posInfo: UpnpControlClient.PositionInfo,
         vol: Int?
-    ) {
+    ): Boolean {
         val newGen = nextUriMutex.withLock {
             val currentQueued = queuedNext
             if (session.connectionGeneration != connectionGen ||
@@ -734,7 +793,7 @@ internal class DlnaTrackCasting(
                 currentQueued.queueRevision != queueRevisionCounter.get() ||
                 currentQueued.forGenerationId != session.trackGeneration
             ) {
-                return
+                return false
             }
             val gen = session.nextTrackGeneration()
             progress.markTrackUriLoaded(gen)
@@ -784,6 +843,7 @@ internal class DlnaTrackCasting(
             }
         }
         scheduleNextTrackPrequeue(device, connectionGen, newGen)
+        return true
     }
 
     fun clearQueuedNext() {
