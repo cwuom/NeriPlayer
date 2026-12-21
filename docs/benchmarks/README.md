@@ -12,7 +12,7 @@
 
 | 代号 | 设备 | 用于 |
 |---|---|---|
-| A | 一加 15，骁龙 8 Elite Gen 5（SM8850），16 GB，Android 17 | 人声分离；歌词对齐的耗时与内存 |
+| A | 一加 15，骁龙 8 Elite Gen 5（SM8850），16 GB，Android 17 | 人声分离；歌词对齐的耗时与内存；目录迁移 |
 | B | 小米 14 Pro，骁龙 8 Gen 3（SM8650），系统报告内存 11.4 GB，Android 16 | 人声分离 |
 | C | PC，NVIDIA RTX 5070 Ti 16 GB，PyTorch 2.14 | 音质评测 |
 | D | Apple 芯片的 Mac | 对齐耗时、DSP 主机测试、数据同步耗时 |
@@ -139,6 +139,19 @@ MUSDB18-HQ 测试集 50 首，人声，环境 C。`nvs-p-v4` 用模拟的手机 
 
 20,000 首歌和 40,000 段不同歌词的合成曲库在 384 MB 堆内完成同步，数字来自同一 PR；未在手机或真实服务器上测试。详见[数据同步](../research/data-sync.md)第 8 节。
 
+## 8. 下载存储与目录迁移
+
+环境 A，内部存储，来源为日志。曲库为人工生成的 1,000 首歌、4,500 个文件，约 445 MB；除注明外每个配置一轮。
+
+| 项目 | 改动前 | 改动后 |
+|---|---:|---:|
+| 完整迁移 ↓ | 11 分 50 秒 | 3 分 18 秒 |
+| 删除阶段被杀后，从重新打开到完成 ↓ | 无法完成 | 58 秒 |
+| 删除约 3,650 个源文件 ↓ | 110 秒（逐个） | 37 秒（带条件的批量） |
+| 8 线程提交新文件的吞吐 ↑（微基准，有目录锁与无锁对比） | 14 个/秒 | 48 个/秒 |
+
+各行测于不同的提交，未测 SD 卡和其他机型。详见[下载存储与目录迁移](../research/saf-download-storage.md)第 3、8 节。
+
 ## 在本机重新运行
 
 | 内容 | 说明 |
@@ -147,6 +160,7 @@ MUSDB18-HQ 测试集 50 首，人声，环境 C。`nvs-p-v4` 用模拟的手机 
 | USB 主机测试 | [USB 独占输出](../research/usb-exclusive-output.md)第 10 节 |
 | 对齐器单元测试 | [歌词对齐](../research/lyrics-alignment.md)第 11 节 |
 | 同步规模测试（统计记录和歌单成员两项，只覆盖 V4 归档） | [数据同步](../research/data-sync.md)第 11 节 |
+| 存储与迁移的单元测试 | [下载存储与目录迁移](../research/saf-download-storage.md)第 11 节 |
 | BeatSync 对照 | [同步播放](../research/synchronized-playback.md)第 9 节 |
 
 歌词对齐的评测脚本已经公开在 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)（Zenodo 存档 [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)），第 2 节的英文数字可以用它和公开模型重算；它的评测范围比上表少 3 首不能分发的录音，见[歌词对齐](../research/lyrics-alignment.md)第 8.4 节。人声分离的评测脚本没有公开，模型成绩只能用公开的模型文件和公开数据集自行重测。

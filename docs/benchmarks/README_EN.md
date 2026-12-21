@@ -12,7 +12,7 @@ In the "Source" column, "public" means the number can be found on a release page
 
 | Code | Device | Used for |
 |---|---|---|
-| A | OnePlus 15, Snapdragon 8 Elite Gen 5 (SM8850), 16 GB, Android 17 | Vocal separation; time and memory of lyric alignment |
+| A | OnePlus 15, Snapdragon 8 Elite Gen 5 (SM8850), 16 GB, Android 17 | Vocal separation; time and memory of lyric alignment; folder migration |
 | B | Xiaomi 14 Pro, Snapdragon 8 Gen 3 (SM8650), 11.4 GB of memory reported by the system, Android 16 | Vocal separation |
 | C | PC, NVIDIA RTX 5070 Ti 16 GB, PyTorch 2.14 | Audio quality |
 | D | Mac with Apple silicon | Alignment time, DSP host tests, data sync time |
@@ -139,6 +139,19 @@ One library reported by a user, about 2,900 songs, counting only archive objects
 
 A synthetic library with 20,000 songs and 40,000 different lyrics completes a sync within a 384 MB heap. The figure comes from the same pull request; nothing was tested on a phone or against real servers. See section 8 of [data sync](../research/data-sync_EN.md).
 
+## 8. Download storage and folder migration
+
+Environment A, internal storage; source: log. Synthetic library of 1,000 songs, 4,500 files, about 445 MB. One run per configuration unless noted.
+
+| Item | Before | After |
+|---|---:|---:|
+| Complete migration ↓ | 11 min 50 s | 3 min 18 s |
+| Killed during deletion, from reopening to completion ↓ | Did not finish | 58 s |
+| Deleting about 3,650 source files ↓ | 110 s (one by one) | 37 s (conditional batch) |
+| Throughput of committing new files with 8 threads ↑ (microbenchmark, folder lock against no lock) | 14 files/s | 48 files/s |
+
+The rows were measured on different commits. SD cards and other phones were not tested. See Sections 3 and 8 of [download storage and folder migration](../research/saf-download-storage_EN.md).
+
 ## Running the tests yourself
 
 | What | Where |
@@ -147,6 +160,7 @@ A synthetic library with 20,000 songs and 40,000 different lyrics completes a sy
 | USB host tests | Section 10 of [USB exclusive output](../research/usb-exclusive-output_EN.md) |
 | Aligner unit tests | Section 11 of [lyric alignment](../research/lyrics-alignment_EN.md) |
 | Sync scale tests (statistics records and playlist members only; they cover the V4 archive, not V5) | Section 11 of [data sync](../research/data-sync_EN.md) |
+| Unit tests of storage and migration | Section 11 of [download storage and folder migration](../research/saf-download-storage_EN.md) |
 | Comparison with BeatSync | Section 9 of [synchronized playback](../research/synchronized-playback_EN.md) |
 
 The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) (Zenodo archive [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)); the English numbers of Section 2 can be recomputed with them and the public models. Their scope lacks 3 recordings that cannot be shared, see Section 8.4 of [lyric alignment](../research/lyrics-alignment_EN.md). The evaluation scripts of vocal separation are not public; those results can only be checked by evaluating the published model files on the public datasets independently.

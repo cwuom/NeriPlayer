@@ -74,6 +74,7 @@ NeriPlayer 中与研究相关的部分有独立的技术文档，中英双语，
 | [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
 | [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
 | [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [下载存储与目录迁移](./docs/research/saf-download-storage.md) | 存储访问框架上的提交协议、可恢复的目录迁移与实测 |
 | [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
 | [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
 
