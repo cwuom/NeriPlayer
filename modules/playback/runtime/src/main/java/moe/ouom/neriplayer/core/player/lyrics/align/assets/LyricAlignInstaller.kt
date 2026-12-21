@@ -117,7 +117,7 @@ internal class LyricAlignInstaller(
 
     private fun neededFrom(manifest: ImportedFile): List<String> {
         val known = manifestText(manifest)?.let(::usableManifest) ?: return emptyList()
-        val runtime = abi?.let { runtimes.catalog.archivesFor(it, known.runtimePackages) }.orEmpty()
+        val runtime = abi?.let { runtimes.runtimeArchives(it, known.runtimePackages) }.orEmpty()
         return (wanted(known) + runtime).map { it.name }
     }
 
@@ -193,7 +193,7 @@ internal class LyricAlignInstaller(
     }
 
     private fun missingRuntime(manifest: LyricAlignManifest, target: String): KaraokeRemoteFile? =
-        if (runtimes.isRuntimeInstalled(target)) null else runtimes.catalog.archiveFor(target, manifest.runtimePackages)
+        if (runtimes.isRuntimeInstalled(target)) null else runtimes.runtimeArchives(target, manifest.runtimePackages).firstOrNull()
 
     private fun checkSpace(queue: List<KaraokeRemoteFile>) {
         if (files.usableBytes < queue.sumOf(files::missingBytes) + STORAGE_MARGIN_BYTES) {

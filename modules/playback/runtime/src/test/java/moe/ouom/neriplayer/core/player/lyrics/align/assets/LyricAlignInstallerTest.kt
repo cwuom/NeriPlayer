@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstallException
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeRuntimeCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.TwoBuildRuntime
+import moe.ouom.neriplayer.core.player.karaoke.assets.abandonBuild
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -98,6 +99,24 @@ class LyricAlignInstallerTest {
             val installed = runBlocking { server.installer().install { _, _ -> } }
             assertEquals("${LyricAlignReleaseServer.ABI}-sme", installed.runtimeDirectory.name)
             assertFalse("rt.zip" in server.requested)
+        }
+    }
+
+    @Test
+    fun `lyric alignment also avoids a runtime that could not be loaded`() {
+        LyricAlignReleaseServer(folder.root, TwoBuildRuntime.catalog).use { server ->
+            server.publish(runtime = TwoBuildRuntime.plainZip)
+            server.files["fast.zip"] = TwoBuildRuntime.fastZip
+            val builds = TwoBuildRuntime.catalog.buildsFor(LyricAlignReleaseServer.ABI)
+            val failed = runBlocking { server.installer().install { _, _ -> } }
+            abandonBuild(checkNotNull(failed.runtimeDirectory.parentFile), builds.first(), builds)
+            assertNull(server.installer().installed())
+            server.requested.clear()
+
+            val installed = runBlocking { server.installer().install { _, _ -> } }
+
+            assertEquals(LyricAlignReleaseServer.ABI, installed.runtimeDirectory.name)
+            assertEquals(listOf(LYRIC_ALIGN_MANIFEST_NAME, "rt.zip"), server.requested)
         }
     }
 

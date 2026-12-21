@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import java.io.File
 import java.io.IOException
@@ -15,6 +16,32 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
 /** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
 private val RuntimeInstallLock = Any()
 
+/** 这台设备上还能选的构建，顺序不变；在这台设备上载入失败过的不再选 */
+internal fun usableBuilds(parent: File, builds: List<KaraokeRuntimeBuild>): List<KaraokeRuntimeBuild> =
+    builds.filterNot { failureMark(parent, it).exists() }
+
+/**
+ * 文件没问题却载入不了，说明这种构建不适合这台设备：在磁盘上记下来，重启后改用下一种
+ *
+ * 排在最后的没有别的可换，不记，下次启动照样再试
+ */
+internal fun abandonBuild(parent: File, build: KaraokeRuntimeBuild, builds: List<KaraokeRuntimeBuild>) {
+    if (build === builds.last()) return
+    synchronized(RuntimeInstallLock) {
+        try {
+            failureMark(parent, build).writeText("")
+            File(parent, build.directoryName).deleteRecursively()
+        } catch (error: IOException) {
+            // 记不下来就留到下次启动再试一遍
+            NPLogger.w("NERI-Karaoke", "cannot remember the failed runtime", error)
+        }
+    }
+}
+
+/** 记号带着校验值：以后发布了修好的构建，会重新试 */
+private fun failureMark(parent: File, build: KaraokeRuntimeBuild): File =
+    File(parent, "${build.directoryName}-${build.libraries.last().sha256.take(12)}.failed")
+
 /**
  * 按顺序找第一种内容可信的构建
  *
@@ -22,7 +49,7 @@ private val RuntimeInstallLock = Any()
  */
 internal fun firstTrustedBuild(parent: File, builds: List<KaraokeRuntimeBuild>): KaraokeRuntimeBuild? =
     synchronized(RuntimeInstallLock) {
-        builds.firstOrNull { build ->
+        usableBuilds(parent, builds).firstOrNull { build ->
             val directory = File(parent, build.directoryName)
             val trusted = runtimeDirectoryIsTrusted(directory, build.libraries)
             if (!trusted && isChanged(directory, build.libraries)) directory.deleteRecursively()
@@ -45,7 +72,7 @@ private fun isChanged(directory: File, libraries: List<KaraokeRuntimeLibrary>): 
  *
  *     manifest.json                 最近一次取得的发布清单
  *     models/<校验值>-<文件名>      已校验的模型
- *     runtime/<运行库版本>/<ABI>/   已校验的运行库，NPU 运行库按架构分目录
+ *     runtime/<运行库版本>/<ABI>/   已校验的运行库，NPU 运行库按架构分目录；.failed 是载入失败过的构建
  *     downloads/                    未完成的下载，可以续传
  */
 internal class KaraokeAssetStore(
@@ -54,17 +81,23 @@ internal class KaraokeAssetStore(
 ) {
     private val modelsDirectory = File(root, "models")
     private val downloadsDirectory = File(root, "downloads")
+    private val cpuRuntimes = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}")
 
     val usableBytes: Long get() = (root.takeIf(File::exists) ?: root.parentFile ?: root).usableSpace
 
     /** 已经装好的那种构建；都没装时是最合适的那种该放的位置 */
     fun runtimeDirectory(abi: String): File {
-        val builds = catalog.buildsFor(abi)
+        val builds = buildsFor(abi)
         return directoryOf(builds.firstOrNull(::isBuildInstalled) ?: builds.first())
     }
 
-    private fun directoryOf(build: KaraokeRuntimeBuild): File =
-        File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/${build.directoryName}")
+    /** 应该下载的运行库，最合适的排在最前 */
+    fun runtimeArchives(abi: String, packages: Map<String, KaraokeRemoteFile>): List<KaraokeRemoteFile> =
+        catalog.archivesFor(abi, packages, buildsFor(abi))
+
+    private fun buildsFor(abi: String): List<KaraokeRuntimeBuild> = usableBuilds(cpuRuntimes, catalog.buildsFor(abi))
+
+    private fun directoryOf(build: KaraokeRuntimeBuild): File = File(cpuRuntimes, build.directoryName)
 
     private fun isBuildInstalled(build: KaraokeRuntimeBuild): Boolean = build.libraries.allIn(directoryOf(build))
 
@@ -124,10 +157,10 @@ internal class KaraokeAssetStore(
         return local.isFile && local.length() == file.sizeBytes
     }
 
-    fun isRuntimeInstalled(abi: String): Boolean = catalog.buildsFor(abi).any(::isBuildInstalled)
+    fun isRuntimeInstalled(abi: String): Boolean = buildsFor(abi).any(::isBuildInstalled)
 
     /** 装好的就是最适合这台设备的那种构建 */
-    fun isBestRuntimeInstalled(abi: String): Boolean = catalog.buildsFor(abi).firstOrNull()?.let(::isBuildInstalled) == true
+    fun isBestRuntimeInstalled(abi: String): Boolean = buildsFor(abi).firstOrNull()?.let(::isBuildInstalled) == true
 
     fun isNpuRuntimeInstalled(architecture: String): Boolean {
         val libraries = KaraokeNpuCatalog.librariesFor(architecture) ?: return false
@@ -143,7 +176,7 @@ internal class KaraokeAssetStore(
     }
 
     fun installRuntime(archive: File, abi: String): Boolean =
-        catalog.buildsFor(abi).any { installLibraries(archive, it.libraries, directoryOf(it)) }
+        buildsFor(abi).any { installLibraries(archive, it.libraries, directoryOf(it)) }
 
     /**
      * 从最合适的构建开始装，拿不到或者内容不对就换下一种
@@ -157,13 +190,14 @@ internal class KaraokeAssetStore(
         install: suspend (KaraokeRemoteFile) -> Unit
     ) {
         var failure = KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        for (archive in catalog.archivesFor(abi, packages)) {
+        for (archive in runtimeArchives(abi, packages)) {
             try {
                 return install(archive)
             } catch (error: KaraokeInstallException) {
                 // 空间不够时换一个包也装不下
                 if (error.failure == KaraokeInstallFailure.STORAGE) throw error
-                if (isRuntimeInstalled(abi)) return
+                // 文件在不等于能用，内容坏了的要继续装下一种
+                if (firstTrustedBuild(cpuRuntimes, catalog.buildsFor(abi)) != null) return
                 failure = error
             }
         }

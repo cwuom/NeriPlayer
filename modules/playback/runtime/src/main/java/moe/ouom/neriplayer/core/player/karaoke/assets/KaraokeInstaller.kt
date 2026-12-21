@@ -136,7 +136,7 @@ internal class KaraokeInstaller(
     /** 装好这个模型还要下载多少字节，已经下载了一部分的文件只算剩下的 */
     fun pendingBytes(manifest: KaraokeManifest, model: KaraokeManifestModel): Long {
         val runtime = abi?.takeIf { needsRuntime(it, model) }?.let {
-            store.catalog.archiveFor(it, manifest.runtimePackages)
+            store.runtimeArchives(it, manifest.runtimePackages).firstOrNull()
         }
         val weights = model.file.takeUnless(store::isInstalled)
         return listOfNotNull(runtime, weights).sumOf(store::missingBytes)

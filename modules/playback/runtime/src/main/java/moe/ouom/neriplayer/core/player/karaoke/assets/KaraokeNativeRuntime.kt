@@ -31,12 +31,12 @@ internal class KaraokeRuntimeCatalog(private val builds: Map<String, List<Karaok
     /** 这台设备能用的构建，最合适的排在最前；后面的如果已经装好，也可以接着用 */
     fun buildsFor(abi: String): List<KaraokeRuntimeBuild> = builds[abi].orEmpty()
 
-    /** 与 [buildsFor] 对应的压缩包，第一个是应该下载的 */
-    fun archivesFor(abi: String, packages: Map<String, KaraokeRemoteFile>): List<KaraokeRemoteFile> =
-        buildsFor(abi).mapNotNull { it.archive ?: packages[abi] }
-
-    fun archiveFor(abi: String, packages: Map<String, KaraokeRemoteFile>): KaraokeRemoteFile? =
-        buildsFor(abi).firstOrNull()?.let { it.archive ?: packages[abi] }
+    /** 与 [builds] 对应的压缩包，第一个是应该下载的 */
+    fun archivesFor(
+        abi: String,
+        packages: Map<String, KaraokeRemoteFile>,
+        builds: List<KaraokeRuntimeBuild> = buildsFor(abi)
+    ): List<KaraokeRemoteFile> = builds.mapNotNull { it.archive ?: packages[abi] }
 
     fun librariesFor(abi: String): List<KaraokeRuntimeLibrary>? = buildsFor(abi).firstOrNull()?.libraries
 
@@ -139,27 +139,36 @@ internal object KaraokeNativeRuntime {
         if (loaded) return true
         if (failed) return false
         val builds = KaraokeRuntimeCatalog.device.buildsFor(abi)
-        val build = directory.parentFile?.let { firstTrustedBuild(it, builds) }
+        val parent = directory.parentFile ?: return false
+        val build = firstTrustedBuild(parent, builds)
         if (build == null) {
             NPLogger.e(TAG, "runtime files missing or changed: $directory")
             return false
         }
-        return load(File(directory.parentFile, build.directoryName), build, builds)
+        return load(parent, build, builds)
     }
 
-    private fun load(directory: File, build: KaraokeRuntimeBuild, builds: List<KaraokeRuntimeBuild>): Boolean =
+    private fun load(parent: File, build: KaraokeRuntimeBuild, builds: List<KaraokeRuntimeBuild>): Boolean =
         try {
-            build.libraries.forEach { System.load(File(directory, it.fileName).absolutePath) }
-            installLoaderDelegate(directory)
+            loadLibraries(parent, build, builds)
+            installLoaderDelegate(File(parent, build.directoryName))
             loaded = true
             // 更合适的构建已经能用，被它换下的不必再占地方
-            builds.takeLastWhile { it !== build }.forEach { File(directory.parentFile, it.directoryName).deleteRecursively() }
+            builds.takeLastWhile { it !== build }.forEach { File(parent, it.directoryName).deleteRecursively() }
             true
         } catch (error: LinkageError) {
-            // 部分库可能已经进了进程，换目录重试没有意义
+            // 部分库可能已经进了进程，这次换一种重试没有意义，下次启动才换
             failed = true
             NPLogger.e(TAG, "runtime load failed", error)
             false
+        }
+
+    private fun loadLibraries(parent: File, build: KaraokeRuntimeBuild, builds: List<KaraokeRuntimeBuild>) =
+        try {
+            build.libraries.forEach { System.load(File(parent, "${build.directoryName}/${it.fileName}").absolutePath) }
+        } catch (error: LinkageError) {
+            abandonBuild(parent, build, builds)
+            throw error
         }
 
     // ExecuTorch 的 Java 类初始化时会按库名再请求一次加载，这里把库名指回已校验的文件
