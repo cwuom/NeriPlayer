@@ -690,20 +690,36 @@ internal class ManagedDownloadStorageMigrationAttempt(
         // 要按源文件重建缺失的目标：先把"删源前逐个核对内容"落盘，再动手。
         // 重建完又被杀时，下一次看不出曾经缺过，只能靠这个标记
         val checkedJournal = if (
-            changedTargets.any { changed -> changed.currentTarget == null } &&
+            changedTargets.any { changed -> changed.currentTarget == null || changed.documentMissing } &&
             !journal.sourceContentCheckRequired
         ) {
             journal.copy(sourceContentCheckRequired = true).also { flagged -> onReplacementJournalUpdated(flagged) }
         } else {
             journal
         }
-        val verifiedJournal = if (changedTargets.isEmpty()) {
+        // 按名字找回、内容正是首次校验字节的目标：只把新身份记进凭据，不写（有的 Provider 不支持替换）
+        val relinkedTargets = changedTargets.filter { changed -> changed.alreadyVerified && changed.currentTarget != null }
+        val relinkedJournal = if (relinkedTargets.isEmpty()) {
             checkedJournal
+        } else {
+            val relinkedBySource = relinkedTargets.associateBy { it.receipt.sourceReference.trim() }
+            NPLogger.w(TAG, "迁移目标文档身份已变，按名字找回并更新凭据: count=${relinkedTargets.size}")
+            checkedJournal.copy(
+                cleanupReceipts = checkedJournal.cleanupReceipts.map { receipt ->
+                    relinkedBySource[receipt.sourceReference.trim()]?.currentTarget
+                        ?.let { found -> receipt.copy(targetEntry = found) }
+                        ?: receipt
+                }
+            ).also { updated -> onReplacementJournalUpdated(updated) }
+        }
+        val targetsToRepair = changedTargets - relinkedTargets.toSet()
+        val verifiedJournal = if (targetsToRepair.isEmpty()) {
+            relinkedJournal
         } else {
             repairChangedMetadataTargets(
                 targetRoot = targetRoot,
-                journal = checkedJournal,
-                changedTargets = changedTargets,
+                journal = relinkedJournal,
+                changedTargets = targetsToRepair,
                 managedSources = managedSources,
                 remainingPlannedFiles = remainingPlannedFiles,
                 progressTracker = progressTracker

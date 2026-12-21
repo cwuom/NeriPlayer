@@ -320,6 +320,42 @@ class ManagedDownloadStorageCommitWriterTest {
     }
 
     @Test
+    fun `an interrupted exclusive create is cleaned up only when the leftover is provably ours`() {
+        val root = tempFolder.newFolder("interrupted-create")
+        val target = File(root, "song.npmeta.json")
+        val marker = exclusiveCreateMarker(target)
+
+        // 身份已记下、内容写到一半：是自己的，删掉，名字空出来
+        target.writeText("{\"title\":")
+        val key = java.nio.file.Files.readAttributes(
+            target.toPath(),
+            java.nio.file.attribute.BasicFileAttributes::class.java
+        ).fileKey().toString()
+        marker.writeText(key)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(marker.exists())
+
+        // 还没记身份：只认空文件
+        target.writeText("")
+        marker.writeText("")
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+
+        // 还没记身份而名字下是有内容的文件：不是自己的，不动它
+        target.writeText("someone else")
+        marker.writeText("")
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("someone else", target.readText())
+        assertFalse(marker.exists())
+
+        // 记下的身份对不上：不动它
+        marker.writeText("(dev=1,ino=1)")
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("someone else", target.readText())
+    }
+
+    @Test
     fun `guarded file replace keeps a target that changed before the swap`() {
         val root = tempFolder.newFolder("guarded-replace")
         val target = File(root, "song.npmeta.json").apply { writeText("old") }

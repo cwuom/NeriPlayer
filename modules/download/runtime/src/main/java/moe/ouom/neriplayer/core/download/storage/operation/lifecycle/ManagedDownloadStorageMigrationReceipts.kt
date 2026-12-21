@@ -364,6 +364,12 @@ internal class ManagedDownloadStorageMigrationReceipts(
         journal.cleanupReceipts.map { receipt ->
             async(Dispatchers.IO) {
                 verificationLimiter.withPermit {
+                    if (targetRoot is RootHandle.FileRoot && ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
+                        // 不支持硬链接时的独占创建写到一半被杀：先清掉自己留下的半截文件，名字空出来再按缺失处理
+                        moe.ouom.neriplayer.core.download.storage.commit.recoverInterruptedExclusiveCreate(
+                            java.io.File(targetRoot.dir, receipt.targetEntry.name)
+                        )
+                    }
                     val target = when (
                         val lookup = lookupMigrationTargetEntry(context, targetRoot, receipt.targetEntry)
                     ) {
@@ -379,9 +385,17 @@ internal class ManagedDownloadStorageMigrationReceipts(
                                     }
                                     ?.let { name -> targetIndex.rootEntriesByName[name] }
                                     ?.takeUnless(StoredEntry::isDirectory)
-                                // 原名下有唯一一份文件：当作身份换过的目标交给修复，修复先按内容核对再决定；
-                                // 名字空着才按缺失处理
-                                return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = sameName)
+                                // 原名下有唯一一份文件：内容就是首次校验的字节时只更新凭据；否则当作身份换过的目标
+                                // 交给修复，修复先按内容核对再决定。名字空着才按缺失处理
+                                val verified = sameName != null &&
+                                    readMigrationTargetDigest(context, sameName)
+                                        .equals(receipt.targetDigest, ignoreCase = true)
+                                return@withPermit ChangedMigrationCleanupTarget(
+                                    receipt,
+                                    currentTarget = sameName,
+                                    documentMissing = true,
+                                    alreadyVerified = verified
+                                )
                             } else {
                                 throw ManagedDownloadMigrationException.transient(
                                     "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
@@ -529,7 +543,11 @@ internal class ManagedDownloadStorageMigrationReceipts(
 /** 救援路径看到的不一致目标：摘要对不上；currentTarget 是刚核对过文档身份的那份目标，null 表示原名下没有元数据目标 */
 internal data class ChangedMigrationCleanupTarget(
     val receipt: ManagedMigrationCleanupReceipt,
-    val currentTarget: StoredEntry?
+    val currentTarget: StoredEntry?,
+    /** 凭据里的文档已经不在，currentTarget 是按名字重新找到的文件（或名字空着） */
+    val documentMissing: Boolean = false,
+    /** 按名字找到的文件内容就是首次校验的字节：只需把新身份记进凭据，不用写 */
+    val alreadyVerified: Boolean = false
 )
 
 internal fun isRestoredMigrationReplacementTarget(

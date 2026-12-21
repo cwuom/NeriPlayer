@@ -698,6 +698,10 @@ internal class ManagedDownloadStorageCommitWriter(
         encoded: ByteArray,
         linkError: Exception
     ) {
+        // 正式名字先被占、内容后写：中途被杀会留下半截文件。先落盘一个标记，记下这次独占创建的文件身份，
+        // 下次恢复时凭它确认半截文件是自己的再清掉（recoverInterruptedExclusiveCreate）
+        val marker = exclusiveCreateMarker(target)
+        writeDurably(marker, "")
         val channel = try {
             java.nio.channels.FileChannel.open(
                 target.toPath(),
@@ -705,13 +709,16 @@ internal class ManagedDownloadStorageCommitWriter(
                 java.nio.file.StandardOpenOption.WRITE
             )
         } catch (error: java.nio.file.FileAlreadyExistsException) {
+            marker.delete()
             throw IOException("文件写入目标已存在: $displayName", error)
         } catch (error: Exception) {
+            marker.delete()
             error.addSuppressed(linkError)
             throw IOException("无法只在名字空着时创建文件: $displayName", error)
         }
         try {
             channel.use { output ->
+                writeDurably(marker, exclusiveCreateFileKey(target))
                 val buffer = java.nio.ByteBuffer.wrap(encoded)
                 while (buffer.hasRemaining()) output.write(buffer)
                 output.force(true)
@@ -719,8 +726,10 @@ internal class ManagedDownloadStorageCommitWriter(
         } catch (error: Exception) {
             // 名字是这次独占创建的：没写完就删掉，不留半截文件占着名字
             target.delete()
+            marker.delete()
             throw IOException("独占创建后写入失败: $displayName", error)
         }
+        marker.delete()
     }
 
     private fun createFileIfAbsent(
@@ -1859,4 +1868,48 @@ internal fun resolveManagedFileSubdirectory(root: File, desiredName: String): Fi
         }
         exactDirectory
     }
+}
+
+internal fun exclusiveCreateMarker(target: File): File =
+    File(target.parentFile, ".${target.name}.npcreate")
+
+private fun exclusiveCreateFileKey(target: File): String =
+    java.nio.file.Files.readAttributes(
+        target.toPath(),
+        java.nio.file.attribute.BasicFileAttributes::class.java,
+        java.nio.file.LinkOption.NOFOLLOW_LINKS
+    ).fileKey()?.toString().orEmpty()
+
+private fun writeDurably(file: File, text: String) {
+    java.io.FileOutputStream(file).use { output ->
+        output.write(text.toByteArray(Charsets.UTF_8))
+        output.flush()
+        output.fd.sync()
+    }
+}
+
+/**
+ * 不支持硬链接时的独占创建写到一半被杀，正式名字下留着自己的半截文件：标记里的文件身份和它一致
+ * （还没来得及记身份时只认空文件）就删掉它和标记，返回 true。认不出是自己的就不动那个文件
+ */
+internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
+    val marker = exclusiveCreateMarker(target)
+    if (!marker.isFile) return false
+    if (!target.exists()) {
+        marker.delete()
+        return false
+    }
+    val recorded = runCatching { marker.readText(Charsets.UTF_8).trim() }.getOrNull() ?: return false
+    val ours = if (recorded.isEmpty()) {
+        target.isFile && target.length() == 0L
+    } else {
+        runCatching { exclusiveCreateFileKey(target) }.getOrNull() == recorded
+    }
+    if (!ours) {
+        marker.delete()
+        return false
+    }
+    if (!target.delete() && target.exists()) return false
+    marker.delete()
+    return true
 }
