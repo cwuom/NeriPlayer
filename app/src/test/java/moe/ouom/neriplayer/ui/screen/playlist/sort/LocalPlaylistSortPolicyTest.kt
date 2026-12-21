@@ -218,6 +218,20 @@ class LocalPlaylistSortPolicyTest {
     }
 
     @Test
+    fun `album and track sorts keep imported tracks next to manually saved tracks`() {
+        val manual = song(1, album = "Amber").copy(channelId = "netease")
+        val other = song(2, album = "Blue")
+        val imported = song(3, album = "NeteaseAmber").copy(channelId = "netease")
+        val songs = listOf(imported, other, manual)
+
+        for (field in listOf(LocalPlaylistSortField.ALBUM, LocalPlaylistSortField.TRACK_NUMBER)) {
+            assertEquals(listOf(3L, 1L, 2L), sort(songs, field, descending = false))
+            assertEquals(listOf(2L, 3L, 1L), sort(songs, field, descending = true))
+        }
+        assertEquals("NeteaseAmber", imported.album)
+    }
+
+    @Test
     fun `missing album and unknown duration stay at the end in both directions`() {
         val songs = listOf(
             song(1, album = "", durationMs = 0L),

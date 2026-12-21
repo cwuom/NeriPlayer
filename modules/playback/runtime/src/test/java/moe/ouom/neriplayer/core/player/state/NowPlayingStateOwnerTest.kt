@@ -82,7 +82,7 @@ class NowPlayingStateOwnerTest {
 
     @Test
     fun `local playlist source can be bound and cleared`() {
-        val source = LocalPlaylistPlaybackSource(playlistId = 3L, songKeys = setOf("a"))
+        val source = LocalPlaylistPlaybackSource(playlistId = 3L, songs = listOf(song))
 
         owner.bindLocalPlaylistSource(source)
         assertSame(source, owner.localPlaylistSource)

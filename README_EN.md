@@ -210,6 +210,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
+- Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
 
 ### ⬇️ Downloads, cache, and storage
@@ -223,7 +224,8 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 
 ### 🔄 Sync, stats, and backup
 
-- In Settings → Third-party Sign-in → Cross-platform sync → NetEase favorites sync, choose where the player saves NetEase favorites. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
+- In Settings → Third-party Sign-in → Cross-platform sync → NetEase song favorites sync, choose where the player saves favorite NetEase songs. Two-way sync merges existing favorites first, then syncs additions and removals. It refreshes when you return to the app, and you can also sync manually from the same setting.
+- After signing in, you can turn on [NetEase playlist sync](docs/images/netease-playlist-sync.png) separately on the same page. Using the heart on a playlist or its long-press menu saves the change locally, then adds or removes that playlist in your NetEase favorites. Existing favorites are not uploaded, and bulk removal stays local. If you are offline or sync fails, the local change is kept without automatic retries.
 - **GitHub / WebDAV sync**: playlists, favorites, recent plays, deletion records, and playback stats, stored on remotes you own.
 - **Playback stats**: explore track, artist, and album rankings, listening days, and listening by weekday and hour. Browse by day, week, month, year, or a custom date range. With sync enabled, recorded hourly totals are available across devices. Each listening interval's exact start and end times stay on the device that recorded it.
 - **Music moods** lets you explore the different moods in each song. On-device analysis combines audio with common expressions in Chinese, Japanese, English and Korean lyrics. When lyrics are missing, the title provides a weak clue. Playback stats summarise moods, genres and tags by listening time. Select a mood to see its songs.
@@ -238,6 +240,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → General. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 
@@ -516,7 +519,8 @@ Shipped work is tracked in [Releases](https://github.com/cwuom/NeriPlayer/releas
 - You choose and own the sync target; personal media data is never collected on a maintainer-controlled platform.
 - Cache, downloads, local playlists, history, playback stats, settings, and auth data are stored on the device.
 - Enabling GitHub or WebDAV sync sends metadata such as playlists, favorites, history, and playback stats to the remote you configure.
-- Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorites and send changes to that account.
+- Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorite songs and send song changes to that account.
+- NetEase playlist sync is off by default. When enabled, it sends the playlist ID and your decision to add or remove it to the signed-in NetEase account. Configuration exports exclude this switch.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
 - Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Third-party Sign-in are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.

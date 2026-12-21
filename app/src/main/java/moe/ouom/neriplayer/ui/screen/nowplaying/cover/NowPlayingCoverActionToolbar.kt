@@ -30,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,7 +46,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarTint
-import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingAudioOutput
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
 
@@ -292,13 +291,12 @@ private fun NowPlayingCoverToolbarRow(
             onClick = actions.onVolume,
             modifier = buttonModifier.nowPlayingToolbarElement("btn_volume", sharedTransitionScope, animatedVisibilityScope)
         ) {
-            val isDlnaActive = moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
-                .collectAsStateWithLifecycle().value.isCastingActive
+            val output = rememberNowPlayingAudioOutput()
             PlaybackOutputIcon(
                 roomActive = rememberPlaybackRoomActive(),
-                device = rememberAudioDeviceInfo(),
+                device = output.device,
                 modifier = Modifier.size(layout.iconSize),
-                tint = toolbarActiveTint(isDlnaActive, status.activeColor, LocalContentColor.current)
+                tint = toolbarActiveTint(output.isCastingActive, status.activeColor, LocalContentColor.current)
             )
         }
         KaraokeToolbarButton(

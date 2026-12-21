@@ -1,7 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.Transition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -34,6 +42,7 @@ import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
 import moe.ouom.neriplayer.ui.theme.LocalNeriDesign
 import moe.ouom.neriplayer.ui.theme.MaterialDesignTokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -56,10 +66,12 @@ class NowPlayingLyricsCoverCornerContinuityTest {
     private lateinit var transition: Transition<Boolean>
     private lateinit var flight: NowPlayingLyricsCoverFlight
     private lateinit var host: LayoutCoordinates
+    private lateinit var hostView: View
     private lateinit var slot: LayoutCoordinates
 
     private fun setHost(clean: Boolean, predictiveBackPreviewActive: Boolean = false) {
         composeRule.setContent {
+            hostView = LocalView.current
             CompositionLocalProvider(
                 LocalDensity provides Density(1f),
                 LocalNeriDesign provides if (clean) CleanDesignTokens else MaterialDesignTokens,
@@ -80,13 +92,51 @@ class NowPlayingLyricsCoverCornerContinuityTest {
                             .nowPlayingLyricsCoverFlightEndpoint(flight, scale, offset))
                     }
                     NowPlayingLyricsCoverFlightLayer(flight) { modifier ->
-                        Box(modifier.fillMaxSize().onGloballyPositioned { slot = it })
+                        Box(modifier.fillMaxSize().background(Color.Magenta).onGloballyPositioned { slot = it })
                     }
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-mdpi")
+    fun movingArtworkClipsAtTheVisibleCornersAndLeavesNoPixelsOnHandoff() {
+        setHost(clean = true)
+        val frame = reachSmallIntermediateArtwork()
+        composeRule.runOnIdle {
+            val rect = frame.bounds.translate(host.positionInRoot())
+            val centerX = rect.center.x.roundToInt()
+            val centerY = rect.center.y.roundToInt()
+            val left = rect.left.roundToInt()
+            val top = rect.top.roundToInt()
+            withRenderedFrame { bitmap ->
+                assertEquals(Color.Magenta.toArgb(), bitmap.getPixel(centerX, centerY))
+                assertEquals(Color.Magenta.toArgb(), bitmap.getPixel(left + 2, centerY))
+                assertNotEquals(Color.Magenta.toArgb(), bitmap.getPixel(left + 1, top + 1))
+                assertNotEquals(Color.Magenta.toArgb(), bitmap.getPixel(left - 2, centerY))
+            }
+            selected = false
+        }
+        settleAtCover()
+        composeRule.runOnIdle {
+            withRenderedFrame { bitmap ->
+                val center = currentFrame().bounds.center + host.positionInRoot()
+                assertNotEquals(Color.Magenta.toArgb(), bitmap.getPixel(center.x.roundToInt(), center.y.roundToInt()))
+            }
+        }
+    }
+
+    private fun withRenderedFrame(check: (Bitmap) -> Unit) {
+        val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+        try {
+            hostView.draw(Canvas(bitmap))
+            check(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     @Test

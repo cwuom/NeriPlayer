@@ -65,6 +65,19 @@ class LocalAlbumBuilderTest {
     }
 
     @Test
+    fun `source labels do not split an album or alter its tracks`() {
+        val title = "十一月的萧邦"
+        val first = localSong("/music/01 a.flac", album = title)
+        val second = localSong("/music/02 b.flac", album = "网易云-$title")
+        val third = localSong("/music/03 c.flac", album = "QQ-$title")
+        val album = build(listOf(third, second, first)).single()
+
+        assertEquals(title, album.title)
+        assertEquals(build(listOf(first)).single().key, album.key)
+        assertEquals(listOf(first, second, third), album.songs)
+    }
+
+    @Test
     fun `same title by different album artists stays separate`() {
         val first = localSong("/storage/emulated/0/Music/A/1.mp3", album = "Greatest Hits", artist = "A")
         val second = localSong("/storage/emulated/0/Music/B/1.mp3", album = "Greatest Hits", artist = "B")
@@ -199,6 +212,17 @@ class LocalAlbumBuilderTest {
         assertEquals(listOf("Download", "Fantasy", ""), albums.map { it.title })
         assertEquals(listOf(memo), albums.last().songs)
         assertEquals(listOf(tagged), albums.first().songs)
+    }
+
+    @Test
+    fun `source labels in folder names do not turn missing tags into albums`() {
+        val songs = listOf(
+            localSong("/music/网易云-Demo/voice.mp3", album = "网易云-Demo"),
+            localSong("/music/Download/voice.mp3", album = "NeteaseDownload").copy(sourceStableKey = "123|netease|")
+        )
+        val albums = build(songs, songs.associateWith { LocalTrackTags(albumMissing = true) })
+
+        assertTrue(albums.single().isUnknown)
     }
 
     @Test

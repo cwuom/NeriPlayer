@@ -151,7 +151,8 @@ fun AutoSettingsSwitchItems(
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
 ) {
-    val bindings = remember(section, excludedKeys) {
+    val unavailableSettingKeys = rememberUnavailableSettingKeys()
+    val bindings = remember(section, excludedKeys, unavailableSettingKeys) {
         AutoSettingsSwitchBindings.inSection(section)
             .filterNot { it.setting.keyName in unavailableSettingKeys || it.setting.keyName in excludedKeys }
     }
@@ -207,6 +208,7 @@ private fun autoSettingsIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Layers -> Icons.Outlined.Layers
         AutoSettingIcon.LibraryMusic -> Icons.Outlined.LibraryMusic
         AutoSettingIcon.Palette -> Icons.Outlined.Palette
+        AutoSettingIcon.PlaylistFavorite -> SettingSymbols.PlaylistFavorite
         AutoSettingIcon.PlaylistPlay -> Icons.AutoMirrored.Outlined.PlaylistPlay
         AutoSettingIcon.Public -> Icons.Outlined.Public
         AutoSettingIcon.RecordVoiceOver -> Icons.Outlined.RecordVoiceOver

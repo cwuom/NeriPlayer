@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -18,7 +17,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.library.LocalTrackTagRecord
 import moe.ouom.neriplayer.data.local.library.localTrackTagKey
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.local.media.displayAlbum
+import moe.ouom.neriplayer.data.local.media.libraryAlbumTitle
 import moe.ouom.neriplayer.data.local.playlist.sort.PlaylistOrderMatch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
@@ -42,10 +41,9 @@ internal class LocalPlaylistSortBinding(
 /** 排序用的专辑名：本地文件的占位专辑名不是真实专辑，按缺失处理排到末尾 */
 @Composable
 internal fun rememberSortAlbumOf(): (SongItem) -> String {
-    val context = LocalContext.current
     val placeholder = stringResource(CoreCommonR.string.local_files)
-    return remember(context, placeholder) {
-        { song: SongItem -> song.displayAlbum(context).takeUnless { it == placeholder }.orEmpty() }
+    return remember(placeholder) {
+        { song: SongItem -> song.libraryAlbumTitle().takeUnless { it.equals(placeholder, ignoreCase = true) }.orEmpty() }
     }
 }
 

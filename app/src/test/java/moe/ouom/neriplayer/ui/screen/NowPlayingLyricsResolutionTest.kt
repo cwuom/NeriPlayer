@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsBackgroun
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingNeteaseFallback
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildBackgroundLyricsState
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildBackgroundRawLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildNowPlayingFastLyricsState
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.effectiveRawLyric
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.hasDisplayableContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.resolveBackgroundOriginal
@@ -22,6 +23,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.shouldReadNeteaseRomanize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
@@ -106,6 +108,24 @@ class NowPlayingLyricsResolutionTest {
         )
         assertFalse(shouldReadNeteaseOriginal(inputs))
         assertFalse(shouldReadNeteaseRomanized(inputs))
+    }
+
+    @Test
+    fun `an unchanged raw timeline is reused across fast and background stages and an edit invalidates it`() = runTest {
+        val raw = "[1000,500](1000,200,0)日(1200,300,0)月\n[1500,300](1500,300,0)星"
+        val fast = buildNowPlayingFastLyricsState(raw, null, null)
+        suspend fun background(text: String): List<LyricEntry> {
+            val source = inputs(localSong, LocalLyricsScanMetadata(text, null, null))
+            return resolveBackgroundOriginal(
+                source, buildBackgroundRawLyrics(source, NowPlayingNeteaseFallback("", "")),
+                FakeNowPlayingLyricsSources()
+            )
+        }
+        assertSame(fast.lyrics, background(raw.toCharArray().concatToString()))
+        val edited = background(raw.replace("日", "山").replace("1200", "1250"))
+        assertEquals("山月", edited.first().text)
+        assertEquals(1_250L, edited.first().words!!.last().startTimeMs)
+        assertEquals("日月", fast.lyrics.first().text)
     }
 
     @Test

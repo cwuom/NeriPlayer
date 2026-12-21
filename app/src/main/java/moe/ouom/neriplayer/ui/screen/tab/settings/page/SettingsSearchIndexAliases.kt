@@ -103,11 +103,15 @@ private val PageSearchAliases = mapOf(
 
 private val SettingSearchAliases = mapOf(
     "favorite_target" to listOf("红心", "网易云红心", "收藏同步", "跨平台同步", "NetEase favorites", "heart button", "cross-platform sync"),
+    "netease_playlist_sync_enabled" to listOf("歌单红心", "网易云歌单", "收藏歌单", "跨平台同步", "NetEase playlist favorites", "subscribe"),
     "coloros_lockscreen_lyrics_enabled" to listOf("ColorOS", "OPlus", "OxygenOS", "root", "shizuku", "锁屏岛", "锁屏歌词"),
     "live_update_lyric_enabled" to listOf("Live Update", "Live Activity", "Now Bar", "实时活动", "灵动岛", "胶囊", "状态栏歌词"),
     "dynamic_color" to listOf("material you", "monet", "auto color", "quse", "xitongquse"),
     "haptic_feedback_enabled" to listOf("vibration", "touch", "zhendong", "chugan"),
     "playback_service_idle_shutdown_minutes" to listOf("notification", "foreground", "idle", "tuichu"),
+    "hide_tablet_navigation_bar" to listOf(
+        "navigation bar", "system bar", "landscape", "daohanglan", "导航栏", "系统栏", "横屏", "车机"
+    ),
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),
     "audio_quality" to listOf("netease", "wy", "wyy", "lossless", "hires", "wusun"),

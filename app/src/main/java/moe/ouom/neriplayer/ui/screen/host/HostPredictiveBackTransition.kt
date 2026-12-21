@@ -56,6 +56,8 @@ private data class HostBackCancellation<S>(val restoreState: S)
  *
  * [onBack] 的参数表示转场是否已经被手势拖向 [backTargetState]，此时调用方必须让
  * [targetState] 立即变为 [backTargetState]，否则转场会回弹
+ *
+ * [readTargetState] 可直接读取与 [targetState] 一致的快照状态，普通切页即可提前启动动画
  */
 @Composable
 internal fun <S> rememberHostPredictiveBackTransition(
@@ -69,7 +71,8 @@ internal fun <S> rememberHostPredictiveBackTransition(
     cancelMinimumDurationMillis: Int = 0,
     onPreviewAnimationActiveChanged: (Boolean) -> Unit = {},
     primePreviewAtZero: Boolean = false,
-    previewSettleEasing: Easing? = null
+    previewSettleEasing: Easing? = null,
+    readTargetState: (() -> S)? = null
 ): Transition<S> {
     val transitionState = remember { SeekableTransitionState(targetState) }
     val transition = rememberTransition(transitionState, label = label)
@@ -145,6 +148,18 @@ internal fun <S> rememberHostPredictiveBackTransition(
         } else {
             LaunchedEffect(activeGesture) {
                 transitionState.seekTo(activeGesture.progress, activeGesture.targetState)
+            }
+        }
+    } else if (readTargetState != null && !previewAnimationActive && cancelledGesture == null) {
+        // 在输入提交后就启动转场时钟，等宿主重组再启动会多等一帧
+        val readTarget by rememberUpdatedState(readTargetState)
+        LaunchedEffect(transitionState) {
+            snapshotFlow { readTarget() }.collectLatest { target ->
+                if (!previewAnimationActive &&
+                    (transitionState.currentState != target || transitionState.targetState != target)
+                ) {
+                    transitionState.animateTo(target)
+                }
             }
         }
     } else {

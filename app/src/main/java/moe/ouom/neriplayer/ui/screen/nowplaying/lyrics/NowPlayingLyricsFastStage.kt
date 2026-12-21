@@ -171,48 +171,14 @@ internal fun buildFastState(
     managed: Boolean,
     local: LocalLyricsScanMetadata?,
     downloaded: DownloadedLyricsBundle?
-): LoadedLyricsState =
-    overlayConfirmedUserLyrics(song, buildNowPlayingFastLyricsState(
-        rawLyrics = resolveFastRawLyric(
-            song,
-            managed,
-            local,
-            downloaded,
-            ManagedLyricVariant.ORIGINAL
-        ),
-        rawTranslatedLyrics = resolveFastRawLyric(
-            song,
-            managed,
-            local,
-            downloaded,
-            ManagedLyricVariant.TRANSLATED
-        ),
-        rawPhoneticLyrics = resolveFastRawLyric(
-            song,
-            managed,
-            local,
-            downloaded,
-            ManagedLyricVariant.ROMANIZED
-        )
+): LoadedLyricsState {
+    val indexed = downloaded.takeIf { managed }
+    fun raw(variant: ManagedLyricVariant) = resolveNowPlayingLyricText(song, managed, local, indexed, variant)
+    return overlayConfirmedUserLyrics(song, buildNowPlayingFastLyricsState(
+        rawLyrics = raw(ManagedLyricVariant.ORIGINAL),
+        rawTranslatedLyrics = raw(ManagedLyricVariant.TRANSLATED),
+        rawPhoneticLyrics = raw(ManagedLyricVariant.ROMANIZED)
     ))
-
-internal fun resolveFastRawLyric(
-    song: SongItem?,
-    managed: Boolean,
-    local: LocalLyricsScanMetadata?,
-    downloaded: DownloadedLyricsBundle?,
-    variant: ManagedLyricVariant
-): String? {
-    song.confirmedLyricFor(variant)?.let { return it }
-    return resolveNowPlayingLyricText(
-        isManagedLocalDownload = managed,
-        localLyrics = local,
-        downloadedLyrics = downloaded,
-        localLyric = local.lyricFor(variant),
-        storedLyric = song.storedLyricFor(variant),
-        downloadedLyric = null,
-        variant = variant
-    )
 }
 
 internal fun SongItem?.confirmedLyricFor(variant: ManagedLyricVariant): String? {

@@ -141,7 +141,7 @@
     <string name="auth_storage_save_failed">Cannot save account credentials. Check device storage and system security services, then try again</string>
     <string name="auth_storage_clear_failed">Cannot clear the saved account. Check device storage, then try again</string>
     <string name="settings_cross_platform_sync_title">Cross-platform sync</string>
-    <string name="settings_cross_platform_sync_desc">Sync your playback history and song favorites with the platform accounts you sign in to.</string>
+    <string name="settings_cross_platform_sync_desc">Sync your listening history, favorite songs and playlists with your signed-in accounts.</string>
     <string name="settings_play_history_sync_netease">Sync to NetEase Cloud Music</string>
     <string name="settings_play_history_sync_netease_desc">After 30 seconds or when a song finishes, count it in NetEase listening records and rankings</string>
     <string name="settings_play_history_sync_bili">Sync to Bilibili</string>
@@ -150,7 +150,11 @@
     <string name="settings_play_history_sync_server_desc">After 30 seconds or when a song finishes, count it in your music server\'s recently played and most played lists</string>
     <string name="settings_play_history_sync_sign_in_required">Sign in to this platform to turn it on</string>
     <string name="settings_play_history_sync_server_required">Add and enable a music server to turn it on</string>
-    <string name="favorite_target_title">NetEase favorites sync</string>
+    <string name="settings_netease_playlist_sync">NetEase playlist sync</string>
+    <string name="settings_netease_playlist_sync_desc">Add or remove playlists in your NetEase favorites when you use the heart or long-press menu. Existing favorites stay as they are.</string>
+    <string name="netease_playlist_sync_failed">Local favorites updated. Could not confirm the change on NetEase.</string>
+    <string name="netease_playlist_local_save_failed">Could not save local favorites. Please try again.</string>
+    <string name="favorite_target_title">NetEase song favorites sync</string>
     <string name="favorite_target_description">Sync favorites and removals for NetEase songs with your NetEase Cloud Music account.</string>
     <string name="favorite_target_local">Local only</string>
     <string name="favorite_target_netease">NetEase only</string>

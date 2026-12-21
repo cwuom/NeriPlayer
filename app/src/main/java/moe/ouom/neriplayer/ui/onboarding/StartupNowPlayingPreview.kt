@@ -549,7 +549,7 @@ internal fun StartupNowPlayingPreviewHost(
             Box(modifier = Modifier.fillMaxSize().testTag(StartupNowPlayingTag)) {
                 NowPlayingScreen(
                     onNavigateUp = onClose,
-                    showLyricsScreen = showLyrics,
+                    showLyricsScreen = { showLyrics },
                     onShowLyricsScreenChange = onShowLyricsChange,
                     onEnterAlbum = {},
                     lyricBlurEnabled = lyrics.blurEnabled,

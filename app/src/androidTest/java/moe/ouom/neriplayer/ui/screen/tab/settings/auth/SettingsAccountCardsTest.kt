@@ -30,9 +30,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -128,6 +134,25 @@ class SettingsAccountCardsTest {
             assertInside(bounds(action), bounds("settingsAccountCard:netease"))
         }
         capture("accounts-narrow-large-font")
+    }
+
+    @Test
+    fun neteasePlaylistSyncRequiresNeteaseSignIn() {
+        val signedIn = mutableStateOf(false)
+        renderFixture(440, 760, 1f) {
+            SettingsPlatformSyncCard(neteaseSignedIn = signedIn.value, biliSignedIn = false)
+        }
+        val row = composeRule.onNodeWithTag("settingsNeteasePlaylistSync")
+        row.assertIsDisplayed().assertIsNotEnabled()
+            .assertTextContains(string(CoreCommonR.string.settings_play_history_sync_sign_in_required))
+        row.onChildren().filterToOne(isToggleable()).assertIsNotEnabled()
+        capture("playlist-sync-signed-out")
+
+        composeRule.runOnIdle { signedIn.value = true }
+        row.assertIsDisplayed().assertIsEnabled()
+            .assertTextContains(string(CoreCommonR.string.settings_netease_playlist_sync_desc))
+        row.onChildren().filterToOne(isToggleable()).assertIsEnabled()
+        capture("playlist-sync-signed-in")
     }
 
     @Test

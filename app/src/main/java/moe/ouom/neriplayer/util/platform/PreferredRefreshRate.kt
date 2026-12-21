@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +29,74 @@ internal const val AMBIENT_REFRESH_RATE_HZ = 60f
 
 /** 触摸结束后多久才降频，惯性滚动和点按反馈都在这之前结束 */
 internal const val AMBIENT_REFRESH_RATE_IDLE_MS = 3_000L
+
+internal class WindowRefreshRateController(private val applyRate: (Boolean, Boolean) -> Boolean) {
+    private val handler = Handler(Looper.getMainLooper())
+    private val checkIdle = Runnable { update() }
+    private var highRefreshRate = false
+    private var nowPlayingShown = false
+    private var powerPressure = false
+    private var resumed = false
+    private var touching = false
+    private var backGesture = false
+    private var ambientActive = false
+    private var lastInteraction = 0L
+
+    fun onPreferredRate(enabled: Boolean) {
+        highRefreshRate = enabled
+        update(force = true)
+    }
+
+    fun onResumed(active: Boolean) {
+        resumed = active
+        if (!active) {
+            touching = false
+            backGesture = false
+        }
+        lastInteraction = SystemClock.uptimeMillis()
+        update(force = active)
+    }
+
+    fun onPowerPressure(active: Boolean) {
+        if (powerPressure == active) return
+        powerPressure = active
+        onInteraction()
+    }
+
+    fun onPlayerVisible(visible: Boolean) {
+        if (nowPlayingShown == visible) return
+        nowPlayingShown = visible
+        onInteraction()
+    }
+
+    fun onTouch(active: Boolean) {
+        touching = active
+        if (nowPlayingShown || powerPressure) onInteraction()
+    }
+
+    fun onInteraction() {
+        lastInteraction = SystemClock.uptimeMillis()
+        update()
+    }
+
+    fun onBackGesture(active: Boolean) {
+        if (backGesture == active) return
+        backGesture = active
+        onInteraction()
+    }
+
+    private fun update(force: Boolean = false) {
+        handler.removeCallbacks(checkIdle)
+        val quiet = SystemClock.uptimeMillis() - lastInteraction
+        val interacting = touching || backGesture
+        val idle = isAmbientRefreshRateIdle(nowPlayingShown, resumed, interacting, quiet, powerPressure)
+        // 松手只需重新计时，避免在点击回调前查询显示模式并遍历整个视图树
+        if (force || ambientActive != idle) ambientActive = applyRate(highRefreshRate, idle)
+        if ((nowPlayingShown || powerPressure) && resumed && !interacting && !idle) {
+            handler.postDelayed(checkIdle, AMBIENT_REFRESH_RATE_IDLE_MS - quiet)
+        }
+    }
+}
 
 /** 省电或严重温控时任何页面静置都降到 60 Hz, 静止画面看不出差别, 一碰屏幕仍立刻恢复 */
 internal fun isAmbientRefreshRateIdle(

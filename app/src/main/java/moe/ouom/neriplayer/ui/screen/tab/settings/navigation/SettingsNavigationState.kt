@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.settings.rememberUnavailableSettingKeys
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
@@ -95,10 +96,11 @@ private fun rememberSettingsSearchResults(
     internationalEnabled: Boolean
 ): State<List<SettingsSearchEntry>> {
     val resources = LocalResources.current
+    val unavailableKeys = rememberUnavailableSettingKeys()
     val configurations = Configuration(LocalConfiguration.current) to Configuration(resources.configuration)
     // 宿主 Context 身份不变时，搜索文案和关键词也必须随语言配置刷新
-    val searchEntries = remember(resources, configurations, internationalEnabled) {
-        buildSettingsSearchEntries(resources, internationalEnabled)
+    val searchEntries = remember(resources, configurations, internationalEnabled, unavailableKeys) {
+        buildSettingsSearchEntries(resources, internationalEnabled, unavailableKeys)
     }
     return remember(searchEntries) {
         settingsSearchResultsState(searchEntries, queryState)

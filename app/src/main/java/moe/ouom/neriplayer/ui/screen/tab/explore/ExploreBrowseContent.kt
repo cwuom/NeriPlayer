@@ -52,6 +52,8 @@ import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
+import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreUiState
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistCard
@@ -63,6 +65,14 @@ internal data class NeteaseBrowseState(
     val playlists: List<PlaylistSummary>,
     val loading: Boolean,
     val error: String?
+)
+
+@Composable
+internal fun ExploreUiState.neteaseBrowseState() = NeteaseBrowseState(
+    selectedTag = selectedTag,
+    playlists = playlists,
+    loading = loading,
+    error = error?.asString()
 )
 
 internal data class YouTubeBrowseState(
@@ -89,6 +99,7 @@ internal fun NeteaseDefaultContent(
     favoriteKeys: Set<String>,
     onTagSelected: (String) -> Unit,
     onPlay: (PlaylistSummary) -> Unit,
+    onShowSnackbar: (String) -> Unit,
     tagChipSelectedAlpha: Float,
     tagChipUnselectedAlpha: Float,
     tagChipBorderAlpha: Float,
@@ -172,7 +183,8 @@ internal fun NeteaseDefaultContent(
                 PlaylistCard(
                     playlist = playlist,
                     isFavorite = favoriteKeys.contains("netease:${playlist.id}"),
-                    onClick = { onPlay(playlist) }
+                    onClick = { onPlay(playlist) },
+                    onShowSnackbar = onShowSnackbar
                 )
             }
         } else if (browse.loading) {

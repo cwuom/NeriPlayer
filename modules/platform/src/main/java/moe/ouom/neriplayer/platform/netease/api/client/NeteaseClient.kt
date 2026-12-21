@@ -1379,8 +1379,17 @@ class NeteaseClient internal constructor(
         }
 
         fun setLiked(songId: Long, liked: Boolean) = validate {
-            val params = buildSongLikeParams(songId, liked)
-            val response = JSONObject(requestFavoriteEndpoint(session, "/radio/like", params))
+            writeFavorite("/radio/like", buildSongLikeParams(songId, liked))
+        }
+
+        fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) = validate {
+            require(playlistId > 0L)
+            val path = if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe"
+            writeFavorite(path, mapOf("id" to playlistId.toString()))
+        }
+
+        private fun writeFavorite(path: String, params: Map<String, Any>) {
+            val response = JSONObject(requestFavoriteEndpoint(session, path, params))
             if (response.optInt("code") != 200) {
                 throw neteaseApiFailureOrNull(response) ?: IOException("NetEase favorite response has no code")
             }

@@ -9,7 +9,7 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsSections
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
-import moe.ouom.neriplayer.ui.settings.unavailableSettingKeys
+import moe.ouom.neriplayer.ui.settings.unavailableSettingKeysForDevice
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeFeedKindIds
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.internationalHomeSectionTitles
@@ -35,7 +35,8 @@ internal data class SettingsSearchScrollAnchor(
 
 internal fun buildSettingsSearchEntries(
     resources: Resources,
-    internationalEnabled: Boolean = false
+    internationalEnabled: Boolean = false,
+    unavailableKeys: Set<String> = unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported = false)
 ): List<SettingsSearchEntry> {
     val pageEntries = SettingsPage.entries.filter { it == it.destination }.map { page ->
         val title = resources.safeString(page.titleRes)
@@ -55,7 +56,7 @@ internal fun buildSettingsSearchEntries(
         .filter {
             it.ui != SettingUiType.None &&
                 it.titleRes != 0 &&
-                it.keyName !in unavailableSettingKeys &&
+                it.keyName !in unavailableKeys &&
                 !(internationalEnabled && it.section == AutoSettingsSections.personalization && it.keyName.startsWith("home_"))
         }
         .mapNotNull { setting ->
@@ -337,6 +338,7 @@ private fun motionCardIndex(targetId: String): Int {
 // 开关渲染在账号页的平台卡片下，不在播放设置页
 private val PlatformSyncSettingKeys = setOf(
     "favorite_target",
+    "netease_playlist_sync_enabled",
     "netease_play_history_sync_enabled",
     "bili_play_history_sync_enabled",
     "server_play_history_sync_enabled"

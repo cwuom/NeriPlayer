@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen
 
 import android.content.Context
+import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
@@ -8,8 +9,14 @@ import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
+import moe.ouom.neriplayer.lyrics.align.LyricAlignment
+import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
+import moe.ouom.neriplayer.ui.component.lyrics.buildAdvancedSyncedLyrics
+import moe.ouom.neriplayer.ui.screen.lyrics.hasDisplayableLyricTranslation
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadStages
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.buildFastState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -130,6 +137,55 @@ class NowPlayingLyricsFastStageTest {
                     state.phoneticLyrics.firstOrNull()?.text.orEmpty())
             }
         }
+    }
+
+    @Test
+    fun `word timing keeps bilingual rows when import found no separate translation`() = runTest {
+        val raw = "[00:01.00]あさ\n[00:01.00]早晨\n[00:04.00]よる\n[00:04.00]夜晚"
+        val input = request(localSong.copy(matchedLyric = raw, originalTranslatedLyric = ""))
+        val alignment = LyricAlignment(
+            listOf(
+                AlignedLyricLine(0, intArrayOf(1, 2), intArrayOf(1200, 1500), intArrayOf(1500, 1800), true),
+                AlignedLyricLine(2, intArrayOf(1, 2), intArrayOf(4500, 4800), intArrayOf(4800, 5100), true)
+            ), offsetMs = 0, timed = true
+        )
+        for (managed in listOf(false, true)) {
+            val sources = object : FakeNowPlayingLyricsSources() {
+                override fun hasManagedDownload(song: SongItem) = managed
+                override fun inspectLocal(context: Context, song: SongItem, includeEmbedded: Boolean) =
+                    LocalLyricsScanMetadata(raw, song.originalTranslatedLyric, null)
+                override fun fastDownloaded(context: Context, song: SongItem) =
+                    DownloadedLyricsBundle(raw, song.originalTranslatedLyric, null)
+            }
+            val stages = NowPlayingLyricsLoadStages(sources, StandardTestDispatcher(testScheduler))
+            val fast = stages.readFast(input)
+            for (source in listOf(fast.state, stages.readBackground(input, fast))) {
+                val timed = source.withWordTimes(applyLyricAlignment(source.lyrics, alignment, 0L))
+                val displayed = buildAdvancedSyncedLyrics(
+                    timed.rawLyrics, timed.rawTranslatedLyrics, timed.lyrics, timed.translatedLyrics
+                )
+                val lines = displayed.lines.filterIsInstance<KaraokeLine.MainKaraokeLine>()
+                assertEquals(listOf("早晨", "夜晚"), lines.map { it.translation })
+                assertEquals(listOf(1200, 4500), displayed.lines.map { it.start })
+                assertTrue(hasDisplayableLyricTranslation(timed.rawTranslatedLyrics, timed.translatedLyrics, timed.lyrics))
+                assertEquals(listOf("早晨", "夜晚"), timed.plainLyrics.map { it.translation })
+            }
+        }
+    }
+
+    @Test
+    fun `empty translation sidecars and edits still override an absent local translation`() {
+        val song = localSong.copy(originalTranslatedLyric = "")
+        val local = LocalLyricsScanMetadata(null, "", null, hasTranslatedSidecar = true)
+        val downloaded = DownloadedLyricsBundle(null, "", null, hasTranslatedSidecar = true)
+        assertNull(buildFastState(song, false, null, null).rawTranslatedLyrics)
+        assertEquals("", buildFastState(song, false, local, null).rawTranslatedLyrics)
+        assertEquals("", buildFastState(song, true, null, downloaded).rawTranslatedLyrics)
+        val cleared = song.copy(matchedTranslatedLyric = "")
+        assertEquals("", buildFastState(cleared, false, null, null).rawTranslatedLyrics)
+        assertEquals("", buildFastState(cleared.copy(lyricSyncEdited = true), false, null, null).rawTranslatedLyrics)
+        val remote = SongItem(7L, "Remote", "Artist", "Album", 1L, 60_000L, null, originalTranslatedLyric = "")
+        assertEquals("", buildFastState(remote, false, null, null).rawTranslatedLyrics)
     }
 
     @Test

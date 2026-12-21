@@ -89,12 +89,13 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -351,14 +352,12 @@ private fun NeteasePlaylistFavoriteMenu(
     expanded: Boolean,
     playlist: PlaylistSummary,
     isFavorite: Boolean,
+    offlineMode: Boolean,
     onDismiss: () -> Unit,
     onShowSnackbar: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
-    val unfavoritedText = stringResource(CoreCommonR.string.home_unfavorited)
-    val favoriteSuccessText = stringResource(CoreCommonR.string.favorite_success)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
@@ -386,20 +385,20 @@ private fun NeteasePlaylistFavoriteMenu(
             onClick = {
                 onDismiss()
                 scope.launch {
-                    if (isFavorite) {
-                        favoriteRepo.removeFavorite(playlist.id, "netease")
-                        onShowSnackbar(unfavoritedText)
-                    } else {
-                        favoriteRepo.addFavorite(
+                    val result = AppContainer.neteasePlaylistFavoriteSync.setFavorite(
+                        playlist = FavoritePlaylist(
                             id = playlist.id,
                             name = playlist.name,
                             coverUrl = playlist.picUrl,
                             trackCount = playlist.trackCount,
                             source = "netease",
                             songs = emptyList()
-                        )
-                        onShowSnackbar(favoriteSuccessText)
-                    }
+                        ),
+                        favorite = !isFavorite,
+                        offlineMode = offlineMode
+                    )
+                    val success = if (isFavorite) CoreCommonR.string.home_unfavorited else CoreCommonR.string.favorite_success
+                    onShowSnackbar(resources.getString(result.errorMessage ?: success))
                 }
             }
         )
@@ -541,6 +540,7 @@ private fun RadarPlaylistCard(
                 expanded = showMenu,
                 playlist = playlist,
                 isFavorite = isFavorite,
+                offlineMode = offlineMode,
                 onDismiss = { showMenu = false },
                 onShowSnackbar = onShowSnackbar
             )
@@ -644,6 +644,7 @@ fun PlaylistCard(
                 expanded = showMenu,
                 playlist = playlist,
                 isFavorite = isFavorite,
+                offlineMode = offlineMode,
                 onDismiss = { showMenu = false },
                 onShowSnackbar = onShowSnackbar
             )

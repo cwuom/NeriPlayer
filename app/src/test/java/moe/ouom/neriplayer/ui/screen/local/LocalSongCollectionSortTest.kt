@@ -142,6 +142,19 @@ class LocalSongCollectionSortTest {
     }
 
     @Test
+    fun `folder album sort uses the same title for the row hint and playback order`() {
+        val imported = one.copy(album = "网易云-Amber")
+        val other = two.copy(album = "Blue")
+        val manual = ten.copy(album = "Amber")
+        show(folder(listOf(imported, other, manual)))
+
+        choose(LocalPlaylistSortOrder(LocalPlaylistSortField.ALBUM, descending = false))
+
+        assertEquals("Amber", sort().binding.albumOf(imported))
+        assertEquals(listOf(imported, manual, other), sort().collection.songs)
+    }
+
+    @Test
     fun `a folder that only holds subfolders has nothing to sort`() {
         show(folder(listOf(live, song("/m/Rock/Demo/1.mp3")), path = "/m/Rock"))
 
