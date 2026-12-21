@@ -125,30 +125,30 @@ private fun fallbackManagedLyricText(
 ): String? = indexed?.text ?: local?.text ?: stored
 
 internal fun resolveNowPlayingLyricText(
-    isManagedLocalDownload: Boolean,
-    localLyrics: LocalLyricsScanMetadata?,
-    downloadedLyrics: DownloadedLyricsBundle?,
-    localLyric: String?,
-    storedLyric: String?,
-    downloadedLyric: String?,
+    song: SongItem?,
+    managed: Boolean,
+    local: LocalLyricsScanMetadata?,
+    downloaded: DownloadedLyricsBundle?,
     variant: ManagedLyricVariant
 ): String? {
-    return if (isManagedLocalDownload) {
-        resolveManagedDownloadFastLyricText(
-            localLyrics = localLyrics,
-            downloadedLyrics = downloadedLyrics,
-            storedLyric = storedLyric,
-            variant = variant
-        )
+    song.confirmedLyricFor(variant)?.let { return it }
+    val stored = song.storedLyricFor(variant)
+    val text = if (managed) {
+        resolveManagedDownloadFastLyricText(local, downloaded, stored, variant)
     } else {
-        resolveLyricTextForPlayback(
-            isManagedLocalDownload = false,
-            localLyric = localLyric,
-            storedLyric = storedLyric,
-            downloadedLyric = downloadedLyric
-        )
+        resolveLyricTextForPlayback(false, local.lyricFor(variant), stored, downloaded.lyricFor(variant))
     }
+    if (variant != ManagedLyricVariant.TRANSLATED || text != "") return text
+    if (hasTranslationSidecar(local, downloaded)) return text
+    // 本地导入用空串记录没有独立译文，快读和后台扫描都可能回填它，不能因此清掉双语歌词里的译文
+    return text.takeUnless { song.hasMissingTranslationBaseline() }
 }
+
+private fun hasTranslationSidecar(local: LocalLyricsScanMetadata?, downloaded: DownloadedLyricsBundle?): Boolean =
+    local?.hasTranslatedSidecar == true || downloaded?.hasTranslatedSidecar == true
+
+private fun SongItem?.hasMissingTranslationBaseline(): Boolean =
+    this != null && originalTranslatedLyric == "" && matchedTranslatedLyric == null && isLocalSong()
 
 internal fun buildNowPlayingFastLyricsState(
     rawLyrics: String?,
@@ -199,13 +199,8 @@ internal fun buildPreferredLyricSourceState(
 /**
  * 为当前曲目建立无需磁盘访问的首帧歌词快照
  */
-internal fun buildNowPlayingImmediateLyricsState(song: SongItem?): LoadedLyricsState {
-    return overlayConfirmedUserLyrics(song, buildNowPlayingFastLyricsState(
-        rawLyrics = song.storedLyricFor(ManagedLyricVariant.ORIGINAL),
-        rawTranslatedLyrics = song.storedLyricFor(ManagedLyricVariant.TRANSLATED),
-        rawPhoneticLyrics = song.storedLyricFor(ManagedLyricVariant.ROMANIZED)
-    ))
-}
+internal fun buildNowPlayingImmediateLyricsState(song: SongItem?): LoadedLyricsState =
+    buildFastState(song, managed = false, local = null, downloaded = null)
 
 internal fun buildNowPlayingInitialLyricsState(
     song: SongItem?,
