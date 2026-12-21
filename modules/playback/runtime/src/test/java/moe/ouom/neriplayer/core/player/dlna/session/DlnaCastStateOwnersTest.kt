@@ -84,6 +84,29 @@ class DlnaCastStateOwnersTest {
     }
 
     @Test
+    fun `failed seek restores pre-seek playing sample and clears rewind state`() {
+        val progress = DlnaTransportProgress()
+
+        // seek 前真实播放采样停在片头 1s，并已出现一次回绕候选
+        progress.recordLastPlayingSample(1_000L, 5_000L)
+        progress.recordPlayingRewindPoll(0L)
+        assertEquals(1, progress.consecutivePlayingRewindPolls)
+
+        // seek 发起：把未确认的目标位置（曲尾 179s）写入基线
+        progress.recordLastPlayingPosition(179_000L)
+        assertEquals(179_000L, progress.lastPlayingPositionMs)
+
+        // seek 被渲染器拒绝：恢复 seek 前采样 + 清空回绕状态（seekRemote 失败回调的动作）
+        progress.recordLastPlayingSample(1_000L, 5_000L)
+        progress.resetPlayingRewindPolls()
+
+        assertEquals(1_000L, progress.lastPlayingPositionMs)
+        assertEquals(5_000L, progress.lastPlayingSampleMonoMs)
+        assertEquals(0, progress.consecutivePlayingRewindPolls)
+        assertEquals(-1L, progress.playingRewindCandidatePositionMs)
+    }
+
+    @Test
     fun `a pending track seek is read once and only for its own generation`() {
         val seek = DlnaSeekState()
 

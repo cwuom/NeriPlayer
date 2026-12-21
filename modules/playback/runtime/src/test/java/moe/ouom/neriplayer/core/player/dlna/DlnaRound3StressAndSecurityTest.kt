@@ -401,6 +401,28 @@ class DlnaRound3StressAndSecurityTest {
             ) is DlnaCastStateMachine.PollDecision.SyncPlayback
         )
 
+        // Seek 失败后进度基线已恢复为 seek 前的真实片头位置，回绕计数清零：
+        // 随后 1s/3s 的正常 PLAYING 采样不得被残留的曲尾目标拼成“回绕”而误切歌。
+        // 若基线仍停在未确认的 179s、候选仍为 0ms，下面两次采样就会触发 TrackEnded（回归点）。
+        assertTrue(
+            playingPoll(
+                positionMs = 1_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 1_000L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+        assertTrue(
+            playingPoll(
+                positionMs = 3_000L,
+                trackUri = uri,
+                lastPlayingPositionMs = 1_000L,
+                consecutivePlayingRewindPolls = 0,
+                playingRewindCandidatePositionMs = -1L
+            ) is DlnaCastStateMachine.PollDecision.SyncPlayback
+        )
+
         // 用户主动暂停后的回绕 → 不能切歌
         assertTrue(
             playingPoll(

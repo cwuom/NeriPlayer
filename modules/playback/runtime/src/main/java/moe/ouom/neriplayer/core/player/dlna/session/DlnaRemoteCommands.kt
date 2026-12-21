@@ -198,10 +198,17 @@ internal class DlnaRemoteCommands(
         val activeTrackGen: Long
         val nowBootMs = monotonicBootElapsedMs()
         var seekSeq = -1L
+        // Seek 失败时要把进度基线恢复到 seek 前的真实观察值。否则未确认的 target
+        // （例如拖到曲尾 179s）会留在 lastPlayingPositionMs 中，Seek 被渲染器快速拒绝后，
+        // 随后的片头正常采样（1s/3s）会被拼成“曲尾→片头回绕”，误判 TrackEnded 切歌。
+        var positionBeforeSeek = 0L
+        var sampleTimeBeforeSeek = 0L
         synchronized(session.sessionStateLock) {
             val state = session.castState
             device = state.activeDevice ?: return
             seekSeq = seek.nextSeekSequence()
+            positionBeforeSeek = progress.lastPlayingPositionMs
+            sampleTimeBeforeSeek = progress.lastPlayingSampleMonoMs
             seek.markSeekRequested(seekSeq, target, nowBootMs)
             seek.deferPausedSeek(null)
             progress.recordLastPlayingPosition(target)
@@ -239,8 +246,13 @@ internal class DlnaRemoteCommands(
                 seek.markSeekSoapCompleted(seekSeq, monotonicBootElapsedMs())
             }.onFailure { err ->
                 if (!session.isCurrentSessionAndTrack(expectedConnGen, activeTrackGen, expectedUdn)) return@onFailure
-                // Seek 失败时解除回绕抑制，避免把之后正常的曲末回绕也一并压掉
-                if (seek.seekSequence == seekSeq) seek.clearPendingSeek()
+                if (seek.seekSequence == seekSeq) {
+                    // Seek 未生效：先把进度基线恢复到 seek 前的真实采样，再解除抑制。
+                    // 未确认的 target 不能留在 rewind source 里，否则片头采样会被误判成曲末回绕。
+                    progress.recordLastPlayingSample(positionBeforeSeek, sampleTimeBeforeSeek)
+                    progress.resetPlayingRewindPolls()
+                    seek.clearPendingSeek()
+                }
                 if (!session.desiredRemotePlaying || session.castState.transportState == DlnaTransportState.PAUSED_PLAYBACK) {
                     seek.deferPausedSeek(target)
                 } else {
