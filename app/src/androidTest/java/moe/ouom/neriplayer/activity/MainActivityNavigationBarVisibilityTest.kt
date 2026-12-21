@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.activity
 
 import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -15,6 +16,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +26,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.data.settings.dataStore
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import org.junit.Assert.assertEquals
@@ -126,28 +131,45 @@ class MainActivityNavigationBarVisibilityTest {
         assumeComposeHostAvailable()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val settings = SettingsRepository(context)
+        val autoSettings = AutoSettingsRepository(context)
+        val navigationKey = AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR
+        val savedNavigation = runBlocking { context.dataStore.data.first()[navigationKey] }
         val savedDisclaimer = runBlocking { settings.disclaimerAcceptedFlow.filterNotNull().first() }
         val savedOnboarding = runBlocking { settings.startupOnboardingCompletedFlow.filterNotNull().first() }
         try {
             runBlocking {
                 settings.setDisclaimerAccepted(true)
                 settings.setStartupOnboardingCompleted(false)
+                context.dataStore.edit { it.remove(navigationKey) }
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 UiFailureDiagnostics.onFailure("navigation-bar-policy") {
-                    var hidden = false
+                    awaitNavigationPolicy(scenario, hidden = false)
+                    action(scenario, false)
+
+                    var canHide = false
                     scenario.onActivity { activity ->
                         val configuration = activity.resources.configuration
-                        hidden = configuration.smallestScreenWidthDp >= 600 &&
+                        canHide = configuration.smallestScreenWidthDp >= 600 &&
                             configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                            configuration.uiMode and Configuration.UI_MODE_TYPE_MASK != Configuration.UI_MODE_TYPE_CAR &&
+                            !activity.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) &&
                             !SafeModeManager.shouldEnterSafeMode(activity)
                     }
-                    awaitNavigationPolicy(scenario, hidden)
-                    action(scenario, hidden)
+                    if (canHide) {
+                        runBlocking { autoSettings.setHideTabletNavigationBar(true) }
+                        awaitNavigationPolicy(scenario, hidden = true)
+                        action(scenario, true)
+                        runBlocking { autoSettings.setHideTabletNavigationBar(false) }
+                        awaitNavigationPolicy(scenario, hidden = false)
+                    }
                 }
             }
         } finally {
             runBlocking {
+                context.dataStore.edit { prefs ->
+                    if (savedNavigation == null) prefs.remove(navigationKey) else prefs[navigationKey] = savedNavigation
+                }
                 settings.setDisclaimerAccepted(savedDisclaimer)
                 settings.setStartupOnboardingCompleted(savedOnboarding)
             }

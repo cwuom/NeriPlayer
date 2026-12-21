@@ -55,6 +55,32 @@ class NavigationHostPageContentWindowInsetsTest {
     private var density = 1f
 
     @Test
+    @Config(qualifiers = "zh-rCN-sw720dp-w1280dp-h720dp-land-mdpi")
+    fun landscapeRailContentClearsVisibleBottomAndSideNavigationBars() {
+        composeRule.setContent {
+            val view = LocalView.current
+            SideEffect { composeView = view }
+            Box(Modifier.fillMaxSize().testTag(HostTag)) {
+                AppAdaptiveNavigationContent(
+                    useNavigationRail = true,
+                    showNowPlaying = false,
+                    offlineMode = false,
+                    railContent = {},
+                    modifier = Modifier.fillMaxSize()
+                ) {}
+            }
+        }
+        composeRule.waitForIdle()
+        dispatchSystemBars()
+        composeRule.waitForIdle()
+
+        val host = composeRule.onNodeWithTag(HostTag).fetchSemanticsNode().boundsInRoot
+        val content = composeRule.onNodeWithTag("appNavigationContent").fetchSemanticsNode().boundsInRoot
+        assertEquals(host.bottom - SystemBars.bottom, content.bottom, 0.5f)
+        assertEquals(host.right - SystemBars.right, content.right, 0.5f)
+    }
+
+    @Test
     fun pageViewportReachesBelowGestureBarWhileKeepingSideAndTopInsets() {
         composeRule.setContent {
             val view = LocalView.current

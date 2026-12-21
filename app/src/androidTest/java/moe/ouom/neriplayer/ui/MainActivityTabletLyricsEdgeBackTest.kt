@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -139,7 +140,10 @@ class MainActivityTabletLyricsEdgeBackTest {
                     setNowPlayingCoverBlurBackgroundEnabled(false)
                     setAdvancedLyricsEnabled(true)
                 }
-                AutoSettingsRepository(context).setPredictiveBackPreviewEnabled(preview)
+                AutoSettingsRepository(context).apply {
+                    setPredictiveBackPreviewEnabled(preview)
+                    setHideTabletNavigationBar(true)
+                }
                 savedQueue.legacy.keys.forEach { name -> File(context.filesDir, name).let { check(!it.exists() || it.delete()) } }
                 queueStore().replaceSnapshot(PersistedState(listOf(song), index = 0,
                     positionMs = 1_000L, shouldResumePlayback = false))
@@ -210,12 +214,14 @@ class MainActivityTabletLyricsEdgeBackTest {
                         lines.fetchSemanticsNodes().indices.any { lines[it].isDisplayed() }
                 }
                 composeRule.onNodeWithTag("nowPlayingLyricPane", useUnmergedTree = true).assertIsDisplayed()
+                val carDisplay = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK ==
+                    Configuration.UI_MODE_TYPE_CAR || context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
                 awaitUi {
                     var ready = false
                     activeScenario.onActivity { activity ->
                         val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
                         ready = activity.hasWindowFocus() && insets != null &&
-                            !insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+                            insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == carDisplay
                     }
                     ready
                 }
@@ -229,7 +235,7 @@ class MainActivityTabletLyricsEdgeBackTest {
                     width = activity.window.decorView.width
                     height = activity.window.decorView.height
                     Log.i(Tag, "$label before-first-edge sw=${config.smallestScreenWidthDp} " +
-                        "width=$width height=$height navigationBarsHidden=true")
+                        "width=$width height=$height navigationBarsHidden=${!carDisplay}")
                 }
                 saveScreenshot("$label-before-first-edge")
                 // 只发送一次真实右边缘手势，系统栏是否消费首滑属于本次断言范围

@@ -45,6 +45,12 @@ internal const val PHONE_SMALLEST_SCREEN_WIDTH_DP = 600
 internal fun isCarUiMode(uiMode: Int): Boolean =
     uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_CAR
 
+internal fun supportsTabletNavigationBarHiding(
+    smallestScreenWidthDp: Int,
+    uiMode: Int,
+    isAutomotive: Boolean
+): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && !isCarUiMode(uiMode) && !isAutomotive
+
 // 车机短边经常小于手机和平板的分界值，锁定竖屏会让横屏窗口只剩中间一条
 internal fun usesPhonePortraitLock(smallestScreenWidthDp: Int, uiMode: Int): Boolean =
     smallestScreenWidthDp < PHONE_SMALLEST_SCREEN_WIDTH_DP && !isCarUiMode(uiMode)
