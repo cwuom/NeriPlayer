@@ -1,0 +1,117 @@
+package moe.ouom.neriplayer.core.download.storage.operation.lifecycle
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MigrationCheckedWaveDeletionTest {
+
+    private class Files(
+        val quick: (String) -> SourceRecheck? = { SourceRecheck.UNCHANGED },
+        val delete: (String, Int) -> Boolean = { _, _ -> true },
+        val full: (String, Int) -> SourceRecheck = { _, _ -> SourceRecheck.UNCHANGED }
+    ) {
+        val fullChecks = ConcurrentHashMap<String, AtomicInteger>()
+        val deletes = ConcurrentHashMap<String, AtomicInteger>()
+        val events = ConcurrentLinkedQueue<String>()
+        val retained = ConcurrentHashMap.newKeySet<String>()
+        val finished = ConcurrentLinkedQueue<String>()
+
+        fun run(names: List<String>, waveSize: Int?) = runBlocking {
+            deleteInCheckedWaves(
+                items = names,
+                parallelism = 4,
+                waveSize = waveSize,
+                fullCheck = { name ->
+                    events += "check $name"
+                    full(name, fullChecks.getOrPut(name) { AtomicInteger() }.incrementAndGet())
+                },
+                quickCheck = { name -> quick(name) },
+                onChanged = { name -> retained += name },
+                onDeleteStarted = {},
+                deleteOnce = { name ->
+                    events += "delete $name"
+                    delete(name, deletes.getOrPut(name) { AtomicInteger() }.incrementAndGet())
+                },
+                onFinished = { name -> finished += name }
+            )
+        }
+    }
+
+    private val names = (0 until 20).map { "f$it" }
+
+    @Test
+    fun `a wave is fully checked before any of it is deleted`() {
+        val files = Files()
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertTrue(outcomes.values.all { it == GuardedDeleteOutcome.DELETED })
+        assertEquals(names.toSet(), outcomes.keys)
+        assertEquals(names.sorted(), files.finished.sorted())
+        val events = files.events.toList()
+        names.chunked(8).forEach { wave ->
+            val lastCheck = wave.maxOf { events.indexOf("check $it") }
+            val firstDelete = wave.minOf { events.indexOf("delete $it") }
+            assertTrue(lastCheck < firstDelete)
+        }
+        assertTrue(files.fullChecks.values.all { it.get() == 1 })
+    }
+
+    @Test
+    fun `a source changed after its content check is kept`() {
+        val files = Files(quick = { if (it == "f3") SourceRecheck.CHANGED else SourceRecheck.UNCHANGED })
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertEquals(GuardedDeleteOutcome.CHANGED, outcomes["f3"])
+        assertEquals(setOf("f3"), files.retained.toSet())
+        assertFalse(files.deletes.containsKey("f3"))
+        assertEquals(19, files.deletes.size)
+    }
+
+    @Test
+    fun `an inconclusive attribute check repeats the content check`() {
+        val files = Files(
+            quick = { if (it == "f3") null else SourceRecheck.UNCHANGED },
+            full = { name, n -> if (name == "f3" && n == 2) SourceRecheck.UNAVAILABLE else SourceRecheck.UNCHANGED }
+        )
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertEquals(2, files.fullChecks.getValue("f3").get())
+        assertEquals(GuardedDeleteOutcome.UNAVAILABLE, outcomes["f3"])
+        assertFalse(files.deletes.containsKey("f3"))
+    }
+
+    @Test
+    fun `a retry checks the content again and never reuses the first result`() {
+        val files = Files(
+            delete = { name, _ -> name != "f3" && name != "f5" },
+            full = { name, n -> if (name == "f3" && n == 2) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED }
+        )
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertEquals(GuardedDeleteOutcome.CHANGED, outcomes["f3"])
+        assertEquals(1, files.deletes.getValue("f3").get())
+        assertEquals(GuardedDeleteOutcome.DELETE_FAILED, outcomes["f5"])
+        assertEquals(3, files.deletes.getValue("f5").get())
+        assertEquals(3, files.fullChecks.getValue("f5").get())
+    }
+
+    @Test
+    fun `without waves every file is fully checked right before its delete`() {
+        val files = Files(
+            quick = { error("not used without waves") },
+            full = { name, _ -> if (name == "f3") SourceRecheck.CHANGED else SourceRecheck.UNCHANGED }
+        )
+        val outcomes = files.run(names, waveSize = null)
+
+        assertEquals(GuardedDeleteOutcome.CHANGED, outcomes["f3"])
+        assertEquals(19, outcomes.values.count { it == GuardedDeleteOutcome.DELETED })
+        val events = files.events.toList()
+        (names - "f3").forEach { assertTrue(events.indexOf("check $it") < events.indexOf("delete $it")) }
+    }
+}

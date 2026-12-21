@@ -827,7 +827,8 @@ internal class ManagedDownloadMigrationFinalizer(
         progressTracker: ManagedMigrationProgressReporter? = null,
         requireUnchangedSources: Boolean = false,
         onSourcesRetained: suspend (Set<String>) -> Unit = {},
-        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)? = null
+        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)? = null,
+        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)? = null
     ): ManagedMigrationCleanupResult = coroutineScope {
         if (copiedEntries.isEmpty()) {
             return@coroutineScope ManagedMigrationCleanupResult(
@@ -913,6 +914,13 @@ internal class ManagedDownloadMigrationFinalizer(
                 // 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
                 // 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
                 val sourceGuard = if (requireUnchangedSources) {
+                    val copiesByReference = if (checkSourceContent == null) {
+                        emptyMap()
+                    } else {
+                        deletionReferencesByIndex.associate { (index, reference) ->
+                            reference.externalReference to copiedEntries[index]
+                        }
+                    }
                     MigrationSourceGuard(
                         expectations = deletionReferencesByIndex.associate { (index, reference) ->
                             val source = copiedEntries[index].original.entry
@@ -924,14 +932,17 @@ internal class ManagedDownloadMigrationFinalizer(
                         },
                         onSourcesRetained = onSourcesRetained,
                         contentCheck = checkSourceContent?.let { check ->
-                            val copiesByReference = deletionReferencesByIndex.associate { (index, reference) ->
-                                reference.externalReference to copiedEntries[index]
-                            }
                             val contentCheck: suspend (String) -> MigrationSourceContentCheck = { reference ->
                                 copiesByReference[reference]?.let { copy -> check(copy) }
                                     ?: MigrationSourceContentCheck.UNVERIFIED
                             }
                             contentCheck
+                        },
+                        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck?.let { check ->
+                            val targetCheck: suspend (String) -> Boolean = { reference ->
+                                copiesByReference[reference]?.let { copy -> check(copy) } ?: false
+                            }
+                            targetCheck
                         }
                     )
                 } else {

@@ -465,18 +465,26 @@ internal class ManagedDownloadStorageMigrationAttempt(
      * - 源文件和复制时记下的原始字节摘要比较；没有记下时，音频、封面、歌词是逐字节副本，和目标摘要比较；
      *   元数据的目标是改写过的，没有原始摘要就证明不了源文件没变，留在旧目录
      */
-    private suspend fun checkSourceBeforeDelete(copy: CopiedMigrationEntry): MigrationSourceContentCheck {
+    private suspend fun checkSourceBeforeDelete(
+        targetRoot: RootHandle,
+        copy: CopiedMigrationEntry,
+        checkedTargets: MutableMap<String, StoredEntry>
+    ): MigrationSourceContentCheck {
         val reference = copy.original.entry.reference
         val recordedSourceDigest = (persistedCopyReceipts[reference] ?: persistedCopyReceipts[reference.trim()])
             ?.sourceDigest
             ?.takeIf(String::isNotBlank)
         val verifiedTargetDigest = copy.verifiedTargetDigest ?: return MigrationSourceContentCheck.UNVERIFIED
         return try {
+            // 先记下目标的属性再读内容：读完以后目标又变了，删除前比较属性就能看出来
+            checkedTargets.remove(reference)
+            val targetBefore = lookupMigrationTargetEntry(context, targetRoot, copy.copiedEntry)
             val targetDigest = migrationReceipts.readMigrationTargetDigest(context, copy.copiedEntry)
             if (!targetDigest.equals(verifiedTargetDigest, ignoreCase = true)) {
                 NPLogger.w(TAG, "删源前目标已不是校验过的内容，这次不删源文件: ${copy.copiedEntry.name}")
                 return MigrationSourceContentCheck.UNVERIFIED
             }
+            if (targetBefore is MigrationTargetLookup.Found) checkedTargets[reference] = targetBefore.entry
             if (recordedSourceDigest == null && ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name)) {
                 return MigrationSourceContentCheck.SOURCE_CHANGED
             }
@@ -492,6 +500,19 @@ internal class ManagedDownloadStorageMigrationAttempt(
             NPLogger.w(TAG, "删源前无法按内容核对，这次不删: ${copy.original.entry.name}", error)
             MigrationSourceContentCheck.UNVERIFIED
         }
+    }
+
+    /** 目标的大小和修改时间还和读内容之前一样；任何一项拿不到都算说不准，由调用方重新按内容核对 */
+    private suspend fun isTargetUnchangedSince(
+        targetRoot: RootHandle,
+        copy: CopiedMigrationEntry,
+        checked: StoredEntry?
+    ): Boolean {
+        if (checked == null || checked.sizeBytes <= 0L || checked.lastModifiedMs <= 0L) return false
+        val current = lookupMigrationTargetEntry(context, targetRoot, copy.copiedEntry)
+        return current is MigrationTargetLookup.Found &&
+            current.entry.sizeBytes == checked.sizeBytes &&
+            current.entry.lastModifiedMs == checked.lastModifiedMs
     }
 
     /** 元数据重新生成时要用的封面、歌词目标名：和修复时同一套 */
@@ -766,6 +787,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
             MigrationCleanupStep.DELETING_SOURCES,
             plannedCopies.size
         )
+        // 按内容核对时记下的目标属性，删除前拿来确认目标没再变
+        val checkedTargets = java.util.concurrent.ConcurrentHashMap<String, StoredEntry>()
         val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed(
             context = context,
             copiedEntries = plannedCopies,
@@ -776,9 +799,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
             // 缺失的目标是按源文件重建的；原来遇到这种状态会整批停下、不删源。重建过以后（含之前几次运行），
             // 每批删除前按内容核对：大小和时间没变、内容变了的情况，属性比较看不出来
             checkSourceContent = if (verifiedJournal.sourceContentCheckRequired) {
-                { copy -> checkSourceBeforeDelete(copy) }
+                { copy -> checkSourceBeforeDelete(targetRoot, copy, checkedTargets) }
             } else {
                 null
+            },
+            targetUnchangedSinceContentCheck = { copy ->
+                isTargetUnchangedSince(targetRoot, copy, checkedTargets[copy.original.entry.reference])
             },
             onSourcesRetained = { references ->
                 committingJournal = committingJournal.copy(
