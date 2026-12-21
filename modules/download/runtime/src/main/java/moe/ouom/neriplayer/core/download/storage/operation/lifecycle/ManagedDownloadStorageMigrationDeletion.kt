@@ -676,7 +676,7 @@ internal enum class GuardedDeleteOutcome { DELETED, CHANGED, UNAVAILABLE, DELETE
  * 1. 整批并行做完整核对，并准备批量删除（[prepareBatchDelete]，只读）；
  * 2. 整批并行做一次 [quickCheck]，仍没变的用一次 [deleteBatch] 调用一起删，它返回确认删掉的那些；
  * 3. 没进批量的逐个删除：紧挨着删除之前 [quickCheck]，说不准（null）就重新完整核对。
- * 批量没删掉的和要重试的总是重新完整核对，不沿用之前的结论。一个文件最多逐个删 [MIGRATION_GUARDED_DELETE_ATTEMPTS] 次
+ * 任何一次核对看到变化就保留，不再查第二次。批量没删掉的和要重试的总是重新完整核对，不沿用之前的结论。一个文件最多逐个删 [MIGRATION_GUARDED_DELETE_ATTEMPTS] 次
  */
 internal suspend fun <T : Any> deleteInCheckedWaves(
     items: List<T>,
@@ -728,9 +728,10 @@ internal suspend fun <T : Any> deleteInCheckedWaves(
             check to (check == SourceRecheck.UNCHANGED && prepareBatchDelete(item))
         }
         val prechecked = checked.associateTo(HashMap<T, SourceRecheck?>()) { (item, result) -> item to result.first }
-        val batch = inParallel(checked.filter { it.second.second }.map { it.first }) { item -> quickCheck(item) }
-            .filter { (_, check) -> check == SourceRecheck.UNCHANGED }
-            .map { it.first }
+        val rechecked = inParallel(checked.filter { it.second.second }.map { it.first }) { item -> quickCheck(item) }
+        val batch = rechecked.filter { (_, check) -> check == SourceRecheck.UNCHANGED }.map { it.first }
+        // 这次看到的变化就是最后结论：CHANGED 直接保留，UNAVAILABLE 这次不删，说不准（null）重新完整核对
+        rechecked.forEach { (item, check) -> if (check != SourceRecheck.UNCHANGED) prechecked[item] = check }
         if (batch.isNotEmpty()) {
             batch.forEach(onDeleteStarted)
             val deleted = withContext(Dispatchers.IO) { deleteBatch(batch) }

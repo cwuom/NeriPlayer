@@ -150,4 +150,27 @@ class MigrationCheckedWaveDeletionTest {
         assertEquals(2, files.fullChecks.getValue("f5").get())
         assertEquals(names.sorted(), files.finished.sorted())
     }
+
+    @Test
+    fun `a change seen before the batch is final even if the file looks unchanged later`() {
+        val quickCalls = ConcurrentHashMap<String, AtomicInteger>()
+        val files = Files(
+            batchable = { true },
+            quick = { name ->
+                val call = quickCalls.getOrPut(name) { AtomicInteger() }.incrementAndGet()
+                when {
+                    name == "f3" && call == 1 -> SourceRecheck.CHANGED
+                    name == "f5" && call == 1 -> SourceRecheck.UNAVAILABLE
+                    else -> SourceRecheck.UNCHANGED
+                }
+            }
+        )
+        val outcomes = files.run(names, waveSize = 8)
+
+        assertEquals(GuardedDeleteOutcome.CHANGED, outcomes["f3"])
+        assertEquals(setOf("f3"), files.retained.toSet())
+        assertEquals(GuardedDeleteOutcome.UNAVAILABLE, outcomes["f5"])
+        assertTrue(files.deletes.isEmpty())
+        assertFalse(files.batches.flatten().any { it == "f3" || it == "f5" })
+    }
 }
