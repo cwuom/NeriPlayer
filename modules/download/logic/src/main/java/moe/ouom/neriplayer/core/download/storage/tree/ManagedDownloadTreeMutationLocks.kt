@@ -22,7 +22,8 @@ object ManagedDownloadTreeMutationLocks {
     // 备份名是 "." + 原名 + "." + UUID + ".backup"，比原名多 45 字节，单个文件名上限 255 字节
     private const val CONCURRENT_COMMIT_MAX_NAME_BYTES = 200
     private const val FAT_INVALID_CHARACTERS = "\"*/:<>?\\|"
-    private val PROVIDER_NUMBERED_NAME = Regex(""".*\s\(\d+\)(\.[^.]*)?""")
+    private val PROVIDER_NUMBERED_NAME = Regex(""".*\s\(\d+\)(\.[^.]*)?""", RegexOption.DOT_MATCHES_ALL)
+    private val COMBINING_MARKS = Regex("""\p{M}+""")
     private val folderLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
     private val entryStripes = Array(ENTRY_STRIPE_COUNT) { Any() }
 
@@ -75,8 +76,12 @@ object ManagedDownloadTreeMutationLocks {
     }
 
     private fun isProviderRewrittenChar(character: Char): Boolean {
-        return character.code < 0x20 || character.code == 0x7F || character in FAT_INVALID_CHARACTERS ||
-            Character.isSurrogate(character)
+        return character in FAT_INVALID_CHARACTERS || Character.isSurrogate(character) ||
+            when (Character.getType(character).toByte()) {
+                Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR,
+                Character.PARAGRAPH_SEPARATOR, Character.UNASSIGNED, Character.PRIVATE_USE -> true
+                else -> false
+            }
     }
 
     internal fun <T> withFolderKeyLock(folderKey: String, block: () -> T): T {
@@ -107,8 +112,13 @@ object ManagedDownloadTreeMutationLocks {
         return Math.floorMod("$folderKey|${entryName(displayName)}".hashCode(), ENTRY_STRIPE_COUNT)
     }
 
+    /**
+     * 文件名锁的键宁可把不同名字并到一起，也不能让文件系统认为相同的两个名字落到不同的锁
+     * 兼容分解后去掉组合符号，再大写后小写，覆盖大小写折叠（ß/SS、K/K）和 NFC/NFD 写法
+     */
     internal fun entryName(displayName: String): String {
-        return Normalizer.normalize(displayName, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+        val decomposed = Normalizer.normalize(displayName, Normalizer.Form.NFKD)
+        return COMBINING_MARKS.replace(decomposed, "").uppercase(Locale.ROOT).lowercase(Locale.ROOT)
     }
 
     internal fun isFolderWriteLocked(folderKey: String): Boolean = folderLock(folderKey).isWriteLocked

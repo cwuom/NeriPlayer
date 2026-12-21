@@ -146,6 +146,11 @@ class ManagedDownloadTreeMutationLocksTest {
             "song (12)",
             "song\u0001.flac",
             "\uD83C.flac",
+            "x\u2028t (1).lrc",
+            "x\u2029t.lrc",
+            "x\u0085t.lrc",
+            "zero\u200Bwidth.flac",
+            "rtl\u202Eflac.txt",
             "长".repeat(67) + ".flac"
         ).forEach { name ->
             assertFalse(name, ManagedDownloadTreeMutationLocks.isConcurrentCommitSafeName(name))
@@ -179,6 +184,24 @@ class ManagedDownloadTreeMutationLocksTest {
                 ManagedDownloadTreeMutationLocks.withCommitKeyLock(folder, "x (1).lrc", true) { true }
             }
         )
+    }
+
+    @Test
+    fun `names the file system folds together share one lock`() {
+        listOf(
+            "Stra\u00dfe.flac" to "STRASSE.flac",
+            "\u212Aelvin.flac" to "kelvin.flac",
+            "\u0130stanbul.flac" to "istanbul.flac",
+            "\u03a3\u03bf\u03c6\u03b9\u03b1.flac" to "\u03c3\u03bf\u03c6\u03b9\u03b1.FLAC",
+            "\uFB00.flac" to "ff.flac",
+            "Caf\u00e9.flac" to "cafe\u0301.flac"
+        ).forEach { (first, second) ->
+            assertEquals(
+                "$first / $second",
+                ManagedDownloadTreeMutationLocks.entryName(first),
+                ManagedDownloadTreeMutationLocks.entryName(second)
+            )
+        }
     }
 
     private fun assertWaitsWhileHeld(
