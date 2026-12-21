@@ -1744,8 +1744,8 @@ fun NowPlayingScreen(
                                         onShowQualitySwitch = { showQualitySwitchDialog = true },
                                         startWithListenTogether = startWithListenTogether,
                                         toolbar = coverToolbarActions,
-                                        onOpenLyrics = portraitLyricsPageAction(
-                                            useWideLandscapeLayout, coverLyricsAvailable, onShowLyricsScreenChange
+                                        onOpenLyrics = nowPlayingLyricsPageAction(
+                                            tabletLandscape, isLyricsMode, coverLyricsAvailable, onShowLyricsScreenChange
                                         ),
                                         onEnterArtist = onEnterArtist,
                                         onEnterPlaylist = onEnterPlaylist,

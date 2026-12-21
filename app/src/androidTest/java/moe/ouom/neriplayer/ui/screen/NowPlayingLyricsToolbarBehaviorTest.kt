@@ -17,7 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
-import moe.ouom.neriplayer.ui.screen.nowplaying.portraitLyricsPageAction
+import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingLyricsPageAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -144,7 +144,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
     }
 
     @Test
-    fun wideLayoutDoesNotOfferASeparateLyricsPage() {
+    fun tabletLandscapeDoesNotOfferASeparateLyricsPage() {
         render(wideLandscape = true)
         composeRule.runOnIdle { sheetVisible.value = true }
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists()
@@ -227,8 +227,10 @@ class NowPlayingLyricsToolbarBehaviorTest {
                                     onEnterAlbum = { error("歌词行为入口不能进入专辑") },
                                     onNavigateUp = { error("歌词行为入口不能退出播放页") },
                                     onShowQualitySwitch = { error("歌词行为入口不能切换音质") },
-                                    onOpenLyrics = portraitLyricsPageAction(
-                                        wideLandscape, lyricContent.lyrics.isNotEmpty()
+                                    onOpenLyrics = nowPlayingLyricsPageAction(
+                                        tabletLandscape = wideLandscape,
+                                        isLyricsMode = !forward,
+                                        hasLyrics = lyricContent.lyrics.isNotEmpty()
                                     ) { currentPage.intValue = if (it) LyricsPage else CoverPage },
                                     toolbar = actions
                                 ),
