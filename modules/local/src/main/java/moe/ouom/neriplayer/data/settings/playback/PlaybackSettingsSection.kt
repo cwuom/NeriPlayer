@@ -56,7 +56,7 @@ abstract class PlaybackSettingsSection protected constructor() {
         defaultValue = false,
         titleRes = CoreCommonR.string.settings_netease_playlist_sync,
         descriptionRes = CoreCommonR.string.settings_netease_playlist_sync_desc,
-        icon = AutoSettingIcon.LibraryMusic
+        icon = AutoSettingIcon.PlaylistFavorite
     )
 
     @AutoSetting(

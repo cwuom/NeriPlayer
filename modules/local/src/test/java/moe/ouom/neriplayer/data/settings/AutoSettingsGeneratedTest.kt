@@ -622,6 +622,12 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun neteasePlaylistSyncUsesADistinctIconFromMusicServerSync() {
+        val playback = AutoSettingsSchema.playback
+        assertNotEquals(playback.serverPlayHistorySyncEnabled.icon, playback.neteasePlaylistSyncEnabled.icon)
+    }
+
+    @Test
     fun neteasePlaylistSyncRequiresLocalOptIn() {
         val setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled
         val metadata = AutoSettingsMetadata.requireSetting(AutoSettingsKeys.NETEASE_PLAYLIST_SYNC_ENABLED)
