@@ -73,6 +73,18 @@ internal class ManagedDownloadStorageMigrationReceipts(
         rereadEveryTarget: Boolean = false
     ) = verifyMigrationCleanupReceiptsImpl(context, targetRoot, journal, rereadEveryTarget)
 
+    /**
+     * 和 [verifyMigrationCleanupReceipts] 一样重新读取每个目标，但摘要对不上时不抛出，
+     * 而是连同刚核对过身份的当前文档一起返回，交给救援路径决定；
+     * 目标不可用、文档身份变化和读取失败照旧抛出
+     */
+    internal suspend fun collectChangedMigrationCleanupTargets(
+        context: Context,
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal
+    ): List<ChangedMigrationCleanupTarget> =
+        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal)
+
     internal suspend fun buildMigrationTargetIndexFromReceipts(
         context: Context,
         targetRoot: RootHandle,
@@ -330,6 +342,39 @@ internal class ManagedDownloadStorageMigrationReceipts(
         }.awaitAll()
     }
 
+    internal suspend fun collectChangedMigrationCleanupTargetsImpl(
+        context: Context,
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal
+    ): List<ChangedMigrationCleanupTarget> = coroutineScope {
+        if (journal.cleanupReceipts.isEmpty()) return@coroutineScope emptyList()
+        val verificationLimiter = Semaphore(
+            migrationRewriteParallelism(targetRoot).coerceAtLeast(1)
+        )
+        journal.cleanupReceipts.map { receipt ->
+            async(Dispatchers.IO) {
+                verificationLimiter.withPermit {
+                    val target = statMigrationTargetEntry(
+                        context = context,
+                        targetRoot = targetRoot,
+                        expected = receipt.targetEntry
+                    ) ?: throw ManagedDownloadMigrationException.transient(
+                        "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
+                    )
+                    if (!areEquivalentMigrationTargetIdentity(receipt.targetEntry, target)) {
+                        throw ManagedDownloadMigrationException.targetChanged(
+                            "迁移清理凭据目标文档已变化: ${receipt.targetEntry.name}"
+                        )
+                    }
+                    // 救援前必须重新读取每个目标，不按大小和时间复用旧摘要
+                    val digest = readMigrationTargetDigest(context, target)
+                    ChangedMigrationCleanupTarget(receipt, currentTarget = target)
+                        .takeUnless { digest.equals(receipt.targetDigest, ignoreCase = true) }
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     internal suspend fun verifyCommittedMigrationReplacementJournal(
         context: Context,
         targetRoot: RootHandle,
@@ -448,6 +493,12 @@ internal class ManagedDownloadStorageMigrationReceipts(
         }
     }
 }
+
+/** 救援路径看到的不一致目标：摘要对不上；currentTarget 是刚核对过文档身份的那份目标 */
+internal data class ChangedMigrationCleanupTarget(
+    val receipt: ManagedMigrationCleanupReceipt,
+    val currentTarget: StoredEntry
+)
 
 internal fun isRestoredMigrationReplacementTarget(
     expectedTarget: StoredEntry,

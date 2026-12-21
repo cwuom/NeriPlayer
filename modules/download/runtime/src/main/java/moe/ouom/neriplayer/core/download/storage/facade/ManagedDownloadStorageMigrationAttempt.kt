@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadM
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationNamePlanner
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationEntry
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationNamePlan
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationProgressReporter
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -28,6 +29,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.resolveMinimumMi
 import moe.ouom.neriplayer.core.download.storage.migration.plan.toCopiedMigrationEntry
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressSession
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.ManagedDownloadMigrationFinalizer
+import moe.ouom.neriplayer.core.download.storage.migration.recovery.ManagedMetadataRepairCandidate
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.committedMigrationReceiptsMeetAudioMinimum
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.hasCompleteMigrationCleanupReceipts
 import moe.ouom.neriplayer.core.download.storage.migration.recovery.mergePersistedMigrationCleanupReceipts
@@ -534,15 +536,25 @@ internal class ManagedDownloadStorageMigrationAttempt(
             targetRoot = targetRoot,
             journal = journal
         )
-        migrationReceipts.verifyMigrationCleanupReceipts(
+        val changedTargets = migrationReceipts.collectChangedMigrationCleanupTargets(
             context = context,
             targetRoot = targetRoot,
-            journal = journal,
-            rereadEveryTarget = true
+            journal = journal
         )
+        val verifiedJournal = if (changedTargets.isEmpty()) {
+            journal
+        } else {
+            repairChangedMetadataTargets(
+                targetRoot = targetRoot,
+                journal = journal,
+                changedTargets = changedTargets,
+                managedSources = managedSources,
+                remainingPlannedFiles = remainingPlannedFiles
+            )
+        }
         if (
             targetPreviouslyCommitted ||
-            !committedMigrationReceiptsMeetAudioMinimum(journal, source.minimumAudioCount)
+            !committedMigrationReceiptsMeetAudioMinimum(verifiedJournal, source.minimumAudioCount)
         ) {
             migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
                 context = context,
@@ -551,8 +563,11 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 minimumAudioCount = source.minimumAudioCount
             )
         }
+        val verifiedReceiptsBySource = verifiedJournal.cleanupReceipts.associateBy { receipt ->
+            receipt.sourceReference.trim()
+        }
         val remainingCopies = remainingPlannedFiles.map { remaining ->
-            val receipt = checkNotNull(cleanupReceiptsBySource[remaining.entry.reference.trim()])
+            val receipt = checkNotNull(verifiedReceiptsBySource[remaining.entry.reference.trim()])
             CopiedMigrationEntry(
                 original = remaining,
                 copiedEntry = receipt.targetEntry,
@@ -561,9 +576,9 @@ internal class ManagedDownloadStorageMigrationAttempt(
             )
         }
         val progressTracker = ManagedMigrationProgressReporter(
-            totalFiles = journal.cleanupReceipts.size,
-            totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
-            metadataFilesTotal = journal.cleanupReceipts.count {
+            totalFiles = verifiedJournal.cleanupReceipts.size,
+            totalBytes = verifiedJournal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
+            metadataFilesTotal = verifiedJournal.cleanupReceipts.count {
                 ManagedDownloadTreeNaming.isMetadataName(it.sourceName)
             },
             onProgress = { progress ->
@@ -580,7 +595,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         )
         if (cleanupResult.failedFiles == 0) {
             onReplacementJournalUpdated(
-                journal.copy(
+                verifiedJournal.copy(
                     phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
                     cleanupComplete = true
                 )
@@ -604,11 +619,115 @@ internal class ManagedDownloadStorageMigrationAttempt(
         progressTracker.finishAll()
         snapshotPublication.invalidateSnapshotCache(context)
         return MigrationResult(
-            movedFiles = journal.cleanupReceipts.size,
+            movedFiles = verifiedJournal.cleanupReceipts.size,
             skippedFiles = 0,
             cleanupFailedFiles = cleanupResult.failedFiles,
             cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
         )
+    }
+
+    /**
+     * 清理凭据对不上的目标只允许是源文件仍在、且与计划一致的元数据。按源文件算出的内容必须
+     * 等于首次校验通过的那份目标（摘要相同），写回后把全部目标重新读一遍，然后才删除源文件。
+     * 音频、封面、歌词、源已删除的元数据，或原名下找不到的目标，照旧拒绝，不删任何东西
+     */
+    private suspend fun repairChangedMetadataTargets(
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal,
+        changedTargets: List<ChangedMigrationCleanupTarget>,
+        managedSources: List<ManagedMigrationEntry>,
+        remainingPlannedFiles: List<ManagedMigrationEntry>
+    ): ManagedMigrationReplacementJournal {
+        val managedByReference = managedSources.associateBy { it.entry.reference.trim() }
+        val remainingByReference = remainingPlannedFiles.associateBy { it.entry.reference.trim() }
+        val candidates = changedTargets.map { changed ->
+            val receipt = changed.receipt
+            val reference = receipt.sourceReference.trim()
+            val source = managedByReference[reference]
+            if (
+                !ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName) ||
+                source == null ||
+                reference !in remainingByReference
+            ) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "迁移清理凭据目标内容已变化: ${receipt.targetEntry.name}"
+                )
+            }
+            ManagedMetadataRepairCandidate(
+                copied = CopiedMigrationEntry(
+                    original = source,
+                    copiedEntry = changed.currentTarget,
+                    createdNew = false,
+                    verifiedTargetDigest = receipt.targetDigest
+                ),
+                originalTargetDigest = receipt.targetDigest
+            )
+        }
+        val assetCopies = journal.cleanupReceipts
+            .filterNot { ManagedDownloadTreeNaming.isMetadataName(it.sourceName) }
+            .map { receipt ->
+                val reference = receipt.sourceReference.trim()
+                val original = managedByReference[reference]
+                    ?: remainingByReference[reference]
+                    ?: ManagedMigrationEntry(
+                        subdirectory = receipt.sourceSubdirectory,
+                        // 与清单恢复路径相同的源条目形状：源文件已删，只剩引用；
+                        // 别名不全时算出的内容与首次摘要对不上，修复会被拒绝
+                        entry = StoredEntry(
+                            name = receipt.sourceName,
+                            reference = reference,
+                            mediaUri = reference,
+                            localFilePath = reference.takeIf { it.startsWith("/") },
+                            sizeBytes = 0L,
+                            lastModifiedMs = 0L,
+                            isDirectory = false
+                        )
+                    )
+                CopiedMigrationEntry(
+                    original = original,
+                    copiedEntry = receipt.targetEntry,
+                    createdNew = false,
+                    verifiedTargetDigest = receipt.targetDigest
+                )
+            }
+        NPLogger.w(
+            TAG,
+            "迁移目标元数据与清理凭据不一致，源文件仍在，按源文件恢复首次校验的内容: " +
+                "count=${candidates.size}"
+        )
+        val repaired = migrationFinalizer.repairChangedMetadataTargets(
+            context = context,
+            targetRoot = targetRoot,
+            assetCopies = assetCopies,
+            candidates = candidates
+        )
+        // 摘要不变；只有写入换了文档身份时才需要把新文档记进凭据
+        val movedTargets = repaired
+            .filterNot { copied ->
+                val receipt = changedTargets.first {
+                    it.receipt.sourceReference.trim() == copied.original.entry.reference.trim()
+                }.receipt
+                areEquivalentMigrationTargetIdentity(receipt.targetEntry, copied.copiedEntry)
+            }
+            .associateBy { it.original.entry.reference.trim() }
+        val repairedJournal = if (movedTargets.isEmpty()) {
+            journal
+        } else {
+            journal.copy(
+                cleanupReceipts = journal.cleanupReceipts.map { receipt ->
+                    val copied = movedTargets[receipt.sourceReference.trim()] ?: return@map receipt
+                    receipt.copy(targetEntry = copied.copiedEntry)
+                }
+            ).also { updated -> onReplacementJournalUpdated(updated) }
+        }
+        // 修复花了时间，删源前把全部目标按凭据重新读一遍，修复项的摘要必须回到首次校验的摘要
+        migrationReceipts.verifyMigrationCleanupReceipts(
+            context = context,
+            targetRoot = targetRoot,
+            journal = repairedJournal,
+            rereadEveryTarget = true
+        )
+        return repairedJournal
     }
 
     private suspend fun prepareMigrationCopies(

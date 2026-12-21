@@ -56,6 +56,18 @@ import moe.ouom.neriplayer.core.download.StoredEntry
 
 private const val SLOW_METADATA_REWRITE_IO_LOG_MS = 1_000L
 
+/** 旧版本恢复失败时唯一会改写的字段，修复只容忍这一项不同 */
+private const val REPAIRABLE_METADATA_FIELD = "sourceModifiedAtMs"
+
+/**
+ * 清理凭据对不上的元数据目标：copied.copiedEntry 是刚核对过文档身份的当前目标，
+ * originalTargetDigest 是首次校验通过时记下的摘要
+ */
+internal data class ManagedMetadataRepairCandidate(
+    val copied: CopiedMigrationEntry,
+    val originalTargetDigest: String
+)
+
 internal data class ManagedMigrationTargetLayoutEntry(
     val subdirectory: String?,
     val name: String,
@@ -238,6 +250,125 @@ internal class ManagedDownloadMigrationFinalizer(
                 sourceEntry = sourceEntry
             )
         }
+    }
+
+    /**
+     * 旧版本恢复失败时会按另一套时间补全重写目标元数据，内容只差 sourceModifiedAtMs，
+     * 和目录清理凭据的摘要对不上，迁移就永远停在删除源文件的半路。
+     *
+     * 源元数据还在时，按源文件和完整引用表重新算出目标内容，必须同时满足：
+     * - 算出的字节摘要等于清理凭据里首次校验通过的摘要（恢复的就是当初校验过的那份目标）；
+     * - 当前目标除 sourceModifiedAtMs（必须是正整数）外与算出的内容完全一致，不覆盖其他任何改动。
+     * 全部候选核对通过后才开始写，并且只写入刚核对过身份的那份文档，不按名称另找。
+     * 任何一项对不上都抛出 targetChanged，不写任何东西
+     */
+    suspend fun repairChangedMetadataTargets(
+        context: Context,
+        targetRoot: ManagedDownloadRootHandle,
+        assetCopies: List<CopiedMigrationEntry>,
+        candidates: List<ManagedMetadataRepairCandidate>
+    ): List<CopiedMigrationEntry> {
+        if (candidates.isEmpty()) return emptyList()
+        val render = finalMetadataRenderer(assetCopies)
+        val repairs = candidates.map { candidate ->
+            val copied = candidate.copied
+            require(ManagedDownloadTreeNaming.isMetadataName(copied.original.entry.name)) {
+                "只能修复元数据目标: ${copied.original.entry.name}"
+            }
+            val sourceText = readRepairText(context, copied.original.entry.reference, copied)
+            val expected = try {
+                render(copied.original, sourceText)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: org.json.JSONException) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "待修复的源元数据无法解析: ${copied.original.entry.name}",
+                    error
+                )
+            }
+            val expectedDigest = sha256MigrationContent(
+                ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
+            )
+            if (!expectedDigest.equals(candidate.originalTargetDigest, ignoreCase = true)) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "修复内容与首次校验通过的目标不一致: ${copied.copiedEntry.name}"
+                )
+            }
+            val targetText = readRepairText(context, copied.copiedEntry.reference, copied)
+            if (!differsOnlyInRepairableField(expected, targetText)) {
+                throw ManagedDownloadMigrationException.targetChanged(
+                    "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
+                )
+            }
+            Triple(copied, expected, expectedDigest)
+        }
+        return repairs.map { (copied, expected, expectedDigest) ->
+            val rewritten = try {
+                writeRootTextWithKnownEntry(
+                    context,
+                    targetRoot,
+                    copied.copiedEntry.name,
+                    expected,
+                    copied.copiedEntry
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                throw ManagedDownloadMigrationException.transient(
+                    "修复迁移目标元数据暂时失败: ${copied.copiedEntry.name}",
+                    error
+                )
+            } ?: throw ManagedDownloadMigrationException.transient(
+                "修复迁移目标元数据暂时失败: ${copied.copiedEntry.name}"
+            )
+            try {
+                restoreLastModified(context, rewritten, copied.original.entry.lastModifiedMs)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                throw ManagedDownloadMigrationException.transient(
+                    "恢复修复后元数据时间暂时失败: ${rewritten.name}",
+                    error
+                )
+            }
+            copied.copy(copiedEntry = rewritten, verifiedTargetDigest = expectedDigest)
+        }
+    }
+
+    private fun differsOnlyInRepairableField(expected: String, target: String): Boolean {
+        return try {
+            val expectedJson = JSONObject(expected)
+            val targetJson = JSONObject(target)
+            if (targetJson.has(REPAIRABLE_METADATA_FIELD)) {
+                val value = targetJson.get(REPAIRABLE_METADATA_FIELD)
+                val valid = (value is Int || value is Long) && (value as Number).toLong() > 0L
+                if (!valid) return false
+            }
+            expectedJson.remove(REPAIRABLE_METADATA_FIELD)
+            targetJson.remove(REPAIRABLE_METADATA_FIELD)
+            areEquivalentJsonValues(expectedJson, targetJson)
+        } catch (error: org.json.JSONException) {
+            false
+        }
+    }
+
+    private fun readRepairText(
+        context: Context,
+        reference: String,
+        copied: CopiedMigrationEntry
+    ): String {
+        return try {
+            readText(context, reference)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            throw ManagedDownloadMigrationException.transient(
+                "读取待修复元数据暂时失败: ${copied.copiedEntry.name}",
+                error
+            )
+        } ?: throw ManagedDownloadMigrationException.transient(
+            "读取待修复元数据暂时失败: ${copied.copiedEntry.name}"
+        )
     }
 
     suspend fun rewriteMigratedMetadataReferences(
