@@ -65,8 +65,6 @@ internal fun migrationCleanupStepLabelId(step: MigrationCleanupStep?): Int = whe
         CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_repairing
     MigrationCleanupStep.RECHECKING_TARGETS ->
         CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_rechecking
-    MigrationCleanupStep.CHECKING_SOURCES ->
-        CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_checking_sources
     MigrationCleanupStep.DELETING_SOURCES,
     null -> CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
 }

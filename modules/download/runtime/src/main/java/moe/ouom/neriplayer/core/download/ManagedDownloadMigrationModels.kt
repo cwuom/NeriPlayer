@@ -28,8 +28,6 @@ enum class MigrationCleanupStep {
     CHECKING_TARGETS,
     REPAIRING_METADATA,
     RECHECKING_TARGETS,
-    /** 重建过缺失的目标后，删源前逐个核对旧文件夹里剩下的文件内容 */
-    CHECKING_SOURCES,
     DELETING_SOURCES
 }
 
@@ -127,8 +125,7 @@ private fun cleanupStepFraction(step: MigrationCleanupStep?, stepProgress: Float
         null -> 0.97f to 0.02f
         MigrationCleanupStep.CHECKING_TARGETS -> 0.970f to 0.004f
         MigrationCleanupStep.REPAIRING_METADATA -> 0.974f to 0.006f
-        MigrationCleanupStep.RECHECKING_TARGETS -> 0.980f to 0.002f
-        MigrationCleanupStep.CHECKING_SOURCES -> 0.982f to 0.002f
+        MigrationCleanupStep.RECHECKING_TARGETS -> 0.980f to 0.004f
         MigrationCleanupStep.DELETING_SOURCES -> 0.984f to 0.006f
     }
     return start + stepProgress * width

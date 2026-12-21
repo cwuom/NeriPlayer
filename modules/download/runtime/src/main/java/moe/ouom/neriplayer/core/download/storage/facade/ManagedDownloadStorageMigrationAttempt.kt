@@ -7,7 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.withPermit
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceContentCheck
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.*
 import moe.ouom.neriplayer.core.download.MigrationResult
@@ -460,56 +460,38 @@ internal class ManagedDownloadStorageMigrationAttempt(
      * 任何一项对不上都交回原流程，不删任何东西
      */
     /**
-     * 剩余要删的源文件逐个按内容核对，返回内容已经不同的源引用：
-     * - 复制时记下了源文件原始字节的摘要：直接比较原始字节（元数据也一样，不经过解析）；
-     * - 没有记下：音频、封面、歌词是逐字节副本，和目标摘要比较；元数据的目标是改写过的，
-     *   按首次复制的方式从源文件重新生成后再比较
+     * 删源批次前按内容核对一个文件，用在重建过缺失目标之后（见 sourceContentCheckRequired）：
+     * - 目标必须仍是首次校验过的字节，否则这次不删（目标在核对后被别的应用删掉或改了）；
+     * - 源文件和复制时记下的原始字节摘要比较；没有记下时，音频、封面、歌词是逐字节副本，和目标摘要比较；
+     *   元数据的目标是改写过的，没有原始摘要就证明不了源文件没变，留在旧目录
      */
-    private suspend fun sourcesChangedSinceCopy(
-        targetRoot: RootHandle,
-        copies: List<CopiedMigrationEntry>,
-        assetCopies: List<CopiedMigrationEntry>,
-        progressTracker: ManagedMigrationProgressReporter
-    ): Set<String> = coroutineScope {
-        if (copies.isEmpty()) return@coroutineScope emptySet()
-        fun recordedSourceDigest(copy: CopiedMigrationEntry): String? {
-            val reference = copy.original.entry.reference
-            return (persistedCopyReceipts[reference] ?: persistedCopyReceipts[reference.trim()])
-                ?.sourceDigest
-                ?.takeIf(String::isNotBlank)
-        }
-        val (metadata, assets) = copies.partition { copy ->
-            ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name) &&
-                recordedSourceDigest(copy) == null
-        }
-        NPLogger.i(
-            TAG,
-            "删源前核对源文件内容: total=${copies.size}, " +
-                "rawDigest=${copies.count { recordedSourceDigest(it) != null }}, regenerated=${metadata.size}"
-        )
-        progressTracker.startCleanupStep(MigrationCleanupStep.CHECKING_SOURCES, copies.size)
-        val limiter = kotlinx.coroutines.sync.Semaphore(
-            moe.ouom.neriplayer.core.download.storage.operation.migrationRewriteParallelism(targetRoot).coerceAtLeast(1)
-        )
-        val changedAssets = assets.map { copy ->
-            async(Dispatchers.IO) {
-                limiter.withPermit {
-                    val sourceDigest = migrationReceipts.readMigrationTargetDigest(context, copy.original.entry)
-                    progressTracker.advanceCleanupStep(copy.original.entry.name)
-                    val expectedDigest = recordedSourceDigest(copy) ?: copy.verifiedTargetDigest
-                    copy.original.entry.reference.trim()
-                        .takeUnless { sourceDigest.equals(expectedDigest, ignoreCase = true) }
-                }
+    private suspend fun checkSourceBeforeDelete(copy: CopiedMigrationEntry): MigrationSourceContentCheck {
+        val reference = copy.original.entry.reference
+        val recordedSourceDigest = (persistedCopyReceipts[reference] ?: persistedCopyReceipts[reference.trim()])
+            ?.sourceDigest
+            ?.takeIf(String::isNotBlank)
+        val verifiedTargetDigest = copy.verifiedTargetDigest ?: return MigrationSourceContentCheck.UNVERIFIED
+        return try {
+            val targetDigest = migrationReceipts.readMigrationTargetDigest(context, copy.copiedEntry)
+            if (!targetDigest.equals(verifiedTargetDigest, ignoreCase = true)) {
+                NPLogger.w(TAG, "删源前目标已不是校验过的内容，这次不删源文件: ${copy.copiedEntry.name}")
+                return MigrationSourceContentCheck.UNVERIFIED
             }
+            if (recordedSourceDigest == null && ManagedDownloadTreeNaming.isMetadataName(copy.original.entry.name)) {
+                return MigrationSourceContentCheck.SOURCE_CHANGED
+            }
+            val sourceDigest = migrationReceipts.readMigrationTargetDigest(context, copy.original.entry)
+            if (sourceDigest.equals(recordedSourceDigest ?: verifiedTargetDigest, ignoreCase = true)) {
+                MigrationSourceContentCheck.UNCHANGED
+            } else {
+                MigrationSourceContentCheck.SOURCE_CHANGED
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            NPLogger.w(TAG, "删源前无法按内容核对，这次不删: ${copy.original.entry.name}", error)
+            MigrationSourceContentCheck.UNVERIFIED
         }
-        val changedMetadata = migrationFinalizer.changedMetadataSources(
-            context = context,
-            targetRoot = targetRoot,
-            assetCopies = assetCopies,
-            metadataCopies = metadata,
-            onChecked = progressTracker::advanceCleanupStep
-        )
-        changedAssets.awaitAll().filterNotNullTo(linkedSetOf()) + changedMetadata
     }
 
     /** 元数据重新生成时要用的封面、歌词目标名：和修复时同一套 */
@@ -750,44 +732,38 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 verifiedTargetDigest = receipt.targetDigest
             )
         }
-        // 缺失的目标是按源文件重建的；原来遇到这种状态会整批停下、不删源。重建过以后（含之前几次运行），
-        // 删源前把剩余源文件按内容逐个核对：大小和时间没变、内容变了的情况，属性比较看不出来
-        val contentChangedSources = if (verifiedJournal.sourceContentCheckRequired) {
-            sourcesChangedSinceCopy(
-                targetRoot = targetRoot,
-                copies = plannedCopies,
-                assetCopies = metadataAssetCopies(verifiedJournal, managedSources, remainingPlannedFiles),
-                progressTracker = progressTracker
-            )
-        } else {
-            emptySet()
-        }
-        val remainingCopies = plannedCopies.filterNot { copy ->
-            copy.original.entry.reference.trim() in contentChangedSources
-        }
-        val journalBeforeDeletion = if (contentChangedSources.isEmpty()) {
-            verifiedJournal
-        } else {
-            NPLogger.w(TAG, "源文件内容在复制后变化，留在旧目录: count=${contentChangedSources.size}")
-            verifiedJournal.copy(
-                retainedSourceReferences = verifiedJournal.retainedSourceReferences + contentChangedSources
+        if (verifiedJournal.sourceContentCheckRequired) {
+            NPLogger.i(
+                TAG,
+                "重建过缺失的目标，删源时逐批按内容核对: count=${plannedCopies.size}, " +
+                    "rawDigest=${plannedCopies.count { copy ->
+                        (persistedCopyReceipts[copy.original.entry.reference]
+                            ?: persistedCopyReceipts[copy.original.entry.reference.trim()])?.sourceDigest != null
+                    }}"
             )
         }
         // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
         // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
-        onReplacementJournalUpdated(journalBeforeDeletion)
-        var committingJournal = journalBeforeDeletion
+        onReplacementJournalUpdated(verifiedJournal)
+        var committingJournal = verifiedJournal
         progressTracker.startCleanupStep(
             MigrationCleanupStep.DELETING_SOURCES,
-            remainingCopies.size
+            plannedCopies.size
         )
         val cleanupResult = migrationFinalizer.cleanupMigratedEntriesDetailed(
             context = context,
-            copiedEntries = remainingCopies,
+            copiedEntries = plannedCopies,
             sourceRoot = sourceRoot,
             targetsAlreadyVerified = true,
             progressTracker = progressTracker,
             requireUnchangedSources = true,
+            // 缺失的目标是按源文件重建的；原来遇到这种状态会整批停下、不删源。重建过以后（含之前几次运行），
+            // 每批删除前按内容核对：大小和时间没变、内容变了的情况，属性比较看不出来
+            checkSourceContent = if (verifiedJournal.sourceContentCheckRequired) {
+                { copy -> checkSourceBeforeDelete(copy) }
+            } else {
+                null
+            },
             onSourcesRetained = { references ->
                 committingJournal = committingJournal.copy(
                     retainedSourceReferences = committingJournal.retainedSourceReferences + references

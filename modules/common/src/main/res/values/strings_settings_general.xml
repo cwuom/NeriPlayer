@@ -388,7 +388,6 @@
     <string name="settings_download_directory_migrating_stage_cleanup_checking">正在检查已迁移的文件</string>
     <string name="settings_download_directory_migrating_stage_cleanup_repairing">正在修复已迁移的元数据</string>
     <string name="settings_download_directory_migrating_stage_cleanup_rechecking">正在复查已迁移的文件</string>
-    <string name="settings_download_directory_migrating_stage_cleanup_checking_sources">正在核对旧文件夹里的文件</string>
     <string name="settings_download_directory_migrating_progress_bytes">已复制 %1$s / %2$s</string>
     <string name="settings_download_directory_migrating_verification_progress_bytes">已校验 %1$s / %2$s</string>
     <string name="settings_download_directory_migrating_current">当前：%1$s</string>

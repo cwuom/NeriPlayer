@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
 import moe.ouom.neriplayer.core.download.storage.backend.hasUnresolvedSafReplacement
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceExpectation
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceContentCheck
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceGuard
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceRetentionFailure
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MIGRATION_SOURCE_CHANGED_OPERATION
@@ -288,41 +289,6 @@ internal class ManagedDownloadMigrationFinalizer(
      * 全部候选核对通过后才开始写，并且只写入刚核对过身份的那份文档，不按名称另找。
      * 任何一项对不上都抛出 targetChanged，不写任何东西
      */
-    /**
-     * 源元数据按首次复制时的方式重新生成，摘要和目标首次校验的摘要比较。返回对不上（含解析不了）的源引用；
-     * 读取失败抛 transient，什么都不删
-     */
-    suspend fun changedMetadataSources(
-        context: Context,
-        targetRoot: ManagedDownloadRootHandle,
-        assetCopies: List<CopiedMigrationEntry>,
-        metadataCopies: List<CopiedMigrationEntry>,
-        onChecked: (String) -> Unit = {}
-    ): Set<String> = coroutineScope {
-        if (metadataCopies.isEmpty()) return@coroutineScope emptySet()
-        val render = finalMetadataRenderer(assetCopies)
-        val limiter = Semaphore(rewriteParallelism(targetRoot).coerceAtLeast(1))
-        metadataCopies.map { copied ->
-            async(Dispatchers.IO) {
-                limiter.withPermit {
-                    val sourceText = readRepairText(context, copied.original.entry.reference, copied)
-                    val expected = try {
-                        render(copied.original, sourceText)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: org.json.JSONException) {
-                        null
-                    }
-                    onChecked(copied.original.entry.name)
-                    val unchanged = expected != null && sha256MigrationContent(
-                        ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
-                    ).equals(copied.verifiedTargetDigest, ignoreCase = true)
-                    copied.original.entry.reference.trim().takeUnless { unchanged }
-                }
-            }
-        }.awaitAll().filterNotNullTo(linkedSetOf())
-    }
-
     suspend fun repairChangedMetadataTargets(
         context: Context,
         targetRoot: ManagedDownloadRootHandle,
@@ -831,7 +797,8 @@ internal class ManagedDownloadMigrationFinalizer(
         targetsAlreadyVerified: Boolean = false,
         progressTracker: ManagedMigrationProgressReporter? = null,
         requireUnchangedSources: Boolean = false,
-        onSourcesRetained: suspend (Set<String>) -> Unit = {}
+        onSourcesRetained: suspend (Set<String>) -> Unit = {},
+        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)? = null
     ): ManagedMigrationCleanupResult = coroutineScope {
         if (copiedEntries.isEmpty()) {
             return@coroutineScope ManagedMigrationCleanupResult(
@@ -926,7 +893,17 @@ internal class ManagedDownloadMigrationFinalizer(
                                 lastModifiedMs = source.lastModifiedMs
                             )
                         },
-                        onSourcesRetained = onSourcesRetained
+                        onSourcesRetained = onSourcesRetained,
+                        contentCheck = checkSourceContent?.let { check ->
+                            val copiesByReference = deletionReferencesByIndex.associate { (index, reference) ->
+                                reference.externalReference to copiedEntries[index]
+                            }
+                            val contentCheck: suspend (String) -> MigrationSourceContentCheck = { reference ->
+                                copiesByReference[reference]?.let { copy -> check(copy) }
+                                    ?: MigrationSourceContentCheck.UNVERIFIED
+                            }
+                            contentCheck
+                        }
                     )
                 } else {
                     null

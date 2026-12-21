@@ -176,7 +176,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
                     val toDelete = if (expectations.isEmpty()) {
                         chunk
                     } else {
-                        val rechecked = recheckSourcesBeforeDelete(context, root, chunk, expectations, deleteParallelism)
+                        val rechecked = recheckSourcesBeforeDelete(
+                            context, root, chunk, expectations, sourceGuard?.contentCheck, deleteParallelism
+                        )
                         val changed = rechecked.filterValues { it == SourceRecheck.CHANGED }.keys
                         lateUnavailableReferences += rechecked.filterValues { it == SourceRecheck.UNAVAILABLE }.keys
                         if (changed.isNotEmpty()) {
@@ -278,6 +280,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
         root: RootHandle,
         chunk: List<TrustedManagedRef>,
         expectations: Map<String, MigrationSourceExpectation>,
+        contentCheck: (suspend (String) -> MigrationSourceContentCheck)?,
         parallelism: Int
     ): Map<String, SourceRecheck> = coroutineScope {
         val limiter = Semaphore(parallelism)
@@ -295,11 +298,20 @@ internal class ManagedDownloadStorageMigrationDeletion(
                         lastModifiedMs = expected.lastModifiedMs,
                         isDirectory = false
                     )
-                    key to when (val found = lookupMigrationTargetEntry(context, root, probe)) {
+                    val attributes = when (val found = lookupMigrationTargetEntry(context, root, probe)) {
                         is MigrationTargetLookup.Found ->
                             if (expected.differsFrom(found.entry)) SourceRecheck.CHANGED else SourceRecheck.UNCHANGED
                         MigrationTargetLookup.Missing -> SourceRecheck.CHANGED
                         MigrationTargetLookup.Unavailable -> SourceRecheck.UNAVAILABLE
+                    }
+                    key to if (attributes != SourceRecheck.UNCHANGED || contentCheck == null) {
+                        attributes
+                    } else {
+                        when (contentCheck(key)) {
+                            MigrationSourceContentCheck.UNCHANGED -> SourceRecheck.UNCHANGED
+                            MigrationSourceContentCheck.SOURCE_CHANGED -> SourceRecheck.CHANGED
+                            MigrationSourceContentCheck.UNVERIFIED -> SourceRecheck.UNAVAILABLE
+                        }
                     }
                 }
             }
@@ -545,8 +557,19 @@ internal class MigrationSourceRetentionFailure(cause: Throwable) : RuntimeExcept
 /** 删除前核对源文件用：复制时看到的源文件，以及决定保留某些源文件时先调用的落盘回调 */
 internal class MigrationSourceGuard(
     val expectations: Map<String, MigrationSourceExpectation>,
-    val onSourcesRetained: suspend (Set<String>) -> Unit
+    val onSourcesRetained: suspend (Set<String>) -> Unit,
+    /** 每批删除前按内容核对一个源文件（以及它的目标）；null 时只比较属性 */
+    val contentCheck: (suspend (String) -> MigrationSourceContentCheck)? = null
 )
+
+internal enum class MigrationSourceContentCheck {
+    /** 源文件内容和复制时一样，目标仍是校验过的字节：可以删 */
+    UNCHANGED,
+    /** 源文件内容变了，或无法证明没变：留在旧目录 */
+    SOURCE_CHANGED,
+    /** 读不到或目标不再是校验过的字节：这次不删，按失败重试 */
+    UNVERIFIED
+}
 
 /**
  * 复制时看到的源文件。删除前的完整列举和它不一致（改名、变成目录、大小或修改时间不同，

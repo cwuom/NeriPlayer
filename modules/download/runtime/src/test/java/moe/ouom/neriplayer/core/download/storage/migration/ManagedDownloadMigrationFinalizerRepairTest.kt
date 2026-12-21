@@ -133,51 +133,6 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     }
 
     @Test
-    fun `source metadata is checked by regenerating it the way the first copy did`() = runBlocking {
-        val unchanged = metadataCopy().copy(verifiedTargetDigest = originalDigest())
-        assertEquals(
-            emptySet<String>(),
-            finalizer().changedMetadataSources(
-                context = mock(Context::class.java),
-                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
-                assetCopies = listOf(assetCopy()),
-                metadataCopies = listOf(unchanged)
-            )
-        )
-
-        // 用户改了另一个字段，大小和时间都不变也要发现
-        sourceMetadata.file.writeText(
-            JSONObject()
-                .put("title", "SONG")
-                .put("mediaUri", sourceAudio.file.toURI().toString())
-                .put("sourceModifiedAtMs", SOURCE_MODIFIED_AT)
-                .toString()
-        )
-        assertEquals(
-            setOf(sourceMetadata.entry.reference.trim()),
-            finalizer().changedMetadataSources(
-                context = mock(Context::class.java),
-                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
-                assetCopies = listOf(assetCopy()),
-                metadataCopies = listOf(unchanged)
-            )
-        )
-
-        // 解析不了的源元数据同样留下
-        sourceMetadata.file.writeText("{not json")
-        assertEquals(
-            setOf(sourceMetadata.entry.reference.trim()),
-            finalizer().changedMetadataSources(
-                context = mock(Context::class.java),
-                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
-                assetCopies = listOf(assetCopy()),
-                metadataCopies = listOf(unchanged)
-            )
-        )
-        assertEquals(0, writes)
-    }
-
-    @Test
     fun `a file that appeared under the missing target name is never overwritten`() = runBlocking {
         targetMetadata.file.writeText("someone else's file")
         try {
