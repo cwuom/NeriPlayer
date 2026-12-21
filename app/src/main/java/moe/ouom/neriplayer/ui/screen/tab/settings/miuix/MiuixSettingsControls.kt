@@ -215,7 +215,9 @@ internal fun MiuixSettingsTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null
 ) {
     if (NeriDesign.isClean) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -226,6 +228,8 @@ internal fun MiuixSettingsTextField(
             enabled = enabled,
             label = label,
             placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
@@ -245,6 +249,8 @@ internal fun MiuixSettingsTextField(
         enabled = enabled,
         label = label,
         placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
