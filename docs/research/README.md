@@ -51,6 +51,7 @@
 | 2026-12-21 | 歌词对齐的训练、评测和导出代码公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，GPL-3.0），版本 3.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) |
 | 2026-12-21 | 卡拉 OK 的 CPU 版与 NPU 版可单独安装，NPU 可用时默认只下载 NPU 版（[#1039](https://github.com/cwuom/NeriPlayer/pull/1039)） |
 | 2026-12-21 | 不支持 LSE 的 ARM64 设备改用兼容的 ExecuTorch 运行库，卡拉 OK 与歌词对齐共用（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） |
+| 2026-12-22 | 极致模型 `nvs-p-v5` 公开，压低和发颤的乐器长音减少（[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)） |
 
 ## 作者与贡献
 

@@ -8,7 +8,7 @@
 |---|---|
 | 文档版本 | 1.0，2026-12-21 |
 | 首次实现 | 首个提交写于 2026-12-17 04:47（UTC+8），同日 13:38 以 `f1d501204` 合并，[#973](https://github.com/cwuom/NeriPlayer/pull/973) |
-| 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
+| 公开发布 | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)、[`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)、[`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3)、[`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | 主要代码 | [`vocalsep/`](../../modules/native/src/main/cpp/vocalsep)、[`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | 作者 | cwuom；极致模型的网络结构与剪枝来自 musetric，见第 5.4 节 |
 | 覆盖范围 | 标准模型 `nvs-m-v1`，极致模型 `nvs-p-v1`、`nvs-p-v4`，NPU 运行库 `nvs-npu-2`，ExecuTorch 1.5.1 运行库（Maven Central 原版与 ARM64 兼容包）；代码以 master `24621b0b3` 为准 |
@@ -1265,6 +1265,7 @@ SCNet 的音质以 11 s 窗口测量，速度与内存以 5.1 s 窗口测量。S
 | 2026-12-21 01:28 | [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) 以 `569c649ed` 合并：CPU 版只在需要时下载，安装任一版本即可使用 |
 | 2026-12-21 02:02 | `nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip` 加入 `vocal-separation-v3`，原有文件不变 |
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) 以 `3a1efb048` 合并：卡拉 OK 与歌词逐词对齐共用的 ARM64 兼容运行库，修复 #1046 |
+| 2026-12-22 | [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) 发布，`nvs-p-v5` 取代 `nvs-p-v4`，权重改为 CC BY-NC-SA 4.0；本文 1.0 版的测量仍针对 `nvs-p-v4`，新模型的评测见发布页 |
 
 ## 13. 参考文献
 

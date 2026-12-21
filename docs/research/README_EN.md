@@ -51,6 +51,7 @@ Commit or merge dates in UTC+8.
 | 2026-12-21 | Training, evaluation and export code of lyric alignment published ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), GPL-3.0); version 3.0.0 archived on Zenodo, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) |
 | 2026-12-21 | The CPU and NPU versions of karaoke can be installed separately; where the NPU is usable, only the NPU version is downloaded by default ([#1039](https://github.com/cwuom/NeriPlayer/pull/1039)) |
 | 2026-12-21 | ARM64 devices without LSE use a compatible ExecuTorch runtime, shared by karaoke and lyric alignment ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052)) |
+| 2026-12-22 | Ultra model `nvs-p-v5` published, with fewer weakened and fluttering sustained notes ([`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)) |
 
 ## Authors and contributions
 

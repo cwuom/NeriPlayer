@@ -8,7 +8,7 @@
 |---|---|
 | Document version | 1.0, 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
-| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
+| Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Main code | [`vocalsep/`](../../modules/native/src/main/cpp/vocalsep), [`core/player/karaoke/`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/karaoke) |
 | Author | cwuom; the network structure and pruning of the Ultra model come from musetric, see Section 5.4 |
 | Scope | Standard model `nvs-m-v1`, Ultra models `nvs-p-v1` and `nvs-p-v4`, NPU runtime `nvs-npu-2`, ExecuTorch 1.5.1 runtime (unmodified Maven Central build and ARM64 compatibility package); code as of master `24621b0b3` |
@@ -1265,6 +1265,7 @@ All times are UTC+8.
 | 2026-12-21 01:28 | [#1039](https://github.com/cwuom/NeriPlayer/pull/1039) merged as `569c649ed`: the CPU version is downloaded only when needed, and either version suffices |
 | 2026-12-21 02:02 | `nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip` added to `vocal-separation-v3`; existing files unchanged |
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged as `3a1efb048`: ARM64 compatibility runtime shared by karaoke and word-level lyric alignment, fixing #1046 |
+| 2026-12-22 | [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0. The measurements in version 1.0 of this document still refer to `nvs-p-v4`; the release page has the evaluation of the new model |
 
 ## 13. References
 
