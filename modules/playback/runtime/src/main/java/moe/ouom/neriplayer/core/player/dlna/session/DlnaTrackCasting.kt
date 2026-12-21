@@ -720,6 +720,20 @@ internal class DlnaTrackCasting(
         }
     }
 
+    fun hasReadyQueuedNext(connectionGen: Long, forTrackGen: Long): Boolean {
+        val q = queuedNext ?: return false
+        return !session.userPausedOrStopped &&
+            session.connectionGeneration == connectionGen &&
+            session.trackGeneration == forTrackGen &&
+            q.connectionGen == connectionGen &&
+            q.forGenerationId == forTrackGen &&
+            q.queueRevision == queueRevisionCounter.get() &&
+            q.sentToRenderer &&
+            q.streamUrl.isNotBlank() &&
+            q.streamPath.isNotBlank() &&
+            q.didl.isNotBlank()
+    }
+
     /**
      * 曲尾回绕时直接用已预取并注册的下一首流切换渲染器，跳过重新解析 URL / 转码预处理，
      * 缩短旧歌从 00:00 重播的时长。成功后按 gapless 晋升路径推进队列；失败返回 false 由调用方走常规切歌。

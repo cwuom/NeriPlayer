@@ -62,6 +62,14 @@ internal class DlnaTransportMonitor(
         pollJob?.cancel()
         rendererReachability.reset()
         pollJob = session.scope.launch {
+            // 曲尾预测锚点：把渲染器按秒上报的位置跳变时刻对齐到单调时钟，用于提前切歌
+            var anchorTrackGen = -1L
+            var anchorSeekSeq = -1L
+            var anchorPositionMs = 0L
+            var anchorBoundaryMonoMs = 0L
+            var lastPositionChangeMonoMs = 0L
+            var lastPollPositionMs = -1L
+            var lastPollMonoMs = 0L
             while (isActive &&
                 session.connectionGeneration == connectionGen &&
                 session.castState.activeDevice?.udn == device.udn
@@ -84,6 +92,34 @@ internal class DlnaTransportMonitor(
 
                 if (session.connectionGeneration != connectionGen) break
                 val nowMonoMs = monotonicBootElapsedMs()
+                val previousPollMonoMs = lastPollMonoMs
+                lastPollMonoMs = nowMonoMs
+                if (transport == DlnaTransportState.PLAYING &&
+                    posInfo != null &&
+                    posInfo.positionReported &&
+                    pollSeekSeq == seek.seekSequence
+                ) {
+                    val samplePosMs = posInfo.positionMs.coerceAtLeast(0L)
+                    if (anchorTrackGen != activeTrackGen || anchorSeekSeq != pollSeekSeq) {
+                        anchorTrackGen = activeTrackGen
+                        anchorSeekSeq = pollSeekSeq
+                        anchorPositionMs = samplePosMs
+                        anchorBoundaryMonoMs = nowMonoMs
+                        lastPositionChangeMonoMs = nowMonoMs
+                    } else if (samplePosMs > lastPollPositionMs && samplePosMs - lastPollPositionMs <= 2_000L) {
+                        // 秒级位置跳变发生在两次轮询之间，取中点作为边界时刻，误差约为半个轮询间隔
+                        anchorPositionMs = samplePosMs
+                        anchorBoundaryMonoMs = if (previousPollMonoMs > 0L) (previousPollMonoMs + nowMonoMs) / 2 else nowMonoMs
+                        lastPositionChangeMonoMs = anchorBoundaryMonoMs
+                    } else if (samplePosMs < lastPollPositionMs || samplePosMs - lastPollPositionMs > 2_000L) {
+                        anchorPositionMs = samplePosMs
+                        anchorBoundaryMonoMs = nowMonoMs
+                        lastPositionChangeMonoMs = nowMonoMs
+                    }
+                    lastPollPositionMs = samplePosMs
+                } else if (transport != DlnaTransportState.PLAYING) {
+                    anchorTrackGen = -1L
+                }
                 val elapsedSinceLastPlayingMs = elapsedSinceLastPlayingSampleMs(progress.lastPlayingPositionMs, progress.lastPlayingSampleMonoMs, nowMonoMs)
                 val playCmdSentForGen = (progress.playCommandConfirmedGen == activeTrackGen)
                 val elapsedSincePlayCmdMs = if (playCmdSentForGen && progress.playCommandSentBootMs > 0L) (nowMonoMs - progress.playCommandSentBootMs).coerceAtLeast(0L) else 0L
@@ -107,6 +143,38 @@ internal class DlnaTransportMonitor(
                     if (handleQueuedTrackTransition(device, connectionGen, activeTrackGen, transport, posInfo, vol)) {
                         withTimeoutOrNull(DLNA_POLL_INTERVAL_MS) { pollNudgeChannel.receive() }
                         continue
+                    }
+                    // 已观测到该渲染器会在曲尾循环重播：在预测到达曲尾前提前切到预取的下一首，
+                    // 让 Stop/SetURI/Play 在渲染器回绕之前抵达。仅当位置持续推进且预取流就绪时触发。
+                    if (transport == DlnaTransportState.PLAYING &&
+                        posInfo != null &&
+                        posInfo.positionReported &&
+                        !session.userPausedOrStopped &&
+                        pollSeekSeq == seek.seekSequence &&
+                        !seek.isSeekInFlight(nowMonoMs) &&
+                        (progress.hasStartedPlayingInGeneration || playCmdSentForGen) &&
+                        progress.rendererReplaysAtEof(device.udn) &&
+                        anchorTrackGen == activeTrackGen &&
+                        anchorSeekSeq == pollSeekSeq &&
+                        anchorPositionMs > 0L &&
+                        nowMonoMs - lastPositionChangeMonoMs <= 2_000L &&
+                        tracks.hasReadyQueuedNext(connectionGen, activeTrackGen)
+                    ) {
+                        val predictedDurationMs = session.castState.currentSnapshot?.durationMs?.takeIf { it > 0L }
+                            ?: posInfo.durationMs.takeIf { it > 0L }
+                            ?: 0L
+                        val predictedPosMs = anchorPositionMs + (nowMonoMs - anchorBoundaryMonoMs).coerceAtLeast(0L)
+                        val estimatedRemainingMs = predictedDurationMs - predictedPosMs
+                        if (predictedDurationMs > 0L && estimatedRemainingMs in 0L..DLNA_PRECUT_LEAD_MS) {
+                            if (tracks.cutOverToQueuedNextIfReady(device, connectionGen, activeTrackGen)) {
+                                NPLogger.i(
+                                    DLNA_CAST_LOG_TAG,
+                                    "pre-cut to queued next before predicted EOF: gen=$activeTrackGen, estimatedRemainingMs=$estimatedRemainingMs"
+                                )
+                                anchorTrackGen = -1L
+                                continue
+                            }
+                        }
                     }
                     publishTrackPoll(
                         device, connectionGen, activeTrackGen, transport, posInfo, vol, nowMonoMs,
@@ -230,6 +298,7 @@ internal class DlnaTransportMonitor(
                 candidateTrackUri = progress.lastPlayingTrackUri
             )
         val playingRewind = firstRewindSample || confirmationSample
+        if (playingRewind) progress.markRendererReplayedAtEof(device.udn)
         // 曲尾 5s 快轮询已经把基线冻结在曲尾附近；同一 URI 从曲尾有效跳回片头时无需再等第二轮采样，
         // 否则旧歌从 00:00 重播的时间会再叠加一轮 SOAP 往返。首份采样即直接切歌。
         val immediateRewindCutover = firstRewindSample &&

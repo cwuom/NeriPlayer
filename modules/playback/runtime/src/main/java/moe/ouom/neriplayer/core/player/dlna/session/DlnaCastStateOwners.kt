@@ -138,6 +138,16 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastObservedTransportState = DlnaTransportState.UNKNOWN
         private set
+    // 观测到“播完仍报 PLAYING 并从 00:00 重播同一 URI”的渲染器 UDN；后续曲目在曲尾前提前切歌
+    @Volatile
+    private var replaysAtEofUdn: String? = null
+
+    fun markRendererReplayedAtEof(deviceUdn: String) {
+        if (deviceUdn.isNotBlank()) replaysAtEofUdn = deviceUdn
+    }
+
+    fun rendererReplaysAtEof(deviceUdn: String): Boolean =
+        deviceUdn.isNotBlank() && replaysAtEofUdn == deviceUdn
 
     fun markTrackUriLoaded(generation: Long) {
         currentTrackUriLoadedGen = generation

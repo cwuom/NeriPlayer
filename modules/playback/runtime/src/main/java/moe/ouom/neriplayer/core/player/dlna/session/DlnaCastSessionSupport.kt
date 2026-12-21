@@ -16,6 +16,8 @@ internal const val DLNA_IDLE_POLL_INTERVAL_MS = 5_000L
 // 曲尾附近提高轮询频率：小爱播完仍报 PLAYING 并从 00:00 重播时，1s 轮询会让用户听到 1~2s 旧歌
 internal const val DLNA_NEAR_END_POLL_INTERVAL_MS = 150L
 internal const val DLNA_NEAR_END_POLL_TAIL_MS = 5_000L
+// 对已知会在曲尾循环重播的渲染器，在预测到达曲尾前提前发切歌命令，抵消 SOAP 往返与渲染器起播延迟
+internal const val DLNA_PRECUT_LEAD_MS = 220L
 internal const val DLNA_EXTERNAL_RESUME_GRACE_MS = 3_000L
 internal const val DLNA_END_OF_TRACK_TOLERANCE_MS = 5_000L
 internal const val DLNA_STARTUP_PAUSE_GRACE_MS = 12_000L
