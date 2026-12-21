@@ -583,6 +583,10 @@ internal class ManagedDownloadStorageCommitWriter(
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
                 knownTargetEntry?.let { known -> requireKnownFileTarget(known, target) }
+                if (expectedAbsent && target.exists()) {
+                    // 调用方要求名字空着：已有同名文件就不写，交给上层决定
+                    throw IOException("文件写入目标已存在: $displayName")
+                }
                 val encoded = content.toByteArray(Charsets.UTF_8)
                 writeFileEntry(root = root.dir, target = target, displayName = displayName) { output ->
                     output.write(encoded)

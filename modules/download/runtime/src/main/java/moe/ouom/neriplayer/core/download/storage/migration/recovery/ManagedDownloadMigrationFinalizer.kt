@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.storage.migration.recovery
 import moe.ouom.neriplayer.core.download.storage.backend.hasUnresolvedSafReplacement
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceExpectation
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceGuard
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceRetentionFailure
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MIGRATION_SOURCE_CHANGED_OPERATION
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
 import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
@@ -193,6 +194,15 @@ internal class ManagedDownloadMigrationFinalizer(
     ) -> StoredEntry? = { context, root, name, content, _ ->
         writeRootText(context, root, name, content)
     },
+    /** 只在名字空着时创建：名字已被占（哪怕是刚出现的）就失败，绝不替换已有文档 */
+    private val createRootTextIfAbsent: (
+        Context,
+        ManagedDownloadRootHandle,
+        String,
+        String
+    ) -> StoredEntry? = { _, _, name, _ ->
+        throw java.io.IOException("没有可用的仅创建写入: $name")
+    },
     private val restoreLastModified: (
         Context,
         StoredEntry,
@@ -330,14 +340,18 @@ internal class ManagedDownloadMigrationFinalizer(
             async(Dispatchers.IO) {
                 limiter.withPermit {
                     val rewritten = try {
-                        writeRootTextWithKnownEntry(
-                            context,
-                            targetRoot,
-                            copied.copiedEntry.name,
-                            expected,
-                            // 目标不见了就按名字写：写入前的备份核对会先把旧版留下的备份收拾掉
-                            copied.copiedEntry.takeUnless { candidate.targetMissing }
-                        )
+                        if (candidate.targetMissing) {
+                            // 目标不见了：只在名字空着时创建，别的应用刚好放了同名文件就停下，不覆盖它
+                            createRootTextIfAbsent(context, targetRoot, copied.copiedEntry.name, expected)
+                        } else {
+                            writeRootTextWithKnownEntry(
+                                context,
+                                targetRoot,
+                                copied.copiedEntry.name,
+                                expected,
+                                copied.copiedEntry
+                            )
+                        }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Throwable) {
@@ -882,6 +896,8 @@ internal class ManagedDownloadMigrationFinalizer(
                 )
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: MigrationSourceRetentionFailure) {
+                throw error.cause ?: error
             } catch (error: Exception) {
                 val result = error.toStorageMutationResult().also { NPLogger.w(tag, "迁移后批量删除源文件失败: count=${deletionReferences.size}", error) }
                 deletionReferences.associateWith { result }

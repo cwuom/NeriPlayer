@@ -359,17 +359,23 @@ internal class ManagedDownloadStorageMigrationReceipts(
         journal.cleanupReceipts.map { receipt ->
             async(Dispatchers.IO) {
                 verificationLimiter.withPermit {
-                    val target = statMigrationTargetEntry(
-                        context = context,
-                        targetRoot = targetRoot,
-                        expected = receipt.targetEntry
-                    ) ?: if (ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
-                        // 元数据目标在原名下不见了（旧版回滚时停在改写半路，只剩备份）：交给修复按源文件重写，
-                        // 重写内容的摘要必须等于首次校验，否则修复会拒绝
-                        onTargetChecked(receipt.targetEntry.name)
-                        return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = null)
-                    } else {
-                        throw ManagedDownloadMigrationException.transient(
+                    val target = when (
+                        val lookup = lookupMigrationTargetEntry(context, targetRoot, receipt.targetEntry)
+                    ) {
+                        is MigrationTargetLookup.Found -> lookup.entry
+                        // 只有 Provider 明确回答"不存在"的元数据目标（旧版回滚时停在改写半路，只剩备份）
+                        // 才交给修复：修复只做"名字空着才创建"的写入，内容摘要还必须等于首次校验
+                        MigrationTargetLookup.Missing ->
+                            if (ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
+                                onTargetChecked(receipt.targetEntry.name)
+                                return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = null)
+                            } else {
+                                throw ManagedDownloadMigrationException.transient(
+                                    "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
+                                )
+                            }
+                        // 查询失败、没有权限、改了名或变成目录都不能当作"不存在"
+                        MigrationTargetLookup.Unavailable -> throw ManagedDownloadMigrationException.transient(
                             "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
                         )
                     }
@@ -787,6 +793,37 @@ internal suspend fun statMigrationTargetEntry(
         StorageLookupResult.OutOfScope,
         is StorageLookupResult.ProviderFailure,
         is StorageLookupResult.Unsupported -> null
+    }
+}
+
+internal sealed interface MigrationTargetLookup {
+    data class Found(val entry: StoredEntry) : MigrationTargetLookup
+    /** Provider 明确回答这个文档不存在 */
+    data object Missing : MigrationTargetLookup
+    /** 查询失败、权限丢失、越界、改了名或变成目录 */
+    data object Unavailable : MigrationTargetLookup
+}
+
+/** 和 statMigrationTargetEntry 相同，但把"明确不存在"和"查不到"分开 */
+internal suspend fun lookupMigrationTargetEntry(
+    context: Context,
+    targetRoot: RootHandle,
+    expected: StoredEntry
+): MigrationTargetLookup {
+    val reference = expected.reference.trim()
+    if (!isMigrationReferenceBoundToRoot(targetRoot, reference)) return MigrationTargetLookup.Unavailable
+    val backendTarget = backendReference(context, reference) ?: return MigrationTargetLookup.Unavailable
+    return when (val result = backendTarget.backend.stat(backendTarget.reference)) {
+        is StorageLookupResult.Found -> result.value.toStoredEntryForBackend(
+            (targetRoot as? RootHandle.FileRoot)?.dir
+        ).takeUnless { entry -> entry.isDirectory || entry.name != expected.name }
+            ?.let(MigrationTargetLookup::Found)
+            ?: MigrationTargetLookup.Unavailable
+        StorageLookupResult.Missing -> MigrationTargetLookup.Missing
+        StorageLookupResult.PermissionLost,
+        StorageLookupResult.OutOfScope,
+        is StorageLookupResult.ProviderFailure,
+        is StorageLookupResult.Unsupported -> MigrationTargetLookup.Unavailable
     }
 }
 

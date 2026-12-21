@@ -42,6 +42,7 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     private var knownEntryPassed: StoredEntry? = null
     private var knownEntryCaptured = false
     private var restoredTimestamp: Long? = null
+    private var createOnlyCalls = 0
 
     @Before
     fun setUp() {
@@ -93,7 +94,7 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     }
 
     @Test
-    fun `a metadata target missing under its name is written back by name with the first verified bytes`() = runBlocking {
+    fun `a metadata target missing under its name is created only while the name is free`() = runBlocking {
         assertFalse(targetMetadata.file.exists())
 
         val repaired = finalizer().repairChangedMetadataTargets(
@@ -104,14 +105,32 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         )
 
         assertEquals(1, writes)
-        // 原名下没有文档可以绑定，按名字写，让写入前的备份核对先收拾旧版留下的备份
-        assertTrue(knownEntryCaptured)
-        assertEquals(null, knownEntryPassed)
+        assertEquals(1, createOnlyCalls)
+        // 没有走替换写入
+        assertFalse(knownEntryCaptured)
         assertEquals(originalDigest(), repaired.single().verifiedTargetDigest)
         assertEquals(
             originalDigest(),
             sha256MigrationContent(ByteArrayInputStream(targetMetadata.file.readBytes()))
         )
+    }
+
+    @Test
+    fun `a file that appeared under the missing target name is never overwritten`() = runBlocking {
+        targetMetadata.file.writeText("someone else's file")
+        try {
+            finalizer().repairChangedMetadataTargets(
+                context = mock(Context::class.java),
+                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
+                assetCopies = listOf(assetCopy()),
+                candidates = listOf(candidate().copy(targetMissing = true))
+            )
+            fail("expected a transient failure")
+        } catch (error: ManagedDownloadMigrationException) {
+            assertTrue(error.retryable)
+        }
+        assertEquals("someone else's file", targetMetadata.file.readText())
+        assertFalse(knownEntryCaptured)
     }
 
     @Test
@@ -374,6 +393,14 @@ class ManagedDownloadMigrationFinalizerRepairTest {
             knownEntryCaptured = true
             synchronized(this) { writes++ }
             val file = File(File(directory, "target"), name)
+            file.writeText(content)
+            entry("target", name).entry
+        },
+        createRootTextIfAbsent = { _, _, name, content ->
+            createOnlyCalls++
+            val file = File(File(directory, "target"), name)
+            if (file.exists()) throw java.io.IOException("name taken: $name")
+            synchronized(this) { writes++ }
             file.writeText(content)
             entry("target", name).entry
         },

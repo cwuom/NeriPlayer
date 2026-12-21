@@ -119,9 +119,16 @@ internal class ManagedDownloadStorageMigrationDeletion(
             if (changedSources.isNotEmpty()) {
                 NPLogger.w(TAG, "迁移删除前有源文件变化，保留这些源文件: changed=${changedSources.size}, count=${references.size}")
                 // 先把"保留"落盘，再删别的源文件：落盘失败就一个都不删
-                sourceGuard?.onSourcesRetained?.invoke(
-                    changedSources.mapTo(linkedSetOf()) { it.externalReference }
-                )
+                try {
+                    sourceGuard?.onSourcesRetained?.invoke(
+                        changedSources.mapTo(linkedSetOf()) { it.externalReference }
+                    )
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    // 不能当作普通删除失败：那样上层会以为这一批只是删失败了，照样切换目录
+                    throw MigrationSourceRetentionFailure(error)
+                }
             }
             val eligibleReferences = references.asSequence()
                 .mapNotNull { reference ->
@@ -451,6 +458,9 @@ internal fun classifyMigrationDeleteFailure(
 }
 
 internal const val MIGRATION_SOURCE_CHANGED_OPERATION = "source changed after copy"
+
+/** 保留源文件的记录没能落盘：一个源文件都没删，整个迁移事务按这个原因失败 */
+internal class MigrationSourceRetentionFailure(cause: Throwable) : RuntimeException(cause)
 
 /** 删除前核对源文件用：复制时看到的源文件，以及决定保留某些源文件时先调用的落盘回调 */
 internal class MigrationSourceGuard(

@@ -1546,9 +1546,10 @@ internal class SafStorageBackend(
         // 第二步看目标名：自己的文档都删掉以后，名字空着才把备份改回去；被占或列不完整时
         // （包括自己的文档没删掉）那个文档的归属无法证明，备份换成清理永远不碰的名字保留，
         // 并告诉上层别删这个目标
+        val nameState = targetNameState(parentUri, displayName)
         val plan = planSafReplacementRestore(
             hasBackup = backupUri != null,
-            targetName = targetNameState(parentUri, displayName)
+            targetName = nameState
         )
         var restoreError: Throwable? = null
         if (plan.restoreBackup && backupUri != null) {
@@ -1561,6 +1562,10 @@ internal class SafStorageBackend(
         }
         if (plan.protectBackup && backupUri != null) {
             protectedBackups.protect(backupUri)
+        }
+        if (nameState == SafTargetNameState.PermissionLost) {
+            // 备份已记进保护清单；权限恢复前什么也不做，和以前一样作为权限丢失交给上层
+            return StorageWriteResult.PermissionLost
         }
         if (plan.unresolved) {
             NPLogger.w(
@@ -1585,6 +1590,8 @@ internal class SafStorageBackend(
                 !children.complete -> SafTargetNameState.Unknown
                 else -> SafTargetNameState.Free
             }
+            // 权限丢了照原样报权限丢失，不变成可以自动重试的"归属不明"
+            SafChildrenResult.PermissionLost -> SafTargetNameState.PermissionLost
             // 父目录查不到或查询失败都不能当作“名字空着”
             else -> SafTargetNameState.Unknown
         }
@@ -1987,7 +1994,7 @@ internal fun Throwable.hasUnresolvedSafReplacement(): Boolean {
     return false
 }
 
-internal enum class SafTargetNameState { Free, Taken, Unknown }
+internal enum class SafTargetNameState { Free, Taken, Unknown, PermissionLost }
 
 internal data class SafReplacementRestorePlan(
     val restoreBackup: Boolean,
@@ -2016,7 +2023,7 @@ internal fun planSafReplacementRestore(
         unresolved = true
     )
     // 列不完整只是暂时看不清：备份原名留着并记入保护清单，下次写入前列清楚了再决定恢复还是保留
-    SafTargetNameState.Unknown -> SafReplacementRestorePlan(
+    SafTargetNameState.Unknown, SafTargetNameState.PermissionLost -> SafReplacementRestorePlan(
         restoreBackup = false,
         quarantineBackup = false,
         unresolved = true,

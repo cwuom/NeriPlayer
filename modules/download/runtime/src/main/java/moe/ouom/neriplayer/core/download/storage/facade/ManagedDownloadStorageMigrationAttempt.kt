@@ -458,6 +458,17 @@ internal class ManagedDownloadStorageMigrationAttempt(
      * - 全部目标文件按清理凭据重新读取并核对摘要，不复用旧摘要。
      * 任何一项对不上都交回原流程，不删任何东西
      */
+    /**
+     * 已经有源文件按设计留在旧目录、部分源文件已删时，完整恢复会重新复制并改写已校验的目标，
+     * 还可能删掉留下的文件。这种情况停下等用户处理，不交回完整恢复
+     */
+    private fun refuseFullRecoveryWithRetainedSources(retained: Set<String>, changedName: String) {
+        if (retained.isEmpty()) return
+        throw ManagedDownloadMigrationException.permanent(
+            "迁移收尾时又有源文件被其他应用修改（$changedName），已有文件留在旧目录，停止迁移以免覆盖"
+        )
+    }
+
     private suspend fun finishVerifiedMigrationCleanup(
         sourceRoot: RootHandle,
         targetRoot: RootHandle,
@@ -522,6 +533,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 TAG,
                 "已校验迁移的剩余源文件与计划不一致，改走完整恢复: name=${changed.entry.name}"
             )
+            refuseFullRecoveryWithRetainedSources(retainedReferences, changed.entry.name)
             return null
         }
         // 第二次列举在解析元数据之后：解析期间被别的应用改过的源文件在这里就能发现
@@ -535,6 +547,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 TAG,
                 "已校验迁移的剩余计划文件已变化，改走完整恢复: name=${changed.entry.name}"
             )
+            refuseFullRecoveryWithRetainedSources(retainedReferences, changed.entry.name)
             return null
         }
         NPLogger.i(

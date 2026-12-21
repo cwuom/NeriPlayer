@@ -153,6 +153,15 @@ internal fun createManagedMigrationFinalizer(
             knownTargetEntry = knownEntry
         )
     },
+    createRootTextIfAbsent = { context, root, displayName, content ->
+        commitWriter.writeRootText(
+            context = context,
+            root = root,
+            displayName = displayName,
+            content = content,
+            expectedAbsent = true
+        )
+    },
     restoreLastModified = { _, entry, lastModifiedMs ->
         restoreStoredEntryLastModified(entry, lastModifiedMs)
     },
