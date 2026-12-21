@@ -363,9 +363,16 @@ internal class ManagedDownloadStorageMigrationReceipts(
                         context = context,
                         targetRoot = targetRoot,
                         expected = receipt.targetEntry
-                    ) ?: throw ManagedDownloadMigrationException.transient(
-                        "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
-                    )
+                    ) ?: if (ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
+                        // 元数据目标在原名下不见了（旧版回滚时停在改写半路，只剩备份）：交给修复按源文件重写，
+                        // 重写内容的摘要必须等于首次校验，否则修复会拒绝
+                        onTargetChecked(receipt.targetEntry.name)
+                        return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = null)
+                    } else {
+                        throw ManagedDownloadMigrationException.transient(
+                            "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"
+                        )
+                    }
                     if (!areEquivalentMigrationTargetIdentity(receipt.targetEntry, target)) {
                         throw ManagedDownloadMigrationException.targetChanged(
                             "迁移清理凭据目标文档已变化: ${receipt.targetEntry.name}"
@@ -500,10 +507,10 @@ internal class ManagedDownloadStorageMigrationReceipts(
     }
 }
 
-/** 救援路径看到的不一致目标：摘要对不上；currentTarget 是刚核对过文档身份的那份目标 */
+/** 救援路径看到的不一致目标：摘要对不上；currentTarget 是刚核对过文档身份的那份目标，null 表示原名下没有元数据目标 */
 internal data class ChangedMigrationCleanupTarget(
     val receipt: ManagedMigrationCleanupReceipt,
-    val currentTarget: StoredEntry
+    val currentTarget: StoredEntry?
 )
 
 internal fun isRestoredMigrationReplacementTarget(

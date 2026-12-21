@@ -70,7 +70,9 @@ private const val REPAIR_LOG_INTERVAL = 100
  */
 internal data class ManagedMetadataRepairCandidate(
     val copied: CopiedMigrationEntry,
-    val originalTargetDigest: String
+    val originalTargetDigest: String,
+    /** 原名下没有目标（只剩备份或完全不见）：没有可比较的现有内容，按名字重写 */
+    val targetMissing: Boolean = false
 )
 
 internal data class ManagedMigrationTargetLayoutEntry(
@@ -307,20 +309,23 @@ internal class ManagedDownloadMigrationFinalizer(
                             "修复内容与首次校验通过的目标不一致: ${copied.copiedEntry.name}"
                         )
                     }
-                    val targetText = readRepairText(context, copied.copiedEntry.reference, copied)
-                    if (!differsOnlyInRepairableField(expected, targetText)) {
-                        throw ManagedDownloadMigrationException.targetChanged(
-                            "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
-                        )
+                    if (!candidate.targetMissing) {
+                        val targetText = readRepairText(context, copied.copiedEntry.reference, copied)
+                        if (!differsOnlyInRepairableField(expected, targetText)) {
+                            throw ManagedDownloadMigrationException.targetChanged(
+                                "迁移清理凭据目标元数据内容已变化: ${copied.copiedEntry.name}"
+                            )
+                        }
                     }
-                    Triple(copied, expected, expectedDigest)
+                    Triple(candidate, expected, expectedDigest)
                 }
             }
         }.awaitAll()
         // 每份目标互不相关，和普通改写一样并行写入；任何一份失败都会取消其余，
         // 已写好的目标就是首次校验的字节，下次恢复时不再算作不一致
         val written = java.util.concurrent.atomic.AtomicInteger()
-        repairs.map { (copied, expected, expectedDigest) ->
+        repairs.map { (candidate, expected, expectedDigest) ->
+            val copied = candidate.copied
             async(Dispatchers.IO) {
                 limiter.withPermit {
                     val rewritten = try {
@@ -329,7 +334,8 @@ internal class ManagedDownloadMigrationFinalizer(
                             targetRoot,
                             copied.copiedEntry.name,
                             expected,
-                            copied.copiedEntry
+                            // 目标不见了就按名字写：写入前的备份核对会先把旧版留下的备份收拾掉
+                            copied.copiedEntry.takeUnless { candidate.targetMissing }
                         )
                     } catch (error: CancellationException) {
                         throw error

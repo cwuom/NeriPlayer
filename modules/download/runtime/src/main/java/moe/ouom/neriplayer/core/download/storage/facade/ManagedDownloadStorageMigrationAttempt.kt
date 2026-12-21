@@ -664,7 +664,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
     /**
      * 清理凭据对不上的目标只允许是源文件仍在、且与计划一致的元数据。按源文件算出的内容必须
      * 等于首次校验通过的那份目标（摘要相同），写回后把全部目标重新读一遍，然后才删除源文件。
-     * 音频、封面、歌词、源已删除的元数据，或原名下找不到的目标，照旧拒绝，不删任何东西
+     * 原名下找不到的元数据目标同样按源文件写回。音频、封面、歌词、源已删除的元数据照旧拒绝，不删任何东西
      */
     private suspend fun repairChangedMetadataTargets(
         targetRoot: RootHandle,
@@ -692,11 +692,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
             ManagedMetadataRepairCandidate(
                 copied = CopiedMigrationEntry(
                     original = source,
-                    copiedEntry = changed.currentTarget,
+                    copiedEntry = changed.currentTarget ?: receipt.targetEntry,
                     createdNew = false,
                     verifiedTargetDigest = receipt.targetDigest
                 ),
-                originalTargetDigest = receipt.targetDigest
+                originalTargetDigest = receipt.targetDigest,
+                targetMissing = changed.currentTarget == null
             )
         }
         val assetCopies = journal.cleanupReceipts

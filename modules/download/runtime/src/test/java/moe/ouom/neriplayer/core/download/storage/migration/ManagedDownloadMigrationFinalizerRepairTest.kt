@@ -93,6 +93,34 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     }
 
     @Test
+    fun `a metadata target missing under its name is written back by name with the first verified bytes`() = runBlocking {
+        assertFalse(targetMetadata.file.exists())
+
+        val repaired = finalizer().repairChangedMetadataTargets(
+            context = mock(Context::class.java),
+            targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
+            assetCopies = listOf(assetCopy()),
+            candidates = listOf(candidate().copy(targetMissing = true))
+        )
+
+        assertEquals(1, writes)
+        // 原名下没有文档可以绑定，按名字写，让写入前的备份核对先收拾旧版留下的备份
+        assertTrue(knownEntryCaptured)
+        assertEquals(null, knownEntryPassed)
+        assertEquals(originalDigest(), repaired.single().verifiedTargetDigest)
+        assertEquals(
+            originalDigest(),
+            sha256MigrationContent(ByteArrayInputStream(targetMetadata.file.readBytes()))
+        )
+    }
+
+    @Test
+    fun `a missing metadata target whose rendering differs from the first verified one is refused`() = runBlocking {
+        assertTargetChanged(candidate(originalTargetDigest = "b".repeat(64)).copy(targetMissing = true))
+        assertFalse(targetMetadata.file.exists())
+    }
+
+    @Test
     fun `rendering that differs from the first verified target is refused`() = runBlocking {
         writeTarget(mediaUri = targetAudio.file.toURI().toString(), sourceModifiedAt = OLD_RESUME_MODIFIED_AT)
 
