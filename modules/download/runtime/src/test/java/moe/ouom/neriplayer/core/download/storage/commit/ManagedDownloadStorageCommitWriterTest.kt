@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRe
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -316,6 +317,33 @@ class ManagedDownloadStorageCommitWriterTest {
                 expectedBackupName = unrelatedBackup.name
             )
         )
+    }
+
+    @Test
+    fun `file create-only write never replaces an existing file and leaves no temporary`() {
+        val root = tempFolder.newFolder("create-only")
+        val target = File(root, "song.npmeta.json")
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(root)
+
+        mockStatic(Uri::class.java, CALLS_REAL_METHODS).use { uriMock ->
+            uriMock.`when`<Uri> { Uri.fromFile(org.mockito.ArgumentMatchers.any(File::class.java)) }
+                .thenReturn(mock(Uri::class.java))
+            writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "first", expectedAbsent = true)
+            assertEquals("first", target.readText())
+
+            try {
+                writer.writeRootText(mock(Context::class.java), fileRoot, target.name, "second", expectedAbsent = true)
+                fail("expected the existing file to stop the create-only write")
+            } catch (expected: java.io.IOException) {
+            }
+            assertEquals("first", target.readText())
+            assertEquals(listOf(target.name), root.list()!!.toList())
+        }
     }
 
     @Test

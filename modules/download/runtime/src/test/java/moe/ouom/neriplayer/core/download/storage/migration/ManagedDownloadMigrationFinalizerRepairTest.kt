@@ -116,6 +116,23 @@ class ManagedDownloadMigrationFinalizerRepairTest {
     }
 
     @Test
+    fun `a missing target is not created when the old backups of its name cannot be protected`() = runBlocking {
+        try {
+            finalizer(protectBackups = false).repairChangedMetadataTargets(
+                context = mock(Context::class.java),
+                targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
+                assetCopies = listOf(assetCopy()),
+                candidates = listOf(candidate().copy(targetMissing = true))
+            )
+            fail("expected a transient failure")
+        } catch (error: ManagedDownloadMigrationException) {
+            assertTrue(error.retryable)
+        }
+        assertEquals(0, createOnlyCalls)
+        assertFalse(targetMetadata.file.exists())
+    }
+
+    @Test
     fun `a file that appeared under the missing target name is never overwritten`() = runBlocking {
         targetMetadata.file.writeText("someone else's file")
         try {
@@ -379,7 +396,7 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         return sha256MigrationContent(ByteArrayInputStream(rendered.toByteArray(Charsets.UTF_8)))
     }
 
-    private fun finalizer(parallelism: Int = 1) = ManagedDownloadMigrationFinalizer(
+    private fun finalizer(parallelism: Int = 1, protectBackups: Boolean = true) = ManagedDownloadMigrationFinalizer(
         tag = "ManagedDownloadMigrationFinalizerRepairTest",
         rewriteParallelism = { parallelism },
         deleteParallelism = { 1 },
@@ -404,6 +421,7 @@ class ManagedDownloadMigrationFinalizerRepairTest {
             file.writeText(content)
             entry("target", name).entry
         },
+        protectBackupsBeforeCreate = { _, _, _ -> protectBackups },
         restoreLastModified = { _, _, timestamp -> restoredTimestamp = timestamp },
         deleteReference = { _, _, _ -> StorageMutationResult.Missing },
         rewriteMetadataReferences = ManagedDownloadStorage::rewriteManagedMetadataReferences

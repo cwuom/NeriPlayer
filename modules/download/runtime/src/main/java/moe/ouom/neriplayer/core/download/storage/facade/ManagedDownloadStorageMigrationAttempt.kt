@@ -458,6 +458,28 @@ internal class ManagedDownloadStorageMigrationAttempt(
      * - 全部目标文件按清理凭据重新读取并核对摘要，不复用旧摘要。
      * 任何一项对不上都交回原流程，不删任何东西
      */
+    /** 元数据被重建过的歌曲，源音频的内容摘要和复制时（目标的首次校验）不同的源引用 */
+    private suspend fun sourcesChangedSinceCopy(
+        copies: List<CopiedMigrationEntry>,
+        changedTargets: List<ChangedMigrationCleanupTarget>
+    ): Set<String> {
+        val rebuiltAudio = changedTargets
+            .filter { changed -> changed.currentTarget == null }
+            .mapNotNull { changed ->
+                ManagedDownloadTreeNaming.metadataAudioName(changed.receipt.sourceName)
+                    ?.let { audioName -> changed.receipt.sourceSubdirectory to audioName }
+            }
+            .toSet()
+        if (rebuiltAudio.isEmpty()) return emptySet()
+        return copies
+            .filter { copy -> (copy.original.subdirectory to copy.original.entry.name) in rebuiltAudio }
+            .filter { copy ->
+                val sourceDigest = migrationReceipts.readMigrationTargetDigest(context, copy.original.entry)
+                !sourceDigest.equals(copy.verifiedTargetDigest, ignoreCase = true)
+            }
+            .mapTo(linkedSetOf()) { copy -> copy.original.entry.reference.trim() }
+    }
+
     /**
      * 已经有源文件按设计留在旧目录、部分源文件已删时，完整恢复会重新复制并改写已校验的目标，
      * 还可能删掉留下的文件。这种情况停下等用户处理，不交回完整恢复
@@ -615,7 +637,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         val verifiedReceiptsBySource = verifiedJournal.cleanupReceipts.associateBy { receipt ->
             receipt.sourceReference.trim()
         }
-        val remainingCopies = remainingPlannedFiles.map { remaining ->
+        val plannedCopies = remainingPlannedFiles.map { remaining ->
             val receipt = checkNotNull(verifiedReceiptsBySource[remaining.entry.reference.trim()])
             CopiedMigrationEntry(
                 original = remaining,
@@ -624,10 +646,24 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 verifiedTargetDigest = receipt.targetDigest
             )
         }
+        // 缺失的元数据是按源文件重建的；原来遇到这种状态会停下、不删源。重建过元数据的歌，
+        // 源音频删除前按内容再核对一遍：大小和时间没变、内容变了的情况，属性比较看不出来
+        val contentChangedSources = sourcesChangedSinceCopy(plannedCopies, changedTargets)
+        val remainingCopies = plannedCopies.filterNot { copy ->
+            copy.original.entry.reference.trim() in contentChangedSources
+        }
+        val journalBeforeDeletion = if (contentChangedSources.isEmpty()) {
+            verifiedJournal
+        } else {
+            NPLogger.w(TAG, "重建元数据的歌曲源音频内容已变化，留在旧目录: count=${contentChangedSources.size}")
+            verifiedJournal.copy(
+                retainedSourceReferences = verifiedJournal.retainedSourceReferences + contentChangedSources
+            )
+        }
         // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
         // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
-        onReplacementJournalUpdated(verifiedJournal)
-        var committingJournal = verifiedJournal
+        onReplacementJournalUpdated(journalBeforeDeletion)
+        var committingJournal = journalBeforeDeletion
         progressTracker.startCleanupStep(
             MigrationCleanupStep.DELETING_SOURCES,
             remainingCopies.size

@@ -203,6 +203,12 @@ internal class ManagedDownloadMigrationFinalizer(
     ) -> StoredEntry? = { _, _, name, _ ->
         throw java.io.IOException("没有可用的仅创建写入: $name")
     },
+    /** 重建缺失的正式文件前保护同名旧备份；做不到（列不全、落盘失败）返回 false，不创建 */
+    private val protectBackupsBeforeCreate: (
+        Context,
+        ManagedDownloadRootHandle,
+        String
+    ) -> Boolean = { _, _, _ -> true },
     private val restoreLastModified: (
         Context,
         StoredEntry,
@@ -341,7 +347,11 @@ internal class ManagedDownloadMigrationFinalizer(
                 limiter.withPermit {
                     val rewritten = try {
                         if (candidate.targetMissing) {
-                            // 目标不见了：只在名字空着时创建，别的应用刚好放了同名文件就停下，不覆盖它
+                            // 目标不见了：只在名字空着时创建，别的应用刚好放了同名文件就停下，不覆盖它。
+                            // 同名旧备份先保护起来，创建出正式文件后它们也不会被当垃圾删掉
+                            if (!protectBackupsBeforeCreate(context, targetRoot, copied.copiedEntry.name)) {
+                                throw java.io.IOException("无法确认同名旧备份已受保护: ${copied.copiedEntry.name}")
+                            }
                             createRootTextIfAbsent(context, targetRoot, copied.copiedEntry.name, expected)
                         } else {
                             writeRootTextWithKnownEntry(

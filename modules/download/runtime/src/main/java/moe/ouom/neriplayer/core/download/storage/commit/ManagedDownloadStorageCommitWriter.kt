@@ -583,11 +583,12 @@ internal class ManagedDownloadStorageCommitWriter(
             is ManagedDownloadRootHandle.FileRoot -> {
                 val target = File(root.dir, displayName)
                 knownTargetEntry?.let { known -> requireKnownFileTarget(known, target) }
-                if (expectedAbsent && target.exists()) {
-                    // 调用方要求名字空着：已有同名文件就不写，交给上层决定
-                    throw IOException("文件写入目标已存在: $displayName")
-                }
                 val encoded = content.toByteArray(Charsets.UTF_8)
+                if (expectedAbsent) {
+                    // 调用方要求名字空着：先写好临时文件，再用硬链接发布。link 在名字已被占时失败，
+                    // 不会像 rename 那样替换掉别人刚放下的文件；不支持硬链接时也只失败，不退回替换
+                    return createFileIfAbsent(root.dir, target, displayName, encoded)
+                }
                 writeFileEntry(root = root.dir, target = target, displayName = displayName) { output ->
                     output.write(encoded)
                 }
@@ -638,6 +639,38 @@ internal class ManagedDownloadStorageCommitWriter(
                 ) { output -> output.write(encoded) }
             }
         }
+    }
+
+    private fun createFileIfAbsent(
+        root: File,
+        target: File,
+        displayName: String,
+        encoded: ByteArray
+    ): StoredEntry {
+        val parent = target.parentFile ?: throw IOException("文件写入目标没有父目录: $displayName")
+        val temporary = File(parent, ".${displayName}.${java.util.UUID.randomUUID()}.create")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(encoded)
+                output.flush()
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.createLink(target.toPath(), temporary.toPath())
+            } catch (error: java.nio.file.FileAlreadyExistsException) {
+                throw IOException("文件写入目标已存在: $displayName", error)
+            } catch (error: Exception) {
+                throw IOException("无法只在名字空着时创建文件: $displayName", error)
+            }
+        } finally {
+            temporary.delete()
+        }
+        val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
+            target = target,
+            expectedSizeBytes = encoded.size.toLong(),
+            description = displayName
+        )
+        return ManagedDownloadStoredEntryMapper.fromFile(target).copy(sizeBytes = verifiedSize)
     }
 
     private fun writeFileEntry(
