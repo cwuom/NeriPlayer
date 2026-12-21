@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.core.download.storage.facade
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -718,37 +720,48 @@ internal class ManagedDownloadStorageMigrationAttempt(
             MigrationCleanupStep.REPAIRING_METADATA,
             candidates.size
         )
-        val repairStartedAtNs = System.nanoTime()
-        val repaired = migrationFinalizer.repairChangedMetadataTargets(
-            context = context,
-            targetRoot = targetRoot,
-            assetCopies = assetCopies,
-            candidates = candidates,
-            onTargetRepaired = progressTracker::advanceCleanupStep
-        )
-        NPLogger.i(
-            TAG,
-            "迁移目标元数据修复完成: count=${repaired.size}, " +
-                "costMs=${(System.nanoTime() - repairStartedAtNs) / 1_000_000L}"
-        )
         // 摘要不变；只有写入换了文档身份时才需要把新文档记进凭据
         val changedBySource = changedTargets.associateBy { it.receipt.sourceReference.trim() }
-        val movedTargets = repaired
-            .filterNot { copied ->
-                val receipt = checkNotNull(changedBySource[copied.original.entry.reference.trim()]).receipt
-                areEquivalentMigrationTargetIdentity(receipt.targetEntry, copied.copiedEntry)
-            }
-            .associateBy { it.original.entry.reference.trim() }
-        val repairedJournal = if (movedTargets.isEmpty()) {
-            journal
-        } else {
-            journal.copy(
+        suspend fun recordMovedTargets(repaired: Collection<CopiedMigrationEntry>): ManagedMigrationReplacementJournal {
+            val movedTargets = repaired
+                .filterNot { copied ->
+                    val receipt = checkNotNull(changedBySource[copied.original.entry.reference.trim()]).receipt
+                    areEquivalentMigrationTargetIdentity(receipt.targetEntry, copied.copiedEntry)
+                }
+                .associateBy { it.original.entry.reference.trim() }
+            if (movedTargets.isEmpty()) return journal
+            return journal.copy(
                 cleanupReceipts = journal.cleanupReceipts.map { receipt ->
                     val copied = movedTargets[receipt.sourceReference.trim()] ?: return@map receipt
                     receipt.copy(targetEntry = copied.copiedEntry)
                 }
             ).also { updated -> onReplacementJournalUpdated(updated) }
         }
+        val written = java.util.concurrent.ConcurrentLinkedQueue<CopiedMigrationEntry>()
+        val repairStartedAtNs = System.nanoTime()
+        val repaired = try {
+            migrationFinalizer.repairChangedMetadataTargets(
+                context = context,
+                targetRoot = targetRoot,
+                assetCopies = assetCopies,
+                candidates = candidates,
+                onTargetWritten = written::add,
+                onTargetRepaired = progressTracker::advanceCleanupStep
+            )
+        } catch (error: Throwable) {
+            // 一部分已经写好时，换了文档身份的那些先记进凭据，否则下次只会按旧 URI 去找
+            withContext(NonCancellable) {
+                runCatching { recordMovedTargets(written.toList()) }
+                    .onFailure(error::addSuppressed)
+            }
+            throw error
+        }
+        NPLogger.i(
+            TAG,
+            "迁移目标元数据修复完成: count=${repaired.size}, " +
+                "costMs=${(System.nanoTime() - repairStartedAtNs) / 1_000_000L}"
+        )
+        val repairedJournal = recordMovedTargets(repaired)
         // 修复花了时间，删源前把全部目标按凭据重新读一遍，修复项的摘要必须回到首次校验的摘要
         progressTracker.startCleanupStep(
             MigrationCleanupStep.RECHECKING_TARGETS,

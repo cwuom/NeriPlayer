@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.migration.progress
 
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
 import androidx.work.WorkInfo
@@ -145,19 +146,24 @@ fun selectMigrationProgressCheckpoint(
     readProgress: (String) -> MigrationProgress?
 ): MigrationProgress? {
     var selected: MigrationProgress? = null
+    var maxPass = 0
     checkpointIds.forEach { checkpointId ->
         val candidate = readProgress(checkpointId) ?: return@forEach
+        maxPass = maxOf(maxPass, candidate.cleanupPass)
         selected = selected?.let { floor ->
             mergeMigrationProgressFloor(floor = floor, current = candidate)
         } ?: candidate
     }
-    return selected
+    // 下一轮的编号要比所有检查点都大，否则会和某个旧检查点同轮，被它较晚的步骤压住
+    return selected?.copy(cleanupPass = maxOf(maxPass, selected?.cleanupPass ?: 0))
 }
 
 internal data class MigrationProgressThrottleState(
     val lastPublishedAtMs: Long = Long.MIN_VALUE,
     val lastStage: MigrationStage? = null,
-    val lastPercent: Int? = null
+    val lastPercent: Int? = null,
+    val lastCleanupStep: MigrationCleanupStep? = null,
+    val lastCleanupPass: Int = 0
 )
 
 internal fun shouldPublishMigrationProgress(
@@ -168,7 +174,10 @@ internal fun shouldPublishMigrationProgress(
     percentDelta: Int
 ): Boolean {
     val percent = (progress.fraction * 100f).toInt().coerceIn(0, 100)
-    val stageChanged = progress.stage != state.lastStage
+    // 恢复收尾的步骤切换和阶段切换一样，必须马上发布，否则保存下来的进度会跳过整个步骤
+    val stageChanged = progress.stage != state.lastStage ||
+        progress.cleanupStep != state.lastCleanupStep ||
+        progress.cleanupPass != state.lastCleanupPass
     val percentChangedEnough = state.lastPercent == null ||
         kotlin.math.abs(percent - state.lastPercent) >= percentDelta
     return state.lastPublishedAtMs == Long.MIN_VALUE ||
@@ -184,7 +193,9 @@ internal fun updateMigrationProgressThrottleState(
     return MigrationProgressThrottleState(
         lastPublishedAtMs = nowMs,
         lastStage = progress.stage,
-        lastPercent = (progress.fraction * 100f).toInt().coerceIn(0, 100)
+        lastPercent = (progress.fraction * 100f).toInt().coerceIn(0, 100),
+        lastCleanupStep = progress.cleanupStep,
+        lastCleanupPass = progress.cleanupPass
     )
 }
 

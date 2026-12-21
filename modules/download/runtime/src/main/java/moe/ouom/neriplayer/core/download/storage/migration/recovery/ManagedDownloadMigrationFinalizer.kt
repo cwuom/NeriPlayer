@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.migration.recovery
 
+import moe.ouom.neriplayer.core.download.storage.backend.hasUnresolvedSafReplacement
+import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.MigrationSourceExpectation
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
 import moe.ouom.neriplayer.core.download.storage.migration.copy.sha256MigrationContent
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CopiedMigrationEntry
@@ -210,13 +212,15 @@ internal class ManagedDownloadMigrationFinalizer(
         Collection<TrustedManagedRef>,
         ManagedDownloadRootHandle,
         (TrustedManagedRef) -> Unit,
-        (TrustedManagedRef) -> Unit
+        (TrustedManagedRef) -> Unit,
+        Map<String, MigrationSourceExpectation>
     ) -> Map<TrustedManagedRef, StorageMutationResult> = {
             context,
             references,
             root,
             onDeleteStarted,
-            onDeleteFinished ->
+            onDeleteFinished,
+            _ ->
         references.associateWith { reference ->
             onDeleteStarted(reference)
             try {
@@ -269,6 +273,7 @@ internal class ManagedDownloadMigrationFinalizer(
         targetRoot: ManagedDownloadRootHandle,
         assetCopies: List<CopiedMigrationEntry>,
         candidates: List<ManagedMetadataRepairCandidate>,
+        onTargetWritten: (CopiedMigrationEntry) -> Unit = {},
         onTargetRepaired: (String) -> Unit = {}
     ): List<CopiedMigrationEntry> = coroutineScope {
         if (candidates.isEmpty()) return@coroutineScope emptyList()
@@ -345,12 +350,14 @@ internal class ManagedDownloadMigrationFinalizer(
                             error
                         )
                     }
+                    val repaired = copied.copy(copiedEntry = rewritten, verifiedTargetDigest = expectedDigest)
+                    onTargetWritten(repaired)
                     onTargetRepaired(copied.copiedEntry.name)
                     val done = written.incrementAndGet()
                     if (done % REPAIR_LOG_INTERVAL == 0 || done == repairs.size) {
                         NPLogger.i(tag, "迁移目标元数据修复进度: $done / ${repairs.size}")
                     }
-                    copied.copy(copiedEntry = rewritten, verifiedTargetDigest = expectedDigest)
+                    repaired
                 }
             }
         }.awaitAll()
@@ -838,12 +845,21 @@ internal class ManagedDownloadMigrationFinalizer(
             emptyMap()
         } else {
             try {
+                // 删除前那次完整列举要和复制时看到的源文件一致：期间被别的应用改过的源文件保留
+                val expectations = deletionReferencesByIndex.associate { (index, reference) ->
+                    val source = copiedEntries[index].original.entry
+                    reference.externalReference to MigrationSourceExpectation(
+                        sizeBytes = source.sizeBytes,
+                        lastModifiedMs = source.lastModifiedMs
+                    )
+                }
                 deleteReferences(
                     context,
                     deletionReferences,
                     sourceRoot,
                     ::startReference,
-                    ::finishReference
+                    ::finishReference,
+                    expectations
                 )
             } catch (error: CancellationException) {
                 throw error
@@ -1024,7 +1040,12 @@ internal class ManagedDownloadMigrationFinalizer(
                         "${copied.copiedEntry.reference}, ${error.message}", error
                 )
                 return MetadataRewriteOutcome(
-                    copied = copied,
+                    // 写入层没能证明目标名下的文档是自己的：回滚时不能再按目标引用删除它
+                    copied = if (error.hasUnresolvedSafReplacement()) {
+                        copied.copy(createdNew = false, replacementBackup = null)
+                    } else {
+                        copied
+                    },
                     failed = true,
                     error = retryableMigrationIoFailure(
                         message = "迁移后 metadata 回写暂时失败: ${copied.copiedEntry.name}",

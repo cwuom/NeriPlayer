@@ -326,6 +326,15 @@ fun mergeMigrationProgressFloor(
     current: MigrationProgress
 ): MigrationProgress {
     floor ?: return current
+    // 清理和完成都属于收尾：不同轮之间以较新的一轮为准，旧一轮的"已完成"不能压住新一轮的重试，
+    // 新一轮的进度也不能被旧一轮的"已完成"顶回 100%
+    if (current.isCleanupOrFinal() && floor.isCleanupOrFinal() && current.cleanupPass != floor.cleanupPass) {
+        val newer = if (current.cleanupPass > floor.cleanupPass) current else floor
+        val older = if (newer === current) floor else current
+        val olderShown = if (older.stage == MigrationStage.FINALIZING) older.fractionFloor else older.fraction
+        return newer.copy(fractionFloor = maxOf(newer.fractionFloor, olderShown))
+            .boundedMigrationProgress()
+    }
     // 还在运行就说明没有完成：上一轮留下的"已完成"不能压住这次重试
     if (floor.stage == MigrationStage.FINALIZING && current.stage != MigrationStage.FINALIZING) {
         return current
@@ -415,6 +424,9 @@ private fun isMigrationProgressAtLeast(
         MigrationStage.FINALIZING -> true
     }
 }
+
+private fun MigrationProgress.isCleanupOrFinal(): Boolean =
+    stage == MigrationStage.CLEANING_UP || stage == MigrationStage.FINALIZING
 
 /**
  * 先比第几轮运行，再比同一轮里的步骤（普通清理没有步骤，排在最前）。两个方向的结果对称，

@@ -54,8 +54,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
         root: RootHandle,
         trustedReferencesSnapshot: Set<TrustedManagedRef>? = null,
         onDeleteStarted: (TrustedManagedRef) -> Unit = {},
-        onDeleteFinished: (TrustedManagedRef) -> Unit = {}
-    ): Map<TrustedManagedRef, StorageMutationResult> = deleteEnumeratedMigrationReferencesImpl(context, references, root, trustedReferencesSnapshot, onDeleteStarted, onDeleteFinished)
+        onDeleteFinished: (TrustedManagedRef) -> Unit = {},
+        expectations: Map<String, MigrationSourceExpectation> = emptyMap()
+    ): Map<TrustedManagedRef, StorageMutationResult> = deleteEnumeratedMigrationReferencesImpl(context, references, root, trustedReferencesSnapshot, onDeleteStarted, onDeleteFinished, expectations)
 
     internal suspend fun deleteEnumeratedMigrationReferencesImpl(
         context: Context,
@@ -63,12 +64,21 @@ internal class ManagedDownloadStorageMigrationDeletion(
         root: RootHandle,
         trustedReferencesSnapshot: Set<TrustedManagedRef>? = null,
         onDeleteStarted: (TrustedManagedRef) -> Unit = {},
-        onDeleteFinished: (TrustedManagedRef) -> Unit = {}
+        onDeleteFinished: (TrustedManagedRef) -> Unit = {},
+        expectations: Map<String, MigrationSourceExpectation> = emptyMap()
     ): Map<TrustedManagedRef, StorageMutationResult> =
         migrationCleanupTrustLock.withLock {
             if (references.isEmpty()) return@withLock emptyMap()
+            var enumeratedEntries: Map<String, StoredEntry> = emptyMap()
             val trustedReferences = trustedReferencesSnapshot ?: try {
-                enumerateCompleteRootReferences(context, root)
+                val refresh = treeDirectories.refreshManagedMigrationEntries(context, root)
+                if (refresh.isComplete) {
+                    enumeratedEntries = (refresh.rootEntries + refresh.coverEntries + refresh.lyricEntries)
+                        .associateBy { trustedManagedRef(it.reference).externalReference }
+                    trustedReferencesFromMigrationRefresh(refresh)
+                } else {
+                    null
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -88,9 +98,21 @@ internal class ManagedDownloadStorageMigrationDeletion(
             val trustedByExternalReference = trustedReferences.associateBy(
                 TrustedManagedRef::externalReference
             )
+            val changedSources = linkedSetOf<TrustedManagedRef>()
             val eligibleReferences = references.asSequence()
                 .mapNotNull { reference ->
-                    if (reference.externalReference in trustedByExternalReference) {
+                    val expected = expectations[reference.externalReference]
+                    val current = enumeratedEntries[reference.externalReference]
+                    if (expected != null && current != null && expected.differsFrom(current)) {
+                        NPLogger.w(
+                            TAG,
+                            "迁移删除前发现源文件已在复制后变化，保留源: name=${current.name}, " +
+                                "size=${expected.sizeBytes}->${current.sizeBytes}, " +
+                                "mtime=${expected.lastModifiedMs}->${current.lastModifiedMs}"
+                        )
+                        changedSources += reference
+                        null
+                    } else if (reference.externalReference in trustedByExternalReference) {
                         reference
                     } else {
                         NPLogger.w(
@@ -171,8 +193,12 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 references.forEach { reference ->
                     put(
                         reference,
-                        eligibleResults[reference.externalReference]
-                            ?: StorageMutationResult.OutOfScope
+                        if (reference in changedSources) {
+                            StorageMutationResult.Unsupported("source changed after copy")
+                        } else {
+                            eligibleResults[reference.externalReference]
+                                ?: StorageMutationResult.OutOfScope
+                        }
                     )
                 }
             }
@@ -406,5 +432,21 @@ internal fun classifyMigrationDeleteFailure(
         StorageMutationResult.PermissionLost
     } catch (error: Throwable) {
         StorageMutationResult.ProviderFailure(error)
+    }
+}
+
+/**
+ * 复制时看到的源文件大小和修改时间。删除前的完整列举和它不一致，说明复制后源文件被改过，
+ * 目标里没有这次改动，删掉源文件就会丢数据。SAF 记不清的值（0）不参与比较
+ */
+internal data class MigrationSourceExpectation(
+    val sizeBytes: Long,
+    val lastModifiedMs: Long
+) {
+    fun differsFrom(current: StoredEntry): Boolean {
+        val sizeChanged = sizeBytes > 0L && current.sizeBytes > 0L && current.sizeBytes != sizeBytes
+        val timeChanged = lastModifiedMs > 0L && current.lastModifiedMs > 0L &&
+            current.lastModifiedMs != lastModifiedMs
+        return sizeChanged || timeChanged
     }
 }

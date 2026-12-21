@@ -9,6 +9,9 @@ import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 import moe.ouom.neriplayer.core.download.storage.migration.progress.mergeMigrationProgressFloor
+import moe.ouom.neriplayer.core.download.storage.migration.progress.selectMigrationProgressCheckpoint
+import moe.ouom.neriplayer.core.download.storage.migration.progress.shouldPublishMigrationProgress
+import moe.ouom.neriplayer.core.download.storage.migration.progress.updateMigrationProgressThrottleState
 
 class ManagedDownloadMigrationProgressTrackerTest {
     @Test
@@ -254,6 +257,53 @@ class ManagedDownloadMigrationProgressTrackerTest {
         assertEquals(MigrationStage.CLEANING_UP, updates.last().stage)
         assertEquals(1, updates.last().stageProcessed)
         assertTrue(updates.last().fraction < 1f)
+    }
+
+    @Test
+    fun `checkpoint selection prefers the newer run whatever the read order`() {
+        val finishedA = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
+            .copy(stage = MigrationStage.FINALIZING)
+        val deletingB = cleanupProgress(MigrationCleanupStep.DELETING_SOURCES, pass = 2, processed = 900, total = 1000)
+
+        listOf(listOf(finishedA, deletingB), listOf(deletingB, finishedA), listOf(null, deletingB, finishedA))
+            .forEach { order ->
+                val selected = checkNotNull(
+                    selectMigrationProgressCheckpoint(order.indices.map(Int::toString)) { order[it.toInt()] }
+                )
+                assertEquals(MigrationStage.CLEANING_UP, selected.stage)
+                assertEquals(2, selected.cleanupPass)
+                assertTrue(selected.fraction < 1f)
+            }
+    }
+
+    @Test
+    fun `the next run is numbered after every checkpoint`() {
+        val copying = cleanupProgress(step = null, pass = 1, processed = 0, total = 0)
+            .copy(stage = MigrationStage.COPYING)
+        val oldCleanup = cleanupProgress(MigrationCleanupStep.DELETING_SOURCES, pass = 3, processed = 1, total = 10)
+
+        val selected = checkNotNull(
+            selectMigrationProgressCheckpoint(listOf("a", "b")) { if (it == "a") oldCleanup else copying }
+        )
+
+        assertEquals(3, selected.cleanupPass)
+    }
+
+    @Test
+    fun `a cleanup step switch is never throttled away`() {
+        val checking = cleanupProgress(MigrationCleanupStep.CHECKING_TARGETS, pass = 1, processed = 3500, total = 3500)
+        val repairing = cleanupProgress(MigrationCleanupStep.REPAIRING_METADATA, pass = 1, processed = 0, total = 235)
+        val state = updateMigrationProgressThrottleState(checking, nowMs = 1_000L)
+
+        assertTrue(
+            shouldPublishMigrationProgress(
+                progress = repairing,
+                nowMs = 1_100L,
+                state = state,
+                minIntervalMs = 5_000L,
+                percentDelta = 1
+            )
+        )
     }
 
     @Test
