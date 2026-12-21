@@ -114,11 +114,19 @@ object ManagedDownloadTreeMutationLocks {
 
     /**
      * 文件名锁的键宁可把不同名字并到一起，也不能让文件系统认为相同的两个名字落到不同的锁
-     * 兼容分解后去掉组合符号，再大写后小写，覆盖大小写折叠（ß/SS、K/K）和 NFC/NFD 写法
+     * 兼容分解、两轮大写后小写、最后去掉组合符号，覆盖大小写折叠（ẞ/ß/SS、K/K、ᾳ/αι）和 NFC/NFD 写法
+     * 测试用 Python casefold + NFD（与 f2fs casefold 相同）生成的全表核对
      */
     internal fun entryName(displayName: String): String {
-        val decomposed = Normalizer.normalize(displayName, Normalizer.Form.NFKD)
-        return COMBINING_MARKS.replace(decomposed, "").uppercase(Locale.ROOT).lowercase(Locale.ROOT)
+        var folded = Normalizer.normalize(displayName, Normalizer.Form.NFKD)
+        // 先做大小写映射再去组合符号：ᾳ 的下标 iota 大写后才变成 Ι；两轮覆盖 ẞ → ß → ss 这种两步映射
+        repeat(2) {
+            folded = Normalizer.normalize(
+                folded.uppercase(Locale.ROOT).lowercase(Locale.ROOT),
+                Normalizer.Form.NFKD
+            )
+        }
+        return COMBINING_MARKS.replace(folded, "")
     }
 
     internal fun isFolderWriteLocked(folderKey: String): Boolean = folderLock(folderKey).isWriteLocked

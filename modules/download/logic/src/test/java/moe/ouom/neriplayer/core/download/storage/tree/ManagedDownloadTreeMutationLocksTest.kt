@@ -194,6 +194,8 @@ class ManagedDownloadTreeMutationLocksTest {
             "\u0130stanbul.flac" to "istanbul.flac",
             "\u03a3\u03bf\u03c6\u03b9\u03b1.flac" to "\u03c3\u03bf\u03c6\u03b9\u03b1.FLAC",
             "\uFB00.flac" to "ff.flac",
+            "\u1E9E.flac" to "ss.flac",
+            "\u1FB3.flac" to "\u03b1\u03b9.flac",
             "Caf\u00e9.flac" to "cafe\u0301.flac"
         ).forEach { (first, second) ->
             assertEquals(
@@ -202,6 +204,23 @@ class ManagedDownloadTreeMutationLocksTest {
                 ManagedDownloadTreeMutationLocks.entryName(second)
             )
         }
+    }
+
+    @Test
+    fun `every character keeps the same lock as its file system case fold`() {
+        val table = requireNotNull(javaClass.classLoader?.getResource("casefold/nfd-casefold.tsv")).readText()
+        val mismatches = table.lineSequence()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .mapNotNull { line ->
+                val (source, folded) = line.split('\t')
+                val original = String(Character.toChars(source.toInt(16)))
+                val fsName = folded.split(' ').joinToString("") { String(Character.toChars(it.toInt(16))) }
+                val key = ManagedDownloadTreeMutationLocks.entryName("a${original}b.flac")
+                val fsKey = ManagedDownloadTreeMutationLocks.entryName("a${fsName}b.flac")
+                if (key == fsKey) null else source
+            }
+            .toList()
+        assertEquals(emptyList<String>(), mismatches)
     }
 
     private fun assertWaitsWhileHeld(
