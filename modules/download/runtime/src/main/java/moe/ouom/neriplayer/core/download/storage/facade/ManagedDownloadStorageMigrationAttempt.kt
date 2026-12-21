@@ -695,11 +695,27 @@ internal class ManagedDownloadStorageMigrationAttempt(
             "迁移目标元数据与清理凭据不一致，源文件仍在，按源文件恢复首次校验的内容: " +
                 "count=${candidates.size}"
         )
+        val repairProgress = ManagedMigrationProgressReporter(
+            totalFiles = journal.cleanupReceipts.size,
+            totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
+            metadataFilesTotal = candidates.size,
+            onProgress = { progress ->
+                migrationProgressSession.publish(normalizedProgressOwner, progress)
+            },
+            initialProgress = persistedProgress
+        )
+        val repairStartedAtNs = System.nanoTime()
         val repaired = migrationFinalizer.repairChangedMetadataTargets(
             context = context,
             targetRoot = targetRoot,
             assetCopies = assetCopies,
-            candidates = candidates
+            candidates = candidates,
+            progressTracker = repairProgress
+        )
+        NPLogger.i(
+            TAG,
+            "迁移目标元数据修复完成: count=${repaired.size}, " +
+                "costMs=${(System.nanoTime() - repairStartedAtNs) / 1_000_000L}"
         )
         // 摘要不变；只有写入换了文档身份时才需要把新文档记进凭据
         val movedTargets = repaired

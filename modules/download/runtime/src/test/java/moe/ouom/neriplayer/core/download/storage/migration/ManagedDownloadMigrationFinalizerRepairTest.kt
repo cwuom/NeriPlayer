@@ -184,6 +184,91 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         assertEquals(0, writes)
     }
 
+    @Test
+    fun `many metadata targets are repaired in parallel and each restores its first verified bytes`() = runBlocking {
+        val songs = (0 until 20).map { index ->
+            val name = "song$index.flac"
+            val audioSource = entry("source", name).also { it.file.writeText("audio$index") }
+            val audioTarget = entry("target", name).also { it.file.writeText("audio$index") }
+            val metaSource = entry("source", "$name.npmeta.json").also {
+                it.file.writeText(
+                    JSONObject()
+                        .put("title", "song $index")
+                        .put("mediaUri", audioSource.file.toURI().toString())
+                        .put("sourceModifiedAtMs", SOURCE_MODIFIED_AT + index)
+                        .toString()
+                )
+            }
+            val metaTarget = entry("target", "$name.npmeta.json").also {
+                it.file.writeText(
+                    JSONObject()
+                        .put("title", "song $index")
+                        .put("mediaUri", audioTarget.file.toURI().toString())
+                        .put("sourceModifiedAtMs", OLD_RESUME_MODIFIED_AT + index)
+                        .toString()
+                )
+            }
+            Triple(audioSource to audioTarget, metaSource to metaTarget, index)
+        }
+        val assets = songs.map { (audio, _, _) ->
+            CopiedMigrationEntry(
+                original = ManagedMigrationEntry(null, audio.first.entry),
+                copiedEntry = audio.second.entry,
+                createdNew = false
+            )
+        }
+        val repairer = finalizer(parallelism = 4)
+        val render = repairer.finalMetadataRenderer(assets)
+        val candidates = songs.map { (_, meta, index) ->
+            val original = ManagedMigrationEntry(
+                subdirectory = null,
+                entry = meta.first.entry,
+                metadata = DownloadedAudioMetadata(sourceModifiedAtMs = SOURCE_MODIFIED_AT + index)
+            )
+            val rendered = render(original, meta.first.file.readText())
+            ManagedMetadataRepairCandidate(
+                copied = CopiedMigrationEntry(
+                    original = original,
+                    copiedEntry = meta.second.entry,
+                    createdNew = false
+                ),
+                originalTargetDigest = sha256MigrationContent(
+                    ByteArrayInputStream(rendered.toByteArray(Charsets.UTF_8))
+                )
+            )
+        }
+        val progressEvents = mutableListOf<Int>()
+        val progress = moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationProgressReporter(
+            totalFiles = 40,
+            totalBytes = 0L,
+            metadataFilesTotal = candidates.size,
+            onProgress = { synchronized(progressEvents) { progressEvents += it.metadataFilesProcessed } }
+        )
+
+        val repaired = repairer.repairChangedMetadataTargets(
+            context = mock(Context::class.java),
+            targetRoot = ManagedDownloadRootHandle.FileRoot(directory),
+            assetCopies = assets,
+            candidates = candidates,
+            progressTracker = progress
+        )
+
+        assertEquals(20, writes)
+        assertEquals(candidates.map { it.copied.original.entry.name }, repaired.map { it.original.entry.name })
+        songs.zip(repaired).forEach { (song, copied) ->
+            val (audio, meta, index) = song
+            val written = meta.second.file.readText()
+            assertEquals(SOURCE_MODIFIED_AT + index, JSONObject(written).getLong("sourceModifiedAtMs"))
+            assertEquals(audio.second.file.toURI().toString(), JSONObject(written).getString("mediaUri"))
+            assertEquals(
+                sha256MigrationContent(ByteArrayInputStream(written.toByteArray(Charsets.UTF_8))),
+                copied.verifiedTargetDigest
+            )
+        }
+        progress.finishAll()
+        assertEquals(20, synchronized(progressEvents) { progressEvents.maxOrNull() })
+    }
+
     private suspend fun assertTargetChanged(candidate: ManagedMetadataRepairCandidate = candidate()) {
         try {
             finalizer().repairChangedMetadataTargets(
@@ -242,9 +327,9 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         return sha256MigrationContent(ByteArrayInputStream(rendered.toByteArray(Charsets.UTF_8)))
     }
 
-    private fun finalizer() = ManagedDownloadMigrationFinalizer(
+    private fun finalizer(parallelism: Int = 1) = ManagedDownloadMigrationFinalizer(
         tag = "ManagedDownloadMigrationFinalizerRepairTest",
-        rewriteParallelism = { 1 },
+        rewriteParallelism = { parallelism },
         deleteParallelism = { 1 },
         readText = { _, reference -> File(reference).readText() },
         entryReader = InputStreamManagedMigrationEntryReader { _, entry ->
@@ -254,7 +339,7 @@ class ManagedDownloadMigrationFinalizerRepairTest {
         writeRootTextWithKnownEntry = { _, _, name, content, known ->
             knownEntryPassed = known
             knownEntryCaptured = true
-            writes++
+            synchronized(this) { writes++ }
             val file = File(File(directory, "target"), name)
             file.writeText(content)
             entry("target", name).entry
