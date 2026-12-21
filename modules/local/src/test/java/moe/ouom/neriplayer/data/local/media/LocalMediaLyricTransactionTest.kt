@@ -77,6 +77,7 @@ class LocalMediaLyricTransactionTest {
     private var writeFailure: Throwable? = null
     private var failureTarget = "translated"
     private var beforeWriteFailure: (() -> Unit)? = null
+    private var failNextDelete = false
     private var parentListingFails = false
     private var providerWrites = 0
     private var parentQueries = 0
@@ -301,7 +302,7 @@ class LocalMediaLyricTransactionTest {
                 documents.getValue("original").file!!.writeText("external owner")
             }
 
-            val outcome = withSuccessfulEmbeddedWrites { writer ->
+            val outcome = withEmbeddedWrites { writer ->
                 writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
@@ -327,7 +328,7 @@ class LocalMediaLyricTransactionTest {
             val alias = add("source-alias", "Song.flac", "root", "audio")
             translationCreationReturnsNull = true
 
-            val outcome = withSuccessfulEmbeddedWrites { writer ->
+            val outcome = withEmbeddedWrites { writer ->
                 writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
@@ -351,7 +352,7 @@ class LocalMediaLyricTransactionTest {
             val cover = temporaryFolder.newFile("selected.jpg").apply { writeBytes(JPEG_BYTES) }
             uri(cover.absolutePath)
 
-            val outcome = withSuccessfulEmbeddedWrites { writer ->
+            val outcome = withEmbeddedWrites { writer ->
                 writer.writeEditableMetadataInternal(
                     context = context,
                     song = song(),
@@ -516,12 +517,60 @@ class LocalMediaLyricTransactionTest {
         }
     }
 
-    private suspend fun <T> withSuccessfulEmbeddedWrites(block: suspend (EditableMetadataWriter) -> T): T {
+    @Test
+    fun `a pending cover deletion blocks success after a verified tag write`() =
+        verifyPendingCoverDeletion(LocalMediaMetadataWriteOutcome.SUCCESS)
+
+    @Test
+    fun `a pending cover deletion blocks the sidecar fallback when embedding fails`() =
+        verifyPendingCoverDeletion(LocalMediaMetadataWriteOutcome.UNSUPPORTED_OR_UNREADABLE)
+
+    @Test
+    fun `an app only edit cannot acknowledge a pending cover deletion`() =
+        verifyPendingCoverDeletion(null)
+
+    private fun verifyPendingCoverDeletion(embeddedOutcome: LocalMediaMetadataWriteOutcome?) = runBlocking(Dispatchers.IO) {
+        fixture {
+            add("covers", "Covers", "root")
+            val coverName = localCoverSidecarNameImpl("Song", "jpg", song().stableKey())
+            val cover = add("cover-sidecar", coverName, "covers", "old cover")
+            val metadata = add("metadata", "Song.flac.npmeta.json", "root", "{\"coverPath\":\"${cover.uri}\"}").file!!
+            val alias = add("source-alias", "Song.flac", "root", "audio")
+            failNextDelete = true
+
+            if (embeddedOutcome == null) {
+                assertFalse(media.sidecarWriter.writeLocalMetadataSidecar(
+                    context, song().copy(localFilePath = alias.uri.toString()), clearCoverReference = true
+                ))
+            } else {
+                val outcome = withEmbeddedWrites(embeddedOutcome) { writer ->
+                    writer.writeEditableMetadataInternal(
+                        context, song(), coverReference = null, writeCover = true,
+                        candidates = listOf(documents.getValue("source").uri, alias.uri)
+                    )
+                }
+                assertEquals(LocalMediaMetadataWriteOutcome.FAILED, outcome)
+            }
+
+            assertEquals("old cover", cover.file!!.readText())
+            assertFalse(JSONObject(metadata.readText()).has("coverPath"))
+            val journal = LocalMediaMetadataRecoveryStore.stagingDirectory(context)
+                .listFiles { file -> file.name.startsWith("recovery-") && file.extension == "json" }!!.single()
+            assertTrue(JSONObject(journal.readText()).getBoolean("companionCommitted"))
+            assertEquals(1, LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(context))
+            assertFalse(cover.file.exists())
+            assertFalse(journal.exists())
+            assertFalse(JSONObject(metadata.readText()).has("coverPath"))
+        }
+    }
+
+    private suspend fun <T> withEmbeddedWrites(
+        outcome: LocalMediaMetadataWriteOutcome = LocalMediaMetadataWriteOutcome.SUCCESS,
+        block: suspend (EditableMetadataWriter) -> T
+    ): T {
         val embeddedTags = mock(EmbeddedTagTransaction::class.java, Answer<Any?> { invocation ->
             when (invocation.method.name.substringBefore('$')) {
-                "writeEditableMetadataThroughStagedContentCopy" -> EditableMetadataWriteTransaction(
-                    LocalMediaMetadataWriteOutcome.SUCCESS
-                )
+                "writeEditableMetadataThroughStagedContentCopy" -> EditableMetadataWriteTransaction(outcome)
                 else -> invocation.callRealMethod()
             }
         })
@@ -613,6 +662,10 @@ class LocalMediaLyricTransactionTest {
                     add(id, name, document(it.getArgument(1)).id, "").uri
                 }
                 contract.`when`<Boolean> { DocumentsContract.deleteDocument(any(), any()) }.thenAnswer {
+                    if (failNextDelete) {
+                        failNextDelete = false
+                        return@thenAnswer false
+                    }
                     document(it.getArgument(1)).file!!.delete()
                 }
                 mockStatic(DocumentFile::class.java).use {

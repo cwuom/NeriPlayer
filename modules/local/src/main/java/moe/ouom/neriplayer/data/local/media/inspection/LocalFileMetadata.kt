@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.media.inspection
 
 import moe.ouom.neriplayer.data.local.media.BOM_CHAR
+import moe.ouom.neriplayer.data.local.audioimport.LOCAL_AUDIO_FILE_EXTENSIONS
 import moe.ouom.neriplayer.data.local.media.MAX_MEDIASTORE_DURATION_QUERY_IDS
 import moe.ouom.neriplayer.data.local.media.NUL_CHAR
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -462,10 +463,18 @@ private fun ResolvedInspectableLocalMedia.knownSizeBytes(): Long? = queried.size
 
 private fun ResolvedInspectableLocalMedia.knownLastModifiedMs(): Long? = queried.lastModifiedMs ?: file?.lastModified()
 
-fun mediaStoreDisplayName(context: Context, uri: Uri): String? {
-    if (!isMediaStoreUri(uri)) return null
-    return queryContentInfo(context, uri).displayName?.takeIf {
-        it.isNotBlank() && it != "." && it != ".." && '/' !in it && '\\' !in it
+fun sidecarContentFileName(context: Context, uri: Uri): String? {
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
+    // 普通下载提供方可直接使用文件名，媒体行号和文档 ID 不能当作文件名
+    val name = when {
+        isMediaStoreUri(uri) -> queryContentInfo(context, uri).displayName
+        uri.pathSegments.firstOrNull() in setOf("tree", "document") -> null
+        else -> uri.lastPathSegment?.takeIf {
+            ':' !in it && it.substringAfterLast('.', "").lowercase() in LOCAL_AUDIO_FILE_EXTENSIONS
+        }
+    }
+    return name?.takeIf {
+        it.isNotBlank() && it != "." && it != ".." && '/' !in it && '\\' !in it && NUL_CHAR !in it
     }
 }
 

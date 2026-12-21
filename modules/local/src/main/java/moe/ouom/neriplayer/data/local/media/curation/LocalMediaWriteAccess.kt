@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
 import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
 import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.local.media.metadata.canCreateSidecarTemporaryFile
+import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 
 private const val MEDIA_STORE_AUTHORITY = "media"
@@ -62,6 +63,9 @@ object LocalMediaWriteAccess {
         withContext(Dispatchers.IO) {
             val source = song.localMediaUri() ?: return@withContext LocalMediaWriteAccessPlan.Ready
             try {
+                if (ResolvedLocalMediaSource.writableSidecarFile(context, song) != null) {
+                    return@withContext LocalMediaWriteAccessPlan.Ready
+                }
                 val folder = sidecarFolder(context, source) ?: return@withContext LocalMediaWriteAccessPlan.Ready
                 val writable = FolderArtworkLocator.writableExternalStorageDocumentUri(
                     FolderArtworkLocator.documentUriFor(folder),

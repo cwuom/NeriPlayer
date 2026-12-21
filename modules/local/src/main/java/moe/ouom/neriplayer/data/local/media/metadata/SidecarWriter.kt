@@ -48,7 +48,7 @@ import moe.ouom.neriplayer.data.local.media.tags.readTextFileImpl
 import moe.ouom.neriplayer.data.local.media.sidecar.resolveCachedEditableMetadataReference
 import moe.ouom.neriplayer.data.local.media.tags.resolveEditableCoverMimeType
 import moe.ouom.neriplayer.data.local.media.tags.resolveEditableCoverMutationImpl
-import moe.ouom.neriplayer.data.local.media.document.resolveExternalStorageTreeUri
+import moe.ouom.neriplayer.data.local.media.document.hasCompanionTree
 import moe.ouom.neriplayer.data.local.media.lyrics.resolveLocalLyricsTargetDirectoryImpl
 import moe.ouom.neriplayer.data.local.media.shouldUseDocumentSidecarMutation
 import moe.ouom.neriplayer.data.local.media.sidecar.findNearbyLyricFilesImpl
@@ -136,11 +136,9 @@ internal class EditableMediaTargets(
         if (isMediaStoreUri(sourceUri)) {
             val info = queryContentInfo(context, sourceUri)
             val relativePath = info.relativePath?.trim()?.trim('/') ?: return false
-            val volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName) ?: return false
+            val volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName)
             // 目录查询失败不代表相邻文件不存在，匹配根仍需保持侧载事务；只读授权写不了侧载，按独立文件处理
-            return resolveExternalStorageTreeUri(
-                context, relativePath, requireWrite = true, volumeId = volumeId
-            ) == null
+            return !hasCompanionTree(context, relativePath, volumeId)
         }
         // 单文件授权没有相邻文件命名空间，已有 SAF 目录授权仍沿完整侧载事务处理
         return documentTree.resolveLocalDocumentNavigation(context, sourceUri)?.parentDocumentId == null
@@ -207,8 +205,9 @@ internal class LocalSidecarWriter(
                     )
                     if (lyricsWritten && metadataWritten) {
                         currentCoroutineContext().ensureActive()
-                        if (transaction.record != null) transaction.commit()
+                        val complete = transaction.record == null || transaction.commit()
                         committed = true
+                        if (!complete) return@withRecoveredTargets false
                     }
                 } finally {
                     if (!committed) {
@@ -342,8 +341,9 @@ internal class LocalSidecarWriter(
                         )
                         if (metadataWritten) {
                             currentCoroutineContext().ensureActive()
-                            if (transaction.record != null) transaction.commit()
+                            val complete = transaction.record == null || transaction.commit()
                             committed = true
+                            if (!complete) return@withRecoveredTargets false
                         }
                     }
                 } finally {

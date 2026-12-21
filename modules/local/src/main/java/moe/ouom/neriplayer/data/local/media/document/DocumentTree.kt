@@ -346,8 +346,9 @@ internal class DocumentTree(
             ?.trim('/')
             ?.takeIf(String::isNotBlank)
             ?: return null
-        val treeUri = resolveExternalStorageTreeUri(
-            context, relativePath, volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName)
+        val volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName) ?: return null
+        val treeUri = matchingExternalStorageTree(
+            context, relativePath, requireWrite = false, volumeId = volumeId
         ) ?: return null
         val treeDocumentId = try {
             DocumentsContract.getTreeDocumentId(treeUri)
@@ -691,17 +692,18 @@ internal fun isWritableDocumentUri(context: Context, uri: Uri): Boolean {
     }
 }
 
-/**
- * 可写授权排在只读授权之前；[requireWrite] 用于决定是否走侧载事务，
- * 只读授权的文件夹可以读取侧载，但不能作为写入目标
- */
-internal fun resolveExternalStorageTreeUri(
+internal fun hasCompanionTree(context: Context, relativePath: String, volumeId: String?): Boolean {
+    // 卷未知时只判断是否可能已有伴随文件，不返回其它卷上的同名目录用于读写
+    return matchingExternalStorageTree(context, relativePath, requireWrite = true, volumeId = volumeId) != null
+}
+
+/** 只读授权可用于查找伴随文件，写入时需要排除 */
+private fun matchingExternalStorageTree(
     context: Context,
     relativePath: String,
-    requireWrite: Boolean = false,
+    requireWrite: Boolean,
     volumeId: String?
 ): Uri? {
-    if (volumeId == null) return null
     val persisted = context.contentResolver.persistedUriPermissions
     val candidates = buildList {
         persisted.filter { it.isReadPermission && it.isWritePermission }.forEach { add(it.uri) }
@@ -726,7 +728,7 @@ internal fun resolveExternalStorageTreeUri(
         } catch (_: Exception) {
             null
         }
-        if (!treeId?.substringBefore(':').equals(volumeId, ignoreCase = true)) {
+        if (treeId == null || volumeId != null && !treeId.substringBefore(':').equals(volumeId, ignoreCase = true)) {
             return@firstOrNull false
         }
         val rootSegments = documentPathSegments(treeId)

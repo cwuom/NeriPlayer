@@ -34,7 +34,7 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
-import moe.ouom.neriplayer.data.local.media.inspection.mediaStoreDisplayName
+import moe.ouom.neriplayer.data.local.media.inspection.sidecarContentFileName
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -290,7 +290,7 @@ internal class LocalSongAssetWriter(
             }
     ): LocalMediaMetadataWriteOutcome {
         writeOverrideForTest?.let { return it(song, coverReference, writeCover, writeLyrics, writeSongInfo) }
-        val writableSong = resolveLocalSidecarWriteSong(song)
+        val writableSong = resolveLocalSidecarWriteSong(song, sidecarsOnly = false)
             ?.takeIf { LocalSongSupport.isLocalSong(it, engine.application) }
             .also { if (it == null) NPLogger.w("NERI-PlayerManager", "local metadata write skipped: audio file is not writable, id=${song.id}, song=${song.name}") }
             ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
@@ -339,9 +339,11 @@ internal class LocalSongAssetWriter(
     }
 
     private suspend fun resolveLocalMetadataWriteReference(
-        song: SongItem
+        song: SongItem,
+        sidecarsOnly: Boolean
     ): String? {
-        val sourceContext = port.localMediaSourceContext(song)
+        val file = if (sidecarsOnly) ResolvedLocalMediaSource.writableSidecarFile(engine.application, song) else null
+        val sourceContext = file ?: port.localMediaSourceContext(song)
         val directReference = sourceContext?.reference
         if (directReference != null) {
             return downloads().resolvePermittedLocalPlaybackUri(
@@ -354,14 +356,14 @@ internal class LocalSongAssetWriter(
         return downloads().getLocalPlaybackUri(engine.application, song)
     }
 
-    internal suspend fun resolveLocalSidecarWriteSong(song: SongItem): SongItem? {
-        val playbackReference = resolveLocalMetadataWriteReference(song) ?: return null
+    internal suspend fun resolveLocalSidecarWriteSong(song: SongItem, sidecarsOnly: Boolean = true): SongItem? {
+        val playbackReference = resolveLocalMetadataWriteReference(song, sidecarsOnly) ?: return null
         return song.copy(
             mediaUri = playbackReference,
             localFilePath = if (playbackReference.startsWith('/')) playbackReference else null,
             localFileName = song.localFileName?.takeIf(String::isNotBlank)
                 ?: localFileNameFromFileReference(playbackReference)
-                ?: mediaStoreDisplayName(engine.application, playbackReference.toUri())
+                ?: sidecarContentFileName(engine.application, playbackReference.toUri())
         )
     }
 

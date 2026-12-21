@@ -21,6 +21,7 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
+import moe.ouom.neriplayer.data.local.media.inspection.sidecarContentFileName
 import moe.ouom.neriplayer.data.local.media.metadata.withMetadataRecoveryDescriptors
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -230,6 +231,65 @@ class LocalMediaWriteAccessPlanTest {
             assertEquals(null, media.documentTree.resolveMediaStoreDocumentNavigation(context, item))
             stubMediaStoreDirectory(context, item, "abcd-1234", "Music/Album/")
             assertEquals(current.uri, media.documentTree.resolveMediaStoreDocumentNavigation(context, item)?.treeUri)
+        } finally {
+            LocalMediaHostAccess.replaceForTest(previous)
+        }
+    }
+
+    @Test
+    fun `content filenames allow decoded audio names but never paths or document identifiers`() {
+        val context = contextWithGrants()
+        fun resolve(path: String) = sidecarContentFileName(context, Uri.parse("content://files/$path"))
+        assertEquals("A B.FLAC", resolve("audio/A%20B.FLAC?temporary=true"))
+        assertEquals(null, resolve("audio/42"))
+        assertEquals(null, resolve("document/opaque.mp3"))
+        assertEquals(null, resolve("tree/album/document/opaque.mp3"))
+        assertEquals(null, resolve("audio/..%2Ftrack.mp3"))
+        assertEquals(null, resolve("audio/..%5Ctrack.mp3"))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `sidecars reuse a writable file candidate alongside a media store item`() = runBlocking {
+        val context = contextWithGrants()
+        val item = Uri.parse("content://media/external/audio/media/42")
+        val audio = temporaryFolder.newFile("song.mp3")
+        val song = externalStorageSong().copy(mediaUri = item.toString(), localFilePath = audio.path)
+        stubMediaStoreDirectory(context, item, "external_primary", "Music/Album/")
+        val folder = LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1)
+
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(context, song))
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(
+            context, song.copy(localFilePath = Uri.fromFile(audio).toString())
+        ))
+        assertEquals(folder, LocalMediaWriteAccess.planSidecars(context, song.copy(localFilePath = audio.path + ".gone")))
+        val resolver = context.contentResolver
+        doAnswer {
+            MatrixCursor(arrayOf("_data")).apply { addRow(arrayOf(audio.path + ".other")) }
+        }.`when`(resolver).query(eq(item), eq(arrayOf("_data")), isNull(), isNull(), isNull())
+        assertEquals(folder, LocalMediaWriteAccess.planSidecars(context, song))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `unknown media volume allows standalone tags without guessing a sidecar directory`() = runBlocking {
+        val item = Uri.parse("content://media/external/audio/media/42")
+        val song = externalStorageSong().copy(mediaUri = item.toString())
+        val context = contextWithGrants(treeGrant("primary:Other", writable = true))
+        doReturn(RuntimeEnvironment.getApplication().packageManager).`when`(context).packageManager
+        val downloads = mock(LocalMediaDownloadAccess::class.java)
+        val previous = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
+        )
+        try {
+            stubMediaStoreDirectory(context, item, null, "Music/Album/")
+            doReturn(PackageManager.PERMISSION_GRANTED).`when`(context)
+                .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(context, listOf(song)))
+            assertTrue(media.editableTargets.isStandaloneContentMetadataTarget(context, item, null))
+            doReturn(treeGrant("primary:Music", writable = true).uri.toString()).`when`(downloads).configuredDirectoryUri()
+            assertFalse(media.editableTargets.isStandaloneContentMetadataTarget(context, item, null))
+            assertEquals(null, media.documentTree.resolveMediaStoreDocumentNavigation(context, item))
         } finally {
             LocalMediaHostAccess.replaceForTest(previous)
         }
