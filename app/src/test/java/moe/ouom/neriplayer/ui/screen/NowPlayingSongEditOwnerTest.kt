@@ -331,10 +331,12 @@ class NowPlayingSongEditOwnerTest {
         assertEquals("Current", owner.songNameState.value)
         assertEquals("Current artist", owner.artistNameState.value)
         assertFalse(owner.userHasEditedState.value)
+        assertTrue(owner.isSaveButtonBusy())
         assertFalse(owner.canEditFields())
         assertFalse(owner.canOpenLyricsEditor())
 
         owner.setSaving(false)
+        assertFalse(owner.isSaveButtonBusy())
         owner.applyFillOptions(candidate, cover = true, title = true, artist = true)
         assertEquals("https://cover", owner.coverUrlState.value)
         assertEquals("Filled title", owner.songNameState.value)
@@ -353,6 +355,7 @@ class NowPlayingSongEditOwnerTest {
         owner.isLyricsEditorOpeningState.value = false
         owner.isOriginalInfoRestoringState.value = true
         assertTrue(owner.isLyricsButtonBusy())
+        assertFalse(owner.isSaveButtonBusy())
         assertFalse(owner.canEditFields())
         assertFalse(owner.canOpenLyricsEditor())
     }
