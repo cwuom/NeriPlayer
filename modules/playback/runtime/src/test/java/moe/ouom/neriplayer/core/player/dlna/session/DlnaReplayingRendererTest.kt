@@ -483,6 +483,41 @@ class DlnaReplayingRendererTest {
     }
 
     @Test
+    fun seekingToTheLastSecondFromTheStartIsNotAReplayWhileTheSeekIsStillPending() {
+        prequeueNext()
+        renderer.plays("0:00:01", "0:00:02")
+        renderer.onDrained = {
+            commands.seekRemote(179_950L)
+            waitFor("seek accepted") { seek.isSeekAccepted() }
+            Thread.sleep(100L)
+            renderer.plays("0:00:02", "0:00:02", "0:02:59")
+        }
+
+        poll { "Seek" in renderer.commands && renderer.drained }
+
+        assertTrue(renderer.transportCommands().isEmpty())
+        assertTrue(host.endedGenerations.isEmpty())
+    }
+
+    @Test
+    fun stoppingTheRendererAfterARejectedSeekIsNotTheEndOfTheTrack() {
+        prequeueNext()
+        renderer.plays("0:00:44", "0:00:45")
+        renderer.rejects += "Seek"
+        renderer.onDrained = {
+            commands.seekRemote(90_000L)
+            waitFor("seek rejected") { "Seek" in renderer.commands && progress.lastPlayingPositionMs == 45_000L }
+            renderer.reports("STOPPED", "0:00:00", "0:00:00")
+        }
+
+        poll { "Seek" in renderer.commands && renderer.drained && host.playing == false }
+
+        assertTrue(renderer.transportCommands().isEmpty())
+        assertTrue(host.endedGenerations.isEmpty())
+        assertTrue(host.advancedTo.isEmpty())
+    }
+
+    @Test
     fun seekingIntoTheTailStillNoticesTheReplay() {
         host.next = null
         renderer.plays("0:00:44", "0:00:45")

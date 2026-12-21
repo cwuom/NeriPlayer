@@ -62,9 +62,12 @@ internal class DlnaReplayDetector(
             return true
         }
         // 拖到曲尾后可能还没采到目标位置就已经播完重播，这时的基线就是 seek 目标；
-        // 从目标到曲尾的时间还没走完时，00:00 只是 seek 尚未生效的旧位置
+        // 从目标到曲尾的时间还没走完，或位置没有比 seek 前更靠前时，只是 seek 尚未生效
         val expectedPositionMs = progress.lastPlayingPositionMs + sample.nowMonoMs - progress.lastPlayingSampleMonoMs
-        return seek.isSeekAccepted() && sample.durationMs in 1L..expectedPositionMs && isReplay(sample)
+        return seek.isSeekAccepted() &&
+            sample.positionMs < progress.positionBeforeSeekMs &&
+            sample.durationMs in 1L..expectedPositionMs &&
+            isReplay(sample)
     }
 
     /** 刚换歌时 RelTime 可能还停在上一首的曲尾，不能当成新歌的进度、基线或起播证据 */

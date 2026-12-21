@@ -167,7 +167,7 @@ class DlnaCastStateOwnersTest {
     }
 
     @Test
-    fun `only the latest failed seek drops its unconfirmed target`() {
+    fun `only the latest failed seek returns to the position from before it`() {
         val progress = DlnaTransportProgress()
         val seek = DlnaSeekState()
         val guard = DlnaSeekGuard(progress, seek, Any())
@@ -187,9 +187,48 @@ class DlnaCastStateOwnersTest {
         assertTrue(guard.failed(second))
         assertEquals(0L, progress.playCommandStartPosMs)
         assertEquals(0L, progress.playCommandSentBootMs)
-        assertEquals(0L, progress.lastPlayingPositionMs)
-        assertEquals(0L, progress.lastPlayingSampleMonoMs)
+        assertEquals(1_000L, progress.lastPlayingPositionMs)
+        assertEquals(5_000L, progress.lastPlayingSampleMonoMs)
         assertFalse(seek.isSeekInFlight(6_200L))
+    }
+
+    @Test
+    fun `a failed seek does not bring back a position that an earlier seek left`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek, Any())
+
+        // 前一个 seek 已成功：恢复到它的目标，而不是更早的曲尾
+        progress.recordLastPlayingSample(179_000L, 1_000L)
+        guard.completed(guard.begin(30_000L, 2_000L, 1L), 2_100L)
+        assertTrue(guard.failed(guard.begin(90_000L, 2_200L, 1L)))
+        assertEquals(30_000L, progress.lastPlayingPositionMs)
+
+        // 前一个 seek 被取代后才成功：真实位置未知，不留基线
+        progress.recordLastPlayingSample(179_000L, 3_000L)
+        val replaced = guard.begin(0L, 4_000L, 1L)
+        val latest = guard.begin(90_000L, 4_100L, 1L)
+        guard.completed(replaced, 4_200L)
+        assertTrue(guard.failed(latest))
+        assertEquals(0L, progress.lastPlayingPositionMs)
+    }
+
+    @Test
+    fun `a late answer to the previous track's seek does not count for the next track`() {
+        val progress = DlnaTransportProgress()
+        val seek = DlnaSeekState()
+        val guard = DlnaSeekGuard(progress, seek, Any())
+
+        val previousTrack = guard.begin(60_000L, 1_000L, 1L)
+        seek.retirePendingSeek()
+        progress.clearLastPlayingSample()
+        guard.resend(seek.seekSequence, 175_000L, 2_000L)
+        guard.completed(previousTrack, 3_000L)
+
+        assertFalse(seek.isSeekAccepted())
+        assertEquals(2_000L, progress.lastPlayingSampleMonoMs)
+        assertFalse(guard.failed(previousTrack))
+        assertTrue(seek.matchesPendingSeekTarget(175_000L))
     }
 
     @Test
@@ -246,7 +285,7 @@ class DlnaCastStateOwnersTest {
         assertEquals(0L, progress.playCommandStartPosMs)
 
         guard.failed(deferred)
-        assertEquals(0L, progress.lastPlayingPositionMs)
+        assertEquals(179_000L, progress.lastPlayingPositionMs)
         assertFalse(seek.isSeekInFlight(2_200L))
     }
 }

@@ -96,7 +96,7 @@ internal class DlnaTrackCasting(
             session.updateDesiredRemotePlaying(autoPlay)
             session.markUserPausedOrStopped(!autoPlay)
             seek.deferPausedSeek(null)
-            seek.clearPendingSeek()
+            seek.retirePendingSeek()
             seek.clearPendingTrackSeek()
             seek.clearLatestRequest()
             progress.markTrackUriLoaded(-1L)
@@ -903,7 +903,7 @@ internal class DlnaTrackCasting(
 
     private fun resetProgressForPromotion(newGen: Long, startPosMs: Long, trackUri: String, startConfirmed: Boolean) {
         val nowMs = monotonicBootElapsedMs()
-        seek.clearPendingSeek()
+        seek.retirePendingSeek()
         progress.resetStoppedPolls()
         progress.resetEndPausedPolls()
         progress.clearLastPlayingSample()

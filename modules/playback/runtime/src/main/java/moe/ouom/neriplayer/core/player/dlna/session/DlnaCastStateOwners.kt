@@ -110,6 +110,12 @@ internal class DlnaTransportProgress {
     @Volatile
     var lastPlayingTrackUri: String? = null
         private set
+    // 最近一次 seek 发出前的可信位置（0 = 不知道）：seek 被拒绝时恢复，已接受但还没生效时用来认出旧位置
+    @Volatile
+    var positionBeforeSeekMs = 0L
+        private set
+    @Volatile
+    private var sampleBeforeSeekMonoMs = 0L
     // PLAYING 下连续观察到“曲尾回绕到片头”的次数；>0 时冻结 lastPlayingPositionMs 防止采样被片头值覆盖
     @Volatile
     var consecutivePlayingRewindPolls = 0
@@ -188,7 +194,23 @@ internal class DlnaTransportProgress {
         playingRewindCandidatePositionMs = -1L
     }
 
+    fun saveSampleBeforeSeek() {
+        positionBeforeSeekMs = lastPlayingPositionMs
+        sampleBeforeSeekMonoMs = lastPlayingSampleMonoMs
+    }
+
+    fun forgetSampleBeforeSeek() {
+        positionBeforeSeekMs = 0L
+        sampleBeforeSeekMonoMs = 0L
+    }
+
+    fun restoreSampleBeforeSeek() {
+        recordLastPlayingSample(positionBeforeSeekMs, sampleBeforeSeekMonoMs)
+        resetPlayingRewindPolls()
+    }
+
     fun clearLastPlayingSample() {
+        forgetSampleBeforeSeek()
         lastPlayingPositionMs = 0L
         lastPlayingSampleMonoMs = 0L
         lastPlayingTrackUri = null
@@ -276,6 +298,12 @@ internal class DlnaSeekState {
         }
     }
 
+    /** 换歌时调用：上一首还在途的 seek 迟到返回后，不能记到新歌头上。 */
+    fun retirePendingSeek() {
+        nextSeekSequence()
+        clearPendingSeek()
+    }
+
     fun clearPendingSeek() {
         synchronized(suppressionLock) {
             pendingSeekTargetMs = null
@@ -314,6 +342,9 @@ internal class DlnaSeekState {
             return true
         }
     }
+
+    /** Seek 已发出（或排队等装载），渲染器还没有答复 */
+    fun isSeekUnanswered(): Boolean = synchronized(suppressionLock) { pendingSeekTargetMs != null && seekSoapInFlight }
 
     /** Seek 已被渲染器接受，正在等位置生效 */
     fun isSeekAccepted(): Boolean = synchronized(suppressionLock) { pendingSeekTargetMs != null && !seekSoapInFlight }
@@ -374,6 +405,8 @@ internal class DlnaSeekGuard(
 ) {
     /** 发出 Seek 前：重新 arm 抑制窗口、写入乐观目标、清空回绕候选。 */
     fun begin(targetMs: Long, nowMonoMs: Long, trackGeneration: Long): Long = synchronized(stateLock) {
+        // 上一个 seek 还没答复时，当前记录是它的目标而不是真实位置，保留更早存下的那份
+        if (!seek.isSeekUnanswered()) progress.saveSampleBeforeSeek()
         val sequence = seek.nextSeekSequence()
         arm(sequence, targetMs, nowMonoMs)
         if (progress.playCommandConfirmedGen == trackGeneration) {
@@ -403,16 +436,18 @@ internal class DlnaSeekGuard(
     fun completed(sequence: Long, nowMonoMs: Long) {
         synchronized(stateLock) {
             seek.markSeekSoapCompleted(sequence, nowMonoMs)?.let { recordTarget(it, nowMonoMs) }
+            // 被取代的 seek 其实生效了，更早存下的位置随之作废
+            if (seek.seekSequence != sequence) progress.forgetSampleBeforeSeek()
         }
     }
 
     /**
-     * Seek 失败：目标位置从未生效，而更早的采样可能已被前一次成功的 seek 作废，两者都不能当曲尾基线。
-     * 直接丢掉，由下一份真实采样重新建立。序号已被更新的 seek 取代时不处理并返回 false。
+     * Seek 失败：目标位置从未生效，恢复到发出前的可信位置；否则紧接着在渲染器上按停止会因为没有基线被当成播完。
+     * 序号已被更新的 seek 取代时不处理并返回 false。
      */
     fun failed(sequence: Long): Boolean = synchronized(stateLock) {
         if (seek.seekSequence != sequence) return false
-        progress.clearLastPlayingSample()
+        progress.restoreSampleBeforeSeek()
         // begin 把目标位置写成了推算起点，留着会让随后的暂停被推算成已到曲尾
         progress.recordPlayCommandStart(0L)
         progress.recordPlayCommandTime(0L)
