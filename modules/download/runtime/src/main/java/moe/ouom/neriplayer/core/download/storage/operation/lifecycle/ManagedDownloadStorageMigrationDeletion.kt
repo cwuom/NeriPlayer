@@ -109,37 +109,7 @@ internal class ManagedDownloadStorageMigrationDeletion(
             val trustedByExternalReference = trustedReferences.associateBy(
                 TrustedManagedRef::externalReference
             )
-            // 要求源文件不变时，删除前这次列举里和复制时不同（或找不到对应条目）的源文件保留不删：
-            // 目标里没有这次改动，删了就丢了。其余源文件照常删除
-            val changedSources = references.filter { reference ->
-                val expected = expectations[reference.externalReference] ?: return@filter false
-                val current = enumeratedEntries[reference.externalReference]
-                val changed = current == null || expected.differsFrom(current)
-                if (changed) {
-                    NPLogger.w(
-                        TAG,
-                        "迁移删除前发现源文件已在复制后变化: name=${expected.name}->${current?.name}, " +
-                            "size=${expected.sizeBytes}->${current?.sizeBytes}, " +
-                            "mtime=${expected.lastModifiedMs}->${current?.lastModifiedMs}, " +
-                            "directory=${current?.isDirectory}"
-                    )
-                }
-                changed
-            }.toSet()
-            if (changedSources.isNotEmpty()) {
-                NPLogger.w(TAG, "迁移删除前有源文件变化，保留这些源文件: changed=${changedSources.size}, count=${references.size}")
-                // 先把"保留"落盘，再删别的源文件：落盘失败就一个都不删
-                try {
-                    sourceGuard?.onSourcesRetained?.invoke(
-                        changedSources.mapTo(linkedSetOf()) { it.externalReference }
-                    )
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    // 不能当作普通删除失败：那样上层会以为这一批只是删失败了，照样切换目录
-                    throw MigrationSourceRetentionFailure(error)
-                }
-            }
+            val changedSources = retainSourcesChangedSinceCopy(references, enumeratedEntries, sourceGuard)
             val eligibleReferences = references.asSequence()
                 .mapNotNull { reference ->
                     if (reference in changedSources) {
@@ -171,65 +141,9 @@ internal class ManagedDownloadStorageMigrationDeletion(
                     onDeleteFinished = onDeleteFinished
                 )
             } else {
-                val deletePolicy = deletion.buildManagedDeletePolicy(
-                    context = context,
-                    allowedRoot = root,
-                    trustedReferences = trustedReferenceSet
+                deleteWithoutGuard(
+                    context, root, eligibleReferences, trustedReferenceSet, onDeleteStarted, onDeleteFinished
                 )
-                val deleteParallelism = migrationDeleteParallelism(root).coerceAtLeast(1)
-                val startedAtMs = System.currentTimeMillis()
-                val deleteResult = referenceDeleteExecutor.deleteReferencesConcurrently(
-                    context = context,
-                    references = eligibleReferences,
-                    deletePolicy = deletePolicy,
-                    parallelism = deleteParallelism,
-                    onDeleteStarted = onDeleteStarted,
-                    onDeleteAttemptFinished = { reference, _ ->
-                        onDeleteFinished(reference)
-                    }
-                )
-                val unresolvedReferences = eligibleReferences.filterNot { reference ->
-                    reference.externalReference in deleteResult.deletedReferences
-                }
-                val classifyLimiter = Semaphore(deleteParallelism)
-                val unresolvedResults = coroutineScope {
-                    unresolvedReferences.map { reference ->
-                        async(Dispatchers.IO) {
-                            classifyLimiter.withPermit {
-                                try {
-                                    classifyMigrationDeleteFailure(context, reference)
-                                } catch (error: CancellationException) {
-                                    throw error
-                                } catch (error: Throwable) {
-                                    error.toMigrationDeletionResult()
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                        .mapIndexed { index, result ->
-                            unresolvedReferences[index].externalReference to result
-                        }
-                        .toMap()
-                }
-                val resultsByExternalReference = eligibleReferences.associate { reference ->
-                    reference.externalReference to if (
-                        reference.externalReference in deleteResult.deletedReferences
-                    ) {
-                        StorageMutationResult.Deleted
-                    } else {
-                        unresolvedResults[reference.externalReference]
-                            ?: StorageMutationResult.ProviderFailure(
-                                IllegalStateException("迁移源文件删除结果缺失")
-                            )
-                    }
-                }
-                NPLogger.d(
-                    TAG,
-                    "迁移源清理完成: requested=${eligibleReferences.size}, unresolved=${unresolvedReferences.size}, " +
-                        "costMs=${System.currentTimeMillis() - startedAtMs}, " +
-                        "parallelism=$deleteParallelism"
-                )
-                resultsByExternalReference
             }
             buildMap {
                 references.forEach { reference ->
@@ -245,6 +159,118 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 }
             }
         }
+
+    /**
+     * 要求源文件不变时，删除前这次列举里和复制时不同（或找不到对应条目）的源文件保留不删：
+     * 目标里没有这次改动，删了就丢了。其余源文件照常删除
+     */
+    private suspend fun retainSourcesChangedSinceCopy(
+        references: Collection<TrustedManagedRef>,
+        enumeratedEntries: Map<String, StoredEntry>,
+        sourceGuard: MigrationSourceGuard?
+    ): Set<TrustedManagedRef> {
+        val expectations = sourceGuard?.expectations.orEmpty()
+        val changedSources = references.filter { reference ->
+            val expected = expectations[reference.externalReference] ?: return@filter false
+            val current = enumeratedEntries[reference.externalReference]
+            val changed = current == null || expected.differsFrom(current)
+            if (changed) {
+                NPLogger.w(
+                    TAG,
+                    "迁移删除前发现源文件已在复制后变化: name=${expected.name}->${current?.name}, " +
+                        "size=${expected.sizeBytes}->${current?.sizeBytes}, " +
+                        "mtime=${expected.lastModifiedMs}->${current?.lastModifiedMs}, " +
+                        "directory=${current?.isDirectory}"
+                )
+            }
+            changed
+        }.toSet()
+        if (changedSources.isNotEmpty()) {
+            NPLogger.w(TAG, "迁移删除前有源文件变化，保留这些源文件: changed=${changedSources.size}, count=${references.size}")
+            // 先把"保留"落盘，再删别的源文件：落盘失败就一个都不删
+            try {
+                sourceGuard?.onSourcesRetained?.invoke(
+                    changedSources.mapTo(linkedSetOf()) { it.externalReference }
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                // 不能当作普通删除失败：那样上层会以为这一批只是删失败了，照样切换目录
+                throw MigrationSourceRetentionFailure(error)
+            }
+        }
+        return changedSources
+    }
+
+    /** 普通迁移的删除：不逐个核对源文件，整批交给删除执行器 */
+    private suspend fun deleteWithoutGuard(
+        context: Context,
+        root: RootHandle,
+        eligibleReferences: List<TrustedManagedRef>,
+        trustedReferenceSet: Set<String>,
+        onDeleteStarted: (TrustedManagedRef) -> Unit,
+        onDeleteFinished: (TrustedManagedRef) -> Unit
+    ): Map<String, StorageMutationResult> {
+        val deletePolicy = deletion.buildManagedDeletePolicy(
+            context = context,
+            allowedRoot = root,
+            trustedReferences = trustedReferenceSet
+        )
+        val deleteParallelism = migrationDeleteParallelism(root).coerceAtLeast(1)
+        val startedAtMs = System.currentTimeMillis()
+        val deleteResult = referenceDeleteExecutor.deleteReferencesConcurrently(
+            context = context,
+            references = eligibleReferences,
+            deletePolicy = deletePolicy,
+            parallelism = deleteParallelism,
+            onDeleteStarted = onDeleteStarted,
+            onDeleteAttemptFinished = { reference, _ ->
+                onDeleteFinished(reference)
+            }
+        )
+        val unresolvedReferences = eligibleReferences.filterNot { reference ->
+            reference.externalReference in deleteResult.deletedReferences
+        }
+        val classifyLimiter = Semaphore(deleteParallelism)
+        val unresolvedResults = coroutineScope {
+            unresolvedReferences.map { reference ->
+                async(Dispatchers.IO) {
+                    classifyLimiter.withPermit {
+                        try {
+                            classifyMigrationDeleteFailure(context, reference)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Throwable) {
+                            error.toMigrationDeletionResult()
+                        }
+                    }
+                }
+            }.awaitAll()
+                .mapIndexed { index, result ->
+                    unresolvedReferences[index].externalReference to result
+                }
+                .toMap()
+        }
+        val resultsByExternalReference = eligibleReferences.associate { reference ->
+            reference.externalReference to if (
+                reference.externalReference in deleteResult.deletedReferences
+            ) {
+                StorageMutationResult.Deleted
+            } else {
+                unresolvedResults[reference.externalReference]
+                    ?: StorageMutationResult.ProviderFailure(
+                        IllegalStateException("迁移源文件删除结果缺失")
+                    )
+            }
+        }
+        NPLogger.d(
+            TAG,
+            "迁移源清理完成: requested=${eligibleReferences.size}, unresolved=${unresolvedReferences.size}, " +
+                "costMs=${System.currentTimeMillis() - startedAtMs}, " +
+                "parallelism=$deleteParallelism"
+        )
+        return resultsByExternalReference
+    }
 
     /**
      * 要求源文件不变时的删除：顺序、重试和重新核对的规则见 [deleteInCheckedWaves]。

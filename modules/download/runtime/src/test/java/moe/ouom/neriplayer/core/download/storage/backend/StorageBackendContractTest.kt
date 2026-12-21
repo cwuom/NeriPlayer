@@ -83,7 +83,7 @@ class StorageBackendContractTest {
         assertTrue(backend.contains("confirmSafDocumentName("))
         assertTrue(backend.contains("reconcileSafBackupBeforeWrite("))
         assertTrue(backend.contains("safBackupName("))
-        assertTrue(backend.contains("val temporaryCleanupError =\n                                deleteSafDocumentAndConfirm(temporaryUri)"))
+        assertTrue(Regex("""val temporaryCleanupError =\s+deleteSafDocumentAndConfirm\(temporaryUri\)""").containsMatchIn(backend))
         assertFalse(backend.contains("private fun restoreBackup("))
     }
 

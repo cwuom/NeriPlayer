@@ -887,12 +887,7 @@ internal class ManagedDownloadMigrationFinalizer(
         }
         fun finishCleanup(index: Int) {
             synchronized(progressLock) {
-                if (startedIndices.add(index)) {
-                    progressTracker?.startCleanup(
-                        copiedEntries.size,
-                        copiedEntries[index].original.entry.name
-                    )
-                }
+                startCleanup(index)
                 if (finishedIndices.add(index)) {
                     progressTracker?.finishCleanup(
                         copiedEntries[index].original.entry.name
@@ -911,39 +906,14 @@ internal class ManagedDownloadMigrationFinalizer(
             emptyMap()
         } else {
             try {
-                // 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
-                // 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
                 val sourceGuard = if (requireUnchangedSources) {
-                    val copiesByReference = if (checkSourceContent == null) {
-                        emptyMap()
-                    } else {
-                        deletionReferencesByIndex.associate { (index, reference) ->
+                    buildSourceGuard(
+                        copies = deletionReferencesByIndex.associate { (index, reference) ->
                             reference.externalReference to copiedEntries[index]
-                        }
-                    }
-                    MigrationSourceGuard(
-                        expectations = deletionReferencesByIndex.associate { (index, reference) ->
-                            val source = copiedEntries[index].original.entry
-                            reference.externalReference to MigrationSourceExpectation(
-                                name = source.name,
-                                sizeBytes = source.sizeBytes,
-                                lastModifiedMs = source.lastModifiedMs
-                            )
                         },
                         onSourcesRetained = onSourcesRetained,
-                        contentCheck = checkSourceContent?.let { check ->
-                            val contentCheck: suspend (String) -> MigrationSourceContentCheck = { reference ->
-                                copiesByReference[reference]?.let { copy -> check(copy) }
-                                    ?: MigrationSourceContentCheck.UNVERIFIED
-                            }
-                            contentCheck
-                        },
-                        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck?.let { check ->
-                            val targetCheck: suspend (String) -> Boolean = { reference ->
-                                copiesByReference[reference]?.let { copy -> check(copy) } ?: false
-                            }
-                            targetCheck
-                        }
+                        checkSourceContent = checkSourceContent,
+                        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck
                     )
                 } else {
                     null
@@ -966,6 +936,49 @@ internal class ManagedDownloadMigrationFinalizer(
             }
         }
         copiedEntries.indices.forEach(::finishCleanup)
+        summarizeCleanup(copiedEntries, verifiedIndices, deletionResults)
+    }
+
+    /**
+     * 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
+     * 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
+     */
+    private fun buildSourceGuard(
+        copies: Map<String, CopiedMigrationEntry>,
+        onSourcesRetained: suspend (Set<String>) -> Unit,
+        checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)?,
+        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)?
+    ): MigrationSourceGuard = MigrationSourceGuard(
+        expectations = copies.mapValues { (_, copy) ->
+            val source = copy.original.entry
+            MigrationSourceExpectation(
+                name = source.name,
+                sizeBytes = source.sizeBytes,
+                lastModifiedMs = source.lastModifiedMs
+            )
+        },
+        onSourcesRetained = onSourcesRetained,
+        contentCheck = checkSourceContent?.let { check ->
+            val contentCheck: suspend (String) -> MigrationSourceContentCheck = { reference ->
+                copies[reference]?.let { copy -> check(copy) }
+                    ?: MigrationSourceContentCheck.UNVERIFIED
+            }
+            contentCheck
+        },
+        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck?.let { check ->
+            val targetCheck: suspend (String) -> Boolean = { reference ->
+                // 没做过内容核对时没有可比较的依据，一律算作不能确认
+                copies[reference]?.takeIf { checkSourceContent != null }?.let { copy -> check(copy) } ?: false
+            }
+            targetCheck
+        }
+    )
+
+    private fun summarizeCleanup(
+        copiedEntries: List<CopiedMigrationEntry>,
+        verifiedIndices: Set<Int>,
+        deletionResults: Map<TrustedManagedRef, StorageMutationResult>
+    ): ManagedMigrationCleanupResult {
         val cleanupOutcomes = copiedEntries.mapIndexed { index, migrationEntry ->
             val verified = index in verifiedIndices
             if (!verified) {
@@ -993,7 +1006,7 @@ internal class ManagedDownloadMigrationFinalizer(
                 )
             }
         }
-        ManagedMigrationCleanupResult(
+        return ManagedMigrationCleanupResult(
             failedFiles = cleanupOutcomes.count(CleanupOutcome::failed),
             retryableFailedFiles = cleanupOutcomes.count { outcome ->
                 outcome.failed && outcome.retryable
@@ -1028,28 +1041,8 @@ internal class ManagedDownloadMigrationFinalizer(
     ): MetadataRewriteOutcome {
         progressTracker?.startRewrite(copied.copiedEntry.name)
         try {
-            val finalizedSource = copied.finalizedFromSourceText
-            if (copied.metadataFinalized && finalizedSource != null && copied.verifiedTargetDigest != null) {
-                // 复制阶段只用音频、封面和歌词的引用写成最终内容；这里用完整引用表再算一遍，
-                // 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同
-                val expected = enrichMigratedMetadataTemporalFields(
-                    metadata = rewriteMetadataReferencesPrepared(
-                        finalizedSource,
-                        referenceMap,
-                        sortedReferenceReplacements
-                    ),
-                    sourceEntry = copied.original
-                )
-                val expectedDigest = sha256MigrationContent(
-                    ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
-                )
-                if (expectedDigest == copied.verifiedTargetDigest) {
-                    return MetadataRewriteOutcome(copied = copied, failed = false)
-                }
-                NPLogger.w(
-                    tag,
-                    "迁移元数据一次写成的内容与完整改写不一致，改用整份改写: ${copied.copiedEntry.name}"
-                )
+            if (isAlreadyFinalMetadata(copied, referenceMap, sortedReferenceReplacements)) {
+                return MetadataRewriteOutcome(copied = copied, failed = false)
             }
             val sourceAuthoritativeCopy = copied.createdNew || copied.sourceAuthoritative
             val rewriteInput = try {
@@ -1108,19 +1101,7 @@ internal class ManagedDownloadMigrationFinalizer(
             ) {
                 return MetadataRewriteOutcome(copied = copied, failed = false)
             }
-            if (
-                (
-                    copied.reusedFromReceipt ||
-                        !copied.createdNew && !copied.sourceAuthoritative
-                    ) &&
-                rewriteInput.targetMetadata != rewriteInput.sourceMetadata
-            ) {
-                NPLogger.d(
-                    tag,
-                    "迁移 metadata 冲突以源文件为准: " +
-                        "${copied.copiedEntry.reference}, reused=${copied.reusedFromReceipt}"
-                )
-            }
+            logSourceWinsMetadataConflict(copied, rewriteInput)
             val rewrittenEntry = try {
                 measureMetadataRewriteIo(stage = "write_target", copied = copied) {
                     writeRootTextWithKnownEntry(
@@ -1142,12 +1123,7 @@ internal class ManagedDownloadMigrationFinalizer(
                         "${copied.copiedEntry.reference}, ${error.message}", error
                 )
                 return MetadataRewriteOutcome(
-                    // 写入层没能证明目标名下的文档是自己的：回滚时不能再按目标引用删除它
-                    copied = if (error.hasUnresolvedSafReplacement()) {
-                        copied.copy(createdNew = false, replacementBackup = null)
-                    } else {
-                        copied
-                    },
+                    copied = copied.withoutRollbackIfUnresolved(error),
                     failed = true,
                     error = retryableMigrationIoFailure(
                         message = "迁移后 metadata 回写暂时失败: ${copied.copiedEntry.name}",
@@ -1192,6 +1168,59 @@ internal class ManagedDownloadMigrationFinalizer(
             progressTracker?.finishRewrite(copied.copiedEntry.name)
         }
     }
+
+    /**
+     * 复制阶段只用音频、封面和歌词的引用写成最终内容；这里用完整引用表再算一遍，
+     * 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同
+     */
+    private fun isAlreadyFinalMetadata(
+        copied: CopiedMigrationEntry,
+        referenceMap: Map<String, String>,
+        sortedReferenceReplacements: List<ManagedMetadataReferenceReplacement>
+    ): Boolean {
+        val finalizedSource = copied.finalizedFromSourceText
+        if (copied.metadataFinalized && finalizedSource != null && copied.verifiedTargetDigest != null) {
+            val expected = enrichMigratedMetadataTemporalFields(
+                metadata = rewriteMetadataReferencesPrepared(
+                    finalizedSource,
+                    referenceMap,
+                    sortedReferenceReplacements
+                ),
+                sourceEntry = copied.original
+            )
+            val expectedDigest = sha256MigrationContent(
+                ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
+            )
+            if (expectedDigest == copied.verifiedTargetDigest) {
+                return true
+            }
+            NPLogger.w(
+                tag,
+                "迁移元数据一次写成的内容与完整改写不一致，改用整份改写: ${copied.copiedEntry.name}"
+            )
+        }
+        return false
+    }
+
+    private fun logSourceWinsMetadataConflict(copied: CopiedMigrationEntry, rewriteInput: MetadataRewriteInput) {
+        if (
+            (
+                copied.reusedFromReceipt ||
+                    !copied.createdNew && !copied.sourceAuthoritative
+                ) &&
+            rewriteInput.targetMetadata != rewriteInput.sourceMetadata
+        ) {
+            NPLogger.d(
+                tag,
+                "迁移 metadata 冲突以源文件为准: " +
+                    "${copied.copiedEntry.reference}, reused=${copied.reusedFromReceipt}"
+            )
+        }
+    }
+
+    /** 写入层没能证明目标名下的文档是自己的：回滚时不能再按目标引用删除它 */
+    private fun CopiedMigrationEntry.withoutRollbackIfUnresolved(error: Throwable): CopiedMigrationEntry =
+        if (error.hasUnresolvedSafReplacement()) copy(createdNew = false, replacementBackup = null) else this
 
     private data class MetadataRewriteInput(
         val sourceMetadata: String,

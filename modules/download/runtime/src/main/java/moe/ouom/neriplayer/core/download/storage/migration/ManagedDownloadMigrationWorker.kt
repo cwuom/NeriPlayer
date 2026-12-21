@@ -112,13 +112,7 @@ internal fun migrationProgressToWorkData(
 fun migrationProgressFromWorkData(
     data: Data
 ): MigrationProgress? {
-    val stage = data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE)
-        ?.let { name ->
-            MigrationStage.entries.firstOrNull { stage ->
-                stage.name == name
-            }
-        }
-        ?: return null
+    val stage = progressStage(data) ?: return null
     val totalFiles = data.getInt(
         ManagedDownloadMigrationWorker.KEY_PROGRESS_TOTAL_FILES,
         0
@@ -224,15 +218,42 @@ fun migrationProgressFromWorkData(
             ManagedDownloadMigrationWorker.KEY_PROGRESS_VERIFICATION_BYTES_TOTAL,
             0L
         ).coerceAtLeast(0L),
-        cleanupStep = data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_STEP)
-            ?.let { name -> MigrationCleanupStep.entries.firstOrNull { it.name == name } }
-            ?.takeIf { stage == MigrationStage.CLEANING_UP },
+        cleanupStep = progressCleanupStep(data, stage),
         cleanupPass = data.getInt(ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_PASS, 0)
             .coerceAtLeast(0),
-        fractionFloor = data.getFloat(ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION_FLOOR, 0f)
-            .takeIf { it.isFinite() }
-            ?.coerceIn(0f, 1f)
-            ?: 0f
+        fractionFloor = progressFractionFloor(data)
+    )
+}
+
+private fun progressStage(data: Data): MigrationStage? =
+    data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_STAGE)
+        ?.let { name -> MigrationStage.entries.firstOrNull { stage -> stage.name == name } }
+
+private fun progressCleanupStep(data: Data, stage: MigrationStage): MigrationCleanupStep? =
+    data.getString(ManagedDownloadMigrationWorker.KEY_PROGRESS_CLEANUP_STEP)
+        ?.let { name -> MigrationCleanupStep.entries.firstOrNull { it.name == name } }
+        ?.takeIf { stage == MigrationStage.CLEANING_UP }
+
+private fun progressFractionFloor(data: Data): Float =
+    data.getFloat(ManagedDownloadMigrationWorker.KEY_PROGRESS_FRACTION_FLOOR, 0f)
+        .takeIf { it.isFinite() }
+        ?.coerceIn(0f, 1f)
+        ?: 0f
+
+/**
+ * 替换日志写不进去就不能继续：后面的删源和提交都要靠它在被杀后恢复。
+ * 请求已被新任务接管时停下，重试启动时会发现自己已被替换并退出
+ */
+private suspend fun recordReplacementJournal(
+    checkpointStore: ManagedDownloadMigrationCheckpointStore,
+    ownerWorkId: String,
+    journal: ManagedMigrationReplacementJournal
+) {
+    checkpointStore.recordReplacementJournalIfCurrent(
+        ownerWorkId = ownerWorkId,
+        journal = journal
+    ) ?: throw ManagedDownloadMigrationException.transient(
+        "迁移请求已被新任务接管，替换日志未写入，停止当前迁移"
     )
 }
 
@@ -846,14 +867,7 @@ class ManagedDownloadMigrationWorker(
                     ?.takeIf(String::isNotBlank)
                     ?: migrationWorkId,
                 onReplacementJournalUpdated = { journal ->
-                    // 替换日志写不进去就不能继续：后面的删源和提交都要靠它在被杀后恢复。
-                    // 请求已被新任务接管时停下，重试启动时会发现自己已被替换并退出
-                    checkpointStore.recordReplacementJournalIfCurrent(
-                        ownerWorkId = migrationWorkId,
-                        journal = journal
-                    ) ?: throw ManagedDownloadMigrationException.transient(
-                        "迁移请求已被新任务接管，替换日志未写入，停止当前迁移"
-                    )
+                    recordReplacementJournal(checkpointStore, migrationWorkId, journal)
                 },
                 persistedProgress = persistedProgress,
                 progressOwnerWorkId = migrationWorkId,

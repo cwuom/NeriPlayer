@@ -606,6 +606,41 @@ internal class ManagedDownloadStorageMigrationAttempt(
         ) {
             return null
         }
+        val remaining = listRemainingSourcesMatchingPlan(sourceRoot, journal, originalJournal) ?: return null
+        NPLogger.i(
+            TAG,
+            "迁移目标已校验，继续删除剩余源文件: phase=${journal.phase}, " +
+                "remaining=${remaining.plannedFiles.size}, receipts=${journal.cleanupReceipts.size}"
+        )
+        val progressTracker = startVerifiedCleanupProgress(journal)
+        val verifiedJournal = verifyTargetsBeforeSourceDeletion(
+            targetRoot = targetRoot,
+            journal = journal,
+            remaining = remaining,
+            minimumAudioCount = source.minimumAudioCount,
+            progressTracker = progressTracker
+        )
+        return deleteVerifiedSources(
+            sourceRoot = sourceRoot,
+            targetRoot = targetRoot,
+            verifiedJournal = verifiedJournal,
+            plannedCopies = plannedSourceDeletions(verifiedJournal, remaining.plannedFiles),
+            progressTracker = progressTracker
+        )
+    }
+
+    /** 旧目录里还没删的受管条目，以及其中仍在计划里、没被留下的文件 */
+    private class RemainingMigrationSources(
+        val managedSources: List<ManagedMigrationEntry>,
+        val plannedFiles: List<ManagedMigrationEntry>
+    )
+
+    /** 重新列举旧目录；剩余源文件和计划对不上时返回 null，交回完整恢复 */
+    private suspend fun listRemainingSourcesMatchingPlan(
+        sourceRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal,
+        originalJournal: ManagedMigrationReplacementJournal
+    ): RemainingMigrationSources? {
         val cleanupReceiptsBySource = journal.cleanupReceipts.associateBy { receipt ->
             receipt.sourceReference.trim()
         }
@@ -669,13 +704,16 @@ internal class ManagedDownloadStorageMigrationAttempt(
             refuseFullRecoveryWithRetainedSources(retainedReferences, changed.entry.name)
             return null
         }
-        NPLogger.i(
-            TAG,
-            "迁移目标已校验，继续删除剩余源文件: phase=${journal.phase}, " +
-                "remaining=${remainingPlannedFiles.size}, receipts=${journal.cleanupReceipts.size}"
-        )
-        // 从这里起一定走恢复收尾，不会再交回完整流程：进度按收尾步骤报告。
-        // 跟踪器每次运行都是新的一轮，上一轮停下时留下的进度不会压住这一轮
+        return RemainingMigrationSources(managedSources, remainingPlannedFiles)
+    }
+
+    /**
+     * 从这里起一定走恢复收尾，不会再交回完整流程：进度按收尾步骤报告。
+     * 跟踪器每次运行都是新的一轮，上一轮停下时留下的进度不会压住这一轮
+     */
+    private fun startVerifiedCleanupProgress(
+        journal: ManagedMigrationReplacementJournal
+    ): ManagedMigrationProgressReporter {
         val progressTracker = ManagedMigrationProgressReporter(
             totalFiles = journal.cleanupReceipts.size,
             totalBytes = journal.cleanupReceipts.sumOf { it.targetEntry.sizeBytes.coerceAtLeast(0L) },
@@ -693,6 +731,17 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 ManagedMigrationEntry(subdirectory = receipt.sourceSubdirectory, entry = receipt.targetEntry)
             }
         )
+        return progressTracker
+    }
+
+    /** 逐个核对目标，能证明的才找回或修复；返回的日志里每份凭据都对得上当前目标 */
+    private suspend fun verifyTargetsBeforeSourceDeletion(
+        targetRoot: RootHandle,
+        journal: ManagedMigrationReplacementJournal,
+        remaining: RemainingMigrationSources,
+        minimumAudioCount: Int,
+        progressTracker: ManagedMigrationProgressReporter
+    ): ManagedMigrationReplacementJournal {
         progressTracker.startCleanupStep(
             MigrationCleanupStep.CHECKING_TARGETS,
             journal.cleanupReceipts.size
@@ -718,9 +767,41 @@ internal class ManagedDownloadStorageMigrationAttempt(
         } else {
             journal
         }
-        // 按名字找回、内容正是首次校验字节的目标：只把新身份记进凭据，不写（有的 Provider 不支持替换）
         val relinkedTargets = changedTargets.filter { changed -> changed.alreadyVerified && changed.currentTarget != null }
-        val relinkedJournal = if (relinkedTargets.isEmpty()) {
+        val relinkedJournal = relinkMovedTargets(checkedJournal, relinkedTargets)
+        val targetsToRepair = changedTargets - relinkedTargets.toSet()
+        val verifiedJournal = if (targetsToRepair.isEmpty()) {
+            relinkedJournal
+        } else {
+            repairChangedMetadataTargets(
+                targetRoot = targetRoot,
+                journal = relinkedJournal,
+                changedTargets = targetsToRepair,
+                managedSources = remaining.managedSources,
+                remainingPlannedFiles = remaining.plannedFiles,
+                progressTracker = progressTracker
+            )
+        }
+        if (
+            targetPreviouslyCommitted ||
+            !committedMigrationReceiptsMeetAudioMinimum(verifiedJournal, minimumAudioCount)
+        ) {
+            migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
+                context = context,
+                targetRoot = targetRoot,
+                toDirectoryUri = toDirectoryUri,
+                minimumAudioCount = minimumAudioCount
+            )
+        }
+        return verifiedJournal
+    }
+
+    /** 按名字找回、内容正是首次校验字节的目标：只把新身份记进凭据，不写（有的 Provider 不支持替换） */
+    private suspend fun relinkMovedTargets(
+        checkedJournal: ManagedMigrationReplacementJournal,
+        relinkedTargets: List<ChangedMigrationCleanupTarget>
+    ): ManagedMigrationReplacementJournal {
+        return if (relinkedTargets.isEmpty()) {
             checkedJournal
         } else {
             val relinkedBySource = relinkedTargets.associateBy { it.receipt.sourceReference.trim() }
@@ -733,30 +814,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 }
             ).also { updated -> onReplacementJournalUpdated(updated) }
         }
-        val targetsToRepair = changedTargets - relinkedTargets.toSet()
-        val verifiedJournal = if (targetsToRepair.isEmpty()) {
-            relinkedJournal
-        } else {
-            repairChangedMetadataTargets(
-                targetRoot = targetRoot,
-                journal = relinkedJournal,
-                changedTargets = targetsToRepair,
-                managedSources = managedSources,
-                remainingPlannedFiles = remainingPlannedFiles,
-                progressTracker = progressTracker
-            )
-        }
-        if (
-            targetPreviouslyCommitted ||
-            !committedMigrationReceiptsMeetAudioMinimum(verifiedJournal, source.minimumAudioCount)
-        ) {
-            migrationReceipts.verifyPreviouslyCommittedMigrationTarget(
-                context = context,
-                targetRoot = targetRoot,
-                toDirectoryUri = toDirectoryUri,
-                minimumAudioCount = source.minimumAudioCount
-            )
-        }
+    }
+
+    private fun plannedSourceDeletions(
+        verifiedJournal: ManagedMigrationReplacementJournal,
+        remainingPlannedFiles: List<ManagedMigrationEntry>
+    ): List<CopiedMigrationEntry> {
         val verifiedReceiptsBySource = verifiedJournal.cleanupReceipts.associateBy { receipt ->
             receipt.sourceReference.trim()
         }
@@ -779,6 +842,17 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     }}"
             )
         }
+        return plannedCopies
+    }
+
+    /** 逐批核对并删除源文件；全部有结果后提交目录切换 */
+    private suspend fun deleteVerifiedSources(
+        sourceRoot: RootHandle,
+        targetRoot: RootHandle,
+        verifiedJournal: ManagedMigrationReplacementJournal,
+        plannedCopies: List<CopiedMigrationEntry>,
+        progressTracker: ManagedMigrationProgressReporter
+    ): MigrationResult {
         // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
         // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
         onReplacementJournalUpdated(verifiedJournal)
@@ -821,29 +895,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 "已校验迁移的源文件在删除前变化，保留在旧目录: changed=${cleanupResult.sourceChangedFiles}"
             )
         }
-        if (cleanupResult.failedFiles == 0) {
-            onReplacementJournalUpdated(
-                committingJournal.copy(
-                    phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
-                    cleanupComplete = true
-                )
-            )
-            try {
-                onTargetVerified()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                NPLogger.w(
-                    TAG,
-                    "迁移目录已提交但目录设置回写失败，保留替换日志等待重试: " + error.message,
-                    error
-                )
-                throw ManagedDownloadMigrationException.transient(
-                    "迁移目录已提交但目录设置回写失败，保留事务等待重试",
-                    error
-                )
-            }
-        }
+        if (cleanupResult.failedFiles == 0) commitVerifiedDirectory(committingJournal)
         // 有源文件没删掉时不报“已完成”：那份进度会被保存下来，压住下一次重试
         if (cleanupResult.failedFiles == 0) progressTracker.finishAll()
         snapshotPublication.invalidateSnapshotCache(context)
@@ -854,6 +906,30 @@ internal class ManagedDownloadStorageMigrationAttempt(
             cleanupFailedFiles = cleanupResult.failedFiles,
             cleanupRetryableFailedFiles = cleanupResult.retryableFailedFiles
         )
+    }
+
+    private suspend fun commitVerifiedDirectory(committingJournal: ManagedMigrationReplacementJournal) {
+        onReplacementJournalUpdated(
+            committingJournal.copy(
+                phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
+                cleanupComplete = true
+            )
+        )
+        try {
+            onTargetVerified()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            NPLogger.w(
+                TAG,
+                "迁移目录已提交但目录设置回写失败，保留替换日志等待重试: " + error.message,
+                error
+            )
+            throw ManagedDownloadMigrationException.transient(
+                "迁移目录已提交但目录设置回写失败，保留事务等待重试",
+                error
+            )
+        }
     }
 
     /**

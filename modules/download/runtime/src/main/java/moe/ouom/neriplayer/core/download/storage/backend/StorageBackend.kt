@@ -524,6 +524,76 @@ internal class SafStorageBackend(
         var createdTemporaryUri: Uri? = null
         var temporaryWriteCompleted = false
         try {
+            val temporaryUri = when (val created = createSafTemporary(parentUri, safTarget, temporaryName)) {
+                is SafCommitStep.Stop -> return@withContext created.result
+                is SafCommitStep.Done -> created.value
+            }
+            createdTemporaryUri = temporaryUri
+            if (!PersistentManagedTemporaryWriteJournal.recordCreated(
+                    context = context,
+                    temporaryUri = temporaryUri,
+                    target = safTarget,
+                    requestedDisplayName = temporaryName
+                )
+            ) {
+                return@withContext cleanupTemporarySafWriteFailure(
+                    temporaryUri,
+                    StorageWriteResult.ProviderFailure(
+                        IllegalStateException("temporary write recovery journal unavailable")
+                    )
+                )
+            }
+            writeSafTemporary(temporaryUri, writer)?.let { failure -> return@withContext failure }
+
+            // 目标状态已知且名字不会被 Provider 改写时，同目录不同文件名的提交可以并行；
+            // 其余情况（要列目录对账备份、名字可能被改写）仍独占整个目录
+            val writeResult = ManagedDownloadTreeMutationLocks.withCommitLock(
+                baseUri = parentUri,
+                displayName = safTarget.displayName,
+                targetStateKnown = expectedAbsent || knownExistingReference != null
+            ) {
+                commitSafTemporary(
+                    temporaryUri = temporaryUri,
+                    temporaryName = temporaryName,
+                    safTarget = safTarget,
+                    expectedAbsent = expectedAbsent,
+                    knownExistingReference = knownExistingReference,
+                    existingContentGuard = existingContentGuard
+                )
+            }
+            temporaryWriteCompleted = writeResult is StorageWriteResult.Written
+            return@withContext writeResult
+        } finally {
+            createdTemporaryUri?.let { temporaryUri ->
+                if (temporaryWriteCompleted) {
+                    PersistentManagedTemporaryWriteJournal.completeCreatedUri(
+                        context = context,
+                        temporaryUri = temporaryUri,
+                        requestedDisplayName = temporaryName
+                    )
+                } else {
+                    PersistentManagedTemporaryWriteJournal.reconcileCreatedUri(
+                        context = context,
+                        temporaryUri = temporaryUri,
+                        requestedDisplayName = temporaryName
+                    )
+                }
+            }
+            temporaryLease.close()
+        }
+    }
+
+    /** 写入的一步：继续（带着这一步的结果），或停下并把 [Stop.result] 交给上层 */
+    private sealed interface SafCommitStep<out T> {
+        data class Done<T>(val value: T) : SafCommitStep<T>
+        data class Stop(val result: StorageWriteResult) : SafCommitStep<Nothing>
+    }
+
+    private fun createSafTemporary(
+        parentUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        temporaryName: String
+    ): SafCommitStep<Uri> {
         val temporaryUri = try {
             DocumentsContract.createDocument(
                 context.contentResolver,
@@ -538,46 +608,38 @@ internal class SafStorageBackend(
             throw error
         } catch (error: SecurityException) {
             invalidateParentDocument(parentUri)
-            return@withContext StorageWriteResult.PermissionLost.causedBy("create", error)
+            return SafCommitStep.Stop(StorageWriteResult.PermissionLost.causedBy("create", error))
         } catch (error: UnsupportedOperationException) {
             invalidateParentDocument(parentUri)
-            return@withContext StorageWriteResult.Unsupported("provider create")
+            return SafCommitStep.Stop(StorageWriteResult.Unsupported("provider create"))
         } catch (error: Throwable) {
             invalidateParentDocument(parentUri)
-            return@withContext StorageWriteResult.ProviderFailure(error)
+            return SafCommitStep.Stop(StorageWriteResult.ProviderFailure(error))
         } ?: run {
             invalidateParentDocument(parentUri)
-            return@withContext StorageWriteResult.ProviderFailure(
+            return SafCommitStep.Stop(StorageWriteResult.ProviderFailure(
                 IllegalStateException("provider refused temporary file creation")
-            )
+            ))
         }
-        createdTemporaryUri = temporaryUri
-        if (!PersistentManagedTemporaryWriteJournal.recordCreated(
-                context = context,
-                temporaryUri = temporaryUri,
-                target = safTarget,
-                requestedDisplayName = temporaryName
-            )
-        ) {
-            return@withContext cleanupTemporarySafWriteFailure(
-                temporaryUri,
-                StorageWriteResult.ProviderFailure(
-                    IllegalStateException("temporary write recovery journal unavailable")
-                )
-            )
-        }
+        return SafCommitStep.Done(temporaryUri)
+    }
 
+    /** 把内容写进临时文件；成功返回 null，失败时已清理临时文件 */
+    private suspend fun writeSafTemporary(
+        temporaryUri: Uri,
+        writer: suspend (OutputStream) -> Unit
+    ): StorageWriteResult? {
         val output = try {
             context.contentResolver.openOutputStream(temporaryUri, "w")
         } catch (error: CancellationException) {
             throw error
         } catch (error: SecurityException) {
-            return@withContext cleanupTemporarySafWriteFailure(
+            return cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 StorageWriteResult.PermissionLost.causedBy("open", error)
             )
         } catch (error: FileNotFoundException) {
-            return@withContext cleanupTemporarySafWriteFailure(
+            return cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 when (classifySafFileNotFound(error)) {
                     SafFileFailure.Missing -> StorageWriteResult.Missing
@@ -587,12 +649,12 @@ internal class SafStorageBackend(
                 }
             )
         } catch (error: Throwable) {
-            return@withContext cleanupTemporarySafWriteFailure(
+            return cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 StorageWriteResult.ProviderFailure(error)
             )
         } ?: run {
-            return@withContext cleanupTemporarySafWriteFailure(
+            return cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 StorageWriteResult.ProviderFailure(
                     IllegalStateException("provider returned null output stream")
@@ -608,55 +670,108 @@ internal class SafStorageBackend(
             cleanupTemporarySafWriteCancellation(temporaryUri, error)
             throw error
         } catch (error: Throwable) {
-            return@withContext cleanupTemporarySafWriteFailure(
+            return cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 StorageWriteResult.ProviderFailure(error)
             )
         }
+        return null
+    }
 
-        // 目标状态已知且名字不会被 Provider 改写时，同目录不同文件名的提交可以并行；
-        // 其余情况（要列目录对账备份、名字可能被改写）仍独占整个目录
-        val writeResult = ManagedDownloadTreeMutationLocks.withCommitLock(
-            baseUri = parentUri,
-            displayName = safTarget.displayName,
-            targetStateKnown = expectedAbsent || knownExistingReference != null
-        ) commit@{
+    /** 在提交锁内调用：核对临时文件和已有目标，再按 Provider 的能力提交 */
+    private fun commitSafTemporary(
+        temporaryUri: Uri,
+        temporaryName: String,
+        safTarget: StorageTarget.SafTarget,
+        expectedAbsent: Boolean,
+        knownExistingReference: StorageReference.SafRef?,
+        existingContentGuard: ((InputStream) -> Boolean)?
+    ): StorageWriteResult {
+        val parentUri = safTarget.parent.uri
+        val temporaryStat = when (val step = confirmSafTemporary(temporaryUri, temporaryName)) {
+            is SafCommitStep.Stop -> return step.result
+            is SafCommitStep.Done -> step.value
+        }
+
+        if (!expectedAbsent && knownExistingReference == null) {
+            reconcileSafBackupBeforeWrite(parentUri, safTarget.displayName)?.let { result ->
+                return cleanupTemporarySafWriteFailure(temporaryUri, result)
+            }
+        }
+
+        val existingStep = resolveExistingSafTarget(
+            temporaryUri, safTarget, expectedAbsent, knownExistingReference, existingContentGuard
+        )
+        val existingTarget = when (existingStep) {
+            is SafCommitStep.Stop -> return existingStep.result
+            is SafCommitStep.Done -> existingStep.value
+        }
+        if (existingTarget?.isDirectory == true) {
+            return cleanupTemporarySafWriteFailure(
+                temporaryUri,
+                StorageWriteResult.Unsupported("target directory exists")
+            )
+        }
+        val canRename = temporaryStat.flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME.toLong() != 0L
+        if (expectedAbsent && canRename) {
+            return commitSafCreateOnlyByRename(
+                temporaryUri = temporaryUri,
+                displayName = safTarget.displayName
+            )
+        }
+        return when (chooseSafWriteCommitMode(canRename, existingTarget != null)) {
+            SafWriteCommitMode.Unsupported -> {
+                cleanupTemporarySafWriteFailure(
+                    temporaryUri,
+                    StorageWriteResult.Unsupported("provider rename")
+                )
+            }
+            SafWriteCommitMode.DirectCreate -> commitSafByDirectCreate(temporaryUri, safTarget)
+            SafWriteCommitMode.AtomicRename ->
+                commitSafByRename(temporaryUri, safTarget, existingTarget, knownExistingReference)
+        }
+    }
+
+    private fun confirmSafTemporary(
+        temporaryUri: Uri,
+        temporaryName: String
+    ): SafCommitStep<SafDocumentMetadata> {
         val temporaryStat = when (val result = queryDocument(temporaryUri)) {
             SafQueryResult.Missing -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.ProviderFailure(
                         IllegalStateException("temporary file disappeared after write")
                     )
-                )
+                ))
             }
             SafQueryResult.OutOfScope -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.OutOfScope
-                )
+                ))
             }
             SafQueryResult.PermissionLost -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.PermissionLost
-                )
+                ))
             }
             is SafQueryResult.ProviderFailure -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.ProviderFailure(result.error)
-                )
+                ))
             }
             is SafQueryResult.Found -> result.document
         }
         if (temporaryStat.isDirectory) {
-            return@commit cleanupTemporarySafWriteFailure(
+            return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                 temporaryUri,
                 StorageWriteResult.ProviderFailure(
                     IllegalStateException("provider created a directory for a file write")
                 )
-            )
+            ))
         }
         if (!PersistentManagedTemporaryWriteJournal.recordActualDisplayName(
                 context = context,
@@ -670,48 +785,53 @@ internal class SafStorageBackend(
                 "更新 SAF 临时文件实际名称失败，保留 URI 恢复凭据: $temporaryUri"
             )
         }
+        return SafCommitStep.Done(temporaryStat)
+    }
 
-        if (!expectedAbsent && knownExistingReference == null) {
-            reconcileSafBackupBeforeWrite(parentUri, safTarget.displayName)?.let { result ->
-                return@commit cleanupTemporarySafWriteFailure(temporaryUri, result)
-            }
-        }
-
+    /** 名字下已有的目标；没有时 Done(null)。已知目标不见了、改名了或内容不再符合预期时停下 */
+    private fun resolveExistingSafTarget(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        expectedAbsent: Boolean,
+        knownExistingReference: StorageReference.SafRef?,
+        existingContentGuard: ((InputStream) -> Boolean)?
+    ): SafCommitStep<StorageStat?> {
+        val parentUri = safTarget.parent.uri
         val existingTarget = if (expectedAbsent) {
             null
         } else if (knownExistingReference != null) {
             when (val existing = queryDocument(knownExistingReference.uri)) {
                 SafQueryResult.Missing -> {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.ProviderFailure(
                             StorageTargetChangedException(
                                 "known SAF target disappeared: ${safTarget.displayName}"
                             )
                         )
-                    )
+                    ))
                 }
                 SafQueryResult.OutOfScope -> {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.OutOfScope
-                    )
+                    ))
                 }
                 SafQueryResult.PermissionLost -> {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.PermissionLost
-                    )
+                    ))
                 }
                 is SafQueryResult.ProviderFailure -> {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.ProviderFailure(existing.error)
-                    )
+                    ))
                 }
                 is SafQueryResult.Found -> {
                     if (existing.document.displayName != safTarget.displayName) {
-                        return@commit cleanupTemporarySafWriteFailure(
+                        return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                             temporaryUri,
                             StorageWriteResult.ProviderFailure(
                                 StorageTargetChangedException(
@@ -720,7 +840,7 @@ internal class SafStorageBackend(
                                         "actual=${existing.document.displayName}"
                                 )
                             )
-                        )
+                        ))
                     }
                     if (existingContentGuard != null) {
                         val unchanged = try {
@@ -730,20 +850,20 @@ internal class SafStorageBackend(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Throwable) {
-                            return@commit cleanupTemporarySafWriteFailure(
+                            return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                                 temporaryUri,
                                 StorageWriteResult.ProviderFailure(error)
-                            )
+                            ))
                         }
                         if (!unchanged) {
-                            return@commit cleanupTemporarySafWriteFailure(
+                            return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                                 temporaryUri,
                                 StorageWriteResult.ProviderFailure(
                                     StorageTargetChangedException(
                                         "known SAF target content changed: ${safTarget.displayName}"
                                     )
                                 )
-                            )
+                            ))
                         }
                     }
                     existing.document.toStat(knownExistingReference.uri)
@@ -754,123 +874,136 @@ internal class SafStorageBackend(
                 it.displayName == safTarget.displayName
             }
             SafChildrenResult.Missing -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.ProviderFailure(
                         IllegalStateException("provider lost parent children during write")
                     )
-                )
+                ))
             }
             SafChildrenResult.OutOfScope -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.OutOfScope
-                )
+                ))
             }
             SafChildrenResult.PermissionLost -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.PermissionLost
-                )
+                ))
             }
             is SafChildrenResult.ProviderFailure -> {
-                return@commit cleanupTemporarySafWriteFailure(
+                return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                     temporaryUri,
                     StorageWriteResult.ProviderFailure(children.error)
-                )
+                ))
             }
         }
-        if (existingTarget?.isDirectory == true) {
-            return@commit cleanupTemporarySafWriteFailure(
-                temporaryUri,
-                StorageWriteResult.Unsupported("target directory exists")
-            )
-        }
-        val canRename = temporaryStat.flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME.toLong() != 0L
-        if (expectedAbsent && canRename) {
-            return@commit commitSafCreateOnlyByRename(
-                temporaryUri = temporaryUri,
+        return SafCommitStep.Done(existingTarget)
+    }
+
+    /** Provider 不支持改名：直接创建正式文件，再把临时文件的内容复制过去 */
+    private fun commitSafByDirectCreate(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget
+    ): StorageWriteResult {
+        val parentUri = safTarget.parent.uri
+        var directTargetUri: Uri? = null
+        try {
+            val finalUri = when (val createResult = createDirectSafTarget(
+                parentUri = parentUri,
+                mimeType = safTarget.mimeType,
                 displayName = safTarget.displayName
-            )
-        }
-        when (chooseSafWriteCommitMode(canRename, existingTarget != null)) {
-            SafWriteCommitMode.Unsupported -> {
-                return@commit cleanupTemporarySafWriteFailure(
-                    temporaryUri,
-                    StorageWriteResult.Unsupported("provider rename")
-                )
-            }
-            SafWriteCommitMode.DirectCreate -> {
-                var directTargetUri: Uri? = null
-                try {
-                    val finalUri = when (val createResult = createDirectSafTarget(
-                        parentUri = parentUri,
-                        mimeType = safTarget.mimeType,
-                        displayName = safTarget.displayName
-                    )) {
-                        is DirectSafCreateResult.Created -> createResult.uri
-                        DirectSafCreateResult.Unsupported -> {
-                            return@commit cleanupTemporarySafWriteFailure(
-                                temporaryUri,
-                                StorageWriteResult.Unsupported("provider direct create")
-                            )
-                        }
-                        DirectSafCreateResult.PermissionLost -> {
-                            return@commit cleanupTemporarySafWriteFailure(
-                                temporaryUri,
-                                StorageWriteResult.PermissionLost
-                            )
-                        }
-                        is DirectSafCreateResult.ProviderFailure -> {
-                            return@commit cleanupTemporarySafWriteFailure(
-                                temporaryUri,
-                                StorageWriteResult.ProviderFailure(createResult.error)
-                            )
-                        }
-                    }
-                    directTargetUri = finalUri
-                    when (val copyResult = copySafDocument(
-                        sourceUri = temporaryUri,
-                        targetUri = finalUri,
-                        expectedDisplayName = safTarget.displayName
-                    )) {
-                        is DirectSafCopyResult.Copied -> {
-                            val temporaryCleanupError =
-                                deleteSafDocumentAndConfirm(temporaryUri)
-                            return@commit if (temporaryCleanupError == null) {
-                                StorageWriteResult.Written(copyResult.stat)
-                            } else {
-                                storageWriteFailure(temporaryCleanupError)
-                            }
-                        }
-                        DirectSafCopyResult.PermissionLost -> {
-                            val cleanupError = cleanupDirectSafCreateFailure(
-                                directTargetUri = finalUri,
-                                temporaryUri = temporaryUri
-                            )
-                            return@commit cleanupError?.let(::storageWriteFailure)
-                                ?: StorageWriteResult.PermissionLost
-                        }
-                        is DirectSafCopyResult.ProviderFailure -> {
-                            val cleanupError = cleanupDirectSafCreateFailure(
-                                directTargetUri = finalUri,
-                                temporaryUri = temporaryUri
-                            )
-                            return@commit cleanupError?.let(::storageWriteFailure)
-                                ?: StorageWriteResult.ProviderFailure(copyResult.error)
-                        }
-                    }
-                } catch (error: CancellationException) {
-                    cleanupDirectSafCreateFailure(
-                        directTargetUri = directTargetUri,
-                        temporaryUri = temporaryUri
-                    )?.let(error::addSuppressed)
-                    throw error
+            )) {
+                is DirectSafCreateResult.Created -> createResult.uri
+                DirectSafCreateResult.Unsupported -> {
+                    return cleanupTemporarySafWriteFailure(
+                        temporaryUri,
+                        StorageWriteResult.Unsupported("provider direct create")
+                    )
+                }
+                DirectSafCreateResult.PermissionLost -> {
+                    return cleanupTemporarySafWriteFailure(
+                        temporaryUri,
+                        StorageWriteResult.PermissionLost
+                    )
+                }
+                is DirectSafCreateResult.ProviderFailure -> {
+                    return cleanupTemporarySafWriteFailure(
+                        temporaryUri,
+                        StorageWriteResult.ProviderFailure(createResult.error)
+                    )
                 }
             }
-            SafWriteCommitMode.AtomicRename -> Unit
+            directTargetUri = finalUri
+            when (val copyResult = copySafDocument(
+                sourceUri = temporaryUri,
+                targetUri = finalUri,
+                expectedDisplayName = safTarget.displayName
+            )) {
+                is DirectSafCopyResult.Copied -> {
+                    val temporaryCleanupError =
+                        deleteSafDocumentAndConfirm(temporaryUri)
+                    return if (temporaryCleanupError == null) {
+                        StorageWriteResult.Written(copyResult.stat)
+                    } else {
+                        storageWriteFailure(temporaryCleanupError)
+                    }
+                }
+                DirectSafCopyResult.PermissionLost -> {
+                    val cleanupError = cleanupDirectSafCreateFailure(
+                        directTargetUri = finalUri,
+                        temporaryUri = temporaryUri
+                    )
+                    return cleanupError?.let(::storageWriteFailure)
+                        ?: StorageWriteResult.PermissionLost
+                }
+                is DirectSafCopyResult.ProviderFailure -> {
+                    val cleanupError = cleanupDirectSafCreateFailure(
+                        directTargetUri = finalUri,
+                        temporaryUri = temporaryUri
+                    )
+                    return cleanupError?.let(::storageWriteFailure)
+                        ?: StorageWriteResult.ProviderFailure(copyResult.error)
+                }
+            }
+        } catch (error: CancellationException) {
+            cleanupDirectSafCreateFailure(
+                directTargetUri = directTargetUri,
+                temporaryUri = temporaryUri
+            )?.let(error::addSuppressed)
+            throw error
         }
+    }
 
+    /** 旧目标先改名成备份，再把临时文件改成正式名字；任何一步失败都回滚 */
+    private fun commitSafByRename(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        existingTarget: StorageStat?,
+        knownExistingReference: StorageReference.SafRef?
+    ): StorageWriteResult {
+        val backupStep = moveExistingSafTargetToBackup(
+            temporaryUri, safTarget, existingTarget, knownExistingReference
+        )
+        val backupUri = when (backupStep) {
+            is SafCommitStep.Stop -> return backupStep.result
+            is SafCommitStep.Done -> backupStep.value
+        }
+        val finalUri = when (val renamed = renameSafTemporaryToTarget(temporaryUri, safTarget, backupUri)) {
+            is SafCommitStep.Stop -> return renamed.result
+            is SafCommitStep.Done -> renamed.value
+        }
+        return confirmSafReplacement(temporaryUri, safTarget, finalUri, backupUri)
+    }
+
+    private fun moveExistingSafTargetToBackup(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        existingTarget: StorageStat?,
+        knownExistingReference: StorageReference.SafRef?
+    ): SafCommitStep<Uri?> {
         val backupUri = existingTarget?.reference
             ?.let { it as? StorageReference.SafRef }
             ?.uri
@@ -886,25 +1019,25 @@ internal class SafStorageBackend(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: SecurityException) {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.PermissionLost.causedBy("rename_to_backup", error)
-                    )
+                    ))
                 } catch (error: UnsupportedOperationException) {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.Unsupported("provider rename")
-                    )
+                    ))
                 } catch (error: Throwable) {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.ProviderFailure(error)
-                    )
+                    ))
                 } ?: run {
-                    return@commit cleanupTemporarySafWriteFailure(
+                    return SafCommitStep.Stop(cleanupTemporarySafWriteFailure(
                         temporaryUri,
                         StorageWriteResult.Unsupported("provider rename")
-                    )
+                    ))
                 }
                 confirmSafDocumentName(renamedUri, backupName)?.let { error ->
                     val restoreError = restoreBackupAndConfirm(
@@ -912,13 +1045,23 @@ internal class SafStorageBackend(
                         displayName = safTarget.displayName
                     )
                     val temporaryCleanupError = deleteSafDocumentAndConfirm(temporaryUri)
-                    return@commit restoreError?.let(::storageWriteFailure)
-                        ?: temporaryCleanupError?.let(::storageWriteFailure)
-                        ?: storageWriteFailure(error)
+                    return SafCommitStep.Stop(
+                        restoreError?.let(::storageWriteFailure)
+                            ?: temporaryCleanupError?.let(::storageWriteFailure)
+                            ?: storageWriteFailure(error)
+                    )
                 }
                 renamedUri
             }
+        return SafCommitStep.Done(backupUri)
+    }
 
+    private fun renameSafTemporaryToTarget(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        backupUri: Uri?
+    ): SafCommitStep<Uri> {
+        val parentUri = safTarget.parent.uri
         val finalUri = try {
             DocumentsContract.renameDocument(context.contentResolver, temporaryUri, safTarget.displayName)
         } catch (error: CancellationException) {
@@ -932,44 +1075,53 @@ internal class SafStorageBackend(
             )
             throw error
         } catch (error: SecurityException) {
-            return@commit rollbackSafReplacement(
+            return SafCommitStep.Stop(rollbackSafReplacement(
                 parentUri = parentUri,
                 temporaryUri = temporaryUri,
                 finalUri = null,
                 backupUri = backupUri,
                 displayName = safTarget.displayName,
                 initialResult = StorageWriteResult.PermissionLost.causedBy("rename_to_target", error)
-            )
+            ))
         } catch (error: UnsupportedOperationException) {
-            return@commit rollbackSafReplacement(
+            return SafCommitStep.Stop(rollbackSafReplacement(
                 parentUri = parentUri,
                 temporaryUri = temporaryUri,
                 finalUri = null,
                 backupUri = backupUri,
                 displayName = safTarget.displayName,
                 initialResult = StorageWriteResult.Unsupported("provider rename")
-            )
+            ))
         } catch (error: Throwable) {
-            return@commit rollbackSafReplacement(
+            return SafCommitStep.Stop(rollbackSafReplacement(
                 parentUri = parentUri,
                 temporaryUri = temporaryUri,
                 finalUri = null,
                 backupUri = backupUri,
                 displayName = safTarget.displayName,
                 initialResult = StorageWriteResult.ProviderFailure(error)
-            )
+            ))
         } ?: run {
-            return@commit rollbackSafReplacement(
+            return SafCommitStep.Stop(rollbackSafReplacement(
                 parentUri = parentUri,
                 temporaryUri = temporaryUri,
                 finalUri = null,
                 backupUri = backupUri,
                 displayName = safTarget.displayName,
                 initialResult = StorageWriteResult.Unsupported("provider rename")
-            )
+            ))
         }
+        return SafCommitStep.Done(finalUri)
+    }
 
-        when (val result = queryDocument(finalUri)) {
+    private fun confirmSafReplacement(
+        temporaryUri: Uri,
+        safTarget: StorageTarget.SafTarget,
+        finalUri: Uri,
+        backupUri: Uri?
+    ): StorageWriteResult {
+        val parentUri = safTarget.parent.uri
+        return when (val result = queryDocument(finalUri)) {
             SafQueryResult.Missing -> {
                 rollbackSafReplacement(
                     parentUri = parentUri,
@@ -983,7 +1135,7 @@ internal class SafStorageBackend(
                 )
             }
             SafQueryResult.OutOfScope -> {
-                return@commit rollbackSafReplacement(
+                rollbackSafReplacement(
                     parentUri = parentUri,
                     temporaryUri = temporaryUri,
                     finalUri = finalUri,
@@ -1033,27 +1185,6 @@ internal class SafStorageBackend(
                     }
                 }
             }
-        }
-        }
-        temporaryWriteCompleted = writeResult is StorageWriteResult.Written
-        return@withContext writeResult
-        } finally {
-            createdTemporaryUri?.let { temporaryUri ->
-                if (temporaryWriteCompleted) {
-                    PersistentManagedTemporaryWriteJournal.completeCreatedUri(
-                        context = context,
-                        temporaryUri = temporaryUri,
-                        requestedDisplayName = temporaryName
-                    )
-                } else {
-                    PersistentManagedTemporaryWriteJournal.reconcileCreatedUri(
-                        context = context,
-                        temporaryUri = temporaryUri,
-                        requestedDisplayName = temporaryName
-                    )
-                }
-            }
-            temporaryLease.close()
         }
     }
 
