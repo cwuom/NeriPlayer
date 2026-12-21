@@ -2129,9 +2129,12 @@ internal class SafProtectedBackupStore(private val file: java.io.File) {
 
     fun hasAny(): Boolean = synchronized(lock) { unpersisted.isNotEmpty() || readLocked()?.isNotEmpty() ?: true }
 
-    private fun readLocked(): Set<String>? = runCatching {
-        if (!file.exists()) emptySet() else file.readLines(Charsets.UTF_8).filter(String::isNotBlank).toSet()
-    }.getOrElse { error ->
+    /** 只有明确的"文件不存在"才算空清单；File.exists() 在查询出错时也会返回 false，不能用它判断 */
+    private fun readLocked(): Set<String>? = try {
+        java.nio.file.Files.readAllLines(file.toPath(), Charsets.UTF_8).filter(String::isNotBlank).toSet()
+    } catch (_: java.nio.file.NoSuchFileException) {
+        emptySet()
+    } catch (error: Exception) {
         NPLogger.e("SafStorageBackend", "受保护备份清单读取失败", error)
         null
     }
