@@ -725,9 +725,8 @@ internal class ManagedDownloadStorageCommitWriter(
                 output.force(true)
             }
         } catch (error: Exception) {
-            // 名字是这次独占创建的：没写完就删掉，不留半截文件占着名字
-            target.delete()
-            marker.delete()
+            // 没写完：按标记确认还是自己的半截文件才删，认不出就不动（标记留着下次再判断）
+            recoverInterruptedExclusiveCreate(target)
             throw IOException("独占创建后写入失败: $displayName", error)
         }
         marker.delete()
@@ -1885,12 +1884,20 @@ private fun exclusiveCreateFileKey(target: File): String =
 private fun exclusiveCreateMarkerText(fileKey: String, encoded: ByteArray): String =
     fileKey + "\n" + encoded.toString(Charsets.UTF_8)
 
+/** 先写同目录临时文件并落盘，再原子替换：被杀时旧标记或新标记总有一份完整的 */
 private fun writeDurably(file: File, text: String) {
-    java.io.FileOutputStream(file).use { output ->
+    val temporary = File(file.parentFile, file.name + ".tmp")
+    java.io.FileOutputStream(temporary).use { output ->
         output.write(text.toByteArray(Charsets.UTF_8))
         output.flush()
         output.fd.sync()
     }
+    java.nio.file.Files.move(
+        temporary.toPath(),
+        file.toPath(),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+    )
 }
 
 /**
