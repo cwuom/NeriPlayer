@@ -605,10 +605,12 @@ internal class SafStorageBackend(
             )
         }
 
-        // 同目录不同文件名的提交互不影响，只锁目标名；整目录操作仍用 withLock 与之互斥
-        val writeResult = ManagedDownloadTreeMutationLocks.withEntryLock(
-            parentUri,
-            safTarget.displayName
+        // 目标状态已知且名字不会被 Provider 改写时，同目录不同文件名的提交可以并行；
+        // 其余情况（要列目录对账备份、名字可能被改写）仍独占整个目录
+        val writeResult = ManagedDownloadTreeMutationLocks.withCommitLock(
+            baseUri = parentUri,
+            displayName = safTarget.displayName,
+            targetStateKnown = expectedAbsent || knownExistingReference != null
         ) commit@{
         val temporaryStat = when (val result = queryDocument(temporaryUri)) {
             SafQueryResult.Missing -> {

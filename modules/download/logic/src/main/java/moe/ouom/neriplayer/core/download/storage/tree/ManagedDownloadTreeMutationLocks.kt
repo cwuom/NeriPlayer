@@ -18,6 +18,11 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
  */
 object ManagedDownloadTreeMutationLocks {
     private const val ENTRY_STRIPE_COUNT = 64
+
+    // 备份名是 "." + 原名 + "." + UUID + ".backup"，比原名多 45 字节，单个文件名上限 255 字节
+    private const val CONCURRENT_COMMIT_MAX_NAME_BYTES = 200
+    private const val FAT_INVALID_CHARACTERS = "\"*/:<>?\\|"
+    private val PROVIDER_NUMBERED_NAME = Regex(""".*\s\(\d+\)(\.[^.]*)?""")
     private val folderLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
     private val entryStripes = Array(ENTRY_STRIPE_COUNT) { Any() }
 
@@ -33,6 +38,46 @@ object ManagedDownloadTreeMutationLocks {
         parentDocumentId: String? = null,
         block: () -> T
     ): T = withEntryKeyLock(keyFor(baseUri, parentDocumentId), displayName, block)
+
+    /**
+     * SAF 写入提交用的锁：能证明系统不会改写最终文件名时才只锁文件名，否则独占整个目录
+     *
+     * Provider 会把非法字符换成下划线、截断超长名字、给重名文件追加 " (1)"，
+     * 这时实际落盘的名字和请求的不同，另一个按实际名字提交的写入可能被本次回滚删掉
+     * 需要列目录对账备份的写入（目标是否存在未知）也必须独占目录
+     */
+    fun <T> withCommitLock(
+        baseUri: Uri,
+        displayName: String,
+        targetStateKnown: Boolean,
+        block: () -> T
+    ): T = withCommitKeyLock(keyFor(baseUri), displayName, targetStateKnown, block)
+
+    internal fun <T> withCommitKeyLock(
+        folderKey: String,
+        displayName: String,
+        targetStateKnown: Boolean,
+        block: () -> T
+    ): T {
+        return if (targetStateKnown && isConcurrentCommitSafeName(displayName)) {
+            withEntryKeyLock(folderKey, displayName, block)
+        } else {
+            withFolderKeyLock(folderKey, block)
+        }
+    }
+
+    internal fun isConcurrentCommitSafeName(displayName: String): Boolean {
+        if (displayName.isEmpty() || displayName != displayName.trim()) return false
+        if (displayName.startsWith('.') || displayName.endsWith('.')) return false
+        if (displayName.toByteArray(Charsets.UTF_8).size > CONCURRENT_COMMIT_MAX_NAME_BYTES) return false
+        if (displayName.any(::isProviderRewrittenChar)) return false
+        return !PROVIDER_NUMBERED_NAME.matches(displayName)
+    }
+
+    private fun isProviderRewrittenChar(character: Char): Boolean {
+        return character.code < 0x20 || character.code == 0x7F || character in FAT_INVALID_CHARACTERS ||
+            Character.isSurrogate(character)
+    }
 
     internal fun <T> withFolderKeyLock(folderKey: String, block: () -> T): T {
         val lock = folderLock(folderKey)

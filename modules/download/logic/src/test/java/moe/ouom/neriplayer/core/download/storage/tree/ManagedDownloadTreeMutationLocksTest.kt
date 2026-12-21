@@ -120,6 +120,67 @@ class ManagedDownloadTreeMutationLocksTest {
         )
     }
 
+    @Test
+    fun `only names the provider keeps unchanged may commit in parallel`() {
+        listOf(
+            "Bench Song 0001 - Bench Artist 01 - Bench Album 01 - netease.flac",
+            "Song.flac.npmeta.json",
+            "晴天 - 周杰伦 - 叶惠美 - netease.lrc",
+            "Song (live).flac",
+            "Song (2024 Remaster) - Artist.flac"
+        ).forEach { name ->
+            assertTrue(name, ManagedDownloadTreeMutationLocks.isConcurrentCommitSafeName(name))
+        }
+        listOf(
+            "",
+            " song.flac",
+            "song.flac ",
+            "song.",
+            ".song.flac.0f8fad5b-d9cb-469f-a165-70867728950e.backup",
+            ".nomedia",
+            "x?.lrc",
+            "a:b.flac",
+            "a|b.flac",
+            "tab\tname.flac",
+            "song (1).lrc",
+            "song (12)",
+            "song\u0001.flac",
+            "\uD83C.flac",
+            "长".repeat(67) + ".flac"
+        ).forEach { name ->
+            assertFalse(name, ManagedDownloadTreeMutationLocks.isConcurrentCommitSafeName(name))
+        }
+    }
+
+    @Test
+    fun `a commit whose final name may change holds the whole folder`() {
+        listOf(
+            "song (1).lrc" to true,
+            "x?.lrc" to true,
+            "song.lrc" to false
+        ).forEach { (name, targetStateKnown) ->
+            val exclusive = ManagedDownloadTreeMutationLocks.withCommitKeyLock(folder, name, targetStateKnown) {
+                ManagedDownloadTreeMutationLocks.isFolderWriteLocked(folder)
+            }
+            assertTrue("$name known=$targetStateKnown", exclusive)
+        }
+        val shared = ManagedDownloadTreeMutationLocks.withCommitKeyLock(folder, "song.lrc", true) {
+            ManagedDownloadTreeMutationLocks.isFolderWriteLocked(folder) to
+                ManagedDownloadTreeMutationLocks.folderReadLockCount(folder)
+        }
+        assertEquals(false to 1, shared)
+    }
+
+    @Test
+    fun `a provider numbered name waits for a parallel commit to finish`() {
+        assertWaitsWhileHeld(
+            hold = { block -> ManagedDownloadTreeMutationLocks.withCommitKeyLock(folder, "x.lrc", true, block) },
+            contender = {
+                ManagedDownloadTreeMutationLocks.withCommitKeyLock(folder, "x (1).lrc", true) { true }
+            }
+        )
+    }
+
     private fun assertWaitsWhileHeld(
         hold: (() -> Unit) -> Unit,
         contender: () -> Boolean
