@@ -356,6 +356,11 @@ internal class ManagedDownloadStorageMigrationReceipts(
         val verificationLimiter = Semaphore(
             migrationRewriteParallelism(targetRoot).coerceAtLeast(1)
         )
+        // 凭据里的文档不见了时按名字在目标目录里找：修复写入换了文档身份、还没记进凭据就被杀，
+        // 正式文件其实还在原名下。整个目录只列一次
+        val targetIndex by lazy {
+            migrationScan.buildMigrationTargetIndex(context, targetRoot, skipMetadataParsing = true)
+        }
         journal.cleanupReceipts.map { receipt ->
             async(Dispatchers.IO) {
                 verificationLimiter.withPermit {
@@ -368,7 +373,15 @@ internal class ManagedDownloadStorageMigrationReceipts(
                         MigrationTargetLookup.Missing ->
                             if (ManagedDownloadTreeNaming.isMetadataName(receipt.sourceName)) {
                                 onTargetChecked(receipt.targetEntry.name)
-                                return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = null)
+                                val sameName = receipt.targetEntry.name
+                                    .takeUnless { name ->
+                                        name in targetIndex.ambiguousNamesBySubdirectory[null].orEmpty()
+                                    }
+                                    ?.let { name -> targetIndex.rootEntriesByName[name] }
+                                    ?.takeUnless(StoredEntry::isDirectory)
+                                // 原名下有唯一一份文件：当作身份换过的目标交给修复，修复先按内容核对再决定；
+                                // 名字空着才按缺失处理
+                                return@withPermit ChangedMigrationCleanupTarget(receipt, currentTarget = sameName)
                             } else {
                                 throw ManagedDownloadMigrationException.transient(
                                     "迁移清理凭据目标文件暂时不可用: ${receipt.targetEntry.name}"

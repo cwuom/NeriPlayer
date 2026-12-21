@@ -1591,8 +1591,10 @@ internal class SafStorageBackend(
         if (plan.quarantineBackup && backupUri != null) {
             quarantineBackup(backupUri, displayName)
         }
-        if (plan.protectBackup && backupUri != null) {
-            protectedBackups.protect(backupUri)
+        if (plan.protectBackup && backupUri != null && !protectedBackups.protect(backupUri)) {
+            // 保护清单写不进去：改成保留名，靠文件名本身留住它（写入前的核对从不删保留名）
+            NPLogger.e("SafStorageBackend", "受保护备份未能落盘，改为保留名: $displayName, backup=$backupUri")
+            quarantineBackup(backupUri, displayName)
         }
         if (nameState == SafTargetNameState.PermissionLost) {
             // 备份已记进保护清单；权限恢复前什么也不做，和以前一样作为权限丢失交给上层
@@ -1663,8 +1665,13 @@ internal class SafStorageBackend(
         }
         if (error != null) {
             // 改名失败时备份还叫 .backup：记进保护清单，写入前的核对看到它不会删
-            protectedBackups.protect(backupUri)
-            NPLogger.e("SafStorageBackend", "SAF 替换失败后备份未能改为保留名，原样留下并保护: $displayName, backup=$backupUri", error)
+            val persisted = protectedBackups.protect(backupUri)
+            NPLogger.e(
+                "SafStorageBackend",
+                "SAF 替换失败后备份未能改为保留名，原样留下并保护: $displayName, backup=$backupUri, " +
+                    "persisted=$persisted",
+                error
+            )
         } else {
             NPLogger.w("SafStorageBackend", "SAF 替换失败后旧内容保存在: $keepName")
         }
@@ -2087,16 +2094,28 @@ internal fun planSafReplacementRestore(
  */
 internal class SafProtectedBackupStore(private val file: java.io.File) {
     private val lock = Any()
+    /** 没能落盘的保护：本进程内照样生效，下一次 protect/release 时再尝试写进清单 */
+    private val unpersisted = linkedSetOf<String>()
 
-    /** 清单读不出来时不覆盖它：原记录还在文件里，读取恢复后照样生效。返回这条保护是否确实落盘 */
+    /**
+     * 清单读不出来时不覆盖它：原记录还在文件里，读取恢复后照样生效。返回这条保护是否确实落盘；
+     * 没落盘时本进程内仍按受保护处理，调用方应再用改名等不依赖清单的方式留住备份
+     */
     fun protect(uri: Uri): Boolean = synchronized(lock) {
-        val current = readLocked() ?: return@synchronized false
-        if (uri.toString() in current) return@synchronized true
-        writeLocked(current + uri.toString())
+        val key = uri.toString()
+        val current = readLocked()
+        val persisted = when {
+            current == null -> false
+            key in current && unpersisted.isEmpty() -> true
+            else -> writeLocked(current + unpersisted + key)
+        }
+        if (persisted) unpersisted.clear() else unpersisted += key
+        persisted
     }
 
     fun release(uri: Uri) {
         synchronized(lock) {
+            unpersisted -= uri.toString()
             val current = readLocked() ?: return
             if (uri.toString() !in current) return
             writeLocked(current - uri.toString())
@@ -2104,9 +2123,11 @@ internal class SafProtectedBackupStore(private val file: java.io.File) {
     }
 
     /** 读不出清单时按"受保护"处理：宁可留下备份，也不误删 */
-    fun isProtected(uri: Uri): Boolean = synchronized(lock) { readLocked()?.contains(uri.toString()) ?: true }
+    fun isProtected(uri: Uri): Boolean = synchronized(lock) {
+        uri.toString() in unpersisted || readLocked()?.contains(uri.toString()) ?: true
+    }
 
-    fun hasAny(): Boolean = synchronized(lock) { readLocked()?.isNotEmpty() ?: true }
+    fun hasAny(): Boolean = synchronized(lock) { unpersisted.isNotEmpty() || readLocked()?.isNotEmpty() ?: true }
 
     private fun readLocked(): Set<String>? = runCatching {
         if (!file.exists()) emptySet() else file.readLines(Charsets.UTF_8).filter(String::isNotBlank).toSet()

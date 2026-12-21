@@ -692,6 +692,37 @@ internal class ManagedDownloadStorageCommitWriter(
         return ManagedDownloadStoredEntryMapper.fromFile(target).copy(sizeBytes = verifiedSize)
     }
 
+    private fun createExclusivelyAndWrite(
+        target: File,
+        displayName: String,
+        encoded: ByteArray,
+        linkError: Exception
+    ) {
+        val channel = try {
+            java.nio.channels.FileChannel.open(
+                target.toPath(),
+                java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE
+            )
+        } catch (error: java.nio.file.FileAlreadyExistsException) {
+            throw IOException("文件写入目标已存在: $displayName", error)
+        } catch (error: Exception) {
+            error.addSuppressed(linkError)
+            throw IOException("无法只在名字空着时创建文件: $displayName", error)
+        }
+        try {
+            channel.use { output ->
+                val buffer = java.nio.ByteBuffer.wrap(encoded)
+                while (buffer.hasRemaining()) output.write(buffer)
+                output.force(true)
+            }
+        } catch (error: Exception) {
+            // 名字是这次独占创建的：没写完就删掉，不留半截文件占着名字
+            target.delete()
+            throw IOException("独占创建后写入失败: $displayName", error)
+        }
+    }
+
     private fun createFileIfAbsent(
         root: File,
         target: File,
@@ -710,8 +741,10 @@ internal class ManagedDownloadStorageCommitWriter(
                 java.nio.file.Files.createLink(target.toPath(), temporary.toPath())
             } catch (error: java.nio.file.FileAlreadyExistsException) {
                 throw IOException("文件写入目标已存在: $displayName", error)
-            } catch (error: Exception) {
-                throw IOException("无法只在名字空着时创建文件: $displayName", error)
+            } catch (linkError: Exception) {
+                // 有的存储（如旧机型的 sdcardfs）不支持硬链接：改用 O_EXCL 独占创建再写入，
+                // 名字已被占同样失败，不会替换已有文件
+                createExclusivelyAndWrite(target, displayName, encoded, linkError)
             }
         } finally {
             temporary.delete()

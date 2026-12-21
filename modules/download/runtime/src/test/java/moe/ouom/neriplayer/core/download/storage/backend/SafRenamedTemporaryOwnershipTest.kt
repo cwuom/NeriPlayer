@@ -60,6 +60,30 @@ class SafRenamedTemporaryOwnershipTest {
     }
 
     @Test
+    fun `a protection that cannot be written still holds in this process and is written later`() {
+        val dir = java.nio.file.Files.createTempDirectory("saf-protected-full").toFile()
+        try {
+            val file = java.io.File(dir, "saf-protected-backups.txt")
+            val store = SafProtectedBackupStore(file)
+            val uri = android.net.Uri.parse("content://p/tree/t/document/.y.backup")
+            val later = android.net.Uri.parse("content://p/tree/t/document/.z.backup")
+            // 临时文件的位置被目录占着：写入失败（相当于空间不足）
+            val blocker = java.io.File(dir, "saf-protected-backups.txt.tmp").apply { mkdirs() }
+            assertFalse(store.protect(uri))
+            assertTrue(store.isProtected(uri))
+            assertTrue(store.hasAny())
+            // 存储恢复后下一次保护把之前没写进去的那条一起写入
+            blocker.delete()
+            assertTrue(store.protect(later))
+            val reopened = SafProtectedBackupStore(file)
+            assertTrue(reopened.isProtected(uri))
+            assertTrue(reopened.isProtected(later))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `an unreadable protected list keeps every backup and is never overwritten`() {
         val dir = java.nio.file.Files.createTempDirectory("saf-protected-bad").toFile()
         try {
