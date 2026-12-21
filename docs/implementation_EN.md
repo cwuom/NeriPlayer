@@ -472,7 +472,7 @@ Recovery and cancellation:
 - An empty directory read does not clear an existing index.
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
 - Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
-- Old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
 - Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.
