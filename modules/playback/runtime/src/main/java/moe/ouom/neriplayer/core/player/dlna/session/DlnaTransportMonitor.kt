@@ -108,7 +108,16 @@ internal class DlnaTransportMonitor(
                 } else if (vol != null && session.connectionGeneration == connectionGen) {
                     session.updateCastState { it.copy(remoteVolume = vol) }
                 }
-                withTimeoutOrNull(dlnaPollIntervalMs(session.userPausedOrStopped, session.desiredRemotePlaying)) { pollNudgeChannel.receive() }
+                val nextPollDelayMs = dlnaPollIntervalMs(
+                    userPausedOrStopped = session.userPausedOrStopped,
+                    desiredRemotePlaying = session.desiredRemotePlaying,
+                    transportState = transport,
+                    positionMs = posInfo?.positionMs ?: session.castState.remotePositionMs,
+                    durationMs = posInfo?.durationMs?.takeIf { it > 0L }
+                        ?: session.castState.currentSnapshot?.durationMs
+                        ?: session.castState.remoteDurationMs
+                )
+                withTimeoutOrNull(nextPollDelayMs) { pollNudgeChannel.receive() }
             }
         }
     }
@@ -223,6 +232,8 @@ internal class DlnaTransportMonitor(
                     "renderer replayed same track from start while PLAYING: gen=$activeTrackGen, " +
                         "lastPlayingPositionMs=${progress.lastPlayingPositionMs}, positionMs=$posMs, durationMs=$durMs"
                 )
+                // 第一份回绕采样已冻结曲尾基线，立刻取第二份确认采样，避免旧歌多播一轮轮询间隔
+                nudgePolling()
             }
         } else {
             val naturalRewindCandidatePending = progress.consecutivePlayingRewindPolls > 0

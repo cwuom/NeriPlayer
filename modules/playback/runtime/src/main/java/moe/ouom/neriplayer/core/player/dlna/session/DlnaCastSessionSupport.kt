@@ -13,6 +13,9 @@ import javax.net.SocketFactory
 
 internal const val DLNA_POLL_INTERVAL_MS = 1_000L
 internal const val DLNA_IDLE_POLL_INTERVAL_MS = 5_000L
+// 曲尾附近提高轮询频率：小爱播完仍报 PLAYING 并从 00:00 重播时，1s 轮询会让用户听到 1~2s 旧歌
+internal const val DLNA_NEAR_END_POLL_INTERVAL_MS = 200L
+internal const val DLNA_NEAR_END_POLL_TAIL_MS = 5_000L
 internal const val DLNA_EXTERNAL_RESUME_GRACE_MS = 3_000L
 internal const val DLNA_END_OF_TRACK_TOLERANCE_MS = 5_000L
 internal const val DLNA_STARTUP_PAUSE_GRACE_MS = 12_000L
@@ -54,8 +57,22 @@ internal fun resolveRemotePlayingForHandoff(
 }
 
 /** 用户已暂停或停止时降低轮询频率；命令和 GENA 事件会通过 nudge 立即唤醒轮询 */
-internal fun dlnaPollIntervalMs(userPausedOrStopped: Boolean, desiredRemotePlaying: Boolean): Long =
-    if (userPausedOrStopped && !desiredRemotePlaying) DLNA_IDLE_POLL_INTERVAL_MS else DLNA_POLL_INTERVAL_MS
+internal fun dlnaPollIntervalMs(
+    userPausedOrStopped: Boolean,
+    desiredRemotePlaying: Boolean,
+    transportState: DlnaTransportState? = null,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L
+): Long {
+    if (userPausedOrStopped && !desiredRemotePlaying) return DLNA_IDLE_POLL_INTERVAL_MS
+    if (transportState == DlnaTransportState.PLAYING &&
+        durationMs > 0L &&
+        positionMs in (durationMs - DLNA_NEAR_END_POLL_TAIL_MS)..durationMs
+    ) {
+        return DLNA_NEAR_END_POLL_INTERVAL_MS
+    }
+    return DLNA_POLL_INTERVAL_MS
+}
 
 internal interface DlnaSessionPlayerHost {
     fun isYouTubeMusicTrack(song: SongItem): Boolean
