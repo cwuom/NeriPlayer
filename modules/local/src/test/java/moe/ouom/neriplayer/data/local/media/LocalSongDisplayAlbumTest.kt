@@ -55,6 +55,17 @@ class LocalSongDisplayAlbumTest {
     }
 
     @Test
+    fun `queue display uses the supplied aliases and keeps local and remote album rules`() {
+        val aliases = setOf("Offline", "本地文件")
+        val legacy = local("OFFLINE").copy(localFilePath = null)
+        assertEquals(LOCALIZED_LOCAL_FILES, legacy.displayAlbum(context, aliases))
+        assertEquals(LOCALIZED_LOCAL_FILES, remote("  offline ").displayAlbum(context, aliases))
+        assertEquals("Record", local("Netease-Record", "123|netease|").displayAlbum(context, aliases))
+        assertEquals("Netease-Record", remote("Netease-Record").displayAlbum(context, aliases))
+        assertEquals("", local("   ").displayAlbum(context, aliases))
+    }
+
+    @Test
     fun `only managed netease downloads drop the legacy source prefix`() {
         assertEquals("Night Album", local(album = "Netease-Night Album", sourceStableKey = "123|netease|").displayAlbum(context))
         assertEquals("Netease-Night Album", local(album = "Netease-Night Album").displayAlbum(context))

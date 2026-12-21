@@ -82,6 +82,22 @@ class MixedLrcTimelineTest {
     }
 
     @Test
+    fun `yrc markers preserve empty syllables unicode offsets invalid timings and unsynced tails`() {
+        val lines = parseNeteaseYrc(
+            "[5000, 100] plain tail \n" +
+                "[1000,500](1000,0,-1)(1000, 250, 0)𝄞(9999999999999999999,1,0)skip(1250,250,0)声\n" +
+                "[9223372036854775800,99](9223372036854775800,22,0)last"
+        )
+        assertEquals(listOf("𝄞声", "plain tail", "last"), lines.map { it.text })
+        val words = lines.first().words!!
+        assertEquals(listOf(0, 2, 1), words.map { it.charCount })
+        assertEquals(listOf(1000L, 1250L, 1500L), words.map { it.endTimeMs })
+        assertNull(lines[1].words)
+        assertEquals(Long.MAX_VALUE, lines.last().endTimeMs)
+        assertEquals(Long.MAX_VALUE, lines.last().words!!.single().endTimeMs)
+    }
+
+    @Test
     fun `yrc word text keeps parentheses`() {
         val lines = parseNeteaseYrc("[1000,3000](1000,1000,0)Hello (world)(2000,2000,0) again")
 

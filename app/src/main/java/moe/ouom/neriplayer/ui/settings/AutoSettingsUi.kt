@@ -151,7 +151,8 @@ fun AutoSettingsSwitchItems(
     highlightPulse: Int = 0,
     onHighlightFinished: (() -> Unit)? = null
 ) {
-    val bindings = remember(section, excludedKeys) {
+    val unavailableSettingKeys = rememberUnavailableSettingKeys()
+    val bindings = remember(section, excludedKeys, unavailableSettingKeys) {
         AutoSettingsSwitchBindings.inSection(section)
             .filterNot { it.setting.keyName in unavailableSettingKeys || it.setting.keyName in excludedKeys }
     }

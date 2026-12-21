@@ -28,13 +28,12 @@ import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -97,6 +96,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigationevent.NavigationEventTransitionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +130,7 @@ import moe.ouom.neriplayer.core.startup.player.PlayerPreloadedInitializer
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeRecoveryCoordinator
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
 import moe.ouom.neriplayer.data.model.settings.bootstrap.BootstrapSettingsSnapshot
@@ -175,15 +176,16 @@ import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingInteraction
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.platform.NightModeHelper
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.util.platform.applyOnePlusHighDensityDisplayCorrection
-import moe.ouom.neriplayer.util.platform.AMBIENT_REFRESH_RATE_IDLE_MS
+import moe.ouom.neriplayer.util.platform.WindowRefreshRateController
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
-import moe.ouom.neriplayer.util.platform.isAmbientRefreshRateIdle
 import moe.ouom.neriplayer.util.platform.isCarUiMode
 import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
@@ -276,27 +278,6 @@ internal fun LocalizedAppContent(
     )
 }
 
-private fun MainActivity.setNeriContent(
-    safeModeActive: Boolean,
-    content: @Composable () -> Unit
-) {
-    setContent {
-        val configuration = LocalConfiguration.current
-        val hideNavigationBar = shouldHideTabletNavigationBar(
-            smallestScreenWidthDp = configuration.smallestScreenWidthDp,
-            isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            safeModeActive = safeModeActive
-        )
-        CompositionLocalProvider(
-            LocalActivity provides this@setNeriContent,
-            LocalActivityResultRegistryOwner provides this@setNeriContent,
-            LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
-            LocalOverlayNavigationBarHidden provides hideNavigationBar,
-            content = content
-        )
-    }
-}
-
 /** 主界面，清单里注册的是 [AppHostActivity]，同名组件只是默认图标的桌面入口 */
 abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
@@ -319,18 +300,12 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
     private var safeModeActive = false
+    private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
+    private var hideTabletNavigationBar = false
+    private var navigationBarHidden by mutableStateOf(false)
     private var nowPlayingOrientationState = NowPlayingOrientationState()
     private var temporaryOrientation: Int? = null
-    private var preferHighRefreshRate = false
-    private var nowPlayingShownForRefreshRate = false
-    private var powerPressureForRefreshRate = false
-    private val ambientRefreshRateEligible: Boolean
-        get() = nowPlayingShownForRefreshRate || powerPressureForRefreshRate
-    private var ambientRefreshRateActive = false
-    private var touchInProgress = false
-    private var lastTouchAtMs = 0L
-    private val refreshRateHandler = Handler(Looper.getMainLooper())
-    private val refreshRateCheck = Runnable { updateWindowRefreshRate() }
+    private val refreshRate = WindowRefreshRateController(::applyPreferredHighRefreshRate)
 
     override fun attachBaseContext(newBase: Context) {
         val localizedContext = LanguageManager.applyLanguage(newBase, refreshPlatformLocales = true)
@@ -413,11 +388,11 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun configureMainWindow(startup: StartupSnapshots) {
-        preferHighRefreshRate = startup.settings.preferHighRefreshRate
-        updateWindowRefreshRate()
+        refreshRate.onPreferredRate(startup.settings.preferHighRefreshRate)
         observePreferredHighRefreshRate()
         enableNeriEdgeToEdge()
         applyNavigationBarVisibility()
+        observeTabletNavigationBarPreference()
         observeImeDismissal()
         window.applyMainWindowBackground(
             StartupThemeResolver.resolveSnapshotUseDark(
@@ -427,8 +402,20 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         )
     }
 
+    private fun setNeriContent(content: @Composable () -> Unit) {
+        setContent {
+            CompositionLocalProvider(
+                LocalActivity provides this@MainActivity,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
+                LocalOverlayNavigationBarHidden provides navigationBarHidden,
+                content = content
+            )
+        }
+    }
+
     private fun setSafeModeContent(startupThemeSnapshot: ThemePreferenceSnapshot) {
-        setNeriContent(safeModeActive = safeModeActive) {
+        setNeriContent {
             val uiDensityScale by settingsRepository.uiDensityScaleFlow
                 .collectAsStateWithLifecycle(initialValue = 1.0f)
             AppUiDensityRoot(uiDensityScale) {
@@ -460,7 +447,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         startupLoadingStartedAtMs: Long,
         startupContentReady: AtomicBoolean
     ) {
-        setNeriContent(safeModeActive = safeModeActive) {
+        setNeriContent {
             MainAppContent(startup, startupLoadingStartedAtMs, startupContentReady)
         }
     }
@@ -1093,13 +1080,22 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val externalStartupDialogsAvailable = startupDialogsSettled() &&
             !showDialog && !showErrorDialog &&
             pendingInvite == null && loudPlaybackConfirmation == null
-        MainStageApp(
-            startup = startup,
-            useDark = useDark,
-            nowPlayingVisibleState = nowPlayingVisibleState,
-            externalStartupDialogsAvailable = externalStartupDialogsAvailable,
-            onLanguageChanged = onLanguageChanged
-        )
+        val pressure = rememberSystemPowerPressure()
+        LaunchedEffect(pressure.reduceOptionalEffects) {
+            refreshRate.onPowerPressure(pressure.reduceOptionalEffects)
+        }
+        CompositionLocalProvider(
+            LocalSystemPowerPressure provides pressure,
+            LocalNowPlayingInteraction provides refreshRate::onInteraction
+        ) {
+            MainStageApp(
+                startup = startup,
+                useDark = useDark,
+                nowPlayingVisibleState = nowPlayingVisibleState,
+                externalStartupDialogsAvailable = externalStartupDialogsAvailable,
+                onLanguageChanged = onLanguageChanged
+            )
+        }
     }
 
     /**
@@ -1116,15 +1112,6 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     ) {
         var appGlobalDialogVisible by remember { mutableStateOf(true) }
         var appUpdatePromptAllowed by remember { mutableStateOf(false) }
-        val reduceRefreshUnderPressure =
-            rememberSystemPowerPressure().reduceOptionalEffects
-        LaunchedEffect(reduceRefreshUnderPressure) {
-            if (powerPressureForRefreshRate != reduceRefreshUnderPressure) {
-                powerPressureForRefreshRate = reduceRefreshUnderPressure
-                lastTouchAtMs = SystemClock.uptimeMillis()
-                updateWindowRefreshRate()
-            }
-        }
         NeriApp(
             initialThemeSnapshot = startup.theme,
             initialStartDestinationSnapshot =
@@ -1139,11 +1126,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             onNowPlayingVisibilityChanged = { visible ->
                 nowPlayingVisibleState.value = visible
                 window.applyMainWindowBackground(useDark || visible)
-                if (nowPlayingShownForRefreshRate != visible) {
-                    nowPlayingShownForRefreshRate = visible
-                    lastTouchAtMs = SystemClock.uptimeMillis()
-                    updateWindowRefreshRate()
-                }
+                refreshRate.onPlayerVisible(visible)
             },
             onNowPlayingOpenChanged = { open ->
                 nowPlayingOrientationState =
@@ -1322,18 +1305,36 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
+    private fun observeTabletNavigationBarPreference() {
+        if (safeModeActive) return
+        // 在本机偏好读出前始终保留导航栏，避免启动时短暂隐藏车机操作栏
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                settingsRepository.settingFlow(AutoSettingsSchema.general.hideTabletNavigationBar).collect { enabled ->
+                    if (hideTabletNavigationBar != enabled) {
+                        hideTabletNavigationBar = enabled
+                        applyNavigationBarVisibility()
+                    }
+                }
+            }
+        }
+    }
+
     private fun applyNavigationBarVisibility() {
         window.applyNeriSystemBarTransparency()
         val configuration = resources.configuration
-        val hideNavigationBar = shouldHideTabletNavigationBar(
+        navigationBarHidden = shouldHideTabletNavigationBar(
             smallestScreenWidthDp = configuration.smallestScreenWidthDp,
             isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            safeModeActive = safeModeActive
+            safeModeActive = safeModeActive,
+            hideRequested = hideTabletNavigationBar,
+            uiMode = configuration.uiMode,
+            isAutomotive = isAutomotive
         )
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         // 隐藏导航栏时仍允许侧边返回，避免平板首滑只唤出系统栏
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-        if (hideNavigationBar) {
+        if (navigationBarHidden) {
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars())
@@ -1393,8 +1394,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     override fun onResume() {
         super.onResume()
         applyNavigationBarVisibility()
-        lastTouchAtMs = SystemClock.uptimeMillis()
-        updateWindowRefreshRate()
+        refreshRate.onResumed(true)
         if (safeModeActive) {
             return
         }
@@ -1405,7 +1405,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
     override fun onPause() {
         super.onPause()
-        updateWindowRefreshRate()
+        refreshRate.onResumed(false)
     }
 
     override fun onStop() {
@@ -1645,46 +1645,21 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private fun observePreferredHighRefreshRate() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                settingsRepository.preferHighRefreshRateFlow.collect { enabled ->
-                    preferHighRefreshRate = enabled
-                    updateWindowRefreshRate()
+                launch {
+                    settingsRepository.preferHighRefreshRateFlow.collect(refreshRate::onPreferredRate)
+                }
+                // 系统边缘返回可以绕过窗口触摸分发，在手势开始时先恢复刷新率
+                navigationEventDispatcher.transitionState.collect { transition ->
+                    refreshRate.onBackGesture(transition is NavigationEventTransitionState.InProgress)
                 }
             }
         }
     }
 
-    /**
-     * 播放页静置时降到 60 Hz，动效本身不变；一碰屏幕立刻恢复原偏好，
-     * 松手 3 秒后再降，滚动、拖动进度和惯性动画都在高刷下完成
-     */
-    private fun updateWindowRefreshRate() {
-        refreshRateHandler.removeCallbacks(refreshRateCheck)
-        val resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        val idleForMs = SystemClock.uptimeMillis() - lastTouchAtMs
-        val ambientIdle = isAmbientRefreshRateIdle(
-            nowPlayingShown = nowPlayingShownForRefreshRate,
-            resumed = resumed,
-            touching = touchInProgress,
-            idleForMs = idleForMs,
-            powerPressure = powerPressureForRefreshRate
-        )
-        ambientRefreshRateActive = applyPreferredHighRefreshRate(preferHighRefreshRate, ambientIdle)
-        if (ambientRefreshRateEligible && resumed && !touchInProgress && !ambientIdle) {
-            refreshRateHandler.postDelayed(refreshRateCheck, AMBIENT_REFRESH_RATE_IDLE_MS - idleForMs)
-        }
-    }
-
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        lastTouchAtMs = SystemClock.uptimeMillis()
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                touchInProgress = true
-                if (ambientRefreshRateActive) updateWindowRefreshRate()
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                touchInProgress = false
-                if (ambientRefreshRateEligible) updateWindowRefreshRate()
-            }
+            MotionEvent.ACTION_DOWN -> refreshRate.onTouch(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> refreshRate.onTouch(false)
         }
         return super.dispatchTouchEvent(ev)
     }

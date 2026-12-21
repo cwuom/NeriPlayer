@@ -239,6 +239,7 @@ See the [API contract](docs/music-server-api.md) for protocol and client behavio
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → General. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 

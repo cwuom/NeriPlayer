@@ -321,7 +321,7 @@ private fun NowPlayingTabletopConsole(player: NowPlayingTabletopPlayer, modifier
     val scroll = rememberScrollState()
     Column(
         modifier = modifier.testTag("nowPlayingTabletopConsole")
-            .verticalScroll(scroll, enabled = hasMeasuredPortraitOverflow(scroll.maxValue)),
+            .verticalScroll(scroll, enabled = rememberHasMeasuredPortraitOverflow(scroll)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {

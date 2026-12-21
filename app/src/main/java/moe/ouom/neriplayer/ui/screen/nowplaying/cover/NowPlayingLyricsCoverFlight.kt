@@ -22,8 +22,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -150,16 +152,15 @@ class NowPlayingLyricsCoverFlight internal constructor(
 
     private fun settledBounds(): Rect? = targetBounds(transition.currentState).takeIf(Rect::isUsable)
 
-    private fun measuredBounds(): Rect? {
+    internal fun measuredBounds(): Rect? {
         val owner = root ?: return null
         val current = measurement ?: return null
         return if (current.token === owner.token) current.bounds else null
     }
 
     internal fun targetBounds(lyrics: Boolean): Rect {
-        val headerBounds = lyricsBounds()
-        return if (lyrics) headerBounds ?: coverBounds ?: Rect.Zero
-        else coverBounds ?: headerBounds ?: Rect.Zero
+        return if (lyrics) lyricsBounds() ?: coverBounds ?: Rect.Zero
+        else coverBounds ?: lyricsBounds() ?: Rect.Zero
     }
 
     internal fun bindAnimation(
@@ -402,28 +403,37 @@ internal fun NowPlayingLyricsCoverFlightLayer(
                 flight.reportRoot(token, it, coverCornerPx, lyricsCornerPx, clean)
             }
             .clearAndSetSemantics { }
-            .drawWithContent { if (flight.shouldDraw) drawContent() },
-        content = {
-            content(Modifier.fillMaxSize().drawWithContent {
-                // 同一份连续圆角同时用于绘制和父级交接，反向不能直接套用目标角型
+            .drawWithContent {
+                if (!flight.shouldDraw) return@drawWithContent
+                val bounds = flight.measuredBounds() ?: return@drawWithContent
+                val width = bounds.width.roundToInt().coerceAtLeast(1).toFloat()
+                val height = bounds.height.roundToInt().coerceAtLeast(1).toFloat()
+                // 在缩放后的实际像素上裁切，反向时也与父级交接使用相同的圆角
                 coverClipPath.reset()
-                coverClipPath.addSmoothedRoundRect(
-                    size.width, size.height, flight.cornerPx,
-                    flight.cornerSmoothing(size.width, size.height)
-                )
+                coverClipPath.addSmoothedRoundRect(width, height, flight.cornerPx, flight.cornerSmoothing(width, height))
+                coverClipPath.translate(Offset(bounds.left.roundToInt().toFloat(), bounds.top.roundToInt().toFloat()))
                 clipPath(coverClipPath) { this@drawWithContent.drawContent() }
-            })
-        }
+            },
+        content = { content(Modifier.fillMaxSize()) }
     ) { measurables, constraints ->
-        // 同一次测量和放置使用同一份矩形，不能在两阶段分别读取正在变化的动画
-        val bounds = flight.bounds
-        flight.reportMeasurement(token, bounds)
-        val width = bounds?.width?.roundToInt()?.coerceAtLeast(1) ?: 1
-        val height = bounds?.height?.roundToInt()?.coerceAtLeast(1) ?: 1
-        val placeables = measurables.map { it.measure(Constraints.fixed(width, height)) }
+        // 图片按大封面测量，弹簧每一帧只改变放置位置和图层缩放
+        val cover = flight.targetBounds(lyrics = false)
+        val imageSize = Constraints.fixed(
+            cover.width.roundToInt().coerceAtLeast(1), cover.height.roundToInt().coerceAtLeast(1)
+        )
+        val placeables = measurables.map { it.measure(imageSize) }
         layout(constraints.maxWidth, constraints.maxHeight) {
-            if (bounds != null) {
-                placeables.forEach { it.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+            val bounds = flight.bounds
+            flight.reportMeasurement(token, bounds)
+            if (bounds == null) return@layout
+            val width = bounds.width.roundToInt().coerceAtLeast(1)
+            val height = bounds.height.roundToInt().coerceAtLeast(1)
+            placeables.forEach { child ->
+                child.placeWithLayer(bounds.left.roundToInt(), bounds.top.roundToInt()) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = width.toFloat() / child.width
+                    scaleY = height.toFloat() / child.height
+                }
             }
         }
     }

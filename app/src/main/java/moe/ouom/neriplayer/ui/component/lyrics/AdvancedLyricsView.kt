@@ -124,11 +124,14 @@ fun AdvancedLyricsView(
             lineHeight = (translationFontSize.value * 1.12f).sp
         )
     }
-    val listState = rememberLazyListState()
     val blurDelta = (lyricBlurAmount * 0.45f).coerceIn(0f, 4f)
     val safeCurrentPosition = (currentTimeMs + lyricOffsetMs)
         .coerceAtLeast(0L)
         .coerceAtMost(Int.MAX_VALUE.toLong())
+    val initialIndex = remember {
+        initialAdvancedLyricIndex(syncedLyrics.lines, safeCurrentPosition.toInt(), animateViewportScroll)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val renderPositionProvider = rememberInterpolatedPlaybackPositionProvider(
         currentTimeMs = safeCurrentPosition,
         isPlaying = isPlaying,
@@ -205,6 +208,22 @@ fun AdvancedLyricsView(
             )
         }
     }
+}
+
+// 首次直接对齐时从当前主唱行开始排版，后续滚动、拖动预览仍由 KaraokeLyricsView 处理
+internal fun initialAdvancedLyricIndex(
+    lines: List<ISyncedLine>,
+    positionMs: Int,
+    animateViewportScroll: Boolean
+): Int {
+    if (animateViewportScroll || lines.isEmpty()) return 0
+    val active = lines.indexOfFirst { line ->
+        positionMs >= line.start && (positionMs < line.end ||
+            (line as? KaraokeLine.MainKaraokeLine)?.accompanimentLines?.any { positionMs < it.end } == true)
+    }
+    if (active >= 0) return active
+    val next = lines.indexOfFirst { positionMs < it.start }
+    return if (next >= 0) next else lines.lastIndex
 }
 
 internal fun resolveAdvancedLyricsBlendMode(useAdditiveBlend: Boolean): BlendMode {
@@ -295,6 +314,10 @@ fun buildPhoneticLyricEntries(
     rawLyrics: String?,
     lyrics: List<LyricEntry>
 ): List<LyricEntry> {
+    // 普通行和 YRC 音节没有内嵌音译，只有 TTML 和带语言标签的 KRC 需要再读原文
+    if (rawLyrics == null || (!isTtmlLyrics(rawLyrics) && !rawLyrics.contains("[language:"))) {
+        return emptyList()
+    }
     return resolveAdvancedBaseSyncedLyrics(
         rawLyrics = rawLyrics,
         lyrics = lyrics

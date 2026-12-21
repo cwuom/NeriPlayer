@@ -108,6 +108,9 @@ private val SettingSearchAliases = mapOf(
     "dynamic_color" to listOf("material you", "monet", "auto color", "quse", "xitongquse"),
     "haptic_feedback_enabled" to listOf("vibration", "touch", "zhendong", "chugan"),
     "playback_service_idle_shutdown_minutes" to listOf("notification", "foreground", "idle", "tuichu"),
+    "hide_tablet_navigation_bar" to listOf(
+        "navigation bar", "system bar", "landscape", "daohanglan", "导航栏", "系统栏", "横屏", "车机"
+    ),
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),
     "audio_quality" to listOf("netease", "wy", "wyy", "lossless", "hires", "wusun"),

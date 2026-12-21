@@ -4,6 +4,7 @@ import java.net.URI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -34,5 +35,15 @@ class ServerSongRefDownloadTest {
         for (kind in listOf("../download", "download?format=raw", "getUser", "")) {
             assertThrows(IllegalArgumentException::class.java) { ref.resourceUrl(kind) }
         }
+    }
+
+    @Test fun onlyCanonicalServerReferencesAreRecognizedAmongLocalAndRemoteTracks() {
+        val suffix = ref.mediaUri.substringAfter("://")
+        for (uri in listOf(null, "file:///music/a b.mp3", "content://$suffix", "https://$suffix",
+            "neri-server:$suffix", "neri-server://user@$suffix", "${ref.mediaUri}?extra", "${ref.mediaUri}#seek")) {
+            assertNull(uri, ServerSongRef.fromMediaUri(uri))
+        }
+        assertNull(ServerSongRef.fromAudioId("other:${ref.audioId}"))
+        assertEquals(ref, ServerSongRef.fromMediaUri(ref.mediaUri))
     }
 }

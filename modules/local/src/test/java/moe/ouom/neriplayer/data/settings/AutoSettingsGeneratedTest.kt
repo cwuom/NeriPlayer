@@ -668,6 +668,25 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun hidingTabletNavigationRequiresAnOptInOnEachDevice() = runBlocking {
+        val setting = AutoSettingsSchema.general.hideTabletNavigationBar
+        val metadata = AutoSettingsMetadata.setting(setting.key)
+        assertEquals(SettingUiType.Switch, metadata?.ui)
+        assertEquals(AutoSettingsSections.general, metadata?.section)
+        assertTrue(AutoSettingsBackupKeys.booleanKeys.none { it.name == setting.key })
+
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = AutoSettingsRepository(context)
+            assertEquals(false, repository.hideTabletNavigationBarFlow.first())
+            repository.setHideTabletNavigationBar(true)
+            assertTrue(context.autoSettingFlow(setting).first())
+        }
+    }
+
+    @Test
     fun highRefreshRateStartsEnabledAndRetainsAnExplicitOptOut() = runBlocking {
         val context = IsolatedSettingsDataStore.context(
             moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()

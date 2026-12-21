@@ -25,6 +25,8 @@
     <string name="settings_playback_idle_shutdown_desc">Remove notification after timeout; keep queue and progress</string>
     <string name="settings_prefer_high_refresh_rate">High Refresh Rate</string>
     <string name="settings_prefer_high_refresh_rate_desc">Request the highest refresh rate supported by this device. Power, thermal, and system settings can still limit it.</string>
+    <string name="settings_hide_tablet_navigation_bar">Hide system navigation bar in landscape</string>
+    <string name="settings_hide_tablet_navigation_bar_desc">For tablets only. Leave this off on car displays to keep vehicle controls accessible.</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Exit after being paused for</string>
     <string name="settings_playback_idle_shutdown_off">Never</string>
     <string name="settings_playback_background_recovery">Resume background playback</string>
