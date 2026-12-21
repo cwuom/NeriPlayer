@@ -1921,13 +1921,14 @@ internal fun recoverInterruptedExclusiveCreate(target: File): Boolean {
     }
     val recordedKey = markerText.substring(0, newline).trim()
     val expected = markerText.substring(newline + 1).toByteArray(Charsets.UTF_8)
+    // 读不出来（身份或内容）和确认不是自己的要分开：读不出来时标记和文件都留着，下次再判断
     val sameFile = if (recordedKey.isEmpty()) {
         target.isFile && target.length() == 0L
     } else {
-        runCatching { exclusiveCreateFileKey(target) }.getOrNull() == recordedKey
+        (runCatching { exclusiveCreateFileKey(target) }.getOrNull() ?: return false) == recordedKey
     }
     val actual = if (sameFile && target.isFile && target.length() < expected.size) {
-        runCatching { target.readBytes() }.getOrNull()
+        runCatching { target.readBytes() }.getOrNull() ?: return false
     } else {
         null
     }
