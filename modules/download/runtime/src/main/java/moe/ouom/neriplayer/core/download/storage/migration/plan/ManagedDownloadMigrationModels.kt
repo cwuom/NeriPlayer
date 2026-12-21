@@ -215,7 +215,11 @@ internal data class CopiedMigrationEntry(
     /** 当前进程刚完成原子写入，可在本轮校验复用摘要，重启后仍会重新读取目标 */
     val targetContentMatchesSource: Boolean = false,
     /** 进程停止期间，复用凭据的目标文件可能已经发生变化 */
-    val reusedFromReceipt: Boolean = false
+    val reusedFromReceipt: Boolean = false,
+    /** 本轮新建的元数据已经按改写后的最终内容写成，改写阶段用完整引用表核对一致后跳过 */
+    val metadataFinalized: Boolean = false,
+    /** 写成最终内容时读到的源元数据，只在本进程内用于核对，不进凭据 */
+    val finalizedFromSourceText: String? = null
 ) {
     fun toCopyReceipt(): ManagedMigrationCopyReceipt {
         return ManagedMigrationCopyReceipt(

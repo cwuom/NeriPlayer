@@ -574,28 +574,49 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
         }
         if (normalizedReceipts.isEmpty()) return 0
         val startedAtMs = (System.nanoTime() / 1_000_000L)
-        val existingSuffixes = reliableCopyReceiptSuffixes(normalizedWorkId)
+        val indexKey = copyReceiptIndexKeyFor(normalizedWorkId)
+        val currentRawIndex = preferences.getString(indexKey, null)
+        val existingSuffixes = validatedCopyReceiptIndex
+            ?.takeIf { cached ->
+                cached.workId == normalizedWorkId && cached.rawIndex == currentRawIndex
+            }
+            ?.suffixes
+            ?: reliableCopyReceiptSuffixes(normalizedWorkId)
         val indexCheckedAtMs = (System.nanoTime() / 1_000_000L)
         val updatedSuffixes = existingSuffixes.toMutableSet()
         val editor = preferences.edit()
+        var changed = false
         normalizedReceipts.forEach { (sourceReference, receipt) ->
-            editor.putString(
-                copyReceiptKeyFor(normalizedWorkId, sourceReference),
-                encodeCopyReceipt(receipt).toString()
-            )
+            val key = copyReceiptKeyFor(normalizedWorkId, sourceReference)
+            val encoded = encodeCopyReceipt(receipt).toString()
+            // 校验阶段会把复制阶段已落盘的同一份凭据再交一次，内容没变就不再整份重写
+            if (preferences.getString(key, null) != encoded) {
+                editor.putString(key, encoded)
+                changed = true
+            }
             updatedSuffixes += copyReceiptKeySuffixFor(sourceReference)
         }
-        val committed = editor
-            .putString(
-                copyReceiptIndexKeyFor(normalizedWorkId),
-                encodeCopyReceiptIndex(updatedSuffixes)
-            )
-            .commit()
-        if (!committed) {
+        val updatedRawIndex = encodeCopyReceiptIndex(updatedSuffixes)
+        if (updatedRawIndex != currentRawIndex) {
+            editor.putString(indexKey, updatedRawIndex)
+            changed = true
+        }
+        // commit 失败时内存里已经是新值，之后同样的凭据会被当成“没变”；
+        // 所以失败过一次后每批都要真正提交，直到落盘成功
+        if ((changed || copyReceiptCommitPending) && !editor.commit()) {
+            validatedCopyReceiptIndex = null
+            copyReceiptCommitPending = true
             throw ManagedDownloadMigrationException.transient(
                 "无法持久化迁移复制凭据"
             )
         }
+        copyReceiptCommitPending = false
+        // 刚写入并确认的索引，下一批可以直接沿用，不必再逐条解码旧凭据
+        validatedCopyReceiptIndex = ValidatedCopyReceiptIndex(
+            workId = normalizedWorkId,
+            rawIndex = updatedRawIndex,
+            suffixes = updatedSuffixes.toSet()
+        )
         recordCopyReceiptCost(
             indexCheckMs = indexCheckedAtMs - startedAtMs,
             commitMs = (System.nanoTime() / 1_000_000L) - indexCheckedAtMs,
@@ -857,6 +878,18 @@ internal class ManagedDownloadMigrationCheckpointStore internal constructor(
                 runCatching { decodeCopyReceipt(JSONObject(raw)) }.getOrNull()
             }
     }
+
+    private class ValidatedCopyReceiptIndex(
+        val workId: String,
+        val rawIndex: String,
+        val suffixes: Set<String>
+    )
+
+    /** 只在 copyReceiptMutationLock 内读写；原始索引字符串变了就失效 */
+    private var validatedCopyReceiptIndex: ValidatedCopyReceiptIndex? = null
+
+    /** 只在 copyReceiptMutationLock 内读写；上一次提交失败，内存与磁盘可能不一致 */
+    private var copyReceiptCommitPending = false
 
     private var copyReceiptBatches = 0
     private var copyReceiptIndexCheckMs = 0L

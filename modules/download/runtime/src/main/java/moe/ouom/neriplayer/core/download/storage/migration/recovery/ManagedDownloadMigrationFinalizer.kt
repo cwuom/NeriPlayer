@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -217,6 +218,28 @@ internal class ManagedDownloadMigrationFinalizer(
         CopiedMigrationEntry
     ) -> Boolean = { _, _, copied -> copied.replacementBackup == null }
 ) {
+    /**
+     * 按已复制的音频、封面、歌词算出元数据的最终内容，复制阶段据此把新建的元数据一次写成
+     *
+     * 和改写阶段用同一套引用替换和时间补全；元数据之间互不引用，所以只需要非元数据条目的映射
+     */
+    fun finalMetadataRenderer(
+        copiedAssets: List<CopiedMigrationEntry>
+    ): (ManagedMigrationEntry, String) -> String {
+        val referenceMap = copiedAssets.migrationReferenceMap()
+        val sortedReferenceReplacements = prepareManagedMetadataReferenceReplacements(referenceMap)
+        return { sourceEntry, sourceMetadata ->
+            enrichMigratedMetadataTemporalFields(
+                metadata = rewriteMetadataReferencesPrepared(
+                    sourceMetadata,
+                    referenceMap,
+                    sortedReferenceReplacements
+                ),
+                sourceEntry = sourceEntry
+            )
+        }
+    }
+
     suspend fun rewriteMigratedMetadataReferences(
         context: Context,
         targetRoot: ManagedDownloadRootHandle,
@@ -735,6 +758,29 @@ internal class ManagedDownloadMigrationFinalizer(
     ): MetadataRewriteOutcome {
         progressTracker?.startRewrite(copied.copiedEntry.name)
         try {
+            val finalizedSource = copied.finalizedFromSourceText
+            if (copied.metadataFinalized && finalizedSource != null && copied.verifiedTargetDigest != null) {
+                // 复制阶段只用音频、封面和歌词的引用写成最终内容；这里用完整引用表再算一遍，
+                // 结果一致才跳过，否则照旧整份改写，保证和原来的改写结果完全相同
+                val expected = enrichMigratedMetadataTemporalFields(
+                    metadata = rewriteMetadataReferencesPrepared(
+                        finalizedSource,
+                        referenceMap,
+                        sortedReferenceReplacements
+                    ),
+                    sourceEntry = copied.original
+                )
+                val expectedDigest = sha256MigrationContent(
+                    ByteArrayInputStream(expected.toByteArray(Charsets.UTF_8))
+                )
+                if (expectedDigest == copied.verifiedTargetDigest) {
+                    return MetadataRewriteOutcome(copied = copied, failed = false)
+                }
+                NPLogger.w(
+                    tag,
+                    "迁移元数据一次写成的内容与完整改写不一致，改用整份改写: ${copied.copiedEntry.name}"
+                )
+            }
             val sourceAuthoritativeCopy = copied.createdNew || copied.sourceAuthoritative
             val rewriteInput = try {
                 val sourceMetadata = measureMetadataRewriteIo(

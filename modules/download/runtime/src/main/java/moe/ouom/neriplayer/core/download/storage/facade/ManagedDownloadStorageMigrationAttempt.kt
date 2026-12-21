@@ -648,14 +648,18 @@ internal class ManagedDownloadStorageMigrationAttempt(
             entry.entry.reference in reusableCopiesByReference
         }
 
-        val copyResults = coroutineScope {
+        suspend fun copyAll(
+            entries: List<ManagedMigrationEntry>,
+            finalMetadata: ((ManagedMigrationEntry, String) -> String)?
+        ): List<ManagedMigrationCopyResult> = coroutineScope {
+            if (entries.isEmpty()) return@coroutineScope emptyList()
             val entriesChannel = kotlinx.coroutines.channels.Channel<ManagedMigrationEntry>(
                 capacity = migrationCopyParallelism(sourceRoot, targetRoot).coerceAtLeast(1)
             )
             val workers = List(
                 migrationCopyParallelism(sourceRoot, targetRoot)
                     .coerceAtLeast(1)
-                    .coerceAtMost(entriesToCopy.size.coerceAtLeast(1))
+                    .coerceAtMost(entries.size.coerceAtLeast(1))
             ) {
                 async(Dispatchers.IO) {
                     buildList {
@@ -669,7 +673,10 @@ internal class ManagedDownloadStorageMigrationAttempt(
                                 progressTracker = progressTracker,
                                 resumeReceipt = validatedCopyReceipts[
                                     migrationEntry.entry.reference
-                                ]
+                                ],
+                                finalMetadataContent = finalMetadata?.let { render ->
+                                    { sourceText -> render(migrationEntry, sourceText) }
+                                }
                             )
                             result.copiedEntry?.toCopyReceipt()?.let { receipt ->
                                 onCopyReceipt(receipt)
@@ -679,11 +686,33 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     }
                 }
             }
-            entriesToCopy.forEach { entry ->
+            entries.forEach { entry ->
                 entriesChannel.send(entry)
             }
             entriesChannel.close()
             workers.awaitAll().flatten()
+        }
+
+        // SAF 目标先复制音频、封面和歌词，再按它们的新引用把元数据一次写成最终内容，
+        // 省掉改写阶段对每个元数据的整份替换（两次改名加一次删除）；
+        // 前一阶段有失败时元数据照旧原样复制，交给改写阶段和回滚处理
+        val copyResults = if (targetRoot is RootHandle.TreeRoot) {
+            val (metadataEntries, assetEntries) = entriesToCopy.partition { entry ->
+                ManagedDownloadTreeNaming.isMetadataName(entry.entry.name)
+            }
+            val assetResults = copyAll(assetEntries, finalMetadata = null)
+            val renderer = if (assetResults.none { it.error != null || it.sourceDeleted }) {
+                migrationFinalizer.finalMetadataRenderer(
+                    reusableCopiesByReference.values.filterNot { copied ->
+                        ManagedDownloadTreeNaming.isMetadataName(copied.original.entry.name)
+                    } + assetResults.mapNotNull(ManagedMigrationCopyResult::copiedEntry)
+                )
+            } else {
+                null
+            }
+            assetResults + copyAll(metadataEntries, finalMetadata = renderer)
+        } else {
+            copyAll(entriesToCopy, finalMetadata = null)
         }
         // 复制结果落盘后才能改写元数据或清理源文件，让目标成为权威副本
         onCopyReceiptsFlush()
