@@ -117,6 +117,10 @@ class LocalMediaWriteAccessPlanTest {
             LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
             LocalMediaWriteAccess.plan(context, listOf(song))
         )
+        assertEquals(
+            LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
+            LocalMediaWriteAccess.planSidecars(context, song)
+        )
     }
 
     @Test
@@ -133,6 +137,7 @@ class LocalMediaWriteAccessPlanTest {
 
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(upgraded, listOf(song)))
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(separateParent, listOf(song)))
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(separateParent, song))
         assertEquals(
             song.mediaUri,
             media.editableTargets.editableLocalMediaTargets(upgraded, song).candidates.first().toString()
@@ -158,6 +163,88 @@ class LocalMediaWriteAccessPlanTest {
             LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
             LocalMediaWriteAccess.plan(context, listOf(song))
         )
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `audio write consent alone cannot create lyric and metadata sidecars`() = runBlocking {
+        val item = Uri.parse("content://media/external_primary/audio/media/42")
+        val song = externalStorageSong().copy(mediaUri = item.toString())
+        val context = contextWithGrants(
+            treeGrant("primary:Music", writable = false),
+            treeGrant("ABCD-1234:Music/Album", writable = true)
+        )
+        doReturn(PackageManager.PERMISSION_GRANTED).`when`(context)
+            .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        stubMediaStoreDirectory(context, item, "external_primary", "Music/Album/")
+
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(context, listOf(song)))
+        assertEquals(
+            LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("primary", "Music/Album"), 1),
+            LocalMediaWriteAccess.planSidecars(context, song)
+        )
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `sidecars for aggregate and named media URIs use the actual removable volume`() = runBlocking {
+        val other = contextWithGrants(treeGrant("primary:Music", writable = true))
+        val granted = contextWithGrants(treeGrant("ABCD-1234:Music", writable = true))
+        for (volume in listOf("external", "abcd-1234")) {
+            val item = Uri.parse("content://media/$volume/audio/media/42")
+            val song = externalStorageSong().copy(mediaUri = item.toString())
+            stubMediaStoreDirectory(other, item, "abcd-1234", "Music/Album/")
+            stubMediaStoreDirectory(granted, item, "abcd-1234", "Music/Album/")
+
+            assertEquals(
+                LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("ABCD-1234", "Music/Album"), 1),
+                LocalMediaWriteAccess.planSidecars(other, song)
+            )
+            assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(granted, song))
+        }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `media store navigation needs the correct volume and prefers current writable grants`() {
+        val item = Uri.parse("content://media/external/audio/media/42")
+        val other = treeGrant("primary:Music/Album", writable = true)
+        val current = treeGrant("ABCD-1234:Music/Album", writable = true)
+        val old = treeGrant("ABCD-1234:Music", writable = false)
+        val context = contextWithGrants(other, old, current)
+        val downloads = mock(LocalMediaDownloadAccess::class.java)
+        doReturn(old.uri.toString()).`when`(downloads).configuredDirectoryUri()
+        val previous = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
+        )
+        try {
+            stubMediaStoreDirectory(context, item, null, "Music/Album/")
+            assertEquals(null, media.documentTree.resolveMediaStoreDocumentNavigation(context, item))
+            stubMediaStoreDirectory(context, item, "abcd-1234", "Music/Album/")
+            assertEquals(current.uri, media.documentTree.resolveMediaStoreDocumentNavigation(context, item)?.treeUri)
+        } finally {
+            LocalMediaHostAccess.replaceForTest(previous)
+        }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `sidecars do not request unrelated folders for unknown or invalid locations`() = runBlocking {
+        val context = contextWithGrants()
+        val item = Uri.parse("content://media/external/audio/media/42")
+        val song = externalStorageSong().copy(mediaUri = item.toString())
+        stubMediaStoreDirectory(context, item, null, "Music/Album/")
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(context, song))
+        stubMediaStoreDirectory(context, item, "external_primary", "Music/../Other/")
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(context, song))
+        val internal = Uri.parse("content://media/internal/audio/media/42")
+        stubMediaStoreDirectory(context, internal, "internal", "Music/Album/")
+        assertEquals(
+            LocalMediaWriteAccessPlan.Ready,
+            LocalMediaWriteAccess.planSidecars(context, song.copy(mediaUri = internal.toString()))
+        )
+        val opaque = song.copy(mediaUri = "content://other.provider/document/42")
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(context, opaque))
     }
 
     @Test
@@ -189,9 +276,31 @@ class LocalMediaWriteAccessPlanTest {
         doReturn(PackageManager.PERMISSION_GRANTED).`when`(context)
             .checkUriPermission(item, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(context, listOf(song, alias)))
+        assertEquals(
+            LocalMediaWriteAccessPlan.FolderGrant(StorageDocumentPath("ABCD-1234", "音乐搜索/音频"), 1),
+            LocalMediaWriteAccess.planSidecars(context, song)
+        )
         assertEquals(listOf(item, fileUri), media.editableTargets.editableLocalMediaTargets(context, song).candidates)
         assertEquals(listOf(item, fileUri), media.editableTargets.editableLocalMediaTargets(context, alias).candidates)
         assertEquals("mp3", resolveEditableMediaExtension(song, item))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `a matching writable folder is preferred only for sidecars when the file appears writable`() {
+        val root = temporaryFolder.newFolder()
+        ShadowEnvironment.setExternalStorageDirectory(root.toPath())
+        val album = File(root, "Music/Album").apply { check(mkdirs()) }
+        val audio = File(album, "song.mp3").apply { writeText("audio") }
+        val song = externalStorageSong().copy(mediaUri = audio.path)
+        val context = contextWithGrants(treeGrant("primary:Music", writable = true))
+
+        val writeback = media.editableTargets.editableLocalMediaTargets(context, song)
+        val sidecars = media.editableTargets.editableLocalMediaTargets(context, song, sidecarsOnly = true)
+
+        assertEquals(listOf(Uri.fromFile(audio)), writeback.candidates)
+        assertEquals(externalStorageSong().mediaUri, sidecars.candidates.first().toString())
+        assertEquals(Uri.fromFile(audio), sidecars.candidates.last())
     }
 
     @Test
@@ -239,6 +348,7 @@ class LocalMediaWriteAccessPlanTest {
         val context = contextWithGrants()
         val resolver = context.contentResolver
         val song = externalStorageSong().copy(mediaUri = audio.path, matchedLyric = "[00:00.00]New line")
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(context, song))
         val item = Uri.parse("content://media/external_primary/audio/media/42")
         stubMediaStorePath(
             context, Uri.parse("content://media/external_primary/audio/media"), audio.canonicalPath, 42L, audio.canonicalPath
@@ -300,6 +410,7 @@ class LocalMediaWriteAccessPlanTest {
         val granted = contextWithGrants(otherVolume, treeGrant("primary:Music", writable = true))
         stubMediaStorePath(granted, Uri.parse("content://media/external_primary/audio/media"), path, 42L, path)
         assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.plan(granted, listOf(song)))
+        assertEquals(LocalMediaWriteAccessPlan.Ready, LocalMediaWriteAccess.planSidecars(granted, song))
         val targets = media.editableTargets.editableLocalMediaTargets(granted, song)
         assertEquals(
             Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FAlbum%2Fsong.mp3"),
@@ -310,6 +421,15 @@ class LocalMediaWriteAccessPlanTest {
         assertEquals(listOf(targets.candidates.first()), documentTargets.candidates)
         assertTrue(Uri.fromFile(File(path)).toString() in documentTargets.recoveryReferences)
         assertTrue("content://media/external_primary/audio/media/42" in documentTargets.recoveryReferences)
+    }
+
+    private fun stubMediaStoreDirectory(context: Context, item: Uri, volume: String?, directory: String) {
+        val resolver = context.contentResolver
+        doAnswer { invocation ->
+            val projection = invocation.getArgument<Array<String>>(1)
+            val row = mapOf("volume_name" to volume, "relative_path" to directory)
+            MatrixCursor(projection).apply { addRow(projection.map { row[it] }) }
+        }.`when`(resolver).query(eq(item), any(), isNull(), isNull(), isNull())
     }
 
     private fun stubMediaStorePath(context: Context, collection: Uri, path: String, id: Long, rowPath: String) {

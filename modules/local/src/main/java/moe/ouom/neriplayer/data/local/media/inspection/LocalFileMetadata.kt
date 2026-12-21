@@ -497,18 +497,20 @@ private fun unknownContentInfo(mimeType: String?) = QueriedContentInfo(
 
 private fun queryProviderContentInfo(resolver: ContentResolver, uri: Uri): QueriedContentInfo? {
     val includeRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    return resolver.query(uri, contentInfoProjection(includeRelativePath), null, null, null)?.use { cursor ->
+    val projection = contentInfoProjection(includeRelativePath, uri.authority == MediaStore.AUTHORITY)
+    return resolver.query(uri, projection, null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) contentInfoAtCursor(cursor, includeRelativePath) else null
     }
 }
 
-private fun contentInfoProjection(includeRelativePath: Boolean): Array<String> = buildList {
+private fun contentInfoProjection(includeRelativePath: Boolean, mediaStore: Boolean): Array<String> = buildList {
     add(OpenableColumns.DISPLAY_NAME)
     add(OpenableColumns.SIZE)
     add(MediaStore.MediaColumns.MIME_TYPE)
     add(MediaStore.MediaColumns.DATE_MODIFIED)
     if (includeRelativePath) {
         add(MediaStore.MediaColumns.RELATIVE_PATH)
+        if (mediaStore) add(MediaStore.MediaColumns.VOLUME_NAME)
     }
     add("_data")
     add(MediaStore.Audio.Media.TITLE)
@@ -538,7 +540,8 @@ private fun contentInfoAtCursor(cursor: Cursor, includeRelativePath: Boolean): Q
         title = cursor.getOptionalString(MediaStore.Audio.Media.TITLE),
         artist = cursor.getOptionalString(MediaStore.Audio.Media.ARTIST),
         album = cursor.getOptionalString(MediaStore.Audio.Media.ALBUM),
-        durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION)
+        durationMs = cursor.getOptionalLong(MediaStore.Audio.Media.DURATION),
+        volumeName = if (includeRelativePath) cursor.getOptionalString(MediaStore.MediaColumns.VOLUME_NAME) else null
     )
 }
 

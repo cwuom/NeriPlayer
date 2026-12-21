@@ -94,7 +94,9 @@ internal class EditableMediaTargets(
             runCatching { ResolvedLocalMediaSource.externalStorageFile(uri)?.let(Uri::fromFile) }.getOrNull()
         }
         val pathTarget = (documentPath ?: source)?.let { uri ->
-            resolveSharedAudioPathWriteTarget(context, uri) { context.contentResolver.persistedUriPermissions.orEmpty() }
+            resolveSharedAudioPathWriteTarget(context, uri, sidecarsOnly) {
+                context.contentResolver.persistedUriPermissions.orEmpty()
+            }
         }
         val directCandidates = sources.map { uri ->
             FolderArtworkLocator.writableExternalStorageDocumentUri(context, uri) ?: uri
@@ -132,10 +134,12 @@ internal class EditableMediaTargets(
             return false
         }
         if (isMediaStoreUri(sourceUri)) {
-            val relativePath = queryContentInfo(context, sourceUri).relativePath?.trim()?.trim('/') ?: return false
+            val info = queryContentInfo(context, sourceUri)
+            val relativePath = info.relativePath?.trim()?.trim('/') ?: return false
+            val volumeId = mediaStoreDocumentVolumeId(sourceUri, info.volumeName) ?: return false
             // 目录查询失败不代表相邻文件不存在，匹配根仍需保持侧载事务；只读授权写不了侧载，按独立文件处理
             return resolveExternalStorageTreeUri(
-                context, relativePath, requireWrite = true, volumeId = mediaStoreDocumentVolumeId(sourceUri)
+                context, relativePath, requireWrite = true, volumeId = volumeId
             ) == null
         }
         // 单文件授权没有相邻文件命名空间，已有 SAF 目录授权仍沿完整侧载事务处理

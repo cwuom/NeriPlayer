@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.player.persistence.LocalMetadataBaseline
 import moe.ouom.neriplayer.core.player.persistence.LocalSongAssetEmbedding
 import moe.ouom.neriplayer.core.player.persistence.withLyricProvenance
 import androidx.annotation.VisibleForTesting
+import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
+import moe.ouom.neriplayer.data.identity.localFileNameFromFileReference
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import android.content.Context
@@ -356,9 +358,17 @@ internal class LocalSongAssetWriter(
         return song.copy(
             mediaUri = playbackReference,
             localFilePath = if (playbackReference.startsWith('/')) playbackReference else null,
-            localFileName = song.localFileName
-                ?: playbackReference.substringAfterLast('/').takeIf(String::isNotBlank)
+            localFileName = song.localFileName?.takeIf(String::isNotBlank)
+                ?: localFileNameFromFileReference(playbackReference)
+                ?: LocalMediaSupport.mediaStoreDisplayName(engine.application, playbackReference.toUri())
         )
+    }
+
+    internal fun acceptSingleSongWrite(outcome: LocalMediaMetadataWriteOutcome): Boolean {
+        if (outcome == LocalMediaMetadataWriteOutcome.SUCCESS) return true
+        showLocalEditableMetadataWriteFeedback(outcome, PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED)
+        // 侧载已校验并提交，单曲编辑应更新播放队列，批量嵌入仍需确认音频写入成功
+        return outcome == LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
     }
 
     internal fun showLocalEditableMetadataWriteFeedback(

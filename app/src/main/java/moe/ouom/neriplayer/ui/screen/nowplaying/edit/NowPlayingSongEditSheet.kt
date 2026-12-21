@@ -121,6 +121,7 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricsEditorSheet
+import moe.ouom.neriplayer.ui.screen.playlist.curation.rememberSingleSongWriteAccessRequester
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
@@ -162,6 +163,7 @@ fun EditSongInfoSheet(
     val resolvedDisplayCoverUrl = rememberSongDisplayCoverUrl(actualSong)
 
     val onSavingChangedState = rememberUpdatedState(onSavingChanged)
+    val requestWriteAccess = key(actualSongKey) { rememberSingleSongWriteAccessRequester() }
     val owner = remember(actualSongKey) {
         NowPlayingSongEditOwner(
             initialSong = actualSong,
@@ -175,7 +177,8 @@ fun EditSongInfoSheet(
             ),
             scope = coroutineScope,
             onSavingChanged = { onSavingChangedState.value(it) },
-            playbackPort = PlayerManagerNowPlayingSongEditPlaybackPort
+            playbackPort = PlayerManagerNowPlayingSongEditPlaybackPort,
+            requestWriteAccess = requestWriteAccess
         )
     }
     var songName by owner.songNameState
@@ -390,7 +393,7 @@ fun EditSongInfoSheet(
             actions = {
                 EditSongActionRow(
                     isRestoring = isOriginalInfoRestoring,
-                    isSaving = isSaving,
+                    isSaving = isSaving || owner.isFillingLyrics,
                     isCoverImporting = isCoverImporting,
                     onSearch = {
                         viewModel.prepareForSearch(songName)

@@ -2,17 +2,24 @@ package moe.ouom.neriplayer.ui.screen.playlist.curation
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.curation.FolderArtworkLocator
 import moe.ouom.neriplayer.data.local.media.curation.LocalMediaWriteAccess
 import moe.ouom.neriplayer.data.local.media.curation.LocalMediaWriteAccessPlan
@@ -51,10 +58,56 @@ internal fun rememberLocalCurationWriteAccessRequester(
     songs: () -> List<SongItem>,
     onGranted: () -> Unit,
     onDenied: () -> Unit
+): () -> Unit = rememberMediaWriteAccessRequester(
+    resolvePlan = { context -> LocalMediaWriteAccess.plan(context, songs()) },
+    onGranted = onGranted,
+    onDenied = onDenied
+)
+
+private class SingleSongWriteRequest(val song: SongItem, val writeAudio: Boolean) {
+    val result = CompletableDeferred<Boolean>()
+
+    suspend fun plan(context: Context): LocalMediaWriteAccessPlan =
+        if (writeAudio) LocalMediaWriteAccess.plan(context, listOf(song))
+        else LocalMediaWriteAccess.planSidecars(context, song)
+}
+
+@Composable
+internal fun rememberSingleSongWriteAccessRequester(): suspend (SongItem, Boolean) -> Boolean {
+    // 系统返回前保持原请求，避免后来一次保存接收上一次的授权结果
+    var pending by remember { mutableStateOf<SingleSongWriteRequest?>(null) }
+    fun finish(granted: Boolean) {
+        val request = pending ?: return
+        pending = null
+        request.result.complete(granted)
+    }
+    val launch = rememberMediaWriteAccessRequester(
+        resolvePlan = { context -> pending?.plan(context) ?: LocalMediaWriteAccessPlan.Ready },
+        onGranted = { finish(true) },
+        onDenied = { finish(false) }
+    )
+    DisposableEffect(Unit) {
+        onDispose { pending?.result?.cancel() }
+    }
+    return { song, writeAudio ->
+        if (pending != null) false else {
+            val request = SingleSongWriteRequest(song, writeAudio)
+            pending = request
+            launch()
+            request.result.await()
+        }
+    }
+}
+
+@Composable
+private fun rememberMediaWriteAccessRequester(
+    resolvePlan: suspend (Context) -> LocalMediaWriteAccessPlan,
+    onGranted: () -> Unit,
+    onDenied: () -> Unit
 ): () -> Unit {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val currentSongs by rememberUpdatedState(songs)
+    val currentPlan by rememberUpdatedState(resolvePlan)
     val granted by rememberUpdatedState(onGranted)
     val denied by rememberUpdatedState(onDenied)
     val progress = remember { WriteAccessProgress() }
@@ -72,15 +125,22 @@ internal fun rememberLocalCurationWriteAccessRequester(
         }
     }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null && takeLocalCurationFolderGrant(context, uri, requireWrite = true)) resolve() else denied()
+        if (uri != null && takeLocalCurationFolderGrant(context, uri, requireWrite = true)) {
+            LocalMediaSupport.invalidateSafReadCaches()
+            resolve()
+        } else denied()
     }
     resolve = resolve@{
         progress.pendingConsents.firstOrNull()?.let { next ->
-            consentLauncher.launch(IntentSenderRequest.Builder(next.intentSender).build())
+            if (!consentLauncher.launchOrShowUnavailable(context, IntentSenderRequest.Builder(next.intentSender).build())) {
+                denied()
+            }
             return@resolve
         }
         scope.launch {
-            when (val plan = LocalMediaWriteAccess.plan(context, currentSongs())) {
+            val plan = runCatchingNonCancellation { currentPlan(context) }
+                .getOrElse { LocalMediaWriteAccessPlan.Unavailable(it) }
+            when (plan) {
                 LocalMediaWriteAccessPlan.Ready -> granted()
                 is LocalMediaWriteAccessPlan.SystemConsent -> {
                     // 用户同意后系统仍报告未授权时不再重复弹窗，交给写入结果逐首反馈
@@ -101,7 +161,10 @@ internal fun rememberLocalCurationWriteAccessRequester(
                         denied()
                     }
                 }
-                is LocalMediaWriteAccessPlan.Unavailable -> denied()
+                is LocalMediaWriteAccessPlan.Unavailable -> {
+                    NPLogger.w("LocalCuration", "Cannot plan local write access", plan.error)
+                    denied()
+                }
             }
         }
     }

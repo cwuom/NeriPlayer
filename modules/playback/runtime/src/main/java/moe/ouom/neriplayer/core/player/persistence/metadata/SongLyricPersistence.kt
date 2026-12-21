@@ -23,7 +23,6 @@ import moe.ouom.neriplayer.core.player.metadata.withUpdatedLyricsPreservingOrigi
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -296,14 +295,17 @@ internal class SongLyricPersistence(
             if (sidecarSong == null) {
                 false
             } else {
-                runCatching {
-                    assetWriter.writeLocalEditableMetadata(
+                try {
+                    val outcome = assetWriter.writeLocalEditableMetadata(
                         song = sidecarSong,
                         coverReference = sidecarSong.customCoverUrl,
                         writeCover = false,
                         writeLyrics = true
-                    ) == LocalMediaMetadataWriteOutcome.SUCCESS
-                }.getOrElse { error ->
+                    )
+                    assetWriter.acceptSingleSongWrite(outcome)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
                     NPLogger.w(
                         "PlayerManager",
                         "本地歌词与嵌入元数据同步写入失败: id=${sidecarSong.id}, song=${sidecarSong.name}",
