@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.mod.workshop
 
 import java.io.File
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -371,6 +373,20 @@ class WorkshopToolsTest {
     }
 
     // ---------- 试运行 ----------
+
+    /** AI 工具断开以后，它打开的弹窗不能留在手机上 */
+    @Test
+    fun aDisconnectedToolTakesItsDialogAlong() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            "neri.menu({ id: 'ask', title: 'Ask', onClick: () => neri.ui.dialog({ title: 'Sure?' }) })", "permission ui.menu", "permission ui.dialog"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.Dialog)).id
+        harness.services.nobodyAnswers = true
+        val running = launch { call("mod_run", "id" to id, "part" to "menu.ask") }
+        harness.waitFor("the dialog") { harness.services.dialogs.isNotEmpty() }
+        running.cancelAndJoin()
+        harness.waitFor("the dialog to close") { "closed:Sure?" in harness.services.calls }
+    }
 
     @Test
     fun otherSituationsCanBeTried() = runBlocking {

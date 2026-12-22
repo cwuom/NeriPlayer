@@ -34,6 +34,9 @@ class SvgIcon private constructor(val shapes: List<IconShape>) {
         private val COMMENT = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
         private val SPACES = Regex("""[\s,]+""")
 
+        /** 放在这里的形状只是定义，本身不会画出来 */
+        private val DEFINITIONS = Regex("""<defs\b(?:[^>]*/>|.*?</defs\s*>)""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+
         /** 画布以外、不影响形状的标签 */
         private val HARMLESS = setOf("svg", "g", "title", "desc", "defs", "metadata", "style")
 
@@ -47,7 +50,7 @@ class SvgIcon private constructor(val shapes: List<IconShape>) {
         }
 
         private fun markup(text: String): List<IconShape> {
-            val tags = TAG.findAll(text.replace(COMMENT, "")).map { it.groupValues[1].lowercase() to attributes(it.groupValues[2]) }.toList()
+            val tags = TAG.findAll(text.replace(COMMENT, "").replace(DEFINITIONS, "")).map { it.groupValues[1].lowercase() to attributes(it.groupValues[2]) }.toList()
             val canvas = tags.firstOrNull { it.first == "svg" }?.second ?: throw SvgException(SvgProblem.NotAnIcon)
             val view = View.of(canvas)
             // 组上写的填充和描边对里面的形状都有效
@@ -68,7 +71,7 @@ class SvgIcon private constructor(val shapes: List<IconShape>) {
         /** 什么都不画的形状是图标网站用来占满画布的透明方块，跳过 */
         private fun shape(name: String, attributes: Map<String, String>, view: View): IconShape? {
             val outline = SvgShapes.path(name, attributes) ?: throw SvgException(SvgProblem.Unsupported)
-            val filled = attributes["fill"] != "none"
+            val filled = attributes["fill"] != "none" && name != "line"
             val stroked = attributes["stroke"].let { it != null && it != "none" }
             if (attributes.values.any { it.startsWith("url(") }) throw SvgException(SvgProblem.Unsupported)
             if (!filled && !stroked) return null

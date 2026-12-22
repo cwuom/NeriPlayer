@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.workshop
 
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -37,13 +38,19 @@ class WorkshopBench internal constructor(
             "This mod has no part \"$part\". Available: ${parts(mod).joinToString().ifEmpty { "none" }}."
         )
         val seen = lastLine(id)
-        val result = withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: abandoned(id)
+        val result = try {
+            withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: abandoned(id)
+        } catch (left: CancellationException) {
+            // AI 工具断开了，没有人在等结果，弹窗也不该留在手机上
+            manager.abandonTrial(id)
+            throw left
+        }
         return result to newLines(id, seen)
     }
 
     /** 已经告诉 AI 停下了，还开着的弹窗和请求也要一起收走 */
     private fun abandoned(id: String): ModTrialResult {
-        manager.abandon(id)
+        manager.abandonTrial(id)
         return ModTrialResult(null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis)
     }
 

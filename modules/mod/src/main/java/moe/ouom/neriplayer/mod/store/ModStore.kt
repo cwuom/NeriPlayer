@@ -63,17 +63,23 @@ internal class ModStore(private val root: File) {
     @Synchronized
     fun saveAll(mods: List<InstalledMod>) {
         root.mkdirs()
+        writeIndex(mods, foreign)
+    }
+
+    /** 写成功了才换掉记着的那一份，写不进去时下次还能照原样再来 */
+    private fun writeIndex(mods: List<InstalledMod>, others: List<JsonObject>) {
         val known = mods.mapTo(HashSet(), InstalledMod::id)
-        foreign = foreign.filterNot { idOf(it) in known }
-        index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + foreign).toString())
+        val kept = others.filterNot { idOf(it) in known }
+        index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + kept).toString())
+        foreign = kept
     }
 
     /** 读不懂的也一起关掉，换回新版本以后不会自己又跑起来。返回关掉了几个 */
     @Synchronized
-    fun disableForeign(): Int {
-        val enabled = foreign.filterNot { it["enabled"] == JsonPrimitive(false) }
-        foreign = foreign.map { JsonObject(it + ("enabled" to JsonPrimitive(false))) }
-        return enabled.size
+    fun disableForeign(mods: List<InstalledMod>): Int {
+        val enabled = foreign.count { it["enabled"] != JsonPrimitive(false) }
+        if (enabled > 0) writeIndex(mods, foreign.map { JsonObject(it + ("enabled" to JsonPrimitive(false))) })
+        return enabled
     }
 
     private fun idOf(record: JsonObject): String? =

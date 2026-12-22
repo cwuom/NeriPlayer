@@ -124,7 +124,7 @@ internal class ModEditorPageState(val viewModel: ModEditorViewModel) : ModCodeEv
     fun accept(suggestion: ScriptSuggestion) {
         val editor = view ?: return
         // 打字比分析快，列表可能还是上一刻的
-        if (suggestion.to != editor.position.caret) return
+        if (viewModel.code.suggestedAt != editor.revision to editor.position.caret) return
         editor.apply(ScriptChange(suggestion.from, suggestion.to, suggestion.text, suggestion.caret))
     }
 

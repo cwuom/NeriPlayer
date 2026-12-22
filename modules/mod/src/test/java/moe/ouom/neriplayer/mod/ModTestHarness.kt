@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -68,6 +69,10 @@ internal class FakeServices {
 
     /** 用户对弹窗的回答，null 是关掉 */
     var answer: JsonElement? = JsonPrimitive(true)
+
+    /** 弹窗一直开着，直到应用自己把它收走 */
+    @Volatile
+    var nobodyAnswers = false
     val dialogs = CopyOnWriteArrayList<ModDialog>()
 
     val player = object : ModPlayer {
@@ -109,7 +114,11 @@ internal class FakeServices {
 
     val screen = object : ModScreen {
         override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
-        override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = answer.also { dialogs += dialog }
+        override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? {
+            dialogs += dialog
+            if (nobodyAnswers) try { awaitCancellation() } finally { calls += "closed:${dialog.title}" }
+            return answer
+        }
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }

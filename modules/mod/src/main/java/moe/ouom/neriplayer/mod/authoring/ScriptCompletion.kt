@@ -184,7 +184,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         const val WORD_JOINERS = ".-:"
 
         /** 不写 new 就会报错的几个 */
-        val CONSTRUCTORS = setOf("URL", "URLSearchParams", "TextEncoder", "TextDecoder", "Uint8Array")
+        val CONSTRUCTORS = setOf("URL", "URLSearchParams", "TextEncoder", "TextDecoder", "Uint8Array", "Map", "Set")
         val NEW = Regex("""\bnew\s+$""")
         val HEADER_LINE = Regex("""^\s*(?:/\*+|\*)?\s*@([\w.:-]*)(\s*)(.*)$""")
 

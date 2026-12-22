@@ -117,8 +117,13 @@ internal class ModRuntime(
         releaseIfUnused()
     }
 
-    /** 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里 */
-    suspend fun <T> replace(modId: String, change: suspend () -> T): T = lifecycle.withLock {
+    /**
+     * 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里
+     *
+     * [check] 不同意时抛出，这时旧代码还在运行，正在等它回答的人不受影响
+     */
+    suspend fun <T> replace(modId: String, check: () -> Unit, change: suspend () -> T): T = lifecycle.withLock {
+        check()
         sessions[modId]?.let { retire(it, "updating") }
         change()
     }

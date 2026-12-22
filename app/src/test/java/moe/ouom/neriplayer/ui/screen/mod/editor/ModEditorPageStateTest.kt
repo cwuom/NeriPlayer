@@ -166,6 +166,30 @@ class ModEditorPageStateTest {
         assertTrue(editor.session.value!!.source.endsWith("const a = 1\n"))
     }
 
+    /** 每一步都赶在上一份草稿写完之前 */
+    @Test
+    fun aDiscardedDraftStaysDiscarded() {
+        install()
+        repeat(20) { round ->
+            runBlocking { page.replaceAll(source + "// $round\n") }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+            val load = editor.session.value!!.load
+            editor.revert()
+            await("the old source") { editor.session.value!!.load != load }
+            view.load(editor.session.value!!.source)
+        }
+        page.replaceAll(source + "// kept\n")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        page.replaceAll(source + "// last\n")
+        editor.close(keepDraft = true)
+        val drafts = ModDrafts(folder.root)
+        await("the last words") { drafts.read("com.example.words")?.endsWith("// last\n") == true }
+        editor.open(checkNotNull(manager.find("com.example.words")))
+        await("a session") { editor.session.value != null }
+        editor.close(keepDraft = false)
+        await("nothing left") { drafts.read("com.example.words") == null }
+    }
+
     @Test
     fun changesMadeElsewhereArrive() {
         install()
@@ -236,6 +260,21 @@ class ModEditorPageStateTest {
         assertEquals(0, page.chosen)
         press(KeyEvent.KEYCODE_ENTER)
         assertTrue(view.source.endsWith(first.text))
+
+        // 光标停在一个词的中间，整个词都要换掉；Shift+Tab 仍然只管缩进
+        page.replaceAll("neri.ui.toast('hi')")
+        input.setSelection("neri.ui.to".length)
+        page.suggest()
+        await("suggestions inside a word") { editor.code.suggestedAt == view.revision to input.selectionStart }
+        page.popup = true
+        press(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON)
+        assertEquals("neri.ui.toast('hi')", view.source)
+        val inside = editor.code.suggestions.first { it.label == "toast" }
+        page.accept(inside)
+        assertTrue(view.source, view.source.startsWith("neri.ui.toast(") && "toastast" !in view.source)
+        page.accept(inside)
+        page.replaceAll(source)
+        analyse()
 
         input.setSelection(view.source.indexOf("'hi'") + 1)
         analyse()

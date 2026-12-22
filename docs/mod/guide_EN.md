@@ -380,6 +380,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 })
 ```
 
+Do not call `neri.player.lyrics()` inside this hook. The lyrics it returns go through the same hook again, and after some rounds the call fails.
+
 ### search.results
 
 Permission: `search.modify`. Return the array after filtering or reordering it. You can also change the title and artist shown for a song. You can only pick from the songs you were given. New ones cannot be added.

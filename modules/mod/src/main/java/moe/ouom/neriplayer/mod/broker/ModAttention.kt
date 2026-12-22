@@ -35,8 +35,9 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** [silent] 表示不经用户回答就会生效 */
     fun require(modId: String, silent: Boolean) {
-        if (isUsing(modId, ModTrigger.Tap)) return
         val trying = isUsing(modId, ModTrigger.Trial)
+        // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
+        if (isRunning(modId, ModTrigger.Tap) || (!trying && isUsing(modId, ModTrigger.Tap))) return
         if (trying && !silent) return
         throw IOException(
             if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
@@ -44,11 +45,19 @@ internal class ModAttention(private val now: () -> Long) {
         )
     }
 
-    private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
-        uses.getValue(trigger)[modId]?.let { it.running > 0 || now() <= it.until } == true
+    private fun isRunning(modId: String, trigger: ModTrigger): Boolean = (uses.getValue(trigger)[modId]?.running ?: 0) > 0
 
-    /** 用户关掉了弹窗，或者试运行没有等到结果 */
+    private fun isUsing(modId: String, trigger: ModTrigger): Boolean =
+        isRunning(modId, trigger) || (uses.getValue(trigger)[modId]?.until ?: Long.MIN_VALUE) >= now()
+
+    /** 用户关掉了弹窗 */
     fun end(modId: String) = uses.values.forEach { it.remove(modId) }
+
+    /** 试运行没有等到结果。返回 false 表示用户自己也正在用它，正在进行的事不能停 */
+    fun endTrial(modId: String): Boolean {
+        uses.getValue(ModTrigger.Trial).remove(modId)
+        return !isRunning(modId, ModTrigger.Tap)
+    }
 
     private companion object {
         const val KEEP_MILLIS = 60_000L

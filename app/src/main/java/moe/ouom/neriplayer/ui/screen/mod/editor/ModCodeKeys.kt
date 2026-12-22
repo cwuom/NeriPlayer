@@ -9,7 +9,8 @@ internal object ModCodeKeys {
         // 屏幕键盘也会发按键事件，它的回车就是换行
         val hardware = event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0
         val combined = event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
-        if (hardware && !combined && page.popup && inSuggestions(event.keyCode, page)) return true
+        // Shift+Tab 是减少缩进，不能拿去选补全
+        if (hardware && !combined && !event.isShiftPressed && page.popup && inSuggestions(event.keyCode, page)) return true
         val action = when {
             event.isCtrlPressed || event.isMetaPressed -> withControl(event, page)
             event.isAltPressed -> withAlt(event.keyCode, page)

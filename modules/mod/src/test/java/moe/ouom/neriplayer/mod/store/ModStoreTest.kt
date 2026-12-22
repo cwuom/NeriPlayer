@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.store
 
 import java.io.File
+import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,10 +39,24 @@ class ModStoreTest {
         store.saveAll(emptyList())
         assertEquals("its record survives every save", listOf(strange), records())
 
-        assertEquals(1, store.disableForeign())
-        assertEquals(0, store.disableForeign())
-        store.saveAll(listOf(mod))
-        assertEquals(JsonPrimitive(false), records().last()["enabled"])
+        assertEquals(1, store.disableForeign(listOf(mod)))
+        assertEquals(0, store.disableForeign(listOf(mod)))
+        assertEquals(listOf(JsonPrimitive(true), JsonPrimitive(false)), records().map { it["enabled"] })
+    }
+
+    /** 索引没写成功，什么都不能算已经改过 */
+    @Test
+    fun aFailedSaveForgetsNothing() {
+        val strange = JsonObject(mapOf("manifest" to JsonObject(mapOf("id" to JsonPrimitive(mod.id))), "kind" to JsonPrimitive(9)))
+        index.writeText(JsonArray(listOf(strange)).toString())
+        store.loadAll()
+        index.delete()
+        File(index, "occupied").mkdirs()
+        assertThrows(IOException::class.java) { store.saveAll(listOf(mod)) }
+        assertThrows(IOException::class.java) { store.disableForeign(emptyList()) }
+        index.deleteRecursively()
+        assertEquals("turning it off is tried again", 1, store.disableForeign(emptyList()))
+        assertEquals(listOf(JsonObject(strange + ("enabled" to JsonPrimitive(false)))), records())
     }
 
     @Test

@@ -253,7 +253,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 出问题时一次关掉全部模组 */
     suspend fun disableAll() {
         registry.mods.value.filter(InstalledMod::enabled).forEach { setEnabled(it.id, false) }
-        withContext(Dispatchers.IO) { if (store.disableForeign() > 0) registry.save() }
+        withContext(Dispatchers.IO) { registry.disableForeign() }
     }
 
     fun find(modId: String): InstalledMod? = registry.find(modId)
@@ -327,11 +327,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun install(
         preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
     ): InstalledMod {
-        val mod = runtime.replace(preview.manifest.id) {
-            withContext(Dispatchers.IO) {
-                check(registry.find(preview.manifest.id))
-                commit(preview, grants, assisted)
-            }
+        val mod = runtime.replace(preview.manifest.id, { check(registry.find(preview.manifest.id)) }) {
+            withContext(Dispatchers.IO) { commit(preview, grants, assisted) }
         }
         faults.reset(mod.id)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
@@ -477,10 +474,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         attention.during(modId, trigger) { runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS) }
     }
 
-    /** 不再等这个模组了，它开着的弹窗和请求一起收走 */
-    internal fun abandon(modId: String) {
-        attention.end(modId)
-        runtime.cancelRequests(modId)
+    /** 不再等这一次试运行了，它开着的弹窗和请求一起收走 */
+    internal fun abandonTrial(modId: String) {
+        if (attention.endTrial(modId)) runtime.cancelRequests(modId)
     }
 
     /** 播放状态变化时通知订阅了的模组 */

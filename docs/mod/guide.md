@@ -380,6 +380,8 @@ neri.hook('lyrics.load', ({ lyric, kind }) => {
 })
 ```
 
+不要在这个钩子里调用 `neri.player.lyrics()`，它取的歌词又会经过这个钩子，转几圈以后报错。
+
 ### search.results
 
 权限：`search.modify`。返回过滤或重新排序后的数组，也可以改写显示的歌名和歌手。只能从给你的歌曲里挑，不能加进新的。
