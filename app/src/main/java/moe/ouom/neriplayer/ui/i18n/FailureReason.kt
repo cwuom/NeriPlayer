@@ -42,7 +42,7 @@ private fun platformReason(error: Throwable): UiText? = when (error) {
     is NeteaseRiskControlException -> UiText.Resource(CoreCommonR.string.error_netease_risk_control, listOf(error.code))
     is NeteaseThrottledException -> UiText.Resource(CoreCommonR.string.error_netease_throttled, listOf(error.code))
     is NeteaseApiException -> UiText.Resource(CoreCommonR.string.error_netease_api_code, listOf(error.code))
-    is YouTubeMusicNoticeException -> UiText.Literal(error.notice)
+    is YouTubeMusicNoticeException -> UiText.Literal(error.notice.text)
     else -> null
 }
 

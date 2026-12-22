@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorDetail
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorHeader
@@ -117,13 +118,13 @@ class YouTubeMusicCreatorDetailStartTest {
         failures["UC_a"] = IllegalStateException("offline")
         viewModel.start(creatorA, forceRefresh = true)
         assertEquals(
-            YouTubeMusicCreatorDetailUiState(loading = false, error = UiText.Resource(CoreCommonR.string.youtube_creator_load_failed, listOf("offline")), detail = detail(creatorA)),
+            YouTubeMusicCreatorDetailUiState(loading = false, error = UiText.Resource(CoreCommonR.string.youtube_creator_load_failed, listOf(UiText.Literal("offline"))), detail = detail(creatorA)),
             viewModel.awaitLoaded()
         )
 
         failures["UC_a"] = IllegalStateException()
         viewModel.retry()
-        assertEquals(UiText.Resource(CoreCommonR.string.youtube_creator_load_failed, listOf("IllegalStateException")), viewModel.awaitLoaded().error)
+        assertEquals(UiText.Resource(CoreCommonR.string.youtube_creator_load_failed, listOf(UiText.Resource(AppR.string.failure_unknown))), viewModel.awaitLoaded().error)
     }
 
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest {

@@ -347,6 +347,7 @@ internal fun AppMainNavigationLayer(
             AppMainTabLayer(
                 nowPlaying = nowPlaying,
                 mainTabs = mainTabs,
+                tabRoutes = remember(bottomBarItems) { bottomBarItems.map { (tab, _) -> tab.route } },
                 navController = navController,
                 navigationVisibility = navigationVisibility,
                 mainTabNavigationMotion = mainTabNavigationMotion,
@@ -375,6 +376,7 @@ private fun AppNavigationHandoff(
 private fun AppMainTabLayer(
     nowPlaying: AppNowPlayingState,
     mainTabs: AppMainTabNavigator,
+    tabRoutes: List<String>,
     navController: NavHostController,
     navigationVisibility: State<AppNavigationVisibility>,
     mainTabNavigationMotion: () -> MainTabNavigationMotionState,
@@ -392,7 +394,7 @@ private fun AppMainTabLayer(
         selectedRoute = selectedRoute,
         transitionState = mainTabs.transitionState,
         backHandlingEnabled = navigationVisibility.value.currentRoute == selectedRoute,
-        retention = rememberAppMainTabRetention(),
+        retention = rememberAppMainTabRetention(tabRoutes),
         isQuiet = { !nowPlaying.show && !nowPlaying.overlayMounted && interactionQuiet.isQuiet() },
         modifier = Modifier
             .fillMaxSize()

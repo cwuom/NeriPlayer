@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.navigation
 
 import android.content.ComponentCallbacks2
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.appMainTabItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +22,16 @@ class AppMainTabRetentionTest {
         assertTrue(retention.keepsHiddenPages)
         assertFalse("调试页按需创建", Destinations.Debug.route in retention.prewarmRoutes)
         assertTrue(Destinations.Library.route in retention.prewarmRoutes)
+    }
+
+    @Test
+    fun `a tab missing from the navigation is not built ahead`() {
+        val withoutHome = appMainTabItems(showHomeTab = false, devModeEnabled = true).map { (tab, _) -> tab.route }
+
+        assertEquals(
+            listOf(Destinations.Library.route, Destinations.Explore.route, Destinations.Settings.route),
+            resolveMainTabRetention(lowRamDevice = false, memoryClassMb = 192, tabRoutes = withoutHome).prewarmRoutes
+        )
     }
 
     @Test

@@ -978,7 +978,7 @@ class YouTubeMusicClient(
         val shelves = try {
             getHomeFeed(fillShelfContinuations = false, requireLogin = true)
         } catch (error: YouTubeMusicNoticeException) {
-            NPLogger.d(TAG, "hasPersonalizedContent feed unavailable: ${error.notice}")
+            NPLogger.d(TAG, "hasPersonalizedContent feed unavailable: ${error.notice.text}")
             emptyList()
         }
         val hasFeedItems = shelves.any { shelf -> shelf.items.isNotEmpty() }
@@ -1039,7 +1039,7 @@ class YouTubeMusicClient(
         var continuation: String? = null
         var page = 0
         var filteredItems = 0
-        var notice: String? = null
+        var notice: YouTubeMusicNotice? = null
 
         while (
             page < YOUTUBE_MUSIC_HOME_PAGE_LIMIT &&

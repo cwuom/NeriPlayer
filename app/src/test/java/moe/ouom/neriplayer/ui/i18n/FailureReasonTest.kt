@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlExcepti
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicNotice
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicNoticeException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -75,7 +76,7 @@ class FailureReasonTest {
     fun `the reason given by YouTube is shown as it is`() {
         val notice = "YouTube Music isn't available in your area."
 
-        assertEquals(UiText.Literal(notice), failureReason(YouTubeMusicNoticeException(notice)))
+        assertEquals(UiText.Literal(notice), failureReason(YouTubeMusicNoticeException(YouTubeMusicNotice(notice))))
     }
 
     @Test
