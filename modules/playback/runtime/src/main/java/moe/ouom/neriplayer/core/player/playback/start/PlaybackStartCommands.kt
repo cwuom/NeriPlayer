@@ -46,25 +46,26 @@ internal class PlaybackStartCommands(
     private val playbackPositionFlow get() = playbackStatus.positionMs
     private val initialized get() = engine.initialized
 
+    /** 返回有没有真的放起来，放起来了就一定发过 PLAY_PLAYLIST。房间不让换歌、交给了别的设备、要先确认音量时都没有 */
     fun playPlaylistImpl(
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
         bypassLoudVolumeWarning: Boolean = false,
         localPlaylistId: Long? = null
-    ) {
+    ): Boolean {
         lifecycle.ensureInitialized()
-        if (!playerReadyForCommand()) return
+        if (!playerReadyForCommand()) return false
         if (songs.isEmpty()) {
             NPLogger.w("NERI-Player", "playPlaylist called with EMPTY list")
-            return
+            return false
         }
-        if (LanPlaybackBinding.playlist(songs, startIndex.coerceIn(0, songs.lastIndex), commandSource)) return
+        if (LanPlaybackBinding.playlist(songs, startIndex.coerceIn(0, songs.lastIndex), commandSource)) return false
         val targetSong = songs.getOrNull(startIndex.coerceIn(0, songs.lastIndex)) ?: songs.first()
         if (commandGuard.shouldBlockLocalRoomControl(commandSource) ||
             commandGuard.shouldBlockLocalSongSwitch(targetSong, commandSource)
         ) {
-            return
+            return false
         }
         if (commandGuard.requestUsbExclusiveLoudPlaybackConfirmation(
                 commandSource = commandSource,
@@ -80,7 +81,7 @@ internal class PlaybackStartCommands(
                 }
             )
         ) {
-            return
+            return false
         }
         NPLogger.d(
             "NERI-PlayerManager",
@@ -104,6 +105,7 @@ internal class PlaybackStartCommands(
             positionMs = playbackPositionFlow.value
         )
         statePersistence.scheduleStatePersist()
+        return true
     }
 
     fun playBiliVideoPartsImpl(

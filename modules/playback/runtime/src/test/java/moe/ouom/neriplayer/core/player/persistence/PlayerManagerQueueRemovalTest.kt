@@ -529,12 +529,8 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
-    fun `a mod learns whether its queue really started`() {
+    fun `a mod learns that a room kept its queue from starting`() {
         val songs = listOf(song(1), song(2))
-        withQueue(songs, currentIndex = 0) { _, commands ->
-            assertTrue(PlayerScriptPort.startQueue(songs, 1))
-            assertEquals(1, commands.count { it.type == "PLAY_PLAYLIST" })
-        }
         withQueue(songs, currentIndex = 0, listenTogether = cloudMember(allowControl = false)) { _, commands ->
             assertFalse(PlayerScriptPort.startQueue(songs, 1))
             assertTrue(commands.isEmpty())

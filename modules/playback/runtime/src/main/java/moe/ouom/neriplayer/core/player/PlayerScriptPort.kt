@@ -51,11 +51,7 @@ object PlayerScriptPort {
     }
 
     /** 从 [index] 开始放 [songs]，返回有没有真的放起来。房间不让换歌、交给了别的设备、要先确认音量时都没有 */
-    fun startQueue(songs: List<SongItem>, index: Int): Boolean {
-        val before = PlayerManager.playbackRequestToken
-        PlayerManager.playPlaylist(songs, index)
-        return PlayerManager.playbackRequestToken != before
-    }
+    fun startQueue(songs: List<SongItem>, index: Int): Boolean = PlayerManager.playbackStartCommands.playPlaylistImpl(songs, index)
 
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
     fun relabel(song: SongItem, shown: SongItem) {

@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligenceRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.RETURNS_DEFAULTS
@@ -55,7 +56,7 @@ class PlaylistSwitchHeartbeatTest {
         fixture.startHeartbeatOn(fixture.original)
         assertEquals(listOf(1L, 101L, 102L, 2L, 3L), fixture.queueIds())
 
-        fixture.commands.playPlaylistImpl(fixture.other, 0)
+        assertTrue(fixture.commands.playPlaylistImpl(fixture.other, 0))
         runCurrent()
 
         assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
@@ -98,7 +99,7 @@ class PlaylistSwitchHeartbeatTest {
         fixture.startHeartbeatOn(fixture.original)
         fixture.blocked = true
 
-        fixture.commands.playPlaylistImpl(fixture.other, 0)
+        assertFalse(fixture.commands.playPlaylistImpl(fixture.other, 0))
         runCurrent()
 
         assertEquals(HeartbeatMode.ON, fixture.heartbeat.heartbeatMode)
