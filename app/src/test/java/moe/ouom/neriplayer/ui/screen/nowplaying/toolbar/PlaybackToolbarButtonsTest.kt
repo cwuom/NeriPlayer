@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsQuickActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.getCurrentAudioDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,6 +105,20 @@ class PlaybackToolbarButtonsTest {
         button(PlaybackToolbarItem.QUEUE).assertExists()
         button(PlaybackToolbarItem.LYRICS).assertDoesNotExist()
         assertEquals(listOf(PlaybackToolbarItem.QUEUE), toolbar.items)
+    }
+
+    @Test
+    fun theTilesOfTheOptionsPanelShowNoTextButKeepTheirNames() {
+        val dismiss: (() -> Unit) -> Unit = { it() }
+        rule.setContent {
+            MaterialTheme {
+                MoreOptionsQuickActions { HiddenSleepTimerAction(actions(PlaybackToolbarItem.defaults), dismiss) }
+            }
+        }
+        val name = context.getString(CoreCommonR.string.sleep_timer_running)
+        rule.onNodeWithText(name).assertDoesNotExist()
+        rule.onNodeWithContentDescription(name).assertHasClickAction().performClick()
+        assertEquals(listOf("timer"), calls)
     }
 
     private fun renderHidden(visible: List<PlaybackToolbarItem>) {

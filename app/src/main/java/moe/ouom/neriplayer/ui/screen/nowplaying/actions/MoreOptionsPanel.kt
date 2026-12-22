@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +39,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,7 +62,7 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
 /*
  * Layout of the player's "more" panel: the song it acts on stays pinned on top, the few actions
- * people open it for sit in one row of tiles, and everything else is a roomy grouped list that
+ * people open it for sit in one row of icon tiles, and everything else is a roomy grouped list that
  * scrolls inside a capped height so the cover above it stays in view.
  *
  * The two styles share this structure and nothing else. Material: tonal circles and separated list
@@ -71,6 +71,7 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
 private val PanelSideInset = 16.dp
 private val RowIconSlot = 24.dp
+private val TileHeight = 54.dp
 private val CleanCardShape = RoundedCornerShape(20.dp)
 private val CleanTileShape = RoundedCornerShape(18.dp)
 private val MaterialGroupShape = RoundedCornerShape(24.dp)
@@ -163,7 +164,7 @@ private fun MoreOptionsCover(song: SongItem, offlineMode: Boolean) {
     }
 }
 
-/** Set inside the quick row: items there draw themselves as equal-width tiles. */
+/** Set inside the quick row: items there draw themselves as equal-width, icon-only tiles. */
 private val LocalQuickActionRow = staticCompositionLocalOf<RowScope?> { null }
 
 @Composable
@@ -171,10 +172,8 @@ internal fun MoreOptionsQuickActions(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = PanelSideInset)
-            // 标签可能折成两行，按最高的一格统一高度
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(if (NeriDesign.isClean) 10.dp else 4.dp)
+            .padding(horizontal = PanelSideInset),
+        horizontalArrangement = Arrangement.spacedBy(if (NeriDesign.isClean) 10.dp else 8.dp)
     ) {
         CompositionLocalProvider(LocalQuickActionRow provides this, content = content)
     }
@@ -228,7 +227,7 @@ internal fun MoreOptionsItem(
             enabled = enabled,
             busy = busy,
             highlighted = highlighted,
-            modifier = with(quickRow) { Modifier.weight(1f).fillMaxHeight() }
+            modifier = with(quickRow) { Modifier.weight(1f) }
         )
         NeriDesign.isClean -> CleanOptionsRow(title, icon, onClick, enabled, busy, subtitle, marked, opensPage)
         else -> MaterialOptionsRow(title, icon, onClick, enabled, busy, subtitle, marked)
@@ -245,32 +244,22 @@ private fun MoreOptionsTile(
     highlighted: Boolean,
     modifier: Modifier
 ) {
-    val clean = NeriDesign.isClean
     val colors = MaterialTheme.colorScheme
-    val ink = if (highlighted) colors.primary else colors.onSurface
-    Column(
+    val clean = NeriDesign.isClean
+    val rest = if (clean) cleanCardColor else colors.secondaryContainer
+    val ink = if (clean) colors.onSurface else colors.onSecondaryContainer
+    Box(
         modifier = modifier
-            .clip(if (clean) CleanTileShape else MaterialGroupShape)
-            .background(if (clean) cleanCardColor else Color.Transparent)
+            .height(TileHeight)
+            .clip(if (clean) CleanTileShape else CircleShape)
+            // 没有文字以后，正在运行的那一格靠整块反色认出来
+            .background(if (highlighted) colors.primary else rest)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = if (clean) 13.dp else 8.dp)
+            .semantics { contentDescription = title }
             .alpha(if (enabled) 1f else DisabledAlpha),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (clean) 7.dp else 8.dp)
+        contentAlignment = Alignment.Center
     ) {
-        if (clean) {
-            MoreOptionsGlyph(icon, ink, busy)
-        } else {
-            MaterialGlyphCircle(icon, busy, marked = false, size = 52.dp)
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = ink,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        MoreOptionsGlyph(icon, if (highlighted) colors.onPrimary else ink, busy)
     }
 }
 

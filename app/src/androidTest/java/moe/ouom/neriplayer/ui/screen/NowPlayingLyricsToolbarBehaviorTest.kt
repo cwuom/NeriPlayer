@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -154,8 +155,8 @@ class NowPlayingLyricsToolbarBehaviorTest {
     fun hiddenTimerClosesMoreAndCallsTheSameAction() {
         render(wideLandscape = false)
         composeRule.runOnIdle { sheetVisible.value = true }
-        // 不在工具栏上的定时器排在面板的常用操作里，计时中直接写明状态
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_running))
+        // 不在工具栏上的定时器排在面板的常用操作里，只有图标，状态写在无障碍名称里
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running))
             .assertIsDisplayed().performClick()
         composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
         composeRule.runOnIdle {

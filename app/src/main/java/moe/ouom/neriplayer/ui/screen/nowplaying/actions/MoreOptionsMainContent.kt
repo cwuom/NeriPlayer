@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Subtitles
@@ -64,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -343,7 +345,7 @@ private fun DownloadAction(viewModel: NowPlayingViewModel, song: SongItem, downl
         task?.status == DownloadStatus.WAITING_NETWORK
     MoreOptionsItem(
         title = stringResource(downloadActionLabel(task)),
-        icon = if (running) Icons.Outlined.Close else Icons.Outlined.Download,
+        icon = downloadActionIcon(task),
         enabled = !running || remember(task) { isDownloadTaskCancellable(task) },
         onClick = {
             when {
@@ -376,6 +378,15 @@ private fun downloadActionLabel(task: DownloadTask?): Int {
         DownloadStatus.FAILED -> CoreCommonR.string.action_retry
         else -> CoreCommonR.string.download_to_local
     }
+}
+
+/** 这一格没有文字，下载、取消和重试要靠图标分清 */
+private fun downloadActionIcon(task: DownloadTask?): ImageVector = when (task?.status) {
+    DownloadStatus.QUEUED,
+    DownloadStatus.DOWNLOADING,
+    DownloadStatus.WAITING_NETWORK -> Icons.Outlined.Close
+    DownloadStatus.FAILED -> Icons.Outlined.Refresh
+    else -> Icons.Outlined.Download
 }
 
 @Composable

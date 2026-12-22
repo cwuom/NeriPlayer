@@ -26,6 +26,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.espresso.Espresso.pressBack
 import androidx.compose.ui.test.onAllNodesWithText
@@ -253,14 +254,14 @@ class NowPlayingPortraitImmersiveLayoutTest {
             composeRule.waitForIdle()
             // 播放页的提示会排队到更多面板挂载 host 后才显示
             button(CoreCommonR.string.nowplaying_more_options).performTouchInput { click() }
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).assertIsDisplayed()
+            button(CoreCommonR.string.local_song_open_details).assertIsDisplayed()
             composeRule.onNodeWithText(label(CoreCommonR.string.nowplaying_immersive_mode_on))
                 .assertDoesNotExist()
             composeRule.onNodeWithText(label(CoreCommonR.string.nowplaying_immersive_mode_off))
                 .assertDoesNotExist()
             assertEquals("长按切换沉浸模式不能触发播放或暂停", wasPlaying, PlayerManager.isPlayingFlow.value)
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).performNativeBack()
-            composeRule.onNodeWithText(label(CoreCommonR.string.local_song_open_details)).assertDoesNotExist()
+            button(CoreCommonR.string.local_song_open_details).performNativeBack()
+            composeRule.onNodeWithContentDescription(label(CoreCommonR.string.local_song_open_details)).assertDoesNotExist()
         }
     }
 
