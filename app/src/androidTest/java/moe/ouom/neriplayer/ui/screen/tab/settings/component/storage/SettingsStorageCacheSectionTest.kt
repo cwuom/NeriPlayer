@@ -24,6 +24,7 @@ import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
@@ -143,5 +144,8 @@ class SettingsStorageCacheSectionTest {
 
     private fun scannedUsage() = SettingsStorageDetailsController(
         mutableStateOf(StorageUsageSummary.Empty), mutableStateOf(false), mutableIntStateOf(0)
-    ) { StorageUsageSummary.Empty }
+    ) { StorageUsageSummary.Empty }.apply {
+        requestRefresh()
+        runBlocking { scanRequested() }
+    }
 }
