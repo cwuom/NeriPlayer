@@ -160,6 +160,13 @@ internal class SettingsNavigationState(
     val canNavigateBack: Boolean
         get() = homeShortcut.value != null || canNavigateBackFromSettingsPage(activePage, splitLayout)
 
+    fun homeShortcutEffect(
+        visible: Boolean,
+        environment: AppSettingsHostEnvironment
+    ): suspend CoroutineScope.() -> Unit = {
+        consumeHomeShortcut(visible, environment.requestedPage, environment.onPageRequestConsumed)
+    }
+
     fun consumeHomeShortcut(visible: Boolean, page: SettingsPage?, onConsumed: () -> Unit) {
         if (!visible) {
             homeShortcut.value = null
@@ -351,7 +358,8 @@ internal fun SettingsHomeShortcutEffect(
     environment: AppSettingsHostEnvironment
 ) {
     val visible = environment.settingsVisible()
-    LaunchedEffect(visible, environment.requestedPage) {
-        navigation.consumeHomeShortcut(visible, environment.requestedPage, environment.onPageRequestConsumed)
-    }
+    LaunchedEffect(
+        visible, environment.requestedPage,
+        block = navigation.homeShortcutEffect(visible, environment)
+    )
 }
