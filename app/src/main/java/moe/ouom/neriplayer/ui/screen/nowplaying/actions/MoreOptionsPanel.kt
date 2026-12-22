@@ -78,7 +78,7 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
  * segments. Clean: plain line icons on white cards with inset hairlines.
  */
 
-private const val PanelHeightFraction = 0.55f
+private const val PanelHeightFraction = 0.7f
 private const val CompactPanelHeightFraction = 0.82f
 private val CompactWindowHeight = 520.dp
 private val PanelSideInset = 16.dp
@@ -92,7 +92,7 @@ private const val LargeTextScale = 1.25f
 
 /**
  * Tallest the content may get. With the drag handle and the navigation bar that makes a sheet of
- * about three fifths of the window, or nearly all of a landscape phone.
+ * about three quarters of the window, or nearly all of a landscape phone.
  */
 internal fun moreOptionsPanelMaxHeight(windowHeight: Dp): Dp =
     windowHeight * if (windowHeight < CompactWindowHeight) CompactPanelHeightFraction else PanelHeightFraction
