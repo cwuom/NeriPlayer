@@ -60,6 +60,7 @@ bool g_alternate_stack_ready = false;
 bool g_signal_handlers_installed = false;
 bool g_terminate_handler_installed = false;
 std::atomic<int> g_handling_crash{0};
+neri::crash::FaultRetryGuard g_fault_retry;
 std::terminate_handler g_previous_terminate = nullptr;
 
 char g_crash_directory[kMaxPathLength] = {};
@@ -783,17 +784,32 @@ SignalHandlerEntry* FindSignalEntry(int signal_number) {
     return nullptr;
 }
 
-void ForwardSignalToPreviousHandler(int signal_number, siginfo_t* info, void* context) {
-    const SignalHandlerEntry* entry = FindSignalEntry(signal_number);
+const void* FaultAddress(const siginfo_t* info) {
+    return info == nullptr ? nullptr : info->si_addr;
+}
+
+void ForwardSignalToPreviousHandler(
+    int signal_number,
+    siginfo_t* info,
+    void* context,
+    bool repeated_fault
+) {
+    // 系统处理器在致命路径上不会释放内部锁，同一故障不能再交给它第二次
+    const SignalHandlerEntry* entry = repeated_fault ? nullptr : FindSignalEntry(signal_number);
     const bool invoked_previous = entry != nullptr && entry->installed &&
         neri::crash::invokePreviousSignalHandler(
             entry->previous_action, signal_number, info, context
         );
+    if (invoked_previous && neri::crash::canRetryFaultingInstruction(signal_number, info) &&
+        g_fault_retry.tryRetry(GetCurrentThreadId(), FaultAddress(info))) {
+        g_handling_crash.store(0, std::memory_order_relaxed);
+        return;
+    }
     struct sigaction default_action {};
     default_action.sa_handler = SIG_DFL;
     sigemptyset(&default_action.sa_mask);
     const bool restored_default = sigaction(signal_number, &default_action, nullptr) == 0;
-    // 自定义处理器可能改写上下文，只有未调用它时才依赖原指令再次触发故障
+    // 没有调用过系统处理器时，恢复默认处理后让原指令再次触发故障，退出原因更准确
     if (restored_default && !invoked_previous &&
         neri::crash::canRetryFaultingInstruction(signal_number, info)) {
         return;
@@ -809,10 +825,11 @@ void ForwardSignalToPreviousHandler(int signal_number, siginfo_t* info, void* co
 }
 
 void HandleSignal(int signal_number, siginfo_t* info, void* context) {
-    if (neri::crash::tryClaimCrashLog(g_handling_crash)) {
+    const bool repeated_fault = g_fault_retry.isRepeat(GetCurrentThreadId(), FaultAddress(info));
+    if (!repeated_fault && neri::crash::tryClaimCrashLog(g_handling_crash)) {
         WriteSignalCrashLog(signal_number, info, context);
     }
-    ForwardSignalToPreviousHandler(signal_number, info, context);
+    ForwardSignalToPreviousHandler(signal_number, info, context, repeated_fault);
 }
 
 void HandleTerminate() {

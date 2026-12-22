@@ -83,9 +83,38 @@ void testOnlyOneCallerClaimsCrashLog() {
     assert(!neri::crash::tryClaimCrashLog(handlingCrash));
 }
 
+void testFaultIsRetriedOnceBeforeItCountsAsFatal() {
+    neri::crash::FaultRetryGuard guard;
+    int first = 0;
+    int second = 0;
+
+    assert(!guard.isRepeat(1, &first));
+    assert(guard.tryRetry(1, &first));
+    assert(guard.isRepeat(1, &first));
+    assert(!guard.tryRetry(1, &first));
+    // 恢复之后另一处故障仍有自己的一次机会
+    assert(!guard.isRepeat(1, &second));
+    assert(!guard.isRepeat(2, &first));
+    assert(guard.tryRetry(1, &second));
+}
+
+void testAlternatingFaultsCannotRetryForever() {
+    neri::crash::FaultRetryGuard guard;
+    int first = 0;
+    int second = 0;
+    int retries = 0;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const bool even = attempt % 2 == 0;
+        if (guard.tryRetry(even ? 1 : 2, even ? &first : &second)) ++retries;
+    }
+    assert(retries > 0 && retries < 10);
+}
+
 }
 
 int main() {
     testPreviousHandlerReceivesOriginalArguments();
     testOnlyOneCallerClaimsCrashLog();
+    testFaultIsRetriedOnceBeforeItCountsAsFatal();
+    testAlternatingFaultsCannotRetryForever();
 }

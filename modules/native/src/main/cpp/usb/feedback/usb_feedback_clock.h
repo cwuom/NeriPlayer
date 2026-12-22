@@ -56,7 +56,7 @@ public:
     [[nodiscard]] FeedbackClockSnapshot snapshot() const;
 
 private:
-    bool acceptTime(int64_t nowNs);
+    bool acceptTime(int64_t* nowNs);
     FeedbackMathStatus evaluateDeadlines(int64_t nowNs);
     void enterHoldover(int64_t transitionAtNs);
     void updateRelocking(

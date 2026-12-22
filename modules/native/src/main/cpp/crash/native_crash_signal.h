@@ -53,4 +53,36 @@ inline bool canRetryFaultingInstruction(int signal, const siginfo_t* info) noexc
     return signal == SIGSEGV || signal == SIGBUS || signal == SIGILL || signal == SIGFPE;
 }
 
+/**
+ * 系统处理器返回后，原指令能否再执行一次。
+ *
+ * 可恢复的 GWP-ASan 报告会放开出错的内存页再返回，进程本该继续运行；致命故障则已由系统恢复默认处理并重发信号，
+ * 返回后随即终止。同一线程在同一地址再次触发，或重试次数用完，说明确实无法恢复。
+ */
+class FaultRetryGuard {
+public:
+    bool isRepeat(int threadId, const void* address) const noexcept {
+        return threadId_.load(std::memory_order_relaxed) == threadId &&
+            address_.load(std::memory_order_relaxed) == address;
+    }
+
+    bool tryRetry(int threadId, const void* address) noexcept {
+        if (isRepeat(threadId, address) ||
+            retries_.fetch_add(1, std::memory_order_relaxed) >= kMaxRetries) {
+            return false;
+        }
+        threadId_.store(threadId, std::memory_order_relaxed);
+        address_.store(address, std::memory_order_relaxed);
+        return true;
+    }
+
+private:
+    static constexpr int kMaxRetries = 4;
+    static_assert(std::atomic<const void*>::is_always_lock_free);
+
+    std::atomic<int> threadId_{0};
+    std::atomic<const void*> address_{nullptr};
+    std::atomic<int> retries_{0};
+};
+
 }
