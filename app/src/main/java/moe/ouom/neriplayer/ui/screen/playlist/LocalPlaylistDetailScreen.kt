@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.collections.IdentityMemo
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlinx.coroutines.CancellationException
@@ -172,6 +174,9 @@ internal class PlaylistRenameUiState(
     val text: MutableState<TextFieldValue>,
     val error: MutableState<PlaylistNameError?>
 )
+
+// 批量下载时每完成一首都会刷新一次，已有的几千首沿用上次的键
+private val downloadedSongKeys = IdentityMemo<DownloadedSong, String> { it.toPlaybackSongItem().stableKey() }
 
 @Composable
 internal fun rememberPlaylistRenameUiState(name: String, maxLength: Int): PlaylistRenameUiState {
@@ -422,12 +427,7 @@ fun LocalPlaylistDetailScreen(
 
             val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
             val allPlaylists by repo.playlists.collectAsState()
-            val favoriteSongs = remember(allPlaylists, context) {
-                FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty()
-            }
-            val favoriteSongLookup = remember(favoriteSongs) {
-                FavoriteSongLookup(favoriteSongs)
-            }
+            val favoriteSongLookup = rememberFavoriteSongLookup(allPlaylists, context)
             val scope = rememberCoroutineScope()
             var syncInProgress by remember { mutableStateOf(false) }
             var showNeteaseSyncConfirm by remember { mutableStateOf(false) }
@@ -822,7 +822,7 @@ fun LocalPlaylistDetailScreen(
                 isScrollInProgress = isListScrolling
             )
             val downloadedSongsBySongKey = remember(downloadedSongs) {
-                downloadedSongs.associateBy { it.toPlaybackSongItem().stableKey() }
+                downloadedSongs.zip(downloadedSongKeys.mapEach(downloadedSongs)) { song, key -> key to song }.toMap()
             }
             val sortAlbumOf = rememberSortAlbumOf()
             val sortStatsSnapshot = rememberLocalPlaylistSortStats(

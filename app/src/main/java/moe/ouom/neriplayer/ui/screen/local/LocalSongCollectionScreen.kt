@@ -111,7 +111,7 @@ internal fun LocalSongCollectionScreen(
     var detailSong by remember(location) { mutableStateOf<SongItem?>(null) }
     var removingFolder by remember(location) { mutableStateOf(false) }
     val favorites = remember(playlists, context) {
-        FavoriteSongLookup(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
+        FavoriteSongLookup.shared(FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty())
     }
     val current = rememberPlayingSongLookup(currentSong)
     val coverUrl = rememberLocalSongsCoverUrl(collection.coverKey, collection.coverSongs)

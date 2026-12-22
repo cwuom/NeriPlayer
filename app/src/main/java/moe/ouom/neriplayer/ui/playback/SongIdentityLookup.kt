@@ -39,15 +39,12 @@ internal data class SongIdentityLookup private constructor(
             SongIdentityLookup(setOf(song.identity()), LocalSongSupport.localDuplicateKeys(song))
         }
 
-        fun forSongs(songs: List<SongItem>): SongIdentityLookup {
-            val identities = HashSet<SongIdentity>(songs.size)
-            val localSourceKeys = HashSet<String>()
-            songs.forEach { song ->
-                identities += song.identity()
-                localSourceKeys += LocalSongSupport.localDuplicateKeys(song)
-            }
-            return SongIdentityLookup(identities, localSourceKeys)
-        }
+        fun forSongs(songs: List<SongItem>): SongIdentityLookup =
+            of(songs.map { it.identity() }, songs.map { LocalSongSupport.localDuplicateKeys(it) })
+
+        /** 调用方已经算好各首歌的身份和本地来源键时用这个 */
+        fun of(identities: List<SongIdentity>, localSourceKeys: List<Set<String>>): SongIdentityLookup =
+            SongIdentityLookup(identities.toHashSet(), localSourceKeys.flatMapTo(HashSet()) { it })
     }
 }
 

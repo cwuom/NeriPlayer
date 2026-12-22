@@ -138,7 +138,7 @@ internal fun rememberRecentFavoriteLookup(favoriteSongs: List<SongItem>): Favori
     val source = RecentFavoriteSource(favoriteSongs)
     val prepared by produceState<RecentFavoriteLookup?>(null, source) {
         value = withContext(Dispatchers.Default) {
-            RecentFavoriteLookup(favoriteSongs, FavoriteSongLookup(favoriteSongs))
+            RecentFavoriteLookup(favoriteSongs, FavoriteSongLookup.shared(favoriteSongs))
         }
     }
     return prepared?.takeIf { it.source === favoriteSongs }?.lookup

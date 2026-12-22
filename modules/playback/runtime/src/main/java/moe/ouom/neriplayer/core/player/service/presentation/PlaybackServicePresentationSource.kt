@@ -86,6 +86,7 @@ internal class AndroidPlaybackServicePresentationSource(
     private val context: Context,
     private val playerHost: PlaybackServicePlayerHost = PlayerManagerPlaybackServiceHostPort,
 ) : PlaybackServicePresentationSource {
+    private val favoriteKeyIndex = FavoriteSongKeyIndex()
     private var cachedColorOsTimeline: ColorOsLyricTimeline? = null
     private var cachedColorOsIdentity: Triple<String?, String, String>? = null
     private var cachedColorOsLyricInfo: String? = null
@@ -146,12 +147,7 @@ internal class AndroidPlaybackServicePresentationSource(
 
     override fun favoriteSongKeys(): Set<String> {
         if (!playerHost.localPlaylistsReady) return emptySet()
-        return buildSet {
-            favoritePlaylistSongs().forEach { song ->
-                add(song.stableKey())
-                FavoritesPlaylist.toSyncableSongOrNull(song)?.let { add(it.stableKey()) }
-            }
-        }
+        return favoriteKeyIndex.update(favoritePlaylistSongs())
     }
 
     override fun localPlaylistsReady(): Boolean = playerHost.localPlaylistsReady
