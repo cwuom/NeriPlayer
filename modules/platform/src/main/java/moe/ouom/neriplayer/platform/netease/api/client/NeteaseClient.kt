@@ -936,17 +936,6 @@ class NeteaseClient internal constructor(
         )
         return request(url, params, CryptoMode.EAPI, "POST", usePersistedCookies = true)
     }
-    
-    @Throws(IOException::class)
-    fun getUserDjRadios(userId: Long, offset: Int = 0, limit: Int = 30): String {
-        val url = "https://music.163.com/weapi/user/djradio/get/subed"
-        val params = mutableMapOf<String, Any>(
-            "uid" to userId.toString(),
-            "offset" to offset.toString(),
-            "limit" to limit.toString()
-        )
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
-    }
 
     @Throws(IOException::class)
     fun getAlbumDetail(albumId: Long, n: Int = 100000, s: Int = 8): String {
@@ -981,13 +970,6 @@ class NeteaseClient internal constructor(
     @Throws(IOException::class)
     fun getArtistDetail(artistId: Long): String {
         val url = "https://music.163.com/api/artist/head/info/get"
-        val params = mapOf("id" to artistId.toString())
-        return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
-    }
-
-    @Throws(IOException::class)
-    fun getArtistDynamic(artistId: Long): String {
-        val url = "https://music.163.com/api/artist/detail/dynamic"
         val params = mapOf("id" to artistId.toString())
         return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
     }
@@ -1120,73 +1102,6 @@ class NeteaseClient internal constructor(
             NPLogger.w("NERI-NeteaseClient", "Playlist verification unavailable", error)
             ""
         }
-    }
-
-    @Throws(IOException::class)
-    fun getDjRadioDetail(radioId: Long, n: Int = 100000, s: Int = 8): String {
-        val url = "https://music.163.com/api/v6/playlist/detail"
-        val params = mutableMapOf<String, Any>(
-            "id" to radioId.toString(),
-            "n" to n.toString(),
-            "s" to s.toString()
-        )
-        return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
-    }
-
-    @Throws(IOException::class)
-    fun getRelatedPlaylists(playlistId: Long): String {
-        return try {
-            val html = request(
-                url = "https://music.163.com/playlist",
-                params = mapOf("id" to playlistId.toString()),
-                mode = CryptoMode.API,
-                method = "GET",
-                usePersistedCookies = true
-            )
-
-            val regex = Regex(
-                pattern = """<div class="cver u-cover u-cover-3">[\s\S]*?<img src="([^"]+)">[\s\S]*?<a class="sname f-fs1 s-fc0" href="([^"]+)"[^>]*>([^<]+?)</a>[\s\S]*?<a class="nm nm f-thide s-fc3" href="([^"]+)"[^>]*>([^<]+?)</a>""",
-                options = setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-            )
-
-            val items = mutableListOf<String>()
-
-            for (m in regex.findAll(html)) {
-                val coverRaw = m.groupValues[1]
-                val cover = coverRaw.replace(Regex("""\?param=\d+y\d+$"""), "")
-                val playlistHref = m.groupValues[2]
-                val playlistName = m.groupValues[3]
-                val userHref = m.groupValues[4]
-                val nickname = m.groupValues[5]
-
-                val playlistIdStr = playlistHref.removePrefix("/playlist?id=")
-                val userIdStr = userHref.removePrefix("/user/home?id=")
-
-                val itemJson = """
-                    {
-                      "creator": { "userId": ${jsonQuote(userIdStr)}, "nickname": ${jsonQuote(nickname)} },
-                      "coverImgUrl": ${jsonQuote(cover)},
-                      "name": ${jsonQuote(playlistName)},
-                      "id": ${jsonQuote(playlistIdStr)}
-                    }
-                """.trimIndent()
-                items.add(itemJson)
-            }
-
-            """
-                { "code": 200, "playlists": [${items.joinToString(",")}] }
-            """.trimIndent()
-        } catch (e: Exception) {
-            NPLogger.w("NERI-NeteaseClient", "getRelatedPlaylists($playlistId) failed", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "error")} }"""
-        }
-    }
-
-    @Throws(IOException::class)
-    fun getHighQualityTags(): String {
-        val url = "https://music.163.com/api/playlist/highquality/tags"
-        val params = emptyMap<String, Any>()
-        NPLogger.d("NERI-Netease", "getHighQualityTags calling")
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     @Throws(IOException::class)
@@ -1328,18 +1243,6 @@ class NeteaseClient internal constructor(
         } catch (e: Exception) {
             NPLogger.w("NERI-NeteaseClient", "getLikedPlaylistId response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
-    }
-
-    /**
-     * 获取用户喜欢的所有歌曲 ID
-     * @param userId 用户 ID; 传 0 时自动使用当前登录用户 ID
-     */
-    @Throws(IOException::class)
-    fun getUserLikedSongIds(userId: Long): String {
-        val uid = if (userId == 0L) getCurrentUserId() else userId
-        val url = "https://music.163.com/weapi/song/like/get"
-        val params = mapOf("uid" to uid.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     /**
