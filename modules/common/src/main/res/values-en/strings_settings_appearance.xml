@@ -49,11 +49,7 @@
     <string name="settings_toolbar_items">Customize bottom toolbar</string>
     <string name="settings_toolbar_items_desc">Choose and reorder buttons on Now Playing and Lyrics</string>
     <string name="toolbar_remove">Remove %1$s</string>
-    <string name="toolbar_replace">Replace</string>
-    <string name="toolbar_replace_with">Replace %1$s with %2$s</string>
-    <string name="toolbar_select_replacement">Which button above should %1$s replace?</string>
     <string name="toolbar_available">Available actions</string>
-    <string name="toolbar_full">Select an action below to replace a button</string>
     <string name="toolbar_share_song">Share song</string>
     <string name="toolbar_reset">Restore defaults</string>
     <string name="toolbar_count">Visible %1$d / %2$d</string>

@@ -50,7 +50,7 @@ class PlaybackToolbarEditorTest {
     )
 
     @Test
-    fun editorShowsOnePlaybackDeviceAndHidesReplacementPromptWhenAllActionsAreSelected() {
+    fun editorShowsOnePlaybackDeviceAndHidesTheCandidatesOnceEveryActionIsShown() {
         render(PlaybackToolbarItem.decode("listen_together,queue,timer,volume,karaoke,add"))
         val share = PlaybackToolbarItem.SHARE
         val output = PlaybackToolbarItem.OUTPUT
@@ -58,7 +58,7 @@ class PlaybackToolbarEditorTest {
         rule.onNodeWithText(title(output)).assertExists()
         rule.onNodeWithText(title(share)).performClick()
         assertEquals(PlaybackToolbarItem.defaults + share, changes.single())
-        rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_full)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_available)).assertDoesNotExist()
         remove(output).performClick()
         rule.onNodeWithText(title(output)).performClick()
         assertEquals(listOf("queue", "timer", "karaoke", "add", "share", "volume"), changes.last().map { it.id })

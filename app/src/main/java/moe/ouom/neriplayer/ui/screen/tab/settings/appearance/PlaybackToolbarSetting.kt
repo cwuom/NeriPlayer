@@ -27,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
@@ -82,9 +80,7 @@ internal fun PlaybackToolbarEditor(
 ) {
     // 连续操作以当前预览为准，不等待上一笔 DataStore 写入回流。
     var items by remember { mutableStateOf(initial) }
-    var pending by remember { mutableStateOf<PlaybackToolbarItem?>(null) }
     val update: (List<PlaybackToolbarItem>) -> Unit = {
-        pending = null
         items = it
         onChange(it)
     }
@@ -95,15 +91,12 @@ internal fun PlaybackToolbarEditor(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ToolbarPreview(items)
                 Text(
-                    stringResource(CoreCommonR.string.toolbar_count, items.size, PlaybackToolbarItem.MAX_VISIBLE),
+                    stringResource(CoreCommonR.string.toolbar_count, items.size, PlaybackToolbarItem.entries.size),
                     modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.labelMedium
                 )
-                ToolbarOrder(items, pending, update)
-                ToolbarCandidates(items, pending) { item ->
-                    if (items.size < PlaybackToolbarItem.MAX_VISIBLE) update(items + item)
-                    else pending = item.takeUnless { it == pending }
-                }
+                ToolbarOrder(items, update)
+                ToolbarCandidates(items) { update(items + it) }
             }
         },
         dismissButton = {
@@ -132,7 +125,6 @@ private fun ToolbarPreview(items: List<PlaybackToolbarItem>) {
 @Composable
 private fun ToolbarOrder(
     items: List<PlaybackToolbarItem>,
-    pending: PlaybackToolbarItem?,
     update: (List<PlaybackToolbarItem>) -> Unit
 ) {
     val keys = items.map { it.id }
@@ -143,29 +135,17 @@ private fun ToolbarOrder(
         ReorderableItem {
             ReorderDragLift(dragging) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (pending == null) {
-                        HapticIconButton(onClick = { update(items - item) }, enabled = items.size > 1) {
-                            Icon(
-                                Icons.Outlined.RemoveCircleOutline,
-                                stringResource(CoreCommonR.string.toolbar_remove, title),
-                                tint = if (items.size > 1) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.outline
-                            )
-                        }
+                    HapticIconButton(onClick = { update(items - item) }, enabled = items.size > 1) {
+                        Icon(
+                            Icons.Outlined.RemoveCircleOutline,
+                            stringResource(CoreCommonR.string.toolbar_remove, title),
+                            tint = if (items.size > 1) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.outline
+                        )
                     }
                     Icon(item.icon, null, Modifier.size(20.dp))
                     Text(title, Modifier.weight(1f).padding(start = 10.dp))
-                    if (pending == null) {
-                        HomeReorderHandleIcon(title, keys, index, reorder, enabled = items.size > 1)
-                    } else {
-                        val label = stringResource(
-                            CoreCommonR.string.toolbar_replace_with, title, stringResource(pending.titleRes)
-                        )
-                        HapticTextButton(
-                            onClick = { update(items.map { if (it == item) pending else it }) },
-                            modifier = Modifier.semantics { contentDescription = label }
-                        ) { Text(stringResource(CoreCommonR.string.toolbar_replace)) }
-                    }
+                    HomeReorderHandleIcon(title, keys, index, reorder, enabled = items.size > 1)
                 }
             }
         }
@@ -175,21 +155,19 @@ private fun ToolbarOrder(
 @Composable
 private fun ToolbarCandidates(
     items: List<PlaybackToolbarItem>,
-    pending: PlaybackToolbarItem?,
     onSelect: (PlaybackToolbarItem) -> Unit
 ) {
     val available = PlaybackToolbarItem.entries - items.toSet()
     if (available.isEmpty()) return
-    val hint = when {
-        pending != null -> stringResource(CoreCommonR.string.toolbar_select_replacement, stringResource(pending.titleRes))
-        items.size == PlaybackToolbarItem.MAX_VISIBLE -> stringResource(CoreCommonR.string.toolbar_full)
-        else -> stringResource(CoreCommonR.string.toolbar_available)
-    }
-    Text(hint, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium)
+    Text(
+        stringResource(CoreCommonR.string.toolbar_available),
+        Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.labelMedium
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         available.forEach { item ->
             FilterChip(
-                selected = pending == item,
+                selected = false,
                 onClick = { onSelect(item) },
                 leadingIcon = { Icon(item.icon, null, Modifier.size(18.dp)) },
                 label = { Text(stringResource(item.titleRes)) }

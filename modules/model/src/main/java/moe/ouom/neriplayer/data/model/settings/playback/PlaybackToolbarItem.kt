@@ -10,7 +10,6 @@ enum class PlaybackToolbarItem(val id: String) {
     SHARE("share");
 
     companion object {
-        const val MAX_VISIBLE = 6
         val defaults = listOf(QUEUE, TIMER, OUTPUT, KARAOKE, ADD)
         private val byId = entries.associateBy { it.id }
 
@@ -24,7 +23,7 @@ enum class PlaybackToolbarItem(val id: String) {
                 .mapNotNull { id ->
                     if (replaceLegacy && id == LEGACY_LISTEN_TOGETHER_ID) OUTPUT else byId[id]
                 }
-                .distinct().take(MAX_VISIBLE).toList().ifEmpty { defaults }
+                .distinct().toList().ifEmpty { defaults }
         }
     }
 }
