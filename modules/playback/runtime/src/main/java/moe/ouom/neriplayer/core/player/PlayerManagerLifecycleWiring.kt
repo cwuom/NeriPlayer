@@ -19,6 +19,9 @@ import moe.ouom.neriplayer.core.player.lifecycle.PlayerRelease
 import moe.ouom.neriplayer.core.player.lifecycle.StorageCacheMaintenance
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlaybackEngineFactory
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackEngineFactoryPort
+import moe.ouom.neriplayer.core.player.lifecycle.quality.OtherQualityCacheCleanup
+import moe.ouom.neriplayer.core.player.lifecycle.quality.PreferencesQualityHoldStore
+import moe.ouom.neriplayer.core.player.lifecycle.quality.chosenQualitiesFlow
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
@@ -99,7 +102,9 @@ internal object PlayerManagerLifecycleWiring {
         stateWriter: PlaybackStateWriter,
         stateClock: PlaybackStatePersistClock,
         playbackProgress: PlaybackProgressOwner,
-        urlRefresh: PlaybackUrlRefreshState
+        urlRefresh: PlaybackUrlRefreshState,
+        status: PlaybackStatusOwner,
+        storageCache: StorageCacheMaintenance
     ): PlayerInitialization = PlayerInitialization(
         engine = engine,
         runtimeSession = session,
@@ -111,8 +116,8 @@ internal object PlayerManagerLifecycleWiring {
         settingsObservers = PlayerSettingsObservers(
             engine, session, externalLyricOutput, lyricSettings, playHistory,
             createTrackInsightObserver(engine, nowPlaying), cacheAndQualitySettings,
-            playbackBehaviorSettings, soundSettings, outputSettings, lyricPersistence, queue.playlistFlow,
-            queueBindings.playlistStarts
+            playbackBehaviorSettings, soundSettings, outputSettings, lyricPersistence,
+            createOtherQualityCleanup(engine, status, storageCache), queue.playlistFlow, queueBindings.playlistStarts
         ),
         audioEffectsOwner = audioEffects,
         dlnaPlayback = dlnaPlayback,
@@ -127,6 +132,17 @@ internal object PlayerManagerLifecycleWiring {
         statePersistClock = stateClock,
         playbackProgressOwner = playbackProgress,
         urlRefresh = urlRefresh
+    )
+
+    private fun createOtherQualityCleanup(
+        engine: PlayerEngineHandles,
+        status: PlaybackStatusOwner,
+        storageCache: StorageCacheMaintenance
+    ): OtherQualityCacheCleanup = OtherQualityCacheCleanup(
+        chosenQualities = { PlayerDependencies.repositories.settingsRepo.chosenQualitiesFlow() },
+        holdStore = { PreferencesQualityHoldStore(engine.application) },
+        removeIdleAudio = storageCache::removeIdleAudio,
+        isPlaying = { status.isPlaying.value }
     )
 
     private fun createTrackInsightObserver(

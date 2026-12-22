@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.insight.TrackInsightObserver
+import moe.ouom.neriplayer.core.player.lifecycle.quality.OtherQualityCacheCleanup
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
@@ -34,6 +35,7 @@ internal class PlayerSettingsObservers(
     private val soundSettingsObservers: SoundSettingsObservers,
     private val outputSettings: OutputSettingsObservers,
     private val lyricPersistence: SongLyricPersistence,
+    private val otherQualityCleanup: OtherQualityCacheCleanup,
     private val queueFlow: StateFlow<List<SongItem>>,
     private val playlistStarts: StateFlow<Long>
 ) {
@@ -58,6 +60,7 @@ internal class PlayerSettingsObservers(
         cacheAndQualitySettingsObservers.observeNeteaseSourceFallbackSettings()
         outputSettings.observeAudioOutputSettings()
         playbackBehaviorSettingsObservers.observeLocalPlaylists()
+        otherQualityCleanup.start(runtimeSession.ioScope)
     }
 
     fun observeCommittedLyricOverrides() {

@@ -52,7 +52,7 @@ internal suspend fun estimateAudioStorageCache(
     var bytes = 0L
     for (key in cache.keys.toList()) {
         currentCoroutineContext().ensureActive()
-        if (!retention.retains(key, cache.storageCacheOwners(key))) {
+        if (!retention.retains(cache, key)) {
             bytes += cache.getCachedSpans(key).sumOf { it.length }
         }
     }
@@ -82,7 +82,7 @@ internal suspend fun clearAudioStorageCache(
     for (key in cache.keys.toList()) {
         currentCoroutineContext().ensureActive()
         try {
-            if (retention.retains(key, cache.storageCacheOwners(key))) continue
+            if (retention.retains(cache, key)) continue
             val oldSpans = cache.getCachedSpans(key)
             if (!removalGate { cache.removeResource(key) }) {
                 success = false
@@ -114,7 +114,7 @@ internal suspend fun clearAudioStorageCache(
     return ExtraCacheClearResult(success, freed, 0, deletedFiles)
 }
 
-private class AudioStorageCacheRetention(
+internal class AudioStorageCacheRetention(
     retainedSongs: List<SongItem>,
     private val protectedKeys: Set<String>,
     private val preserveUnmapped: Boolean
@@ -122,7 +122,9 @@ private class AudioStorageCacheRetention(
     private val identities = retainedSongs.map { it.stableKey() }.toSet()
     private val prefixes = retainedSongs.flatMap(::legacySongCachePrefixes)
 
-    fun retains(key: String, owners: Set<String>): Boolean =
+    fun retains(cache: Cache, key: String): Boolean = retains(key, cache.storageCacheOwners(key))
+
+    private fun retains(key: String, owners: Set<String>): Boolean =
         key in protectedKeys || reusablePlaybackResourceCacheKey(key)?.let(protectedKeys::contains) == true ||
             owners.any(identities::contains) ||
             (owners.isEmpty() && prefixes.any(key::startsWith)) ||
