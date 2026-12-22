@@ -76,7 +76,7 @@ internal class LocalPlaylistBootstrap(
         if (roomPrimary != null) {
             LegacyJsonCleanupRequests.schedule(context, "local-playlist-room-load")
             outbox.recoverPendingSyncMutation(
-                committedDomainDigest = LocalPlaylistRoomStore.domainDigest(roomPrimary)
+                committedDomainDigest = { LocalPlaylistRoomStore.domainDigest(roomPrimary) }
             )
             val normalizedRoomPrimary = normalizeRoomPrimaryPlaylists(context, roomPrimary)
             if (normalizedRoomPrimary != roomPrimary) {
@@ -106,7 +106,7 @@ internal class LocalPlaylistBootstrap(
         }
         val committedPlaylists = loadResult.playlists
         val committedDomainDigest = LocalPlaylistRoomStore.domainDigest(committedPlaylists)
-        outbox.recoverPendingSyncMutation(committedDomainDigest)
+        outbox.recoverPendingSyncMutation { committedDomainDigest }
 
         var roomPromotedDuringLoad = false
         if (writePolicy.roomStorageEnabled && roomStore != null) {

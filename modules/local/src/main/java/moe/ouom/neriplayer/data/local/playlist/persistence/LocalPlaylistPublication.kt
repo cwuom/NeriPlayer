@@ -50,7 +50,6 @@ internal class LocalPlaylistPublication(
             return
         }
 
-        val currentDomainDigest = LocalPlaylistRoomStore.domainDigest(state.playlists.value)
         val nextDomainDigest = LocalPlaylistRoomStore.domainDigest(normalized)
         val legacyPrimaryText = if (!writePolicy.roomStorageEnabled) {
             storage.readPrimary()
@@ -60,7 +59,7 @@ internal class LocalPlaylistPublication(
         val roomWasEnabledBeforeOutbox = writePolicy.roomStorageEnabled
         val pendingOutbox = try {
             val prepared = outbox.preparePendingSyncMutationUpdate(
-                currentDomainDigest = currentDomainDigest,
+                currentDomainDigest = { LocalPlaylistRoomStore.domainDigest(state.playlists.value) },
                 legacyPrimaryText = legacyPrimaryText,
                 nextDomainDigest = nextDomainDigest,
                 syncMutation = syncMutation

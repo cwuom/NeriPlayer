@@ -381,7 +381,7 @@ class LocalPlaylistRepository private constructor(
 
     private suspend fun flushPendingSyncMutationBeforeSync() {
         if (state.syncMutationPending.value) {
-            outbox.flushPendingSyncMutation(LocalPlaylistRoomStore.domainDigest(state.playlists.value))
+            outbox.flushPendingSyncMutation { LocalPlaylistRoomStore.domainDigest(state.playlists.value) }
         }
     }
 
@@ -480,11 +480,11 @@ class LocalPlaylistRepository private constructor(
 
     @VisibleForTesting
     internal fun recoverPendingSyncMutationForTest(committedDomainDigest: String): Boolean =
-        outbox.recoverPendingSyncMutation(committedDomainDigest)
+        outbox.recoverPendingSyncMutation { committedDomainDigest }
 
     @VisibleForTesting
     internal suspend fun flushPendingSyncMutationForTest(committedDomainDigest: String): Boolean =
-        outbox.flushPendingSyncMutation(committedDomainDigest)
+        outbox.flushPendingSyncMutation { committedDomainDigest }
 
     @VisibleForTesting
     internal suspend fun writePendingSyncMutationForTest(outbox: LocalPlaylistSyncMutationOutbox?) =
