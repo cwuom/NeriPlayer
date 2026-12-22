@@ -24,15 +24,25 @@ Controlled measurements used two flagship phones only; mid-range and low-end pho
 
 ## 1. Vocal separation
 
-50 test songs of MUSDB18-HQ, vocals, environment C. `nvs-p-v4` uses simulated 8-bit phone quantization with 4% window overlap; the "wrongly removed" column was measured with floating-point weights. The smallest overlap in the app is 6%.
+50 test songs of MUSDB18-HQ, vocals, environment C. The Ultra models use simulated 8-bit phone quantization with 4% window overlap. In the "wrongly removed" column, `nvs-p-v5` was measured with 8-bit weights and the others with floating-point weights, so the values cannot be subtracted directly (`nvs-p-v4` with 8-bit weights: 1.11%). The smallest overlap in the app is 6%.
 
 | Model | uSDR ↑ | cSDR ↑ | Wrongly removed ↓ | Source |
 |---|---:|---:|---:|---|
+| `nvs-p-v5` | 10.90 dB | 10.77 dB | 0.98% | Public, [per-song results and code](https://github.com/cwuom/neri-vocal-separation) |
 | `nvs-p-v4` | 10.80 dB | 10.64 dB | 1.04% | Public, [release page](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) |
 | Initial pruned weights (musetric), i.e. the weights of `nvs-p-v1`, also with a 7.7 s window | 10.73 dB | 10.60 dB | 1.63% | Public, same page |
 | `nvs-m-v1`, 50% overlap, floating point | 7.69 dB | 7.46 dB | — | uSDR public, cSDR from the log |
 
-Time to process 1 second of audio, and extra energy of the whole phone (screen off, two runs each), for `nvs-p-v4`, from the release page:
+The main difference between `nvs-p-v5` and `nvs-p-v4` is not SDR but the accompaniment under the vocals. The table gives results on the test set from public data; the two rows on held notes are medians over 47 songs, missing and residual are means over 50.
+
+| Metric | `nvs-p-v4` | `nvs-p-v5` |
+|---|---:|---:|
+| Held instrument notes weakened by 3 dB or more ↓ | 15.1% | 9.0% |
+| Flutter of held notes ↓ | 3.65 dB | 3.17 dB |
+| Missing accompaniment ↓ | 3.67 dB | 2.57 dB |
+| Residual ↓ | 1.66 dB | 1.80 dB |
+
+Time to process 1 second of audio, and extra energy of the whole phone (screen off, two runs each), for `nvs-p-v4`, from the release page. `nvs-p-v5` has the same computation graph; its energy was not measured separately:
 
 | Device | CPU, 1 thread | CPU, 2 threads | NPU |
 |---|---:|---:|---:|
@@ -41,7 +51,7 @@ Time to process 1 second of audio, and extra energy of the whole phone (screen o
 | A, energy ↓ | 0.51 J | Not measured | 0.21 J |
 | B, energy ↓ | 2.19 J | 1.90 J | 0.42 J |
 
-The NPU time of device A was measured before an optimization; after [#1027](https://github.com/cwuom/NeriPlayer/pull/1027) it is about 75 ms. See section 8 of [vocal separation](../research/vocal-separation_EN.md).
+The NPU time of device A was measured before an optimization; after [#1027](https://github.com/cwuom/NeriPlayer/pull/1027) it is about 75 ms. The new NPU kernel of `vocal-separation-v4` reduces the time per window by about another 13%, and the SME package for the CPU reduces the single-thread time by about 5% (both on device A). See section 8 of [vocal separation](../research/vocal-separation_EN.md).
 
 ## 2. Lyric alignment
 
@@ -171,7 +181,7 @@ The rows were measured on different commits; #1072 does not change scanning. Dow
 | Unit tests of storage and migration | Section 11 of [library management](../research/saf-download-storage_EN.md) |
 | Comparison with BeatSync | Section 9 of [synchronized playback](../research/synchronized-playback_EN.md) |
 
-The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) (Zenodo archive [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)); the English numbers of Section 2 can be recomputed with them and the public models. Their scope lacks 3 recordings that cannot be shared, see Section 8.4 of [lyric alignment](../research/lyrics-alignment_EN.md). The evaluation scripts of vocal separation are not public; those results can only be checked by evaluating the published model files on the public datasets independently.
+The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) (Zenodo archive [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)); the English numbers of Section 2 can be recomputed with them and the public models. Their scope lacks 3 recordings that cannot be shared, see Section 8.4 of [lyric alignment](../research/lyrics-alignment_EN.md). The evaluation scripts of vocal separation and the per-song results of `nvs-p-v5` are public in [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) ([doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)); the release page offers the weights only in the formats of the phone, so measuring again with these scripts requires training a PyTorch checkpoint first.
 
 ## Submitting new measurements
 

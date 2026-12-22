@@ -11,7 +11,7 @@
 | 主题 | 内容 | 首次实现 | 已有的测量 |
 |---|---|---|---|
 | [歌词对齐](./lyrics-alignment.md) | 已知歌词与音频的逐字（逐词）对齐；普通话、粤语、英语、日语 | 2026-12-19 | 公开数据集、留出集；一部手机的耗时和内存 |
-| [人声分离](./vocal-separation.md) | 播放过程中的人声与伴奏分离，CPU 与 NPU 推理 | 2026-12-17 | MUSDB18-HQ；两部手机的速度、内存和能耗 |
+| [人声分离](./vocal-separation.md) | 播放过程中的人声与伴奏分离，CPU 与 NPU 推理 | 2026-12-17 | MUSDB18-HQ；两部手机的速度、内存和能耗；一次单人盲听 |
 | [音乐情绪与高潮点](./music-emotion-recognition.md) | 不使用神经网络的端侧分析 | 2026-12-16 | 平台标注、DEAM 等公开数据；一部手机的 CPU 时间 |
 | [音频 DSP](./audio-dsp.md) | 音效引擎、响度均衡、高解析输出 | 2026-07-14 / 2026-10-07 | 主机测试；未做听音测试和功耗测量 |
 | [USB 独占输出](./usb-exclusive-output.md) | 用户空间的 UAC1 / UAC2 驱动 | 2026-07-10 | 主机测试；少量实体 DAC 检查 |
@@ -53,6 +53,8 @@
 | 2026-12-21 | 歌词对齐的训练、评测和导出代码公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，GPL-3.0），版本 3.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) |
 | 2026-12-21 | 卡拉 OK 的 CPU 版与 NPU 版可单独安装，NPU 可用时默认只下载 NPU 版（[#1039](https://github.com/cwuom/NeriPlayer/pull/1039)） |
 | 2026-12-21 | 不支持 LSE 的 ARM64 设备改用兼容的 ExecuTorch 运行库，卡拉 OK 与歌词对齐共用（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） |
+| 2026-12-22 | 极致模型 `nvs-p-v5` 公开，压低和发颤的乐器长音减少（[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)） |
+| 2026-12-22 | 人声分离的训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0），版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 
 ## 作者与贡献
 
@@ -76,8 +78,8 @@
 请使用仓库根目录的 [`CITATION.cff`](../../CITATION.cff)；GitHub 页面的 “Cite this repository” 据此生成 APA 和 BibTeX 格式。引用具体方法或数字时，请同时注明以下各项。
 
 1. 文档名称，以及所用的提交号或访问日期；
-2. 模型文件名，例如 `nla-t-v3.pte` 与 `nla-c-v3.pte`，或 `nvs-p-v4.pte`；
-3. 歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, 版本 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)；
+2. 模型文件名，例如 `nla-t-v3.pte` 与 `nla-c-v3.pte`，或 `nvs-p-v5.pte`；
+3. 歌词对齐的方法或模型，请同时引用代码存档：cwuom, *Neri Lyric Alignment*, 版本 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)；人声分离的方法或模型，请同时引用 cwuom, *Neri Vocal Separation*, 版本 5.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)；
 4. 上游工作。极致分离模型请一并引用 Mel-Band RoFormer Duality 和 musetric 的剪枝模型，局域网校时请一并引用 BeatSync。
 
 示例：
@@ -94,6 +96,6 @@ https://github.com/cwuom/NeriPlayer/blob/<hash>/docs/research/lyrics-alignment_E
 
 ## 未覆盖的测量
 
-截至 2026-12-21，以下测量尚无数据：歌词对齐在手机上的功耗、在其他机型上的耗时，以及真实粤语歌曲上的评测；同步播放的声学误差；USB 输出的数字回采；中低端手机上的实测；多人参与的听感评测；SD 卡和其他机型上的目录迁移。人声分离的训练与评测脚本，以及两项模型工作的原始实验日志，未公开。
+截至 2026-12-22，以下测量尚无数据：歌词对齐在手机上的功耗、在其他机型上的耗时，以及真实粤语歌曲上的评测；同步播放的声学误差；USB 输出的数字回采；中低端手机上的实测；多人参与的听感评测；SD 卡和其他机型上的目录迁移。`nvs-p-v5` 只有其前身做过一次单人盲听。两项模型工作的原始实验日志未公开，公开仓库中有各实验的摘要。
 
 勘误和补充引用请提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)。

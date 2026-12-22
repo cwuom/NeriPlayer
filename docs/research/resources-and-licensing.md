@@ -13,7 +13,8 @@
 | Kotlin / Java 程序代码、构建脚本 | cwuom 与各贡献者，第三方文件除外 | GPL-3.0 | 可以，须遵守 GPL-3.0 |
 | 自有 native 代码（对齐、分离前后处理、DSP、USB） | cwuom，以及明确同意双授权的贡献者 | GPL-3.0，或附署名条件的替代授权 | 可以，按所选许可 |
 | 人声分离标准模型 `nvs-m-v1` | cwuom（训练者） | 仅限非商业用途；发布页未附单独的许可证 | 否 |
-| 人声分离极致模型 `nvs-p-v4` | 上游作者与 cwuom | 标注为 Apache-2.0；训练数据含 MUSDB18-HQ，发布说明限定非商用 | 否 |
+| 人声分离极致模型 `nvs-p-v5` | 上游作者与 cwuom，受训练数据条款约束 | CC BY-NC-SA 4.0 | 否 |
+| 人声分离旧版极致模型 `nvs-p-v4` | 上游作者与 cwuom | 标注为 Apache-2.0；训练数据含 MUSDB18-HQ，发布说明限定非商用 | 否 |
 | 人声分离旧版极致模型 `nvs-p-v1` | 上游作者；NeriPlayer 只做转换和量化 | Apache-2.0 | 可以，按 Apache-2.0 |
 | 歌词对齐模型 `nla-t-v3`、`nla-c-v3`，以及旧版 `nla-t-v1`、`nla-t-v2` | cwuom（训练者），受训练数据条款约束 | CC BY-NC-SA 4.0 | 否 |
 | 读音表 `nla-pron-v3`，以及旧版 `nla-pron-v1` | 各词典作者 | MIT、BSD 类、BSD-3-Clause；`v3` 另有 BSD-2-Clause 和 CC BY 4.0 | 可以，保留声明和署名 |
@@ -41,6 +42,8 @@
 这份替代授权不包括 `third_party/`、模型文件、读音表，也不包括没有明确同意双授权的外部贡献。情绪与高潮分析、局域网同步播放和数据同步是 Kotlin 代码，只适用 GPL-3.0。
 
 歌词对齐的数据准备、训练、评测和导出代码单独发布在 [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，采用 GPL-3.0，版本 3.0.0 存档于 Zenodo（[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)）。仓库不含训练数据、分出的人声和检查点。按其说明，用这些配方训练出的模型同样受训练数据约束，为 CC BY-NC-SA 4.0，不可商用；该仓库的 `THIRD_PARTY.md` 列出每份资料的许可。
+
+人声分离的对应代码发布在 [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，采用 GPL-3.0，版本 5.0.0 存档于 Zenodo（[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)），包括 `nvs-p-v5` 的训练、评测和导出代码、NPU 计算图与内核、SME 打包函数，以及逐首结果和训练清单。其中不含音频、权重和检查点；第三方来源见该仓库的 `THIRD_PARTY.md`。
 
 ### 2.3 引入或改写的第三方代码
 
@@ -84,17 +87,18 @@
 
 | 文件 | 发布页 | 来历 | 训练数据 | 使用条件 |
 |---|---|---|---|---|
-| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)，v2、v3 沿用 | 从零训练，教师为 Mel-Band RoFormer Duality | FMA 中允许商用和演绎的 10,756 首，646 小时 | 仅限非商业用途 |
+| `nvs-m-v1.pte` | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1)，v2 至 v4 沿用 | 从零训练，教师为 Mel-Band RoFormer Duality | FMA 中允许商用和演绎的 10,756 首，646 小时 | 仅限非商业用途 |
 | `nvs-p-v1.pte` | [`vocal-separation-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2) | musetric 剪枝模型的等价改写，没有再训练 | 沿用上游；更早的上游没有说明训练数据 | Apache-2.0 |
 | `nvs-p-v4.pte`、`nvs-p-v4-f16.gguf` | [`vocal-separation-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) | 在上述模型上微调，再与原权重各半平均 | 同一批 FMA 曲目（CC0、公有领域、CC BY、CC BY-SA）和 MUSDB18-HQ 训练部分 | NOTICE 标 Apache-2.0，并因 MUSDB18-HQ 限定非商用 |
+| `nvs-p-v5.pte`、`nvs-p-v5-f16.gguf` | [`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) | 从 musetric 剪枝模型重新微调，未使用 `nvs-p-v4` 的权重 | FMA 中 CC0 / 公有领域 / CC BY 的 8,014 首、MUSDB18-HQ 训练部分、GTSinger、M4Singer | CC BY-NC-SA 4.0 |
 | `nla-t-v1.pte`、`nla-t-v2.pte` | [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) | 本项目训练，真实歌曲的目标由 ZIPA 生成 | GTSinger、M4Singer、FMA 中 CC0 / 公有领域 / CC BY 的 8,289 首 | CC BY-NC-SA 4.0 |
 | `nla-pron-v1.bin` | 同上 | 由现成词典整理 | pypinyin、pinyin-data、CMUdict、UniDic | 各来源许可 |
 | `nla-t-v3.pte` | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) | 权重与 `nla-t-v2` 相同，导出时多输出一列“是否有人在唱” | 与 `nla-t-v2` 相同 | CC BY-NC-SA 4.0 |
 | `nla-c-v3.pte` | 同上 | 用来核对前一个模型；结构和大小相同，在前一个模型的基础上继续训练 | 前一个模型的全部数据，另加 RWC 流行音乐、御丹宮くるみ与おふとんP 的歌声库、Common Voice 粤语、張悅楷講古、words.hk 粤语语音、CSD 英文部分、722 首 ACE-Step 1.5 生成的歌、MUSDB18 训练部分的 88 首及其歌词标注、Lem 歌声库英文部分 | CC BY-NC-SA 4.0 |
 | `nla-pron-v3.bin` | 同上 | 由现成词典整理 | `nla-pron-v1` 的来源，另加 ToJyutping 和 rime-cantonese 词表 | 各来源许可 |
-| `nvs-npu-2-v*.zip` | `vocal-separation-v3` | 由 llama.cpp 源码（提交 `3c7ab9a`）编译并修改，使用高通 Hexagon SDK 6.7 编译器 | — | llama.cpp 部分为 MIT；SDK 工具受高通条款约束 |
+| `nvs-npu-2-v*.zip`、`nvs-npu-3-v*.zip` | `vocal-separation-v3`、`vocal-separation-v4` | 由 llama.cpp 源码（提交 `3c7ab9a`）编译并修改，使用高通 Hexagon SDK 6.7 编译器 | — | llama.cpp 部分为 MIT；SDK 工具受高通条款约束 |
 
-两类模型使用的 FMA 曲目都有逐首署名表，随发布页提供：`nvs-p-v4-training-data.csv`、`nla-t-v2-training-data.csv` 和 `nla-v3-training-data.csv`，最后一份还列出所用的 MUSDB18 曲目。对齐模型的完整署名见第 3 版的 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)。
+两类模型使用的 FMA 曲目都有逐首署名表，随发布页提供：`nvs-p-v4-training-data.csv`、`nvs-p-v5-training-data.csv`、`nla-t-v2-training-data.csv` 和 `nla-v3-training-data.csv`，最后一份还列出所用的 MUSDB18 曲目。对齐模型的完整署名见第 3 版的 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)。
 
 ### 4.2 数据集与教师模型
 
@@ -103,7 +107,7 @@
 | [FMA](https://github.com/mdeff/fma) | 分离与对齐的训练音频 | 逐首不同，只选用表中列出的类别 |
 | [MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) | 训练部分用于微调极致模型，测试部分只用于评测 | 非商业用途 |
 | [MUSDB18](https://doi.org/10.5281/zenodo.1117372) 及其[歌词标注](https://zenodo.org/records/3989267) | 训练部分 88 首用于 `nla-c-v3`，测试部分用于对齐评测 | 音频限非商业与教育用途；标注为 CC BY-NC-SA 4.0，供研究使用 |
-| [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer) | 对齐训练 | CC BY-NC-SA 4.0，另有使用条款 |
+| [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer) | 对齐训练；微调极致模型 `nvs-p-v5` | CC BY-NC-SA 4.0，另有使用条款 |
 | [RWC Popular Music](https://zenodo.org/records/18656623) 及其[标注](https://github.com/rwc-music/rwc-annotations-archive) | `nla-c-v3` 训练；100 首中留出 20 首只用于评测 | CC BY-NC 4.0 |
 | [御丹宮くるみ歌声データベース](https://onikuru.info/db-download/)、[DB制作:おふとんP](https://sites.google.com/view/oftn-utagoedb/) | `nla-c-v3` 训练，日语 | 各自的使用条款，以其页面为准 |
 | [Common Voice](https://commonvoice.mozilla.org/) 粤语、[張悅楷講古語音數據集](https://huggingface.co/datasets/CanCLID/zoengjyutgaai) | `nla-c-v3` 训练；粤语语音经过变调和拉伸，模拟演唱 | CC0 1.0 |
@@ -113,6 +117,7 @@
 | [Lem the Shapeshifter singing corpus](https://huggingface.co/datasets/wik-wav/lem-singing-corpus) | 英文部分用于 `nla-c-v3` 训练 | CC BY 4.0 |
 | [JamendoLyrics](https://huggingface.co/datasets/jamendolyrics/jamendolyrics) | 对齐评测 | 以数据集页面为准，逐首许可不同 |
 | [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) | 分离的教师；也用来给对齐训练用的歌分出人声 | Apache-2.0；其训练数据没有公开说明 |
+| BS-RoFormer ViperX 1297（[UVR](https://github.com/Anjok07/ultimatevocalremovergui) 模型清单） | `nvs-p-v5` 的第二个分离教师 | 下载页没有该文件的许可声明，训练数据没有公开说明；权重未随本项目发布 |
 | [ZIPA](https://github.com/lingjzhu/zipa) | 对齐的教师 | CC BY 4.0（所用版本） |
 
 ### 4.3 来历上的限制
@@ -131,7 +136,7 @@
 
 - `docs/research/` 和 `docs/benchmarks/` 中的文字、表格、图、公式、伪代码和汇总数字采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)：可以复制、改写和用于商业用途，须署名 cwuom 与 NeriPlayer，附上原文和许可的链接，并说明是否改动过。署名写法见[索引页](./README.md#引用方式)。
 - 例外：直接摘自仓库源码的代码片段和命令，仍按源码的许可（GPL-3.0，或自有 native 代码的替代授权）；文中引用的第三方数字、图表、数据集和名称归各自权利人，不随 CC BY 4.0 授权。仓库其余部分仍为 GPL-3.0。
-- 歌词对齐的训练、评测和导出脚本已经公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)），实验另有公开摘要。人声分离的训练脚本、两项模型工作的原始实验日志、开发日志和中间结果截至 2026-12-21 未公开；文档中标注“实验日志 E××”的数字，只有写进歌词对齐摘要的那部分可以对照。
+- 歌词对齐与人声分离的训练、评测和导出脚本已经公开（[neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)、[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)），实验另有公开摘要。两项模型工作的原始实验日志、开发日志和其余中间结果截至 2026-12-22 未公开；文档中标注“实验日志 E××”的数字，只有写进公开摘要的那部分可以对照。
 - 评测用到的作者个人曲库中的歌曲不能再分发，只公布汇总数字，不公布曲名。
 - 歌词文本、音频和封面来自各平台或用户本地文件，仓库不提供，也不授予任何权利。
 
@@ -142,6 +147,6 @@
 | 引用方法或结果 | [`CITATION.cff`](../../CITATION.cff) 和对应研究文档；极致模型同时引用其上游 |
 | 在 GPL-3.0 项目里用代码 | GPL-3.0，以及文件头里的第三方声明 |
 | 在闭源项目里用 native 代码 | [native 替代授权](../../modules/native/src/main/cpp/README.md)的范围和署名条件；libusb 另按 LGPL 处理 |
-| 在商业产品里用模型 | `nla-t-*`、`nla-c-v3` 与 `nvs-p-v4` 不可以；`nvs-m-v1` 亦仅限非商业用途 |
+| 在商业产品里用模型 | `nla-t-*`、`nla-c-v3`、`nvs-p-v4` 与 `nvs-p-v5` 不可以；`nvs-m-v1` 亦仅限非商业用途 |
 | 复现训练 | 自行从原始来源取得数据，并接受各自的条款 |
 | 发布修改版应用 | 保留声明、提供源码，并更换名称和图标 |

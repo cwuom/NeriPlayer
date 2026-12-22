@@ -11,7 +11,7 @@ These documents are intended for researchers and developers who need to understa
 | Topic | Content | First implemented | Measurements so far |
 |---|---|---|---|
 | [Lyric alignment](./lyrics-alignment_EN.md) | Word-level alignment of known lyrics to audio; Mandarin, Cantonese, English, Japanese | 2026-12-19 | Public dataset and held-out set; time and memory on one phone |
-| [Vocal separation](./vocal-separation_EN.md) | Separation of vocals and accompaniment during playback, with CPU and NPU inference | 2026-12-17 | MUSDB18-HQ; speed, memory and energy on two phones |
+| [Vocal separation](./vocal-separation_EN.md) | Separation of vocals and accompaniment during playback, with CPU and NPU inference | 2026-12-17 | MUSDB18-HQ; speed, memory and energy on two phones; one blind test with a single listener |
 | [Music mood and high points](./music-emotion-recognition_EN.md) | On-device analysis without a neural network | 2026-12-16 | Platform labels, DEAM and other public data; CPU time on one phone |
 | [Audio DSP](./audio-dsp_EN.md) | Effects engine, loudness normalization, high-resolution output | 2026-07-14 / 2026-10-07 | Host tests; no listening test or power measurement |
 | [USB exclusive output](./usb-exclusive-output_EN.md) | A UAC1 / UAC2 driver in user space | 2026-07-10 | Host tests; a few checks with physical DACs |
@@ -53,6 +53,8 @@ Commit or merge dates in UTC+8.
 | 2026-12-21 | Training, evaluation and export code of lyric alignment published ([neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), GPL-3.0); version 3.0.0 archived on Zenodo, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) |
 | 2026-12-21 | The CPU and NPU versions of karaoke can be installed separately; where the NPU is usable, only the NPU version is downloaded by default ([#1039](https://github.com/cwuom/NeriPlayer/pull/1039)) |
 | 2026-12-21 | ARM64 devices without LSE use a compatible ExecuTorch runtime, shared by karaoke and lyric alignment ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052)) |
+| 2026-12-22 | Ultra model `nvs-p-v5` published, with fewer weakened and fluttering sustained notes ([`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)) |
+| 2026-12-22 | Training, evaluation, export and runtime code of vocal separation published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0); version 5.0.0 archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 
 ## Authors and contributions
 
@@ -76,8 +78,8 @@ This project uses AI coding assistants to write code, design and run experiments
 Please use [`CITATION.cff`](../../CITATION.cff) in the repository root; "Cite this repository" on GitHub generates APA and BibTeX from it. When citing a specific method or number, please also state the following.
 
 1. the document, and the commit or access date;
-2. the model file, for example `nla-t-v3.pte` with `nla-c-v3.pte`, or `nvs-p-v4.pte`;
-3. for the lyric alignment method or models, also the code archive: cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416);
+2. the model file, for example `nla-t-v3.pte` with `nla-c-v3.pte`, or `nvs-p-v5.pte`;
+3. for the lyric alignment method or models, also the code archive: cwuom, *Neri Lyric Alignment*, version 3.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416); for the vocal separation method or models, cwuom, *Neri Vocal Separation*, version 5.0.0, Zenodo, 2026, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511);
 4. the upstream work. For the Ultra separation model, also cite Mel-Band RoFormer Duality and musetric's pruned model; for clock synchronization on a LAN, also cite BeatSync.
 
 Example:
@@ -94,6 +96,6 @@ These documents and the [benchmark summary](../benchmarks/README_EN.md) are lice
 
 ## Measurements not covered
 
-As of 2026-12-21 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel; folder migration on SD cards and other phones. The training and evaluation scripts of vocal separation and the original experiment logs of both model projects are not public.
+As of 2026-12-22 there are no data on the following: power consumption of lyric alignment on a phone, its run time on other models, and an evaluation on real Cantonese songs; the acoustic error of synchronized playback; a digital loopback of the USB output; measurements on mid-range and low-end phones; a listening test with a panel; folder migration on SD cards and other phones. For `nvs-p-v5`, only its predecessor has been in a blind test, with one listener. The original experiment logs of both model projects are not public; the public repositories contain a digest of each experiment.
 
 Corrections and missing references can be reported as [issues](https://github.com/cwuom/NeriPlayer/issues).

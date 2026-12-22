@@ -7,7 +7,7 @@
 | Item | Content |
 |---|---|
 | Document version | 1.1, 2026-12-22 |
-| Code described | The branch of [#1072](https://github.com/cwuom/NeriPlayer/pull/1072), commit `08368a6a2` (not merged at the time of writing). The transfer part in Section 4 is the same as in master `4acc033cb`; that PR does not change it |
+| Code described | [#1072](https://github.com/cwuom/NeriPlayer/pull/1072), commit `08368a6a2`, merged into master as `0128315ea` on 2026-12-22. The transfer part in Section 4 is the same as in master `4acc033cb`; that PR does not change it |
 | First implementation | SAF download folder: 2026-03-24, commit [`7cfc2c9a8`](https://github.com/cwuom/NeriPlayer/commit/7cfc2c9a8); folder migration: same commit; background job and recovery after interruption: 2026-09-25, [#396](https://github.com/cwuom/NeriPlayer/pull/396); resumable downloads: 2026-07-03, commit [`721c228fc`](https://github.com/cwuom/NeriPlayer/commit/721c228fc) |
 | Main code | [`modules/download/logic`](../../modules/download/logic/) (rules) and [`modules/download/runtime`](../../modules/download/runtime/) (execution, storage, migration) |
 | Author | cwuom |
@@ -1017,6 +1017,7 @@ On the `.nomedia` row: between runs of the control program, the system media ser
 - One or two runs per migration configuration (three for the single operations in Section 3.1) and no confidence intervals. The phone was in everyday use and background load was not controlled.
 - The three columns in Section 8.1 come from successive development versions. The third contains two changes whose contributions cannot be separated.
 - The figures in Section 8 were measured on `8d26f62e8` and earlier commits. `37118248e` merged master and split long functions and files afterwards. Review and unit tests found no change in behaviour. After a review, `08368a6a2` added another read of the source metadata before the rewrite and another query of the attributes after the content check. Neither commit was measured again on the phone.
+- A review after the merge of #1072 found two further gaps. An ordinary resume deletes the originals in batches after checking all targets and did not confirm the targets again before deletion, so a target lost or changed in between went unnoticed; and on storage without hard links, an empty file of unprovable origin occupied its name indefinitely (Section 5.6). [#1074](https://github.com/cwuom/NeriPlayer/pull/1074) confirms the targets before each batch and renames the empty file aside without deleting it. As of 2026-12-22 the fix is not merged and has not been measured on the phone.
 - The library is synthetic and its files are small. Audio in real libraries ranges from a few to tens of megabytes, so copying would depend more on storage bandwidth.
 - SAF writes do not use `fsync`. Killing the process does not affect data already written, but a power loss or kernel crash may lose the most recent content. The digests in cleanup receipts come from bytes read during the copy or from reading again; a read may be served by the page cache and does not prove that the data reached the disk.
 - For audio newly written in the first run, verification uses the source digest computed during the copy and does not read the target again; only a resumed run does. If a provider silently corrupts data while writing, the first run may not notice.
