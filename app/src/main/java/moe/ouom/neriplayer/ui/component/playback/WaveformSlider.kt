@@ -60,15 +60,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import moe.ouom.neriplayer.ui.animation.AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
+import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackFrame
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackInk
+import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackPace
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackPaths
 import moe.ouom.neriplayer.ui.component.playback.progress.drawSeekTrack
 import moe.ouom.neriplayer.ui.component.playback.progress.rememberChorusAccent
@@ -168,13 +171,17 @@ fun WaveformSlider(
             animate = isProgressPredicting
         )
     }
+    val pace = remember { SeekTrackPace() }
     LaunchedEffect(
         lifecycleOwner,
         waveProgress,
         isWaitingPulseAnimating,
         isWaveAnimating,
         isProgressPredicting,
-        animationsEnabled
+        animationsEnabled,
+        flatStyle,
+        durationMs,
+        playbackSpeed
     ) {
         if (!animationsEnabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -184,6 +191,7 @@ fun WaveformSlider(
             var lastRenderedFrameNs = 0L
             // 暂停和拖动立刻停止进度预测，波形继续移动到收平为止
             while (isActive && (isWaitingPulseAnimating || isWaveAnimating || animatedAmplitude > 0f)) {
+                if (flatStyle && !isWaitingPulseAnimating) delay(pace.restMs(durationMs, playbackSpeed).milliseconds)
                 // 状态必须在帧回调内写入，协程恢复后再写会落到下一帧，和其它动画错开一个 vsync
                 withFrameNanos { frameNs ->
                     if (!isNewAmbientFrameSlot(lastRenderedFrameNs, frameNs, AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS)) {
@@ -270,6 +278,7 @@ fun WaveformSlider(
                         dragEmphasis = dragEmphasis,
                         waiting = isPlaybackWaiting && !isDragging
                     )
+                    pace.onDraw(size.width, moving = frame.waiting || chorusInk?.isStillAt(frame.progress) == false)
                     drawSeekTrack(flatStyle, frame, ink, chorusInk, trackPaths)
                 }
             }

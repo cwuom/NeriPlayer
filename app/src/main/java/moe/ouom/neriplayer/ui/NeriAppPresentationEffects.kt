@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui
 
+import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -38,9 +39,11 @@ internal data class NowPlayingBackgroundMode(val dynamic: Boolean, val audioReac
 internal fun resolveNowPlayingBackgroundMode(
     dynamicRequested: Boolean,
     coverBlurEnabled: Boolean,
-    audioReactiveRequested: Boolean
+    audioReactiveRequested: Boolean,
+    // 动态背景靠安卓 13 起才有的着色器，之前的系统画不出来，也就不必为它分析音频
+    shaderSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 ): NowPlayingBackgroundMode {
-    val dynamic = dynamicRequested && !coverBlurEnabled
+    val dynamic = dynamicRequested && !coverBlurEnabled && shaderSupported
     return NowPlayingBackgroundMode(dynamic, audioReactiveRequested && dynamic)
 }
 
