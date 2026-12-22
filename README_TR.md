@@ -9,8 +9,7 @@
 <h3>Nerede olursa olsun, tüm müziğiniz tek bir oynatıcıda</h3>
 
 <p>
-YouTube Music, NetEase Cloud Music, Bilibili, kendi müzik sunucunuz ve telefonunuzdaki şarkılar.
-Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
+Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri karakterinden esinlenmiştir.
 </p>
 
 <p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 17 MB</strong></p>
@@ -36,26 +35,39 @@ Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
 
 <p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Söz hizalama DOI" src="https://img.shields.io/badge/S%C3%B6z_hizalama-10.5281%2Fzenodo.25461416-1682D4" /></a>
-  &nbsp;&nbsp;
+  &nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vokal ayırma DOI" src="https://img.shields.io/badge/Vokal_ay%C4%B1rma-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 
-<img src="docs/images/readme/hero-en.webp" width="100%" alt="Beş telefon ekranı: kütüphane, üç farklı şarkıyla oynatıcı ve bir çalma listesi. Oynatıcı rengini her kapaktan alır" />
+<p><img src="docs/images/readme/hero-en.webp" width="100%" alt="Beş telefon ekranı: kütüphane, üç farklı şarkıyla oynatıcı ve bir çalma listesi. Oynatıcı rengini her kapaktan alır" /></p>
 
-<p><strong>İlerleme çubuğu neden renkli?</strong> Bu, ruh hâli tanımadır: renkler şarkının ruh hâline göre değişir, kabaran yerler şarkının doruk noktalarıdır. Dokununca oraya gidersiniz.</p>
+<br>
 
 <table>
 <tr>
-<td width="33%" valign="top"><strong>Birçok kaynak, tek kuyruk</strong><br>Platformlardaki, kendi sunucunuzdaki ve telefonunuzdaki şarkılar art arda çalar</td>
-<td width="33%" valign="top"><strong>Düzenli yerel kütüphane</strong><br>Bir klasör seçin, şarkılar klasöre, sanatçıya ve albüme göre dizilsin, sözleri ve kapakları da eşleştirilsin</td>
-<td width="33%" valign="top"><strong>Listeler istediğiniz sırada</strong><br>Şarkıları sürükleyin veya ad, çalma sayısı gibi dokuz ölçüte göre sıralayın, hataları geri alın</td>
+<td width="46%"><a href="#ruh-hâli-tanıma-ilerleme-çubuğu-şarkının-duygusunu-gösterir"><img src="docs/images/readme/highlight-mood-en.webp" width="100%" alt="Büyütülmüş ilerleme çubuğu, doruk noktasında pembe, mor ve turuncu renklerle kabarıyor" /></a></td>
+<td width="54%">
+<h3>Ruh hâli tanıma</h3>
+<p>İlerleme çubuğunun rengi şarkının ruh hâlini gösterir. Kabaran yerler doruk noktalarıdır, dokununca oraya gidersiniz.</p>
+</td>
 </tr>
 <tr>
-<td width="33%" valign="top"><strong>Kelime zamanlaması</strong><br>Telefon şarkıyı dinler ve sıradan sözlerdeki her kelimeye kendi zamanını verir</td>
-<td width="33%" valign="top"><strong>Ruh hâli tanıma</strong><br>17 ruh hâlini tanır, ilerleme çubuğunda gösterir ve istatistiklere ekler</td>
-<td width="33%" valign="top"><strong>Karaoke</strong><br>Şarkı çalarken vokali ve müziği ayırır, ikisinin sesi ayrı ayarlanır</td>
+<td width="46%"><a href="#kelime-zamanlaması-telefon-dinler-sözler-kelime-kelime-aydınlanır"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Büyütülmüş şarkı sözleri, “Neri, Neri!” satırının ilk kelimesi aydınlanmış" /></a></td>
+<td width="54%">
+<h3>Kelime zamanlaması</h3>
+<p>Telefonunuz şarkıyı bir kez dinler, sıradan sözler sesle birlikte kelime kelime aydınlanır.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#karaoke-vokali-kısın-siz-söyleyin"><img src="docs/images/readme/highlight-karaoke-en.webp" width="100%" alt="Vokal %0 ve müzik %100 olan karaoke paneli" /></a></td>
+<td width="54%">
+<h3>Karaoke</h3>
+<p>Vokali kapatın, müzik kalsın, siz söyleyin. İkisinin sesi ayrı ayarlanır.</p>
+</td>
 </tr>
 </table>
+
+<p><a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a> &nbsp;·&nbsp; <a href="#arkadaşlarınızla-birlikte-dinleyin">Birlikte dinleme</a></p>
 
 <p><sub>Ses yalnızca telefonunuzda işlenir, hiçbir yere yüklenmez.</sub></p>
 
@@ -253,15 +265,15 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 - **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
-Sırada video oynatma, daha eksiksiz QQ Music desteği ve platformlar için daha fazla hesap özelliği var. Issue'lar, pull request'ler ve kullanım deneyimleriniz memnuniyetle karşılanır.
+**Yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın.
+
+Sırada video oynatma ve mevcut platformlar için daha fazla hesap özelliği var. Mevcut özelliklerle ilgili issue'lar ve pull request'ler ile kullanım deneyimleriniz memnuniyetle karşılanır.
 
 ## Teşekkürler ve lisans
 
 NeriPlayer; [Media3](https://github.com/androidx/media), [FFmpeg](https://github.com/FFmpeg/FFmpeg), [accompanist-lyrics](https://github.com/6xingyv/accompanist-lyrics-ui), [ExecuTorch](https://github.com/pytorch/executorch) ve [Miuix](https://github.com/compose-miuix-ui/miuix) gibi birçok açık kaynaklı projeye dayanır. Tam liste [teşekkürler](./docs/acknowledgements_TR.md) sayfasındadır.
 
 Proje [GPL-3.0](./LICENSE) ile yayınlanır. Kullanabilir, değiştirebilir ve dağıtabilirsiniz; değiştirilmiş sürümler de GPL-3.0 altında kalmalıdır. Projeye ait bazı native kaynakların ayrıca [alternatif bir lisansı](./modules/native/src/main/cpp/README.md) vardır. Üçüncü taraf kodları [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) dosyasında listelenir.
-
-Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri karakterinden esinlenmiştir.
 
 <div align="center">
 

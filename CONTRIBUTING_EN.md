@@ -10,6 +10,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 - NeriPlayer is a native Android audio player, not a public cloud music library.
 - Online content comes from NetEase Cloud Music, Bilibili, and YouTube Music.
+- **Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform. Improvements to the current ones are welcome.
 - Playback metadata and lyrics completion use NetEase and QQ Music, with LRCLIB, Kugou, and AMLL TTML as external lyrics sources.
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
@@ -693,15 +694,15 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 ### Extension Paths
 
-#### 1. Add an Explore search source
+#### 1. Modify Explore search for an existing platform
 
-Use this to bring a new platform into `Explore` search or discovery.
+Use this to change `Explore` search or discovery for NetEase Cloud Music, Bilibili, or YouTube Music.
 
-1. Implement the client in the `platform/<platform>/api` package of `:platform`. Put caching and business orchestration in the matching responsibility packages of the same library, and keep the package-level dependency rules between protocol and business.
-2. Add request, pagination, and state mapping in `ExploreViewModel`.
-3. Add the platform tab and result UI in `ExploreScreen` / host screens.
-4. For playback, connect to the `PlayerManager` source resolution chain.
-5. For downloads, complete `AudioDownloadManager` and the download metadata mapping.
+1. The client is in the `platform/<platform>/api` package of `:platform`. Caching and business orchestration are in the matching responsibility packages of the same library. Keep the package-level dependency rules between protocol and business.
+2. Request, pagination, and state mapping are in `ExploreViewModel`.
+3. The platform tabs and result UI are in `ExploreScreen` / host screens.
+4. If playback is affected, also check the `PlayerManager` source resolution chain.
+5. If downloads are affected, also check `AudioDownloadManager` and the download metadata mapping.
 
 #### 2. Add a playback metadata completion source
 
@@ -712,11 +713,11 @@ Use this for cover, lyrics, and track info completion.
 3. Register the route in the `AppContainer.searchManager` provider. Maintain and test matching and fallback rules in the `platform/lyrics` package of `:platform`.
 4. Add `MusicPlatform`, string resources, and debug probes as needed.
 
-#### 3. Add an online playback platform
+#### 3. Modify online playback for an existing platform
 
-1. Use `platform/bilibili/` or `platform/youtube/` in `:platform` as a reference for the client and playback repository design.
+1. The client and playback repository are in that platform's package in `:platform`, such as `platform/bilibili/` and `platform/youtube/`.
 2. For special headers, extend `core/player/engine/datasource/ConditionalHttpDataSourceFactory.kt`.
-3. Hook the platform into the URL resolution chain in `core/player/url/` and the matching `resolver/`.
+3. The URL resolution chain is in `core/player/url/` and the matching `resolver/`.
 4. Keep downloads, lyrics, covers, and playback stats clearly bounded. Cache and permanent downloads use separate implementations.
 5. To sync to NetEase Liked Songs, provide a stable NetEase song ID or a verifiable mapping, and reuse the candidate validation in `LocalPlaylistRepository`.
 

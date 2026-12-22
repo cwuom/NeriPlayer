@@ -9,7 +9,7 @@
 <h3>各处的歌，放进一个播放器</h3>
 
 <p>
-网易云音乐、哔哩哔哩、YouTube Music、自建音乐服务器，还有存在手机里的歌，都在同一个地方搜索、收藏和排队播放。
+项目名称与图标的灵感来自《星空鉄道とシロの旅》中的角色「风又音理」。
 </p>
 
 <p><strong>免费 · 开源 · 没有广告 · 安装包约 17 MB</strong></p>
@@ -35,26 +35,39 @@
 
 <p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="逐字歌词对齐 DOI" src="https://img.shields.io/badge/%E9%80%90%E5%AD%97%E6%AD%8C%E8%AF%8D%E5%AF%B9%E9%BD%90-10.5281%2Fzenodo.25461416-1682D4" /></a>
-  &nbsp;&nbsp;
+  &nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="端侧人声分离 DOI" src="https://img.shields.io/badge/%E7%AB%AF%E4%BE%A7%E4%BA%BA%E5%A3%B0%E5%88%86%E7%A6%BB-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 
-<img src="docs/images/readme/hero-zh.webp" width="100%" alt="五张手机截图：媒体库、三首歌的播放页和一个歌单，播放页的颜色各不相同" />
+<p><img src="docs/images/readme/hero-zh.webp" width="100%" alt="五张手机截图：媒体库、三首歌的播放页和一个歌单，播放页的颜色各不相同" /></p>
 
-<p><strong>进度条为什么有颜色？</strong>那是情绪识别：颜色随这首歌的情绪变化，鼓起来的地方是高潮，点一下就能跳过去。</p>
+<br>
 
 <table>
 <tr>
-<td width="33%" valign="top"><strong>多个来源，一个队列</strong><br>平台上的歌、自己服务器上的歌、手机里的歌，可以排在一起连着放</td>
-<td width="33%" valign="top"><strong>本地曲库自动整理</strong><br>选个文件夹，歌就按文件夹、歌手和专辑排好，歌词和封面也能一起配</td>
-<td width="33%" valign="top"><strong>歌单想怎么排都行</strong><br>用手拖，或者按歌名、播放次数等九种方式排，改错了能撤销</td>
+<td width="46%"><a href="#情绪识别进度条的颜色就是这首歌的心情"><img src="docs/images/readme/highlight-mood-zh.webp" width="100%" alt="放大的进度条，高潮处鼓起，带着粉、紫、橙三种颜色" /></a></td>
+<td width="54%">
+<h3>情绪识别</h3>
+<p>进度条的颜色，就是这首歌的心情。鼓起来的地方是高潮，点一下就跳过去。</p>
+</td>
 </tr>
 <tr>
-<td width="33%" valign="top"><strong>逐字识别</strong><br>手机自己听一遍歌，给普通歌词补上每个字的时间</td>
-<td width="33%" valign="top"><strong>情绪识别</strong><br>认出 17 种情绪，画在进度条上，也记进播放统计</td>
-<td width="33%" valign="top"><strong>卡拉 OK</strong><br>边放边把人声和伴奏分开，两边音量各调各的</td>
+<td width="46%"><a href="#逐字识别手机听一遍歌词一个字一个字亮"><img src="docs/images/readme/highlight-word-zh.webp" width="100%" alt="放大的歌词，“音理 音理！”唱到一半，前两个字已经亮起" /></a></td>
+<td width="54%">
+<h3>逐字识别</h3>
+<p>手机自己听一遍，普通歌词也能跟着歌声，一个字一个字亮起来。</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#卡拉-ok想唱就把人声关掉"><img src="docs/images/readme/highlight-karaoke-zh.webp" width="100%" alt="卡拉 OK 面板，人声 0%，伴奏 100%" /></a></td>
+<td width="54%">
+<h3>卡拉 OK</h3>
+<p>想唱哪首都行。人声关掉，伴奏留下，两边音量各调各的。</p>
+</td>
 </tr>
 </table>
+
+<p><a href="#各处的歌排在一起听">多个来源一个队列</a> &nbsp;·&nbsp; <a href="#手机里的歌选个文件夹就整理好了">整理本地曲库</a> &nbsp;·&nbsp; <a href="#歌单想怎么排就怎么排">歌单自定义顺序</a> &nbsp;·&nbsp; <a href="#和朋友一起听">和朋友一起听</a></p>
 
 <p><sub>歌曲的音频只在手机上处理，不会上传。</sub></p>
 
@@ -263,15 +276,15 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 - **自己编译、提交代码**：[贡献指南](./CONTRIBUTING.md)、[实现概览](./docs/implementation.md)、[架构速查](./docs/architecture/README.md)
 - **自建一起听服务端**：[部署说明](./docs/user-guide.md#一起听服务端部署)
 
-接下来想做的有视频播放、更完整的 QQ 音乐支持，以及各平台更多的账号功能。欢迎提 Issue 和 PR，也欢迎把用起来的感受告诉我们。
+**不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。
+
+接下来想做的有视频播放，以及现有平台的更多账号功能。欢迎围绕现有功能提 Issue 和 PR，也欢迎把用起来的感受告诉我们。
 
 ## 鸣谢与许可
 
 NeriPlayer 离不开 [Media3](https://github.com/androidx/media)、[FFmpeg](https://github.com/FFmpeg/FFmpeg)、[accompanist-lyrics](https://github.com/6xingyv/accompanist-lyrics-ui)、[ExecuTorch](https://github.com/pytorch/executorch)、[Miuix](https://github.com/compose-miuix-ui/miuix) 等许多开源项目，完整名单见[鸣谢](./docs/acknowledgements.md)。
 
 项目以 [GPL-3.0](./LICENSE) 发布，可以自由使用、修改和分发，分发修改版时也要遵守 GPL-3.0。部分自有 Native 源码另有[替代授权](./modules/native/src/main/cpp/README.md)，第三方代码见 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)。
-
-项目名称与图标的灵感来自《星空鉄道とシロの旅》中的角色「风又音理」。
 
 <div align="center">
 

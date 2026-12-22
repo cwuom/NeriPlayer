@@ -10,6 +10,7 @@
 
 - NeriPlayer 是原生 Android 音频播放器，不提供公共云端曲库。
 - 在线内容来自网易云音乐、Bilibili 与 YouTube Music。
+- **不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。欢迎改进现有平台。
 - 播放页元数据与歌词补全使用网易云和 QQ 音乐，并接入 LRCLIB、酷狗和 AMLL TTML 外部歌词来源。
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
@@ -693,15 +694,15 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 ### 常见扩展路径 / Extension Paths
 
-#### 1. 新增 Explore 搜索源
+#### 1. 修改现有平台的 Explore 搜索
 
-适用于把新平台接入 `Explore` 页的搜索或发现流。
+适用于调整网易云音乐、Bilibili 或 YouTube Music 在 `Explore` 页的搜索和发现流。
 
-1. 在 `:platform` 的 `platform/<平台>/api` 包实现客户端，缓存和业务编排放在同库对应平台职责包，维护协议与业务之间的包级依赖规则。
-2. 在 `ExploreViewModel` 增加请求、分页和状态映射。
-3. 在 `ExploreScreen` / Host 页面补充平台标签和结果 UI。
-4. 需要播放时，接入 `PlayerManager` 的音源解析链路。
-5. 需要下载时，补齐 `AudioDownloadManager` 和下载元数据映射。
+1. 客户端在 `:platform` 的 `platform/<平台>/api` 包，缓存和业务编排在同库对应平台职责包，维护协议与业务之间的包级依赖规则。
+2. 请求、分页和状态映射在 `ExploreViewModel`。
+3. 平台标签和结果 UI 在 `ExploreScreen` / Host 页面。
+4. 影响播放时，同步检查 `PlayerManager` 的音源解析链路。
+5. 影响下载时，同步检查 `AudioDownloadManager` 和下载元数据映射。
 
 #### 2. 新增播放页元数据补全源
 
@@ -712,11 +713,11 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 3. 在 `AppContainer.searchManager` 的 provider 登记路由，匹配和降级规则在 `:platform` 的 `platform/lyrics` 包维护并测试。
 4. 按需补充 `MusicPlatform`、字符串资源和调试探针。
 
-#### 3. 新增在线播放平台
+#### 3. 修改现有平台的在线播放
 
-1. 参考 `:platform` 的 `platform/bilibili/` 或 `platform/youtube/` 设计客户端与播放仓库。
+1. 客户端与播放仓库在 `:platform` 对应平台的包，例如 `platform/bilibili/` 和 `platform/youtube/`。
 2. 需要特殊 Header 时，扩展 `core/player/engine/datasource/ConditionalHttpDataSourceFactory.kt`。
-3. 在 `core/player/url/` 与对应 `resolver/` 的 URL 解析链路接入平台。
+3. URL 解析链路在 `core/player/url/` 与对应 `resolver/`。
 4. 下载、歌词、封面和播放统计保持边界清晰，缓存与永久下载使用各自的实现。
 5. 需要同步到网易云我喜欢的音乐时，提供稳定的网易云歌曲 ID 或可验证映射，并复用 `LocalPlaylistRepository` 的候选校验逻辑。
 

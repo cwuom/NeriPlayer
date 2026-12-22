@@ -24,6 +24,15 @@ LIBRARY = (0.13, 0.78)
 ORDER = {"zh": (0.442, 0.892), "en": (0.438, 0.888)}
 SORT = {"zh": (0.274, 0.724), "en": (0.264, 0.714)}
 
+# Close-ups for the three highlights: screenshot, top edge as a fraction of its height.
+HIGHLIGHT_HEIGHT = 0.16
+HIGHLIGHTS = {
+    "zh": {"mood": ("phone-np-daylight-route", 0.554), "word": ("phone-np-startrail", 0.648),
+           "karaoke": ("phone-karaoke", 0.364)},
+    "en": {"mood": ("phone-np-daylight-route", 0.554), "word": ("phone-np-startrail", 0.648),
+           "karaoke": ("phone-karaoke", 0.361)},
+}
+
 # One lyric line for the word timing drawing: label, note, labels of the second lane, caption,
 # line start, line end, and (text, start) for every word. The Chinese times are those of the demo
 # song; the English ones only illustrate the idea.
@@ -178,6 +187,8 @@ def main(source):
         sources(lang)
         timing(lang)
         mood(source, lang)
+        for name, (screen, top) in HIGHLIGHTS[lang].items():
+            save(shot(source, f"{screen}-{lang}-840", 840, (top, top + HIGHLIGHT_HEIGHT), 0.045), f"highlight-{name}-{lang}")
         row([
             shot(source, f"phone-th-clean-albums-{lang}-light-840", 330),
             shot(source, f"phone-np-daylight-route-{lang}-840", 380),

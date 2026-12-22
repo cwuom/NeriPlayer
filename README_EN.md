@@ -9,8 +9,7 @@ English | [中文](./README.md) | [Türkçe](./README_TR.md)
 <h3>All your music, wherever it lives, in one player</h3>
 
 <p>
-YouTube Music, NetEase Cloud Music, Bilibili, your own music server, and the songs on your phone.
-Search them, save them, and play them from a single queue.
+The project name and icon are inspired by Kazamata Neri from 星空鉄道とシロの旅.
 </p>
 
 <p><strong>Free · Open source · No ads · About 17 MB</strong></p>
@@ -36,26 +35,39 @@ Search them, save them, and play them from a single queue.
 
 <p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Lyric alignment DOI" src="https://img.shields.io/badge/Lyric_alignment-10.5281%2Fzenodo.25461416-1682D4" /></a>
-  &nbsp;&nbsp;
+  &nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vocal separation DOI" src="https://img.shields.io/badge/Vocal_separation-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 
-<img src="docs/images/readme/hero-en.webp" width="100%" alt="Five phone screenshots: the library, the player with three different songs, and a playlist. The player takes a different colour from each cover" />
+<p><img src="docs/images/readme/hero-en.webp" width="100%" alt="Five phone screenshots: the library, the player with three different songs, and a playlist. The player takes a different colour from each cover" /></p>
 
-<p><strong>Why is the progress bar coloured?</strong> That is mood recognition: the colours follow the mood of the song, and the hills are its high points. Tap one to jump there.</p>
+<br>
 
 <table>
 <tr>
-<td width="33%" valign="top"><strong>Many sources, one queue</strong><br>Songs from online platforms, your own server, and your phone play one after another</td>
-<td width="33%" valign="top"><strong>A tidy local library</strong><br>Pick a folder and your songs are sorted by folder, artist, and album, with lyrics and covers to match</td>
-<td width="33%" valign="top"><strong>Playlists in your order</strong><br>Drag songs around, or sort in nine ways such as title and play count, and undo any mistake</td>
+<td width="46%"><a href="#mood-recognition-the-progress-bar-shows-how-a-song-feels"><img src="docs/images/readme/highlight-mood-en.webp" width="100%" alt="An enlarged progress bar that swells at the high point in pink, purple, and orange" /></a></td>
+<td width="54%">
+<h3>Mood recognition</h3>
+<p>The colours on the progress bar show how the song feels. The hills are its high points. Tap one to jump there.</p>
+</td>
 </tr>
 <tr>
-<td width="33%" valign="top"><strong>Word timing</strong><br>The phone listens to the song and gives every word in ordinary lyrics its own time</td>
-<td width="33%" valign="top"><strong>Mood recognition</strong><br>Recognises 17 moods, paints them on the progress bar, and adds them to your stats</td>
-<td width="33%" valign="top"><strong>Karaoke</strong><br>Separates vocals and music while the song plays, each with its own volume</td>
+<td width="46%"><a href="#word-timing-the-phone-listens-and-lyrics-light-up-word-by-word"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Enlarged lyrics halfway through “Neri, Neri!”, with the first word already lit" /></a></td>
+<td width="54%">
+<h3>Word timing</h3>
+<p>Your phone listens to the song once, and ordinary lyrics light up word by word with the voice.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#karaoke-turn-the-singer-down-and-take-over"><img src="docs/images/readme/highlight-karaoke-en.webp" width="100%" alt="The karaoke panel with vocals at 0% and music at 100%" /></a></td>
+<td width="54%">
+<h3>Karaoke</h3>
+<p>Turn the vocals off, keep the music, and sing. Each has its own volume.</p>
+</td>
 </tr>
 </table>
+
+<p><a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a> &nbsp;·&nbsp; <a href="#listen-together-with-friends">Listen together</a></p>
 
 <p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
@@ -266,15 +278,15 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 - **Building the app or contributing code**: [contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md)
 - **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
-Next on the list are video playback, fuller QQ Music support, and more account features for each platform. Issues, pull requests, and stories about how you use the app are all welcome.
+**Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform.
+
+Next on the list are video playback and more account features for the current platforms. Issues and pull requests about existing features are welcome, and so are stories about how you use the app.
 
 ## Thanks and license
 
 NeriPlayer builds on many open-source projects, including [Media3](https://github.com/androidx/media), [FFmpeg](https://github.com/FFmpeg/FFmpeg), [accompanist-lyrics](https://github.com/6xingyv/accompanist-lyrics-ui), [ExecuTorch](https://github.com/pytorch/executorch), and [Miuix](https://github.com/compose-miuix-ui/miuix). The [acknowledgements](./docs/acknowledgements_EN.md) list them all.
 
 The project is released under [GPL-3.0](./LICENSE). You may use, modify, and distribute it, and modified versions must stay under GPL-3.0. Some of its own native sources also have an [alternative license](./modules/native/src/main/cpp/README.md), and third-party code is listed in [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
-
-The project name and icon are inspired by Kazamata Neri from 星空鉄道とシロの旅.
 
 <div align="center">
 
