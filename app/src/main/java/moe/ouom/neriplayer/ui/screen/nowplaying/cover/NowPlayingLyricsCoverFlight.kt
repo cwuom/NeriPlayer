@@ -49,7 +49,9 @@ private val CoverBoundsSpring = spring<Rect>(
     visibilityThreshold = Rect.VisibilityThreshold
 )
 private val CoverCornerSpring = spring<Float>(
-    stiffness = Spring.StiffnessMediumLow
+    stiffness = Spring.StiffnessMediumLow,
+    // 返回手势按整段转场的时长换算进度，圆角不能比封面位置走得更久，否则预览会跑到手指前面
+    visibilityThreshold = 0.01f
 )
 
 private class CoverFlightAnimationSpecs(
