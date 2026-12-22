@@ -90,11 +90,39 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </tr>
 </table>
 
-<p><a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
+<p><a href="#install">How to install</a> &nbsp;·&nbsp; <a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
 
 <p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
 </div>
+
+## For Researchers
+
+The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
+
+**Two model projects, with training code, evaluation code, and models all public:**
+
+- **On-device word-level lyric alignment**<br>
+  Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
+  [Document](./docs/research/lyrics-alignment_EN.md) · [Code](https://github.com/cwuom/neri-lyric-alignment) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **On-device real-time vocal separation**<br>
+  The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
+  [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**Other documents:**
+
+| Document | Content |
+| :--- | :--- |
+| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
+| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
+| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
+| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
+| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
+| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
+| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
+| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
+
+**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Install
 
@@ -275,34 +303,6 @@ Clean has a translucent liquid-glass bottom bar. Material You takes its colours 
 - **Comments** from NetEase Cloud Music and Bilibili, right beside the song
 
 The [user guide](./docs/user-guide_EN.md) describes every feature in detail.
-
-## For Researchers
-
-The research-relevant parts of NeriPlayer have their own technical documents in English and Chinese, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each covers the method, the origin of its parameters, results, failed attempts, and limitations, and gives a source for every number. Start with the [index](./docs/research/README_EN.md).
-
-**Two model projects, with training code, evaluation code, and models all public:**
-
-- **On-device word-level lyric alignment**<br>
-  Adds the sung time of every word to existing lyrics in Mandarin, Cantonese, Japanese, and English. Two acoustic models of 1.84 M parameters operate on the original mix, followed by whole-song dynamic programming and per-line confidence decisions. On 20 English JamendoLyrics songs, the single model `nla-t-v2` has a median word-onset error of 0.045 s with 94.7% of words within 0.3 s (6 of the songs were used for tuning)<br>
-  [Document](./docs/research/lyrics-alignment_EN.md) · [Code](https://github.com/cwuom/neri-lyric-alignment) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **On-device real-time vocal separation**<br>
-  The two separation models of karaoke mode, streaming scheduling, CPU and NPU inference, and measured energy. On the 50 test songs of MUSDB18-HQ, the mean whole-song vocal SDR is 7.64 dB (Standard) and 10.90 dB (Ultra)<br>
-  [Document](./docs/research/vocal-separation_EN.md) · [Code](https://github.com/cwuom/neri-vocal-separation) · [Models](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-**Other documents:**
-
-| Document | Content |
-| :--- | :--- |
-| [Music emotion and high points](./docs/research/music-emotion-recognition_EN.md) | Mood estimation and high-point detection from acoustic features and lyrics |
-| [Audio DSP](./docs/research/audio-dsp_EN.md) | The native effects engine (equalisation, compression, limiting, reverb and more) and per-track loudness normalisation |
-| [USB exclusive output](./docs/research/usb-exclusive-output_EN.md) | A user-space USB Audio Class 1/2 driver, asynchronous feedback and resampling |
-| [Synchronized playback](./docs/research/synchronized-playback_EN.md) | Clock synchronisation and start alignment for online Listen Together and LAN playback |
-| [Data sync](./docs/research/data-sync_EN.md) | Archive-based sync over GitHub / WebDAV and conflict handling |
-| [Library management](./docs/research/saf-download-storage_EN.md) | Downloading, adding songs, scanning and resumable folder migration on the Storage Access Framework |
-| [Benchmark summary](./docs/benchmarks/README_EN.md) | The main measurements of all documents and their test environments |
-| [Resource origins and licence scope](./docs/research/resources-and-licensing_EN.md) | Licences of code, model weights, training data, icons and documents |
-
-**How to cite**: cite the project with [`CITATION.cff`](./CITATION.cff) in the repository root. "Cite this repository" on GitHub generates APA and BibTeX from it. If you use the lyric alignment or vocal separation method or models, also cite the matching DOI above. Ready-made BibTeX entries are under [How to cite](./docs/research/README_EN.md#how-to-cite). When citing specific numbers, give the document name and the commit.
 
 ## Questions
 
