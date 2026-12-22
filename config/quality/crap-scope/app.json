@@ -235,9 +235,7 @@
       "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
-        "NowPlayingScreen",
         "resolveNowPlayingCoverPagePresentation",
-        "NowPlayingScreen$lambda$153$0$2$0$1",
         "NowPlayingScreen$lambda$153$0$2$0$1$23",
         "NowPlayingScreen$lambda$153$0$2$0$1$24",
         "NowPlayingScreen$lambda$153$0$2$0$1$25",
