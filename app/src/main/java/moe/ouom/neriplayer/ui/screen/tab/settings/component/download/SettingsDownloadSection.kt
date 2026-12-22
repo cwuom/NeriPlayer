@@ -144,6 +144,14 @@ private fun SettingsDownloadExpandedContent(
                 bottom = if (indentContent) 8.dp else 0.dp
             )
     ) {
+        AutoDownloadFavoritesSetting(
+            highlightTargetId = highlightTargetId,
+            highlightPulse = highlightPulse,
+            onHighlightFinished = onHighlightFinished
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
         AutoSettingSpecSwitchItem(
             setting = AutoSettingsSchema.download.downloadMetadataPostProcessingEnabled,
             highlightTargetId = highlightTargetId,

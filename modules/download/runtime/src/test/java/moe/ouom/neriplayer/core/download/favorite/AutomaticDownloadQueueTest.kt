@@ -1,0 +1,171 @@
+package moe.ouom.neriplayer.core.download.favorite
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.host.DownloadCredentials
+import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
+import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
+import moe.ouom.neriplayer.core.download.host.DownloadHosts
+import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
+import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
+import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.verifyNoInteractions
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
+class AutomaticDownloadQueueTest {
+    @get:Rule
+    val directory = TemporaryFolder()
+
+    private val fixture = DownloadExecutionRoomFixture()
+    private val manager = GlobalDownloadManager
+    private val sources = mock(DownloadSourceServices::class.java)
+    private val capabilities = mock(NetworkCapabilities::class.java)
+    private var previousDatabase: NeriUserDataDatabase? = null
+    private var previousHosts: DownloadHostBindings? = null
+    private var previousManagerJobs = emptySet<Job>()
+    private var previousSnapshotJobs = emptySet<Job>()
+    private lateinit var context: Context
+
+    @Before
+    fun prepareFixture() {
+        previousManagerJobs = managerJobs()
+        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
+        val connectivity = mobileConnectivity()
+        val files = directory.newFolder("files")
+        val external = directory.newFolder("external")
+        context = object : ContextWrapper(fixture.context) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = files
+            override fun getExternalFilesDir(type: String?): File = external
+            override fun getSystemService(name: String): Any? =
+                if (name == CONNECTIVITY_SERVICE) connectivity else super.getSystemService(name)
+        }
+        previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
+            environment = object : DownloadEnvironment {
+                override val applicationContext: Context get() = context
+                override val sharedOkHttpClient = OkHttpClient()
+                override val instrumentationTestActive = true
+                override fun recordDownloadBytes(networkType: TrafficNetworkType, bytes: Long) = Unit
+                override suspend fun mobileDataHighRiskPromptEnabled(): Boolean = true
+                override suspend fun awaitInteractiveContent() = Unit
+                override fun scheduleQuarantineRecovery(context: Context) = Unit
+            },
+            sources = sources,
+            lyrics = mock(DownloadLyricServices::class.java),
+            credentials = mock(DownloadCredentials::class.java),
+            playback = mock(DownloadedPlaybackHost::class.java)
+        ))
+    }
+
+    @After
+    fun closeFixture() = runBlocking {
+        try {
+            withTimeout(5_000L) {
+                managerJobs().filterNot { it in previousManagerJobs }.forEach { it.cancelAndJoin() }
+                ManagedDownloadStorage.snapshotJobsForTest()
+                    .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
+            }
+            val tasks = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
+            manager.taskStore.removeDownloadTasks(tasks)
+            tasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(tasks.keys)
+        } finally {
+            DownloadHosts.replaceForTest(previousHosts)
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun `wifi starts fetching the queued song`() = runBlocking {
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
+
+        withTimeout(10_000L) {
+            AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_000L)))
+            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+        }
+    }
+
+    @Test
+    fun `mobile data keeps the songs queued for wifi without asking`() = runBlocking {
+        val songs = listOf(testSong(92_001L), testSong(92_002L))
+
+        withTimeout(10_000L) { AutomaticDownloadQueue.enqueue(context, songs) }
+        delay(500.milliseconds)
+
+        val operations = fixture.operationDao.findAll()
+        assertEquals(songs.map { it.stableKey() }.toSet(), operations.map { it.stableKey }.toSet())
+        assertEquals(setOf("QUEUED"), operations.map { it.state }.toSet())
+        assertEquals(setOf(null), operations.map { it.batchId }.toSet())
+        operations.forEach { operation ->
+            val request = DownloadExecutionRoomStore.read(context, operation.operationId)
+            assertEquals(false, request?.userInitiated)
+            assertEquals(true, request?.requiresWifiNetwork)
+        }
+        assertNull(manager.networkPolicy.currentInterruptionRequest)
+        verifyNoInteractions(sources)
+    }
+
+    @Test
+    fun `asking twice keeps one queued operation and local files are skipped`() = runBlocking {
+        val song = testSong(92_003L)
+        val localFile = testSong(92_004L).copy(localFilePath = "/storage/emulated/0/Music/a.mp3")
+
+        withTimeout(10_000L) {
+            AutomaticDownloadQueue.enqueue(context, listOf(song, localFile))
+            AutomaticDownloadQueue.enqueue(context, listOf(song))
+            AutomaticDownloadQueue.enqueue(context, listOf(localFile))
+        }
+
+        assertEquals(listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    private fun managerJobs(): Set<Job> = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
+
+    private fun mobileConnectivity(): ConnectivityManager {
+        val network = mock(Network::class.java)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(true)
+        `when`(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)).thenReturn(true)
+        `when`(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)).thenReturn(true)
+        return mock(ConnectivityManager::class.java).also { connectivity ->
+            `when`(connectivity.activeNetwork).thenReturn(network)
+            `when`(connectivity.getNetworkCapabilities(network)).thenReturn(capabilities)
+        }
+    }
+}

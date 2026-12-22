@@ -861,6 +861,7 @@ class SettingsPageTest {
         assertEquals(SettingsPage.Storage, pageOf("download_directory_uri"))
         assertEquals(SettingsPage.Storage, pageOf("download_file_name_template"))
         assertEquals(SettingsPage.Downloads, pageOf("download_parallelism"))
+        assertEquals(SettingsPage.Downloads, pageOf("auto_download_favorites_enabled"))
         assertEquals(SettingsPage.Downloads, pageOf("download_metadata_post_processing_enabled"))
     }
 

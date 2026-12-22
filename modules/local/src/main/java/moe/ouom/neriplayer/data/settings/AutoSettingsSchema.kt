@@ -1652,6 +1652,15 @@ object AutoSettingsSchema {
             iconRes = CoreCommonR.drawable.ic_bilibili
         )
 
+        @AutoSetting(order = 45)
+        val autoDownloadFavoritesEnabled = autoSwitchSetting(
+            key = "auto_download_favorites_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_auto_download_favorites,
+            descriptionRes = CoreCommonR.string.settings_auto_download_favorites_desc,
+            icon = AutoSettingIcon.PlaylistFavorite
+        )
+
         @AutoSetting(order = 50)
         val downloadMetadataPostProcessingEnabled = autoSwitchSetting(
             key = "download_metadata_post_processing_enabled",

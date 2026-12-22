@@ -1,0 +1,72 @@
+package moe.ouom.neriplayer.core.download.favorite
+
+import android.content.Context
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.execution.persistence.IN_FLIGHT_OPERATION_STATES
+import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
+
+/** 不由用户逐首点击触发的下载：写入持久队列，有 WIFI 时立即开始，否则等 WIFI 恢复 */
+internal object AutomaticDownloadQueue {
+    private const val TAG = "AutomaticDownloadQueue"
+
+    suspend fun enqueue(context: Context, songs: List<SongItem>) {
+        val pending = songs.notDownloaded().distinctBy(SongItem::stableKey)
+        if (pending.isEmpty()) return
+        val songKeys = pending.map(SongItem::stableKey)
+        val admission = GlobalDownloadManager.admission
+        val ticket = admission.awaitDownloadAdmissionTicketForStableKeys(context, songKeys)
+        if (!GlobalDownloadManager.catalogDeletion.awaitDownloadedSongDeletion(songKeys)) {
+            waitForDeleteCleanup(context, pending, songKeys, ticket)
+            return
+        }
+        var queued = 0
+        admission.admitDownloadMutationForStableKeys(context, ticket, songKeys) {
+            queued = stage(context, pending, songKeys)
+        }
+        NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
+        if (queued > 0) start(context)
+    }
+
+    private fun start(context: Context) {
+        if (context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
+            GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason = "automatic_download_queued")
+        } else {
+            // 流量下唤醒共享泵会弹出「WIFI 已断开」的确认框，用户只是点了收藏
+            WifiBoundDownloadWakeWorker.scheduleAll(context)
+        }
+    }
+
+    private suspend fun stage(context: Context, songs: List<SongItem>, songKeys: List<String>): Int {
+        if (!GlobalDownloadManager.cancellationRecovery.clearSongCancellationForFreshStart(context, songKeys)) return 0
+        val inFlight = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
+            context = context,
+            songKeys = songKeys,
+            states = IN_FLIGHT_OPERATION_STATES,
+            excludeUserStoppedOperations = true
+        ).keys
+        // 不能走 startBatchDownload：Android 14 起非用户发起的批次可能被标成 RUNNING 后无人执行，一直停在 0%
+        return GlobalDownloadManager.admission.stageAndPromotePendingDownloadQueue(
+            context = context,
+            songs = songs.filterNot { it.stableKey() in inFlight },
+            userInitiated = false
+        ).operationIds.size
+    }
+
+    private suspend fun waitForDeleteCleanup(
+        context: Context,
+        songs: List<SongItem>,
+        songKeys: List<String>,
+        ticket: Long
+    ) {
+        val waiting = GlobalDownloadManager.deleteWaitingTasks
+        if (waiting.deferDownloadForDeleteCleanup(context, songs, userInitiated = false, admissionTicket = ticket)) {
+            waiting.scheduleDeleteCleanupRetry(context, songKeys, ticket)
+        }
+    }
+}
