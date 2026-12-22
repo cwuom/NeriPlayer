@@ -16,11 +16,11 @@ Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
 <p><strong>Ücretsiz · Açık kaynak · Reklamsız</strong></p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img height="42" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="284" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
-  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img height="42" alt="Masaüstü uygulamasını indir" src="https://img.shields.io/badge/Masa%C3%BCst%C3%BC-6B7280?style=for-the-badge" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="144" alt="Masaüstü uygulamasını indir" src="https://img.shields.io/badge/Masa%C3%BCst%C3%BC-6B7280?style=for-the-badge" /></a>
   &nbsp;
-  <a href="https://neri.kano.kim/en/"><img height="42" alt="Web sitesi (İngilizce)" src="https://img.shields.io/badge/Web_sitesi-6B7280?style=for-the-badge" /></a>
+  <a href="https://neri.kano.kim/en/"><img width="155" alt="Web sitesi (İngilizce)" src="https://img.shields.io/badge/Web_sitesi-6B7280?style=for-the-badge" /></a>
 </p>
 
 <p>

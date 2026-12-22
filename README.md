@@ -15,11 +15,11 @@
 <p><strong>免费 · 开源 · 没有广告</strong></p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img height="42" alt="下载安卓版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E5%8D%93%E7%89%88-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="150" alt="下载安卓版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E5%8D%93%E7%89%88-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
-  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img height="42" alt="下载电脑版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E7%94%B5%E8%84%91%E7%89%88-6B7280?style=for-the-badge" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="120" alt="下载电脑版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E7%94%B5%E8%84%91%E7%89%88-6B7280?style=for-the-badge" /></a>
   &nbsp;
-  <a href="https://neri.kano.kim"><img height="42" alt="去官网看看" src="https://img.shields.io/badge/%E5%8E%BB%E5%AE%98%E7%BD%91%E7%9C%8B%E7%9C%8B-6B7280?style=for-the-badge" /></a>
+  <a href="https://neri.kano.kim"><img width="120" alt="去官网看看" src="https://img.shields.io/badge/%E5%8E%BB%E5%AE%98%E7%BD%91%E7%9C%8B%E7%9C%8B-6B7280?style=for-the-badge" /></a>
 </p>
 
 <p>

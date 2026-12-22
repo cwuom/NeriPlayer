@@ -16,11 +16,11 @@ Search them, save them, and play them from a single queue.
 <p><strong>Free · Open source · No ads</strong></p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img height="42" alt="Download for Android" src="https://img.shields.io/badge/Download_for_Android-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="330" alt="Download for Android" src="https://img.shields.io/badge/Download_for_Android-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
-  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img height="42" alt="Get the desktop app" src="https://img.shields.io/badge/Desktop_app-6B7280?style=for-the-badge" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="174" alt="Get the desktop app" src="https://img.shields.io/badge/Desktop_app-6B7280?style=for-the-badge" /></a>
   &nbsp;
-  <a href="https://neri.kano.kim/en/"><img height="42" alt="Visit the website" src="https://img.shields.io/badge/Website-6B7280?style=for-the-badge" /></a>
+  <a href="https://neri.kano.kim/en/"><img width="126" alt="Visit the website" src="https://img.shields.io/badge/Website-6B7280?style=for-the-badge" /></a>
 </p>
 
 <p>
