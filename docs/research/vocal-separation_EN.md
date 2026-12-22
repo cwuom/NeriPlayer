@@ -219,7 +219,7 @@ The Standard model is a band-split U-Net on the complex spectrogram with a dual-
    | 1504 | 16,193 Hz | 64 | 8 |
    | 2048 | 22,050 Hz | 136 | 4 |
 
-2. Encoder and decoder. Each has two levels with 2 convolution blocks per level; the width grows from 64 to 128 and is 192 in the bottleneck. A block computes $x+\mathrm{PW}_2(\mathrm{GELU}(\mathrm{PW}_1(\mathrm{BN}(\mathrm{DW}_{3\times3}(x)))))$, where DW is a depthwise convolution and PW a $1\times1$ convolution, with an expansion factor of 3. The first downsampling halves both the band and the time dimension; the second only increases the number of channels. Skip connections are concatenated and fused by a $1\times1$ convolution.
+2. Encoder and decoder. Each has two levels with 2 convolution blocks per level; the width grows from 64 to 128 and is 192 in the bottleneck. A block computes $x+\mathrm{PW_2}(\mathrm{GELU}(\mathrm{PW_1}(\mathrm{BN}(\mathrm{DW_{3\times3}}(x)))))$, where DW is a depthwise convolution and PW a $1\times1$ convolution, with an expansion factor of 3. The first downsampling halves both the band and the time dimension; the second only increases the number of channels. Skip connections are concatenated and fused by a $1\times1$ convolution.
 3. Bottleneck. Five dual-path Transformer layers operate on a grid of 42 bands by 128 frames. Each layer applies self-attention first along time and then along bands, with 4 heads of 48 dimensions, a feed-forward expansion of 3 and a RoPE base of 10000.
 4. Mask head. A two-layer perceptron per band outputs the complex mask $M$. Its hidden width is 4 times the input width of the band, limited to the range 64 to 192. The mask is multiplied with the input inside the graph: $\hat V=M\odot X$.
 
@@ -597,7 +597,7 @@ With $\theta_0$ and $\theta_1$ the weights before and after a stage, weight arit
 
 ![Validation curves of the first four runs and level errors of the later ones](./images/vocal/training.en.png)
 
-*Figure: (a–c) validation during the first four runs: vocal SDR on windows of the 14 validation songs, missing accompaniment, and the share of false removal in 618 s without vocals. `e38_adv` gives up SDR for a more complete accompaniment; its change is halved in `mhh`. (d) $L_{dip}$ on the training windows of the later stages; `e60c` includes real songs, so its values are not directly comparable with the other two.*
+*Figure: (a–c) validation during the first four runs: vocal SDR on windows of the 14 validation songs, missing accompaniment, and the share of false removal in 618 s without vocals. `e38_adv` gives up SDR for a more complete accompaniment; its change is halved in `mhh`. (d) The loss for the worst level errors on the training windows of the later stages; `e60c` includes real songs, so its values are not directly comparable with the other two.*
 
 ### 5.5 8-bit quantisation
 
@@ -1278,7 +1278,7 @@ The 50 test songs of MUSDB18-HQ, whole songs, 8-bit, 4% window overlap. The mode
 
 ![Difference per song on the 50 test songs](./images/vocal/test-songs.en.png)
 
-*Figure: `nvs-p-v5` minus `nvs-p-v4` for each test song, sorted. Blue dots are improvements, red crosses are losses; the line and band are the median and its 95% interval. The $p$ values in the figure are Holm-corrected over the four panels.*
+*Figure: `nvs-p-v5` minus `nvs-p-v4` for each test song, sorted. Blue dots are improvements, red crosses are losses; the line and band are the median and its 95% interval. The p values in the figure are Holm-corrected over the four panels.*
 
 The direction of the change is clear. Where the accompaniment is too soft, it is now 2.57 dB too soft on average instead of 3.67 dB, with an improvement in all 50 songs. In return, the added energy grows slightly in 47 songs, by about 0.15 dB. SDR rises in most songs, but by little. False removal without vocals is rare in both versions, 4 s less by the loose criterion and 1 s more by the strict one, which cannot be regarded as a change. The 1.11% of `nvs-p-v4` differs from the 1.04% in Section 8.1 because 8-bit weights are used here and floating-point weights there.
 
