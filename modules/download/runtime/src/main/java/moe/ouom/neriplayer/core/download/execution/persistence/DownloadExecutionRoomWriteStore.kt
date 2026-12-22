@@ -84,6 +84,7 @@ internal class DownloadExecutionRoomWriteStore(
                         ?.stateBits?.and(DownloadBatchState.USER_MOBILE_ALLOWED) == DownloadBatchState.USER_MOBILE_ALLOWED
                 }
             } == true
+            val wifiOnly = !effectiveUserInitiated && (request.wifiOnly || existingRequest?.wifiOnly == true)
             val requestWithMonotonicIntent = request.copy(
                 // 迟到的排队快照不能撤销执行器已经绑定的代次
                 attemptId = maxOf(request.attemptId ?: 0L, existingRequest?.attemptId ?: 0L)
@@ -91,7 +92,8 @@ internal class DownloadExecutionRoomWriteStore(
                 userInitiated = effectiveUserInitiated,
                 requiresFreshTransfer = request.requiresFreshTransfer ||
                     existingRequest?.requiresFreshTransfer == true,
-                requiresWifiNetwork = request.requiresWifiNetwork && !batchAllowsMobile
+                requiresWifiNetwork = wifiOnly || (request.requiresWifiNetwork && !batchAllowsMobile),
+                wifiOnly = wifiOnly
             )
             val persistedRequest = when {
                 restartForNewAttempt -> requestWithMonotonicIntent.copy(
@@ -149,7 +151,7 @@ internal class DownloadExecutionRoomWriteStore(
     }
 
     /**
-     * 停掉的任务改回仅 WIFI，并脱离原批次
+     * 停掉的任务交给自动下载：改回仅 WIFI，并脱离原批次
      *
      * 流量许可记在批次上，任务还属于批次的话，下一次写入又会变回允许流量
      * 批次成员不改：成员按 operationId 等这首歌完成，标成取消反而会挡住它的收尾
@@ -159,7 +161,13 @@ internal class DownloadExecutionRoomWriteStore(
         request: DownloadExecutionRequest,
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ) {
-        val wifiRequest = request.copy(requiresWifiNetwork = true, batchId = null, batchGeneration = null)
+        val wifiRequest = request.copy(
+            requiresWifiNetwork = true,
+            wifiOnly = true,
+            userInitiated = false,
+            batchId = null,
+            batchGeneration = null
+        )
         val persistedNetworkPolicy = database.withTransaction {
             val dao = database.downloadOperationDao()
             val header = dao.findHeader(request.operationId) ?: return@withTransaction null
@@ -655,7 +663,7 @@ internal class DownloadExecutionRoomWriteStore(
                 return@withTransaction null
             }
             if (request.userInitiated) return@withTransaction request
-            val promoted = request.copy(userInitiated = true)
+            val promoted = request.copy(userInitiated = true, wifiOnly = false)
             if (
                 dao.updateRequestPayload(
                     operationId = normalizedOperationId,

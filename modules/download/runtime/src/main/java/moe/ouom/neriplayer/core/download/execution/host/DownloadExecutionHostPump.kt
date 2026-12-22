@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.scheduling.deadline.DownloadRetryDeadlineWakeCoordinator
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
+import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadPumpSelectionMetrics
@@ -32,6 +33,8 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 internal data class PumpCandidateSelection(
     val requests: List<DownloadExecutionRequest>,
@@ -77,7 +80,7 @@ internal class DownloadExecutionPumpSelection(
         val selectionStartedNs = System.nanoTime()
         val pumpQueryLimit = scheduling.configuredDispatchWindow(context)
         val candidates = mutableListOf<DownloadExecutionRequest>()
-        val observed = CandidateObservations()
+        val observed = CandidateObservations(context)
         var nextRetryAtMs: Long? = null
         var rowsRead = 0
         var pagesRead = 0
@@ -173,7 +176,13 @@ internal class DownloadExecutionPumpSelection(
         )
     }
 
-    private class CandidateObservations {
+    private class CandidateObservations(context: Context) {
+        /** 没有 WIFI 时跳过自动下载的歌曲，否则成百首会先于用户点的下载逐首空跑一遍 */
+        val skipsWifiOnly by lazy {
+            (context.currentDownloadNetworkTypeOrNull() != TrafficNetworkType.WIFI).also { skips ->
+                if (skips) WifiBoundDownloadWakeWorker.scheduleAll(context)
+            }
+        }
         val operationIds = mutableSetOf<String>()
         val stableKeys = mutableSetOf<String>()
         var hasSchedulableRequest = false
@@ -193,6 +202,7 @@ internal class DownloadExecutionPumpSelection(
         observed: CandidateObservations,
         candidates: MutableList<DownloadExecutionRequest>
     ) {
+        if (request.wifiOnly && observed.skipsWifiOnly) return
         val graceDelayMs = pendingUidtGraceDelayMs(context, request)
         if (graceDelayMs > 0L) {
             // 即使同曲目的 replacement 已经尝试过，用户发起的数据传输任务 grace 仍需

@@ -76,13 +76,13 @@ internal object AutomaticDownloadQueue {
         )
     }
 
-    /** 停掉的旧任务会被恢复复用，其中允许流量的要先收回，否则自动下载会沿用当时的许可 */
+    /** 停掉的旧任务会被恢复复用，先改成自动下载的任务，否则会沿用当时的流量许可 */
     private suspend fun releaseStoppedOperationsToWifi(context: Context, songKeys: List<String>) {
         DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
             context = context,
             songKeys = songKeys,
             states = EXPLICIT_RESUME_SOURCE_STATES
-        ).values.filterNot { it.requiresWifiNetwork }.forEach { request ->
+        ).values.filterNot { it.wifiOnly }.forEach { request ->
             DownloadExecutionRoomStore.releaseStoppedOperationToWifi(context, request)
         }
     }

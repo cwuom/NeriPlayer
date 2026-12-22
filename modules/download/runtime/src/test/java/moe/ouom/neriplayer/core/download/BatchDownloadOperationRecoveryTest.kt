@@ -660,7 +660,7 @@ class BatchDownloadOperationRecoveryTest {
         assertTrue(singleBody.contains("findReadableOperationsBySongKeys("))
         assertTrue(singleBody.contains("inFlightRequestToRecover"))
         assertTrue(roomSource.contains("internal suspend fun promoteUserInitiatedOperationImpl("))
-        assertTrue(roomSource.contains("request.copy(userInitiated = true)"))
+        assertTrue(roomSource.contains("request.copy(userInitiated = true, wifiOnly = false)"))
         assertTrue(roomSource.contains("val effectiveUserInitiated = request.userInitiated ||"))
         assertTrue(roomSource.contains("existingRequest?.userInitiated == true"))
         assertTrue(

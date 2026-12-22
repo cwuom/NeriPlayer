@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.core.player.download.network.DownloadNetworkRecoveryMonitor
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
@@ -110,6 +111,18 @@ internal suspend fun durableNetworkPolicyBySongKey(
             error
         )
         emptyMap()
+    }
+}
+
+private suspend fun wifiOnlySongKeys(context: Context): Set<String> {
+    return try {
+        NeriUserDataDatabase.getInstance(context).downloadOperationDao()
+            .findWifiOnlyStableKeys(NETWORK_POLICY_OPERATION_STATES).toSet()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "读取自动下载歌曲失败，仍计入移动网络确认: error=${error.message}", error)
+        emptySet()
     }
 }
 
@@ -343,7 +356,8 @@ internal class DownloadNetworkPolicy(
             durableSongKeys = durableSongKeys,
             policyBoundSongKeys = policyBoundSongKeys,
             affectedSongKeys = affectedSongKeys,
-            batchIdentities = batchIdentities
+            batchIdentities = batchIdentities,
+            wifiOnlySongKeys = wifiOnlySongKeys(appContext)
         )
     }
 

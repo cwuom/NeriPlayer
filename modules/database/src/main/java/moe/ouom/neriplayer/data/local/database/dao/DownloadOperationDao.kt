@@ -148,6 +148,13 @@ interface DownloadOperationDao {
         operationIds: List<String>
     ): List<DownloadOperationNetworkPolicyRow>
 
+    /** 自动下载的歌曲只等 WIFI，不算进移动网络确认的数量 */
+    @Query(
+        "SELECT stable_key FROM download_operation WHERE state IN (:states) " +
+            "AND stop_requested_by_user = 0 AND instr(source_hint_json, ',\"wifiOnly\":true,') > 0"
+    )
+    suspend fun findWifiOnlyStableKeys(states: List<String>): List<String>
+
     @Query(
         "UPDATE download_operation SET library_id = :libraryId, state = 'QUEUED', " +
             "updated_at_ms = MAX(updated_at_ms + 1, :updatedAtMs), " +

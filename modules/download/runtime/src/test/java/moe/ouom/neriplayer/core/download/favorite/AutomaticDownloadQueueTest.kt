@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
@@ -191,7 +192,72 @@ class AutomaticDownloadQueueTest {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
 
         val operation = fixture.operationDao.findAll().single { it.stableKey == song.stableKey() && !it.stopRequestedByUser }
-        assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.requiresWifiNetwork)
+        val requeued = DownloadExecutionRoomStore.read(context, operation.operationId)
+        assertEquals(true, requeued?.requiresWifiNetwork)
+        assertEquals(true, requeued?.wifiOnly)
+    }
+
+    @Test
+    fun `mobile data allowed for other downloads is not spent on automatic ones`() = runBlocking {
+        val song = testSong(92_012L)
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+        val operationId = fixture.operationDao.findAll().single().operationId
+        manager.networkPolicy.overrideMobileDataAllowedForTest(true)
+
+        try {
+            manager.scheduling.wakeDownloadExecutionPump(context, reason = "test_manual_download")
+            delay(500.milliseconds)
+            assertEquals("QUEUED", fixture.state(operationId))
+
+            // WIFI 在选中之后才断开时，由执行入口拦下
+            DownloadExecutionRoomStore.updateState(context, operationId, "RUNNING")
+            assertEquals(
+                DownloadExecutionResult.NetworkPolicyWaiting,
+                withTimeout(10_000L) { manager.executeDownloadOperation(context, song, operationId) }
+            )
+            assertTrue(manager.networkPolicy.mobileDataOverrideAllowed)
+            assertNull(manager.networkPolicy.currentInterruptionRequest)
+            verifyNoInteractions(sources)
+        } finally {
+            manager.networkPolicy.overrideMobileDataAllowedForTest(false)
+        }
+    }
+
+    @Test
+    fun `reopening the app on mobile data only asks about downloads the user started`() = runBlocking {
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_013L)))) }
+
+        try {
+            manager.requestPendingDownloadRecoveryDecisionIfNeeded(context, reason = "test_reopen")
+            delay(500.milliseconds)
+            assertNull(manager.networkPolicy.currentInterruptionRequest)
+
+            fixture.upsert(request(testSong(92_014L)), "QUEUED")
+            withTimeout(10_000L) {
+                manager.requestPendingDownloadRecoveryDecisionIfNeeded(context, reason = "test_reopen_again")
+                while (manager.networkPolicy.currentInterruptionRequest == null) delay(20.milliseconds)
+            }
+            assertEquals(1, manager.networkPolicy.currentInterruptionRequest?.taskCount)
+        } finally {
+            manager.networkPolicy.dismissInterruptionRequest()
+        }
+    }
+
+    @Test
+    fun `an automatic song the user downloads by hand stays the user's download`() = runBlocking {
+        val song = testSong(92_015L)
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+        val operationId = fixture.operationDao.findAll().single().operationId
+        assertEquals(true, fixture.read(operationId)?.wifiOnly)
+
+        withTimeout(10_000L) {
+            manager.admission.stageAndPromotePendingDownloadQueue(context, listOf(song), userInitiated = true)
+            assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song)))
+        }
+
+        val request = fixture.read(fixture.operationDao.findAll().single().operationId)
+        assertEquals(true, request?.userInitiated)
+        assertEquals(false, request?.wifiOnly)
     }
 
     @Test
