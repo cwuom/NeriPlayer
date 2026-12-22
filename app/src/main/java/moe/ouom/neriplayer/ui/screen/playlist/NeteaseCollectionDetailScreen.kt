@@ -23,8 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/10
  */
 
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -78,10 +76,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
-import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
-import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,43 +99,51 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlin.random.Random
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
+import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
+import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
+import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
 import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
-import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
-import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
-import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
-import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.search.playlistSearchValues
-import kotlin.random.Random
-import moe.ouom.neriplayer.R as AppR
 
 internal fun isNeteaseCollectionHeaderForRoute(
     header: NeteaseCollectionHeader?,
@@ -202,7 +204,7 @@ fun NeteasePlaylistDetailScreen(
     }
 
     DetailScreen(
-        ui = ui,
+        ui = ui.copy(tracks = rememberModPlaylist(ShownPlaylist("netease", playlist.id.toString(), playlist.name), ui.tracks)),
         playlistId = playlist.id,
         playlistSource = "netease",
         initialCoverUrl = playlist.picUrl,

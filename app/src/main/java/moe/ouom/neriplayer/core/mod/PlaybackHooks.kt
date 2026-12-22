@@ -1,0 +1,176 @@
+package moe.ouom.neriplayer.core.mod
+
+import androidx.media3.common.Player
+import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.insight.ChorusSpan
+import moe.ouom.neriplayer.data.model.insight.TrackInsight
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.hook.ClimaxSpan
+import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.hook.MoodPart
+import moe.ouom.neriplayer.mod.hook.SongAnalysis
+import moe.ouom.neriplayer.mod.hook.SungLine
+import moe.ouom.neriplayer.mod.hook.SungWord
+import moe.ouom.neriplayer.mod.hook.reportAnalysis
+import moe.ouom.neriplayer.mod.hook.reportCompleted
+import moe.ouom.neriplayer.mod.hook.reportLibrary
+import moe.ouom.neriplayer.mod.hook.reportLine
+import moe.ouom.neriplayer.mod.hook.reportQueue
+import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
+import moe.ouom.neriplayer.ui.component.insight.observeTrackInsight
+
+/** 连着切歌时不必每一首都去问 */
+private const val SETTLE_MILLIS = 1_000L
+private const val QUEUE_QUIET_MILLIS = 300L
+private const val LIBRARY_QUIET_MILLIS = 1_000L
+
+/** 跟着播放器走的钩子和事件。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
+internal suspend fun followPlaybackHooks(manager: ModManager, playback: ModPlayback, playlists: () -> Flow<*>): Unit = coroutineScope {
+    launch { manager.whileWanted(ModHook.TrackCompleted) { PlayerScriptPort.completedSongs.collect(manager::reportCompleted) } }
+    launch { manager.whileWanted(ModHook.QueueChanged) { reportQueueChanges(manager) } }
+    launch { manager.whileWanted(ModHook.LibraryChanged) { reportLibraryChanges(manager, playlists()) } }
+    launch { manager.whileWanted(ModHook.LyricLine, ModHook.LyricWord) { reportLyrics(manager) } }
+    launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
+    launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback) } }
+    launch { manager.whileWanted(ModHook.ArrangeQueue) { arrangeQueues(playback) } }
+    launch { manager.whileWanted(ModHook.LoadMetadata, ModHook.LoadCover) { correctSongs(manager, playback) } }
+}
+
+private suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: suspend () -> Unit) {
+    mods.map { wanted.any(hooks::isActive) }.distinctUntilChanged().collectLatest { if (it) follow() }
+}
+
+/** 正在播放的歌。打开应用时恢复的上一首要等真的开始播放才算，不为它启动模组 */
+private fun startedSongs() = PlayerManager.currentSongFlow.filterNotNull().distinctUntilChangedBy(SongItem::stableKey)
+
+private suspend fun awaitPlaying() = PlayerManager.isPlayingFlow.first { it }
+
+@OptIn(FlowPreview::class)
+private suspend fun reportQueueChanges(manager: ModManager) =
+    PlayerManager.currentQueueFlow.drop(1).debounce(QUEUE_QUIET_MILLIS).collect { manager.reportQueue(it.size, PlayerScriptPort.queueIndex) }
+
+@OptIn(FlowPreview::class)
+private suspend fun reportLibraryChanges(manager: ModManager, playlists: Flow<*>) =
+    playlists.drop(1).debounce(LIBRARY_QUIET_MILLIS).collect { manager.reportLibrary() }
+
+private suspend fun reportLyrics(manager: ModManager) {
+    var last: PlayingLyricLine? = null
+    PlayerScriptPort.provideLyricLines(true)
+    try {
+        combine(
+            PlayerScriptPort.lyricLine, PlayerManager.isPlayingFlow, PlayerManager.playbackSoundStateFlow.map { it.speed }.distinctUntilChanged(), ::Triple
+        ).collect { (line, playing, speed) ->
+            val song = PlayerManager.currentSongFlow.value ?: return@collect
+            // 换行时行里带着准确的位置，暂停和变速时没有新的行，用播放器此刻的位置
+            val position = if (line != null && line !== last) line.positionMs else PlayerManager.playbackPositionFlow.value
+            last = line
+            manager.reportLine(song, sungLine(line, song.stableKey()), playing, position, speed, System.currentTimeMillis())
+        }
+    } finally {
+        PlayerScriptPort.provideLyricLines(false)
+    }
+}
+
+/** 歌词还没加载、属于上一首歌，或者两句之间，都当作没有在唱 */
+internal fun sungLine(line: PlayingLyricLine?, songKey: String): SungLine {
+    val entry = line?.entry?.takeIf { line.songKey == songKey } ?: return SungLine(-1, "", null, 0L, 0L, emptyList())
+    fun inSong(lyricMs: Long) = max(0L, lyricMs - line.offsetMs)
+    var from = 0
+    val words = entry.words.orEmpty().mapNotNull { word ->
+        val to = (from + word.charCount).coerceAtMost(entry.text.length)
+        val text = entry.text.substring(from, to)
+        from = to
+        if (text.isEmpty()) null else SungWord(text, inSong(word.startTimeMs), inSong(word.endTimeMs))
+    }
+    return SungLine(line.index, entry.text, line.translation, inSong(entry.startTimeMs), inSong(entry.endTimeMs), words)
+}
+
+/** 结论可能晚于开始播放才算出来，也可能先有高潮再有情绪，有变化就再送一次 */
+private suspend fun reportAnalysis(manager: ModManager) = startedSongs().collectLatest { song ->
+    awaitPlaying()
+    observeTrackInsight(
+        song.stableKey(), NeteaseTrackInsightSource.subjectOf(song)?.toString(), PlayerManager.playbackDurationFlow.value.takeIf { it > 0L },
+        AppContainer.trackInsightRepo, AppContainer.settingsRepo
+    ).map { it.insight }.filterNotNull().distinctUntilChanged().collect { insight ->
+        analysisOf(insight)?.let { manager.reportAnalysis(song, it) }
+    }
+}
+
+internal fun analysisOf(insight: TrackInsight): SongAnalysis? {
+    val mood = insight.mood
+    // 粗略估计的主高潮还没有得到印证，应用自己也不画出来
+    val chorus = insight.chorus?.takeIf { !it.tentative }
+    if (mood == null && chorus == null) return null
+    return SongAnalysis(
+        bpm = mood?.bpm,
+        climaxes = chorus?.let { listOf(it.main) + it.others }.orEmpty().sortedBy(ChorusSpan::startMs).map { ClimaxSpan(it.startMs, it.endMs) },
+        moods = mood?.moods.orEmpty().map { MoodPart(it.mood.storageKey, it.weight, energy = it.mood.arousal, brightness = it.mood.valence) },
+        tags = mood?.tags.orEmpty()
+    )
+}
+
+/** 提前问，等到这首放完才问会让两首歌之间断开 */
+private suspend fun chooseNextSongs(playback: ModPlayback) = startedSongs().collectLatest { song ->
+    awaitPlaying()
+    delay(SETTLE_MILLIS)
+    if (PlayerScriptPort.queueIsShared || PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_ONE) return@collectLatest
+    // 随机播放时下一首还没有定下来
+    val next = if (PlayerManager.shuffleModeFlow.value) null else PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
+    val chosen = playback.next(song, next) ?: return@collectLatest
+    if (chosen.sameIdentityAs(song) || next != null && chosen.sameIdentityAs(next)) return@collectLatest
+    withContext(Dispatchers.Main) { PlayerManager.addToQueueNext(chosen) }
+}
+
+/** 点的那首歌马上就放，队列随后换成排好的。模组自己放的队列不再拿去问，不然会没完没了 */
+private suspend fun arrangeQueues(playback: ModPlayback) = PlayerManager.playbackCommandFlow.filter {
+    it.type == "PLAY_PLAYLIST" && it.source == PlaybackCommandSource.LOCAL
+}.collectLatest { command ->
+    val songs = command.queue.orEmpty()
+    val index = command.currentIndex ?: return@collectLatest
+    if (index !in songs.indices || PlayerScriptPort.queueIsShared || PlayerModPlayer.startedByMod(songs)) return@collectLatest
+    val arranged = playback.arrange(songs, index)
+    if (arranged !== songs) withContext(Dispatchers.Main) { PlayerScriptPort.rearrangeQueue(songs, arranged) }
+}
+
+private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) {
+    val corrections = SongCorrections(playback::details) { song, wanted ->
+        withContext(Dispatchers.Main) { PlayerScriptPort.relabel(song, wanted.name, wanted.artist, wanted.coverUrl) }
+    }
+    try {
+        startedSongs().collectLatest { song ->
+            awaitPlaying()
+            corrections.correct(song, manager.mods.value)
+            // 下一首提前问好，切过去时一开始就是对的
+            delay(SETTLE_MILLIS)
+            PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)?.let { corrections.correct(it, manager.mods.value) }
+        }
+    } finally {
+        corrections.restore()
+    }
+}

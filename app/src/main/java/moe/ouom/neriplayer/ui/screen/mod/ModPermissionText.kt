@@ -28,6 +28,10 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
         text(CoreCommonR.string.mod_permission_playback, CoreCommonR.string.mod_permission_playback_desc)
     ModPermission.LyricsModify -> text(CoreCommonR.string.mod_permission_lyrics, CoreCommonR.string.mod_permission_lyrics_desc)
     ModPermission.SearchModify -> text(CoreCommonR.string.mod_permission_search, CoreCommonR.string.mod_permission_search_desc)
+    ModPermission.ListsModify -> text(CoreCommonR.string.mod_permission_lists, CoreCommonR.string.mod_permission_lists_desc)
+    ModPermission.MetadataModify ->
+        text(CoreCommonR.string.mod_permission_metadata, CoreCommonR.string.mod_permission_metadata_desc)
+    ModPermission.Downloads -> text(CoreCommonR.string.mod_permission_downloads, CoreCommonR.string.mod_permission_downloads_desc)
     ModPermission.LibraryRead ->
         text(CoreCommonR.string.mod_permission_library_read, CoreCommonR.string.mod_permission_library_read_desc)
     ModPermission.LibraryWrite ->

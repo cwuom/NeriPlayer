@@ -54,8 +54,11 @@ private suspend fun reportFinishedSongs(manager: ModManager) {
     }
 }
 
+/** 歌放完到下一首真正开始之间，播放器会短暂地又报一次原来那首；被模组拦下的歌也只响一瞬间，都不算听过 */
+private const val HEARD_MILLIS = 1_000L
+
 internal fun finishedSongs(
     tracker: PlatformPlayReportTracker, song: SongItem?, playing: Boolean, positionMs: Long
 ): List<PlatformPlayReportEvent.Finished> =
     (tracker.onSongChanged(song) + tracker.onPlayingChanged(playing) + tracker.onProgress(positionMs))
-        .filterIsInstance<PlatformPlayReportEvent.Finished>()
+        .filterIsInstance<PlatformPlayReportEvent.Finished>().filter { it.completed || it.listenedMs >= HEARD_MILLIS }

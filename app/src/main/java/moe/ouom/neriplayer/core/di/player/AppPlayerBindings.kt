@@ -24,6 +24,7 @@ internal fun installPlayerDependencies(application: Application) {
 private object AppPlayerRepositories : PlayerRepositoryDependencies {
     override val subsonicRepository get() = AppContainer.subsonicRepository
     override val modAudio get() = AppContainer.mods.audio
+    override val modGate get() = AppContainer.mods.playback
     override val settingsRepo get() = AppContainer.settingsRepo
     override val biliCookieRepo get() = AppContainer.biliCookieRepo
     override val neteaseCookieRepo get() = AppContainer.neteaseCookieRepo

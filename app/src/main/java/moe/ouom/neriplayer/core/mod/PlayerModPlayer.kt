@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.broker.ModLyrics
 import moe.ouom.neriplayer.mod.broker.ModPlayer
@@ -51,16 +52,31 @@ internal object PlayerModPlayer : ModPlayer {
     override suspend fun setRepeat(mode: ModRepeat) = onMain { PlayerScriptPort.setRepeatMode(modeOf(mode)) }
     override suspend fun setShuffle(enabled: Boolean) = onMain { PlayerManager.setShuffle(enabled) }
     override suspend fun setSpeed(speed: Float) = onMain { PlayerManager.setPlaybackSpeed(speed) }
-    override suspend fun playSongs(songs: List<SongItem>, index: Int) = onMain { PlayerManager.playPlaylist(songs, index) }
+    override suspend fun playSongs(songs: List<SongItem>, index: Int) = onMain { start(songs, index) }
     override suspend fun skipTo(index: Int) = onMain { PlayerManager.playFromQueue(index) }
 
     /** 排在下一首的要倒着加，最后加的那首离正在播放的最近 */
     override suspend fun enqueue(songs: List<SongItem>, next: Boolean) = onMain {
         when {
-            PlayerManager.currentQueueFlow.value.isEmpty() -> PlayerManager.playPlaylist(songs, 0)
+            PlayerManager.currentQueueFlow.value.isEmpty() -> start(songs, 0)
             next -> songs.asReversed().forEach(PlayerManager::addToQueueNext)
             else -> songs.forEach(PlayerManager::addToQueueEnd)
         }
+    }
+
+    @Volatile
+    private var startedByMods: Set<String>? = null
+
+    private fun start(songs: List<SongItem>, index: Int) {
+        startedByMods = songs.mapTo(HashSet(), SongItem::stableKey)
+        PlayerManager.playPlaylist(songs, index)
+    }
+
+    /** 这个队列是不是模组自己放的。只认一次，用户之后再点同一个歌单仍然算用户点的 */
+    fun startedByMod(songs: List<SongItem>): Boolean {
+        val started = startedByMods ?: return false
+        startedByMods = null
+        return songs.mapTo(HashSet(), SongItem::stableKey) == started
     }
 
     private suspend inline fun onMain(crossinline action: () -> Unit) = withContext(Dispatchers.Main) { action() }

@@ -31,9 +31,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -50,21 +52,21 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernPlaybackActions
-import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
+import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongs
 import moe.ouom.neriplayer.util.format.formatTotalDuration
 import moe.ouom.neriplayer.util.search.playlistSearchValues
-import kotlin.random.Random
-import moe.ouom.neriplayer.common.R as CoreCommonR
 
 /** 服务器专辑与模组歌单共用的歌曲列表详情页。[key] 相同视为同一个列表，保留搜索和多选状态 */
 internal class RemoteSongCollection(
@@ -79,7 +81,9 @@ internal class RemoteSongCollection(
     /** 还有下一页时不为空，滚到底部时调用 */
     val onLoadMore: (() -> Unit)? = null,
     /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
-    val onRefresh: () -> Unit = onRetry
+    val onRefresh: () -> Unit = onRetry,
+    /** 模组整理歌单时看到的来源和标识 */
+    val shown: ShownPlaylist = ShownPlaylist("server", key, title)
 )
 
 @Composable
@@ -102,7 +106,7 @@ internal fun RemoteSongCollectionScreen(
     val autoKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(false)
     val background by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsStateWithLifecycle(null)
     val presenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    val sourceSongs = collection.songs
+    val sourceSongs = rememberModPlaylist(collection.shown, collection.songs)
     val displaySnapshot by produceState<Pair<List<SongItem>, List<SongItem>>?>(
         null, sourceSongs, playlists, queue, currentSong
     ) {

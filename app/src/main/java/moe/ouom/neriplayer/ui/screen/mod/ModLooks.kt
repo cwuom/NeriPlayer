@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Language
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
@@ -74,6 +77,9 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.PlaybackModify -> Icons.Outlined.SwapHoriz
     ModPermission.LyricsModify -> Icons.Outlined.Lyrics
     ModPermission.SearchModify -> Icons.Outlined.ManageSearch
+    ModPermission.ListsModify -> Icons.AutoMirrored.Outlined.Sort
+    ModPermission.MetadataModify -> Icons.Outlined.Sell
+    ModPermission.Downloads -> Icons.Outlined.Download
     ModPermission.LibraryRead -> Icons.AutoMirrored.Outlined.QueueMusic
     ModPermission.LibraryWrite -> Icons.AutoMirrored.Outlined.PlaylistAdd
     ModPermission.Menu -> Icons.Outlined.MoreHoriz
@@ -93,8 +99,8 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
-    ModPermission.LibraryWrite, ModPermission.Menu, ModPermission.Background, ModPermission.Effect, ModPermission.Icon,
-    ModPermission.Theme, ModPermission.Text
+    ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite, ModPermission.Menu,
+    ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */

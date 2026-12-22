@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongPage
+import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.ui.i18n.UiText
 
 internal sealed interface ModBrowseRequest {
@@ -40,7 +41,7 @@ internal data class ModBrowseState(
 
 /** 浏览一个模组音源：探索、搜索、歌单列表和歌单内容共用同一套翻页与出错处理 */
 internal class ModBrowseViewModel(
-    private val catalog: ModCatalog = AppContainer.mods.catalog
+    private val catalog: ModCatalog = AppContainer.mods.catalog, private val lists: ModLists = AppContainer.mods.lists
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ModBrowseState())
     val state = mutableState.asStateFlow()
@@ -86,8 +87,14 @@ internal class ModBrowseViewModel(
     private suspend fun fetch(request: ModBrowseRequest, page: Int): ModBrowseState = when (request) {
         is ModBrowseRequest.Explore -> ModBrowseState(sections = catalog.explore(request.modId))
         is ModBrowseRequest.Playlists -> ModBrowseState(playlists = catalog.playlists(request.modId))
-        is ModBrowseRequest.Search -> songs(page, catalog.search(request.sourceId, request.query, page))
+        is ModBrowseRequest.Search -> songs(page, search(request.sourceId, request.query, page))
         is ModBrowseRequest.Songs -> songs(page, catalog.playlistSongs(request.playlist, page))
+    }
+
+    /** 和搜索内置平台一样，模组可以改关键词、整理结果。关键词每次都从用户输入的那一句改起，翻页时才对得上 */
+    private suspend fun search(sourceId: String, query: String, page: Int): ModSongPage {
+        val found = catalog.search(sourceId, lists.query(sourceId, query), page)
+        return found.copy(songs = lists.search(sourceId, query, found.songs))
     }
 
     private fun songs(page: Int, loaded: ModSongPage): ModBrowseState {

@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel.mod
 
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchFetchResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 
@@ -10,10 +10,10 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 internal suspend fun ExploreSearchFetchResult.adjustedByMods(
     source: String,
     query: String,
-    catalog: ModCatalog = AppContainer.mods.catalog
+    lists: ModLists = AppContainer.mods.lists
 ): ExploreSearchFetchResult {
     val original = songs
-    val adjusted = catalog.adjustSearch(source, query, original)
+    val adjusted = lists.search(source, query, original)
     if (adjusted === original) return this
     return copy(items = replaceSongs(items, adjusted))
 }
