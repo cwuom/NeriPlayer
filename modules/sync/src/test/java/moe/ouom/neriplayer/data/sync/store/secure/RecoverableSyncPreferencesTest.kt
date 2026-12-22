@@ -71,6 +71,22 @@ class RecoverableSyncPreferencesTest {
     }
 
     @Test
+    fun `a commit rejected by a full disk is reported like unavailable storage and keeps the open session`() {
+        val disk = MemorySyncPreferences(mapOf("github_token" to "saved-token"))
+        var opens = 0
+        val preferences = RecoverableSyncPreferences { opens++; disk.preferences }
+        val storage = SecureTokenStorage(preferences)
+
+        disk.failNextCommit = true
+        assertThrows(SyncStorageUnavailableException::class.java) { storage.markSyncMutation() }
+        assertTrue(preferences.isPersistent)
+        assertEquals(1, opens)
+
+        val version = storage.markSyncMutation()
+        assertEquals(version, disk.durableValues["sync_mutation_version"])
+    }
+
+    @Test
     fun `existing GitHub and WebDAV stores recover through the same handle after a read fails`() {
         var available = true
         val disk = MemorySyncPreferences(mapOf("github_token" to "saved-token", "device_id" to "saved-device"))

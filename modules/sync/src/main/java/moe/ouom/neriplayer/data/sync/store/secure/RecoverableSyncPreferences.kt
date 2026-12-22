@@ -112,7 +112,13 @@ internal class RecoverableSyncPreferences(private val open: () -> SharedPreferen
         override fun putBoolean(key: String?, value: Boolean) = stage { putBoolean(key, value) }
         override fun remove(key: String?) = stage { remove(key) }
         override fun clear() = stage { clear() }
-        override fun commit(): Boolean = use { editor.commit() }
+
+        // 磁盘写满时 commit 只返回 false，和密钥不可用一样属于暂时存不下，调用方按同一种失败处理
+        override fun commit(): Boolean {
+            if (!use { editor.commit() }) throw SyncStorageUnavailableException()
+            return true
+        }
+
         override fun apply() = use { editor.apply() }
     }
 }
