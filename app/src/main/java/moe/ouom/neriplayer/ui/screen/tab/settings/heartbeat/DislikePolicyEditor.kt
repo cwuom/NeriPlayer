@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
+import moe.ouom.neriplayer.ui.component.common.cleanSegmentThumbColor
 import moe.ouom.neriplayer.ui.component.control.FilledTonalIconButton
 import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.material3.Icon
@@ -148,7 +149,7 @@ private fun PolicyModeSwitch(permanent: Boolean, tint: Color, onChange: (Boolean
                 .width(segment)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface),
+                .background(cleanSegmentThumbColor()),
         )
         Row(Modifier.fillMaxWidth()) {
             options.forEach { option ->
