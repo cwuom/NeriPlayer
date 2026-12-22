@@ -49,9 +49,6 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.net.toUri
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
@@ -185,13 +182,7 @@ class BiliWebLoginActivity : ComponentActivity() {
         appBar.bringToFront()
         setContentView(root)
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            appBar.updatePadding(top = status.top)
-            webView.updatePadding(bottom = nav.bottom)
-            insets
-        }
+        installWebLoginInsets(root, appBar, webView)
 
         onBackPressedDispatcher.addCallback(this, webBackNavigation.callback)
 
