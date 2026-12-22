@@ -35,7 +35,7 @@ import org.junit.rules.ExternalResource
  * The app container with a database of its own. It may still hold the application of an earlier test,
  * which cannot open the real file.
  */
-internal class SettingsAppRule : ExternalResource() {
+class SettingsAppRule : ExternalResource() {
     private var previous: NeriUserDataDatabase? = null
     private var own: NeriUserDataDatabase? = null
 
