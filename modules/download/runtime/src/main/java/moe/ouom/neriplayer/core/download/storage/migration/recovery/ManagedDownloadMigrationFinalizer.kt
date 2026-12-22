@@ -828,7 +828,8 @@ internal class ManagedDownloadMigrationFinalizer(
         requireUnchangedSources: Boolean = false,
         onSourcesRetained: suspend (Set<String>) -> Unit = {},
         checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)? = null,
-        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)? = null
+        confirmTarget: (suspend (CopiedMigrationEntry) -> Boolean)? = null,
+        targetUnchangedSinceCheck: (suspend (CopiedMigrationEntry) -> Boolean)? = null
     ): ManagedMigrationCleanupResult = coroutineScope {
         if (copiedEntries.isEmpty()) {
             return@coroutineScope ManagedMigrationCleanupResult(
@@ -837,31 +838,7 @@ internal class ManagedDownloadMigrationFinalizer(
             )
         }
         progressTracker?.startCleanup(copiedEntries.size, null)
-        val referenceMap = if (targetsAlreadyVerified) {
-            emptyMap()
-        } else {
-            copiedEntries.migrationReferenceMap()
-        }
-        val sortedReferenceReplacements = prepareManagedMetadataReferenceReplacements(referenceMap)
-        val verifiedIndices = mutableSetOf<Int>()
-        for (index in copiedEntries.indices) {
-            val migrationEntry = copiedEntries[index]
-            val verified = targetsAlreadyVerified || isMigrationTargetVerified(
-                context = context,
-                migrationEntry = migrationEntry,
-                referenceMap = referenceMap,
-                sortedReferenceReplacements = sortedReferenceReplacements
-            )
-            if (!verified) {
-                NPLogger.w(
-                    tag,
-                    "迁移后目标校验失败，跳过删除源文件: ${migrationEntry.original.entry.name}"
-                )
-            }
-            if (verified) {
-                verifiedIndices += index
-            }
-        }
+        val verifiedIndices = findVerifiedIndices(context, copiedEntries, targetsAlreadyVerified)
         val deletionReferencesByIndex = verifiedIndices.mapNotNull { index ->
             copiedEntries[index].original.entry.toTrustedManagedRef()?.let { reference ->
                 index to reference
@@ -913,7 +890,8 @@ internal class ManagedDownloadMigrationFinalizer(
                         },
                         onSourcesRetained = onSourcesRetained,
                         checkSourceContent = checkSourceContent,
-                        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck
+                        confirmTarget = confirmTarget,
+                        targetUnchangedSinceCheck = targetUnchangedSinceCheck
                     )
                 } else {
                     null
@@ -939,6 +917,38 @@ internal class ManagedDownloadMigrationFinalizer(
         summarizeCleanup(copiedEntries, verifiedIndices, deletionResults)
     }
 
+    /** 返回目标已核对过的条目下标；核对失败的条目保留源文件 */
+    private suspend fun findVerifiedIndices(
+        context: Context,
+        copiedEntries: List<CopiedMigrationEntry>,
+        targetsAlreadyVerified: Boolean
+    ): Set<Int> {
+        if (targetsAlreadyVerified) {
+            return copiedEntries.indices.toSet()
+        }
+        val referenceMap = copiedEntries.migrationReferenceMap()
+        val sortedReferenceReplacements = prepareManagedMetadataReferenceReplacements(referenceMap)
+        val verifiedIndices = mutableSetOf<Int>()
+        for (index in copiedEntries.indices) {
+            val migrationEntry = copiedEntries[index]
+            val verified = isMigrationTargetVerified(
+                context = context,
+                migrationEntry = migrationEntry,
+                referenceMap = referenceMap,
+                sortedReferenceReplacements = sortedReferenceReplacements
+            )
+            if (verified) {
+                verifiedIndices += index
+            } else {
+                NPLogger.w(
+                    tag,
+                    "迁移后目标校验失败，跳过删除源文件: ${migrationEntry.original.entry.name}"
+                )
+            }
+        }
+        return verifiedIndices
+    }
+
     /**
      * 恢复收尾的源条目来自本次刚做的列举，删除前那次完整列举必须和它一致；
      * 普通迁移的条目可能来自旧清单，属性不一定是最新的，不做这项比较
@@ -947,7 +957,8 @@ internal class ManagedDownloadMigrationFinalizer(
         copies: Map<String, CopiedMigrationEntry>,
         onSourcesRetained: suspend (Set<String>) -> Unit,
         checkSourceContent: (suspend (CopiedMigrationEntry) -> MigrationSourceContentCheck)?,
-        targetUnchangedSinceContentCheck: (suspend (CopiedMigrationEntry) -> Boolean)?
+        confirmTarget: (suspend (CopiedMigrationEntry) -> Boolean)?,
+        targetUnchangedSinceCheck: (suspend (CopiedMigrationEntry) -> Boolean)?
     ): MigrationSourceGuard = MigrationSourceGuard(
         expectations = copies.mapValues { (_, copy) ->
             val source = copy.original.entry
@@ -965,14 +976,15 @@ internal class ManagedDownloadMigrationFinalizer(
             }
             contentCheck
         },
-        targetUnchangedSinceContentCheck = targetUnchangedSinceContentCheck?.let { check ->
-            val targetCheck: suspend (String) -> Boolean = { reference ->
-                // 没做过内容核对时没有可比较的依据，一律算作不能确认
-                copies[reference]?.takeIf { checkSourceContent != null }?.let { copy -> check(copy) } ?: false
-            }
-            targetCheck
-        }
+        confirmTarget = confirmTarget?.let { check -> targetCheckByReference(copies, check) },
+        targetUnchangedSinceCheck = targetUnchangedSinceCheck?.let { check -> targetCheckByReference(copies, check) }
     )
+
+    /** 找不到对应的副本时一律算作不能确认 */
+    private fun targetCheckByReference(
+        copies: Map<String, CopiedMigrationEntry>,
+        check: suspend (CopiedMigrationEntry) -> Boolean
+    ): suspend (String) -> Boolean = { reference -> copies[reference]?.let { copy -> check(copy) } ?: false }
 
     private fun summarizeCleanup(
         copiedEntries: List<CopiedMigrationEntry>,

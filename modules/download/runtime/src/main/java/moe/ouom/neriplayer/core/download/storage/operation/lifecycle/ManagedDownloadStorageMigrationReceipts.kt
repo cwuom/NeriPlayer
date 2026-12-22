@@ -83,9 +83,11 @@ internal class ManagedDownloadStorageMigrationReceipts(
         context: Context,
         targetRoot: RootHandle,
         journal: ManagedMigrationReplacementJournal,
+        /** 内容核对通过的目标：源引用，以及读内容之前查到的目标属性 */
+        onTargetVerified: (String, StoredEntry) -> Unit = { _, _ -> },
         onTargetChecked: (String) -> Unit = {}
     ): List<ChangedMigrationCleanupTarget> =
-        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal, onTargetChecked)
+        collectChangedMigrationCleanupTargetsImpl(context, targetRoot, journal, onTargetVerified, onTargetChecked)
 
     internal suspend fun buildMigrationTargetIndexFromReceipts(
         context: Context,
@@ -350,6 +352,7 @@ internal class ManagedDownloadStorageMigrationReceipts(
         context: Context,
         targetRoot: RootHandle,
         journal: ManagedMigrationReplacementJournal,
+        onTargetVerified: (String, StoredEntry) -> Unit = { _, _ -> },
         onTargetChecked: (String) -> Unit = {}
     ): List<ChangedMigrationCleanupTarget> = coroutineScope {
         if (journal.cleanupReceipts.isEmpty()) return@coroutineScope emptyList()
@@ -414,8 +417,12 @@ internal class ManagedDownloadStorageMigrationReceipts(
                     // 救援前必须重新读取每个目标，不按大小和时间复用旧摘要
                     val digest = readMigrationTargetDigest(context, target)
                     onTargetChecked(receipt.targetEntry.name)
-                    ChangedMigrationCleanupTarget(receipt, currentTarget = target)
-                        .takeUnless { digest.equals(receipt.targetDigest, ignoreCase = true) }
+                    if (digest.equals(receipt.targetDigest, ignoreCase = true)) {
+                        onTargetVerified(receipt.sourceReference.trim(), target)
+                        null
+                    } else {
+                        ChangedMigrationCleanupTarget(receipt, currentTarget = target)
+                    }
                 }
             }
         }.awaitAll().filterNotNull()

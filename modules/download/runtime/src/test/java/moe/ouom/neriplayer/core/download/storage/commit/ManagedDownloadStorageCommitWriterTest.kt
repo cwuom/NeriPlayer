@@ -337,12 +337,27 @@ class ManagedDownloadStorageCommitWriterTest {
         assertFalse(target.exists())
         assertFalse(marker.exists())
 
-        // 还没记身份就被杀：空文件也可能是别的应用建的，证明不了就不删，只清掉标记
+        // 还没记身份就被杀：空文件也可能是别的应用建的，不删，改名挪开，正式名字空出来
         target.writeText("")
+        val emptyFileKey = key()
         marker.writeText("\n" + content)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(marker.exists())
+        val aside = root.listFiles().orEmpty().single()
+        assertTrue(aside.name.startsWith(".np-") && aside.name.endsWith(".unclaimed"))
+        assertEquals(
+            emptyFileKey,
+            java.nio.file.Files.readAttributes(
+                aside.toPath(),
+                java.nio.file.attribute.BasicFileAttributes::class.java
+            ).fileKey().toString()
+        )
+
+        // 没有标记的空文件和这次写入无关：不动它
+        target.writeText("")
         assertFalse(recoverInterruptedExclusiveCreate(target))
         assertTrue(target.exists())
-        assertFalse(marker.exists())
 
         // 已经写完整（只是标记没删掉）：保留
         target.writeText(content)
