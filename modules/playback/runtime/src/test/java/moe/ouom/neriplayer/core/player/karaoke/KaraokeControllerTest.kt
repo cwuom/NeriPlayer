@@ -804,6 +804,26 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `an npu version added later reports its failure and can go on from there`() {
+        val served = HashMap<String, ByteArray>()
+        serveRelease(served) {
+            npuTest { controller ->
+                npuWeights(ByteArray(7)).delete()
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readBytes()
+
+                controller.installNpu()
+                controller.downloads.first { it is KaraokeInstallState.Failed }
+
+                served["npu.gguf"] = ByteArray(7)
+                controller.resumeDownload()
+                controller.state.first { it.npu.install == KaraokeInstallState.Installed }
+                assertTrue(npuWeights(ByteArray(7)).exists())
+                assertFalse(controller.downloads.first().busy)
+            }
+        }
+    }
+
+    @Test
     fun `when the npu version cannot be downloaded the cpu one can be chosen instead`() {
         npuArchitecture = "v81"
         writeFakeRuntime()

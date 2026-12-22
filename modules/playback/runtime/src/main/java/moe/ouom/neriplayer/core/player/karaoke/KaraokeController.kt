@@ -107,9 +107,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     val state: StateFlow<KaraokeUiState> = combine(local, environment.runtimeStats, ::toUiState)
         .stateIn(scope, SharingStarted.Eagerly, toUiState(local.value, KaraokeRuntimeStats()))
 
-    /** 正在下载的是 CPU 版还是 NPU 版都算；都没在下载时是 CPU 版的状态 */
-    internal val downloads: Flow<KaraokeInstallState> =
-        local.map { state -> state.npu.install.takeIf { it.busy } ?: state.install }
+    internal val downloads: Flow<KaraokeInstallState> = local.map { followedInstall(it.install, it.npu.install) }
 
     internal fun start() {
         environment.runtime.setEvents(RuntimeEvents())
@@ -223,6 +221,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             finishInstall(manifest, retryNpu = true)
         }
     }
+
+    /** 从断开的地方接着下，断的是单独补下的 NPU 版就还下它 */
+    internal fun resumeDownload() =
+        if (local.value.npu.install is KaraokeInstallState.Failed) installNpu() else install(thenEnable = false)
 
     private fun showInstall(next: KaraokeInstallState) = change(reason = null) { it.copy(install = next) }
 

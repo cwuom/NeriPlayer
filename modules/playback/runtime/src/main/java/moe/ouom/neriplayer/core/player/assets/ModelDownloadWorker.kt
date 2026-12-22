@@ -121,9 +121,7 @@ private fun Context.networkToContinueOn(): NetworkType =
 
 private fun taskFor(model: ModelDownload): ModelDownloadTask? = when (model) {
     ModelDownload.WORD_ALIGNMENT -> LyricWordAlignment.controllerOrNull()?.let { ModelDownloadTask(it.downloads, it::download) }
-    ModelDownload.VOCAL_SEPARATION -> Karaoke.controllerOrNull()?.let { controller ->
-        ModelDownloadTask(controller.downloads) { controller.install(thenEnable = false) }
-    }
+    ModelDownload.VOCAL_SEPARATION -> Karaoke.controllerOrNull()?.let { ModelDownloadTask(it.downloads, it::resumeDownload) }
 }
 
 private fun foregroundInfo(context: Context, model: ModelDownload, download: KaraokeInstallState.Downloading): ForegroundInfo {
