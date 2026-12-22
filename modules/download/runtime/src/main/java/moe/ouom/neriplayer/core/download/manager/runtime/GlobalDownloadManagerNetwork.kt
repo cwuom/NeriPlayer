@@ -62,7 +62,8 @@ internal suspend fun captureNetworkPolicyBatchIdentities(
     context: Context,
     stableKeys: Collection<String>
 ): List<MobileDataDownloadBatchIdentity> {
-    val keys = stableKeys.map(String::trim).filter(String::isNotBlank).toSet()
+    // 自动下载的歌曲可能还记在用户旧批次的名单里，不能由它把整个旧批次带进确认
+    val keys = stableKeys.map(String::trim).filter(String::isNotBlank).toSet() - wifiOnlySongKeys(context)
     if (keys.isEmpty()) return emptyList()
     return try {
         DownloadExecutionRoomStore.findOpenBatchIdentitiesForStableKeys(
@@ -324,11 +325,9 @@ internal class DownloadNetworkPolicy(
             waitingSongs.forEach { song -> add(song.stableKey()) }
             addAll(durableSongKeys)
         }
-        // 自动下载的歌曲可能还记在用户旧批次的名单里，不能由它把整个旧批次带进确认
-        val wifiOnlySongKeys = wifiOnlySongKeys(appContext)
         val batchIdentities = captureNetworkPolicyBatchIdentities(
             context = appContext,
-            stableKeys = policyBoundSongKeys - wifiOnlySongKeys
+            stableKeys = policyBoundSongKeys
         )
         val pendingBatchSongKeys = try {
             DownloadExecutionRoomStore.findPendingStableKeysForOpenBatches(
@@ -359,7 +358,7 @@ internal class DownloadNetworkPolicy(
             policyBoundSongKeys = policyBoundSongKeys,
             affectedSongKeys = affectedSongKeys,
             batchIdentities = batchIdentities,
-            wifiOnlySongKeys = wifiOnlySongKeys
+            wifiOnlySongKeys = wifiOnlySongKeys(appContext)
         )
     }
 

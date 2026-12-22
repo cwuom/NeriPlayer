@@ -533,7 +533,8 @@ internal class DownloadAdmission(
                             context = appContext,
                             operationId = request.operationId,
                             stableKey = request.song.stableKey(),
-                            database = database
+                            database = database,
+                            requiresWifiNetwork = requiresWifiNetwork
                         ) ?: request
                     } else {
                         request
@@ -831,7 +832,8 @@ internal class DownloadAdmission(
     suspend fun promoteUserInitiatedInFlightRequests(
         context: Context,
         requests: List<DownloadExecutionRequest>,
-        userInitiated: Boolean
+        userInitiated: Boolean,
+        requiresWifiNetwork: Boolean? = null
     ): List<DownloadExecutionRequest> {
         if (!userInitiated || requests.isEmpty()) return requests
         var promotedCount = 0
@@ -842,7 +844,8 @@ internal class DownloadAdmission(
                 val promoted = DownloadExecutionRoomStore.promoteUserInitiatedOperation(
                     context = context,
                     operationId = request.operationId,
-                    stableKey = request.song.stableKey()
+                    stableKey = request.song.stableKey(),
+                    requiresWifiNetwork = requiresWifiNetwork
                 )?.also { promotedCount++ }
                 // promotion 与宿主保存可能交错；失败时优先读取最新 durable payload，
                 // 避免把调用前的 userInitiated=false 再写回去

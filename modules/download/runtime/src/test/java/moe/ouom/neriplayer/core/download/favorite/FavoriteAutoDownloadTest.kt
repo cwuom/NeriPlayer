@@ -42,7 +42,7 @@ class FavoriteAutoDownloadTest {
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
             pending = pending,
-            hasLocalCopy = hasLocalCopy,
+            withoutLocalCopies = { songs -> songs.filterNot(hasLocalCopy) },
             download = download
         ).start()
         settle()
@@ -85,7 +85,7 @@ class FavoriteAutoDownloadTest {
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
             pending = pending,
-            hasLocalCopy = { false },
+            withoutLocalCopies = { it },
             download = { songs -> downloads.add(songs.map { it.id }) }
         ).start()
         runCurrent()

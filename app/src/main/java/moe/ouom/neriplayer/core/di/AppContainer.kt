@@ -522,8 +522,7 @@ object AppContainer {
             context = application,
             scope = scope,
             enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled),
-            repository = LocalPlaylistRepository.getInstance(application),
-            hasLocalCopy = { song -> song in neteaseLibraryCopies.value }
+            repository = LocalPlaylistRepository.getInstance(application)
         )
     }
 

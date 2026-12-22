@@ -80,12 +80,15 @@ class NeteaseLibraryCopiesTest {
         )
         try {
             val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(deleted, kept, download))
-            val copies = NeteaseLibraryCopies.observe(context, flowOf(listOf(mix, localFiles())), backgroundScope)
+            val playlists = listOf(mix, localFiles())
+            val observed = NeteaseLibraryCopies.observe(context, flowOf(playlists), backgroundScope)
                 .first { it !== NeteaseLibraryCopies.EMPTY }
 
-            assertFalse(netease(1) in copies)
-            assertTrue(netease(2) in copies)
-            assertFalse(netease(3) in copies)
+            listOf(observed, NeteaseLibraryCopies.load(context, playlists)).forEach { copies ->
+                assertFalse(netease(1) in copies)
+                assertTrue(netease(2) in copies)
+                assertFalse(netease(3) in copies)
+            }
         } finally {
             LocalMediaHostAccess.replaceForTest(previous)
         }

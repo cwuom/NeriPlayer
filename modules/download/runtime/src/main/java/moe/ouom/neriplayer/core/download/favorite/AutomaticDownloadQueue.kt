@@ -43,12 +43,21 @@ internal object AutomaticDownloadQueue {
         }
     }
 
-    private fun start(context: Context, queued: List<SongItem>) {
+    private suspend fun start(context: Context, queued: List<SongItem>) {
         val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
         // 先全部列到下载页，否则几百首歌里只看得到正在下载的几首
+        // 前面的歌曲可能在写入后面几页时就已经结束，重新查一遍才不会把它们又显示成排队中
+        val unfinished = DownloadExecutionRoomStore.findReadableOperationsBySongKeys(
+            context = context,
+            songKeys = queued.map(SongItem::stableKey),
+            states = HOST_ADMISSION_HANDOFF_STATES,
+            excludeUserStoppedOperations = true
+        )
         GlobalDownloadManager.taskStore.ensureDownloadTasks(
-            queued,
-            if (onWifi) DownloadStatus.QUEUED else DownloadStatus.WAITING_NETWORK
+            songs = queued.filter { it.stableKey() in unfinished },
+            status = if (onWifi) DownloadStatus.QUEUED else DownloadStatus.WAITING_NETWORK,
+            // 沿用旧任务的尝试编号，编号对不上时传输会被拒绝
+            durableAttemptIds = unfinished.mapNotNull { (key, request) -> request.attemptId?.let { key to it } }.toMap()
         )
         if (onWifi) {
             GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason = "automatic_download_queued")

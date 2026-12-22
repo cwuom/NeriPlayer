@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
 import moe.ouom.neriplayer.data.identity.remoteNeteaseSongIdOrNull
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
@@ -52,17 +53,24 @@ class NeteaseLibraryCopies private constructor(
             playlists: Flow<List<LocalPlaylist>>,
             scope: CoroutineScope
         ): StateFlow<NeteaseLibraryCopies> {
-            val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
+            val isAvailable = localFileCheck(context)
             return playlists
-                .map { current ->
-                    of(current) { song ->
-                        // 下载目录里有没有这首歌由下载管理回答，歌单里的旧条目不能替它作主
-                        !LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song) &&
-                            probe.stateOf(song) != LocalLibraryFileState.MISSING
-                    }
-                }
+                .map { current -> of(current, isAvailable) }
                 .flowOn(Dispatchers.IO)
                 .stateIn(scope, SharingStarted.Eagerly, EMPTY)
+        }
+
+        /** 现查一遍；[observe] 的结果在启动后可能还没算完，那时看起来像一首都没有 */
+        suspend fun load(context: Context, playlists: List<LocalPlaylist>): NeteaseLibraryCopies =
+            withContext(Dispatchers.IO) { of(playlists, localFileCheck(context)) }
+
+        private fun localFileCheck(context: Context): (SongItem) -> Boolean {
+            val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
+            return { song ->
+                // 下载目录里有没有这首歌由下载管理回答，歌单里的旧条目不能替它作主
+                !LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song) &&
+                    probe.stateOf(song) != LocalLibraryFileState.MISSING
+            }
         }
     }
 }

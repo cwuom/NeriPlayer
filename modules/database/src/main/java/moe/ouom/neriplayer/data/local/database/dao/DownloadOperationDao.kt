@@ -796,10 +796,11 @@ interface DownloadOperationDao {
             "source_hint_json = :sourceHintJson, " +
             "updated_at_ms = MAX(updated_at_ms + 1, :updatedAtMs) " +
             "WHERE operation_id = :operationId " +
-            "AND (stop_requested_by_user = 1 OR state = 'STOPPED')"
+            "AND (stop_requested_by_user = 1 OR state IN (:states))"
     )
-    suspend fun leaveBatchWhileStopped(
+    suspend fun leaveBatch(
         operationId: String,
+        states: List<String>,
         sourceHintJson: String,
         updatedAtMs: Long
     ): Int

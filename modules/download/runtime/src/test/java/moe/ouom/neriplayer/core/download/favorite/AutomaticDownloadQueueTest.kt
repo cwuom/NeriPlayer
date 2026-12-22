@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
@@ -28,6 +29,7 @@ import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.download.manager.runtime.captureNetworkPolicyBatchIdentities
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -192,6 +194,19 @@ class AutomaticDownloadQueueTest {
     }
 
     @Test
+    fun `a reused download is listed under the attempt it was saved with`() = runBlocking {
+        val song = testSong(92_045L)
+        val interrupted = request(song, attemptId = 900_000L, userInitiated = false)
+        fixture.upsert(interrupted, WAITING_STORAGE_MUTATION_OPERATION_STATE)
+
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
+
+        assertEquals("QUEUED", fixture.state(interrupted.operationId))
+        assertEquals(900_000L, DownloadExecutionRoomStore.read(context, interrupted.operationId)?.attemptId)
+        assertEquals(900_000L, manager.taskStore.findTask(song.stableKey())?.attemptId)
+    }
+
+    @Test
     fun `songs shown as waiting start once wifi is back`() = runBlocking {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_008L)))) }
         verifyNoInteractions(sources)
@@ -272,6 +287,8 @@ class AutomaticDownloadQueueTest {
         fixture.rewrite(stopped.operationId) { it.copy(state = "STOPPED", stopRequestedByUser = true) }
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(song))) }
 
+        assertEquals(1, captureNetworkPolicyBatchIdentities(context, listOf(other.stableKey())).size)
+        assertTrue(captureNetworkPolicyBatchIdentities(context, listOf(song.stableKey())).isEmpty())
         try {
             manager.requestPendingDownloadRecoveryDecisionIfNeeded(context, reason = "test_reopen")
             delay(500.milliseconds)

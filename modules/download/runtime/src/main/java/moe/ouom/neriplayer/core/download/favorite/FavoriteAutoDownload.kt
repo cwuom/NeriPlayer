@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -29,21 +30,22 @@ class FavoriteAutoDownload internal constructor(
     private val enabled: Flow<Boolean>,
     private val favorites: Flow<List<SongItem>>,
     private val pending: PendingFavoriteKeys,
-    private val hasLocalCopy: (SongItem) -> Boolean,
+    private val withoutLocalCopies: suspend (List<SongItem>) -> List<SongItem>,
     private val download: suspend (List<SongItem>) -> Boolean
 ) {
     constructor(
         context: Context,
         scope: CoroutineScope,
         enabled: Flow<Boolean>,
-        repository: LocalPlaylistRepository,
-        hasLocalCopy: (SongItem) -> Boolean
+        repository: LocalPlaylistRepository
     ) : this(
         scope = scope,
         enabled = enabled,
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
         pending = StoredPendingFavoriteKeys(context.applicationContext),
-        hasLocalCopy = hasLocalCopy,
+        withoutLocalCopies = { songs ->
+            songs.filterNot(NeteaseLibraryCopies.load(context.applicationContext, repository.playlists.value)::contains)
+        },
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )
 
@@ -65,7 +67,7 @@ class FavoriteAutoDownload internal constructor(
             pending.update { keys -> (keys intersect current) + addedKeys }
             if (added.isEmpty()) return@collectLatest
             delay(ADDITION_DEBOUNCE)
-            val missing = added.filterNot(hasLocalCopy)
+            val missing = withoutLocalCopies(added)
             if (missing.isNotEmpty()) retryUntilQueued { download(missing) }
             known = current
             pending.update { keys -> keys - addedKeys }
