@@ -257,11 +257,15 @@ private fun KaraokeModelRow(
     }
 }
 
-/** 下载大小和运行时占用的内存，让用户在下载之前就知道代价 */
+/** 会下载哪一版、有多大、运行时占多少内存，让用户在下载之前就知道代价 */
 @Composable
 private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
     val size = formatFileSize(model.sizeBytes)
-    val download = if (model.installed) stringResource(CoreCommonR.string.karaoke_model_installed, size) else size
+    val download = when {
+        model.installed -> stringResource(CoreCommonR.string.karaoke_model_installed, size)
+        model.downloadsNpu -> stringResource(CoreCommonR.string.karaoke_model_npu_build, size)
+        else -> stringResource(CoreCommonR.string.karaoke_model_cpu_build, size)
+    }
     Text(
         text = if (model.memoryMb > 0) {
             download + " · " + stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb)

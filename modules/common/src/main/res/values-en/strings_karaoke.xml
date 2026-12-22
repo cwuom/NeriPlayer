@@ -100,6 +100,8 @@
     <string name="karaoke_model_ultra_desc">The cleanest separation. It uses more battery than Standard. For flagship devices with 12 GB of memory or more.</string>
     <string name="karaoke_model_recommended">Recommended</string>
     <string name="karaoke_model_installed">Downloaded · %1$s</string>
+    <string name="karaoke_model_npu_build">NPU version · %1$s</string>
+    <string name="karaoke_model_cpu_build">CPU version · %1$s</string>
     <string name="karaoke_model_memory">uses about %1$d MB of memory</string>
     <string name="karaoke_model_memory_tight">This device may not have enough memory</string>
     <string name="karaoke_fallback_battery">Using a lighter model while battery saver is on</string>

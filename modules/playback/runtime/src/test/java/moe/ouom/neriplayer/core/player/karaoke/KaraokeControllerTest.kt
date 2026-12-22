@@ -767,6 +767,7 @@ class KaraokeControllerTest {
         runCurrent()
 
         assertEquals(5L, controller.state.value.pendingDownloadBytes)
+        assertFalse(controller.state.value.models.single().downloadsNpu)
         assertTrue(controller.state.value.npu.active)
     }
 
@@ -781,6 +782,7 @@ class KaraokeControllerTest {
                 served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readText().replace("ab".repeat(32), sha256(cpu)).toByteArray()
                 served["m.pte"] = cpu
                 served["npu.gguf"] = ByteArray(7)
+                assertTrue(controller.state.value.models.single().downloadsNpu)
 
                 controller.install(thenEnable = true)
                 controller.state.first { it.enabled && !it.install.busy }

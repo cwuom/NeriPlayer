@@ -100,6 +100,8 @@
     <string name="karaoke_model_ultra_desc">人声分离得最干净，比标准更耗电，适合内存 12 GB 以上的旗舰设备。</string>
     <string name="karaoke_model_recommended">推荐</string>
     <string name="karaoke_model_installed">已下载 · %1$s</string>
+    <string name="karaoke_model_npu_build">NPU 版 · %1$s</string>
+    <string name="karaoke_model_cpu_build">CPU 版 · %1$s</string>
     <string name="karaoke_model_memory">运行时约占 %1$d MB 内存</string>
     <string name="karaoke_model_memory_tight">这台设备的内存可能不够用</string>
     <string name="karaoke_fallback_battery">省电模式下暂时使用较轻的模型</string>

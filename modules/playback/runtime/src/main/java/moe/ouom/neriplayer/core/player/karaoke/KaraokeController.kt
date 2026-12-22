@@ -557,7 +557,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             installed = installed,
             gigaMacsPerSecond = model.gigaMacsPerSecond,
             memoryMb = model.memoryMb,
-            fitsMemory = modelFitsDevice(model.memoryMb, advice.totalMemoryMb)
+            fitsMemory = modelFitsDevice(model.memoryMb, advice.totalMemoryMb),
+            downloadsNpu = prefersNpu
         )
     }
 
