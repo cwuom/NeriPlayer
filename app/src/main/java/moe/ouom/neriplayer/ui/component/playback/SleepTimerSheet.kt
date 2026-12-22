@@ -26,22 +26,24 @@ package moe.ouom.neriplayer.ui.component.playback
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +75,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -99,6 +102,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
+import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
 import moe.ouom.neriplayer.ui.component.overlay.FilledDialogActionButton
@@ -113,6 +117,7 @@ import moe.ouom.neriplayer.ui.component.overlay.rememberSheetContentMaxHeight
 import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 
 private const val DefaultMinutes = 30
@@ -120,8 +125,8 @@ private val PresetMinutes = listOf(15, 30, 45, 60, 90)
 private val CardGap = 12.dp
 private val RingSize = 208.dp
 private val RingStroke = 8.dp
-private const val ModeExitMillis = 90
-private const val ModeEnterMillis = 220
+private const val ActionsMillis = 320
+private val ActionsGap = 10.dp
 
 /** 数字逐秒或逐格变化时宽度不变，旁边的文字不会跟着晃。 */
 private const val TabularFigures = "tnum"
@@ -214,9 +219,8 @@ internal fun SleepTimerContent(
     val scroll = rememberScrollState()
     Column(Modifier.heightIn(max = rememberSheetContentMaxHeight())) {
         SheetHeader(stringResource(CoreCommonR.string.sleep_timer_title))
-        AnimatedContent(
-            targetState = choosing,
-            modifier = Modifier
+        Column(
+            Modifier
                 .weight(1f, fill = false)
                 .sheetEdgeFade(
                     color = MaterialTheme.colorScheme.surface,
@@ -224,59 +228,76 @@ internal fun SleepTimerContent(
                     hiddenBelow = { scroll.maxValue - scroll.value }
                 )
                 .bottomSheetScrollGuard()
-                .verticalScroll(scroll),
-            transitionSpec = { modeChange() },
-            label = "sleep_timer_mode"
-        ) { picking ->
-            if (picking) {
-                Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
-                    CountdownCard(ruler, finishSong, onFinishSongChange)
-                    StopAfterCard(state, actions.onStopAfterSong, actions.onStopAfterPlaylist)
+                .verticalScroll(scroll)
+        ) {
+            // 卡片一直在，只换里面的内容，切换时面板不会空一下
+            SheetCard {
+                AnimatedContent(choosing, transitionSpec = { swapText() }, label = "sleep_timer_mode") { picking ->
+                    if (picking) CountdownPicker(ruler, finishSong, onFinishSongChange) else RunningTimer(state, remaining)
                 }
-            } else {
-                RunningCard(state, remaining)
+            }
+            AnimatedVisibility(
+                visible = choosing,
+                enter = expandVertically(NeriMotion.smooth(), expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(NeriMotion.smooth(), shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                StopAfterCard(state, actions.onStopAfterSong, actions.onStopAfterPlaylist)
             }
         }
         SheetActionBar {
-            AnimatedContent(choosing, transitionSpec = { modeChange() }, label = "sleep_timer_actions") { picking ->
-                if (picking) {
-                    FilledDialogActionButton(
-                        onClick = { actions.onStartCountdown(ruler.minutes) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight)
-                    ) { Text(stringResource(CoreCommonR.string.sleep_timer_start_countdown)) }
-                } else {
-                    RunningActions(actions.onCancelTimer) { changing = true }
-                }
-            }
+            TimerActions(
+                choosing = choosing,
+                onCancelTimer = actions.onCancelTimer,
+                onConfirm = { if (choosing) actions.onStartCountdown(ruler.minutes) else changing = true }
+            )
         }
     }
 }
-
-/** 旧的先淡出、新的再淡入，圆环和刻度尺不会叠在一起。 */
-private fun AnimatedContentTransitionScope<Boolean>.modeChange(): ContentTransform =
-    fadeIn(tween(ModeEnterMillis, delayMillis = ModeExitMillis)) togetherWith
-        fadeOut(tween(ModeExitMillis)) using SizeTransform(clip = false)
 
 private fun initialMinutes(state: SleepTimerState): Int =
     (state.totalMillis / 1.minute).toInt().takeIf { it > 0 } ?: DefaultMinutes
 
+/** 点「更改」后，主按钮从半宽长到整宽、换成「开始倒计时」，旁边的取消按钮随之让出位置。 */
 @Composable
-private fun RunningActions(onCancelTimer: () -> Unit, onChange: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetSecondaryButton(onClick = onCancelTimer, modifier = Modifier.weight(1f)) {
-            Text(stringResource(CoreCommonR.string.sleep_timer_cancel), color = MaterialTheme.colorScheme.error)
+private fun TimerActions(choosing: Boolean, onCancelTimer: () -> Unit, onConfirm: () -> Unit) {
+    val cancelShare by animateFloatAsState(
+        targetValue = if (choosing) 0f else 1f,
+        animationSpec = tween(ActionsMillis, easing = NeriMotion.Emphasized),
+        label = "sleep_timer_cancel"
+    )
+    Row {
+        if (cancelShare > 0f) {
+            SheetSecondaryButton(
+                onClick = onCancelTimer,
+                modifier = Modifier.weight(cancelShare).graphicsLayer { alpha = cancelShare }
+            ) {
+                Text(
+                    stringResource(CoreCommonR.string.sleep_timer_cancel),
+                    color = MaterialTheme.colorScheme.error,
+                    // 收窄途中不折行，否则按钮会忽然变高
+                    softWrap = cancelShare == 1f
+                )
+            }
+            Spacer(Modifier.width(ActionsGap * cancelShare))
         }
         FilledDialogActionButton(
-            onClick = onChange,
+            onClick = onConfirm,
             modifier = Modifier.weight(1f).heightIn(min = DialogButtonHeight)
-        ) { Text(stringResource(CoreCommonR.string.sleep_timer_change)) }
+        ) {
+            AnimatedContent(
+                targetState = if (choosing) CoreCommonR.string.sleep_timer_start_countdown else CoreCommonR.string.sleep_timer_change,
+                transitionSpec = { swapText() },
+                contentAlignment = Alignment.Center,
+                label = "sleep_timer_confirm"
+            ) { label -> Text(stringResource(label), textAlign = TextAlign.Center) }
+        }
     }
 }
 
 @Composable
-private fun CountdownCard(ruler: MinuteRulerState, finishSong: Boolean, onFinishSongChange: (Boolean) -> Unit) {
+private fun CountdownPicker(ruler: MinuteRulerState, finishSong: Boolean, onFinishSongChange: (Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
-    SheetCard {
+    Column {
         Column(
             modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -346,7 +367,7 @@ private fun PresetPill(minutes: Int, selected: Boolean, modifier: Modifier, onCl
 /** 不按时间，而是按歌曲停止：点一下就生效。 */
 @Composable
 private fun StopAfterCard(state: SleepTimerState, onSong: () -> Unit, onPlaylist: () -> Unit) {
-    SheetCard {
+    SheetCard(Modifier.padding(top = CardGap)) {
         StopAfterRow(
             title = stringResource(CoreCommonR.string.sleep_timer_finish_current),
             icon = Icons.Outlined.MusicNote,
@@ -377,18 +398,16 @@ private fun StopAfterRow(title: String, icon: ImageVector, active: Boolean, onCl
 }
 
 @Composable
-private fun RunningCard(state: SleepTimerState, remaining: String) {
-    SheetCard {
-        when (state.mode) {
-            SleepTimerMode.FINISH_CURRENT ->
-                RunningRule(Icons.Outlined.MusicNote, stringResource(CoreCommonR.string.sleep_timer_finish_current))
-            SleepTimerMode.FINISH_PLAYLIST ->
-                RunningRule(
-                    Icons.AutoMirrored.Outlined.PlaylistPlay,
-                    stringResource(CoreCommonR.string.sleep_timer_finish_playlist)
-                )
-            else -> RunningCountdown(state, remaining)
-        }
+private fun RunningTimer(state: SleepTimerState, remaining: String) {
+    when (state.mode) {
+        SleepTimerMode.FINISH_CURRENT ->
+            RunningRule(Icons.Outlined.MusicNote, stringResource(CoreCommonR.string.sleep_timer_finish_current))
+        SleepTimerMode.FINISH_PLAYLIST ->
+            RunningRule(
+                Icons.AutoMirrored.Outlined.PlaylistPlay,
+                stringResource(CoreCommonR.string.sleep_timer_finish_playlist)
+            )
+        else -> RunningCountdown(state, remaining)
     }
 }
 
