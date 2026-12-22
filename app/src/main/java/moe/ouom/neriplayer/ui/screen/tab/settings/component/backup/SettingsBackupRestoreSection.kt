@@ -885,7 +885,7 @@ internal fun SettingsBackupRestoreSection(
         }
 
         if (hasSyncMessage && shouldShowCard(4)) {
-        if (cardIndex == null) Spacer(Modifier.height(12.dp))
+            if (cardIndex == null) Spacer(Modifier.height(12.dp))
             MiuixSettingsSectionCard {
                 MiuixSettingsSectionIntro(
                     title = stringResource(CoreCommonR.string.settings_backup_message_section),
