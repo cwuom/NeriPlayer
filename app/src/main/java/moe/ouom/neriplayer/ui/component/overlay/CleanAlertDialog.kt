@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.component.overlay
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 /** Which dialog action slot a button is composed in; lets shared buttons adapt their chrome. */
 enum class DialogButtonSlot { None, Confirm, Dismiss }

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -63,6 +62,7 @@ import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private val MenuCornerRadius = 22.dp
 private val MenuWindowMargin = 12.dp
@@ -375,11 +375,17 @@ internal fun menuUnrollBounds(size: Size, unroll: Float, fromTop: Boolean, radiu
 
 /**
  * How far a row has settled in, from the distance between its near edge and the unrolling edge.
- * [distance] is measured from the anchored side of the card.
+ * [distance] is measured from the anchored side of the card. The row at the far end has less room
+ * left than the others, so it settles over what there is and is done exactly when the card is.
  */
 internal fun menuRowReveal(unroll: Float, distance: Float, rowHeight: Float, cardHeight: Float): Float {
-    if (unroll >= 0.999f || rowHeight <= 0f) return 1f
-    return ((unroll * cardHeight - distance) / (rowHeight * RowRevealSpan)).coerceIn(0f, 1f)
+    // 卡片还没量出高度时没有边缘可比，跟着整体进度走
+    if (cardHeight <= 0f) return unroll
+    val room = cardHeight - distance
+    // 要滚动才看得到的行不在卡片里，直接就位
+    if (room <= 0f || rowHeight <= 0f) return 1f
+    val span = minOf(rowHeight * RowRevealSpan, room)
+    return ((unroll * cardHeight - distance) / span).coerceIn(0f, 1f)
 }
 
 private const val RowRevealSpan = 1.35f

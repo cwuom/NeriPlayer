@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 internal class AppUpdateStatusActions(
     val onCheck: () -> Unit,
@@ -195,7 +196,7 @@ internal fun AppUpdateChip(text: String, emphasized: Boolean = false) {
 @Composable
 internal fun AppUpdateProgressBar(progress: AppUpdateProgress) {
     val context = LocalContext.current
-    val fraction by animateFloatAsState(progress.fraction.coerceIn(0f, 1f), label = "app_update_progress")
+    val fraction by animateFloatAsState(progress.fraction.coerceIn(0f, 1f), spring(), label = "app_update_progress")
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         LinearProgressIndicator(
             progress = { fraction },

@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchSource
 import moe.ouom.neriplayer.ui.component.common.NeriSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
 /** 每个来源一个固定的颜色，比例条、数字和列表里的标注都用它 */
@@ -161,7 +162,7 @@ internal fun ImportSwitchRow(
 
 @Composable
 internal fun ImportProgressBar(fraction: Float, modifier: Modifier = Modifier) {
-    val shown by animateFloatAsState(fraction, label = "playlist-import-progress")
+    val shown by animateFloatAsState(fraction, spring(), label = "playlist-import-progress")
     LinearProgressIndicator(
         progress = { shown },
         modifier = modifier.height(4.dp).clip(CircleShape),

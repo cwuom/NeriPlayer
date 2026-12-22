@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.calculateTargetValue
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -23,6 +22,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private const val VelocitySearchSteps = 30
 private const val EdgeSlackPx = 0.5f
@@ -76,7 +76,7 @@ internal class MinuteRulerFling(
 
     private suspend fun ScrollScope.settleBy(distance: Float) {
         var travelled = 0f
-        AnimationState(initialValue = 0f).animateTo(distance, spring(stiffness = Spring.StiffnessMediumLow)) {
+        AnimationState(initialValue = 0f).animateTo(distance, spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.1f)) {
             scrollBy(value - travelled)
             travelled = value
         }

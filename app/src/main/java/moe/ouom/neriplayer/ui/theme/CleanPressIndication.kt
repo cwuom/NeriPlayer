@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -23,6 +22,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 /**
  * Press feedback for the clean style: content sinks by a constant ~3dp per edge (so wide

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /* 12px window margin, 6px anchor gap, no caller offset; a 200x100 menu in a 400x800 window */
@@ -81,5 +82,26 @@ class EnhancedMenuGeometryTest {
         assertEquals(0f, rows.last(), 0f)
         // 超出可视高度、要滚动才看得到的行，展开结束后也必须完全可见
         assertEquals(1f, menuRowReveal(1f, distance = 900f, rowHeight = 46f, cardHeight = card), 0f)
+    }
+
+    @Test
+    fun noRowJumpsWhenTheCardComesToRest() {
+        // 真机上的菜单：四行，上下各留一点边；向上展开时离按钮最远的一行紧贴卡片边缘
+        val row = 126f
+        val card = row * 4 + 32f
+        listOf(0f, 32f, card - row).forEach { distance ->
+            var previous = 0f
+            for (step in 0..1_000) {
+                val shown = menuRowReveal(step / 1_000f, distance, rowHeight = row, cardHeight = card)
+                assertTrue("distance=$distance step=$step", shown >= previous && shown - previous < 0.01f)
+                previous = shown
+            }
+            assertEquals(1f, previous, 0f)
+        }
+    }
+
+    @Test
+    fun rowsAreNotLostBeforeTheCardIsMeasured() {
+        assertEquals(1f, menuRowReveal(1f, distance = 0f, rowHeight = 46f, cardHeight = 0f), 0f)
     }
 }

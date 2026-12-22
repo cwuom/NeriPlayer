@@ -80,6 +80,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsWidth
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private val HandleTouchWidth = 28.dp
 private val CenterSnapDistance = 12.dp
@@ -159,7 +160,7 @@ internal fun FloatingLyricsPositionEditor(
                 }
             }
             val blockInLowerHalf = resolveFloatingLyricsPositionY(draft, landscape) > 0.5f
-            val panelBias by animateFloatAsState(if (blockInLowerHalf) -1f else 1f, label = "editor_panel_bias")
+            val panelBias by animateFloatAsState(if (blockInLowerHalf) -1f else 1f, spring(), label = "editor_panel_bias")
             EditorPanel(
                 preferences = draft,
                 landscape = landscape,
