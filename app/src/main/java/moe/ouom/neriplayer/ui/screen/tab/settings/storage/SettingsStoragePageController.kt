@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,18 +72,19 @@ internal class SettingsStorageControls(
 @Composable
 internal fun rememberSettingsStorageControls(
     actions: AppStorageSettingsActions,
-    scope: CoroutineScope,
     onOpenDetails: () -> Unit
 ): SettingsStorageControls {
     val usage = rememberSettingsStorageDetailsController(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    val currentActions by rememberUpdatedState(actions)
     val openDetails by rememberUpdatedState(onOpenDetails)
     val options = rememberCleanupOptions()
-    val controls = remember(usage, actions, scope, options) {
+    val controls = remember(usage, scope, options) {
         SettingsStorageControls(
             usage = usage,
             scope = scope,
-            clearCache = actions.onClearCacheClick,
-            estimateCacheClear = actions.estimateCacheClear,
+            clearCache = { currentActions.onClearCacheClick(it) },
+            estimateCacheClear = { currentActions.estimateCacheClear(it) },
             onOpenDetails = {
                 openDetails()
                 usage.requestRefresh()

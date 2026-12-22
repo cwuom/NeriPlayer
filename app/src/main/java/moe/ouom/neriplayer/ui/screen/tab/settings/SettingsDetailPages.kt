@@ -104,7 +104,7 @@ internal fun rememberSettingsDetailPages(
         onInlineMessageChange = message::showDialog,
         onShowMessage = message.show
     )
-    val storage = rememberSettingsStorageControls(bindings.storageActions, scope) {
+    val storage = rememberSettingsStorageControls(bindings.storageActions) {
         navigation.activePage = SettingsPage.StorageCacheDetails
     }
     val backup = rememberSettingsBackupTransferController(bindings.environment.onBeforeLanguageRestart)

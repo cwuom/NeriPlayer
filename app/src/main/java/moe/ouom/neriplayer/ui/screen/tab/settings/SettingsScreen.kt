@@ -58,7 +58,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStorageProcessingItem
 import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
-import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostBindings
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -124,24 +123,21 @@ private fun EnforceBackgroundExclusion(bindings: AppSettingsHostBindings) {
 @Composable
 private fun ProvideSettingsPageLocals(navigation: SettingsNavigationState, content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalSettingsPageNavigator provides { page -> navigation.activePage = page },
-        LocalSettingsHighlight provides SettingsHighlight(
-            targetId = navigation.highlightTargetState.value,
-            pulse = navigation.highlightPulseState.intValue,
-            onFinished = navigation::clearHighlight
-        ),
+        LocalSettingsPageNavigator provides navigation.openPage,
+        LocalSettingsHighlight provides navigation.highlight(),
         content = content
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun SettingsHome(navigation: SettingsNavigationState, environment: AppSettingsHostEnvironment) {
     MiuixSettingsHomeScaffold(
         listState = navigation.homeListState,
         topAppBarState = navigation.homeTopAppBarState,
         title = { SettingsHomeTitle(environment) },
-        content = { settingsHomePageItems(navigation) }
+        content = settingsHomeContent(navigation)
     )
 }
 
@@ -161,6 +157,7 @@ private fun SettingsHomeTitle(environment: AppSettingsHostEnvironment) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun SettingsDetail(
     page: SettingsPage,
     navigation: SettingsNavigationState,
@@ -168,12 +165,7 @@ private fun SettingsDetail(
     pages: SettingsDetailPages,
     onBack: () -> Unit
 ) {
-    val cleanStyle = NeriDesign.isClean
-    val content: LazyListScope.(SettingsPage) -> Unit = { selected ->
-        settingsDetailHeaderItem(selected, cleanStyle)
-        settingsStorageProcessingItem(selected, pages.downloadDirectory)
-        settingsDetailPageItems(selected, pages)
-    }
+    val content = settingsDetailContent(pages, NeriDesign.isClean)
     MiuixSettingsResponsiveDetailScaffold(
         title = stringResource(page.titleRes),
         onBack = onBack,
@@ -185,7 +177,7 @@ private fun SettingsDetail(
         homeListState = navigation.homeListState,
         homeTopAppBarState = navigation.homeTopAppBarState,
         homeTitle = { SettingsHomeTitle(environment) },
-        homeContent = { settingsHomePageItems(navigation) },
+        homeContent = settingsHomeContent(navigation),
         detailContent = content,
         detailListStates = navigation.detailListStates,
         detailTopAppBarStates = navigation.detailTopAppBarStates,
@@ -198,6 +190,19 @@ private fun SettingsDetail(
     ) {
         content(page)
     }
+}
+
+private fun settingsHomeContent(navigation: SettingsNavigationState): LazyListScope.() -> Unit = {
+    settingsHomePageItems(navigation)
+}
+
+private fun settingsDetailContent(
+    pages: SettingsDetailPages,
+    cleanStyle: Boolean
+): LazyListScope.(SettingsPage) -> Unit = { selected ->
+    settingsDetailHeaderItem(selected, cleanStyle)
+    settingsStorageProcessingItem(selected, pages.downloadDirectory)
+    settingsDetailPageItems(selected, pages)
 }
 
 private fun LazyListScope.settingsDetailHeaderItem(page: SettingsPage, cleanStyle: Boolean) {

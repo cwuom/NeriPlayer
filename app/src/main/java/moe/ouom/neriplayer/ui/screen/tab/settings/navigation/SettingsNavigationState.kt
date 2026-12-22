@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.resolveSettingsSearchHigh
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.searchSettingsEntries
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
 import moe.ouom.neriplayer.ui.settings.rememberUnavailableSettingKeys
+import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -157,6 +158,16 @@ internal class SettingsNavigationState(
     val canNavigateBack: Boolean
         get() = homeShortcut.value != null || canNavigateBackFromSettingsPage(activePage, splitLayout)
 
+    /** What the rows of a page call to open another page. */
+    val openPage: (SettingsPage) -> Unit = { activePage = it }
+
+    fun homeShortcutEffect(
+        visible: Boolean,
+        environment: AppSettingsHostEnvironment
+    ): suspend CoroutineScope.() -> Unit = {
+        consumeHomeShortcut(visible, environment.requestedPage, environment.onPageRequestConsumed)
+    }
+
     fun consumeHomeShortcut(visible: Boolean, page: SettingsPage?, onConsumed: () -> Unit) {
         if (!visible) {
             homeShortcut.value = null
@@ -191,6 +202,12 @@ internal class SettingsNavigationState(
             scrollMainTabToTop(homeTopAppBarState) { homeListState.scrollToTopForReselect() }
         }
     }
+
+    fun highlight() = SettingsHighlight(
+        targetId = highlightTargetState.value,
+        pulse = highlightPulseState.intValue,
+        onFinished = ::clearHighlight
+    )
 
     fun clearHighlight() {
         highlightTargetState.value = null
@@ -341,7 +358,8 @@ internal fun SettingsHomeShortcutEffect(
     environment: AppSettingsHostEnvironment
 ) {
     val visible = environment.settingsVisible()
-    LaunchedEffect(visible, environment.requestedPage) {
-        navigation.consumeHomeShortcut(visible, environment.requestedPage, environment.onPageRequestConsumed)
-    }
+    LaunchedEffect(
+        visible, environment.requestedPage,
+        block = navigation.homeShortcutEffect(visible, environment)
+    )
 }

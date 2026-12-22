@@ -4,51 +4,26 @@ import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
-import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
-import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
-import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
-import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
-import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsDetailPages
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.rememberSettingsNavigationState
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.cards
 import moe.ouom.neriplayer.ui.screen.tab.settings.rememberSettingsDetailPages
-import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostBindings
-import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
-import moe.ouom.neriplayer.ui.settings.route.AppSettingsListenTogetherDependencies
-import moe.ouom.neriplayer.ui.settings.route.rememberAppAppearanceSettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppAudioQualitySettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppHomeSettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppLyricOffsetSettingsOwner
-import moe.ouom.neriplayer.ui.settings.route.rememberAppLyricSettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppPlaybackSettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppSettingsCacheClearOwner
-import moe.ouom.neriplayer.ui.settings.route.rememberAppSettingsRouteState
-import moe.ouom.neriplayer.ui.settings.route.rememberAppStorageSettingsActions
-import moe.ouom.neriplayer.ui.settings.route.rememberAppUsbExclusiveSettingsActions
+import moe.ouom.neriplayer.ui.screen.tab.settings.rememberTestSettingsBindings
 import moe.ouom.neriplayer.ui.theme.NeriTheme
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,31 +34,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w400dp-h6000dp")
 class SettingsCardRowsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val app = SettingsAppRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var page by mutableStateOf(SettingsPage.General)
-    private var previousDatabase: NeriUserDataDatabase? = null
-    private var ownDatabase: NeriUserDataDatabase? = null
-
-    /** The app container may still hold the application of an earlier test, which cannot open the real file. */
-    @Before
-    fun useOwnDatabase() {
-        val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
-        ownDatabase = database
-        previousDatabase = NeriUserDataDatabase.replaceForTest(database)
-    }
-
-    @After
-    fun restoreDatabase() {
-        NeriUserDataDatabase.replaceForTest(previousDatabase)
-        ownDatabase?.close()
-    }
 
     @Test
     fun everySettingIsDrawnOnThePageItsCardBelongsTo() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
         composeRule.setContent {
             NeriTheme(
                 followSystemDark = false, forceDark = false, dynamicColor = false,
@@ -115,42 +76,6 @@ class SettingsCardRowsTest {
 
     @Composable
     private fun rememberPages(): SettingsDetailPages {
-        val repository = remember { SettingsRepository(application) }
-        val scope = rememberCoroutineScope()
-        val state = rememberAppSettingsRouteState(repository, ThemePreferenceSnapshot(), PlaybackPreferenceSnapshot())
-        val offset = rememberUpdatedState(0L)
-        val bindings = AppSettingsHostBindings(
-            repository = repository,
-            listenTogether = AppSettingsListenTogetherDependencies(
-                AppContainer.listenTogetherPreferences,
-                AppContainer.listenTogetherApi,
-                AppContainer.listenTogetherSessionManager
-            ),
-            state = state,
-            appearanceActions = rememberAppAppearanceSettingsActions(repository, scope) {},
-            lyricsActions = rememberAppLyricSettingsActions(
-                repository, scope, rememberAppLyricOffsetSettingsOwner(repository), offset, offset
-            ),
-            qualityActions = rememberAppAudioQualitySettingsActions(repository, scope),
-            playbackActions = rememberAppPlaybackSettingsActions(repository, scope),
-            usbActions = rememberAppUsbExclusiveSettingsActions(repository, scope),
-            homeActions = rememberAppHomeSettingsActions(repository, scope),
-            storageActions = rememberAppStorageSettingsActions(
-                repository, scope, rememberAppSettingsCacheClearOwner(application), remember { SnackbarHostState() }
-            ),
-            environment = AppSettingsHostEnvironment(
-                isDarkTheme = false,
-                themeMode = ThemeMode.LIGHT,
-                onThemeToggleRequest = { _, _ -> },
-                onThemeModeRequest = { _, _, _ -> },
-                backgroundImageAlpha = 1f,
-                defaultStartDestination = Destinations.Home.route,
-                homeHasRecentUsage = true,
-                onBeforeLanguageRestart = {},
-                onLanguageChanged = {},
-                coherentFeedbackEnabled = false
-            )
-        )
         val navigation = rememberSettingsNavigationState(
             listState = rememberLazyListState(),
             dynamicColor = false,
@@ -158,6 +83,7 @@ class SettingsCardRowsTest {
             backgroundImageUri = null,
             internationalEnabled = false
         )
+        val bindings = rememberTestSettingsBindings()
         return rememberSettingsDetailPages(bindings, navigation, isActive = false, onOpenDownloadManager = {})
     }
 
