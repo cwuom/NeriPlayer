@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import moe.ouom.neriplayer.core.download.execution.worker.setForegroundIfAllowed
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyReceiptBatcher
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -295,7 +296,7 @@ class ManagedDownloadMigrationWorker(
         }
         try {
             coroutineScope {
-                setForeground(createForegroundInfo(persistedProgress))
+                setForegroundIfAllowed(createForegroundInfo(persistedProgress))
                 persistedProgress?.let { progress ->
                     setProgress(migrationProgressToWorkData(progress))
                 }
@@ -358,7 +359,7 @@ class ManagedDownloadMigrationWorker(
                                 percentDelta = NOTIFICATION_PERCENT_DELTA
                             )
                         ) {
-                            setForeground(createForegroundInfo(visibleProgress))
+                            setForegroundIfAllowed(createForegroundInfo(visibleProgress))
                             notificationProgressState =
                                 updateMigrationProgressThrottleState(visibleProgress, nowMs)
                         }
@@ -616,7 +617,7 @@ class ManagedDownloadMigrationWorker(
             persistedProgress?.let { progress ->
                 // 替换 Worker 重新打开 Provider 并重建内存追踪器时，继续显示最后持久阶段
                 setProgress(migrationProgressToWorkData(progress))
-                setForeground(createForegroundInfo(progress))
+                setForegroundIfAllowed(createForegroundInfo(progress))
                 val sharedProgress = migrationProgressForSharedProcessing(progress)
                 ManagedLibraryProcessingCoordinator.updateProgress(
                     context = applicationContext,
