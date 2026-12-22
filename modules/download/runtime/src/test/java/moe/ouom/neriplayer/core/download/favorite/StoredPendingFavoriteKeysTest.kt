@@ -17,10 +17,11 @@ class StoredPendingFavoriteKeysTest {
     fun `keys survive a new instance until they are cleared`() {
         assertEquals(emptySet<String>(), StoredPendingFavoriteKeys(context).read())
 
-        StoredPendingFavoriteKeys(context).write(setOf("1|netease|", "2|netease|"))
+        StoredPendingFavoriteKeys(context).update { it + "1|netease|" }
+        StoredPendingFavoriteKeys(context).update { it + "2|netease|" }
         assertEquals(setOf("1|netease|", "2|netease|"), StoredPendingFavoriteKeys(context).read())
 
-        StoredPendingFavoriteKeys(context).write(emptySet())
+        StoredPendingFavoriteKeys(context).update { emptySet() }
         assertEquals(emptySet<String>(), StoredPendingFavoriteKeys(context).read())
     }
 }

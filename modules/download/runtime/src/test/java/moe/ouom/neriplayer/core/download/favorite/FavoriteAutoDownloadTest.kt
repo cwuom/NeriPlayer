@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.download.favorite
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -27,8 +28,8 @@ class FavoriteAutoDownloadTest {
 
         override fun read() = keys
 
-        override fun write(keys: Set<String>) {
-            this.keys = keys
+        override fun update(change: (Set<String>) -> Set<String>) {
+            keys = change(keys)
         }
     }
 
@@ -250,6 +251,28 @@ class FavoriteAutoDownloadTest {
         enabled.value = false
         settle()
 
+        assertEquals(emptySet<String>(), pending.keys)
+    }
+
+    @Test
+    fun `existing songs the user chose are continued after a restart`() = runTest {
+        startAutoDownload()
+        var available = false
+        val choice = backgroundScope.launch { queueChosenFavorites(listOf(song(1L)), pending) { available } }
+        settle()
+
+        playlists.value = favorites(3L, 1L, 2L)
+        settle()
+        assertEquals(listOf(listOf(3L)), downloads)
+        assertEquals(setOf(song(1L).stableKey()), pending.keys)
+
+        choice.cancel()
+        startAutoDownload()
+        assertEquals(listOf(listOf(3L), listOf(1L)), downloads)
+        assertEquals(emptySet<String>(), pending.keys)
+
+        available = true
+        queueChosenFavorites(listOf(song(2L)), pending) { available }
         assertEquals(emptySet<String>(), pending.keys)
     }
 

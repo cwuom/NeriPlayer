@@ -49,7 +49,7 @@ class FavoriteAutoDownload internal constructor(
     fun start() {
         scope.launch {
             enabled.distinctUntilChanged().collectLatest { on ->
-                if (on) downloadAdditions() else pending.write(emptySet())
+                if (on) downloadAdditions() else pending.update { emptySet() }
             }
         }
     }
@@ -60,12 +60,13 @@ class FavoriteAutoDownload internal constructor(
             val current = songs.stableKeys()
             known = known intersect current
             val added = songs.filterNot { it.stableKey() in known }
-            pending.write(added.stableKeys())
+            val addedKeys = added.stableKeys()
+            pending.update { keys -> (keys intersect current) + addedKeys }
             if (added.isEmpty()) return@collectLatest
             delay(ADDITION_DEBOUNCE)
             retryUntilQueued { download(added) }
             known = current
-            pending.write(emptySet())
+            pending.update { keys -> keys - addedKeys }
         }
     }
 
@@ -87,8 +88,20 @@ fun downloadExistingFavorites(context: Context, songs: List<SongItem>) {
         return
     }
     GlobalDownloadManager.scope.launch {
-        retryUntilQueued { AutomaticDownloadQueue.enqueue(appContext, songs) }
+        queueChosenFavorites(songs, StoredPendingFavoriteKeys(appContext)) { AutomaticDownloadQueue.enqueue(appContext, it) }
     }
+}
+
+/** 先记下再写入队列，中途退出应用时由下次启动的 [FavoriteAutoDownload] 继续 */
+internal suspend fun queueChosenFavorites(
+    songs: List<SongItem>,
+    pending: PendingFavoriteKeys,
+    enqueue: suspend (List<SongItem>) -> Boolean
+) {
+    val chosen = songs.stableKeys()
+    pending.update { keys -> keys + chosen }
+    retryUntilQueued { enqueue(songs) }
+    pending.update { keys -> keys - chosen }
 }
 
 private suspend fun retryUntilQueued(enqueue: suspend () -> Boolean) {
