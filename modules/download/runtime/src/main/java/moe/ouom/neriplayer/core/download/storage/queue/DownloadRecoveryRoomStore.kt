@@ -392,16 +392,17 @@ internal class DownloadRecoveryRoomStore(
                         database = database
                     )
                 }
+                val startedByUser = userInitiated || reusableMetadata?.metadata?.userInitiated == true
                 val request = DownloadExecutionRequest(
                     operationId = operationId,
                     song = reusableRequest?.song ?: song,
                     preserveStaging = reusableMetadata?.metadata?.preserveStaging ?: false,
                     requiresWifiNetwork = effectiveRequiresWifiNetwork,
                     attemptId = reusableMetadata?.metadata?.attemptId,
-                    artifactLeaseId = reusableMetadata?.metadata?.artifactLeaseId
-                        ?: UUID.randomUUID().toString(),
-                    userInitiated = reusableMetadata?.metadata?.userInitiated == true ||
-                        userInitiated,
+                    artifactLeaseId = reusableMetadata?.metadata?.artifactLeaseId ?: UUID.randomUUID().toString(),
+                    userInitiated = startedByUser,
+                    // 不是用户点的、也不属于批次，就是自动下载
+                    wifiOnly = !startedByUser && batchIdentity == null,
                     downloadAudioQuality = reusableMetadata?.metadata?.downloadAudioQuality
                         ?: downloadAudioQuality,
                     batchId = initialBatch?.batchId ?: reusableMetadata?.header?.batchId,

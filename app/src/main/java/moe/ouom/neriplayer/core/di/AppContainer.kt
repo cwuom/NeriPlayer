@@ -85,6 +85,7 @@ import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.isVpnActive
 import moe.ouom.neriplayer.mod.audio.ModMedia
+import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -528,6 +529,15 @@ object AppContainer {
 
     val localLibraryAutoRefresh by lazy {
         LocalLibraryAutoRefresh(application, scope, settingsRepo.localLibraryAutoRefreshEnabledFlow)
+    }
+
+    val favoriteAutoDownload by lazy {
+        FavoriteAutoDownload(
+            context = application,
+            scope = scope,
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled),
+            repository = LocalPlaylistRepository.getInstance(application)
+        )
     }
 
     val biliClient by lazy { BiliClient(biliCookieRepo, client = sharedOkHttpClient) }

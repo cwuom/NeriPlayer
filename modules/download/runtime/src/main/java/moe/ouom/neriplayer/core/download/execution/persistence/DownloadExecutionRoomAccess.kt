@@ -169,6 +169,7 @@ internal class DownloadExecutionRoomAccess(
                 song = song,
                 preserveStaging = root.optBoolean("preserveStaging", false),
                 requiresFreshTransfer = root.optBoolean("requiresFreshTransfer", false),
+                wifiOnly = root.optBoolean("wifiOnly", false),
                 requiresWifiNetwork = if (root.has("requiresWifiNetwork")) {
                     root.optBoolean("requiresWifiNetwork", true)
                 } else {

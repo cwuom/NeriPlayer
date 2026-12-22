@@ -125,6 +125,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 ### ⬇️ Downloads, cache, and storage
 
 - **In-app downloads**: multi-platform audio with resume and startup recovery, 6 concurrent by default (adjustable 1–8).
+- **Auto-download favorites**: turn it on in Settings → Downloads, and songs added to My Favorite Music are downloaded automatically over Wi-Fi. Off by default. When you turn it on, you can choose to download the songs already in the list too.
 - **Custom directory**: SAF directory and filename templates; existing downloads migrate when you switch.
 - **Cache limit**: the audio cache is capped at 1 GB by default.
 - **Keep recent plays**: a 0–1000 track slider keeps recently played songs; the current track is always protected.

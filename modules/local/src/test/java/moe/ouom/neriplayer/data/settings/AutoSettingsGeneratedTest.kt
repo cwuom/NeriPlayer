@@ -680,6 +680,17 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun autoDownloadFavoritesDefaultsToDisabledInDownloadSettings() {
+        val setting = AutoSettingsSchema.download.autoDownloadFavoritesEnabled
+        val metadata = AutoSettingsMetadata.setting(setting.key)
+
+        assertEquals("auto_download_favorites_enabled", setting.preferencesKey.name)
+        assertEquals(false, setting.defaultValue)
+        assertEquals(SettingUiType.Switch, metadata?.ui)
+        assertEquals(AutoSettingsSections.download, metadata?.section)
+    }
+
+    @Test
     fun usbDeviceAttachHandlingDefaultsToEnabledInGeneralSettings() {
         val setting = AutoSettingsSchema.general.usbDeviceAttachHandlingEnabled
         val metadata = AutoSettingsMetadata.setting(setting.key)

@@ -50,6 +50,7 @@
 | `DownloadPostCoreRecovery`、`DownloadPostCoreOperationRecovery`、`DownloadInvalidCoreRecovery`、`DownloadCoreAudioLookup` | 查找已提交的 core 音频，继续资产补齐或重新排队传输 |
 | `DownloadNetworkPolicy`、`DownloadInteraction` | 持久 Wi‑Fi 约束、移动网络确认、暂停和恢复 |
 | `DownloadUserRequests`、`DownloadTransferAdmission`、`DownloadExecution` | 单曲请求、传输准入和宿主执行入口 |
+| `FavoriteAutoDownload`、`AutomaticDownloadQueue` | 监听新加入「我喜欢的音乐」的歌曲，写入只走 Wi‑Fi 的持久队列 |
 | `DownloadOperationPreparation`、`DownloadTransferPreparation`、`DownloadConfirmedTransfer`、`DownloadOperationSettlement` | 准备和执行单曲传输，更新 operation 与任务的结果 |
 | `DownloadExistingAudio`、`DownloadOptimisticCatalogEntry` | 校验已有音频和目录命中，生成用于即时展示的目录条目 |
 | `DownloadTaskInteraction`、`DownloadTaskPresentationUpdates` | 恢复界面中的下载任务并更新任务状态、进度与批次展示 |
