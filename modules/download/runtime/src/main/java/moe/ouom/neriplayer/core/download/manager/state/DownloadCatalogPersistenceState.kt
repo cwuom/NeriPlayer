@@ -27,6 +27,11 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
     private val pendingDeltaByKey = linkedMapOf<String, DownloadedSong>()
     private val pendingRemovedStableKeys = linkedSetOf<String>()
     private var pendingRequiresFull = false
+    private var pendingSinceMs: Long? = null
+
+    /** 补写完整备份的任务槽位，只在持有 [mutex] 时读写 */
+    var backupJob: Job? = null
+        private set
 
     var reconcileJob: Job? = null
         private set
@@ -72,6 +77,12 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
         pendingRemovedStableKeys.clear()
     }
 
+    /** 防抖从这批里最早的变化算起有个上限，歌一首接一首下完时也能按时落盘 */
+    fun persistDelayMs(nowMs: Long, debounceMs: Long, maxWaitMs: Long): Long {
+        val since = pendingSinceMs ?: nowMs.also { pendingSinceMs = it }
+        return minOf(debounceMs, since + maxWaitMs - nowMs).coerceAtLeast(0L)
+    }
+
     /** 取走已合并的增量并清空，返回值的 full 表示必须整份重写 */
     fun drainPendingDelta(): DrainedCatalogDelta {
         val drained = DrainedCatalogDelta(
@@ -87,6 +98,7 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
 
     fun discardPendingDelta() {
         pendingRequiresFull = false
+        pendingSinceMs = null
         pendingDeltaByKey.clear()
         pendingRemovedStableKeys.clear()
     }
@@ -105,6 +117,14 @@ internal class DownloadCatalogPersistenceState<FastIndexRequest : Any> {
 
     fun clearPersistJob() {
         persistJob = null
+    }
+
+    fun attachBackupJob(job: Job) {
+        backupJob = job
+    }
+
+    fun clearBackupJob() {
+        backupJob = null
     }
 
     fun requestReconcile(forceRefresh: Boolean) {

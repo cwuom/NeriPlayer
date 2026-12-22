@@ -104,7 +104,7 @@ private class LocalImportCoverReferences(private val context: Context, private v
             .getMigrationMetadata("playback_queue_cutover_state")?.value == "room_primary"
         val queueFiles = if (roomPrimary) emptyList() else listOf("last_playlist.json")
         (queueFiles + listOf("pending_download_queue_v1.json", "downloaded_song_catalog_v3.json", "downloaded_song_catalog_v4.json",
-            "downloaded_song_catalog_v4.json.managed-v1.json"))
+            "downloaded_song_catalog_v4.json.managed-v1.json", "downloaded_song_catalog_v4.json.managed-v1.pending.json"))
             .map { File(context.filesDir, it) }.filter { it.exists() }.forEach { file ->
                 readLocalImportSnapshotReferences(file, references)
             }

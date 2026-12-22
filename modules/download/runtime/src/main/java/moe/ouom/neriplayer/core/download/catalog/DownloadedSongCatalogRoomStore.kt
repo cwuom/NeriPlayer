@@ -31,7 +31,8 @@ internal class DownloadedSongCatalogRoomStore(
     private val database: NeriUserDataDatabase,
     private val cacheFileName: String,
     private val snapshotCacheKeyProvider: (Context) -> String,
-    private val loggerTag: String
+    private val loggerTag: String,
+    private val backupPace: DownloadedSongCatalogBackupPace = DownloadedSongCatalogBackupPace()
 ) : DownloadedSongCatalogPersistenceStore {
     suspend fun restore(): List<DownloadedSong>? {
         globalMutex.withLock {
@@ -181,9 +182,22 @@ internal class DownloadedSongCatalogRoomStore(
                     listOf(CONFIRMED_EMPTY_METADATA_KEY)
                 )
             }
+            if (deferManagedCatalogBackup(rootKey, delta, snapshot)) return
             // 预览行先以 delta 更新，完整备份只按同一批 snapshot 写一次
             if (writeManagedCatalogBackup(rootKey, snapshot)) {
                 prunePersistedDeletionMarkers(rootKey, snapshot)
+                markRoomPrimary(rootKey)
+            }
+        }
+    }
+
+    /** 补写间隔内推迟的完整备份，没有待写内容时什么都不做 */
+    suspend fun flushPendingBackup() {
+        globalMutex.withLock {
+            val rootKey = snapshotCacheKeyProvider(context)
+            val songs = backupPace.takePending(rootKey) ?: return
+            if (writeManagedCatalogBackup(rootKey, songs)) {
+                prunePersistedDeletionMarkers(rootKey, songs)
                 markRoomPrimary(rootKey)
             }
         }
@@ -302,13 +316,28 @@ internal class DownloadedSongCatalogRoomStore(
                 "写入完整下载目录备份失败，保留 Room 目录: ${file.name}"
             )
         }
+        backupPace.onBackupWritten(rootKey, written)
+        // 新备份已包含这些变化，删不掉也会因为标识不符而不再生效
+        if (written) runCatching { pendingCatalogBackupFile(file).delete() }
         return written
+    }
+
+    /** 有歌曲被移除或小文件写不进去时不推迟，仍立即重写整份备份 */
+    private fun deferManagedCatalogBackup(
+        rootKey: String,
+        delta: DownloadedSongCatalogDelta,
+        snapshot: List<DownloadedSong>
+    ): Boolean {
+        if (delta.removedStableKeys.isNotEmpty() || !backupPace.shouldDefer(rootKey)) return false
+        if (!appendPendingCatalogBackup(managedCatalogBackupFile(), rootKey, delta.upserts)) return false
+        backupPace.defer(rootKey, snapshot)
+        return true
     }
 
     private fun readManagedCatalogBackup(rootKey: String): List<DownloadedSong>? {
         val file = managedCatalogBackupFile()
         if (!file.isFile) return null
-        return readManagedCatalogBackupFile(file, rootKey)
+        return readManagedCatalogBackupWithPending(file, rootKey)
             .also { songs ->
                 if (songs == null) {
                     NPLogger.w(loggerTag, "完整下载目录备份无效，回退 Room 预览: ${file.name}")

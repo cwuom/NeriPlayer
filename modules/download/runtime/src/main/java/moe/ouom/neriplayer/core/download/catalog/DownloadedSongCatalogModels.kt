@@ -125,10 +125,12 @@ internal fun buildDownloadedSongCatalogDelta(
             stableKey.takeUnless { currentByKey.containsKey("stable:$it") }
         }
         .toCollection(linkedSetOf())
+    // 同一首歌下载了好几份时键会重复，增量里分不清是哪一份
+    val hasDuplicates = currentByKey.size != currentSongs.size || previousByKey.size != previousSongs.size
     return DownloadedSongCatalogDelta(
         upserts = upserts,
         removedStableKeys = removedStableKeys,
-        requiresFullPersistence = previousSongs.any { it.stableKey?.trim().isNullOrBlank() } ||
+        requiresFullPersistence = hasDuplicates || previousSongs.any { it.stableKey?.trim().isNullOrBlank() } ||
             currentSongs.any { it.stableKey?.trim().isNullOrBlank() }
     )
 }

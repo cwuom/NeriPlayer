@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 
 internal const val DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS = 1_200L
+internal const val DOWNLOAD_CATALOG_PERSIST_MAX_WAIT_MS = 10_000L
 internal const val DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES = 2_048
 internal const val DOWNLOAD_CATALOG_RECONCILE_DELAY_MS = 1_200L
 
@@ -131,44 +132,82 @@ internal class DownloadCatalogPublication(
         synchronized(catalogPersistence.lock) {
             catalogPersistence.accumulateDelta(delta, DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES)
             val generation = catalogPersistence.nextPersistGeneration()
+            val delayMs = catalogPersistence.persistDelayMs(
+                nowMs = System.nanoTime() / 1_000_000L,
+                debounceMs = DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS,
+                maxWaitMs = DOWNLOAD_CATALOG_PERSIST_MAX_WAIT_MS
+            )
             catalogPersistence.cancelPersistJob()
             catalogPersistence.attachPersistJob(scope.launch {
-                delay(DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS.milliseconds)
-                if (catalogPersistence.persistGeneration() != generation) return@launch
-                val request = synchronized(catalogPersistence.lock) {
-                    if (catalogPersistence.persistGeneration() != generation) {
-                        null
-                    } else {
-                        val drained = catalogPersistence.drainPendingDelta()
-                        PendingCatalogPersistRequest(
-                            expectedRevision = expectedRevision,
-                            full = drained.full,
-                            delta = drained.delta.takeUnless { it.isEmpty }
-                        )
-                    }
-                } ?: return@launch
+                delay(delayMs.milliseconds)
                 catalogPersistence.mutex.withLock {
-                    val songs = synchronized(downloadedSongCatalog.mutationLock) {
-                        downloadedSongCatalog.songs.value.takeIf {
-                            downloadedSongCatalog.persistenceRevision() ==
-                                request.expectedRevision
-                        }
-                    } ?: return@withLock
-                    if (request.full || request.delta == null) {
-                        port.persistDownloadedSongsCatalog(appContext, songs)
-                    } else {
-                        val persisted = downloadedSongCatalogStore.persistDelta(
-                            context = appContext,
-                            delta = request.delta,
-                            snapshot = songs
-                        )
-                        if (!persisted) {
-                            port.persistDownloadedSongsCatalog(appContext, songs)
-                        }
-                    }
+                    val (request, songs) = takePersistRequest(generation, expectedRevision)
+                        ?: return@withLock
+                    persistCatalogRequest(appContext, request, songs)
+                    scheduleDeferredCatalogBackup(appContext)
                 }
             })
         }
+    }
+
+    /** 拿到写入权后才取走增量，排队期间被新任务取代时增量会留给新任务 */
+    private fun takePersistRequest(
+        generation: Long,
+        expectedRevision: Long
+    ): Pair<PendingCatalogPersistRequest, List<DownloadedSong>>? {
+        synchronized(downloadedSongCatalog.mutationLock) {
+            synchronized(catalogPersistence.lock) {
+                if (catalogPersistence.persistGeneration() != generation) return null
+                val drained = catalogPersistence.drainPendingDelta()
+                if (downloadedSongCatalog.persistenceRevision() != expectedRevision) {
+                    // 这批增量随旧修订作废，不能让完整备份继续推迟
+                    downloadedSongCatalogStore.requireFullBackup()
+                    return null
+                }
+                return PendingCatalogPersistRequest(
+                    expectedRevision = expectedRevision,
+                    full = drained.full,
+                    delta = drained.delta.takeUnless { it.isEmpty }
+                ) to downloadedSongCatalog.songs.value
+            }
+        }
+    }
+
+    private fun persistCatalogRequest(
+        appContext: Context,
+        request: PendingCatalogPersistRequest,
+        songs: List<DownloadedSong>
+    ) {
+        if (request.full || request.delta == null) {
+            port.persistDownloadedSongsCatalog(appContext, songs)
+            return
+        }
+        val persisted = downloadedSongCatalogStore.persistDelta(
+            context = appContext,
+            delta = request.delta,
+            snapshot = songs
+        )
+        if (!persisted) {
+            port.persistDownloadedSongsCatalog(appContext, songs)
+        }
+    }
+
+    /** 只在持有写入锁时调用：连续下载停下来之后由它补写最后一份完整备份 */
+    private fun scheduleDeferredCatalogBackup(appContext: Context) {
+        val delayMs = downloadedSongCatalogStore.pendingBackupDelayMs() ?: return
+        if (catalogPersistence.backupJob?.isActive == true) return
+        catalogPersistence.attachBackupJob(scope.launch {
+            delay(delayMs.milliseconds)
+            catalogPersistence.mutex.withLock {
+                catalogPersistence.clearBackupJob()
+                // 等待期间可能已整份写过一次，间隔要从那次重新算
+                if ((downloadedSongCatalogStore.pendingBackupDelayMs() ?: 0L) > 0L) {
+                    scheduleDeferredCatalogBackup(appContext)
+                } else {
+                    downloadedSongCatalogStore.flushPendingBackup(appContext)
+                }
+            }
+        })
     }
 
     fun cancelScheduledDownloadedSongsCatalogPersist() {
