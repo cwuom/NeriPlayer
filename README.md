@@ -30,8 +30,12 @@
 </p>
 
 <p>
-  🔬 <strong>研究人员：<a href="#研究文档与引用--for-researchers">技术文档、公开代码、模型和引用方式 →</a></strong><br>
+  🔬 <strong>研究人员：<a href="#研究文档与引用--for-researchers">技术文档、公开代码、模型和引用方式&nbsp;→</a></strong>
+</p>
+
+<p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="逐字歌词对齐 DOI" src="https://img.shields.io/badge/%E9%80%90%E5%AD%97%E6%AD%8C%E8%AF%8D%E5%AF%B9%E9%BD%90-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  &nbsp;&nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="端侧人声分离 DOI" src="https://img.shields.io/badge/%E7%AB%AF%E4%BE%A7%E4%BA%BA%E5%A3%B0%E5%88%86%E7%A6%BB-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 

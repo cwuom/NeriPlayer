@@ -31,8 +31,12 @@ Search them, save them, and play them from a single queue.
 </p>
 
 <p>
-  🔬 <strong>Researchers: <a href="#for-researchers">technical documents, public code, models, and how to cite →</a></strong><br>
+  🔬 <strong>Researchers: <a href="#for-researchers">technical documents, public code, models, and how to cite&nbsp;→</a></strong>
+</p>
+
+<p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Lyric alignment DOI" src="https://img.shields.io/badge/Lyric_alignment-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  &nbsp;&nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vocal separation DOI" src="https://img.shields.io/badge/Vocal_separation-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 

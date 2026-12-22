@@ -31,8 +31,12 @@ Hepsini tek yerden arayın, kaydedin ve aynı kuyrukta çalın.
 </p>
 
 <p>
-  🔬 <strong>Araştırmacılar: <a href="#araştırmacılar-için">teknik belgeler, açık kod, modeller ve atıf →</a></strong><br>
+  🔬 <strong>Araştırmacılar: <a href="#araştırmacılar-için">teknik belgeler, açık kod, modeller ve atıf&nbsp;→</a></strong>
+</p>
+
+<p>
   <a href="https://doi.org/10.5281/zenodo.25461416"><img alt="Söz hizalama DOI" src="https://img.shields.io/badge/S%C3%B6z_hizalama-10.5281%2Fzenodo.25461416-1682D4" /></a>
+  &nbsp;&nbsp;
   <a href="https://doi.org/10.5281/zenodo.25507511"><img alt="Vokal ayırma DOI" src="https://img.shields.io/badge/Vokal_ay%C4%B1rma-10.5281%2Fzenodo.25507511-1682D4" /></a>
 </p>
 
