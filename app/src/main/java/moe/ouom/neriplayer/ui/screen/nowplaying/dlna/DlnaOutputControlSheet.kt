@@ -110,12 +110,7 @@ fun DlnaOutputAndVolumeSheetContent() {
         }
         val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         runCatching {
-            ContextCompat.registerReceiver(
-                context,
-                receiver,
-                filter,
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         onDispose {
             runCatching { context.unregisterReceiver(receiver) }
