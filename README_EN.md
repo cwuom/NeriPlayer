@@ -270,9 +270,18 @@ Turn it on under Settings → Backup & Restore, and update every device to the l
 
 ### Carry on at your computer
 
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux, with desktop lyrics and global shortcuts. It can share playlists with your phone and join the same listening rooms.
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux. With sync turned on it shares playlists with your phone, and it can join the same listening rooms.
 
-<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: navigation on the left, recommended songs and playlists in the middle, playback controls along the bottom" />
+<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: Private Radio and Daily Mix cards at the top, recommended songs and playlists below, your own playlists in the sidebar, and playback controls along the bottom" />
+
+- **Something to play right away**: Private Radio and Daily Mix sit at the top of the home page. Pick a mood or a scene and Private Radio keeps going. In Daily Mix, click a cover to start from that song. Both cards appear once you sign in to NetEase Cloud Music
+- **Playlists always at hand**: your own playlists are listed on the left, one click away. Drag the sidebar wider, or collapse it to a column of icons
+- **Arrange the home page**: click Customize home at the top right, drag sections into the order you like, and hide the ones you do not need
+
+<img src="docs/images/readme/desktop-more-en.webp" width="100%" alt="Left: the desktop player with large lyrics lighting up word by word and the translation below. Right: a playlist in the dark theme with the playing song highlighted" />
+
+- **Lyrics you can read from a distance**: the player shows the cover on one side and large lyrics on the other. When the lyrics have word timing, they light up word by word. Turn on Desktop Lyrics to float them above your other windows
+- **No need to switch back**: media keys on your keyboard skip songs, and by default the music keeps playing from the tray after you close the window. For your own key combinations, enable global shortcuts under Settings → Shortcuts
 
 ### Light, smooth, and reliable
 

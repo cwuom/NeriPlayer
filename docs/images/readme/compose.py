@@ -2,7 +2,9 @@
 """Compose the README pictures from the website's app screenshots.
 
 The screenshots are real app screens with demo songs and demo covers, kept in
-https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here.
+https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here,
+including those of the desktop app: its browser preview (pnpm dev in NeriPlayer-Desktop) with the
+demo songs, version 26.12.31510.
 The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page).
 
 Usage: python3 compose.py <NeriPlayer-Website/assets/img/app>
@@ -195,6 +197,12 @@ def mood(source, lang):
     row([stack, legend], 40, f"mood-{lang}")
 
 
+def desktop(lang):
+    save(shot(SHOTS, f"desk-home-{lang}-1600", 1600, radius=0.014), f"desktop-{lang}")
+    row([shot(SHOTS, f"desk-{page}-{lang}-1200", 780, radius=0.022) for page in ("player", "playlist")],
+        40, f"desktop-more-{lang}")
+
+
 def main(source):
     for lang in ("zh", "en"):
         sources(lang)
@@ -232,7 +240,7 @@ def main(source):
             for style, tone in (("clean-set", "light"), ("clean-albums", "dark"),
                                 ("mat-set", "light"), ("mat-albums", "dark"))
         ], 27, f"themes-{lang}")
-        save(shot(source, f"desk-home-light-{lang}-1600", 1600, radius=0.014), f"desktop-{lang}")
+        desktop(lang)
 
 
 if __name__ == "__main__":
