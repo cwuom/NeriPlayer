@@ -26,6 +26,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -123,7 +124,9 @@ fun AdvancedLyricsView(
         val translationFontSize = scaledLyricFontSize(baseFontSizeSp * 0.70f, translationFontScale).sp
         baseTranslationTextStyle.copy(
             fontSize = translationFontSize,
-            lineHeight = (translationFontSize.value * spacedLyricLineHeight(1.12f, lineSpacingScale)).sp
+            lineHeight = (translationFontSize.value * spacedLyricLineHeight(1.12f, lineSpacingScale)).sp,
+            // Material 的样式会把行高也加在单行上，这里只让折行之间的空白变化
+            lineHeightStyle = LineHeightStyle.Default
         )
     }
     val blurDelta = (lyricBlurAmount * 0.45f).coerceIn(0f, 4f)

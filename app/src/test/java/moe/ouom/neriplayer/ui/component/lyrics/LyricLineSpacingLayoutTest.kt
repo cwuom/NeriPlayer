@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +26,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class, sdk = [35], qualifiers = "w400dp-h800dp")
+@Config(application = Application::class, sdk = [35], qualifiers = "w400dp-h800dp-440dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LyricLineSpacingLayoutTest {
     @get:Rule
@@ -33,22 +34,26 @@ class LyricLineSpacingLayoutTest {
 
     private var spacingScale by mutableStateOf(1f)
 
-    private fun renderFullScreen(lyrics: List<LyricEntry>) {
-        val raw = lyrics.joinToString("\n") { "[00:%02d.00]%s".format(it.startTimeMs / 1_000L, it.text) }
+    private fun rawLrc(lyrics: List<LyricEntry>) =
+        lyrics.joinToString("\n") { "[00:%02d.00]%s".format(it.startTimeMs / 1_000L, it.text) }
+
+    private fun renderFullScreen(lyrics: List<LyricEntry>, translations: List<LyricEntry> = emptyList()) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
-                Box(Modifier.size(320.dp, 640.dp)) {
-                    AdvancedLyricsView(
-                        lyrics = lyrics,
-                        currentTimeMs = 20_500L,
-                        rawLyrics = raw,
-                        rawTranslatedLyrics = null,
-                        translatedLyrics = emptyList(),
-                        textColor = Color.White,
-                        lyricFontScale = 1f,
-                        modifier = Modifier.fillMaxSize(),
-                        onSeekTo = {}
-                    )
+            MaterialTheme {
+                CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
+                    Box(Modifier.size(320.dp, 640.dp)) {
+                        AdvancedLyricsView(
+                            lyrics = lyrics,
+                            currentTimeMs = 20_500L,
+                            rawLyrics = rawLrc(lyrics),
+                            rawTranslatedLyrics = rawLrc(translations).ifEmpty { null },
+                            translatedLyrics = translations,
+                            textColor = Color.White,
+                            lyricFontScale = 1f,
+                            modifier = Modifier.fillMaxSize(),
+                            onSeekTo = {}
+                        )
+                    }
                 }
             }
         }
@@ -76,7 +81,7 @@ class LyricLineSpacingLayoutTest {
             val movedDistance = bounds("Line 21").top - bounds("Line 20").top
             assertTrue("$scale: $movedDistance vs $distance", if (scale > 1f) movedDistance > distance else movedDistance < distance)
             // 行首的空白也随行距变化，所以容许几个 dp 的出入
-            assertEquals("scale $scale", sungTop, bounds("Line 20").top, 12f)
+            assertEquals("scale $scale", sungTop, bounds("Line 20").top, 12f * composeRule.density.density)
         }
     }
 
@@ -103,14 +108,32 @@ class LyricLineSpacingLayoutTest {
         assertWrappedRowsFollowTheSpacing()
     }
 
+    @Test
+    fun `only wrapped translations change height in full screen lyrics`() {
+        renderFullScreen(
+            listOf(LyricEntry("Line 0", 0L, 1_000L), LyricEntry("Line 1", 1_000L, 30_000L)),
+            listOf(LyricEntry("Short", 0L, 1_000L), LyricEntry(LONG_LINE, 1_000L, 30_000L))
+        )
+        assertWrappedRowsFollowTheSpacing()
+        for (text in listOf("Line 1", "Short")) {
+            val heights = heightsAtEverySpacing(text)
+            assertEquals("$text $heights", 1, heights.distinct().size)
+        }
+    }
+
     private fun assertWrappedRowsFollowTheSpacing() {
-        awaitText(LONG_LINE)
-        val heights = listOf(0.5f, 1f, 2f).map { scale ->
+        val heights = heightsAtEverySpacing(LONG_LINE)
+        assertTrue("$heights", heights[0] < heights[1] && heights[1] < heights[2])
+    }
+
+    // 取布局高度，不受当前行缩放动画影响
+    private fun heightsAtEverySpacing(text: String): List<Int> {
+        awaitText(text)
+        return listOf(0.5f, 1f, 2f).map { scale ->
             composeRule.runOnIdle { spacingScale = scale }
             composeRule.waitForIdle()
-            bounds(LONG_LINE).height
+            composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().size.height
         }
-        assertTrue("$heights", heights[0] < heights[1] && heights[1] < heights[2])
     }
 
     private companion object {
