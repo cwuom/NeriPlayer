@@ -8,7 +8,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 | --- | --- |
 | Module dependencies (generated) | [module-graph.md](./module-graph.md) |
 | Module responsibilities, dependency rules, ownership | [Implementation notes · Module layout](../implementation_EN.md#module-layout) |
-| Standard recipes for platforms, settings, USB, sync | [Contribution guide · Extension Paths](../../CONTRIBUTING_EN.md#extension-paths) |
+| Standard recipes for existing platforms, settings, USB, sync | [Contribution guide · Extension Paths](../../CONTRIBUTING_EN.md#extension-paths) |
 | Gate definitions and commands | [Quality checks](../../tools_pub/quality/README_EN.md) |
 | Clear-downloads stages and invariants | [Download runtime README](../../modules/download/runtime/README.md) |
 | `PlayerManager` owner map and conventions | [PlayerManager and its owners](./player-manager_EN.md) |

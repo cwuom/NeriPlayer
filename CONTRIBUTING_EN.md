@@ -10,6 +10,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 - NeriPlayer is a native Android audio player, not a public cloud music library.
 - Online content comes from NetEase Cloud Music, Bilibili, and YouTube Music.
+- **Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform. Improvements to the current ones are welcome.
 - Playback metadata and lyrics completion use NetEase and QQ Music, with LRCLIB, Kugou, and AMLL TTML as external lyrics sources.
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
@@ -21,7 +22,8 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 | Document | Purpose |
 | --- | --- |
-| [README](README_EN.md) | For users and new contributors: scope, key features, feature boundaries, installation and builds, sync, privacy. |
+| [README](README_EN.md) | The home page for everyday users: installing, first steps, main features, and common questions. Write it for people without a technical background and keep details in the user guide. |
+| [User guide](docs/user-guide_EN.md) | Every feature in detail: platform support, music servers, sync, known issues, privacy, and other ways to install. |
 | [Implementation notes](docs/implementation_EN.md) | Build versions, the 15 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
 | [Architecture quick reference](docs/architecture/README_EN.md) | One page for maintainers and AI agents: where a change goes, checks from fastest to slowest, merge-conflict conventions. Generated [module graph](docs/architecture/module-graph.md). |
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
@@ -36,7 +38,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 Documentation conventions:
 
-- Update the README when a behavior change affects what users see.
+- Update the [user guide](docs/user-guide_EN.md) when a behavior change affects what users see, and the README as well when the home page mentions it.
 - Update this guide when a change affects extension paths, testing, or module boundaries.
 
 ---
@@ -698,15 +700,15 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 ### Extension Paths
 
-#### 1. Add an Explore search source
+#### 1. Modify Explore search for an existing platform
 
-Use this to bring a new platform into `Explore` search or discovery.
+Use this to change `Explore` search or discovery for NetEase Cloud Music, Bilibili, or YouTube Music.
 
-1. Implement the client in the `platform/<platform>/api` package of `:platform`. Put caching and business orchestration in the matching responsibility packages of the same library, and keep the package-level dependency rules between protocol and business.
-2. Add request, pagination, and state mapping in `ExploreViewModel`.
-3. Add the platform tab and result UI in `ExploreScreen` / host screens.
-4. For playback, connect to the `PlayerManager` source resolution chain.
-5. For downloads, complete `AudioDownloadManager` and the download metadata mapping.
+1. The client is in the `platform/<platform>/api` package of `:platform`. Caching and business orchestration are in the matching responsibility packages of the same library. Keep the package-level dependency rules between protocol and business.
+2. Request, pagination, and state mapping are in `ExploreViewModel`.
+3. The platform tabs and result UI are in `ExploreScreen` / host screens.
+4. If playback is affected, also check the `PlayerManager` source resolution chain.
+5. If downloads are affected, also check `AudioDownloadManager` and the download metadata mapping.
 
 #### 2. Add a playback metadata completion source
 
@@ -717,11 +719,11 @@ Use this for cover, lyrics, and track info completion.
 3. Register the route in the `AppContainer.searchManager` provider. Maintain and test matching and fallback rules in the `platform/lyrics` package of `:platform`.
 4. Add `MusicPlatform`, string resources, and debug probes as needed.
 
-#### 3. Add an online playback platform
+#### 3. Modify online playback for an existing platform
 
-1. Use `platform/bilibili/` or `platform/youtube/` in `:platform` as a reference for the client and playback repository design.
+1. The client and playback repository are in that platform's package in `:platform`, such as `platform/bilibili/` and `platform/youtube/`.
 2. For special headers, extend `core/player/engine/datasource/ConditionalHttpDataSourceFactory.kt`.
-3. Hook the platform into the URL resolution chain in `core/player/url/` and the matching `resolver/`.
+3. The URL resolution chain is in `core/player/url/` and the matching `resolver/`.
 4. Keep downloads, lyrics, covers, and playback stats clearly bounded. Cache and permanent downloads use separate implementations.
 5. To sync to NetEase Liked Songs, provide a stable NetEase song ID or a verifiable mapping, and reuse the candidate validation in `LocalPlaylistRepository`.
 
@@ -1062,7 +1064,7 @@ Complete at least the following checks before submitting.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
-10. When a behavior change touches the README, settings copy, user flows, or sync formats, update the docs too.
+10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 
 #### CRAP quality gate
 
@@ -1189,7 +1191,8 @@ Commit messages follow Conventional Commits, for example `feat: ...`, `fix: ...`
 
 - [Issues](https://github.com/cwuom/NeriPlayer/issues): bugs, feature requests, and improvements, one topic per Issue.
 - [Discussions Q&A](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a): usage, settings, and compatibility questions.
-- [README_EN.md](./README_EN.md): features and usage.
+- [README_EN.md](./README_EN.md): installing and common questions.
+- [User guide](./docs/user-guide_EN.md): features and usage.
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community code of conduct.
 
 For a large structural change, open an Issue first to align on direction.

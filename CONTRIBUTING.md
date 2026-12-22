@@ -10,6 +10,7 @@
 
 - NeriPlayer 是原生 Android 音频播放器，不提供公共云端曲库。
 - 在线内容来自网易云音乐、Bilibili 与 YouTube Music。
+- **不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。欢迎改进现有平台。
 - 播放页元数据与歌词补全使用网易云和 QQ 音乐，并接入 LRCLIB、酷狗和 AMLL TTML 外部歌词来源。
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
@@ -21,7 +22,8 @@
 
 | 文档 | 用途 |
 | --- | --- |
-| [README](README.md) | 面向用户和新贡献者：项目定位、核心特性、能力边界、安装构建、同步与隐私。 |
+| [README](README.md) | 面向普通用户的首页：下载安装、第一次怎么用、主要功能和常见问题。写给没有技术背景的人看，细节放进使用手册。 |
+| [使用手册](docs/user-guide.md) | 每项功能的详细说明：平台支持范围、音乐服务器、同步、已知问题、隐私和其他安装方式。 |
 | [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
 | [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
@@ -36,7 +38,7 @@
 
 文档维护约定：
 
-- 影响用户理解的行为变更，更新 README。
+- 影响用户理解的行为变更，更新[使用手册](docs/user-guide.md)；首页提到的内容有变时，同时更新 README。
 - 影响扩展方式、测试方式或模块边界的变更，更新本文。
 
 ---
@@ -698,15 +700,15 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 ### 常见扩展路径 / Extension Paths
 
-#### 1. 新增 Explore 搜索源
+#### 1. 修改现有平台的 Explore 搜索
 
-适用于把新平台接入 `Explore` 页的搜索或发现流。
+适用于调整网易云音乐、Bilibili 或 YouTube Music 在 `Explore` 页的搜索和发现流。
 
-1. 在 `:platform` 的 `platform/<平台>/api` 包实现客户端，缓存和业务编排放在同库对应平台职责包，维护协议与业务之间的包级依赖规则。
-2. 在 `ExploreViewModel` 增加请求、分页和状态映射。
-3. 在 `ExploreScreen` / Host 页面补充平台标签和结果 UI。
-4. 需要播放时，接入 `PlayerManager` 的音源解析链路。
-5. 需要下载时，补齐 `AudioDownloadManager` 和下载元数据映射。
+1. 客户端在 `:platform` 的 `platform/<平台>/api` 包，缓存和业务编排在同库对应平台职责包，维护协议与业务之间的包级依赖规则。
+2. 请求、分页和状态映射在 `ExploreViewModel`。
+3. 平台标签和结果 UI 在 `ExploreScreen` / Host 页面。
+4. 影响播放时，同步检查 `PlayerManager` 的音源解析链路。
+5. 影响下载时，同步检查 `AudioDownloadManager` 和下载元数据映射。
 
 #### 2. 新增播放页元数据补全源
 
@@ -717,11 +719,11 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 3. 在 `AppContainer.searchManager` 的 provider 登记路由，匹配和降级规则在 `:platform` 的 `platform/lyrics` 包维护并测试。
 4. 按需补充 `MusicPlatform`、字符串资源和调试探针。
 
-#### 3. 新增在线播放平台
+#### 3. 修改现有平台的在线播放
 
-1. 参考 `:platform` 的 `platform/bilibili/` 或 `platform/youtube/` 设计客户端与播放仓库。
+1. 客户端与播放仓库在 `:platform` 对应平台的包，例如 `platform/bilibili/` 和 `platform/youtube/`。
 2. 需要特殊 Header 时，扩展 `core/player/engine/datasource/ConditionalHttpDataSourceFactory.kt`。
-3. 在 `core/player/url/` 与对应 `resolver/` 的 URL 解析链路接入平台。
+3. URL 解析链路在 `core/player/url/` 与对应 `resolver/`。
 4. 下载、歌词、封面和播放统计保持边界清晰，缓存与永久下载使用各自的实现。
 5. 需要同步到网易云我喜欢的音乐时，提供稳定的网易云歌曲 ID 或可验证映射，并复用 `LocalPlaylistRepository` 的候选校验逻辑。
 
@@ -1062,7 +1064,7 @@ adb logcat | grep NeriPlayer
 9. 测试放置位置：
    - 单元测试放在被测代码所在模块的 `src/test/`，宿主集成测试放在 `app/src/test/`。
    - 设备或 Compose UI 测试放在对应模块的 `src/androidTest/`，应用宿主集成测试放在 `app/src/androidTest/`。
-10. 行为变更涉及 README、设置文案、用户流程或同步格式时，同步更新文档。
+10. 行为变更涉及 README、使用手册、设置文案、用户流程或同步格式时，同步更新文档。
 
 #### CRAP 质量门禁
 
@@ -1189,7 +1191,8 @@ Commit 信息遵循 Conventional Commits，例如 `feat: ...`、`fix: ...`、`do
 
 - [Issues](https://github.com/cwuom/NeriPlayer/issues)：缺陷、功能请求与改进建议，每个 Issue 只提交一个问题。
 - [Discussions Q&A](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a)：使用方法、设置与兼容性咨询。
-- [README.md](./README.md)：功能与使用说明。
+- [README.md](./README.md)：下载安装与常见问题。
+- [使用手册](./docs/user-guide.md)：功能与使用说明。
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)：社区行为准则。
 
 较大的结构性改动，建议先开 Issue 对齐方向。
