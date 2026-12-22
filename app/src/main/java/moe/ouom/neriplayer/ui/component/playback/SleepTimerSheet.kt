@@ -26,7 +26,10 @@ package moe.ouom.neriplayer.ui.component.playback
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -54,10 +57,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -117,38 +120,81 @@ private val PresetMinutes = listOf(15, 30, 45, 60, 90)
 private val CardGap = 12.dp
 private val RingSize = 208.dp
 private val RingStroke = 8.dp
+private const val ModeExitMillis = 90
+private const val ModeEnterMillis = 220
 
 /** 数字逐秒或逐格变化时宽度不变，旁边的文字不会跟着晃。 */
 private const val TabularFigures = "tnum"
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 定时器面板上的几个操作，按下后面板就收起。 */
+internal class SleepTimerActions(
+    val onStartCountdown: (Int) -> Unit,
+    val onStopAfterSong: () -> Unit,
+    val onStopAfterPlaylist: () -> Unit,
+    val onCancelTimer: () -> Unit
+)
+
 @Composable
 fun SleepTimerSheet(onDismiss: () -> Unit) {
     val timer = PlayerManager.sleepTimerManager
     val settings = AppContainer.settingsRepo
     val state by timer.timerState.collectAsStateWithLifecycle()
     val finishSong by settings.sleepTimerFinishCurrentOnExpiryFlow.collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
+    SleepTimerSheet(
+        state = state,
+        remaining = timer.formatRemainingTime(),
+        finishSong = finishSong,
+        onFinishSongChange = { scope.launch { settings.setSleepTimerFinishCurrentOnExpiry(it) } },
+        actions = SleepTimerActions(
+            onStartCountdown = { minutes -> timer.startCountdown(minutes, finishSong) },
+            onStopAfterSong = timer::startFinishCurrent,
+            onStopAfterPlaylist = timer::startFinishPlaylist,
+            onCancelTimer = { timer.cancel() }
+        ),
+        onDismiss = onDismiss
+    )
+}
+
+private class ShownTimer(val state: SleepTimerState, val remaining: String)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SleepTimerSheet(
+    state: SleepTimerState,
+    remaining: String,
+    finishSong: Boolean,
+    onFinishSongChange: (Boolean) -> Unit,
+    actions: SleepTimerActions,
+    onDismiss: () -> Unit
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    // 开始和取消都会让内容换一副样子、高度也变，收起动画会被打断；所以收起时画面停在按下的那一刻
+    var closingWith by remember { mutableStateOf<ShownTimer?>(null) }
+    val shown = closingWith ?: ShownTimer(state, remaining)
     fun closeAfter(action: () -> Unit) {
+        if (closingWith != null) return
+        closingWith = shown
         action()
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
-
     DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         SleepTimerContent(
-            state = state,
-            remaining = timer.formatRemainingTime(),
+            state = shown.state,
+            remaining = shown.remaining,
             finishSong = finishSong,
-            onFinishSongChange = { scope.launch { settings.setSleepTimerFinishCurrentOnExpiry(it) } },
-            onStartCountdown = { minutes -> closeAfter { timer.startCountdown(minutes, finishSong) } },
-            onStopAfterSong = { closeAfter(timer::startFinishCurrent) },
-            onStopAfterPlaylist = { closeAfter(timer::startFinishPlaylist) },
-            onCancelTimer = { closeAfter { timer.cancel() } }
+            onFinishSongChange = onFinishSongChange,
+            actions = SleepTimerActions(
+                onStartCountdown = { minutes -> closeAfter { actions.onStartCountdown(minutes) } },
+                onStopAfterSong = { closeAfter(actions.onStopAfterSong) },
+                onStopAfterPlaylist = { closeAfter(actions.onStopAfterPlaylist) },
+                onCancelTimer = { closeAfter(actions.onCancelTimer) }
+            )
         )
     }
 }
@@ -160,10 +206,7 @@ internal fun SleepTimerContent(
     remaining: String,
     finishSong: Boolean,
     onFinishSongChange: (Boolean) -> Unit,
-    onStartCountdown: (Int) -> Unit,
-    onStopAfterSong: () -> Unit,
-    onStopAfterPlaylist: () -> Unit,
-    onCancelTimer: () -> Unit
+    actions: SleepTimerActions
 ) {
     var changing by rememberSaveable { mutableStateOf(false) }
     val choosing = changing || !state.isActive
@@ -182,30 +225,37 @@ internal fun SleepTimerContent(
                 )
                 .bottomSheetScrollGuard()
                 .verticalScroll(scroll),
-            transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
+            transitionSpec = { modeChange() },
             label = "sleep_timer_mode"
         ) { picking ->
             if (picking) {
                 Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
                     CountdownCard(ruler, finishSong, onFinishSongChange)
-                    StopAfterCard(state, onStopAfterSong, onStopAfterPlaylist)
+                    StopAfterCard(state, actions.onStopAfterSong, actions.onStopAfterPlaylist)
                 }
             } else {
                 RunningCard(state, remaining)
             }
         }
         SheetActionBar {
-            if (choosing) {
-                FilledDialogActionButton(
-                    onClick = { onStartCountdown(ruler.minutes) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight)
-                ) { Text(stringResource(CoreCommonR.string.sleep_timer_start_countdown)) }
-            } else {
-                RunningActions(onCancelTimer) { changing = true }
+            AnimatedContent(choosing, transitionSpec = { modeChange() }, label = "sleep_timer_actions") { picking ->
+                if (picking) {
+                    FilledDialogActionButton(
+                        onClick = { actions.onStartCountdown(ruler.minutes) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight)
+                    ) { Text(stringResource(CoreCommonR.string.sleep_timer_start_countdown)) }
+                } else {
+                    RunningActions(actions.onCancelTimer) { changing = true }
+                }
             }
         }
     }
 }
+
+/** 旧的先淡出、新的再淡入，圆环和刻度尺不会叠在一起。 */
+private fun AnimatedContentTransitionScope<Boolean>.modeChange(): ContentTransform =
+    fadeIn(tween(ModeEnterMillis, delayMillis = ModeExitMillis)) togetherWith
+        fadeOut(tween(ModeExitMillis)) using SizeTransform(clip = false)
 
 private fun initialMinutes(state: SleepTimerState): Int =
     (state.totalMillis / 1.minute).toInt().takeIf { it > 0 } ?: DefaultMinutes
