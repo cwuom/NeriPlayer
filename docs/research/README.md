@@ -4,7 +4,7 @@
 
 > 文档版本 1.0，2026-12-21，对应 master `24621b0b3`；各文档开头注明其核对时所依据的代码与模型版本。文中只描述已合并的代码、已发布的模型和已完成的实验；曲库管理一篇增补于 2026-12-22，所述迁移代码在 [#1072](https://github.com/cwuom/NeriPlayer/pull/1072) 中。
 
-本组文档面向需要了解、核对或引用 NeriPlayer 技术工作的研究人员和开发者。每篇文档说明对应功能所解决的问题、所沿用的已有方法、本项目自行设计的部分、测量方法与结果，以及未能成功的尝试。使用说明见[项目 README](../../README.md)，模块与代码结构见[架构速查](../architecture/README.md)。
+本组文档面向需要了解、核对或引用 NeriPlayer 技术工作的研究人员和开发者。每篇文档说明对应功能所解决的问题、所沿用的已有方法、本项目自行设计的部分、测量方法与结果，以及未能成功的尝试。使用说明见[使用手册](../user-guide.md)，模块与代码结构见[架构速查](../architecture/README.md)。
 
 ## 文档
 
@@ -88,6 +88,38 @@
 cwuom and NeriPlayer contributors. "On-device word-level lyric alignment."
 NeriPlayer research documents, commit <hash>, 2026.
 https://github.com/cwuom/NeriPlayer/blob/<hash>/docs/research/lyrics-alignment_EN.md
+```
+
+BibTeX 条目：
+
+```bibtex
+@software{neri_lyric_alignment_2026,
+  author    = {cwuom},
+  title     = {Neri Lyric Alignment: On-Device Word-Level Lyrics-to-Audio Alignment for Mandarin, Cantonese, Japanese and English},
+  version   = {3.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25461416},
+  url       = {https://doi.org/10.5281/zenodo.25461416}
+}
+
+@software{neri_vocal_separation_2026,
+  author    = {cwuom},
+  title     = {Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment},
+  version   = {5.0.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25507511},
+  url       = {https://doi.org/10.5281/zenodo.25507511}
+}
+
+@software{neriplayer_2026,
+  author  = {cwuom and {NeriPlayer contributors}},
+  title   = {NeriPlayer: a native Android audio player with on-device music analysis},
+  version = {3a1efb048.12210310},
+  year    = {2026},
+  url     = {https://github.com/cwuom/NeriPlayer}
+}
 ```
 
 ## 许可
