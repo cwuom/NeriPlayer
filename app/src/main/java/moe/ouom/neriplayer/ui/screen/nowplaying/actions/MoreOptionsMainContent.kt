@@ -180,9 +180,9 @@ internal fun MoreOptionsMainContent(
             .verticalScroll(scrollState)
             .padding(bottom = 32.dp)
     ) {
-        if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
         // 常用操作两列平铺, 其余设置类入口按主题分组成列表
         MoreOptionsTileGrid {
+            if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
             DownloadOrDetailsAction(
                 viewModel = viewModel,
                 song = originalSong,
@@ -825,14 +825,14 @@ private fun StatsCard(labelRes: Int, value: String) {
     }
 }
 
-private val MoreHueBlue = Color(0xFF0A84FF)
-private val MoreHueOrange = Color(0xFFFF9F0A)
+internal val MoreHueBlue = Color(0xFF0A84FF)
+internal val MoreHueOrange = Color(0xFFFF9F0A)
 private val MoreHueRed = Color(0xFFFF453A)
 private val MoreHueGreen = Color(0xFF30D158)
-private val MoreHueTeal = Color(0xFF30B0C7)
-private val MoreHuePurple = Color(0xFFBF5AF2)
+internal val MoreHueTeal = Color(0xFF30B0C7)
+internal val MoreHuePurple = Color(0xFFBF5AF2)
 private val MoreHueViolet = Color(0xFF7D7AFF)
-private val MoreHueMint = Color(0xFF00C7BE)
+internal val MoreHueMint = Color(0xFF00C7BE)
 private val MoreHuePink = Color(0xFFFF375F)
 private val MoreHueIndigo = Color(0xFF5E5CE6)
 private val MoreRowShape = RoundedCornerShape(14.dp)
@@ -909,7 +909,7 @@ private fun MoreOptionsGlyph(icon: ImageVector, hue: Color, busy: Boolean) {
 }
 
 @Composable
-private fun MoreOptionsItem(
+internal fun MoreOptionsItem(
     title: String,
     icon: ImageVector,
     hue: Color,

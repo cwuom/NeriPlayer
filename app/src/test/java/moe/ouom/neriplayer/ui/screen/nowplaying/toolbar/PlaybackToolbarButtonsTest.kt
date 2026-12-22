@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -84,10 +85,10 @@ class PlaybackToolbarButtonsTest {
                 }
             }
         }
-        button(PlaybackToolbarItem.SHARE).assertDoesNotExist()
-        standaloneListenTogether().assertDoesNotExist()
-        button(PlaybackToolbarItem.QUEUE).assertDoesNotExist()
-        rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_running)).performClick()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.SHARE.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.QUEUE.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.sleep_timer_running), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(context.getString(PlaybackToolbarItem.TIMER.titleRes)).performClick()
         assertEquals(listOf("dismiss", "timer"), calls)
     }
 

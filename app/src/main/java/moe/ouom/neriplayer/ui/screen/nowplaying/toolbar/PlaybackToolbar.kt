@@ -1,16 +1,19 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueBlue
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueMint
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueOrange
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHuePurple
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueTeal
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingAudioOutput
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -20,7 +23,6 @@ import androidx.compose.material.icons.outlined.MicExternalOn
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -29,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,22 +99,33 @@ internal fun rememberHiddenKaraokePanel(): () -> Unit {
     return { open = true }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+/** Actions taken off the bar stay reachable from the options panel, drawn like the actions around them. */
 @Composable
 internal fun HiddenPlaybackToolbar(actions: PlaybackToolbarActions, dismiss: (() -> Unit) -> Unit) {
-    val hidden = PlaybackToolbarItem.defaults - actions.items.toSet()
-    if (hidden.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PlaybackToolbarButtons(
-            actions, 24.dp, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface,
-            items = hidden, dismiss = dismiss
+    (PlaybackToolbarItem.defaults - actions.items.toSet()).forEach { item ->
+        MoreOptionsItem(
+            title = stringResource(item.titleRes),
+            icon = item.icon,
+            hue = item.hue,
+            enabled = actions.enabled,
+            subtitle = if (item == PlaybackToolbarItem.TIMER && actions.sleepTimerActive()) {
+                stringResource(CoreCommonR.string.sleep_timer_running)
+            } else {
+                null
+            },
+            onClick = { dismiss(actions.action(item)) }
         )
     }
 }
+
+private val PlaybackToolbarItem.hue: Color
+    get() = when (this) {
+        PlaybackToolbarItem.QUEUE -> MoreHueBlue
+        PlaybackToolbarItem.TIMER -> MoreHueOrange
+        PlaybackToolbarItem.OUTPUT -> MoreHueTeal
+        PlaybackToolbarItem.KARAOKE -> MoreHuePurple
+        PlaybackToolbarItem.ADD, PlaybackToolbarItem.SHARE -> MoreHueMint
+    }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -124,23 +136,17 @@ internal fun RowScope.PlaybackToolbarButtons(
     normalColor: Color,
     equalWidth: Boolean = false,
     sharedScope: SharedTransitionScope? = null,
-    visibility: AnimatedVisibilityScope? = null,
-    items: List<PlaybackToolbarItem> = actions.items,
-    dismiss: ((() -> Unit) -> Unit)? = null
+    visibility: AnimatedVisibilityScope? = null
 ) {
     val slot = if (equalWidth) Modifier.weight(1f) else Modifier
-    items.forEach { item ->
+    actions.items.forEach { item ->
         key(item) {
             val modifier = slot.nowPlayingToolbarElement("btn_" + item.id, sharedScope, visibility)
-            val click = actions.action(item)
             if (item == PlaybackToolbarItem.KARAOKE) {
-                KaraokeToolbarButton(
-                    iconSize, activeColor, normalColor, modifier, actions.enabled,
-                    onOpenPanel = dismiss?.let { close -> { close(click) } }
-                )
+                KaraokeToolbarButton(iconSize, activeColor, normalColor, modifier, actions.enabled)
             } else {
                 HapticIconButton(
-                    onClick = { if (dismiss == null) click() else dismiss(click) },
+                    onClick = actions.action(item),
                     modifier = modifier,
                     enabled = actions.enabled
                 ) {
