@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.common.cleanSegmentThumbColor
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private const val DISABLED_ROW_ALPHA = 0.45f
 private const val WIDE_LABEL_LIMIT = 4
+private const val CLEAN_TRACK_ALPHA = 0.06f
 private val RowHeight = 48.dp
 private val IndicatorInset = 4.dp
 
@@ -61,14 +63,16 @@ internal fun KaraokeSegmentedRow(
     if (selectedIndex >= 0) lastIndex = selectedIndex
     val position by animateFloatAsState(lastIndex.toFloat(), NeriMotion.snappy(), label = "karaoke_segment")
     val presence by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, label = "karaoke_segment_presence")
-    val indicator = colors.secondaryContainer
+    val clean = NeriDesign.isClean
+    val indicator = if (clean) cleanSegmentThumbColor() else colors.secondaryContainer
+    val track = if (clean) colors.onSurface.copy(alpha = CLEAN_TRACK_ALPHA) else container
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
             .graphicsLayer { alpha = if (enabled) 1f else DISABLED_ROW_ALPHA }
             .clip(shape)
-            .background(container)
+            .background(track)
             .drawBehind {
                 val inset = IndicatorInset.toPx()
                 val segment = size.width / labels.size
@@ -98,7 +102,12 @@ private fun RowScope.KaraokeSegment(
 ) {
     val colors = MaterialTheme.colorScheme
     val content by animateColorAsState(
-        if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, label = "karaoke_segment_text"
+        when {
+            !selected -> colors.onSurfaceVariant
+            NeriDesign.isClean -> colors.onSurface
+            else -> colors.onSecondaryContainer
+        },
+        label = "karaoke_segment_text"
     )
     Box(
         modifier = Modifier

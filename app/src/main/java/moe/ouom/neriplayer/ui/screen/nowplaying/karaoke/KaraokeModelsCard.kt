@@ -93,7 +93,9 @@ internal fun KaraokeSetupContent(
         }
         if (state.advice?.supported == false) return@Column
         if (state.models.size > 1) KaraokeModelRows(state, actions, allowDelete = false)
-        if (karaokeSetupOffersCompute(state)) KaraokeComputePicker(state.settings.compute, onSelectCompute)
+        if (karaokeSetupOffersCompute(state)) {
+            KaraokeComputePicker(state.settings.compute, karaokeComputeDescription(state.settings.compute), onSelectCompute)
+        }
         KaraokeInstallControls(state, actions)
         if (karaokeSetupOffersNpuRetry(state) && !state.install.busy) {
             TextButton(onClick = onRetryNpu) { Text(stringResource(CoreCommonR.string.karaoke_compute_npu_retry)) }
@@ -266,15 +268,14 @@ private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
         model.downloadsNpu -> stringResource(CoreCommonR.string.karaoke_model_npu_build, size)
         else -> stringResource(CoreCommonR.string.karaoke_model_cpu_build, size)
     }
-    Text(
-        text = if (model.memoryMb > 0) {
-            download + " · " + stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb)
-        } else {
-            download
-        },
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    val facts = if (model.memoryMb > 0) {
+        listOf(download, stringResource(CoreCommonR.string.karaoke_model_memory, model.memoryMb))
+    } else {
+        listOf(download)
+    }
+    facts.forEach { fact ->
+        Text(fact, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if (!model.fitsMemory) {
         Text(
             text = stringResource(CoreCommonR.string.karaoke_model_memory_tight),
