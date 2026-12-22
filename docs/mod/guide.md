@@ -447,7 +447,7 @@ neri.hook('playlist.load', ({ source, id, title, items }) => items.filter((song)
 neri.hook('recommend.results', ({ source, section, type, items }) => section === 'private_fm' ? [] : undefined)
 ```
 
-本地歌单的 `source` 是 `local`。本地歌单和视频收藏夹只能挑选和排序，其他歌单还可以改写歌名和歌手。首页的一组返回空数组就连标题一起不显示，`type` 是 `playlists` 时每项只有 `id`、`title`、`subtitle`。
+本地歌单的 `source` 是 `local`，网易云专辑的 `id` 前面带 `album-`。本地歌单和视频收藏夹只能挑选和排序，其他歌单还可以改写歌名和歌手。首页的一组返回空数组就连标题一起不显示，`type` 是 `playlists` 时每项只有 `id`、`title`、`subtitle`。
 
 ### 歌名、歌手和封面
 

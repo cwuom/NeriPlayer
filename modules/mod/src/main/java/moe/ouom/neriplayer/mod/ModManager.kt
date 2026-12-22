@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.mod.store.ModFile
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
+import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
@@ -432,8 +433,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             } else {
                 runtime.emitIfRunning(modId, SETTINGS_CHANGED, values)
             }
+            // 模组知道新的设置以后再说它变了，马上重新来问的才不会拿到旧答案
+            registry.change(modId) { it.copy(settingsRevision = it.settingsRevision + 1) }
         }
     }
+
+    /** 现在会回答 [asked] 的模组。留着答案不再重复问的地方，要在它变了以后重新问 */
+    fun answering(vararg asked: ModHook): List<ModAnswerer> = mods.value.filter { mod -> asked.any { hooks.subscribes(mod.id, it) } }
+        .map { ModAnswerer(it.id, it.sha256, it.grants, it.accountName, it.settingsRevision) }
 
     /** 模组用 `neri.storage` 存下的内容 */
     suspend fun storage(modId: String): JsonObject = withContext(Dispatchers.IO) { data.read(modId) }

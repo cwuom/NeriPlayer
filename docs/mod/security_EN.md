@@ -25,7 +25,7 @@ Permissions marked "High" are not ticked for the user at install time.
 
 | Permission | Risk | With it, the mod can | Without it |
 |---|---|---|---|
-| `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted |
+| `network hosts…` | Medium | Reach the listed hosts | `neri.http.fetch` throws an error. Cover and stream addresses are not accepted. The image servers of NetEase Cloud Music, Bilibili and YouTube are exempt, since nothing useful to a mod ever reaches them |
 | `network *` | High | Reach any website | Same as above |
 | `network.lan` | High | Reach addresses on this device and the local network | Requests written directly to such addresses are refused. So are domain names that resolve to one, and song or cover addresses there |
 | `storage` | Low | Store up to 1 MB of its own data | `neri.storage` throws an error |

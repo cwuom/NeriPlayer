@@ -144,6 +144,10 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
+/** 专辑和歌单各编各的号，前面加上种类才不会混在一起 */
+internal fun shownNeteaseCollection(id: Long, playlistSource: String, title: String?): ShownPlaylist =
+    ShownPlaylist("netease", if (playlistSource == "neteaseAlbum") "album-$id" else id.toString(), title.orEmpty())
+
 internal fun isNeteaseCollectionHeaderForRoute(
     header: NeteaseCollectionHeader?,
     playlistId: Long,
@@ -203,7 +207,7 @@ fun NeteasePlaylistDetailScreen(
     }
 
     DetailScreen(
-        ui = ui.copy(tracks = rememberModPlaylist(ShownPlaylist("netease", playlist.id.toString(), playlist.name), ui.tracks)),
+        loaded = ui,
         playlistId = playlist.id,
         playlistSource = "netease",
         initialCoverUrl = playlist.picUrl,
@@ -273,7 +277,7 @@ fun NeteaseAlbumDetailScreen(
     }
 
     DetailScreen(
-        ui = ui,
+        loaded = ui,
         playlistId = album.id,
         playlistSource = "neteaseAlbum",
         initialCoverUrl = album.picUrl,
@@ -296,7 +300,7 @@ fun NeteaseAlbumDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
-    ui: NeteaseCollectionDetailUiState,
+    loaded: NeteaseCollectionDetailUiState,
     playlistId: Long,
     playlistSource: String,
     initialCoverUrl: String? = null,
@@ -307,10 +311,10 @@ fun DetailScreen(
     onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     offlineMode: Boolean = false
 ) {
-
+    // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
+    val ui = loaded.copy(tracks = rememberModPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks))
     val context = LocalContext.current
     val resources = LocalResources.current
-
     val loadFailure = ui.error
     if (loadFailure != null && (ui.header == null || isNeteaseCollectionHeaderForRoute(ui.header, playlistId, playlistSource))) {
         PlaylistLoadErrorDialog(
@@ -369,7 +373,7 @@ fun DetailScreen(
     }
     val isFavorite = savedFavorite != null
 
-    LaunchedEffect(isFavorite, ui.header, ui.tracks) {
+    LaunchedEffect(isFavorite, ui.header, loaded.tracks) {
         if (!isFavorite) return@LaunchedEffect
         val header = ui.header ?: return@LaunchedEffect
         favoriteRepo.updateFavoriteMeta(
@@ -378,7 +382,7 @@ fun DetailScreen(
             coverUrl = header.coverUrl,
             trackCount = header.trackCount,
             source = playlistSource,
-            songs = ui.tracks
+            songs = loaded.tracks
         )
     }
 
@@ -479,7 +483,7 @@ fun DetailScreen(
                                             coverUrl = it.coverUrl,
                                             trackCount = it.trackCount,
                                             source = playlistSource,
-                                            songs = ui.tracks
+                                            songs = loaded.tracks
                                         )
                                     } ?: return@HapticIconButton
                                     scope.launch {

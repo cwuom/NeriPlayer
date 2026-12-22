@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.IdentityHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,6 +13,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.hook.ModCard
 import moe.ouom.neriplayer.mod.hook.ModLists
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
@@ -23,9 +23,9 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 @Composable
 internal fun rememberModHome(ui: HomeUiState): HomeUiState {
     val mods = LocalSongMenuMods.current ?: return ui
-    val installed by mods.manager.mods.collectAsStateWithLifecycle()
-    val order = remember(mods, installed) {
-        if (mods.lists.changesRecommendations) ModHomeOrder { it.ask(mods.lists) } else null
+    val answering = rememberAnswering(mods, ModHook.Recommendations)
+    val order = remember(mods, answering) {
+        if (answering.isEmpty()) null else ModHomeOrder { it.ask(mods.lists) }
     } ?: return ui
     var answers by remember(order) { mutableIntStateOf(0) }
     LaunchedEffect(order, ui) { order.ask(ui) { answers++ } }

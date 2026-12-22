@@ -138,6 +138,7 @@ fun BiliPlaylistDetailScreen(
     )
     val loaded by vm.uiState.collectAsState()
     val shownPlaylist = ShownPlaylist("bilibili", "${playlist.kind.name.lowercase()}-${playlist.mediaId}", playlist.title)
+    // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
     val ui = loaded.copy(videos = rememberModPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() })
     val pageOwner = remember(playlist.mediaId, playlist.kind) { Any() }
     LaunchedEffect(vm, pageOwner) { vm.start(playlist, owner = pageOwner, offlineMode = offlineMode) }
@@ -204,7 +205,7 @@ fun BiliPlaylistDetailScreen(
     val isFavorite = remember(favorites, playlistId, accountEntry) {
         !accountEntry && favoriteRepo.isFavorite(playlistId, playlistSource)
     }
-    LaunchedEffect(isFavorite, ui.header, ui.videos) {
+    LaunchedEffect(isFavorite, ui.header, loaded.videos) {
         if (!isFavorite) return@LaunchedEffect
         val header = ui.header ?: return@LaunchedEffect
         favoriteRepo.updateFavoriteMeta(
@@ -215,7 +216,7 @@ fun BiliPlaylistDetailScreen(
             source = playlistSource,
             browseId = header.toFavoriteBrowseId(),
             subtitle = header.subtitle,
-            songs = ui.videos.map { it.toSongItem() }
+            songs = loaded.videos.map { it.toSongItem() }
         )
     }
     var selectionMode by remember { mutableStateOf(false) }
@@ -387,7 +388,7 @@ fun BiliPlaylistDetailScreen(
                                             source = playlistSource,
                                             browseId = header.toFavoriteBrowseId(),
                                             subtitle = header.subtitle,
-                                            songs = ui.videos.map { it.toSongItem() }
+                                            songs = loaded.videos.map { it.toSongItem() }
                                         )
                                     }
                                 }

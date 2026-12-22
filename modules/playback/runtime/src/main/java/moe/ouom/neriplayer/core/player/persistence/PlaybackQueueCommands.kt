@@ -323,17 +323,13 @@ internal class PlaybackQueueCommands(
         return true
     }
 
-    /** 见 [PlayerQueueEditOwner.rearrange]。一起听时队列由房主和房间管，不动 */
+    /** 见 [PlayerQueueEditOwner.rearrange] */
     internal fun rearrangeQueueImpl(expected: List<SongItem>, wanted: List<SongItem>): Boolean {
-        if (!engine.initialized || LanPlaybackBinding.active) return false
-        if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return false
+        if (!engine.initialized) return false
         val updated = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
             queueEdits.rearrange(snapshot, expected, wanted, nowPlaying.currentSong.value)
         }
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "rearrangeQueue(): oldSize=${expected.size}, wantedSize=${wanted.size}, newSize=${updated?.playlist?.size}, currentIndex=${updated?.currentIndex}"
-        )
+        NPLogger.d("NERI-PlayerManager", "rearrangeQueue(): oldSize=${expected.size}, wantedSize=${wanted.size}, done=${updated != null}")
         if (updated == null) return false
         emitQueueUpdateCommand()
         genericUrlPrefetch.retargetNextTrack()

@@ -1,12 +1,18 @@
 package moe.ouom.neriplayer.mod.hook
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
+import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.audio.ModSongs.text
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModQueue
 import moe.ouom.neriplayer.mod.manifest.ModHook
@@ -14,6 +20,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -46,8 +53,8 @@ class ModHookTest {
     private fun songs(vararg names: String): List<SongItem> =
         names.mapIndexed { index, name -> song.copy(id = 100L + index, name = name, artist = "A") }
 
-    private fun install(body: String, vararg permissions: String, id: String = ID) = runBlocking {
-        val script = ModTestHarness.neri(body.trimIndent(), *permissions.map { "permission $it" }.toTypedArray())
+    private fun install(body: String, vararg permissions: String, id: String = ID, header: List<String> = emptyList()) = runBlocking {
+        val script = ModTestHarness.neri(body.trimIndent(), *(permissions.map { "permission $it" } + header).toTypedArray())
         harness.install(script.replace("@id ${ModTestHarness.ID}", "@id $id"))
     }
 
@@ -192,6 +199,80 @@ class ModHookTest {
     }
 
     @Test
+    fun songsWithTheSameNumberAreToldApartByTheirSource() = runBlocking {
+        val netease = song.copy(id = 5, name = "netease")
+        val youtube = song.copy(id = 6, name = "youtube", channelId = "youtubeMusic", audioId = "5")
+        assertEquals(listOf("netease" to "5", "youtube" to "5"), listOf(netease, youtube).map { ModSongs.describe(it) }.map { it.text("source") to it.text("id") })
+        val shown = listOf(netease, youtube, netease)
+        install(
+            """
+            neri.hook('playlist.load', ({ id, items }) => {
+              if (id === 'bare') return items.map(({ id }) => ({ id }))
+              if (id === 'wrong') return items.map(({ id }) => ({ id, source: 'bilibili' }))
+              return [...items].reverse()
+            })
+            """,
+            "lists.modify"
+        )
+        assertEquals("the same song twice stays twice", shown.reversed(), lists.playlist("local", "1", "Mine", shown))
+        assertEquals("nobody can tell which one is meant", emptyList<SongItem>(), lists.playlist("local", "bare", "Mine", shown.take(2)))
+        assertEquals(emptyList<SongItem>(), lists.playlist("local", "wrong", "Mine", shown))
+        assertEquals("one source needs no name", listOf(netease, netease), lists.playlist("local", "bare", "Mine", listOf(netease, netease)))
+    }
+
+    @Test
+    fun namesFromAModAreOnlyShown() = runBlocking {
+        install("neri.hook('playlist.load', ({ items }) => items.map((song) => ({ ...song, title: 'shown ' + song.title })))", "lists.modify")
+        val original = song.copy(id = 70_001, name = "real")
+        val shown = lists.playlist("netease", "1", "Mine", listOf(original)).single()
+        assertEquals("shown real", shown.name)
+        assertEquals("what gets saved is the original", original, SongLabels.original(shown))
+    }
+
+    @Test
+    fun anAnswerThatComesAfterThePermissionWasTakenAwayDoesNotCount() = runBlocking {
+        install(
+            """
+            const wait = (key) => new Promise((resolve) => {
+              const look = async () => await neri.storage.get(key) ? resolve() : setTimeout(look, 5)
+              look()
+            })
+            const later = async (answer) => { await neri.storage.set('asked', true); await wait('go'); return answer }
+            neri.hook('player.beforePlay', () => later(false))
+            neri.hook('playlist.load', () => later([]))
+            """,
+            "playback.modify", "lists.modify", "storage"
+        )
+        for ((permission, ask) in listOf<Pair<ModPermission, suspend () -> Boolean>>(
+            ModPermission.PlaybackModify to { playback.mayPlay(song) },
+            ModPermission.ListsModify to { lists.playlist("local", "1", "Mine", listOf(song)) == listOf(song) }
+        )) {
+            manager.changeStorage(ID) { JsonObject(emptyMap()) }
+            val kept = async(Dispatchers.Default) { ask() }
+            stored("asked")
+            manager.setGranted(ID, permission, false)
+            manager.changeStorage(ID) { JsonObject(it + ("go" to JsonPrimitive(true))) }
+            assertTrue(permission.id, withTimeout(10_000) { kept.await() })
+        }
+    }
+
+    @Test
+    fun theModsThatAnswerChangeWithTheirSettingsAndPermissions() = runBlocking {
+        fun answering() = manager.answering(ModHook.LoadPlaylist, ModHook.SearchQuery)
+        assertEquals(emptyList<Any>(), answering())
+        install("neri.hook('playlist.load', () => undefined)", "lists.modify", header = listOf("""setting {"key":"on","type":"switch","title":"On"}"""))
+        install("neri.hook('download.before', () => undefined)", "downloads", id = "b.other")
+        val before = answering()
+        assertEquals(listOf(ID), before.map { it.id })
+        assertEquals("nothing changed", before, answering())
+        manager.setSetting(ID, "on", JsonPrimitive(true))
+        assertNotEquals("the old answers may be wrong now", before, answering())
+        assertEquals(listOf(ID), answering().map { it.id })
+        manager.setGranted(ID, ModPermission.ListsModify, false)
+        assertEquals(emptyList<Any>(), answering())
+    }
+
+    @Test
     fun bigPlaylistsAreNotCutOff() = runBlocking {
         install("neri.hook('playlist.load', ({ items }) => items.reverse())", "lists.modify")
         val many = List(3_000) { song.copy(id = it + 1L, name = "song $it") }
@@ -208,14 +289,15 @@ class ModHookTest {
             """,
             "player.read", "storage"
         )
-        val line = SungLine(3, "Hello world", "你好", 1_000, 2_000, listOf(SungWord("Hello ", 1_000, 1_050), SungWord("world", 1_050, 2_000)))
+        // 每个字都留出几十秒，机器再慢也不会因为送到时已经唱完而漏掉
+        val line = SungLine(3, "Hello world", "你好", 1_000, 200_000, listOf(SungWord("Hello ", 1_000, 61_000), SungWord("world", 1_050, 200_000)))
         fun report(playing: Boolean, position: Long) =
             manager.reportLine(song, line, playing, position, 2f, System.currentTimeMillis())
         report(playing = false, position = 1_000)
         assertEquals("[[3,\"Hello world\",\"你好\"]]", stored("lines").toString())
         report(playing = true, position = 1_000)
         assertEquals("[\"Hello 011\",\"world111\"]", stored("words2").toString())
-        report(playing = true, position = 1_500)
+        report(playing = true, position = 61_500)
         assertEquals("a word that is over is not repeated", "[\"Hello 011\",\"world111\",\"world111\"]", stored("words3").toString())
         assertEquals("the line itself was announced once", 1, (stored("lines") as List<*>).size)
     }

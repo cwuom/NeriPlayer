@@ -88,7 +88,7 @@
     },
     {
      "name": "cover.load",
-     "more": "{{和 metadata.load 同一时间来问，只能换封面。可以直接返回地址，主机要写在 network 权限后面。|Asked at the same moment as metadata.load, but can only change the cover. You can return the address itself. List its host after the network permission.}}",
+     "more": "{{和 metadata.load 同一时间来问，只能换封面。可以直接返回地址，主机要写在 network 权限后面，网易云、哔哩哔哩和 YouTube 自己的图片不用写。|Asked at the same moment as metadata.load, but can only change the cover. You can return the address itself. List its host after the network permission. Pictures of NetEase, Bilibili and YouTube themselves need no entry.}}",
      "code": "neri.hook('cover.load', ({ song }) => song.coverUrl ? undefined : `https://covers.example.com/${encodeURIComponent(song.title)}.jpg`)",
      "header": [
       "permission network covers.example.com"

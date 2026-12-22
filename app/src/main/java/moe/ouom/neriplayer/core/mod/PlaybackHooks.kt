@@ -4,6 +4,7 @@ import androidx.media3.common.Player
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -59,7 +61,7 @@ internal suspend fun followPlaybackHooks(manager: ModManager, playback: ModPlayb
     launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
     launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback) } }
     launch { manager.whileWanted(ModHook.ArrangeQueue) { arrangeQueues(playback) } }
-    launch { manager.whileWanted(ModHook.LoadMetadata, ModHook.LoadCover) { correctSongs(manager, playback) } }
+    launch { correctSongs(manager, playback) }
 }
 
 private suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: suspend () -> Unit) {
@@ -144,33 +146,37 @@ private suspend fun chooseNextSongs(playback: ModPlayback) = startedSongs().coll
     val next = if (PlayerManager.shuffleModeFlow.value) null else PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
     val chosen = playback.next(song, next) ?: return@collectLatest
     if (chosen.sameIdentityAs(song) || next != null && chosen.sameIdentityAs(next)) return@collectLatest
-    withContext(Dispatchers.Main) { PlayerManager.addToQueueNext(chosen) }
+    withContext(Dispatchers.Main) { PlayerScriptPort.insertNext(after = song, chosen) }
 }
 
 /** 点的那首歌马上就放，队列随后换成排好的。模组自己放的队列不再拿去问，不然会没完没了 */
-private suspend fun arrangeQueues(playback: ModPlayback) = PlayerManager.playbackCommandFlow.filter {
-    it.type == "PLAY_PLAYLIST" && it.source == PlaybackCommandSource.LOCAL
-}.collectLatest { command ->
+private suspend fun arrangeQueues(playback: ModPlayback) = PlayerManager.playbackCommandFlow.onStart {
+    // 没有人排队列的时候，记号没有人来认
+    PlayerModPlayer.started.forget()
+}.filter { it.type == "PLAY_PLAYLIST" && it.source == PlaybackCommandSource.LOCAL }.collectLatest { command ->
     val songs = command.queue.orEmpty()
     val index = command.currentIndex ?: return@collectLatest
-    if (index !in songs.indices || PlayerScriptPort.queueIsShared || PlayerModPlayer.startedByMod(songs)) return@collectLatest
+    if (PlayerModPlayer.started.take(songs) || index !in songs.indices || PlayerScriptPort.queueIsShared) return@collectLatest
     val arranged = playback.arrange(songs, index)
     if (arranged !== songs) withContext(Dispatchers.Main) { PlayerScriptPort.rearrangeQueue(songs, arranged) }
 }
 
-private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) {
-    val corrections = SongCorrections(playback::details) { song, wanted ->
-        withContext(Dispatchers.Main) { PlayerScriptPort.relabel(song, wanted.name, wanted.artist, wanted.coverUrl) }
-    }
-    try {
-        startedSongs().collectLatest { song ->
-            awaitPlaying()
-            corrections.correct(song, manager.mods.value)
-            // 下一首提前问好，切过去时一开始就是对的
-            delay(SETTLE_MILLIS)
-            PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)?.let { corrections.correct(it, manager.mods.value) }
+/** 回答的模组装了新版本、改了设置或者停用了，都先改回原来的样子，再拿原来的歌名重新问 */
+private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) =
+    manager.mods.map { manager.answering(ModHook.LoadMetadata, ModHook.LoadCover) }.distinctUntilChanged().collectLatest { mods ->
+        if (mods.isEmpty()) return@collectLatest
+        val corrections = SongCorrections(playback::details) { song, wanted ->
+            withContext(Dispatchers.Main) { PlayerScriptPort.relabel(song, wanted) }
         }
-    } finally {
-        corrections.restore()
+        try {
+            startedSongs().collectLatest { song ->
+                awaitPlaying()
+                corrections.correct(song)
+                // 下一首提前问好，切过去时一开始就是对的
+                delay(SETTLE_MILLIS)
+                PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)?.let { corrections.correct(it) }
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { PlayerScriptPort.restoreLabels() }
+        }
     }
-}

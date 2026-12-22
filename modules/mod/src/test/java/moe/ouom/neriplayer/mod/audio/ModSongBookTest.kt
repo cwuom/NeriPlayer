@@ -66,6 +66,26 @@ class ModSongBookTest {
     }
 
     @Test
+    fun onlyThePicturesOfAPlatformAreExemptFromTheHostList() {
+        fun cover(source: String, url: String): String? {
+            rebuilt.clear()
+            find(json("""{"source":"$source","id":"${if (source == "youtube") "dQw4w9WgXcQ" else "5"}","title":"甲","coverUrl":"$url"}"""))
+            return rebuilt.single().coverUrl
+        }
+        for ((source, url) in listOf(
+            "netease" to "http://p2.music.126.net/a.jpg", "bilibili" to "https://i0.hdslb.com/bfs/a.jpg",
+            "youtube" to "https://i.ytimg.com/vi/a/b.jpg", "youtube" to "https://lh3.googleusercontent.com/a", "youtube" to "https://yt3.ggpht.com/a"
+        )) assertEquals(url, cover(source, url))
+        for ((source, url) in listOf(
+            "netease" to "https://p1.music.126.net:8443/a.jpg", "netease" to "https://me@p1.music.126.net/a.jpg",
+            "netease" to "https://p1.music.126.net.evil.example/a.jpg", "netease" to "https://a.b.music.126.net/a.jpg",
+            // 谁都能在 Google Cloud 上租到这样的主机
+            "youtube" to "https://1.2.0.192.bc.googleusercontent.com/a", "youtube" to "https://script.googleusercontent.com/a",
+            "youtube" to "https://googleusercontent.com/a"
+        )) assertNull(url, cover(source, url))
+    }
+
+    @Test
     fun nonsenseIsNotASong() {
         for (text in listOf(
             """{"source":"netease","id":"5; drop"}""", """{"source":"netease","id":"5","title":" "}""", """{"source":"netease","id":"5"}""",

@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.metadata.toOneFormatText
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 
 /** 模组接口用到、界面用不到的几个操作 */
 object PlayerScriptPort {
@@ -34,23 +35,45 @@ object PlayerScriptPort {
     /** 只有真的有模组要逐行歌词时才打开，打开后会加载歌词，并在每次换行时刷新一次进度 */
     fun provideLyricLines(wanted: Boolean) = PlayerManager.externalLyricOutput.provideLinesToMods(wanted)
 
-    /** 整个队列换成 [wanted]，正在播放的歌不断。队列已经不是 [expected] 时不动，返回 false */
-    fun rearrangeQueue(expected: List<SongItem>, wanted: List<SongItem>): Boolean =
-        PlayerManager.queueCommands.rearrangeQueueImpl(expected, wanted)
-
     /**
-     * 改队列里这首歌显示的歌名、歌手和封面，返回改之前的样子，队列里没有这首歌时返回 null
+     * 整个队列换成 [wanted]，正在播放的歌不断
      *
-     * 只改播放队列，歌单和收藏里存的不动
+     * 队列已经不是 [expected]，或者模组还在想的时候开始和别人一起听了，都不动，返回 false
      */
-    fun relabel(song: SongItem, name: String, artist: String, coverUrl: String?): SongItem? {
-        var before: SongItem? = null
+    fun rearrangeQueue(expected: List<SongItem>, wanted: List<SongItem>): Boolean =
+        !queueIsShared && PlayerManager.queueCommands.rearrangeQueueImpl(expected, wanted)
+
+    /** [song] 排在下一首。[after] 已经放完，或者模组还在想的时候开始和别人一起听了，都不动，返回 false */
+    fun insertNext(after: SongItem, song: SongItem): Boolean {
+        if (queueIsShared || PlayerManager.currentSongFlow.value?.sameIdentityAs(after) != true) return false
+        PlayerManager.addToQueueNext(song)
+        return true
+    }
+
+    /** 从 [index] 开始放 [songs]，返回有没有真的放起来。房间不让换歌、交给了别的设备、要先确认音量时都没有 */
+    fun startQueue(songs: List<SongItem>, index: Int): Boolean {
+        val before = PlayerManager.playbackRequestToken
+        PlayerManager.playPlaylist(songs, index)
+        return PlayerManager.playbackRequestToken != before
+    }
+
+    /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */
+    fun relabel(song: SongItem, shown: SongItem) {
         val after = PlayerManager.updateQueuedSong(song) { queued ->
-            before = queued
-            queued.copy(name = name, artist = artist, coverUrl = coverUrl)
-        } ?: return null
+            queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl).also { SongLabels.remember(queued, it) }
+        } ?: return
         if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
-        return before
+    }
+
+    /** 队列里的歌都恢复成模组改之前的样子 */
+    fun restoreLabels() {
+        PlayerManager.queueStore.projectSongs { songs ->
+            val originals = songs.map(SongLabels::original)
+            if (originals.indices.all { originals[it] === songs[it] }) songs else originals
+        }
+        val current = PlayerManager.currentSongFlow.value ?: return
+        val original = SongLabels.original(current)
+        if (original !== current) PlayerManager.setCurrentSongForPlayback(original)
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */

@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.store.stats.PlaybackStatsRoomState
 import moe.ouom.neriplayer.data.local.database.store.stats.PlaybackStatsRoomStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +18,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.contains
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
@@ -82,6 +84,20 @@ class PlaybackStatsDeltaRecordingGuardTest {
 
         verify(room).enqueueDelta(sameString("replayed"), anyString(), eq(100L), eq(0), eq(40L), sameString("phone"), eq(30L), eq(true), sameString("Australia/Lord_Howe"))
         assertFalse(repository.hasPendingWrites())
+    }
+
+    @Test
+    fun `a name a mod only shows is counted under the original one`() = runTest {
+        doReturn(true).`when`(room).enqueueDelta(anyString(), anyString(), anyLong(), any(), anyLong(), anyString(), any(), anyBoolean(), any())
+        val repository = initializedRepository(backgroundScope) { "phone" }
+        val original = song.copy(id = 70_001, name = "song (official video)")
+        val shown = original.copy(name = "song").also { SongLabels.remember(original, it) }
+
+        repository.recordListenDeltaNow(shown, listenedMs = 100, playCountIncrement = 1, scheduleSync = false, eventId = "shown", playedAt = 40)
+
+        verify(room).enqueueDelta(
+            sameString("shown"), contains("\"name\":\"song (official video)\""), eq(100L), eq(1), eq(40L), sameString("phone"), any(), eq(true), any()
+        )
     }
 
     private fun sameString(value: String): String = eq(value) ?: value

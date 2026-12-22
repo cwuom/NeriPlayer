@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistPublicat
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -196,6 +197,7 @@ internal class LocalPlaylistMetadata(
     ) {
         withContext(Dispatchers.IO) {
             recordLyricSyncState(newSongInfo)
+            val newInfo = SongLabels.original(newSongInfo)
             bootstrap.commitPlaylistMutation {
                 val now = System.currentTimeMillis()
                 val modifiedAt = if (triggerSync) now else null
@@ -210,7 +212,7 @@ internal class LocalPlaylistMetadata(
                         val metadataUpdate = prepareFavoriteMetadataMembership(
                             playlist = playlist,
                             currentSong = currentSong,
-                            mergedSong = mergeSongMetadataForPersistence(currentSong, newSongInfo),
+                            mergedSong = mergeSongMetadataForPersistence(currentSong, newInfo),
                             triggerSync = triggerSync,
                             now = now
                         )

@@ -295,9 +295,9 @@ declare namespace Neri {
     /** 返回 false 跳过这首歌 */
     'player.beforePlay'(input: { song: Song }): Answer<boolean | { allow: boolean }>
     /** 返回接下来要放的歌。next 是本来的下一首 */
-    'player.beforeNext'(input: { song: Song; next: Song | null }): Answer<Song | ExternalSong>
-    /** 用户点了一个歌单以后，返回重新安排的整个队列 */
-    'queue.transform'(input: { songs: Song[]; index: number }): Answer<Songs | { songs: Songs }>
+    'player.beforeNext'(input: { song: Song; next: Song | null }): Answer<Song | SongInput | { song: Song | SongInput }>
+    /** 用户点了一个歌单以后，返回重新安排的整个队列，只放一首也要写成数组 */
+    'queue.transform'(input: { songs: Song[]; index: number }): Answer<(Song | SongInput)[] | { songs: (Song | SongInput)[] }>
     /** 只能从 items 里挑选和排序 */
     'playlist.load'(input: { source: string; id: string; title: string; items: Song[] }): Answer<Song[] | { items: Song[] }>
     /** 只能从 items 里挑选和排序，返回空数组就隐藏这一组 */

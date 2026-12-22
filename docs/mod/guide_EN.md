@@ -447,7 +447,7 @@ neri.hook('playlist.load', ({ source, id, title, items }) => items.filter((song)
 neri.hook('recommend.results', ({ source, section, type, items }) => section === 'private_fm' ? [] : undefined)
 ```
 
-`source` is `local` for local playlists. Local playlists and video folders can only be filtered and reordered. In all others you can change titles and artists too. When you return an empty array for a group on Home, its title disappears with it. When `type` is `playlists`, each item only has `id`, `title` and `subtitle`.
+`source` is `local` for local playlists. The `id` of a NetEase album starts with `album-`. Local playlists and video folders can only be filtered and reordered. In all others you can change titles and artists too. When you return an empty array for a group on Home, its title disappears with it. When `type` is `playlists`, each item only has `id`, `title` and `subtitle`.
 
 ### Titles, artists and covers
 

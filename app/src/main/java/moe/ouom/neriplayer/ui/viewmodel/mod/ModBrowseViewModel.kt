@@ -47,6 +47,10 @@ internal class ModBrowseViewModel(
     val state = mutableState.asStateFlow()
     private var job: Job? = null
     private var requestedPage = 1
+    private val searchWords = ModSearchWords(lists::query)
+
+    /** 来源给过的歌，被模组拿掉的也算 */
+    private val found = HashSet<String?>()
 
     fun show(request: ModBrowseRequest?) {
         if (request == state.value.request) return
@@ -87,20 +91,21 @@ internal class ModBrowseViewModel(
     private suspend fun fetch(request: ModBrowseRequest, page: Int): ModBrowseState = when (request) {
         is ModBrowseRequest.Explore -> ModBrowseState(sections = catalog.explore(request.modId))
         is ModBrowseRequest.Playlists -> ModBrowseState(playlists = catalog.playlists(request.modId))
-        is ModBrowseRequest.Search -> songs(page, search(request.sourceId, request.query, page))
+        is ModBrowseRequest.Search -> search(request.sourceId, request.query, page)
         is ModBrowseRequest.Songs -> songs(page, catalog.playlistSongs(request.playlist, page))
     }
 
-    /** 和搜索内置平台一样，模组可以改关键词、整理结果。关键词每次都从用户输入的那一句改起，翻页时才对得上 */
-    private suspend fun search(sourceId: String, query: String, page: Int): ModSongPage {
-        val found = catalog.search(sourceId, lists.query(sourceId, query), page)
-        return found.copy(songs = lists.search(sourceId, query, found.songs))
+    /** 和搜索内置平台一样，模组可以改关键词、整理结果 */
+    private suspend fun search(sourceId: String, query: String, page: Int): ModBrowseState {
+        val loaded = catalog.search(sourceId, searchWords.of(sourceId, query, page), page)
+        return songs(page, loaded, lists.search(sourceId, query, loaded.songs))
     }
 
-    private fun songs(page: Int, loaded: ModSongPage): ModBrowseState {
+    private fun songs(page: Int, loaded: ModSongPage, kept: List<SongItem> = loaded.songs): ModBrowseState {
+        if (page == 1) found.clear()
+        // 有的来源翻到头以后会一直重复最后一页，没有新歌就停下。一整页都被模组拿掉时后面可能还有，不能停
+        val fresh = loaded.songs.count { found.add(it.audioId) } > 0
         val shown = if (page == 1) emptyList() else state.value.songs
-        val merged = (shown + loaded.songs).distinctBy(SongItem::audioId)
-        // 有的来源翻到头以后会一直重复最后一页，没有新歌就停下
-        return ModBrowseState(songs = merged, hasMore = loaded.hasMore && merged.size > shown.size)
+        return ModBrowseState(songs = (shown + kept).distinctBy(SongItem::audioId), hasMore = loaded.hasMore && fresh)
     }
 }

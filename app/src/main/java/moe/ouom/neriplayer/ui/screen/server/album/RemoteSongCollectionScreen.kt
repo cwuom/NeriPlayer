@@ -266,8 +266,8 @@ internal fun RemoteSongCollectionScreen(
             if (collection.error != null) item(key = "album-error") {
                 ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
             }
-            else if (loadMore != null) item(key = "album-more:${sourceSongs.size}") {
-                LaunchedEffect(sourceSongs.size) { loadMore() }
+            else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
+                LaunchedEffect(collection.songs.size) { loadMore() }
             }
             else if (!collection.loading && songs.isEmpty()) item(key = "album-empty") {
                 ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.mod
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.MoodShare
@@ -13,6 +14,7 @@ import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,10 +22,11 @@ import org.junit.Test
 class PlaybackHooksTest {
     private val song = SongItem(1L, "Song (Official Video)", "Artist - Topic", "Album", 1L, 200_000L, "https://a.test/1.jpg")
     private val queue = mutableListOf(song)
+    private val names = mutableListOf<String>()
     private var asked = 0
     private val corrections = SongCorrections(
-        ask = { asked++; it.copy(name = it.name.substringBefore(" ("), artist = it.artist.removeSuffix(" - Topic")) },
-        apply = { from, wanted -> queue.replaceAll { if (it == from) from.copy(name = wanted.name, artist = wanted.artist, coverUrl = wanted.coverUrl) else it } }
+        ask = { asked++; names += it.name; it.copy(name = it.name.substringBefore(" ("), artist = it.artist.removeSuffix(" - Topic")) },
+        apply = { from, wanted -> queue.replaceAll { if (it == from) wanted.also { shown -> SongLabels.remember(from, shown) } else it } }
     )
 
     @Test
@@ -59,35 +62,58 @@ class PlaybackHooksTest {
     }
 
     @Test
-    fun aCorrectedSongIsAskedAboutOnceAndGoesBackWhenTheModIsOff() = runTest {
-        val mods = Any()
-        corrections.correct(queue.single(), mods)
+    fun aCorrectedSongIsAskedAboutOnceAndItsOriginalIsKept() = runTest {
+        corrections.correct(queue.single())
         assertEquals("Song", queue.single().name)
-        corrections.correct(queue.single(), mods)
-        assertEquals(1, asked)
-
+        assertEquals(song, SongLabels.original(queue.single()))
+        corrections.correct(queue.single())
         // 队列重新从歌单里载入过，名字又变回去了
         queue[0] = song
-        corrections.correct(queue.single(), mods)
+        corrections.correct(queue.single())
         assertEquals("Artist", queue.single().artist)
         assertEquals(1, asked)
 
-        corrections.restore()
-        assertEquals(song, queue.single())
+        val renamed = song.copy(name = "Another (Live)")
+        queue[0] = renamed
+        corrections.correct(renamed)
+        assertEquals("the song itself has changed", "Another", queue.single().name)
+        assertEquals(2, asked)
     }
 
     @Test
-    fun aNewVersionOfTheModSeesTheOriginalName() = runTest {
-        corrections.correct(queue.single(), Any())
-        corrections.correct(queue.single(), Any())
-        assertEquals(2, asked)
-        assertEquals("Song", queue.single().name)
-        val renamed = song.copy(name = "Another (Live)")
-        queue[0] = renamed
-        corrections.correct(renamed, Any())
-        assertEquals("Another", queue.single().name)
+    fun aSongForgottenAfterManyOthersIsStillAskedAboutByItsOwnName() = runTest {
+        corrections.correct(queue.single())
+        val corrected = queue.single()
+        repeat(400) { corrections.correct(song.copy(id = 1_000L + it)) }
+        names.clear()
+        corrections.correct(corrected)
+        assertEquals(listOf(song.name), names)
+        assertEquals(song, SongLabels.original(queue.single()))
+    }
 
-        corrections.restore()
-        assertEquals(renamed, queue.single())
+    @Test
+    fun aNameFromAListStaysWhenThereIsNothingToCorrect() = runTest {
+        val plain = song.copy(id = 2L, name = "Plain", artist = "Artist")
+        val fromList = plain.copy(name = "1. Plain").also { SongLabels.remember(plain, it) }
+        queue[0] = fromList
+        corrections.correct(fromList)
+        assertEquals(fromList, queue.single())
+    }
+
+    @Test
+    fun onlyTheQueueAModStartedIsRecognised() {
+        val started = StartedQueue()
+        val songs = List(3) { song.copy(id = it.toLong()) }
+        started.start(songs) { true }
+        assertTrue("shuffled, but the same songs", started.take(songs.reversed()))
+        assertFalse("the user tapped the same playlist afterwards", started.take(songs))
+        started.start(songs) { false }
+        assertFalse("the room did not let it play", started.take(songs))
+        started.start(songs) { true }
+        assertFalse(started.take(songs.take(1)))
+        assertFalse("another queue came first", started.take(songs))
+        started.start(songs) { true }
+        started.forget()
+        assertFalse(started.take(songs))
     }
 }

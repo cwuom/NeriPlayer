@@ -105,14 +105,21 @@ class ModLists(private val manager: ModManager) {
     private fun <T : Any> rebuild(
         items: List<T>, describe: (T) -> JsonObject, answer: JsonArray, change: (T, JsonObject, JsonObject) -> T
     ): List<T> {
-        val remaining = HashMap<String, Pair<T, JsonObject>>(items.size * 2)
-        for (item in items) describe(item).let { remaining[songKey(it)] = item to it }
+        val remaining = HashMap<String, MutableList<Pair<T, JsonObject>>>(items.size * 2)
+        for (item in items) describe(item).let { shown -> remaining.getOrPut(songKey(shown)) { ArrayList(1) }.add(item to shown) }
         val arranged = answer.mapNotNull { wanted ->
             val fields = wanted as? JsonObject ?: return@mapNotNull null
-            remaining.remove(songKey(fields))?.let { (item, shown) -> change(item, shown, fields) }
+            remaining[songKey(fields)]?.pick(fields.text("source"))?.let { (item, shown) -> change(item, shown, fields) }
         }
         val same = arranged.size == items.size && arranged.indices.all { arranged[it] === items[it] }
         return if (same) items else arranged
+    }
+
+    /** 本地歌单里，两个来源可能各有一首编号相同的歌。回答里没写来源又分不清是哪一首时，哪一首也不算 */
+    private fun <T> MutableList<Pair<T, JsonObject>>.pick(source: String?): Pair<T, JsonObject>? {
+        val sources = map { it.second.text("source") }
+        val index = if (source == null) (if (sources.distinct().size == 1) 0 else -1) else sources.indexOfFirst { it == null || it == source }
+        return if (index >= 0) removeAt(index) else null
     }
 
     private companion object {

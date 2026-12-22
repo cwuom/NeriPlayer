@@ -49,8 +49,11 @@ class ModHooks internal constructor(
         }
     }
 
-    /** 等前一个模组回答的工夫，用户可能已经关掉了后一个或收回了它的权限，轮到它时要重新看一眼 */
-    private fun subscribes(modId: String, hook: ModHook): Boolean = subscribers[hook]?.contains(modId) == true
+    /**
+     * 等模组回答的工夫，用户可能关掉了它或收回了权限。轮到它时要重新看一眼，它答完也要再看一眼，
+     * 收回权限以后才到的回答不算数
+     */
+    internal fun subscribes(modId: String, hook: ModHook): Boolean = subscribers[hook]?.contains(modId) == true
 
     /**
      * 依次交给每个订阅者，单个模组失败或超时只跳过它自己
@@ -71,7 +74,7 @@ class ModHooks internal constructor(
             val before = current
             current = guarded(modId, hook) {
                 val answer = runtime.invoke(modId, hook.id, question(before), timeoutMillis)
-                if (answer == JsonNull) before else read(modId, before, answer)
+                if (answer == JsonNull || !subscribes(modId, hook)) before else read(modId, before, answer)
             } ?: before
         }
         return current
@@ -96,7 +99,7 @@ class ModHooks internal constructor(
             if (!subscribes(modId, hook)) continue
             guarded(modId, hook) {
                 val answer = runtime.invoke(modId, hook.id, value, timeoutMillis)
-                if (answer == JsonNull) null else read(modId, answer)
+                if (answer == JsonNull || !subscribes(modId, hook)) null else read(modId, answer)
             }?.let { return it }
         }
         return null

@@ -291,7 +291,7 @@ internal class SongPlaybackStart(
         val resolvedResumePositionMs = request.resolvedResumePositionMs
         val commandSource = request.commandSource
         val localPlayback = commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
-        val localResult = modGate.unlessRefused(song, asks = localPlayback) {
+        val localResult = modGate.unlessRefused(song, asks = { localPlayback && !isShared() }) {
             songUrlResolver.resolveSongUrl(
                 song = song,
                 deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && localPlayback &&
@@ -385,9 +385,16 @@ internal class SongPlaybackStart(
         return PlaybackResolutionOutcome.FINISHED
     }
 
+    /** 和别人一起听时放什么是大家的事，不问模组 */
+    private fun isShared() = LanPlaybackBinding.active || listenTogetherGate.isActive()
+
     private suspend fun skipRefusedSong(request: PlaybackStartRequest): PlaybackResolutionOutcome {
         withContext(Dispatchers.Main) {
-            failureRecovery.onRefused(request.requestToken, request.commandSource, modGate.refusedWholeQueue(currentPlaylist.size))
+            if (request.requestToken != playbackRequestToken) return@withContext
+            modGate.skip(request.song, currentPlaylist, request.requestToken) { wholeQueue ->
+                failureRecovery.onRefused(request.requestToken, request.commandSource, wholeQueue)
+                playbackRequestToken
+            }
         }
         return PlaybackResolutionOutcome.FINISHED
     }

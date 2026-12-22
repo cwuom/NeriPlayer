@@ -9,16 +9,28 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 
 /** 一次问太多，模组来不及答完就会超时，被当作允许 */
 private const val ASKED_AT_ONCE = 16
 
-/** 用户要下载时先问模组。没有模组过问就直接开始；恢复和重试不走这里，不会再问 */
+/**
+ * 用户要下载时先问模组。没有模组过问就直接开始；恢复和重试不走这里，不会再问
+ *
+ * [ticket] 在取消全部下载时会变。等模组回答的工夫取消了，答完也不再开始
+ */
 internal fun startAllowedByMods(
-    scope: CoroutineScope, songs: List<SongItem>, gate: ModGate? = DownloadHosts.sources.modGate, start: (List<SongItem>) -> Unit
+    scope: CoroutineScope, songs: List<SongItem>, ticket: () -> Long, gate: ModGate? = DownloadHosts.sources.modGate,
+    start: (List<SongItem>) -> Unit
 ) {
-    if (gate == null || !gate.asksBeforeDownload) return start(songs)
-    scope.launch { allowedByMods(songs, gate).takeIf(List<SongItem>::isNotEmpty)?.let(start) }
+    // 文件名和标签用歌曲原来的信息，模组改过的只拿来显示
+    val wanted = songs.map(SongLabels::original)
+    if (gate == null || !gate.asksBeforeDownload) return start(wanted)
+    val asked = ticket()
+    scope.launch {
+        val allowed = allowedByMods(wanted, gate)
+        if (allowed.isNotEmpty() && ticket() == asked) start(allowed)
+    }
 }
 
 private suspend fun allowedByMods(songs: List<SongItem>, gate: ModGate): List<SongItem> {

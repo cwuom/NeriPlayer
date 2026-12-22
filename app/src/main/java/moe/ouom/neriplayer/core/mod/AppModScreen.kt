@@ -49,9 +49,19 @@ internal class AppModScreen(private val context: Context) : ModScreen {
 
     /** 一次下载很多首时可能连着拦下好几首，说一次就够了。后台自动切歌时不弹到别的应用上 */
     fun refused(refusal: ModRefusal, now: Long = SystemClock.elapsedRealtime()) {
-        if (!AppFeedback.isAppVisible || now - (refusals.put(refusal.hook, now) ?: -REFUSAL_QUIET_MILLIS) < REFUSAL_QUIET_MILLIS) return
+        if (!AppFeedback.isAppVisible || !mayMention(refusal.hook, now)) return
         val text = if (refusal.hook == ModHook.BeforeDownload) CoreCommonR.string.mod_refused_download else CoreCommonR.string.mod_refused_play
         AppFeedback.showToast(message = LanguageManager.applyLanguage(context).getString(text, refusal.modName, refusal.title))
+    }
+
+    /** 只有真的说了才重新计时，不然一直有歌被拦下时就再也不说了 */
+    internal fun mayMention(hook: ModHook, now: Long): Boolean {
+        var quiet = false
+        refusals.compute(hook) { _, last ->
+            quiet = last != null && now - last < REFUSAL_QUIET_MILLIS
+            if (quiet) last else now
+        }
+        return !quiet
     }
 
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = turn.withLock {

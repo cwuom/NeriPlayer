@@ -117,6 +117,7 @@ import moe.ouom.neriplayer.data.model.download.ManagedDownloadRestorableMetadata
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 
@@ -637,7 +638,7 @@ object GlobalDownloadManager {
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
     ) =
-        catalogMetadata.syncDownloadedSongMetadataImpl(song, clearRestorableOverrides)
+        catalogMetadata.syncDownloadedSongMetadataImpl(SongLabels.original(song), clearRestorableOverrides)
 
     /**
      * 从 Managed root 读取恢复基线，避免把当前 Room 或 filesDir 状态当作权威
@@ -660,7 +661,7 @@ object GlobalDownloadManager {
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
     ): DownloadedSongMetadataSyncOutcome =
-        catalogMetadata.syncDownloadedSongMetadataNowImpl(song, clearRestorableOverrides)
+        catalogMetadata.syncDownloadedSongMetadataNowImpl(SongLabels.original(song), clearRestorableOverrides)
 
     internal suspend fun buildDownloadedSong(
         context: Context,
@@ -762,8 +763,8 @@ object GlobalDownloadManager {
     fun findFastCachedDownloadedSongPlaybackUri(context: Context, song: SongItem): String? =
         catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
-    fun startDownload(context: Context, song: SongItem) = startAllowedByMods(scope, listOf(song)) {
-        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
+    fun startDownload(context: Context, song: SongItem) = startAllowedByMods(scope, listOf(song), downloadAdmissionGate::ticket) { allowed ->
+        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, allowed.single(), skipTrafficRiskPrompt = false)
     }
 
     suspend fun startDownload(
@@ -807,7 +808,7 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
-    fun startBatchDownload(context: Context, songs: List<SongItem>) = startAllowedByMods(scope, songs) { allowed ->
+    fun startBatchDownload(context: Context, songs: List<SongItem>) = startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) { allowed ->
         runtimeWiring.downloadBatchStartup.startBatchDownload(context, allowed, skipTrafficRiskPrompt = false)
     }
 

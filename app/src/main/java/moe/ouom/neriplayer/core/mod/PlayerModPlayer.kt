@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.broker.ModLyrics
 import moe.ouom.neriplayer.mod.broker.ModPlayer
@@ -72,20 +71,9 @@ internal object PlayerModPlayer : ModPlayer {
         return PlayerScriptPort.queueIsRemote || PlayerManager.currentQueueFlow.value !== before
     }
 
-    @Volatile
-    private var startedByMods: Set<String>? = null
+    val started = StartedQueue()
 
-    private fun start(songs: List<SongItem>, index: Int) {
-        startedByMods = songs.mapTo(HashSet(), SongItem::stableKey)
-        PlayerManager.playPlaylist(songs, index)
-    }
-
-    /** 这个队列是不是模组自己放的。只认一次，用户之后再点同一个歌单仍然算用户点的 */
-    fun startedByMod(songs: List<SongItem>): Boolean {
-        val started = startedByMods ?: return false
-        startedByMods = null
-        return songs.mapTo(HashSet(), SongItem::stableKey) == started
-    }
+    private fun start(songs: List<SongItem>, index: Int) = started.start(songs) { PlayerScriptPort.startQueue(songs, index) }
 
     private suspend inline fun onMain(crossinline action: () -> Unit) = withContext(Dispatchers.Main) { action() }
 }
