@@ -136,7 +136,7 @@ class YouTubeMusicClientFallbackTest {
         load()
         null
     } catch (error: YouTubeMusicNoticeException) {
-        error.notice
+        error.notice.text
     }
 
     private fun noticePage(notice: String) =

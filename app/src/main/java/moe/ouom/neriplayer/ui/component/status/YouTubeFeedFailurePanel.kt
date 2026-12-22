@@ -10,9 +10,9 @@ import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicNoticeException
 
-/** 服务端明确不给未登录的用户内容时，重试没有意义，先建议登录 */
+/** 服务端的说明指向登录或会员、用户又没登录时先建议登录，其他说明只给重试 */
 internal fun youTubeSignInHelps(error: Throwable, auth: YouTubeAuthBundle): Boolean =
-    error is YouTubeMusicNoticeException && !auth.hasLoginCookies()
+    error is YouTubeMusicNoticeException && error.notice.signInCanHelp && !auth.hasLoginCookies()
 
 @Composable
 internal fun YouTubeFeedFailurePanel(

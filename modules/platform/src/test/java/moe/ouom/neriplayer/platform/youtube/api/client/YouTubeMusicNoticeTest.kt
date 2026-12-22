@@ -10,10 +10,23 @@ class YouTubeMusicNoticeTest {
     fun `reads the message of a page that has nothing else`() {
         val message = """{"text":{"runs":[{"text":"In your area, "},{"text":"only for Premium members."}]}}"""
 
-        assertEquals("In your area, only for Premium members.", page("""{"itemSectionRenderer":{"contents":[{"messageRenderer":$message}]}}""").youTubeMusicNotice())
-        assertEquals("In your area, only for Premium members.", page("""{"messageRenderer":$message}""").youTubeMusicNotice())
-        assertEquals("Unavailable", page("""{"messageRenderer":{"text":{"simpleText":" Unavailable "}}}""").youTubeMusicNotice())
+        assertEquals("In your area, only for Premium members.", page("""{"itemSectionRenderer":{"contents":[{"messageRenderer":$message}]}}""").youTubeMusicNotice()?.text)
+        assertEquals("In your area, only for Premium members.", page("""{"messageRenderer":$message}""").youTubeMusicNotice()?.text)
+        assertEquals("Unavailable", page("""{"messageRenderer":{"text":{"simpleText":" Unavailable "}}}""").youTubeMusicNotice()?.text)
     }
+
+    @Test
+    fun `signing in is suggested only when the button of the message leads there`() {
+        assertEquals(true, signInCanHelp("""{"command":{"browseEndpoint":{"browseId":"SPunlimited"}}}"""))
+        assertEquals(true, signInCanHelp("""{"navigationEndpoint":{"signInEndpoint":{"hack":true}}}"""))
+        assertEquals(false, signInCanHelp("""{"command":{"browseEndpoint":{"browseId":"FEmusic_home"}}}"""))
+        assertEquals(false, signInCanHelp("""{"text":{"simpleText":"OK"}}"""))
+        assertEquals(false, page("""{"messageRenderer":{"text":{"simpleText":"Not available here"}}}""").youTubeMusicNotice()?.signInCanHelp)
+    }
+
+    private fun signInCanHelp(button: String) = page(
+        """{"messageRenderer":{"text":{"simpleText":"Notice"},"button":{"buttonRenderer":$button}}}"""
+    ).youTubeMusicNotice()?.signInCanHelp
 
     @Test
     fun `ignores ordinary shelves and empty messages`() {
