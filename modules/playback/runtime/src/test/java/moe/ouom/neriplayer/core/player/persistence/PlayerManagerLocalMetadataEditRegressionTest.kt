@@ -60,6 +60,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -78,6 +79,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.spy
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
@@ -215,6 +217,98 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertEquals(document.toString(), sourceContext.reference)
         assertEquals(original, sourceContext.anchorFor(song, sourceContext.reference))
         assertNull(sourceContext.anchorFor(song.copy(id = 8L), sourceContext.reference))
+
+        val restored = manager.localAssets.resolveLocalSidecarWriteSong(song.copy(localFileName = null))
+        assertEquals(document.toString(), restored?.mediaUri)
+        assertNull(restored?.localFileName)
+    }
+
+    @Test
+    fun `sidecars use the verified local alias through the download gate when media store is readable`() = runTest {
+        val audio = temporaryFolder.newFile("same source.flac").apply { writeText("audio") }
+        val item = Uri.parse("content://media/external/audio/media/7")
+        val resolver = mock(ContentResolver::class.java)
+        doReturn(resolver).`when`(application).contentResolver
+        doReturn(mock(AssetFileDescriptor::class.java)).`when`(resolver).openAssetFileDescriptor(item, "r")
+        doAnswer {
+            MatrixCursor(arrayOf("_data")).apply { addRow(arrayOf(audio.path)) }
+        }.`when`(resolver).query(eq(item), any(), any(), any(), any())
+        val song = localSong(audio.path).copy(mediaUri = item.toString())
+        val writable = manager.localAssets.resolveLocalSidecarWriteSong(song)
+
+        assertEquals(audio.path, writable?.mediaUri)
+        assertEquals(item.toString(), editSourceContext?.anchorFor(song, audio.path))
+        denyLocalPlayback = true
+        assertNull(manager.localAssets.resolveLocalSidecarWriteSong(song))
+    }
+
+    @Test
+    fun `missing media store filenames use the display name rather than the row id`() = runTest {
+        val uri = Uri.parse("content://media/external/audio/media/7")
+        val resolver = mock(ContentResolver::class.java)
+        doReturn(resolver).`when`(application).contentResolver
+        doReturn(mock(AssetFileDescriptor::class.java)).`when`(resolver).openAssetFileDescriptor(uri, "r")
+        doAnswer {
+            MatrixCursor(arrayOf("_display_name")).apply { addRow(arrayOf("实际文件名.flac")) }
+        }.`when`(resolver).query(eq(uri), any(), any(), any(), any())
+        val song = localSong(uri.toString()).copy(localFileName = null)
+
+        assertEquals("实际文件名.flac", manager.localAssets.resolveLocalSidecarWriteSong(song)?.localFileName)
+    }
+
+    @Test
+    fun `single song edits publish verified sidecars even when embedding is unavailable`() = runTest {
+        val song = localSong(temporaryFolder.newFile("song.wav").path)
+        manager.publishCurrentQueue(listOf(song), 0)
+        val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ ->
+            LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
+        }
+        try {
+            assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+            assertEquals("Edited title", manager.currentPlaylist.single().customName)
+        } finally {
+            manager.localAssets.replaceWriteForTest(previousWrite)
+        }
+    }
+
+    @Test
+    fun `verified lyric sidecars reach the catalog even if the playback session has ended`() = runTest {
+        val song = localSong(temporaryFolder.newFile("song.wav").path)
+        manager.publishCurrentQueue(listOf(song), 0)
+        val previousIoScope = manager.ioScope
+        manager.runtimeSession.installForTest(ioScope = CoroutineScope(Job().apply { cancel() }))
+        val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ ->
+            LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
+        }
+        try {
+            assertTrue(manager.updateSongLyricsAndTranslation(song, "New lyric", null, writeLocalMetadata = true))
+            val updated = manager.currentPlaylist.single()
+            assertEquals("New lyric", updated.matchedLyric)
+            val update = mockingDetails(repositoryField.get(null)).invocations
+                .single { it.method.name == "updateSongMetadata" }
+            assertEquals(listOf(song, updated), update.arguments.take(2))
+            verify(repositories.playHistoryRepo).updateSongMetadata(song, updated, triggerSync = true)
+        } finally {
+            manager.localAssets.replaceWriteForTest(previousWrite)
+            manager.runtimeSession.installForTest(ioScope = previousIoScope)
+        }
+    }
+
+    @Test
+    fun `failed single song writes never publish uncommitted edits`() = runTest {
+        val song = localSong(temporaryFolder.newFile("song.mp3").path)
+        manager.publishCurrentQueue(listOf(song), 0)
+        val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ ->
+            LocalMediaMetadataWriteOutcome.FAILED
+        }
+        try {
+            assertFalse(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+            assertFalse(manager.updateSongLyricsAndTranslation(song, "New lyric", null, writeLocalMetadata = true))
+            assertEquals(song, manager.currentPlaylist.single())
+            assertEquals(0, metadataRepositoryWrites())
+        } finally {
+            manager.localAssets.replaceWriteForTest(previousWrite)
+        }
     }
 
     @Test

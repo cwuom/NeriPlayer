@@ -380,14 +380,7 @@ internal class SongCustomMetadata(
                 writeCover = cover.shouldWriteCoverToAudio,
                 writeLyrics = writeLyrics
             )
-            if (localWriteOutcome != LocalMediaMetadataWriteOutcome.SUCCESS) {
-                assetWriter.showLocalEditableMetadataWriteFeedback(
-                    outcome = localWriteOutcome,
-                    downloadSyncOutcome =
-                        PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED
-                )
-                return false
-            }
+            return assetWriter.acceptSingleSongWrite(localWriteOutcome)
         } else {
             val sidecarSong = assetWriter.resolveLocalSidecarWriteSong(updatedSong)
             if (sidecarSong == null) {

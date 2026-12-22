@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen
 import android.content.res.Resources
 import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -47,6 +48,91 @@ class NowPlayingSongEditOwnerTest {
             snackbarHostState = SnackbarHostState(),
             resources = Mockito.mock(Resources::class.java)
         )
+    }
+
+    @Test
+    fun `failed save unlocks editing while its message is still visible`() {
+        val owner = owner()
+        val host = SnackbarHostState()
+        val resources = Mockito.mock(Resources::class.java)
+        Mockito.`when`(resources.getString(Mockito.anyInt())).thenReturn("Save failed")
+        val viewModel = Mockito.mock(NowPlayingViewModel::class.java) { invocation ->
+            if (invocation.method.name == "updateSongInfo") false else Mockito.RETURNS_DEFAULTS.answer(invocation)
+        }
+        owner.saveEditedSongInfo(
+            song, viewModel, false, host, resources,
+            onSaved = { error("failed save must keep the editor open") }
+        )
+        try {
+            assertEquals("Save failed", host.currentSnackbarData?.visuals?.message)
+            assertTrue(owner.canEditFields())
+        } finally {
+            host.currentSnackbarData?.dismiss()
+            owner.dispose()
+        }
+    }
+
+    @Test
+    fun `lyric fill holds the save action until the sidecar result is available`() {
+        val local = song.copy(mediaUri = "content://media/external/audio/media/8")
+        val owner = owner(initialSong = local)
+        val selected = SongSearchInfo(
+            id = "8", songName = "Current", singer = "Artist", duration = "1:00",
+            source = MusicPlatform.QQ_MUSIC, albumName = null, coverUrl = null
+        )
+        lateinit var complete: (Boolean, String) -> Unit
+        val viewModel = Mockito.mock(NowPlayingViewModel::class.java) { invocation ->
+            if (invocation.method.name == "fillLyrics") complete = invocation.getArgument(4)
+            Mockito.RETURNS_DEFAULTS.answer(invocation)
+        }
+        owner.fillSelectedLyrics(Mockito.mock(android.content.Context::class.java), local, selected, viewModel, SnackbarHostState())
+        owner.requestSave(local, { error("must wait for lyrics") }, { error("must wait for lyrics") })
+        assertTrue(owner.isSaveButtonBusy())
+        complete(true, "")
+        assertFalse(owner.isSaveButtonBusy())
+        assertTrue(owner.canEditFields())
+        assertTrue(owner.showFillLyricsMetadataWriteBackConfirmState.value)
+    }
+
+    @Test
+    fun `declining local access preserves the draft and retry requests the selected destination`() = runTest {
+        val local = song.copy(mediaUri = "content://media/external/audio/media/8")
+        val playback = RecordingPlaybackPort()
+        val requests = mutableListOf<Boolean>()
+        val owner = owner(playback, local, requestWriteAccess = { target, audio ->
+            assertEquals(local, target)
+            requests += audio
+            requests.size > 1
+        })
+        val draft = EditSongLyricsDraft("edited", "", "", false)
+        owner.pendingLyricsDraftState.value = draft
+        assertFalse(owner.saveEditorLyrics(local, draft))
+        assertEquals(draft, owner.pendingLyricsDraftState.value)
+        assertTrue(playback.writes.isEmpty())
+
+        assertTrue(owner.saveEditorLyrics(local, draft.copy(writeLocalMetadata = true)))
+        assertEquals(listOf(false, true), requests)
+        assertTrue(playback.writes.single().writeLocalMetadata)
+        assertNull(owner.pendingLyricsDraftState.value)
+    }
+
+    @Test
+    fun `disposing while waiting for write access cannot apply edits after consent`() {
+        val local = song.copy(mediaUri = "content://media/external/audio/media/8")
+        val access = CompletableDeferred<Boolean>()
+        val playback = RecordingPlaybackPort()
+        val owner = owner(playback, local, requestWriteAccess = { _, _ -> access.await() })
+        owner.pendingLyricsDraftState.value = EditSongLyricsDraft("edited", "", "", false)
+        owner.saveEditedSongInfo(
+            local, Mockito.mock(NowPlayingViewModel::class.java), false,
+            SnackbarHostState(), Mockito.mock(Resources::class.java),
+            onSaved = { error("disposed editor must not finish a save") }
+        )
+        assertTrue(owner.isSavingState.value)
+        assertTrue(playback.writes.isEmpty())
+        owner.dispose()
+        access.complete(true)
+        assertTrue(playback.writes.isEmpty())
     }
 
     @Test
@@ -245,10 +331,12 @@ class NowPlayingSongEditOwnerTest {
         assertEquals("Current", owner.songNameState.value)
         assertEquals("Current artist", owner.artistNameState.value)
         assertFalse(owner.userHasEditedState.value)
+        assertTrue(owner.isSaveButtonBusy())
         assertFalse(owner.canEditFields())
         assertFalse(owner.canOpenLyricsEditor())
 
         owner.setSaving(false)
+        assertFalse(owner.isSaveButtonBusy())
         owner.applyFillOptions(candidate, cover = true, title = true, artist = true)
         assertEquals("https://cover", owner.coverUrlState.value)
         assertEquals("Filled title", owner.songNameState.value)
@@ -267,6 +355,7 @@ class NowPlayingSongEditOwnerTest {
         owner.isLyricsEditorOpeningState.value = false
         owner.isOriginalInfoRestoringState.value = true
         assertTrue(owner.isLyricsButtonBusy())
+        assertFalse(owner.isSaveButtonBusy())
         assertFalse(owner.canEditFields())
         assertFalse(owner.canOpenLyricsEditor())
     }
@@ -744,7 +833,8 @@ class NowPlayingSongEditOwnerTest {
     private fun owner(
         playbackPort: RecordingPlaybackPort = RecordingPlaybackPort(),
         initialSong: SongItem = song,
-        initialBaseline: EditSongBaseline = baseline
+        initialBaseline: EditSongBaseline = baseline,
+        requestWriteAccess: suspend (SongItem, Boolean) -> Boolean = { _, _ -> true }
     ) =
         NowPlayingSongEditOwner(
             initialSong = initialSong,
@@ -752,7 +842,8 @@ class NowPlayingSongEditOwnerTest {
             initialBaseline = initialBaseline,
             scope = CoroutineScope(Dispatchers.Unconfined),
             onSavingChanged = {},
-            playbackPort = playbackPort
+            playbackPort = playbackPort,
+            requestWriteAccess = requestWriteAccess
         )
 
     private class RecordingPlaybackPort : NowPlayingSongEditPlaybackPort {

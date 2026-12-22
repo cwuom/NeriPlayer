@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
@@ -14,6 +15,7 @@ import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.curation.FolderArtworkLocator
 import moe.ouom.neriplayer.data.local.media.curation.StorageDocumentPath
 import moe.ouom.neriplayer.data.local.media.isReadableLocalFile
+import moe.ouom.neriplayer.data.local.media.metadata.canCreateSidecarTemporaryFile
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -47,6 +49,37 @@ class ResolvedLocalMediaSource private constructor(
             val anchorFile = referenceFile(context, anchor) ?: return null
             if (file != anchorFile || hasConflictingDeclaredFile(song, anchorFile)) return null
             return ResolvedLocalMediaSource(reference, anchor, song)
+        }
+
+        fun writableSidecarFile(context: Context, song: SongItem): ResolvedLocalMediaSource? {
+            val reference = song.localFilePath ?: return null
+            val item = song.mediaUri?.takeIf(::isMediaStoreAudioItem) ?: return null
+            val file = readableDeclaredDirectFile(song, reference) ?: return null
+            val anchor = sidecarAnchor(context, item, reference, file) ?: return null
+            return if (canCreateSidecarBeside(file)) ResolvedLocalMediaSource(reference, anchor, song) else null
+        }
+
+        private fun isMediaStoreAudioItem(reference: String): Boolean {
+            val uri = reference.toUri()
+            return uri.scheme == "content" && uri.authority == "media" && isMediaStoreAudioItemPath(uri.pathSegments)
+        }
+
+        /** 媒体条目仍可读时必须核实两者指向同一文件，否则沿用播放器的失效引用回退 */
+        private fun sidecarAnchor(context: Context, item: String, reference: String, file: File): String? {
+            val itemFile = referenceFile(context, item)
+            return when {
+                itemFile != null -> item.takeIf { itemFile == file }
+                canReadDocument(context, item) -> null
+                else -> reference
+            }
+        }
+
+        private fun canCreateSidecarBeside(file: File): Boolean = try {
+            canCreateSidecarTemporaryFile(file)
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
 
         fun recoverFromFolderGrant(context: Context, song: SongItem): ResolvedLocalMediaSource? {

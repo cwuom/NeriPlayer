@@ -11,9 +11,11 @@ import moe.ouom.neriplayer.core.player.persistence.withOriginalLyricsFrom
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
@@ -23,7 +25,6 @@ import moe.ouom.neriplayer.core.player.metadata.withUpdatedLyricsPreservingOrigi
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -279,8 +280,7 @@ internal class SongLyricPersistence(
             return@runSongMetadataMutation false
         }
 
-        // queue/current-song state is published immediately; catalog fanout stays off the editor's critical path
-        syncLyricsToCatalogAsync(songToUpdate, latestSong, writeLocalMetadata, isLocalSong, syncDownloadedMetadata)
+        syncLyricsToCatalog(songToUpdate, latestSong, writeLocalMetadata, isLocalSong, syncDownloadedMetadata)
         NPLogger.d("PlayerManager", "updateSongLyricsAndTranslation completed")
         true
     }
@@ -292,18 +292,21 @@ internal class SongLyricPersistence(
         persistLocalSidecars: Boolean
     ): Boolean {
         return if (isLocalSong && writeLocalMetadata) {
-            val sidecarSong = assetWriter.resolveLocalSidecarWriteSong(updatedSong)
+            val sidecarSong = assetWriter.resolveLocalSidecarWriteSong(updatedSong, sidecarsOnly = false)
             if (sidecarSong == null) {
                 false
             } else {
-                runCatching {
-                    assetWriter.writeLocalEditableMetadata(
+                try {
+                    val outcome = assetWriter.writeLocalEditableMetadata(
                         song = sidecarSong,
                         coverReference = sidecarSong.customCoverUrl,
                         writeCover = false,
                         writeLyrics = true
-                    ) == LocalMediaMetadataWriteOutcome.SUCCESS
-                }.getOrElse { error ->
+                    )
+                    assetWriter.acceptSingleSongWrite(outcome)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
                     NPLogger.w(
                         "PlayerManager",
                         "本地歌词与嵌入元数据同步写入失败: id=${sidecarSong.id}, song=${sidecarSong.name}",
@@ -344,55 +347,57 @@ internal class SongLyricPersistence(
         }
     }
 
-    private fun syncLyricsToCatalogAsync(
+    private suspend fun syncLyricsToCatalog(
         songToUpdate: SongItem,
         latestSong: SongItem,
         writeLocalMetadata: Boolean,
         isLocalSong: Boolean,
         syncDownloadedMetadata: Boolean
     ) {
-        runtimeSession.ioScope.launch {
-            mutations.runSongMetadataMutation {
-                runCatching {
-                    runLocalPlaylistMutationSafely("updateSongLyricsAndTranslation") {
-                        withContext(Dispatchers.IO) {
-                            localRepo().updateSongMetadata(
-                                originalSong = songToUpdate,
-                                newSongInfo = latestSong,
-                                triggerSync = true
-                            )
-                        }
-                    }
-                    if (
-                        shouldSyncDownloadedMetadataAfterLyricsUpdate(
-                            writeLocalMetadata = writeLocalMetadata,
-                            isLocalSong = isLocalSong,
-                            syncDownloadedMetadata = syncDownloadedMetadata
-                        )
-                    ) {
-                        downloads().syncDownloadedSongMetadata(latestSong)
-                    }
-                    repositories().playHistoryRepo.updateSongMetadata(songToUpdate, latestSong)
-                    repositories().playlistUsageRepo.syncLocalEntries(
-                        playlists = localRepo().playlists.value,
-                        localFilesCoverCandidates = downloads().downloadedSongs(),
-                        resolveLocalMetadataFallback = false
-                    )
-                    persistence.persistStateImpl()
-                    NPLogger.d(
-                        "PlayerManager",
-                        "歌词更新已同步到本地仓库: id=${latestSong.id}, " +
-                            "lyricLength=${latestSong.matchedLyric?.length}, " +
-                            "translatedLength=${latestSong.matchedTranslatedLyric?.length}"
-                    )
-                }.onFailure { error ->
-                    NPLogger.e(
-                        "PlayerManager",
-                        "歌词更新后台同步失败: id=${latestSong.id}, song=${latestSong.name}, isLocal=$isLocalSong",
-                        error
+        val updateCatalog: suspend () -> Unit = {
+            runCatchingNonCancellation {
+                runLocalPlaylistMutationSafely("updateSongLyricsAndTranslation") {
+                    localRepo().updateSongMetadata(
+                        originalSong = songToUpdate,
+                        newSongInfo = latestSong,
+                        triggerSync = true
                     )
                 }
+                if (
+                    shouldSyncDownloadedMetadataAfterLyricsUpdate(
+                        writeLocalMetadata = writeLocalMetadata,
+                        isLocalSong = isLocalSong,
+                        syncDownloadedMetadata = syncDownloadedMetadata
+                    )
+                ) {
+                    downloads().syncDownloadedSongMetadata(latestSong)
+                }
+                repositories().playHistoryRepo.updateSongMetadata(songToUpdate, latestSong)
+                repositories().playlistUsageRepo.syncLocalEntries(
+                    playlists = localRepo().playlists.value,
+                    localFilesCoverCandidates = downloads().downloadedSongs(),
+                    resolveLocalMetadataFallback = false
+                )
+                persistence.persistStateImpl()
+                NPLogger.d(
+                    "PlayerManager",
+                    "歌词更新已同步到本地仓库: id=${latestSong.id}, " +
+                        "lyricLength=${latestSong.matchedLyric?.length}, " +
+                        "translatedLength=${latestSong.matchedTranslatedLyric?.length}"
+                )
+            }.onFailure { error ->
+                NPLogger.e(
+                    "PlayerManager",
+                    "歌词更新同步失败: id=${latestSong.id}, song=${latestSong.name}, isLocal=$isLocalSong",
+                    error
+                )
             }
+        }
+        if (isLocalSong) {
+            // 本地文件已提交，持锁交给各仓库，避免播放会话结束时丢掉整个更新
+            withContext(NonCancellable) { updateCatalog() }
+        } else {
+            runtimeSession.ioScope.launch { mutations.runSongMetadataMutation(updateCatalog) }
         }
     }
 
