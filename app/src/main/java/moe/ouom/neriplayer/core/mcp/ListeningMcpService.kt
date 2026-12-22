@@ -19,8 +19,10 @@ import java.net.NetworkInterface
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.lanltw.session.lanHostAddress
 import moe.ouom.neriplayer.lanltw.session.lanNetworkRequest
 
@@ -34,6 +36,7 @@ class ListeningMcpService : Service() {
     private var network: Network? = null
     private var watching = false
     private var closed = false
+    private var workshop: ModWorkshopGate? = null
     private val socketLock = Any()
 
     private val monitor = object : ConnectivityManager.NetworkCallback() {
@@ -77,20 +80,21 @@ class ListeningMcpService : Service() {
     private suspend fun startListening(port: Int) {
         try {
             require(port in 1..65535)
-            val host = withContext(Dispatchers.IO) { lanHostAddress(connectivity) }
+            val settings = AppContainer.settingsRepo
+            val usbOnly = settings.settingFlow(AutoSettingsSchema.network.listeningMcpUsbOnly).first()
+            val host = if (usbOnly) LOOPBACK else withContext(Dispatchers.IO) { lanHostAddress(connectivity) }
             if (host.isEmpty()) return fail(R.string.mcp_unavailable)
             boundHost = host
-            network = connectivity.allNetworks.firstOrNull { candidate ->
-                connectivity.getLinkProperties(candidate)?.linkAddresses.orEmpty().any { it.address.hostAddress == host }
-            }
-            connectivity.registerNetworkCallback(lanNetworkRequest(), monitor)
-            watching = true
-            ContextCompat.registerReceiver(this, hotspot, IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED"),
-                ContextCompat.RECEIVER_NOT_EXPORTED)
+            // 走 USB 时只听本机地址，网络怎么变都不影响
+            if (!usbOnly) watchNetwork(host)
+            val gate = ModWorkshopGate(
+                this, scope, AppContainer.mods.workshop, settings.settingFlow(AutoSettingsSchema.network.listeningMcpMods)
+            )
+            workshop = gate
             withContext(Dispatchers.IO) {
                 McpAccessToken.get(applicationContext)
                 val endpoint = ListeningStatsHttpServer(host, port, { McpAccessToken.get(applicationContext) },
-                    ListeningStatsProtocol(AppContainer.playbackStatsRepo::readListeningReport))
+                    ListeningStatsProtocol(AppContainer.playbackStatsRepo::readListeningReport, gate::tools))
                 synchronized(socketLock) {
                     if (closed) return@withContext
                     server = endpoint
@@ -103,6 +107,16 @@ class ListeningMcpService : Service() {
         } catch (_: Exception) {
             fail(R.string.mcp_failed)
         }
+    }
+
+    private fun watchNetwork(host: String) {
+        network = connectivity.allNetworks.firstOrNull { candidate ->
+            connectivity.getLinkProperties(candidate)?.linkAddresses.orEmpty().any { it.address.hostAddress == host }
+        }
+        connectivity.registerNetworkCallback(lanNetworkRequest(), monitor)
+        watching = true
+        ContextCompat.registerReceiver(this, hotspot, IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED"),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     private fun hasAddress(host: String) = runCatching {
@@ -126,6 +140,7 @@ class ListeningMcpService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        workshop?.close()
         if (watching) {
             connectivity.unregisterNetworkCallback(monitor)
             runCatching { unregisterReceiver(hotspot) }
@@ -146,6 +161,7 @@ class ListeningMcpService : Service() {
         private const val PORT = "port"
         private const val CHANNEL = "listening_mcp"
         private const val NOTIFICATION_ID = 6580
+        private const val LOOPBACK = "127.0.0.1"
         private val state = MutableStateFlow(McpStatus())
         internal val status = state.asStateFlow()
         internal fun start(context: Context, port: Int) {
