@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,10 +24,10 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.ui.component.overlay.OverlayNotice
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
-import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationCleanupStep
@@ -317,7 +317,8 @@ internal fun DownloadDirectoryPendingChangeDialogContent(
                 Text(stringResource(CoreCommonR.string.settings_download_directory_migrate_confirm))
             }
         },
-        dismissButton = { DownloadDirectoryCancelPendingChangeButton(port) }
+        dismissButton = { DownloadDirectoryCancelPendingChangeButton(port) },
+        neutralButton = { DownloadDirectorySkipPendingChangeButton(port) }
     )
 }
 
@@ -325,21 +326,17 @@ internal fun DownloadDirectoryPendingChangeDialogContent(
 private fun DownloadDirectoryPendingChangeDescription(port: PendingDownloadDirectoryDialogPort) {
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(stringResource(CoreCommonR.string.settings_download_directory_migrate_message, port.targetSummary))
         DownloadDirectoryTargetConflictWarning(port.showTargetConflictWarning)
-        DownloadDirectorySkipPendingChangeButton(port)
     }
 }
 
 @Composable
 private fun DownloadDirectoryTargetConflictWarning(visible: Boolean) {
     if (visible) {
-        Text(
-            text = stringResource(CoreCommonR.string.settings_download_directory_migrate_conflict_warning),
-            color = MaterialTheme.colorScheme.error
-        )
+        OverlayNotice(stringResource(CoreCommonR.string.settings_download_directory_migrate_conflict_warning))
     }
 }
 
@@ -356,7 +353,7 @@ private fun DownloadDirectoryCancelPendingChangeButton(
 private fun DownloadDirectorySkipPendingChangeButton(
     port: PendingDownloadDirectoryDialogPort
 ) {
-    HapticTextButton(modifier = Modifier.fillMaxWidth(), onClick = port.onSkip) {
+    MiuixSettingsTextButton(onClick = port.onSkip) {
         Text(stringResource(CoreCommonR.string.settings_download_directory_migrate_skip))
     }
 }

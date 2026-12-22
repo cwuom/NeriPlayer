@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +26,8 @@ import org.junit.Assert.assertEquals
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
+import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
@@ -248,15 +251,14 @@ class SettingsHomeSectionControlsTest {
                 val scope = rememberCoroutineScope()
                 val actions = remember(scope) { AppHomeSettingsActions(repository, scope) }
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    SettingsPersonalizationHomeCard(
-                        internationalEnabled = international,
-                        homeStartAvailable = !international || state.internationalLayout.isHomeAvailable(hasRecentUsage = false),
-                        state = state,
-                        actions = actions,
-                        highlightTargetId = target,
-                        highlightPulse = highlightPulse(),
-                        onHighlightFinished = null
-                    )
+                    CompositionLocalProvider(LocalSettingsHighlight provides SettingsHighlight(target, highlightPulse())) {
+                        SettingsPersonalizationHomeCard(
+                            internationalEnabled = international,
+                            homeStartAvailable = !international || state.internationalLayout.isHomeAvailable(hasRecentUsage = false),
+                            state = state,
+                            actions = actions
+                        )
+                    }
                 }
             }
         }

@@ -92,8 +92,8 @@ internal class PlaybackStartCommands(
         nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
             LocalPlaylistPlaybackSource(playlistId, songs)
         })
-        // 换了一整张歌单，新队列里的歌都不是心动插的，关闭心动时不能把它们当心动歌删掉
-        heartbeat.clearHeartbeatInsertedSongs()
+        // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
+        heartbeat.onQueueReplacing(songs, commandSource)
         queueNavigation.publishShuffledCurrentSong(queueSessionBindings.startPlaylist(songs, startIndex, commandSource))
 
         songPlaybackStart.playAtIndex(currentIndex, commandSource = commandSource)

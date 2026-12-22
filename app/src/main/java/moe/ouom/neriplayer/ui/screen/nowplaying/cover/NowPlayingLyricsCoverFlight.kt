@@ -7,7 +7,6 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateRect
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +39,7 @@ import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import moe.ouom.neriplayer.ui.theme.supportsContinuousCornerOutline
 import kotlin.math.roundToInt
@@ -49,7 +49,9 @@ private val CoverBoundsSpring = spring<Rect>(
     visibilityThreshold = Rect.VisibilityThreshold
 )
 private val CoverCornerSpring = spring<Float>(
-    stiffness = Spring.StiffnessMediumLow
+    stiffness = Spring.StiffnessMediumLow,
+    // 返回手势按整段转场的时长换算进度，圆角不能比封面位置走得更久，否则预览会跑到手指前面
+    visibilityThreshold = 0.01f
 )
 
 private class CoverFlightAnimationSpecs(

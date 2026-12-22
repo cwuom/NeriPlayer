@@ -8,50 +8,111 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
-import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
-import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
 import moe.ouom.neriplayer.data.local.storage.analyzeStorageUsage
-import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.ManagedLibraryProcessingDetailsCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadQualityFollowPlaybackCard
-import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadSection
-import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.SettingsStorageCacheSection
+import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
+import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
+import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.StorageCacheDetailsContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DownloadDirectoryProcessingPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DownloadDirectorySettingsController
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.ManagedLibraryProcessingDetailsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
+import moe.ouom.neriplayer.ui.settings.route.AppStorageSettingsActions
 
-internal class SettingsStorageSelectionState {
-    var showClearCacheDialog by mutableStateOf(false)
-    var clearAudioCache by mutableStateOf(true)
-    var clearImageCache by mutableStateOf(true)
-    var clearSharedMediaCache by mutableStateOf(false)
-    var clearLyricsCache by mutableStateOf(false)
-    var clearNeteasePlaylistCache by mutableStateOf(false)
-    var clearBiliFavoriteCache by mutableStateOf(false)
-    var clearBiliArchiveCache by mutableStateOf(false)
-    var clearYoutubePlaylistCache by mutableStateOf(false)
-    var clearServerBrowseCache by mutableStateOf(false)
-    var clearLogFiles by mutableStateOf(false)
-    var clearCrashLogs by mutableStateOf(false)
+/** The cleanup sheet: whether it is open, what it is going to delete, and the deletion itself. */
+@Stable
+internal class SettingsStorageControls(
+    val usage: SettingsStorageDetailsController,
+    private val scope: CoroutineScope,
+    private val clearCache: suspend (StorageCacheClearOptions) -> Unit,
+    val estimateCacheClear: suspend (Int) -> PlayerCacheClearEstimate,
+    val onOpenDetails: () -> Unit,
+    options: MutableState<StorageCacheClearOptions> = mutableStateOf(StorageCacheClearOptions())
+) {
+    var cleanupVisible by mutableStateOf(false)
+    var cleanupOptions by options
+    var isClearing by mutableStateOf(false)
+        private set
+
+    fun clear(options: StorageCacheClearOptions) {
+        if (isClearing) return
+        isClearing = true
+        scope.launch {
+            try {
+                clearCache(options)
+                cleanupVisible = false
+            } finally {
+                isClearing = false
+                usage.requestRefresh()
+            }
+        }
+    }
 }
 
 @Composable
-internal fun rememberSettingsStorageSelectionState(): SettingsStorageSelectionState =
-    remember { SettingsStorageSelectionState() }
+internal fun rememberSettingsStorageControls(
+    actions: AppStorageSettingsActions,
+    onOpenDetails: () -> Unit
+): SettingsStorageControls {
+    val usage = rememberSettingsStorageDetailsController(LocalContext.current)
+    val scope = rememberCoroutineScope()
+    val currentActions by rememberUpdatedState(actions)
+    val openDetails by rememberUpdatedState(onOpenDetails)
+    val options = rememberCleanupOptions()
+    val controls = remember(usage, scope, options) {
+        SettingsStorageControls(
+            usage = usage,
+            scope = scope,
+            clearCache = { currentActions.onClearCacheClick(it) },
+            estimateCacheClear = { currentActions.estimateCacheClear(it) },
+            onOpenDetails = {
+                openDetails()
+                usage.requestRefresh()
+            },
+            options = options
+        )
+    }
+    LaunchedEffect(controls, controls.cleanupVisible) {
+        if (controls.cleanupVisible) usage.requestRefresh()
+    }
+    return controls
+}
+
+/** What was ticked beyond the defaults survives the screen being recreated. */
+@Composable
+internal fun rememberCleanupOptions(): MutableState<StorageCacheClearOptions> =
+    rememberSaveable(stateSaver = CleanupOptionsSaver) { mutableStateOf(StorageCacheClearOptions()) }
+
+private val CleanupOptionsSaver = listSaver<StorageCacheClearOptions, Any>(
+    save = { listOf(it.otherCache, it.localImportCache, it.retainRecentSongs) },
+    restore = { (other, localImport, retained) ->
+        StorageCacheClearOptions(
+            otherCache = other as Boolean,
+            localImportCache = localImport as Boolean,
+            retainRecentSongs = retained as Int
+        )
+    }
+)
 
 internal interface DownloadDirectoryStoragePort {
     val currentSummary: String
@@ -62,20 +123,10 @@ internal interface DownloadDirectoryStoragePort {
     val onResetRequested: () -> Unit
 }
 
-internal data class SettingsStoragePageAvailability(
-    val isCustomDirectory: Boolean
-)
-
-internal fun settingsStoragePageAvailability(
-    directoryUri: String?
-): SettingsStoragePageAvailability = SettingsStoragePageAvailability(
-    isCustomDirectory = !directoryUri.isNullOrBlank()
-)
-
 internal fun shouldShowSharedDownloadDirectoryProcessing(
     selectedPage: SettingsPage,
     presentation: DownloadDirectoryProcessingPresentation
-): Boolean = selectedPage == SettingsPage.Storage && presentation.usesSharedProcessing
+): Boolean = selectedPage == SettingsPage.Downloads && presentation.usesSharedProcessing
 
 internal fun LazyListScope.settingsStorageProcessingItem(
     selectedPage: SettingsPage,
@@ -164,102 +215,23 @@ internal fun rememberSettingsStorageDetailsController(
     return controller
 }
 
-internal fun LazyListScope.settingsStoragePageItems(
-    directory: DownloadDirectoryStoragePort,
-    downloadDirectoryUri: String?,
-    downloadFileNameTemplate: String?,
-    onDownloadFileNameTemplateChange: (String?) -> Unit,
-    maxCacheSizeBytes: Long,
-    onMaxCacheSizeBytesChange: (Long) -> Unit,
-    onOpenStorageDetails: () -> Unit,
-    storageDetails: StorageUsageSummary,
-    selection: SettingsStorageSelectionState,
-    onClearCacheClick: (StorageCacheClearOptions) -> Unit,
-    isStorageScanning: Boolean = false,
-    hasStorageScan: Boolean = storageDetails != StorageUsageSummary.Empty,
-    isClearing: Boolean = false,
-    scanFailed: Boolean = false,
-    onRetryScan: () -> Unit = {},
-    estimateCacheClear: suspend (Int) -> PlayerCacheClearEstimate = { PlayerCacheClearEstimate(null, null) },
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: () -> Unit
-) {
-    val availability = settingsStoragePageAvailability(downloadDirectoryUri)
-    for (cardIndex in 0..3) {
-        item(key = "${SettingsPage.Storage.name}:card:$cardIndex") {
-            SettingsStorageCacheSection(
-                expanded = true,
-                arrowRotation = 0f,
-                onExpandedChange = {},
-                showHeader = false,
-                currentDownloadDirectorySummary = directory.currentSummary,
-                isCustomDownloadDirectory = availability.isCustomDirectory,
-                downloadDirectoryPermissionLost = directory.permissionLost,
-                downloadDirectoryChangeEnabled = directory.changeEnabled,
-                onPickDownloadDirectory = directory.onPickRequested,
-                onResetDownloadDirectory = directory.onResetRequested,
-                downloadFileNameTemplate = downloadFileNameTemplate,
-                onDownloadFileNameTemplateChange = onDownloadFileNameTemplateChange,
-                maxCacheSizeBytes = maxCacheSizeBytes,
-                onMaxCacheSizeBytesChange = onMaxCacheSizeBytesChange,
-                onOpenStorageDetails = onOpenStorageDetails,
-                storageDetails = storageDetails,
-                showClearCacheDialog = selection.showClearCacheDialog,
-                onShowClearCacheDialogChange = { selection.showClearCacheDialog = it },
-                clearAudioCache = selection.clearAudioCache,
-                onClearAudioCacheChange = { selection.clearAudioCache = it },
-                clearImageCache = selection.clearImageCache,
-                onClearImageCacheChange = { selection.clearImageCache = it },
-                clearSharedMediaCache = selection.clearSharedMediaCache,
-                onClearSharedMediaCacheChange = { selection.clearSharedMediaCache = it },
-                clearLyricsCache = selection.clearLyricsCache,
-                onClearLyricsCacheChange = { selection.clearLyricsCache = it },
-                clearNeteasePlaylistCache = selection.clearNeteasePlaylistCache,
-                onClearNeteasePlaylistCacheChange = { selection.clearNeteasePlaylistCache = it },
-                clearBiliFavoriteCache = selection.clearBiliFavoriteCache,
-                onClearBiliFavoriteCacheChange = { selection.clearBiliFavoriteCache = it },
-                clearBiliArchiveCache = selection.clearBiliArchiveCache,
-                onClearBiliArchiveCacheChange = { selection.clearBiliArchiveCache = it },
-                clearYoutubePlaylistCache = selection.clearYoutubePlaylistCache,
-                onClearYoutubePlaylistCacheChange = { selection.clearYoutubePlaylistCache = it },
-                clearServerBrowseCache = selection.clearServerBrowseCache,
-                onClearServerBrowseCacheChange = { selection.clearServerBrowseCache = it },
-                clearLogFiles = selection.clearLogFiles,
-                onClearLogFilesChange = { selection.clearLogFiles = it },
-                clearCrashLogs = selection.clearCrashLogs,
-                onClearCrashLogsChange = { selection.clearCrashLogs = it },
-                onClearCacheClick = onClearCacheClick,
-                isStorageScanning = isStorageScanning,
-                hasStorageScan = hasStorageScan,
-                isClearing = isClearing,
-                scanFailed = scanFailed,
-                onRetryScan = onRetryScan,
-                estimateCacheClear = estimateCacheClear,
-                cardIndex = cardIndex,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
-        }
-    }
-}
-
 internal fun LazyListScope.settingsStorageCacheDetailsItem(
     storageDetails: StorageUsageSummary,
     isScanning: Boolean,
     onRefresh: () -> Unit,
     onClearCache: () -> Unit,
-    onOpenSystemSettings: () -> Unit,
+    onOpenSystemSettingsFailed: (String) -> Unit,
     scanFailed: Boolean = false
 ) {
     item(key = "${SettingsPage.StorageCacheDetails.name}:content") {
+        val context = LocalContext.current
+        val failure = stringResource(CoreCommonR.string.storage_open_system_settings_failed)
         StorageCacheDetailsContent(
             storageDetails = storageDetails,
             isScanning = isScanning,
             onRefresh = onRefresh,
             onClearCache = onClearCache,
-            onOpenSystemSettings = onOpenSystemSettings,
+            onOpenSystemSettings = { openStorageSystemSettings(context) { onOpenSystemSettingsFailed(failure) } },
             scanFailed = scanFailed
         )
     }
@@ -273,32 +245,4 @@ internal fun openStorageSystemSettings(context: Context, onFailure: () -> Unit) 
         )
         context.startActivity(intent)
     }.onFailure { onFailure() }
-}
-
-internal fun LazyListScope.settingsDownloadsPageItems(
-    onNavigateToDownloadManager: () -> Unit,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: () -> Unit
-) {
-    item(key = "${SettingsPage.Downloads.name}:quality_follow_playback") {
-        SettingsDownloadQualityFollowPlaybackCard(
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished,
-            modifier = Modifier.animateItem()
-        )
-    }
-    miuixSettingsSectionCardItem("${SettingsPage.Downloads.name}:content") {
-        SettingsDownloadSection(
-            expanded = true,
-            arrowRotation = 0f,
-            onExpandedChange = {},
-            showHeader = false,
-            onNavigateToDownloadManager = onNavigateToDownloadManager,
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
-        )
-    }
 }

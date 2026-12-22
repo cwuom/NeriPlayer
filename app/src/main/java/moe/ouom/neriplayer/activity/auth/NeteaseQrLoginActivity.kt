@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.activity.enableNeriEdgeToEdge
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 internal fun shouldPollNeteaseQrLogin(
     lifecycleState: Lifecycle.State,
@@ -363,7 +364,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             throw error
         } catch (error: Exception) {
             setLoadingState(false)
-            setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, error.readableMessage()))
+            setErrorStatus(getString(CoreCommonR.string.netease_qr_login_failed, resources.describeFailure(error)))
             NPLogger.w(LOG_TAG, "Create QR login session failed", error)
             return null
         }
@@ -386,7 +387,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
                 throw error
             } catch (error: Exception) {
                 NPLogger.w(LOG_TAG, "Check QR login failed round=$pollRound", error)
-                NeteaseQrPollOutcome.Glitch(error.readableMessage())
+                NeteaseQrPollOutcome.Glitch(resources.describeFailure(error))
             }
             NPLogger.d(LOG_TAG, "Poll round=$pollRound outcome=${outcome.javaClass.simpleName}")
             val nextDelayMs = handlePollOutcome(session, outcome) ?: return
@@ -533,10 +534,6 @@ class NeteaseQrLoginActivity : ComponentActivity() {
         return createBitmap(sizePx, sizePx).apply {
             setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
         }
-    }
-
-    private fun Throwable.readableMessage(): String {
-        return message ?: javaClass.simpleName
     }
 
     private fun LinearLayout.addVerticalSpace(heightDp: Int) {

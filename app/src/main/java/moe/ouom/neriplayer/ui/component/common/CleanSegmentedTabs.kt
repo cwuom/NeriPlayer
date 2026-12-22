@@ -1,9 +1,9 @@
 package moe.ouom.neriplayer.ui.component.common
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.size
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -123,18 +122,25 @@ private fun FixedSegmentedTabs(
             .padding(SegmentedInset)
     ) {
         val segmentWidth: Dp = maxWidth / labels.size
-        val thumbOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex),
-            animationSpec = NeriMotion.snappy(Dp.VisibilityThreshold),
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val thumbOffset = animateFloatAsState(
+            targetValue = with(LocalDensity.current) {
+                (segmentWidth * selectedIndex.coerceIn(0, labels.lastIndex)).toPx()
+            },
+            animationSpec = NeriMotion.snappy(0.5f),
             label = "clean_segmented_thumb"
         )
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .shadow(1.dp, CircleShape, clip = false)
-                .clip(CircleShape)
+                // 滑块只移动自己的图层，滑动时不触发重组和重新布局
+                .graphicsLayer {
+                    translationX = if (rtl) -thumbOffset.value else thumbOffset.value
+                    shape = CircleShape
+                    clip = true
+                    shadowElevation = 1.dp.toPx()
+                }
                 .background(cleanSegmentThumbColor())
         )
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -248,7 +254,7 @@ private fun Modifier.softHorizontalEdgeFade(startFade: () -> Float, endFade: () 
 
 /** Raised thumb: white on light, a lifted grey on dark so it never reads as a hole. */
 @Composable
-private fun cleanSegmentThumbColor(): Color {
+internal fun cleanSegmentThumbColor(): Color {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     return if (dark) {

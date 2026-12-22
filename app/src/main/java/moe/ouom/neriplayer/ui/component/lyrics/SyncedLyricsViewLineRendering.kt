@@ -42,7 +42,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +84,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.floor
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private const val LYRIC_TRANSLATION_GAP_REFERENCE_SP = 16f
 private const val LYRIC_TRANSLATION_GAP_REFERENCE_DP = 4f

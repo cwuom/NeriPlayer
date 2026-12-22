@@ -108,6 +108,14 @@ internal fun karaokeComputeLabel(compute: KaraokeCompute): Int = when (compute) 
     KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu
 }
 
+/** 选中的芯片是什么、好在哪里；还没下载模型时靠它做决定 */
+@StringRes
+internal fun karaokeComputeDescription(compute: KaraokeCompute): Int = when (compute) {
+    KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
+    KaraokeCompute.NPU -> CoreCommonR.string.karaoke_compute_npu_desc
+    KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
+}
+
 /** 选中的计算方式现在实际会怎样 */
 @StringRes
 internal fun karaokeComputeNote(state: KaraokeUiState): Int {
@@ -115,12 +123,11 @@ internal fun karaokeComputeNote(state: KaraokeUiState): Int {
     val npu = state.npu
     return when {
         compute == KaraokeCompute.CPU && npu.active -> CoreCommonR.string.karaoke_compute_cpu_missing
-        compute == KaraokeCompute.CPU -> CoreCommonR.string.karaoke_compute_cpu_desc
+        compute == KaraokeCompute.CPU -> karaokeComputeDescription(compute)
         npu.issue == KaraokeNpuIssue.FAILED -> CoreCommonR.string.karaoke_compute_npu_failed
         npu.issue == KaraokeNpuIssue.LOW_MEMORY -> CoreCommonR.string.karaoke_compute_npu_memory
         npu.waitsForDownload() -> CoreCommonR.string.karaoke_compute_npu_missing
-        compute == KaraokeCompute.AUTO -> CoreCommonR.string.karaoke_compute_auto_desc
-        npu.offered -> CoreCommonR.string.karaoke_compute_npu_desc
+        npu.offered -> karaokeComputeDescription(compute)
         else -> CoreCommonR.string.karaoke_compute_npu_not_offered
     }
 }

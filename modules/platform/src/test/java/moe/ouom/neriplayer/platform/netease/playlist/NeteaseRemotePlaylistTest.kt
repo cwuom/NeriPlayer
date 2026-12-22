@@ -129,4 +129,22 @@ class NeteaseRemotePlaylistTest {
         assertTrue(parseNeteaseRemotePlaylists("""{"code":200,"playlist":[],"playlists":$fallback}""").isEmpty())
         assertEquals(listOf(1L), parseNeteaseRemotePlaylists("""{"code":200,"playlist":{},"playlists":$fallback}""").map { it.id })
     }
+
+    @Test
+    fun `playlist covers are loaded over https and may be missing`() {
+        val raw = """
+            {
+              "code": 200,
+              "playlist": [
+                { "id": 1, "name": "With cover", "coverImgUrl": "http://p1.music.126.net/a.jpg" },
+                { "id": 2, "name": "Without cover", "coverImgUrl": " " }
+              ]
+            }
+        """.trimIndent()
+
+        assertEquals(
+            listOf("https://p1.music.126.net/a.jpg", null),
+            parseNeteaseRemotePlaylists(raw).map { it.coverUrl }
+        )
+    }
 }

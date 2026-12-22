@@ -14,6 +14,8 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 
 <p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 17 MB</strong></p>
 
+<p><strong>Bu proje ve bakımcısı hiçbir sponsorluk, bağış veya ticari fon kabul etmez.</strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="284" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
@@ -52,7 +54,7 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </td>
 </tr>
 <tr>
-<td width="46%"><a href="#kelime-zamanlaması-telefon-dinler-sözler-kelime-kelime-aydınlanır"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Büyütülmüş şarkı sözleri, “Neri, Neri!” satırının ilk kelimesi aydınlanmış" /></a></td>
+<td width="46%"><a href="#kelime-zamanlaması-telefon-dinler-sözler-kelime-kelime-aydınlanır"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Şarkı sözü sayfası animasyonu: Japonca sözler harf harf aydınlanıyor, altında İngilizce çeviri var" /></a></td>
 <td width="54%">
 <h3>Kelime zamanlaması</h3>
 <p>Telefonunuz şarkıyı bir kez dinler, sıradan sözler sesle birlikte kelime kelime aydınlanır.</p>
@@ -65,13 +67,49 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 <p>Vokali kapatın, müzik kalsın, siz söyleyin. İkisinin sesi ayrı ayarlanır.</p>
 </td>
 </tr>
+<tr>
+<td width="46%"><a href="#arkadaşlarınızla-birlikte-dinleyin-biri-geçer-herkes-geçer"><img src="docs/images/readme/highlight-cloud.svg" width="100%" alt="Aynı buluta bağlı bir telefon ve bir bilgisayar, şarkıyı birlikte değiştiriyor" /></a></td>
+<td width="54%">
+<h3>Birlikte dinleme</h3>
+<p>Ne kadar uzakta olursanız olun aynı odaya girebilirsiniz. Biri şarkıyı geçer, herkeste değişir.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#aynı-wi-fi-ağında-birlikte-dinleyin-hedef-sıfır-gecikme"><img src="docs/images/readme/highlight-lan.svg" width="100%" alt="Aynı şarkıyı çalan iki telefon ve bir tablet, ses çubukları birlikte inip çıkıyor" /></a></td>
+<td width="54%">
+<h3>Aynı Wi-Fi ağında, hedef sıfır gecikme</h3>
+<p>Aynı ağdaki cihazlar önce saatlerini eşitler, sonra kararlaştırılan anda birlikte çalmaya başlar.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#senkronizasyon-her-cihazda-aynı-çalma-listeleri"><img src="docs/images/readme/highlight-sync.svg" width="100%" alt="Kalp telefondan kendi deponuza, oradan bilgisayara uçuyor" /></a></td>
+<td width="54%">
+<h3>Senkronizasyon</h3>
+<p>Çalma listeleri, favoriler ve istatistikler telefonda ve bilgisayarda aynıdır, kendi deponuzda durur.</p>
+</td>
+</tr>
 </table>
 
-<p><a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a> &nbsp;·&nbsp; <a href="#arkadaşlarınızla-birlikte-dinleyin">Birlikte dinleme</a></p>
+<p><a href="#kurulum">Nasıl kurulur</a> &nbsp;·&nbsp; <a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a></p>
 
 <p><sub>Ses yalnızca telefonunuzda işlenir, hiçbir yere yüklenmez.</sub></p>
 
 </div>
+
+## Araştırmacılar için
+
+NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik belgeleri vardır, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ile lisanslanmıştır. Her belge yöntemi, sonuçları, başarısız denemeleri ve sınırlamaları anlatır ve her sayının kaynağını verir. [Dizinden](./docs/research/README_EN.md) başlayın. Aşağıdaki belgeler İngilizcedir.
+
+- **Cihaz üzerinde kelime düzeyinde söz hizalama**<br>
+  Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
+  [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
+  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
+  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
+
+**Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
 ## Kurulum
 
@@ -98,10 +136,10 @@ Uygulamanın arayüzü şu anda İngilizce ve Çincedir, bu yüzden menü adlar�
 | Ne yapmak istiyorsunuz | Nasıl yapılır |
 | :--- | :--- |
 | Telefondaki şarkıları çalmak | **Library → Local → Folders** bölümünde bir müzik klasörü ekleyin veya tüm cihazı tarayın. Oturum açmak gerekmez |
-| YouTube Music kullanmak | **Settings → Language and content → Internationalization** seçeneğini açın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
-| NetEase Cloud Music veya Bilibili kullanmak | **Settings → Third-party Sign-in** bölümünde oturum açın. Listeleriniz ve favorileriniz **Library** içinde görünür, geri kalanını **Explore** ile arayabilirsiniz |
+| YouTube Music kullanmak | **Settings → Language & Content → Internationalization** seçeneğini açın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
+| NetEase Cloud Music veya Bilibili kullanmak | **Settings → Accounts** bölümünde oturum açın. Listeleriniz ve favorileriniz **Library** içinde görünür, geri kalanını **Explore** ile arayabilirsiniz |
 | Başka yerden çalma listesi getirmek | Şarkı listesini (her satırda bir şarkı) veya liste bağlantısını kopyalayın, **Library → Local → Playlists** bölümünü açın ve yeni liste satırındaki pano simgesine dokunun. Şarkılar NetEase ve Bilibili'de eşleştirilir |
-| Kendi Navidrome sunucunuzu bağlamak | **Settings → Third-party Sign-in → Music servers** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
+| Kendi Navidrome sunucunuzu bağlamak | **Settings → Accounts → Music servers** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
 | Yeni telefona geçmek veya birden fazla cihaz kullanmak | **Settings → Backup & Restore** altında yedek alın veya otomatik senkronizasyonu açın |
 
 ## Kullanırken nasıl
@@ -140,6 +178,20 @@ Listelerdeki her değişiklik kaydedilir: ekleme, silme, sıralama, yeniden adla
 
 <img src="docs/images/readme/playlists-en.webp" width="100%" alt="Üç ekran: tamamlanan içe aktarma, liste değişiklik kaydı ve bir çalma listesi" />
 
+### Şarkı sözü sayfası: kelimeler tek tek aydınlanır, çeviri hemen altında
+
+Oynatıcıdaki şarkı sözü düğmesine dokunun, bütün ekran sözlere kalsın. Söylenen her kelime aydınlanır, çevresindeki satırlar soluklaşır, arka plan kapağın renkleriyle yavaşça akar.
+
+<img src="docs/images/readme/lyrics-page-en.webp" width="100%" alt="Şarkı sözü sayfası animasyonu. Solda telefonda tam ekran sözler, Japonca sözler tek tek aydınlanıyor ve altında İngilizce çeviri var. Sağ üstte büyütülmüş satırlar, sağ altta tabletteki oynatıcı" />
+
+- **Çeviri veya okunuş**: çeviri alt satırda durur. Sözlerde okunuş varsa sol alttaki düğme ona geçer veya ikisini de gizler
+- **Bir satıra dokunun, oradan çalsın**, basılı tutarsanız paylaşabilirsiniz
+- **Yazı boyutu size kalmış**: sözler ve çeviri ayrı ayrı ayarlanır
+- **Sözler kendiliğinden bulunur**: tercihinize göre NetEase Cloud Music, Kugou, QQ Music, LRCLIB ve AMLL arasından seçilir. Yanlışsa başkasını seçebilir veya kendiniz düzenleyebilirsiniz
+- **Zamanlama kaymışsa**: elle kaydırın veya **Calibrate** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
+
+Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
+
 ### Kelime zamanlaması: telefon dinler, sözler kelime kelime aydınlanır
 
 Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, bazılarında hiç zaman yoktur. Bu yüzden satırın tamamı birden aydınlanır. NeriPlayer'da telefon şarkıyı dinler ve her kelimenin ne zaman söylendiğini bulur. Böylece sözler sesle birlikte kelime kelime aydınlanır.
@@ -151,11 +203,7 @@ Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, baz�
 - **Dikkatlidir**: emin olmadığı satırlar bütün satır olarak gösterilmeye devam eder
 - **Çevrimdışı çalışır**: ilk kullanımda yaklaşık 9 MB'lık modeller, karaoke kurulu değilse ayrıca yaklaşık 4 MB'lık çalışma zamanı indirilir
 
-**Settings → Lyrics → Generate Word-Timed Lyrics** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
-
-Orijinal sözler, çeviri ve okunuş birlikte gösterilebilir. Bir satıra dokunduğunuzda şarkı oraya atlar. Yatay tutulan tablette kapak solda, sözlerin tamamı sağda durur. Sözler yüzen pencerede, durum çubuğunda ve araç ekranında da görünebilir.
-
-<img src="docs/images/readme/lyrics-en.webp" width="100%" alt="Tabletteki oynatıcı: solda kapak ve düğmeler, sağda İngilizce çevirisiyle Çince sözler" />
+**Settings → AI Features → Sync Lyrics Word by Word** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
 
 ### Ruh hâli tanıma: ilerleme çubuğu şarkının duygusunu gösterir
 
@@ -174,6 +222,53 @@ Oynatıcıdaki mikrofona dokunun, şarkı vokal ve müzik olarak ayrılsın. İk
 Günlük dinleme için 29 ses ön ayarı, 10 bantlı ekolayzer ve AutoEQ kulaklık düzeltmeleri vardır. USB DAC'niz varsa sesi doğrudan ona gönderebilir, DLNA destekli hoparlör veya televizyona yayın yapabilirsiniz.
 
 <img src="docs/images/readme/sound-en.webp" width="100%" alt="Solda vokal %0 ve müzik %100 olan karaoke paneli, sağda on bantlı ekolayzer eğrisi" />
+
+### Arkadaşlarınızla birlikte dinleyin: biri geçer, herkes geçer
+
+Çevrimiçi bir oda açın, daveti gönderin, uzaktaki arkadaşlarınızla aynı şarkıyı dinleyin. Oynatma, duraklatma, şarkı geçme ve konum birbirini izler. Telefonlar ve bilgisayarlar aynı odaya girebilir. Dinleyicilerin oynatmayı kontrol edip edemeyeceğine oda sahibi karar verir, bağlantısı kopan kendiliğinden geri döner.
+
+<img src="docs/images/readme/together-cloud-en.svg" width="100%" alt="Hareketli çizim: telefonunuz ve arkadaşınızın bilgisayarı aynı çevrimiçi odada. Telefonda sonraki şarkıya geçilince iki ekranda da kapak ve şarkı adı değişiyor" />
+
+### Aynı Wi-Fi ağında birlikte dinleyin: hedef sıfır gecikme
+
+Evdeki telefon ve tabletleri aynı Wi-Fi ağına bağlayın, tek bir ses sistemi gibi çalsınlar. Biri önce çalıp diğerleri ona yetişmeye çalışmaz. Cihazlar saatlerini eşitler, herkesin şarkıyı hazırlamasını bekler ve kararlaştırılan anda birlikte başlar.
+
+<img src="docs/images/readme/together-lan-en.svg" width="100%" alt="Hareketli çizim: oda sahibinin tableti şarkıyı dört telefona gönderiyor. Hepsi hazır olunca beş cihazın ses dalgaları aynı çizgiden başlıyor" />
+
+- **Katılmak için giriş gerekmez**: aynı Wi-Fi ağındaki odalar kendiliğinden bulunur, isterseniz adres de girebilirsiniz. Bir odaya en fazla 16 cihaz girer
+- **Şarkı bir cihazda olsun yeter**: ses, kapak ve sözler oda sahibinin cihazından doğrudan diğerlerine gider, telefonda kayıtlı şarkılar da dahil
+- **Ses düzeyi size kalmış**: hepsini birden veya tek bir cihazı ayarlayabilirsiniz
+- **Kulağınızla ince ayar yapın**: telefonların, hoparlörlerin ve Bluetooth cihazlarının kendi gecikmesi vardır. İstediğiniz cihazı biraz öne veya geriye alabilirsiniz
+
+Sıfır gecikme bizim hedefimizdir. Gerçek hoparlörler arasındaki farkı henüz ölçmedik. Yöntem ve olası hata kaynakları [teknik belgede](./docs/research/synchronized-playback_EN.md) (İngilizce) anlatılır.
+
+### Senkronizasyon: her cihazda aynı çalma listeleri
+
+Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar ve istatistikler telefonda, tablette ve bilgisayarda aynı olur. Değişiklikler birkaç saniye içinde kendiliğinden yüklenir, diğer cihazlar bir sonraki senkronizasyonda alır.
+
+<img src="docs/images/readme/sync-en.svg" width="100%" alt="Hareketli çizim: telefonda bir şarkı beğeniliyor. Kalp önce kendi GitHub veya WebDAV deponuza, sonra bilgisayara ve tablete geçiyor" />
+
+- **Kendi deponuzda durur**: kendi GitHub deponuz veya WebDAV destekleyen bir disk. Geliştiricinin sunucusundan geçmez
+- **İki cihazdaki değişiklikler birleştirilir**, son yükleyen diğerlerinin üzerine yazmaz
+- **Yalnızca kayıtlar**: müzik dosyaları yüklenmez
+- **NetEase Cloud Music favorileri** de iki yönlü senkronize edilebilir, giriş yaptıktan sonra ayrıca açılır
+
+**Settings → Backup & Restore** altında açın, önce bütün cihazları son sürüme güncelleyin. Senkronizasyon dosyası şifrelenmez, bu yüzden özel bir depoda tutun. Yöntem [teknik belgede](./docs/research/data-sync_EN.md) (İngilizce) anlatılır.
+
+### Bilgisayarda devam edin
+
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) Windows, macOS ve Linux'ta çalışır. Senkronizasyonu açtığınızda çalma listelerini telefonunuzla paylaşır, aynı dinleme odalarına da girebilir.
+
+<img src="docs/images/readme/desktop-en.webp" width="100%" alt="Masaüstü ana sayfası: üstte Private Radio ve Daily Mix kartları, altında önerilen şarkılar ve listeler, solda kendi çalma listeleriniz, altta oynatma çubuğu" />
+
+- **Açar açmaz müzik**: ana sayfanın en üstünde **Private Radio** ve **Daily Mix** bulunur. Bir ruh hâli veya ortam seçin, Private Radio çalmaya devam etsin. Daily Mix'te hangi kapağa tıklarsanız o şarkıdan başlar. Bu iki kart NetEase Cloud Music hesabınıza giriş yaptığınızda görünür
+- **Listeler hep elinizin altında**: kendi çalma listeleriniz solda durur ve tek tıkla açılır. Kenar çubuğunu genişletebilir veya simgelere daraltabilirsiniz
+- **Ana sayfayı siz düzenleyin**: sağ üstteki **Customize home** düğmesine tıklayın, bölümleri sürükleyerek sıralayın, istemediklerinizi gizleyin
+
+<img src="docs/images/readme/desktop-more-en.webp" width="100%" alt="Solda büyük sözlerin kelime kelime aydınlandığı, altında çevirisi olan masaüstü oynatıcısı. Sağda koyu temada bir çalma listesi, çalan şarkı vurgulu" />
+
+- **Rahat okunan sözler**: oynatıcının bir yanında kapak, diğer yanında büyük sözler vardır. Sözlerde kelime zamanlaması varsa kelime kelime aydınlanır. **Desktop Lyrics** açıkken sözler diğer pencerelerin üstünde durur
+- **Oynatıcıya dönmeden**: klavyenizdeki medya tuşlarıyla şarkı geçebilirsiniz. Pencereyi kapattığınızda müzik varsayılan olarak sistem tepsisinde çalmaya devam eder. Kendi tuş bileşimleriniz için **Settings → Shortcuts** altında genel kısayolları açın
 
 ### Hafif, akıcı ve güvenilir
 
@@ -194,16 +289,6 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="Solda açık ve koyu Clean görünümü, sağda açık ve koyu Material You görünümü" />
 
-### Arkadaşlarınızla birlikte dinleyin
-
-Bir oda açın ve daveti gönderin. Herkes aynı anda aynı şarkıyı duyar, telefonlar ve bilgisayarlar aynı odaya girebilir. Aynı Wi-Fi ağında yerel bir oda da açabilirsiniz. Böylece birkaç telefon birlikte çalar, telefonda kayıtlı şarkılar da dahil.
-
-### Bilgisayarda devam edin
-
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) Windows, macOS ve Linux'ta çalışır, masaüstü şarkı sözleri ve genel kısayollar sunar. Senkronizasyonu açtığınızda çalma listeleri, favoriler ve istatistikler telefonda ve bilgisayarda aynıdır.
-
-<img src="docs/images/readme/desktop-en.webp" width="100%" alt="Masaüstü ana sayfası: solda gezinme, ortada önerilen şarkılar ve listeler, altta oynatma çubuğu" />
-
 ### Ve dahası
 
 - **Private Radio ve Heartbeat mode**: şarkı seçmek istemediğinizde müziği sürdürür
@@ -214,21 +299,6 @@ Bir oda açın ve daveti gönderin. Herkes aynı anda aynı şarkıyı duyar, te
 - **Yorumlar**: NetEase Cloud Music ve Bilibili yorumları şarkının yanında
 
 Her özelliğin ayrıntıları [kullanım kılavuzundadır](./docs/user-guide_TR.md).
-
-## Araştırmacılar için
-
-NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik belgeleri vardır, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ile lisanslanmıştır. Her belge yöntemi, sonuçları, başarısız denemeleri ve sınırlamaları anlatır ve her sayının kaynağını verir. [Dizinden](./docs/research/README_EN.md) başlayın. Aşağıdaki belgeler İngilizcedir.
-
-- **Cihaz üzerinde kelime düzeyinde söz hizalama**<br>
-  Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
-  [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
-  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
-  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
-
-**Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
 ## Sık sorulanlar
 
@@ -257,8 +327,6 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 > Bu proje yalnızca öğrenme ve araştırma amaçlıdır. Yasa dışı amaçlarla kullanmayın. İçeriklere yalnızca hakkınız, yetkiniz veya platform izniniz olduğu durumlarda erişin, oynatın veya kaydedin.
 >
 > Proje hiçbir medya içeriği, anahtar veya ödeme duvarı / DRM / bölge aşma mekanizması sunmaz; ayrıca herkese açık bir bulut kütüphanesi, medya proxy'si veya yeniden dağıtım hizmeti sağlamaz.
->
-> Bu proje ve bakımcısı hiçbir sponsorluk, bağış veya ticari fon kabul etmez.
 
 ## Geliştiriciler için
 

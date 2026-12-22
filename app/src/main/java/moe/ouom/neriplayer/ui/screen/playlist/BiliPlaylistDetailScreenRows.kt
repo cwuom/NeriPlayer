@@ -39,6 +39,8 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.component.control.Checkbox
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.runtime.*

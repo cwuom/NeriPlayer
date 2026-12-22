@@ -14,6 +14,8 @@
 
 <p><strong>免费 · 开源 · 没有广告 · 安装包约 17 MB</strong></p>
 
+<p><strong>本项目及维护者不接受任何形式的赞助、捐赠或商业资助。</strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="150" alt="下载安卓版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E5%8D%93%E7%89%88-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
@@ -52,7 +54,7 @@
 </td>
 </tr>
 <tr>
-<td width="46%"><a href="#逐字识别手机听一遍歌词一个字一个字亮"><img src="docs/images/readme/highlight-word-zh.webp" width="100%" alt="放大的歌词，“音理 音理！”唱到一半，前两个字已经亮起" /></a></td>
+<td width="46%"><a href="#逐字识别手机听一遍歌词一个字一个字亮"><img src="docs/images/readme/highlight-word-zh.webp" width="100%" alt="歌词页动图：日文歌词一个字一个字亮起来，下面是中文翻译" /></a></td>
 <td width="54%">
 <h3>逐字识别</h3>
 <p>手机自己听一遍，普通歌词也能跟着歌声，一个字一个字亮起来。</p>
@@ -65,13 +67,62 @@
 <p>想唱哪首都行。人声关掉，伴奏留下，两边音量各调各的。</p>
 </td>
 </tr>
+<tr>
+<td width="46%"><a href="#和朋友一起听一个人切歌大家一起换"><img src="docs/images/readme/highlight-cloud.svg" width="100%" alt="一部手机和一台电脑连着同一片云，封面同时从一首歌换成另一首" /></a></td>
+<td width="54%">
+<h3>和朋友一起听</h3>
+<p>隔得再远，也能进同一个房间。一个人切歌，大家一起换。</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#局域网一起听奔着-0-延迟几台设备一起出声"><img src="docs/images/readme/highlight-lan.svg" width="100%" alt="两部手机和一台平板放着同一首歌，音柱同起同落" /></a></td>
+<td width="54%">
+<h3>局域网一起听，奔着 0 延迟</h3>
+<p>几台设备连着同一个 Wi-Fi，先对好时间，再约定同一刻一起出声。</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#同步换一台设备歌单还是那份"><img src="docs/images/readme/highlight-sync.svg" width="100%" alt="红心从手机飞进自己的文件夹，再飞到电脑上" /></a></td>
+<td width="54%">
+<h3>多设备同步</h3>
+<p>歌单、收藏和听歌统计，手机和电脑上是同一份，存在你自己的 GitHub 或网盘里。</p>
+</td>
+</tr>
 </table>
 
-<p><a href="#各处的歌排在一起听">多个来源一个队列</a> &nbsp;·&nbsp; <a href="#手机里的歌选个文件夹就整理好了">整理本地曲库</a> &nbsp;·&nbsp; <a href="#歌单想怎么排就怎么排">歌单自定义顺序</a> &nbsp;·&nbsp; <a href="#和朋友一起听">和朋友一起听</a></p>
+<p><a href="#下载安装">怎么安装</a> &nbsp;·&nbsp; <a href="#歌词页大字逐字点亮翻译跟在下面">歌词页</a> &nbsp;·&nbsp; <a href="#各处的歌排在一起听">多个来源一个队列</a> &nbsp;·&nbsp; <a href="#手机里的歌选个文件夹就整理好了">整理本地曲库</a> &nbsp;·&nbsp; <a href="#歌单想怎么排就怎么排">歌单自定义顺序</a></p>
 
 <p><sub>歌曲的音频只在手机上处理，不会上传。</sub></p>
 
 </div>
+
+## 研究文档与引用 / For Researchers
+
+NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇写明方法、参数来源、实验结果、失败的尝试和局限，每个数字都标了出处。建议从[索引页](./docs/research/README.md)读起。
+
+**两项模型工作，训练与评测代码、模型都已公开：**
+
+- **端侧逐字歌词对齐**<br>
+  为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
+  [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **端侧实时人声分离**<br>
+  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
+  [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+**其他文档：**
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
+| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
+| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
+| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
+| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
+| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
+| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
+| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
+
+**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)，GitHub 页面右侧的 “Cite this repository” 可以生成 APA 和 BibTeX。用到歌词对齐或人声分离的方法、模型时，请同时引用上面对应的 DOI。现成的 BibTeX 条目在[引用方式](./docs/research/README.md#引用方式)里，引用具体数字时请写明文档名和提交号。
 
 ## 下载安装
 
@@ -96,10 +147,10 @@
 | 你想做什么 | 怎么做 |
 | :--- | :--- |
 | 听手机里已有的歌 | 打开「媒体库 → 本地 → 文件夹」，添加音乐文件夹，或者扫描整个设备。不用登录 |
-| 听网易云音乐、哔哩哔哩 | 在「设置 → 第三方平台登录」里登录，自己的歌单和收藏会出现在「媒体库」，想听别的就去「探索」搜 |
+| 听网易云音乐、哔哩哔哩 | 在「设置 → 账号」里登录，自己的歌单和收藏会出现在「媒体库」，想听别的就去「探索」搜 |
 | 听 YouTube Music | 在「设置 → 语言与内容」打开「国际化」。公开的歌不用登录，网络要能连上 YouTube |
 | 把别处的歌单搬过来 | 先复制歌单文字（每行一首）或歌单链接，再到「媒体库 → 本地 → 歌单」，点新建歌单旁边的剪贴板图标 |
-| 连自己的 Navidrome | 在「设置 → 第三方平台登录 → 音乐服务器」填地址和账号。这个功能还是预览版，[详细步骤在这里](./docs/user-guide.md#连接音乐服务器) |
+| 连自己的 Navidrome | 在「设置 → 账号 → 音乐服务器」填地址和账号。这个功能还是预览版，[详细步骤在这里](./docs/user-guide.md#连接音乐服务器) |
 | 换手机，或者几台设备一起用 | 在「设置 → 备份与恢复」里导出备份，或者打开自动同步 |
 
 ## 用起来是什么样
@@ -138,6 +189,20 @@
 
 <img src="docs/images/readme/playlists-zh.webp" width="100%" alt="三张截图：导入歌单完成、歌单操作记录、歌单页面" />
 
+### 歌词页：大字逐字点亮，翻译跟在下面
+
+点一下播放页下面的歌词按钮，整个屏幕都留给歌词。唱到哪个字，哪个字就亮起来，前后几句自动变淡，背景跟着封面的颜色慢慢流动。
+
+<img src="docs/images/readme/lyrics-page-zh.webp" width="100%" alt="歌词页动图：左边是手机全屏歌词，日文歌词逐字点亮，下面一行是中文翻译；右上是放大的当前几句，右下是平板横屏的播放页" />
+
+- **翻译和音译随手换**：翻译跟在原文下面一行。歌词带音译的话，点左下角的「译」可以换成音译，也可以都收起来
+- **点哪一句，就从哪一句开始放**，长按还能分享
+- **字号自己调**：原文和翻译分开调，看不清就放大
+- **歌词自动找**：按你的偏好从网易云音乐、酷狗、QQ 音乐、LRCLIB 和 AMLL 里选。选错了可以手动换，也能自己改
+- **对不上也有办法**：可以手动挪时间，也可以点「自动校准」，让手机听一遍再对齐
+
+平板横过来，左边是封面，右边一直是完整歌词。悬浮窗、状态栏和车机上也能看歌词。
+
 ### 逐字识别：手机听一遍，歌词一个字一个字亮
 
 很多歌词只标了每一句什么时候开始，有的连时间都没有，唱起来只能整句一起亮。NeriPlayer 会让手机把这首歌听一遍，找出每个字是什么时候唱的，歌词就能跟着声音一个字一个字亮起来。
@@ -149,11 +214,7 @@
 - **拿不准就不硬来**：没把握的句子保持整行显示
 - **离线可用**：第一次要下载约 9 MB 的模型，没装过卡拉 OK 的话还要约 4 MB 的运行库，之后不用联网
 
-在「设置 → 歌词 → 自动生成逐词歌词」里打开，之后放歌时会自动处理。它只负责对时间，歌词本身还是要有的。想知道是怎么做到的，看[技术文档](./docs/research/lyrics-alignment.md)。
-
-原文、翻译和音译可以一起显示，点哪一句就从哪一句开始放。平板横过来，左边是封面，右边一直是完整歌词。悬浮窗、状态栏和车机上也能看歌词。
-
-<img src="docs/images/readme/lyrics-zh.webp" width="100%" alt="平板上的播放页，左边是封面和播放按钮，右边是带英文翻译的歌词，正在唱的那句最亮" />
+在「设置 → AI 功能 → 自动对齐逐字歌词」里打开，之后放歌时会自动处理。它只负责对时间，歌词本身还是要有的。想知道是怎么做到的，看[技术文档](./docs/research/lyrics-alignment.md)。
 
 ### 情绪识别：进度条的颜色，就是这首歌的心情
 
@@ -172,6 +233,53 @@
 平时听歌，音效有 29 个预设和 10 段均衡器，也能导入 AutoEQ 的耳机校正。有外接解码器可以开 USB 独占，家里有支持 DLNA 的音箱或电视，也可以直接投过去。
 
 <img src="docs/images/readme/sound-zh.webp" width="100%" alt="左边是卡拉 OK 面板，人声 0%、伴奏 100%；右边是十段均衡器的曲线" />
+
+### 和朋友一起听：一个人切歌，大家一起换
+
+开一个云端房间，把邀请发给朋友，就能一起听同一首歌。播放、暂停、切歌和进度都会跟着对上，手机和电脑可以进同一间。听众能不能操作由房主决定，中途断线了会自己连回来。
+
+<img src="docs/images/readme/together-cloud-zh.svg" width="100%" alt="动态示意图：你的手机和朋友的电脑在同一个云端房间，手机上点下一首，两边的封面和歌名同时换掉" />
+
+### 局域网一起听：奔着 0 延迟，几台设备一起出声
+
+家里的手机、平板连着同一个 Wi-Fi，就能凑成一套音响。这里不是一台先放、其他几台在后面追，而是先把每台设备的时间对齐，等所有人都备好了歌，再约定同一刻一起开始。
+
+<img src="docs/images/readme/together-lan-zh.svg" width="100%" alt="动态示意图：房主的平板把歌传给四部手机，每台依次显示“准备好了”，到了约好的同一刻，五台设备的声波从同一条线开始" />
+
+- **加入的人不用登录**：同一个 Wi-Fi 下会自动发现房间，也可以输入地址进来，最多 16 台设备
+- **一台有歌，大家都能听**：音频、封面和歌词由房主的设备直接传给其他设备，存在手机里的歌也可以
+- **音量各调各的**：能一起调，也能单独调某一台
+- **听着有先后就微调**：手机、音箱和蓝牙设备自己的延迟各不相同，可以手动提前或推后一点补上
+
+0 延迟是我们的目标，扬声器之间实际差多少还没有测过。怎么对齐、误差可能来自哪里，都写在[技术文档](./docs/research/synchronized-playback.md)里。
+
+### 同步：换一台设备，歌单还是那份
+
+打开同步后，歌单、收藏、最近播放和听歌统计，在手机、平板和电脑上是同一份。改动几秒后就会自动上传，另外几台下次同步时就能收到。
+
+<img src="docs/images/readme/sync-zh.svg" width="100%" alt="动态示意图：手机上点了红心，红心先进入你自己的 GitHub 或 WebDAV 仓库，再出现在电脑和平板上" />
+
+- **存在你自己那里**：放进你自己的 GitHub 仓库，或者支持 WebDAV 的网盘，不经过开发者的服务器
+- **两边都改过也不怕**：会把几台设备的改动合到一起，不是谁后传就盖掉谁
+- **只同步记录，不传音乐文件**
+- **网易云音乐的收藏也能两边同步**：登录后可以单独打开
+
+在「设置 → 备份与恢复」里打开，几台设备都要先更新到最新版本。同步文件没有加密，请放在私有的仓库里。做法见[技术文档](./docs/research/data-sync.md)。
+
+### 电脑上接着听
+
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 支持 Windows、macOS 和 Linux。打开同步后，它和手机共用一份歌单，也能进同一个房间一起听。
+
+<img src="docs/images/readme/desktop-zh.webp" width="100%" alt="电脑版首页：最上面是私人漫游和每日推荐两张卡片，下面是推荐的歌和歌单，左边侧栏列着自己的歌单，底部是播放栏" />
+
+- **打开就有得听**：首页最上面是「私人漫游」和「每日推荐」。漫游选个心情或场景，就会一直放下去；每日推荐点哪张封面，就从哪首开始。登录网易云音乐后，这两张卡片才会出现
+- **歌单一直在手边**：自己建的歌单都列在左边，点一下就打开。侧栏可以拖宽，也可以收成一列图标
+- **首页自己排**：点右上角的「调整栏目」，拖动就能换位置，不想看的栏目可以隐藏
+
+<img src="docs/images/readme/desktop-more-zh.webp" width="100%" alt="左边是电脑版播放页，大字歌词逐字点亮，下面带翻译；右边是深色界面下的歌单页，正在播放的歌整行高亮" />
+
+- **歌词看得清楚**：播放页一边是封面，一边是大字歌词，歌词带逐字时间时会一个字一个字亮起来。打开「桌面歌词」，歌词还能浮在别的窗口上面
+- **不用切回播放器**：键盘上的媒体键可以直接切歌，关掉窗口后音乐默认会在托盘里继续放。想用别的组合键，可以在「设置 → 快捷键」里启用全局快捷键
 
 ### 轻量、流畅、可靠
 
@@ -192,16 +300,6 @@
 
 <img src="docs/images/readme/themes-zh.webp" width="100%" alt="左边两张是简洁风格的浅色和深色界面，右边两张是 Material You 风格的浅色和深色界面" />
 
-### 和朋友一起听
-
-开一个房间，把邀请发给朋友，两边就会同步播放同一首歌，手机和电脑可以进同一间。在同一个 Wi-Fi 下还能开局域网房间，几台手机一起出声，本地的歌也能放。
-
-### 电脑上接着听
-
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 支持 Windows、macOS 和 Linux，有桌面歌词和全局快捷键。打开同步后，歌单、收藏和播放统计在手机和电脑上是同一份。
-
-<img src="docs/images/readme/desktop-zh.webp" width="100%" alt="电脑版首页，左边是导航，中间是推荐的歌和歌单，下面是播放栏" />
-
 ### 还有这些
 
 - **私人漫游和心动模式**：不想选歌的时候，让它接着往下放
@@ -212,34 +310,6 @@
 - **评论**：网易云音乐和哔哩哔哩的评论，边听边看
 
 每项功能的详细说明都在[使用手册](./docs/user-guide.md)里。
-
-## 研究文档与引用 / For Researchers
-
-NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。各篇写明方法、参数来源、实验结果、失败的尝试和局限，每个数字都标了出处。建议从[索引页](./docs/research/README.md)读起。
-
-**两项模型工作，训练与评测代码、模型都已公开：**
-
-- **端侧逐字歌词对齐**<br>
-  为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
-  [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **端侧实时人声分离**<br>
-  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
-  [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-**其他文档：**
-
-| 文档 | 内容 |
-| :--- | :--- |
-| [音乐情绪与高潮点](./docs/research/music-emotion-recognition.md) | 基于声学特征和歌词的情绪估计与高潮片段定位 |
-| [音频 DSP](./docs/research/audio-dsp.md) | 原生音效引擎（均衡、压缩、限幅、混响等）与逐曲响度均衡 |
-| [USB 独占输出](./docs/research/usb-exclusive-output.md) | 用户态 USB Audio Class 1/2 驱动、异步反馈与重采样 |
-| [同步播放](./docs/research/synchronized-playback.md) | 在线“一起听”与局域网同步播放的校时和起播对齐 |
-| [数据同步](./docs/research/data-sync.md) | 基于 GitHub / WebDAV 的归档式同步与冲突处理 |
-| [曲库管理](./docs/research/saf-download-storage.md) | 存储访问框架上的下载、添加歌曲、扫描与可恢复的目录迁移 |
-| [基准汇总](./docs/benchmarks/README.md) | 各篇主要测量结果的汇总与测试环境 |
-| [资源来源与许可范围](./docs/research/resources-and-licensing.md) | 代码、模型权重、训练数据、图标与文档各自的许可 |
-
-**引用方式**：引用本项目请使用根目录的 [`CITATION.cff`](./CITATION.cff)，GitHub 页面右侧的 “Cite this repository” 可以生成 APA 和 BibTeX。用到歌词对齐或人声分离的方法、模型时，请同时引用上面对应的 DOI。现成的 BibTeX 条目在[引用方式](./docs/research/README.md#引用方式)里，引用具体数字时请写明文档名和提交号。
 
 ## 常见问题
 
@@ -268,8 +338,6 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 > 本项目仅供学习与研究使用，请勿用于非法用途。请只在你拥有权利、授权或平台规则允许的范围内访问、播放或保存内容。
 >
 > 项目不提供媒体内容、密钥、规避付费 / DRM / 地区限制的方案，也不提供公共云端曲库、媒体代理或再分发服务。
->
-> 本项目及维护者不接受任何形式的赞助、捐赠或商业资助。
 
 ## 给开发者
 

@@ -22,10 +22,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
 internal fun BluetoothMetadataModeSetting(
-    repository: SettingsRepository,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
+    repository: SettingsRepository
 ) {
     val mode by repository.bluetoothMetadataModeFlow.collectAsState(initial = BluetoothMetadataMode.SongAndLyrics)
     val scope = rememberCoroutineScope()
@@ -33,9 +30,6 @@ internal fun BluetoothMetadataModeSetting(
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.lyrics.bluetoothMetadataMode,
         supportingContent = { Text(stringResource(bluetoothMetadataModeLabel(mode))) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showDialog = true },
     )
     if (!showDialog) return

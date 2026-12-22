@@ -318,7 +318,11 @@ internal class ManagedDownloadStorageMigrationDeletion(
                 }
             },
             fullCheck = { reference ->
-                recheckSourceBeforeDelete(context, root, reference.externalReference, sourceGuard)
+                val key = reference.externalReference
+                recheckTargetThenSource(
+                    confirmTarget = sourceGuard.confirmTarget?.let { confirm -> { confirm(key) } },
+                    recheckSource = { recheckSourceBeforeDelete(context, root, key, sourceGuard) }
+                )
             },
             quickCheck = { reference ->
                 quickRecheckBeforeDelete(context, root, reference.externalReference, sourceGuard)
@@ -389,9 +393,8 @@ internal class ManagedDownloadStorageMigrationDeletion(
     ): SourceRecheck? {
         val expected = sourceGuard.expectations[key] ?: return null
         if (expected.sizeBytes <= 0L || expected.lastModifiedMs <= 0L) return null
-        if (sourceGuard.contentCheck != null && sourceGuard.targetUnchangedSinceContentCheck?.invoke(key) != true) {
-            return null
-        }
+        val targetChecked = sourceGuard.contentCheck != null || sourceGuard.confirmTarget != null
+        if (targetChecked && sourceGuard.targetUnchangedSinceCheck?.invoke(key) != true) return null
         // 源文件放在最后查：它和删除之间不再隔着别的调用
         return recheckSourceBeforeDelete(context, root, key, sourceGuard, withContent = false)
     }
@@ -687,8 +690,10 @@ internal class MigrationSourceGuard(
     val onSourcesRetained: suspend (Set<String>) -> Unit,
     /** 每批删除前按内容核对一个源文件（以及它的目标）；null 时只比较属性 */
     val contentCheck: (suspend (String) -> MigrationSourceContentCheck)? = null,
-    /** 目标的属性是否还和 contentCheck 读它内容之前一样；属性不全、说不准时为 false */
-    val targetUnchangedSinceContentCheck: (suspend (String) -> Boolean)? = null
+    /** 不做 contentCheck 时，每批删除前确认目标还在、仍是校验过的内容；false 时这次不删 */
+    val confirmTarget: (suspend (String) -> Boolean)? = null,
+    /** 目标的属性是否还和上次确认它内容时一样；属性不全、说不准时为 false */
+    val targetUnchangedSinceCheck: (suspend (String) -> Boolean)? = null
 )
 
 internal enum class SourceRecheck { UNCHANGED, CHANGED, UNAVAILABLE }
@@ -821,6 +826,43 @@ internal suspend fun checkSourceAgainstTarget(
     onTargetConfirmed(after.entry)
     return MigrationSourceContentCheck.UNCHANGED
 }
+
+/**
+ * 目标可能在整轮校验之后被删掉或改掉，那时源文件是最后一份：先确认目标，确认不了就不删。
+ * 源文件放在最后查，它和删除之间不再隔着别的调用
+ */
+internal suspend fun recheckTargetThenSource(
+    confirmTarget: (suspend () -> Boolean)?,
+    recheckSource: suspend () -> SourceRecheck
+): SourceRecheck =
+    if (confirmTarget != null && !confirmTarget()) SourceRecheck.UNAVAILABLE else recheckSource()
+
+/**
+ * 删源前确认目标：属性还和 [verified]（校验内容时看到的）一样就不用再读；对不上或属性不全时重新读内容核对，
+ * 读的前后属性也要一致。不见了、查不到、内容不同都返回 false
+ */
+internal suspend fun confirmVerifiedTarget(
+    verified: StoredEntry?,
+    expectedTargetDigest: String?,
+    lookupTarget: suspend () -> MigrationTargetLookup,
+    targetDigest: suspend () -> String,
+    onTargetConfirmed: (StoredEntry) -> Unit
+): Boolean {
+    val current = (lookupTarget() as? MigrationTargetLookup.Found)?.entry ?: return false
+    if (verified != null && hasSameKnownAttributes(verified, current)) return true
+    if (expectedTargetDigest == null || !targetDigest().equals(expectedTargetDigest, ignoreCase = true)) return false
+    val after = (lookupTarget() as? MigrationTargetLookup.Found)?.entry ?: return false
+    if (after.sizeBytes != current.sizeBytes || after.lastModifiedMs != current.lastModifiedMs) return false
+    onTargetConfirmed(after)
+    return true
+}
+
+/** 大小和修改时间都拿得到，而且一样；拿不到（0）时算说不准 */
+internal fun hasSameKnownAttributes(verified: StoredEntry, current: StoredEntry): Boolean =
+    verified.sizeBytes > 0L &&
+        verified.lastModifiedMs > 0L &&
+        current.sizeBytes == verified.sizeBytes &&
+        current.lastModifiedMs == verified.lastModifiedMs
 
 internal enum class MigrationSourceContentCheck {
     /** 源文件内容和复制时一样，目标仍是校验过的字节：可以删 */

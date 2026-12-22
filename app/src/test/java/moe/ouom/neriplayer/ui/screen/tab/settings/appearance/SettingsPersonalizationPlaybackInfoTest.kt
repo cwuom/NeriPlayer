@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
@@ -85,13 +86,9 @@ class SettingsPersonalizationPlaybackInfoTest {
             ) {
                 if (visible) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SettingsPersonalizationPlaybackInfoCard(
-                            autoSettingsRepository = repository,
-                            scope = rememberCoroutineScope(),
-                            highlightTargetId = null,
-                            highlightPulse = 0,
-                            onHighlightFinished = null
-                        )
+                        val scope = rememberCoroutineScope()
+                        AutoSettingsSwitchItems(repository, scope, AutoSettingsKeys.NOW_PLAYING_IMMERSIVE_MODE)
+                        CoverLyricsSwitch(repository, scope)
                     }
                 }
             }

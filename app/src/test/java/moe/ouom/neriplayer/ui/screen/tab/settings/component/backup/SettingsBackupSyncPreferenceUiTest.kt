@@ -197,7 +197,6 @@ class SettingsBackupSyncPreferenceUiTest {
             MaterialTheme {
                 androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
                     SettingsBackupRestoreSection(
-                        expanded = true, arrowRotation = 0f, onExpandedChange = {}, showHeader = false,
                         currentPlaylistCount = 0, backupRestoreUiState = BackupRestoreUiState(), configTransferUiState = configState.value,
                         onExportClick = {}, onImportClick = {}, onExportConfigClick = {}, onImportConfigClick = {},
                         onClearExportStatus = {}, onClearImportStatus = {}, onClearConfigExportStatus = {}, onClearConfigImportStatus = {},

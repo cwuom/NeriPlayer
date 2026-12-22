@@ -157,7 +157,7 @@ class MusicServerSettingsLayoutTest {
                             if (management) {
                                 item {
                                     SettingsAccountCardsContent(
-                                        accounts = listOf(SettingsAccountCardUiState(SettingsAccountPlatform.Netease)),
+                                        accounts = listOf(SettingsAccountCardUiState(SettingsAccountPlatform.Netease, hasSavedAuthorization = true)),
                                         onLogin = {}, onManageSaved = {})
                                 }
                                 item {
@@ -168,7 +168,7 @@ class MusicServerSettingsLayoutTest {
                                 item {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         SettingsAccountCardsContent(
-                                            accounts = listOf(SettingsAccountCardUiState(SettingsAccountPlatform.Netease)),
+                                            accounts = listOf(SettingsAccountCardUiState(SettingsAccountPlatform.Netease, hasSavedAuthorization = true)),
                                             onLogin = {}, onManageSaved = {})
                                         SettingsMusicServerCard { management = true }
                                     }

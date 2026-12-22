@@ -63,7 +63,7 @@ class NavigationHostPageContentWindowInsetsTest {
             Box(Modifier.fillMaxSize().testTag(HostTag)) {
                 AppAdaptiveNavigationContent(
                     useNavigationRail = true,
-                    showNowPlaying = false,
+                    showNowPlaying = { false },
                     offlineMode = false,
                     railContent = {},
                     modifier = Modifier.fillMaxSize()

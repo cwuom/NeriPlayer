@@ -10,11 +10,10 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /*
- * Drop-in replacements for the Material3 DropdownMenu / DropdownMenuItem pair. They stay stock
- * Material unless the clean style runs with enhanced visual effects; then the menu becomes a
- * frosted card that grows out of its anchor like a droplet, keeps icons on the trailing edge and
- * supports press-and-slide picking. Enhanced menus use their own geometry, so `shape` only
- * applies to the Material path
+ * Drop-in replacements for the Material3 DropdownMenu / DropdownMenuItem pair. Material stays stock.
+ * Clean always uses its own card, which keeps icons on the trailing edge and supports
+ * press-and-slide picking; the enhanced visual effects only add the frosted backdrop. The clean
+ * card has its own geometry, so `shape` only applies to the Material path
  */
 
 @Composable
@@ -26,7 +25,8 @@ internal fun DropdownMenu(
     shape: Shape = MenuDefaults.shape,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (!NeriDesign.tokens.enhancedEffects) {
+    val design = NeriDesign.tokens
+    if (!design.isClean) {
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
@@ -37,7 +37,7 @@ internal fun DropdownMenu(
         )
         return
     }
-    EnhancedDropdownMenu(expanded, onDismissRequest, modifier, offset, content)
+    EnhancedDropdownMenu(expanded, onDismissRequest, modifier, offset, design.enhancedEffects, content)
 }
 
 @Composable

@@ -23,6 +23,11 @@ package moe.ouom.neriplayer.ui.screen.lyrics
  * Created: 2025/8/13
  */
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarButtons
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -31,14 +36,12 @@ import android.content.ClipData
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -62,19 +65,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.outlined.Timer
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,7 +81,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -113,7 +110,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,7 +124,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
@@ -147,7 +142,7 @@ import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.ui.component.lyrics.LyricShareSheet
+import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
@@ -159,11 +154,11 @@ import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
 import moe.ouom.neriplayer.ui.component.playback.rememberDelayedPlaybackWaiting
 import moe.ouom.neriplayer.ui.component.playback.WaveformSlider
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.component.playlist.AddToPlaylistSheet
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricSeekHapticFeedback
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
@@ -179,7 +174,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import moe.ouom.neriplayer.ui.component.playback.SleepTimerDialog
+import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsExitTransition
@@ -190,30 +185,21 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingQueueSheet
-import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalShownLyrics
-import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputSheet
+import moe.ouom.neriplayer.ui.screen.nowplaying.QueueExportFeedback
 import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackPosition
-import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingAudioOutput
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingPagePlayback
-import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import moe.ouom.neriplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPageSwipeDirection
 import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingPageSwipe
-import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeToolbarButton
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarElement
-import moe.ouom.neriplayer.ui.screen.nowplaying.nowPlayingToolbarTint
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarDescription
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLyricsCoverFlight
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightEndpoint
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightRow
-import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingLyricsToolbarAction
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
-import moe.ouom.neriplayer.R as AppR
 
 internal data class LyricsTabletPortraitWidths(
     val header: Dp,
@@ -264,7 +250,7 @@ fun LyricsScreen(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedContentScope: AnimatedContentScope? = null,
     offlineMode: Boolean = false,
-    lyricsAdjustBehavior: Boolean = false,
+    toolbarItems: List<PlaybackToolbarItem> = PlaybackToolbarItem.defaults,
     coverArtwork: (@Composable (Modifier) -> Unit)? = null,
     coverFlight: NowPlayingLyricsCoverFlight? = null,
 ) {
@@ -333,7 +319,6 @@ fun LyricsScreen(
     var showSongNameMenu by remember { mutableStateOf(false) }
     var showArtistMenu by remember { mutableStateOf(false) }
     var showMoreOptions by remember { mutableStateOf(false) }
-    var startMoreOptionsWithLyricBehavior by remember { mutableStateOf(false) }
     var detailSong by remember { mutableStateOf<SongItem?>(null) }
     var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingSyncConfirmLabel by remember { mutableIntStateOf(CoreCommonR.string.favorite_add) }
@@ -373,6 +358,23 @@ fun LyricsScreen(
     val secondaryControlIconSize = lyricsControlSize.scaleIconSize(32.dp)
     val primaryControlIconSize = (primaryControlSize * nowPlayingPrimaryGlyphRatio(NeriDesign.isClean)).coerceAtLeast(20.dp)
     val snackbarHostState = remember { SnackbarHostState() }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
+    var showVolumeSheet by remember { mutableStateOf(false) }
+    var showAddSheet by remember { mutableStateOf(false) }
+    val toolbarActions = PlaybackToolbarActions(
+        items = toolbarItems,
+        enabled = secondaryActionsEnabled,
+        sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+        onQueue = { showQueueSheet = true },
+        onSleepTimer = { showSleepTimer = true },
+        onVolume = { showVolumeSheet = true },
+        onAddToPlaylist = { showAddSheet = true },
+        onShare = rememberShareSongAction(currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState),
+        onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
+        onLyrics = onNavigateBack,
+        lyricsShown = true
+    )
 
     // 启动进入动画
     LaunchedEffect(Unit) {
@@ -397,9 +399,10 @@ fun LyricsScreen(
         val song = currentSong
         if (song != null) {
             val queue by playbackSource.currentQueueFlow.collectAsStateWithLifecycle()
-            LyricShareSheet(
+            SavedStyleLyricShareSheet(
                 song = song,
                 lyrics = plainLyrics,
+                translatedLyrics = plainTranslatedLyrics,
                 initialLine = initialLine,
                 queue = queue,
                 onDismiss = { lyricShareInitialLine = null },
@@ -647,10 +650,7 @@ fun LyricsScreen(
             // 更多按钮
             HapticIconButton(
                 onClick = {
-                    if (secondaryActionsEnabled) {
-                        startMoreOptionsWithLyricBehavior = false
-                        showMoreOptions = true
-                    }
+                    if (secondaryActionsEnabled) showMoreOptions = true
                 },
                 modifier = Modifier.size(lyricsTopActionButtonSize)
                     .then(
@@ -694,7 +694,7 @@ fun LyricsScreen(
                         onShowSongDetails = { detailSong = it },
                         onEnterAlbum = onEnterAlbum,
                         onNavigateUp = onExitNowPlaying,
-                        startWithLyricBehavior = startMoreOptionsWithLyricBehavior
+                        toolbar = toolbarActions
                     ),
                     snackbarHostState = snackbarHostState,
                     fontSettings = MoreOptionsFontSettings(
@@ -1025,7 +1025,8 @@ fun LyricsScreen(
                 availableWidth = maxWidth,
                 preferredHorizontalPadding = if (isTabletLandscape) 18.dp else 16.dp,
                 defaultIconSize = toolbarIconSize,
-                preferredMinimumTouchTarget = toolbarMinimumTouchTarget
+                preferredMinimumTouchTarget = toolbarMinimumTouchTarget,
+                itemCount = toolbarActions.items.size.coerceAtLeast(1)
             )
             CompositionLocalProvider(
                 LocalMinimumInteractiveComponentSize provides
@@ -1046,188 +1047,69 @@ fun LyricsScreen(
                             horizontal = toolbarLayout.horizontalPadding,
                             vertical = if (isTabletLandscape) 8.dp else 4.dp
                         ),
-                    horizontalArrangement = if (toolbarLayout.useEqualWidthSlots) {
-                        Arrangement.Start
-                    } else {
-                        Arrangement.SpaceBetween
+                    horizontalArrangement = when {
+                        toolbarActions.items.size == 1 -> Arrangement.Center
+                        toolbarLayout.useEqualWidthSlots -> Arrangement.Start
+                        else -> Arrangement.SpaceBetween
                     },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val toolbarActionModifier = if (toolbarLayout.useEqualWidthSlots) {
-                        Modifier.weight(1f)
-                    } else {
-                        Modifier
-                    }
-            // 播放队列按钮
-            var showQueueSheet by remember { mutableStateOf(false) }
-            HapticIconButton(onClick = { if (secondaryActionsEnabled) showQueueSheet = true },
-                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_queue", sharedTransitionScope, animatedContentScope)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.QueueMusic,
-                    contentDescription = stringResource(CoreCommonR.string.lyrics_playlist),
-                    modifier = Modifier.size(toolbarLayout.iconSize)
-                )
-            }
-
-            // 定时器按钮
-            val sleepTimerState by pagePlayback.sleepTimer
-            var showSleepTimerDialog by remember { mutableStateOf(false) }
-            HapticIconButton(onClick = { if (secondaryActionsEnabled) showSleepTimerDialog = true },
-                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_timer", sharedTransitionScope, animatedContentScope)
-            ) {
-                Icon(
-                    Icons.Outlined.Timer,
-                    contentDescription = stringResource(CoreCommonR.string.lyrics_timer),
-                    tint = if (sleepTimerState.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(toolbarLayout.iconSize)
-                )
-            }
-
-            val output = rememberNowPlayingAudioOutput()
-            var showVolumeSheet by remember { mutableStateOf(false) }
-            HapticIconButton(onClick = { if (secondaryActionsEnabled) showVolumeSheet = true },
-                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_volume", sharedTransitionScope, animatedContentScope)
-            ) {
-                PlaybackOutputIcon(
-                    roomActive = rememberPlaybackRoomActive(),
-                    device = output.device,
-                    modifier = Modifier.size(toolbarLayout.iconSize),
-                    tint = if (output.isCastingActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            KaraokeToolbarButton(
-                iconSize = toolbarLayout.iconSize,
-                activeColor = MaterialTheme.colorScheme.primary,
-                normalColor = MaterialTheme.colorScheme.onSurface,
-                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_karaoke", sharedTransitionScope, animatedContentScope),
-                enabled = secondaryActionsEnabled
-            )
-
-            // 横屏调整歌词行为，竖屏保留返回封面页入口
-            HapticIconButton(
-                onClick = resolveNowPlayingLyricsToolbarAction(
-                    lyricsAdjustBehavior = lyricsAdjustBehavior,
-                    onAdjust = {
-                        if (secondaryActionsEnabled) {
-                            startMoreOptionsWithLyricBehavior = true
-                            showMoreOptions = true
-                        }
-                    },
-                    onSwitchPage = onNavigateBack
-                ),
-                modifier = toolbarActionModifier
-                    .testTag("nowPlayingLyricsAction")
-                    .nowPlayingToolbarElement("btn_lyrics", sharedTransitionScope, animatedContentScope)
-            ) {
-                Icon(
-                    imageVector = nowPlayingLyricsToolbarIcon(lyricsAdjustBehavior),
-                    contentDescription = stringResource(nowPlayingLyricsToolbarDescription(
-                        lyricsAdjustBehavior, CoreCommonR.string.lyrics_back_to_cover
-                    )),
-                    tint = nowPlayingToolbarTint(
-                        animatedContentScope,
-                        tint = MaterialTheme.colorScheme.primary,
-                        otherPageTint = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.size(toolbarLayout.iconSize)
-                )
-            }
-
-            // 添加到歌单按钮
-            var showAddSheet by remember { mutableStateOf(false) }
-            val addSheetState = rememberModalBottomSheetState(
-                skipPartiallyExpanded = true
-            )
-            HapticIconButton(onClick = { if (secondaryActionsEnabled) showAddSheet = true },
-                modifier = toolbarActionModifier.nowPlayingToolbarElement("btn_add", sharedTransitionScope, animatedContentScope)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.PlaylistAdd,
-                    contentDescription = stringResource(CoreCommonR.string.lyrics_add_to_playlist),
-                    modifier = Modifier.size(toolbarLayout.iconSize)
-                )
-            }
-
-            // 定时器对话框
-            if (showSleepTimerDialog) {
-                SleepTimerDialog(
-                    onDismiss = { showSleepTimerDialog = false }
-                )
-            }
-
-            if (showVolumeSheet) {
-                PlaybackOutputSheet(onDismiss = { showVolumeSheet = false })
-            }
-
-            // 播放队列弹窗
-            if (showQueueSheet) {
-                val queue by playbackSource.currentQueueFlow.collectAsStateWithLifecycle()
-                val revision by playbackSource.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
-                val display = remember(playbackSource, queue, currentSong, revision) {
-                    playbackSource.currentQueueDisplaySnapshot()
-                }
-                NowPlayingQueueSheet(
-                    displayedQueueItems = display.items,
-                    currentIndexInDisplay = display.currentDisplayIndex,
-                    offlineMode = offlineMode,
-                    allowQueueReorder = progressSeekEnabled,
-                    onDismissRequest = { showQueueSheet = false },
-                    onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
-                )
-            }
-
-            // 添加到歌单弹窗
-            if (showAddSheet && currentSong != null) {
-                val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
-                val selectablePlaylists = remember(playlists, context) {
-                    playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) }
-                }
-                DensityScaledModalBottomSheet(
-                    onDismissRequest = { showAddSheet = false },
-                    sheetState = addSheetState,
-                    sheetGesturesEnabled = false
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.bottomSheetScrollGuard()
-                    ) {
-                        itemsIndexed(selectablePlaylists) { _, pl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        launchWithLocalSyncWarning(
-                                            song = currentSong,
-                                            actionLabel = CoreCommonR.string.playlist_add_to,
-                                            warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(pl, context) ||
-                                                shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
-                                        ) {
-                                            playbackSource.addCurrentToPlaylist(pl.id)
-                                            showAddSheet = false
-                                        }
-                                    }
-                                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(pl.name, style = MaterialTheme.typography.bodyLarge)
-                                Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                pluralStringResource(
-                                    AppR.plurals.lyrics_song_count,
-                                    pl.songs.size,
-                                    pl.songs.size
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                    PlaybackToolbarButtons(
+                        toolbarActions, toolbarLayout.iconSize,
+                        MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface,
+                        toolbarLayout.useEqualWidthSlots, sharedTransitionScope, animatedContentScope
+                    )
                 }
             }
         }
+
+        // 定时器对话框
+        if (showSleepTimer) {
+            SleepTimerSheet(
+                onDismiss = { showSleepTimer = false }
+            )
+        }
+
+        if (showVolumeSheet) {
+            PlaybackOutputSheet(onDismiss = { showVolumeSheet = false })
+        }
+
+        // 播放队列弹窗
+        if (showQueueSheet) {
+            val queue by playbackSource.currentQueueFlow.collectAsStateWithLifecycle()
+            val revision by playbackSource.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
+            val display = remember(playbackSource, queue, currentSong, revision) {
+                playbackSource.currentQueueDisplaySnapshot()
             }
+            NowPlayingQueueSheet(
+                displayedQueueItems = display.items,
+                currentIndexInDisplay = display.currentDisplayIndex,
+                offlineMode = offlineMode, allowQueueReorder = progressSeekEnabled,
+                onDismissRequest = { showQueueSheet = false },
+                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                exportFeedback = QueueExportFeedback(scope, snackbarHostState)
+            )
+        }
+
+        // 添加到歌单弹窗
+        if (showAddSheet && currentSong != null) {
+            val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
+            AddToPlaylistSheet(
+                song = currentSong,
+                playlists = playlists,
+                onDismissRequest = { showAddSheet = false },
+                onPlaylistClick = { playlist ->
+                    launchWithLocalSyncWarning(
+                        song = currentSong,
+                        actionLabel = CoreCommonR.string.playlist_add_to,
+                        warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(playlist, context) ||
+                            shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
+                    ) {
+                        playbackSource.addCurrentToPlaylist(playlist.id)
+                        showAddSheet = false
+                    }
+                }
+            )
         }
         }
 

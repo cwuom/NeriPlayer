@@ -16,7 +16,6 @@
     "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreGlassPillSurface.kt",
     "moe/ouom/neriplayer/ui/navigation/MainTabNavigationMotion.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/playback/SettingsPlaybackControlLayout.kt",
-    "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContent.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/appearance/SettingsPersonalizationContentHome.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherController.kt",
     "moe/ouom/neriplayer/ui/screen/tab/settings/listentogether/SettingsListenTogetherDialogs.kt",
@@ -199,7 +198,7 @@
       "class": "moe.ouom.neriplayer.ui.NeriAppKt",
       "methods": [
         "NeriAppContent",
-        "NeriAppContent$lambda$24"
+        "NeriAppContent$lambda$25"
       ]
     },
     {
@@ -238,19 +237,17 @@
       "source": "moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt",
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
-        "NowPlayingScreen",
         "resolveNowPlayingCoverPagePresentation",
-        "NowPlayingScreen$lambda$155$0$2$0$1",
-        "NowPlayingScreen$lambda$155$0$2$0$1$23",
-        "NowPlayingScreen$lambda$155$0$2$0$1$24",
-        "NowPlayingScreen$lambda$155$0$2$0$1$25",
-        "NowPlayingScreen$lambda$155$0$2$0$1$26",
-        "NowPlayingScreen$lambda$155$0$2$0$1$27",
-        "NowPlayingScreen$lambda$155$0$2$0$1$28",
-        "NowPlayingScreen$lambda$155$0$2$0$1$29",
-        "NowPlayingScreen$lambda$155$0$2$0$1$30",
-        "NowPlayingScreen$lambda$155$0$2$0$1$31",
-        "NowPlayingScreen$lambda$155$0$2$0$1$25$0"
+        "NowPlayingScreen$lambda$153$0$2$0$1$23",
+        "NowPlayingScreen$lambda$153$0$2$0$1$24",
+        "NowPlayingScreen$lambda$153$0$2$0$1$25",
+        "NowPlayingScreen$lambda$153$0$2$0$1$26",
+        "NowPlayingScreen$lambda$153$0$2$0$1$27",
+        "NowPlayingScreen$lambda$153$0$2$0$1$28",
+        "NowPlayingScreen$lambda$153$0$2$0$1$29",
+        "NowPlayingScreen$lambda$153$0$2$0$1$30",
+        "NowPlayingScreen$lambda$153$0$2$0$1$31",
+        "NowPlayingScreen$lambda$153$0$2$0$1$25$0"
       ]
     },
     {

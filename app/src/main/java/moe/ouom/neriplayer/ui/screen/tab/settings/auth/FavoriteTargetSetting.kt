@@ -23,11 +23,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
 @Composable
-internal fun FavoriteTargetSetting(
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
-) {
+internal fun FavoriteTargetSetting() {
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
     val scope = rememberCoroutineScope()
@@ -52,9 +48,6 @@ internal fun FavoriteTargetSetting(
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.playback.favoriteTarget,
         trailingContent = { Text(stringResource(target.labelRes())) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         onClick = { showDialog = true }
     )
     if (showDialog) {

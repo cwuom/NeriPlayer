@@ -84,6 +84,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 ### 🎧 Oynatma ve ses kalitesi
 
 - **Çok kaynaklı ve yerel oynatma**: NetEase Cloud Music, Bilibili, YouTube Music ve yerel sesler tek bir kuyruğu paylaşır.
+- **Özelleştirilebilir alt araç çubuğu**: Ayarlar'da araç çubuğunu ("toolbar") aratın; Now Playing ve şarkı sözleri ekranları için bir ila altı düğme seçin ve tutamaçları sürükleyerek sıralayın. Gizlenen işlemler "More" menüsünde kalır. Telefonda sözler için sola, kapağa dönmek için sağa kaydırın.
 - **Oynatma yedeği (fallback)**: NetEase önce kaliteyi düşürür; Bilibili yedeği açıkken adaylar başlık, sanatçı ve süreye göre eşleştirilir ve tekrarlanan hatalar atlanır.
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
@@ -186,7 +187,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 ### YouTube Music
 
-- **Home** (Ana Sayfa) üzerinde YouTube Music önerilerini göstermek için **Settings → Language and content** (Ayarlar → Dil ve içerik) bölümünden uluslararası modu etkinleştirin. **Explore** (Keşfet); şarkıları, videoları, sanatçıları, albümleri, öne çıkan çalma listelerini ve topluluk çalma listelerini destekler.
+- **Home** (Ana Sayfa) üzerinde YouTube Music önerilerini göstermek için **Settings → Language & Content** (Ayarlar → Dil ve içerik) bölümünden uluslararası modu etkinleştirin. **Explore** (Keşfet); şarkıları, videoları, sanatçıları, albümleri, öne çıkan çalma listelerini ve topluluk çalma listelerini destekler.
 - Uygulama dilini istediğiniz zaman değiştirebilirsiniz. Uluslararası mod açıkken aynı sayfada içerik dilinizi ve bölgenizi seçin. **Content & discovery** (İçerik ve keşif) altında çalma listelerinin nasıl önerileceğini ve müstehcen içeriklerin veya müzik videolarının gizlenip gizlenmeyeceğini seçin. Uluslararası ana ekrandaki dünya simgesi bu sayfayı açar. Sistem bölgesi Çin anakarasına ayarlı cihazlar, içerik dili için varsayılan olarak Basitleştirilmiş Çince ve içerik bölgesi için Japonya'yı kullanır.
 - Uygun oturum açılmış oturumlar otomatik olarak yenilenir. Hesap ayarları yenileme durumunu gösterir. Ağ ayarları HTTP ve SOCKS5 proxy'leri ile DNS over HTTPS (DoH) destekler.
 - İçerik erişimi platform kurallarına ve hesap izinlerine tabidir.
@@ -217,7 +218,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 > [!WARNING]
 > Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
-1. **Settings → Third-party Sign-in → Music servers** (Ayarlar → Üçüncü Taraf Oturum Açma → Müzik sunucuları) altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
+1. **Settings → Accounts → Music servers** (Ayarlar → Hesaplar → Müzik sunucuları) altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
 2. `https://music.example.com:4533/navidrome/` gibi sunucunun temel adresini kullanın. Bağlantı noktaları ve ters proxy alt yolları sorunsuz çalışır; `/app/` ve `/rest/` kısımlarını eklemeyin.
 3. **Library → Music servers** (Kütüphane → Müzik sunucuları) bölümünü açın, bir profil seçin ve albümlere, şarkılara ve sanatçılara göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın.
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
@@ -344,7 +345,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 ### Diğer
 
 - Uzun ses konum belleği hiçbir zaman sizin ayarladığınız başlangıç konumunu geçersiz kılmaz ve üçüncü taraf platform geçmişine geri yazılmaz.
-- Dinleme geçmişi senkronizasyonu (varsayılan olarak kapalıdır) **Settings → Third-party Sign-in** (Ayarlar → Üçüncü Taraf Oturum Açma) bölümünden platform başına açılır. Bir NetEase şarkısı 30 saniye sonra veya bittiğinde dinleme kayıtlarına ve sıralamalara sayılır; Bilibili oynatma ilerlemesini alır ve hesapta Bilibili geçmişi duraklatılmışken hiçbir şey gönderilmez. Başarısız bildirimler oynatmayı asla etkilemez ve yeniden denenmez.
+- Dinleme geçmişi senkronizasyonu (varsayılan olarak kapalıdır) **Settings → Accounts** (Ayarlar → Hesaplar) bölümünden platform başına açılır. Bir NetEase şarkısı 30 saniye sonra veya bittiğinde dinleme kayıtlarına ve sıralamalara sayılır; Bilibili oynatma ilerlemesini alır ve hesapta Bilibili geçmişi duraklatılmışken hiçbir şey gönderilmez. Başarısız bildirimler oynatmayı asla etkilemez ve yeniden denenmez.
 - Bilibili SponsorBlock herkese açık bir API'yi sorgular ve Birlikte Dinle odalarında devre dışıdır.
 
 ---
@@ -356,7 +357,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 - Önbellek, indirmeler, yerel çalma listeleri, geçmiş, oynatma istatistikleri, ayarlar ve kimlik doğrulama verileri cihazda saklanır.
 - Çalma listeleri, favoriler, geçmiş ve oynatma istatistikleri gibi meta veriler yalnızca GitHub veya WebDAV senkronizasyonunu etkinleştirdiğinizde senkronize edilir.
 - Ses önbelleği, indirilen dosyalar, çerezler ve oynatma belirteçleri asla geliştiriciye yüklenmez.
-- Oynatma geçmişi ve istatistikler varsayılan olarak üçüncü taraf platformlara gönderilmez. Yalnızca **Settings → Third-party Sign-in** (Ayarlar → Üçüncü Taraf Oturum Açma) bölümünden dinleme geçmişi senkronizasyonunu etkinleştirdikten sonra şarkı / video kimlikleri, dinleme süresi ve oynatma ilerlemesi hesabınız altında NetEase Cloud Music veya Bilibili'ye gönderilir.
+- Oynatma geçmişi ve istatistikler varsayılan olarak üçüncü taraf platformlara gönderilmez. Yalnızca **Settings → Accounts** (Ayarlar → Hesaplar) bölümünden dinleme geçmişi senkronizasyonunu etkinleştirdikten sonra şarkı / video kimlikleri, dinleme süresi ve oynatma ilerlemesi hesabınız altında NetEase Cloud Music veya Bilibili'ye gönderilir.
 - Yapılandırma dışa aktarmaları varsayılan olarak oturum açma durumunu hariç tutar; dahil edilmesi kimlik doğrulama ve senkronizasyon bilgilerini dışa aktarır, bu nedenle bir parola belirleyin ve gizli tutun.
 - Android sistem bulut yedeklemesi ve cihaz aktarımı varsayılan olarak devre dışıdır.
 - Üçüncü taraf platformlardaki erişim günlükleri ve risk kontrol politikaları o platformların kendi gizlilik politikaları kapsamında ele alınır.

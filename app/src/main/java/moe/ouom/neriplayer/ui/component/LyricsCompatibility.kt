@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.ui.component
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -434,24 +440,3 @@ fun rememberLyricSeekHapticFeedback(
         lyrics = lyrics,
         lyricOffsetMs = lyricOffsetMs
     )
-
-@Composable
-fun LyricShareSheet(
-    song: SongItem,
-    lyrics: List<LyricEntry>,
-    initialLine: LyricEntry,
-    queue: List<SongItem>,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    onShowMessage: (String) -> Unit = {}
-) {
-    moe.ouom.neriplayer.ui.component.lyrics.LyricShareSheet(
-        song = song,
-        lyrics = lyrics,
-        initialLine = initialLine,
-        queue = queue,
-        onDismiss = onDismiss,
-        onShowMessage = onShowMessage,
-        modifier = modifier
-    )
-}

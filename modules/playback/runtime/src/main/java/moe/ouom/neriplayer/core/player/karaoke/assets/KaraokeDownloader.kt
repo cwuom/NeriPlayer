@@ -30,8 +30,8 @@ internal class KaraokeInstallException(
     cause: Throwable? = null
 ) : Exception(failure.name, cause)
 
-/** 从发布页取文件；大文件写到 .part，下次从断点继续 */
-internal class KaraokeDownloader(private val client: OkHttpClient) {
+/** 从发布页取文件；大文件写到 .part，下次从断点继续。[permitted] 变为 false 时停下，和断网一样处理 */
+internal class KaraokeDownloader(private val client: OkHttpClient, private val permitted: () -> Boolean = { true }) {
 
     suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
         request(url, resumeFrom = 0L) { response ->
@@ -48,6 +48,7 @@ internal class KaraokeDownloader(private val client: OkHttpClient) {
             if (part.length() > remote.sizeBytes) part.delete()
             val existing = part.length()
             if (existing < remote.sizeBytes) {
+                requirePermitted()
                 request(url, existing) { response ->
                     val resumed = existing > 0L && response.code == HTTP_PARTIAL_CONTENT
                     val context = coroutineContext
@@ -63,6 +64,10 @@ internal class KaraokeDownloader(private val client: OkHttpClient) {
             }
             onProgress(remote.sizeBytes)
         }
+
+    private fun requirePermitted() {
+        if (!permitted()) throw KaraokeInstallException(KaraokeInstallFailure.NETWORK)
+    }
 
     private suspend fun <T> request(url: String, resumeFrom: Long, read: (Response) -> T): T = coroutineScope {
         val builder = Request.Builder().url(url)
@@ -129,6 +134,7 @@ internal class KaraokeDownloader(private val client: OkHttpClient) {
                 if (written - reported >= PROGRESS_STEP_BYTES) {
                     reported = written
                     onProgress(written)
+                    requirePermitted()
                 }
             }
         }

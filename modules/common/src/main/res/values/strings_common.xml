@@ -69,7 +69,6 @@
     <string name="common_selected">已选择</string>
     <string name="common_youtube">YouTube</string>
     <string name="common_github">GitHub</string>
-    <string name="common_label_value_format">%1$s - %2$s</string>
 
     <!-- Content Descriptions -->
     <string name="cd_back">返回</string>

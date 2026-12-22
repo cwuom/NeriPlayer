@@ -20,9 +20,9 @@
     <string name="song_completion_cover_after">换成</string>
     <string name="song_completion_part_lyrics">歌词</string>
     <string name="song_completion_part_lyrics_desc">给还没有歌词的歌配上歌词和翻译</string>
-    <string name="song_completion_time_words">结合逐词分析</string>
-    <string name="song_completion_time_words_desc">听一遍歌声，挑出对得上的歌词，并生成逐词时间；已有的逐行歌词也会处理</string>
-    <string name="song_completion_time_words_install">需要先下载逐词歌词的模型</string>
+    <string name="song_completion_time_words">结合逐字分析</string>
+    <string name="song_completion_time_words_desc">听一遍歌声，挑出对得上的歌词，并生成逐字时间；已有的逐行歌词也会处理</string>
+    <string name="song_completion_time_words_install">需要先下载逐字歌词的模型</string>
     <string name="song_completion_time_words_cost">没下载的歌会临时取一份最低音质的音频，听完就删。歌多时要等一段时间</string>
     <string name="song_completion_time_words_metered">现在是按流量计费的网络，只会分析已下载的歌</string>
     <string name="song_completion_redo">已有的也重新匹配</string>
@@ -54,7 +54,7 @@
     <string name="song_completion_phase_saved">已保存</string>
     <string name="song_completion_phase_failed">保存失败</string>
     <string name="song_completion_original_title">原标题：%s</string>
-    <string name="song_completion_timed">已和歌声对上，%1$d / %2$d 行有逐词时间</string>
+    <string name="song_completion_timed">已和歌声对上，%1$d / %2$d 行有逐字时间</string>
     <string name="song_completion_timing_no_match">和歌声对不上，可能不是这首歌或这个版本的歌词</string>
     <string name="song_completion_timing_unavailable">没能取到音频，歌词没有和歌声核对过</string>
     <string name="song_completion_timeline_shifted">歌词按另一个版本的时长找到，时间可能要校准</string>

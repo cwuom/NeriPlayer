@@ -121,7 +121,6 @@
     <string name="settings_youtube_cookie_session_hint">An imported cookie shares one session with the browser it came from, and each side renewing it signs the other out. Sign in from a private window, export the cookie, then close the window without signing out, ideally through the same proxy exit as this device. Export a separate cookie for each device and never reuse one on several devices. Signing in with the built-in browser gives each device its own session, so devices never sign each other out.</string>
     <string name="settings_cookie_input_hint">Please enter Cookie</string>
     <string name="settings_account_authorization_saved">Authorization saved</string>
-    <string name="settings_account_authorization_missing">No saved authorization</string>
     <string name="settings_account_authorization_incomplete">Authorization details are incomplete. Sign in again or import them.</string>
     <string name="settings_account_last_updated">Last updated %1$s</string>
     <string name="settings_account_profile_loading">Loading account details…</string>

@@ -3,21 +3,24 @@ package moe.ouom.neriplayer.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.Deblur
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.BlurCircular
 import androidx.compose.material.icons.rounded.BlurLinear
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Cable
@@ -25,11 +28,16 @@ import androidx.compose.material.icons.rounded.CallToAction
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Deblur
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -38,11 +46,14 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GTranslate
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -53,13 +64,17 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Mood
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Opacity
@@ -69,9 +84,14 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Recommend
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Reorder
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Source
@@ -79,28 +99,23 @@ import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VpnKeyOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Warning
@@ -120,7 +135,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 
 /** Per-setting symbol on its own hue; makes each row recognizable at a glance in clean style. */
 internal data class SettingGlyph(val icon: ImageVector, val tint: Color)
@@ -182,6 +196,30 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "mobile_data_follow_default_audio_quality" -> g(Icons.Rounded.SignalCellularAlt, Green)
     "mobile_data_downgrade_quality" -> g(Icons.AutoMirrored.Rounded.TrendingDown, Orange)
     "mobile_data_high_risk_prompt_enabled" -> g(Icons.Rounded.Warning, Orange)
+    // playback
+    "keep_last_playback_progress" -> g(Icons.Rounded.Restore, Blue)
+    "remember_long_form_playback_progress" -> g(Icons.Rounded.Bookmark, Teal)
+    "keep_playback_mode_state" -> g(Icons.Rounded.Repeat, Indigo)
+    "playback_sleep_timer_finish_current_on_expiry" -> g(Icons.Rounded.Bedtime, Purple)
+    "playback_fade_in" -> g(Icons.AutoMirrored.Rounded.VolumeDown, Orange)
+    "playback_crossfade_next" -> g(Icons.Rounded.Shuffle, Pink)
+    "playback_high_resolution_output_enabled" -> g(Icons.Rounded.HighQuality, Orange)
+    "playback_volume_normalization_enabled" -> g(Icons.Rounded.Equalizer, Green)
+    "playback_loudness_max_boost_db", "playback_loudness_source_offsets" -> g(Icons.Rounded.Tune, Green)
+    "playback_volume_balance" -> g(Icons.Rounded.Balance, Blue)
+    "allow_mixed_playback" -> g(Icons.Rounded.Layers, Teal)
+    "preempt_audio_focus" -> g(Icons.Rounded.NotificationsActive, Red)
+    "stop_on_bluetooth_disconnect" -> g(Icons.Rounded.BluetoothDisabled, Blue)
+    "bili_sponsor_block_enabled" -> g(Icons.Rounded.ContentCut, Pink)
+    "usb_exclusive_playback" -> g(Icons.Rounded.Usb, Green)
+    "youtube_playback_source" -> g(Icons.Rounded.SmartDisplay, Red)
+    "netease_local_source_fallback" -> g(Icons.Rounded.LibraryMusic, Green)
+    "netease_auto_source_switch" -> g(Icons.Rounded.SwapHoriz, Orange)
+    // on-device models
+    "karaoke_settings" -> g(Icons.Rounded.Mic, Pink)
+    "track_chorus_enabled" -> g(Icons.Rounded.GraphicEq, Orange)
+    "track_mood_enabled" -> g(Icons.Rounded.Mood, Pink)
+    "track_insight_source" -> g(Icons.Rounded.Source, Teal)
     // home & startup
     "default_start_destination" -> g(Icons.Rounded.RocketLaunch, Blue)
     "auto_show_keyboard" -> g(Icons.Rounded.Keyboard, Graphite)
@@ -195,6 +233,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "show_cover_source_badge" -> g(Icons.Rounded.Sell, Teal)
     "nowplaying_song_title_marquee_enabled" -> g(Icons.Rounded.TextFields, Blue)
     "nowplaying_keep_screen_on" -> g(Icons.Rounded.LightMode, Orange)
+    "nowplaying_toolbar_items" -> g(Icons.Rounded.Reorder, Teal)
     "nowplaying_toolbar_dock_enabled" -> g(Icons.Rounded.CallToAction, Slate)
     "nowplaying_immersive_mode" -> g(Icons.Rounded.Fullscreen, Indigo)
     "nowplaying_cover_lyrics_enabled" -> g(Icons.Rounded.Lyrics, Violet)

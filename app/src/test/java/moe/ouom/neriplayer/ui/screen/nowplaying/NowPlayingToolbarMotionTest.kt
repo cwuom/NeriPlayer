@@ -34,7 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -44,7 +43,6 @@ class NowPlayingToolbarMotionTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var lyrics by mutableStateOf(false)
-    private var enteringTint = Color.Unspecified
 
     @OptIn(ExperimentalSharedTransitionApi::class)
     private fun setPages() {
@@ -57,15 +55,13 @@ class NowPlayingToolbarMotionTest {
                             fadeOut(tween(DurationMillis, easing = LinearEasing))
                     }
                 ) { onLyrics ->
-                    val tint = nowPlayingToolbarTint(this, if (onLyrics) LyricsTint else CoverTint, if (onLyrics) CoverTint else LyricsTint)
-                    if (onLyrics) enteringTint = tint
                     Box(Modifier.fillMaxSize()) {
                         // 两页的按钮位置不同，共享以后中途画在两者之间
                         Box(
                             Modifier.offset(x = if (onLyrics) LyricsX else 0.dp).size(40.dp)
                                 .nowPlayingToolbarElement("karaoke", this@SharedTransitionLayout, this@AnimatedContent)
                                 .testTag(if (onLyrics) "lyrics" else "cover")
-                                .background(tint)
+                                .background(Color.Black)
                         )
                     }
                 }
@@ -79,25 +75,6 @@ class NowPlayingToolbarMotionTest {
         lyrics = true
         Snapshot.sendApplyNotifications()
         composeRule.mainClock.advanceTimeBy(FrameMillis * 3)
-    }
-
-    @Test
-    fun `the shared toolbar button tint moves steadily from the other page's colour to its own`() {
-        setPages()
-        switchToLyrics()
-
-        val samples = ArrayList<Color>()
-        repeat(DurationMillis * 4 / FrameMillis.toInt()) {
-            samples += enteringTint
-            composeRule.mainClock.advanceTimeBy(FrameMillis)
-        }
-
-        // 黑到白之间的颜色都是灰的；混进别的颜色、往回跳或者一下子跳到终点都不对
-        assertTrue(samples.all { it.alpha == 1f && abs(it.red - it.green) < 0.02f && abs(it.green - it.blue) < 0.02f })
-        assertTrue(samples.first().red < 0.5f)
-        assertTrue(samples.zipWithNext().all { (before, after) -> after.red >= before.red - 0.001f })
-        assertTrue(samples.any { it.red in 0.2f..0.8f })
-        assertEquals(LyricsTint, enteringTint)
     }
 
     @Test
@@ -116,16 +93,13 @@ class NowPlayingToolbarMotionTest {
     }
 
     @Test
-    fun `without a page transition the button keeps its own tint and modifier`() {
-        var tint = Color.Unspecified
+    fun `without a page transition the button keeps its own modifier`() {
         var modifier: Modifier? = null
         composeRule.setContent {
-            tint = nowPlayingToolbarTint(null, LyricsTint, CoverTint)
             modifier = Modifier.nowPlayingToolbarElement("karaoke", null, null)
         }
         composeRule.waitForIdle()
 
-        assertEquals(LyricsTint, tint)
         assertSame(Modifier, modifier)
     }
 
@@ -133,7 +107,5 @@ class NowPlayingToolbarMotionTest {
         const val DurationMillis = 300
         const val FrameMillis = 16L
         val LyricsX = 200.dp
-        val LyricsTint = Color.White
-        val CoverTint = Color.Black
     }
 }

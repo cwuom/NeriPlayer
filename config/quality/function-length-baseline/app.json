@@ -34,9 +34,6 @@
   "app/src/main/java/moe/ouom/neriplayer/ui/navigation/AppNavigationGraph.kt": {
     "NavGraphBuilder.registerDebugToolRoutes(NavHostController,Boolean,AnimatedContentScope.(String?,()->Unit)->Unit)": 196
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/onboarding/StartupOnboardingScreen.kt": {
-    "StartupOnboardingScreen(Boolean,()->Unit,UiStyle,(LanguageManager.Language)->Unit)": 894
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/debug/ListenTogetherDebugPanel.kt": {
     "ListenTogetherRoomPanel(Modifier,Boolean,Boolean)": 399
   },
@@ -50,7 +47,7 @@
     "RecentScreen(()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 323
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/host/ExploreHostScreen.kt": {
-    "ExploreHostScreen((YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,(BiliUploaderSummary)->Unit,Boolean,(List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(PlaylistSummary)->String?,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,MainTabReselectRequests?,Boolean,HostSceneRenderer)": 341
+    "ExploreHostScreen(()->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,(BiliUploaderSummary)->Unit,Boolean,(List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(PlaylistSummary)->String?,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,MainTabReselectRequests?,Boolean,HostSceneRenderer)": 338
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/host/HomeHostScreen.kt": {
     "HomeHostScreen((YouTubeMusicCreatorSummary)->Unit,Boolean,Boolean,Boolean,Boolean,Boolean,List<UsageEntry>,Boolean,Boolean,HomeHostRuntimeState,MainTabReselectRequests?,(List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(List<BiliVideoItem>,Int,String?)->Unit,(VideoBasicInfo,Int,String,String?)->Unit,(PlaylistSummary)->String?,(AlbumSummary)->String?,(BiliPlaylist)->String?,(Long)->String?,Boolean,HostSceneRenderer,(SettingsPage)->Unit)": 471
@@ -59,13 +56,13 @@
     "LibraryHostScreen((List<SongItem>,Int)->Unit,(List<SongItem>,Int,String?)->Unit,(List<BiliVideoItem>,Int,String?)->Unit,(VideoBasicInfo,Int,String,String?)->Unit,(PlaylistSummary)->String?,(AlbumSummary)->String?,(BiliPlaylist)->String?,(Long)->String?,()->Unit,()->Unit,MainTabReselectRequests?,Boolean,Boolean,HostSceneRenderer)": 635
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/lyrics/LyricsScreen.kt": {
-    "LyricsScreen(List<LyricEntry>,String?,String?,String?,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,(AlbumSummary)->Unit,()->Unit,()->Unit,(()->Unit)?,()->Unit,(Long)->Unit,Boolean,Boolean,List<LyricEntry>?,List<LyricEntry>,String?,Boolean,Long,Boolean,Boolean,SharedTransitionScope?,AnimatedContentScope?,Boolean,Boolean,((Modifier)->Unit)?,NowPlayingLyricsCoverFlight?)": 953
+    "LyricsScreen(List<LyricEntry>,String?,String?,String?,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,(AlbumSummary)->Unit,()->Unit,()->Unit,(()->Unit)?,()->Unit,(Long)->Unit,Boolean,Boolean,List<LyricEntry>?,List<LyricEntry>,String?,Boolean,Long,Boolean,Boolean,SharedTransitionScope?,AnimatedContentScope?,Boolean,List<PlaybackToolbarItem>,((Modifier)->Unit)?,NowPlayingLyricsCoverFlight?)": 884
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingQueueSheet.kt": {
-    "NowPlayingQueueSheet(List<PlayerQueueDisplayItem>,Int,Boolean,Boolean,()->Unit,(()->Unit)?)": 464
+    "NowPlayingQueueSheet(List<PlayerQueueDisplayItem>,Int,Boolean,Boolean,()->Unit,(()->Unit)?,QueueExportFeedback?)": 421
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/NowPlayingScreen.kt": {
-    "NowPlayingScreen(()->Unit,(()->Unit)?,()->Boolean,(Boolean)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(PlaylistSummary)->Unit,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,List<String>,String?,(()->Unit)?)": 1399
+    "NowPlayingScreen(()->Unit,(()->Unit)?,()->Boolean,(Boolean)->Unit,(AlbumSummary)->Unit,(NeteaseArtistSummary)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicCreatorSummary)->Unit,(PlaylistSummary)->Unit,Boolean,Float,LyricFontScales,(LyricFontScaleTarget,Float)->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,List<String>,String?,(()->Unit)?)": 1389
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/nowplaying/actions/BiliVideoSkipIntervalsContent.kt": {
     "BiliVideoSkipIntervalsContent(String,Any,suspend()->List<BiliVideoSkipTargetOption>,()->Unit,Modifier,BiliVideoSkipTarget?,Long?,BiliVideoSkipTarget?,Boolean,(()->Unit)?,((Long)->Unit)?)": 527
@@ -113,10 +110,10 @@
     "MusicServerScreen((ServerAlbum)->Unit,Modifier,(ServerArtist)->Unit,MusicServerViewModel,Dp?,Boolean,(LazyListState)->Unit,Boolean)": 289
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/explore/ExploreScreen.kt": {
-    "ExploreScreen(LazyGridState,TopAppBarState,String,(String)->Unit,LazyListState,String?,(String?)->Unit,Boolean,(PlaylistSummary)->Unit,(BiliPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,(NeteaseArtistSummary)->Unit,(List<SongItem>,Int)->Unit,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,LazyListState,String?,(String?)->Unit,MainTabReselectRequests?)": 955
+    "ExploreScreen(LazyGridState,TopAppBarState,String,(String)->Unit,LazyListState,String?,(String?)->Unit,Boolean,(PlaylistSummary)->Unit,(BiliPlaylist)->Unit,(BiliUploaderSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,()->Unit,(NeteaseArtistSummary)->Unit,(List<SongItem>,Int)->Unit,(SongItem)->Unit,(SongItem)->Unit,(SongItem)->Unit,(VideoBasicInfo,Int,String)->Unit,(ServerAlbum)->Unit,(ServerArtist)->Unit,LazyListState,String?,(String?)->Unit,MainTabReselectRequests?)": 934
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/HomeScreen.kt": {
-    "HomeScreen(Boolean,Boolean,Boolean,Boolean,Boolean,List<UsageEntry>,Boolean,Boolean,LazyListState,(PlaylistSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,LazyGridState,LazyListState,TopAppBarState,(Map<String,Int>)->Unit,(UsageEntry)->Unit,(List<SongItem>,Int)->Unit,(BiliMusicRankType)->Unit,()->Unit,(List<BiliVideoItem>,Int)->Unit,(List<BiliVideoItem>,Int)->Unit,(NeteaseHomeSongSource)->Unit,(NeteaseHomePlaylistSource)->Unit,()->Unit,()->Unit)": 395
+    "HomeScreen(Boolean,Boolean,Boolean,Boolean,Boolean,List<UsageEntry>,Boolean,Boolean,LazyListState,(PlaylistSummary)->Unit,(YouTubeMusicPlaylist)->Unit,(YouTubeMusicCreatorSummary)->Unit,LazyGridState,LazyListState,TopAppBarState,(Map<String,Int>)->Unit,(UsageEntry)->Unit,(List<SongItem>,Int)->Unit,(BiliMusicRankType)->Unit,()->Unit,(List<BiliVideoItem>,Int)->Unit,(List<BiliVideoItem>,Int)->Unit,(NeteaseHomeSongSource)->Unit,(NeteaseHomePlaylistSource)->Unit,()->Unit,()->Unit,()->Unit)": 370
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/home/NeteaseHomeSongListScreen.kt": {
     "NeteaseHomeSongListScreen(NeteaseHomeSongSource,()->Unit,(List<SongItem>,Int)->Unit,Boolean)": 359
@@ -133,29 +130,11 @@
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/LibraryScreenRemotePlaylistContent.kt": {
     "YouTubeMusicPlaylistList(List<YouTubeMusicPlaylist>,String?,LazyListState,(YouTubeMusicPlaylist)->Unit,()->Unit,Boolean)": 228
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/SettingsScreen.kt": {
-    "SettingsScreen(LazyListState,AppSettingsHostBindings,Boolean,()->Unit,MainTabReselectRequests?)": 1054
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/XiaomiSuperIslandLyricsSetting.kt": {
     "XiaomiSuperIslandSettingsBody(XiaomiSuperIslandSettings,(XiaomiSuperIslandSettings)->Unit,Boolean,Boolean,()->Unit)": 235
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/appearance/SettingsMotionSection.kt": {
-    "SettingsMotionSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,AdvancedBlurQuality,(AdvancedBlurQuality)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,Float,(Float)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,Int?,String?,Int,(()->Unit)?)": 361
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/backup/SettingsBackupRestoreSection.kt": {
-    "SettingsBackupRestoreSection(Boolean,Float,(Boolean)->Unit,Boolean,Int,BackupRestoreUiState,ConfigTransferUiState,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Int?,String?,Int,(()->Unit)?)": 961
-  },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/lyrics/SettingsLyricsOffsetSection.kt": {
-    "SettingsLyricsSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,SettingsRepository,CoroutineScope,FloatingLyricsPreferences,(FloatingLyricsPreferences)->Unit,()->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,()->Unit,Int?,String?,Int,(()->Unit)?)": 227
-  },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/playback/SettingsAudioQualitySection.kt": {
-    "SettingsAudioQualitySection(Boolean,Float,(Boolean)->Unit,Boolean,String,String,(String)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,Boolean,(Boolean)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,String,String,(String)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,String?,Int,(()->Unit)?)": 306
-  },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/playback/SettingsPlaybackSection.kt": {
-    "SettingsPlaybackSection(Boolean,Float,(Boolean)->Unit,Boolean,AutoSettingsRepository,CoroutineScope,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Long,(Long)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Float,(Float)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Int?,String?,Int,(()->Unit)?)": 412
-  },
-  "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/storage/SettingsStorageCacheSection.kt": {
-    "SettingsStorageCacheSection(Boolean,Float,(Boolean)->Unit,Boolean,String,Boolean,Boolean,Boolean,()->Unit,()->Unit,String?,(String?)->Unit,Long,(Long)->Unit,()->Unit,StorageUsageSummary,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,Boolean,(Boolean)->Unit,(StorageCacheClearOptions)->Unit,Boolean,Boolean,Boolean,Boolean,()->Unit,suspend(Int)->PlayerCacheClearEstimate,Int?,String?,Int,(()->Unit)?)": 526
+    "SettingsBackupRestoreSection(Int,BackupRestoreUiState,ConfigTransferUiState,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Int?)": 819
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/util/CoverUrlState.kt": {
     "rememberSongDisplayCoverUrl(SongItem?,Boolean,Int,Boolean,String?)": 228

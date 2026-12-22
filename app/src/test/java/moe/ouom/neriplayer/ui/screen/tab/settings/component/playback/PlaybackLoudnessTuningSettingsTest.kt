@@ -67,17 +67,11 @@ class PlaybackLoudnessTuningSettingsTest {
                 Column {
                     PlaybackLoudnessMaxBoostSetting(
                         repository = repository,
-                        enabled = isEnabled,
-                        highlightTargetId = null,
-                        highlightPulse = 0,
-                        onHighlightFinished = null
+                        enabled = isEnabled
                     )
                     PlaybackLoudnessSourceOffsetsSetting(
                         repository = repository,
-                        enabled = isEnabled,
-                        highlightTargetId = null,
-                        highlightPulse = 0,
-                        onHighlightFinished = null
+                        enabled = isEnabled
                     )
                 }
             }

@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 
 private const val NanosPerMilli = 1_000_000L
@@ -71,14 +70,15 @@ internal fun rememberPlayingBarsState(
     flatValue: Float,
     animate: Boolean
 ): PlayingBarsState {
+    val running = animate && LocalPageOnScreen.current
     val state = remember(specs) {
-        PlayingBarsState(specs.map { if (animate) it.from else flatValue })
+        PlayingBarsState(specs.map { if (running) it.from else flatValue })
     }
     val currentFlatValue by rememberUpdatedState(flatValue)
     // 与 InfiniteTransition 一样从首帧起算相位, 暂停期间不清零, 恢复时接着原节奏
     val clock = remember(specs) { PlayingBarsClock() }
-    LaunchedEffect(state, animate) {
-        if (animate) {
+    LaunchedEffect(state, running) {
+        if (running) {
             var lastRenderedNanos = 0L
             while (true) {
                 withInfiniteAnimationFrameNanos { frameNanos ->
