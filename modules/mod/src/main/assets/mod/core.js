@@ -85,6 +85,11 @@
   const cipher = (operation, mode, data, key, iv) =>
     nativeBytes(`cipher.${operation}`, mode, toBytes(data), toBytes(key), iv == null || iv === '' ? null : toBytes(iv))
 
+  // ---------- 这一轮在替谁做事 ----------
+  // 引擎把一件事引出的微任务都跑完，才会接下一件，所以记住这一轮由哪次调用引起，就知道新请求和定时器属于谁。
+  // 请求太多时，主进程据此先停掉已经没人等的
+  let turn = 0
+
   // ---------- 定时器 ----------
   const timers = new Map()
   let nextTimer = 1
@@ -92,7 +97,7 @@
     if (typeof callback !== 'function') throw new TypeError('timer callback must be a function')
     const wait = Math.max(0, Number(delay) || 0)
     const id = nextTimer++
-    timers.set(id, { callback, args, repeat })
+    timers.set(id, { callback, args, repeat, call: turn })
     host('timer.set', `${id},${wait},${repeat ? 1 : 0}`)
     return id
   }
@@ -103,6 +108,7 @@
     const timer = timers.get(id)
     if (!timer) return
     if (!timer.repeat) timers.delete(id)
+    turn = timer.call
     timer.callback(...timer.args)
   }
 
@@ -111,14 +117,15 @@
   let nextRequest = 1
   const request = (operation, value) => {
     const id = nextRequest++
-    const promise = new Promise((resolve, reject) => pending.set(id, { resolve, reject }))
-    send('request', { id, operation, value: value === undefined ? null : value })
+    const promise = new Promise((resolve, reject) => pending.set(id, { resolve, reject, call: turn }))
+    send('request', { id, operation, value: value === undefined ? null : value, call: turn })
     return { id, promise }
   }
   const settle = ({ id, ok, value, error, code }) => {
     const entry = pending.get(id)
     if (!entry) return
     pending.delete(id)
+    turn = entry.call
     if (ok) {
       entry.resolve(value)
       return
@@ -140,6 +147,7 @@
   // ---------- 主进程发来的调用 ----------
   const handlers = new Map()
   const answer = async ({ id, name, value }) => {
+    turn = id
     try {
       const handler = handlers.get(name)
       if (!handler) throw new Error(`nothing handles ${name}`)
@@ -155,6 +163,7 @@
   }
 
   setDispatcher((type, payload) => {
+    turn = 0
     switch (type) {
       case 'timer':
         fireTimer(Number(payload))

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
+import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
@@ -205,7 +206,7 @@ internal class ModRuntime(
     private inner class Session(val modId: String, val sandbox: Sandbox) : IsolateOutbox {
         val started = CompletableDeferred<Unit>()
         private val calls = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
-        private val requests = ConcurrentHashMap<Long, Job>()
+        private val requests = ConcurrentHashMap<Long, Request>()
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
 
@@ -222,7 +223,7 @@ internal class ModRuntime(
         }
 
         fun cancelRequests() {
-            requests.values.forEach(Job::cancel)
+            requests.values.forEach { it.job.cancel() }
         }
 
         fun emit(name: String, value: JsonElement) {
@@ -280,7 +281,7 @@ internal class ModRuntime(
                 }
                 "reply" -> reply(parse(payload))
                 "request" -> request(parse(payload))
-                "abort" -> payload?.toLongOrNull()?.let(requests::remove)?.cancel()
+                "abort" -> payload?.toLongOrNull()?.let(requests::remove)?.job?.cancel()
                 "log" -> payload?.takeIf(String::isNotEmpty)?.let { events.onLog(modId, it[0], it.substring(1)) }
                 "rejection" -> events.onLog(modId, 'e', "unhandled rejection: ${payload.orEmpty()}")
                 "update" -> events.onUpdateNotice(modId, parse(payload))
@@ -303,6 +304,7 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
+            if (requests.size >= MAX_REQUESTS_PER_HOST) dropAbandoned()
             if (requests.size >= MAX_CONCURRENT_REQUESTS) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
@@ -316,13 +318,23 @@ internal class ModRuntime(
                     settle(id, null, error)
                 }
             }
-            requests[id] = job
+            requests[id] = Request(job, message.long("call")?.toInt() ?: 0)
             // 还没开始执行就被取消时，协程体一行都不会运行，收尾只能放在这里
             job.invokeOnCompletion { cause ->
                 requests.remove(id)
                 if (cause is CancellationException) settle(id, null, IOException("cancelled"))
             }
             job.start()
+        }
+
+        /**
+         * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         *
+         * 同一台服务器的名额快用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次
+         */
+        private fun dropAbandoned() {
+            val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
+            if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
         }
 
         private fun isCurrent(): Boolean = sessions[modId] === this
@@ -338,6 +350,9 @@ internal class ModRuntime(
             }.toString())
         }
     }
+
+    /** [call] 是发出这个请求的那次调用，0 表示不属于任何一次 */
+    private class Request(val job: Job, val call: Int)
 
     private companion object {
         const val START_TIMEOUT_MILLIS = 20_000L
