@@ -255,4 +255,55 @@ class MigrationCheckedWaveDeletionTest {
         assertEquals(SourceRecheck.CHANGED, recheck(MigrationSourceContentCheck.UNCHANGED, SourceRecheck.CHANGED))
         assertEquals(same, recheck(null, same))
     }
+
+    /** 返回是否确认，以及读了几次目标内容 */
+    private fun confirmTarget(
+        verified: MigrationTargetLookup.Found?,
+        lookups: List<MigrationTargetLookup>,
+        digest: String = "a"
+    ): Pair<Boolean, Int> = runBlocking {
+        val remaining = lookups.toMutableList()
+        var reads = 0
+        confirmVerifiedTarget(
+            verified = verified?.entry,
+            expectedTargetDigest = "A",
+            lookupTarget = { remaining.removeAt(0) },
+            targetDigest = { reads++; digest },
+            onTargetConfirmed = {}
+        ).also { assertTrue(remaining.isEmpty()) } to reads
+    }
+
+    @Test
+    fun `an ordinary resume keeps the source when its target vanished after verification`() {
+        val verified = target(10, 100)
+        assertEquals(true to 0, confirmTarget(verified, listOf(target(10, 100))))
+        assertEquals(false to 0, confirmTarget(verified, listOf(MigrationTargetLookup.Missing)))
+        assertEquals(false to 0, confirmTarget(verified, listOf(MigrationTargetLookup.Unavailable)))
+    }
+
+    @Test
+    fun `a target whose attributes moved is read again before its source is deleted`() {
+        val touched = target(10, 101)
+        assertEquals(true to 1, confirmTarget(target(10, 100), listOf(touched, touched)))
+        assertEquals(false to 1, confirmTarget(target(10, 100), listOf(touched), digest = "b"))
+        assertEquals(false to 1, confirmTarget(target(10, 100), listOf(touched, target(10, 102))))
+        assertEquals(false to 1, confirmTarget(target(10, 100), listOf(touched, MigrationTargetLookup.Missing)))
+        // 没有记录或拿不到修改时间时不凭属性下结论
+        assertEquals(true to 1, confirmTarget(null, listOf(touched, touched)))
+        assertEquals(true to 1, confirmTarget(target(10, 0), listOf(target(10, 0), target(10, 0))))
+    }
+
+    @Test
+    fun `the source is not even queried when its target cannot be confirmed`() = runBlocking {
+        var sourceChecks = 0
+        suspend fun recheck(confirm: (suspend () -> Boolean)?) = recheckTargetThenSource(confirm) {
+            sourceChecks++
+            SourceRecheck.UNCHANGED
+        }
+        assertEquals(SourceRecheck.UNAVAILABLE, recheck { false })
+        assertEquals(0, sourceChecks)
+        assertEquals(SourceRecheck.UNCHANGED, recheck { true })
+        assertEquals(SourceRecheck.UNCHANGED, recheck(null))
+        assertEquals(2, sourceChecks)
+    }
 }

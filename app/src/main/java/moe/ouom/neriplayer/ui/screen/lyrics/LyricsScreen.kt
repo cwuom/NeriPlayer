@@ -192,6 +192,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingQueueSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputSheet
+import moe.ouom.neriplayer.ui.screen.nowplaying.QueueExportFeedback
 import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackPosition
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingPagePlayback
@@ -1087,10 +1088,10 @@ fun LyricsScreen(
             NowPlayingQueueSheet(
                 displayedQueueItems = display.items,
                 currentIndexInDisplay = display.currentDisplayIndex,
-                offlineMode = offlineMode,
-                allowQueueReorder = progressSeekEnabled,
+                offlineMode = offlineMode, allowQueueReorder = progressSeekEnabled,
                 onDismissRequest = { showQueueSheet = false },
-                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
+                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                exportFeedback = QueueExportFeedback(scope, snackbarHostState)
             )
         }
 
