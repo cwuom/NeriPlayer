@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.PendingDownloadDirectoryChange
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 internal interface DownloadDirectoryPendingGateway {
     fun releaseTargetGrant(uri: String?)
@@ -104,7 +105,7 @@ internal class DownloadDirectoryPendingOwner(
                 actions.failMigration()
                 onInlineMessageChange(resources.getString(
                     CoreCommonR.string.settings_download_directory_pick_failed,
-                    error.message ?: ""
+                    resources.describeFailure(error)
                 ))
             }
     }

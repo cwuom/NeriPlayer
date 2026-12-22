@@ -170,6 +170,7 @@ internal fun resolveExploreSelectedDetailBackTarget(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExploreHostScreen(
+    onOpenAccounts: () -> Unit,
     onOpenYouTubePlaylist: (YouTubeMusicPlaylist) -> Unit,
     onOpenYouTubeCreator: (YouTubeMusicCreatorSummary) -> Unit,
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit,
@@ -253,12 +254,7 @@ internal fun ExploreHostScreen(
     LaunchedEffect(selected, pendingGridRestoreIndex) {
         val restoreIndex = pendingGridRestoreIndex ?: return@LaunchedEffect
         if (selected != null) return@LaunchedEffect
-        gridState.restoreHostScrollPosition(
-            HostScrollPosition(
-                index = restoreIndex,
-                offset = pendingGridRestoreOffset
-            )
-        )
+        gridState.restoreHostScrollPosition(HostScrollPosition(restoreIndex, pendingGridRestoreOffset))
         if (!pendingTopAppBarHeightOffset.isNaN()) {
             topAppBarState.heightOffset = pendingTopAppBarHeightOffset
         }
@@ -348,6 +344,7 @@ internal fun ExploreHostScreen(
                                     serverScrollContextKey = it
                                 },
                                 offlineMode = offlineMode,
+                                onOpenAccounts = onOpenAccounts,
                                 onPlay = { pl ->
                                     if (selected != null) return@ExploreScreen
                                     captureExploreScrollPosition()

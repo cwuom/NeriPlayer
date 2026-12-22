@@ -54,7 +54,7 @@ import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +161,8 @@ fun HomeScreen(
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
     onNeteasePlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
     onOpenLanguageSettings: () -> Unit = {},
-    onOpenGeneralSettings: () -> Unit = {}
+    onOpenGeneralSettings: () -> Unit = {},
+    onOpenAccounts: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
@@ -486,9 +487,13 @@ fun HomeScreen(
                     if (isInternational) {
                         addInternationalHome(
                             env = majorEnv, shelves = shelves, recommendations = feed,
-                            onSelectKind = { homeKind = it }, onRetry = vm::refreshYtMusicHome,
-                            onRetryContinuation = vm::retryYouTubeHomeContinuation,
-                            onEnableYouTube = onOpenGeneralSettings
+                            onSelectKind = { homeKind = it },
+                            actions = InternationalHomeActions(
+                                onRetry = vm::refreshYtMusicHome,
+                                onRetryContinuation = vm::retryYouTubeHomeContinuation,
+                                onEnableYouTube = onOpenGeneralSettings,
+                                onSignIn = onOpenAccounts
+                            )
                         )
                     } else majorOrder.forEach { majorId ->
                         when (majorId) {

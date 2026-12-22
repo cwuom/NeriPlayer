@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.util
 
 import android.content.Context
+import android.content.Intent
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
@@ -79,6 +81,15 @@ class DownloadedCoverOfflineRenderingTest {
     @Before
     fun requireVisibleComposeHost() {
         assumeComposeHostAvailable()
+    }
+
+    /** 前面用例留下的播放服务一看到下载变化就会重读真实的下载索引，把本用例放进去的那份冲掉 */
+    @Before
+    fun stopLeftoverPlaybackService() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.runOnMainSync { context.stopService(Intent(context, AudioPlayerService::class.java)) }
+        instrumentation.waitForIdleSync()
     }
 
     @Test

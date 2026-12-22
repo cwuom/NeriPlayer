@@ -139,7 +139,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBac
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountAuthController
-import moe.ouom.neriplayer.ui.screen.tab.settings.auth.shouldLoadSettingsAccountProfiles
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountProfilesActiveState
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.ObserveSettingsBackupPlaylistCount
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupRemoteDialogPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.rememberSettingsBackupTransferController
@@ -154,6 +154,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsPageScaffold
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.rememberSettingsNavigationState
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
+import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.SettingsHomeShortcutEffect
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.settingsHomePageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.navigation.shouldShowSettingsDetailHeader
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -292,14 +293,10 @@ internal fun SettingsScreen(
         internationalEnabled = otherState.internationalizationEnabled,
         reselectRequests = reselectRequests
     )
-    LaunchedEffect(environment.settingsVisible, environment.requestedPage) {
-        navigation.consumeHomeShortcut(environment.settingsVisible, environment.requestedPage, environment.onPageRequestConsumed)
-    }
+    SettingsHomeShortcutEffect(navigation, environment)
     val isSettingsSplitLayout = navigation.splitLayout
     val activeSettingsPage = navigation.activePage
-    val accountProfilesActive = shouldLoadSettingsAccountProfiles(
-        isActive, environment.settingsVisible, activeSettingsPage
-    )
+    val accountProfilesActive by accountProfilesActiveState(isActive, environment.settingsVisible, activeSettingsPage)
     val storageDetailsController = rememberSettingsStorageDetailsController(context)
     var isClearingStorageCache by remember { mutableStateOf(false) }
     LaunchedEffect(storageSelection.showClearCacheDialog) {
@@ -315,7 +312,7 @@ internal fun SettingsScreen(
     val onSettingsHighlightFinished: () -> Unit = navigation::clearHighlight
 
     fun navigateBackFromActiveSettingsPage() {
-        navigation.navigateBackFromPage(environment.onReturnFromHomeShortcut)
+        navigation.navigateBackFromPage(environment.onReturnFromShortcut)
     }
 
     val showSplitDetailBackButton = navigation.showSplitDetailBackButton

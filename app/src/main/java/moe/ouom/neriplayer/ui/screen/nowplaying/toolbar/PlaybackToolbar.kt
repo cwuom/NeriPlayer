@@ -1,11 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueBlue
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueMint
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueOrange
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHuePurple
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreHueTeal
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsGroup
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingAudioOutput
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
@@ -99,33 +95,27 @@ internal fun rememberHiddenKaraokePanel(): () -> Unit {
     return { open = true }
 }
 
-/** Actions taken off the bar stay reachable from the options panel, drawn like the actions around them. */
+/** Actions taken off the bar stay reachable from the options panel, as labelled rows like the rest of it. */
 @Composable
 internal fun HiddenPlaybackToolbar(actions: PlaybackToolbarActions, dismiss: (() -> Unit) -> Unit) {
-    (PlaybackToolbarItem.defaults - actions.items.toSet()).forEach { item ->
-        MoreOptionsItem(
-            title = stringResource(item.titleRes),
-            icon = item.icon,
-            hue = item.hue,
-            enabled = actions.enabled,
-            subtitle = if (item == PlaybackToolbarItem.TIMER && actions.sleepTimerActive()) {
-                stringResource(CoreCommonR.string.sleep_timer_running)
-            } else {
-                null
-            },
-            onClick = { dismiss(actions.action(item)) }
-        )
+    val hidden = PlaybackToolbarItem.defaults - actions.items.toSet()
+    if (hidden.isEmpty()) return
+    MoreOptionsGroup {
+        hidden.forEach { item ->
+            MoreOptionsItem(
+                title = stringResource(item.titleRes),
+                icon = item.icon,
+                enabled = actions.enabled,
+                subtitle = if (item == PlaybackToolbarItem.TIMER && actions.sleepTimerActive()) {
+                    stringResource(CoreCommonR.string.sleep_timer_running)
+                } else {
+                    null
+                },
+                onClick = { dismiss(actions.action(item)) }
+            )
+        }
     }
 }
-
-private val PlaybackToolbarItem.hue: Color
-    get() = when (this) {
-        PlaybackToolbarItem.QUEUE -> MoreHueBlue
-        PlaybackToolbarItem.TIMER -> MoreHueOrange
-        PlaybackToolbarItem.OUTPUT -> MoreHueTeal
-        PlaybackToolbarItem.KARAOKE -> MoreHuePurple
-        PlaybackToolbarItem.ADD, PlaybackToolbarItem.SHARE -> MoreHueMint
-    }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable

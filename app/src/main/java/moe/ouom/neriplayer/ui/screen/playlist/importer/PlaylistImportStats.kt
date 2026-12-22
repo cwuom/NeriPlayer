@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
+import moe.ouom.neriplayer.ui.component.control.neriRipple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -113,7 +113,7 @@ internal fun ImportSourceTile(
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
-                indication = ripple(color = tint),
+                indication = neriRipple(color = tint),
                 role = Role.Button
             ) {
                 context.performHapticFeedback(HapticFeedbackEffect.Tick)

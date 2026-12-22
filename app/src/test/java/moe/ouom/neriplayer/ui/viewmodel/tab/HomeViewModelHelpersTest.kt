@@ -5,6 +5,7 @@ import android.content.res.Resources
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,7 +94,7 @@ class HomeViewModelHelpersTest {
             buildHomeErrorMessage(IOException("offline"), context)
         )
         assertEquals(
-            "${CoreCommonR.string.home_error_network}|IOException",
+            "${CoreCommonR.string.home_error_network}|${AppR.string.failure_unknown}",
             buildHomeErrorMessage(IOException(), context)
         )
         assertEquals(
@@ -105,7 +106,7 @@ class HomeViewModelHelpersTest {
             buildHomeErrorMessage(ApiCodeException(405), context)
         )
         assertEquals(
-            "${CoreCommonR.string.home_error_unknown}|IllegalStateException",
+            "${CoreCommonR.string.home_error_unknown}|${AppR.string.failure_unknown}",
             buildHomeErrorMessage(IllegalStateException(), context)
         )
         assertEquals(

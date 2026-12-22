@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +56,9 @@ private data class AdvancedGlassRenderRegionState(
 
 internal val LocalAdvancedGlassBackdrops = staticCompositionLocalOf<AdvancedGlassBackdrops?> { null }
 internal val LocalAdvancedGlassDepth = staticCompositionLocalOf { 0 }
+/** 每次切换页面都会变，只能惊动玻璃表面自己 */
 internal val LocalAdvancedGlassActiveNavigationOwners =
-    staticCompositionLocalOf<Set<Any>?> { null }
+    compositionLocalOf<Set<Any>?> { null }
 internal val LocalAdvancedGlassPrewarmedNavigationOwners =
     staticCompositionLocalOf<Set<Any>> { emptySet() }
 internal val LocalAdvancedGlassNavigationOwner =

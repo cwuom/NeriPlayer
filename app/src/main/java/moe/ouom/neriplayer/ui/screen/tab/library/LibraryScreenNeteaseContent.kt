@@ -23,9 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
-import moe.ouom.neriplayer.ui.component.common.NeriSearchFieldGlass
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
-import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
+import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import androidx.compose.ui.graphics.Shape
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
@@ -40,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
@@ -51,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
@@ -436,23 +432,14 @@ internal fun NeteaseAlbumList(
             )
         }
         item(key = "netease_album_search") {
-            NeriSearchFieldGlass(
+            NeriSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = stringResource(CoreCommonR.string.library_netease_search_hint),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                shape = neriSearchFieldShape()
-            ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(CoreCommonR.string.library_netease_search_hint)) },
-                singleLine = true,
-                shape = neriSearchFieldShape(),
-
-                colors = neriSearchFieldColors()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
-            }
         }
         if (playlists.isNotEmpty() && filteredAlbums.isEmpty()) {
             item {

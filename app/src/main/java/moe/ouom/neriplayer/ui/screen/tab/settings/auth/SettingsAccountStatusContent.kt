@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
@@ -56,6 +58,13 @@ internal fun shouldLoadSettingsAccountProfiles(
     settingsVisible: Boolean,
     activePage: SettingsPage?
 ): Boolean = screenActive && settingsVisible && activePage == SettingsPage.Accounts
+
+/** Recomposes its reader only when the answer changes, not on every change of [settingsVisible]. */
+internal fun accountProfilesActiveState(
+    screenActive: Boolean,
+    settingsVisible: () -> Boolean,
+    activePage: SettingsPage?
+): State<Boolean> = derivedStateOf { shouldLoadSettingsAccountProfiles(screenActive, settingsVisible(), activePage) }
 
 @Composable
 internal fun SettingsLoginExpandedContent(

@@ -39,11 +39,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +58,7 @@ internal val LocalEnhancedMenuPicker = staticCompositionLocalOf<EnhancedMenuPick
 
 private val HighlightInsetX = 6.dp
 private val HighlightCorner = 14.dp
+private val RowSettleShift = (-7).dp
 private const val HighlightFadeInMillis = 70
 private const val HighlightFadeOutMillis = 180
 private const val HighlightGlideDamping = 0.86f
@@ -73,10 +77,12 @@ private const val GlowReleaseMillis = 320
 internal class EnhancedMenuPicker(
     private val scope: CoroutineScope,
     private val context: Context,
+    private val rowReveal: (top: Float, height: Float, cardHeight: Float) -> Float,
     private val acceptsInput: () -> Boolean
 ) {
     class Entry {
         var coordinates: LayoutCoordinates? = null
+        var top: Float = 0f
         var enabled: Boolean = true
         var onClick: () -> Unit = {}
     }
@@ -154,6 +160,10 @@ internal class EnhancedMenuPicker(
     }
 
     fun hideHighlight() = showHighlight(null, glide = false)
+
+    /** Opening progress of one row; 1 once the card is fully unrolled. */
+    fun reveal(entry: Entry, rowHeight: Float): Float =
+        rowReveal(entry.top, rowHeight, container?.size?.height?.toFloat() ?: 0f)
 
     fun tick() = context.performHapticFeedback(HapticFeedbackEffect.Tick)
 
@@ -281,6 +291,12 @@ internal fun EnhancedMenuItem(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
+            .onPlaced { entry.top = it.positionInParent().y }
+            .graphicsLayer {
+                val shown = picker.reveal(entry, size.height)
+                alpha = shown
+                translationY = (1f - shown) * RowSettleShift.toPx()
+            }
             .onGloballyPositioned { entry.coordinates = it }
             .clickable(
                 enabled = enabled,

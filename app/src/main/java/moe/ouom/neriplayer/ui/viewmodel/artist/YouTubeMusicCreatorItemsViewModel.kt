@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel.artist
 
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
+import moe.ouom.neriplayer.ui.i18n.failureReason
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -219,7 +220,7 @@ class YouTubeMusicCreatorItemsViewModel internal constructor(
         return feedbackText(
             CoreCommonR.string.youtube_creator_items_load_failed,
             sectionTitle,
-            error.message ?: error.javaClass.simpleName
+            failureReason(error)
         )
     }
 }

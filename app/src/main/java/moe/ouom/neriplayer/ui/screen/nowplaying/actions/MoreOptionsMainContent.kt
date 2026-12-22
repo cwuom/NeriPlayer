@@ -1,48 +1,27 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.staticCompositionLocalOf
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.text.style.TextOverflow
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.ltw.validation.format
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown as ThumbDownFilled
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatSize
@@ -61,9 +40,8 @@ import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +99,6 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.stats.TrackStat
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -172,23 +149,15 @@ internal fun MoreOptionsMainContent(
     onOpenLyrics: (() -> Unit)? = null,
     offlineMode: Boolean
 ) {
-    val scrollState = rememberScrollState()
     val neteaseExclusiveFeatureAvailable = isNeteaseExclusiveFeatureAvailable(originalSong)
-    Column(
-        Modifier
-            .bottomSheetScrollGuard { scrollState.value == 0 }
-            .verticalScroll(scrollState)
-            .padding(bottom = 32.dp)
-    ) {
-        // 常用操作两列平铺, 其余设置类入口按主题分组成列表
-        MoreOptionsTileGrid {
-            if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
-            DownloadOrDetailsAction(
-                viewModel = viewModel,
-                song = originalSong,
-                isLocalSong = isLocalSong,
-                onShowSongDetails = onShowSongDetails
-            )
+    val download = rememberMoreOptionsDownload(originalSong)
+    MoreOptionsPanel(song = originalSong, offlineMode = offlineMode) {
+        MoreOptionsQuickActions {
+            if (isLocalSong) {
+                SongDetailsAction(onShowSongDetails)
+            } else {
+                DownloadAction(viewModel, originalSong, download)
+            }
             ShareSongAction(
                 song = originalSong,
                 queue = queue,
@@ -203,25 +172,14 @@ internal fun MoreOptionsMainContent(
                 isDismissing = isDismissing,
                 onSubmitted = { onDismissSheet {} }
             )
-            if (neteaseExclusiveFeatureAvailable) {
-                DislikeSongAction(originalSong)
-                MoreOptionsItem(
-                    title = stringResource(AppR.string.encyclopedia_title),
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    hue = MoreHueViolet,
-                    onClick = onOpenEncyclopedia
-                )
-                DislikeArtistAction(originalSong)
-            }
             MoreOptionsItem(
                 title = stringResource(CoreCommonR.string.listen_together_title),
                 icon = Icons.Outlined.Headphones,
-                hue = MoreHueIndigo,
                 onClick = onOpenListenTogether
             )
-            PlaybackStatsAction(originalSong)
-            NeteaseRoamingAction(offlineMode)
         }
+        if (!isLocalSong) MoreOptionsDownloadProgress(download.task)
+        if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
         MoreOptionsGroup {
             MetadataAndPlaybackActions(
                 audioInfo = currentPlaybackAudioInfo,
@@ -233,6 +191,14 @@ internal fun MoreOptionsMainContent(
                 onEnterAlbum = onEnterAlbum,
                 snackbarHostState = snackbarHostState
             )
+            if (neteaseExclusiveFeatureAvailable) {
+                MoreOptionsItem(
+                    title = stringResource(AppR.string.encyclopedia_title),
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    onClick = onOpenEncyclopedia
+                )
+            }
+            PlaybackStatsAction(originalSong)
         }
         MoreOptionsGroup {
             OpenLyricsPageItem(onOpenLyrics, onDismissSheet)
@@ -248,15 +214,20 @@ internal fun MoreOptionsMainContent(
                 MoreOptionsItem(
                     title = stringResource(CoreCommonR.string.bili_video_skip_manage),
                     icon = Icons.Outlined.SkipNext,
-                    hue = MoreHuePink,
                     onClick = onOpenBiliVideoSkip
                 )
                 MoreOptionsItem(
                     title = stringResource(AppR.string.bili_cc_subtitle_manage),
                     icon = Icons.Outlined.Subtitles,
-                    hue = MoreHuePink,
                     onClick = onOpenBiliCcSubtitle
                 )
+            }
+        }
+        MoreOptionsGroup {
+            NeteaseRoamingAction(offlineMode)
+            if (neteaseExclusiveFeatureAvailable) {
+                DislikeSongAction(originalSong)
+                DislikeArtistAction(originalSong)
             }
         }
     }
@@ -293,7 +264,6 @@ internal fun NeteasePlaylistCollectionAction(
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.nowplaying_netease_playlist_collect),
         icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
-        hue = MoreHuePink,
         enabled = !isDismissing && !state.submitting,
         busy = state.submitting,
         onClick = { owner.open(song, audioInfo, offlineMode) }
@@ -320,78 +290,78 @@ private fun MetadataAndPlaybackActions(
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.music_edit_info),
         icon = Icons.Outlined.Edit,
-        hue = MoreHueOrange,
         onClick = onOpenEditInfo
     )
     if (audioInfo?.qualityOptions.orEmpty().size > 1) {
         MoreOptionsItem(
             title = stringResource(CoreCommonR.string.nowplaying_quality_switch_title),
             icon = Icons.Outlined.MusicNote,
-            hue = MoreHueRed,
             subtitle = audioInfo?.qualityLabel?.takeIf { it.isNotBlank() },
             onClick = onShowQualitySwitch
         )
     }
 }
 
-@Composable
-private fun DownloadOrDetailsAction(
-    viewModel: NowPlayingViewModel,
-    song: SongItem,
-    isLocalSong: Boolean,
-    onShowSongDetails: () -> Unit
-) {
-    if (isLocalSong) {
-        MoreOptionsItem(
-            title = stringResource(CoreCommonR.string.local_song_open_details),
-            icon = Icons.Outlined.Info,
-            hue = MoreHueTeal,
-            onClick = onShowSongDetails
-        )
-        return
-    }
+/** 下载入口的状态。进度要占整行显示，不能塞进只有四分之一宽的小格子里。 */
+private class MoreOptionsDownload(val songKey: String, val task: DownloadTask?, val hidden: Boolean)
 
-    val context = LocalContext.current
+@Composable
+private fun rememberMoreOptionsDownload(song: SongItem): MoreOptionsDownload {
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion
         .collectAsStateWithLifecycle()
     val hasLocalDownload = rememberSongDownloaded(song, downloadPresenceVersion)
-    val downloadSongKey = remember(song) { song.stableKey() }
-    val currentTaskFlow = remember(downloadSongKey) {
+    val songKey = remember(song) { song.stableKey() }
+    val currentTaskFlow = remember(songKey) {
         GlobalDownloadManager.downloadTasks
-            .map { tasks -> tasks.firstOrNull { it.song.stableKey() == downloadSongKey } }
+            .map { tasks -> tasks.firstOrNull { it.song.stableKey() == songKey } }
             .distinctUntilChanged()
     }
-    val currentTask by currentTaskFlow.collectAsStateWithLifecycle(initialValue = null)
-    if (shouldHideDownloadActionForSong(hasLocalDownload, currentTask)) return
+    val task by currentTaskFlow.collectAsStateWithLifecycle(initialValue = null)
+    return MoreOptionsDownload(songKey, task, shouldHideDownloadActionForSong(hasLocalDownload, task))
+}
 
-    val canCancel = remember(currentTask) { isDownloadTaskCancellable(currentTask) }
-    val status = currentTask?.status
-    val canClick = (
-        status != DownloadStatus.QUEUED &&
-            status != DownloadStatus.DOWNLOADING &&
-            status != DownloadStatus.WAITING_NETWORK
-        ) || canCancel
+@Composable
+private fun SongDetailsAction(onShowSongDetails: () -> Unit) {
     MoreOptionsItem(
-        title = stringResource(downloadActionLabel(currentTask)),
-        icon = Icons.Outlined.Download,
-        hue = MoreHueGreen,
-        enabled = canClick,
-        supporting = if (currentTask != null) {
-            { DownloadProgressContent(currentTask) }
-        } else {
-            null
-        },
+        title = stringResource(CoreCommonR.string.local_song_open_details),
+        icon = Icons.Outlined.Info,
+        onClick = onShowSongDetails
+    )
+}
+
+@Composable
+private fun DownloadAction(viewModel: NowPlayingViewModel, song: SongItem, download: MoreOptionsDownload) {
+    if (download.hidden) return
+    val context = LocalContext.current
+    val task = download.task
+    val running = task?.status == DownloadStatus.QUEUED ||
+        task?.status == DownloadStatus.DOWNLOADING ||
+        task?.status == DownloadStatus.WAITING_NETWORK
+    MoreOptionsItem(
+        title = stringResource(downloadActionLabel(task)),
+        icon = if (running) Icons.Outlined.Close else Icons.Outlined.Download,
+        enabled = !running || remember(task) { isDownloadTaskCancellable(task) },
         onClick = {
-            when (currentTask?.status) {
-                DownloadStatus.QUEUED,
-                DownloadStatus.WAITING_NETWORK,
-                DownloadStatus.DOWNLOADING -> viewModel.cancelDownload(downloadSongKey)
-                DownloadStatus.CANCELLED -> viewModel.resumeDownload(context, downloadSongKey)
-                DownloadStatus.FAILED -> viewModel.retryDownload(context, song)
+            when {
+                running -> viewModel.cancelDownload(download.songKey)
+                task?.status == DownloadStatus.CANCELLED -> viewModel.resumeDownload(context, download.songKey)
+                task?.status == DownloadStatus.FAILED -> viewModel.retryDownload(context, song)
                 else -> viewModel.downloadSong(context, song)
             }
         }
     )
+}
+
+@Composable
+private fun MoreOptionsDownloadProgress(task: DownloadTask?) {
+    if (task == null || (task.progress == null && task.status != DownloadStatus.FAILED &&
+            task.status != DownloadStatus.WAITING_NETWORK)
+    ) return
+    ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+        Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp)) {
+            DownloadProgressContent(task)
+        }
+    }
 }
 
 private fun downloadActionLabel(task: DownloadTask?): Int {
@@ -503,7 +473,6 @@ private fun OpenLyricsPageItem(onOpenLyrics: (() -> Unit)?, dismiss: (() -> Unit
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.lyrics_title),
         icon = Icons.Outlined.Subtitles,
-        hue = MoreHueViolet,
         onClick = { dismiss(onOpenLyrics) }
     )
 }
@@ -515,21 +484,25 @@ private fun LyricsActions(
     onOpenLyricBehavior: () -> Unit,
     onOpenFontSize: () -> Unit
 ) {
+    val lyricPercent = (lyricFontScale * 100).roundToInt()
+    val translationPercent = (translationFontScale * 100).roundToInt()
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.lyrics_adjust_behavior),
         icon = Icons.Outlined.Timer,
-        hue = MoreHueViolet,
         onClick = onOpenLyricBehavior
     )
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.lyrics_font_size),
         icon = Icons.Outlined.FormatSize,
-        hue = MoreHueMint,
-        subtitle = stringResource(
-            CoreCommonR.string.settings_lyrics_font_scale_pair_value,
-            (lyricFontScale * 100).roundToInt(),
-            (translationFontScale * 100).roundToInt()
-        ),
+        subtitle = if (lyricPercent == translationPercent) {
+            "$lyricPercent%"
+        } else {
+            stringResource(
+                CoreCommonR.string.settings_lyrics_font_scale_pair_value,
+                lyricPercent,
+                translationPercent
+            )
+        },
         onClick = onOpenFontSize
     )
 }
@@ -568,7 +541,6 @@ private fun NeteaseAlbumAction(
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.music_view_album, albumName),
         icon = Icons.Outlined.LibraryMusic,
-        hue = MoreHuePurple,
         enabled = !resolvingAlbum,
         busy = resolvingAlbum,
         onClick = {
@@ -588,7 +560,6 @@ private fun ShareSongAction(
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.action_share),
         icon = Icons.Outlined.Share,
-        hue = MoreHueBlue,
         onClick = rememberShareSongAction(song, { queue }, snackbarHostState, onDismissSheet)
     )
 }
@@ -655,7 +626,6 @@ private fun PlaybackStatsAction(song: SongItem) {
     MoreOptionsItem(
         title = stringResource(AppR.string.stats_title),
         icon = Icons.Outlined.BarChart,
-        hue = MoreHueOrange,
         onClick = { showDialog = true }
     )
     if (!showDialog) return
@@ -724,7 +694,8 @@ private fun DislikeSongAction(song: SongItem) {
             }
         ),
         icon = if (isDisliked) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
-        hue = if (isDisliked) MoreHueRed else MoreHueOrange,
+        marked = isDisliked,
+        opensPage = false,
         onClick = {
             scope.launch {
                 AppContainer.dislikedSongRepo.toggle(songKey, DislikeKind.SONG, song.dislikeDisplay())
@@ -750,7 +721,6 @@ private fun NeteaseRoamingAction(offlineMode: Boolean) {
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.home_netease_private_fm),
         icon = Icons.Outlined.Radio,
-        hue = MoreHueTeal,
         subtitle = state.mode?.let { stringResource(neteaseRoamingModeTitleRes(it)) },
         onClick = { showSheet = true }
     )
@@ -794,7 +764,8 @@ private fun DislikeArtistAction(song: SongItem) {
         ),
         subtitle = (disliked.ifEmpty { choices }).joinToString(" / ") { it.name },
         icon = if (disliked.isNotEmpty()) Icons.Filled.ThumbDownFilled else Icons.Outlined.ThumbDownOutlined,
-        hue = if (disliked.isNotEmpty()) MoreHueRed else MoreHueOrange,
+        marked = disliked.isNotEmpty(),
+        opensPage = choices.size > 1,
         onClick = { if (choices.size == 1) toggle(choices.single()) else showPicker = true }
     )
     if (showPicker) {
@@ -822,198 +793,5 @@ private fun StatsCard(labelRes: Int, value: String) {
             headlineContent = { Text(stringResource(labelRes)) },
             supportingContent = { Text(value) }
         )
-    }
-}
-
-internal val MoreHueBlue = Color(0xFF0A84FF)
-internal val MoreHueOrange = Color(0xFFFF9F0A)
-private val MoreHueRed = Color(0xFFFF453A)
-private val MoreHueGreen = Color(0xFF30D158)
-internal val MoreHueTeal = Color(0xFF30B0C7)
-internal val MoreHuePurple = Color(0xFFBF5AF2)
-private val MoreHueViolet = Color(0xFF7D7AFF)
-internal val MoreHueMint = Color(0xFF00C7BE)
-private val MoreHuePink = Color(0xFFFF375F)
-private val MoreHueIndigo = Color(0xFF5E5CE6)
-private val MoreRowShape = RoundedCornerShape(14.dp)
-private val MoreGlyphShape = RoundedCornerShape(8.dp)
-private val MoreGroupShape = RoundedCornerShape(20.dp)
-
-private val MoreTileShapeMaterial = RoundedCornerShape(20.dp)
-private val MoreTileShapeClean = RoundedCornerShape(16.dp)
-private val MoreGroupShapeMaterial = RoundedCornerShape(24.dp)
-
-/** 平铺网格内的条目改画成磁贴, 由所在 FlowRow 提供等分权重 */
-private val LocalMoreOptionsTileScope = staticCompositionLocalOf<FlowRowScope?> { null }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MoreOptionsTileGrid(content: @Composable () -> Unit) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        maxItemsInEachRow = 2,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        CompositionLocalProvider(LocalMoreOptionsTileScope provides this) { content() }
-    }
-}
-
-/** 两种风格都把相关入口收进一块连续的卡片, 卡片内不画分隔线 */
-@Composable
-private fun MoreOptionsGroup(content: @Composable ColumnScope.() -> Unit) {
-    val clean = NeriDesign.isClean
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(if (clean) MoreGroupShape else MoreGroupShapeMaterial)
-            .background(moreOptionsSurfaceColor())
-            .padding(4.dp),
-        content = content
-    )
-}
-
-@Composable
-private fun moreOptionsSurfaceColor(): Color =
-    if (NeriDesign.isClean) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-
-@Composable
-private fun MoreOptionsGlyph(icon: ImageVector, hue: Color, busy: Boolean) {
-    val clean = NeriDesign.isClean
-    val container = if (clean) hue else MaterialTheme.colorScheme.secondaryContainer
-    val content = if (clean) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
-    Box(
-        modifier = Modifier
-            .size(if (clean) 30.dp else 40.dp)
-            .clip(if (clean) MoreGlyphShape else CircleShape)
-            .background(container),
-        contentAlignment = Alignment.Center
-    ) {
-        if (busy) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(if (clean) 16.dp else 20.dp),
-                strokeWidth = 2.dp,
-                color = content
-            )
-        } else {
-            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(if (clean) 18.dp else 20.dp))
-        }
-    }
-}
-
-@Composable
-internal fun MoreOptionsItem(
-    title: String,
-    icon: ImageVector,
-    hue: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    busy: Boolean = false,
-    subtitle: String? = null,
-    supporting: (@Composable () -> Unit)? = null
-) {
-    val tileScope = LocalMoreOptionsTileScope.current
-    if (tileScope != null) {
-        MoreOptionsTile(
-            title = title,
-            icon = icon,
-            hue = hue,
-            onClick = onClick,
-            enabled = enabled,
-            busy = busy,
-            subtitle = subtitle,
-            supporting = supporting,
-            modifier = with(tileScope) { Modifier.weight(1f) }
-        )
-        return
-    }
-    val clean = NeriDesign.isClean
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(if (clean) MoreRowShape else MoreTileShapeMaterial)
-            .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = if (clean) 52.dp else 60.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .alpha(if (enabled) 1f else 0.5f),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MoreOptionsGlyph(icon, hue, busy)
-        Spacer(Modifier.width(14.dp))
-        MoreOptionsTexts(title, subtitle, supporting, Modifier.weight(1f))
-        if (clean) {
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun MoreOptionsTile(
-    title: String,
-    icon: ImageVector,
-    hue: Color,
-    onClick: () -> Unit,
-    enabled: Boolean,
-    busy: Boolean,
-    subtitle: String?,
-    supporting: (@Composable () -> Unit)?,
-    modifier: Modifier
-) {
-    val clean = NeriDesign.isClean
-    Row(
-        modifier = modifier
-            .clip(if (clean) MoreTileShapeClean else MoreTileShapeMaterial)
-            .background(moreOptionsSurfaceColor())
-            .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = if (clean) 60.dp else 68.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .alpha(if (enabled) 1f else 0.5f),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MoreOptionsGlyph(icon, hue, busy)
-        Spacer(Modifier.width(if (clean) 10.dp else 12.dp))
-        MoreOptionsTexts(title, subtitle, supporting, Modifier.weight(1f), maxTitleLines = 2)
-    }
-}
-
-@Composable
-private fun MoreOptionsTexts(
-    title: String,
-    subtitle: String?,
-    supporting: (@Composable () -> Unit)?,
-    modifier: Modifier,
-    maxTitleLines: Int = Int.MAX_VALUE
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier) {
-        Text(
-            title,
-            style = if (maxTitleLines == Int.MAX_VALUE) MaterialTheme.typography.bodyLarge
-            else MaterialTheme.typography.labelLarge,
-            color = colors.onSurface,
-            maxLines = maxTitleLines,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-        if (supporting != null) {
-            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
-                ProvideTextStyle(MaterialTheme.typography.bodySmall) { supporting() }
-            }
-        }
     }
 }

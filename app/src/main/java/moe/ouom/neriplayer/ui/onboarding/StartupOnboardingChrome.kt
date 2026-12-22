@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.onboarding
 
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -50,7 +51,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -342,7 +342,7 @@ private fun StartupChoicePill(
     val colors = MaterialTheme.colorScheme
     val clean = NeriDesign.isClean
     val editDescription = stringResource(AppR.string.onboarding_choice_edit, summary.label)
-    Surface(
+    ClickableSurface(
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 32.dp)

@@ -46,6 +46,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 
@@ -90,6 +91,7 @@ internal fun DensityScaledAlertDialog(
     properties: DialogProperties? = null,
     neutralButton: @Composable (() -> Unit)? = null
 ) {
+    if (!LocalPageOnScreen.current) return
     val surfaceScale = LocalOverlaySurfaceScale.current
     val compact = text != null && useCompactAlertLayout()
     val isClean = NeriDesign.isClean
@@ -184,6 +186,7 @@ internal fun DensityScaledModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (!LocalPageOnScreen.current) return
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()

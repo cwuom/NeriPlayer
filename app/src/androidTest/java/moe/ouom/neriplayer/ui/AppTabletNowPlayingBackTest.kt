@@ -75,7 +75,7 @@ class AppTabletNowPlayingBackTest {
             ) {
                 Box(Modifier.fillMaxSize()) {
                     AppNowPlayingOverlay(
-                        visible = visible.value,
+                        shown = { visible.value },
                         cover = NowPlayingOverlayCover(null, null, null, 0),
                         queueFlow = queue,
                         theme = NowPlayingOverlayTheme(

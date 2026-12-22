@@ -217,6 +217,7 @@ import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
 import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
+import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 internal val LocalNowPlayingInteraction = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -667,10 +668,8 @@ fun NowPlayingScreen(
                         composeResources.getString(CoreCommonR.string.cover_download_success, fileName)
                     )
                 }.onFailure { error ->
-                    val errorMessage =
-                        error.message ?: composeResources.getString(CoreCommonR.string.download_failed)
                     snackbarHostState.showNeriSnackbar(
-                        composeResources.getString(CoreCommonR.string.cover_download_failed, errorMessage)
+                        composeResources.getString(CoreCommonR.string.cover_download_failed, composeResources.describeFailure(error))
                     )
                 }
             }
@@ -841,7 +840,7 @@ fun NowPlayingScreen(
                         snackbarHostState.showNeriSnackbar(
                             composeResources.getString(
                                 CoreCommonR.string.bili_uploader_open_failed,
-                                error.message ?: error.javaClass.simpleName
+                                composeResources.describeFailure(error)
                             )
                         )
                     }
@@ -868,7 +867,7 @@ fun NowPlayingScreen(
                         snackbarHostState.showNeriSnackbar(
                             composeResources.getString(
                                 CoreCommonR.string.youtube_creator_open_failed,
-                                error.message ?: error.javaClass.simpleName
+                                composeResources.describeFailure(error)
                             )
                         )
                     }

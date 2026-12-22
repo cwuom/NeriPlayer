@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.theme
  * Created: 2025/8/8
  */
 
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import android.os.Build
 import androidx.compose.animation.core.AnimationConstants
 import androidx.compose.animation.core.AnimationState
@@ -50,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -75,6 +78,13 @@ private val NeriTypography = Typography().let { base ->
 private val NeriShapes = Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(12.dp))
 private const val ThemeColorTransitionDurationMs = 420
 
+/**
+ * Every new palette recomposes everything below the theme, because Material keeps its colours in a
+ * static composition local. Colour can step at film rate without anyone seeing it, so the frames
+ * in between stay free for whatever is actually moving.
+ */
+internal const val ThemeColorStepNanos = 40_000_000L
+
 internal val LocalNeriTargetColorScheme = staticCompositionLocalOf {
     lightColorScheme()
 }
@@ -95,6 +105,7 @@ fun NeriTheme(
     liquidGlass: Boolean = false,
     enhancedEffects: Boolean = false,
     animateColors: Boolean = true,
+    colorsHidden: () -> Boolean = { false },
     neutralSurfaces: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -134,7 +145,7 @@ fun NeriTheme(
         }
     }
     val colorScheme = if (animateColors) {
-        animateColorScheme(targetColorScheme)
+        animateColorScheme(targetColorScheme, colorsHidden)
     } else {
         targetColorScheme
     }
@@ -163,6 +174,8 @@ fun NeriTheme(
             val cleanIndication = remember { CleanPressIndication(highlight) }
             CompositionLocalProvider(
                 LocalIndication provides if (uiStyle == UiStyle.Clean) cleanIndication else materialIndication,
+                // 少数只能用原生组件的地方也不再冒出水波纹
+                LocalRippleConfiguration provides if (uiStyle == UiStyle.Clean) null else RippleConfiguration(),
                 content = content
             )
         }
@@ -220,32 +233,40 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
     return String.format(java.util.Locale.ROOT, "%06X", biased.toArgb() and 0xFFFFFF)
 }
 
+/** [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped. */
 @Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme {
-    // 所有色值共用同一条时间曲线，快速切歌时从上一帧显示的颜色接着过渡
+private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): ColorScheme {
+    val skip = remember(target) { Snapshot.withoutReadObservation(hidden) }
+    // 所有色值共用同一条时间曲线，快速切歌时从上一次显示的颜色接着过渡
     var previousFrame by remember { mutableLongStateOf(AnimationConstants.UnspecifiedTime) }
-    val shown by produceState(initialValue = target, key1 = target) {
+    val shown = produceState(initialValue = target, target, skip) {
         val start = value
-        if (start === target) {
+        if (skip || start === target) {
+            value = target
             previousFrame = AnimationConstants.UnspecifiedTime
             return@produceState
         }
         val progress = AnimationState(initialValue = 0f, lastFrameTimeNanos = previousFrame)
+        var lastStep = previousFrame
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(ThemeColorTransitionDurationMs, easing = FastOutSlowInEasing),
             sequentialAnimation = true
         ) {
             previousFrame = lastFrameTimeNanos
-            this@produceState.value = when (val fraction = value) {
-                0f -> start
-                1f -> target
-                else -> interpolateScheme(start, target, fraction)
+            val fraction = value
+            if (fraction >= 1f) {
+                this@produceState.value = target
+            } else if (lastStep == AnimationConstants.UnspecifiedTime) {
+                lastStep = lastFrameTimeNanos
+            } else if (lastFrameTimeNanos - lastStep >= ThemeColorStepNanos) {
+                lastStep = lastFrameTimeNanos
+                this@produceState.value = interpolateScheme(start, target, fraction)
             }
         }
         previousFrame = AnimationConstants.UnspecifiedTime
     }
-    return shown
+    return if (skip) target else shown.value
 }
 
 private fun interpolateScheme(start: ColorScheme, target: ColorScheme, fraction: Float): ColorScheme {

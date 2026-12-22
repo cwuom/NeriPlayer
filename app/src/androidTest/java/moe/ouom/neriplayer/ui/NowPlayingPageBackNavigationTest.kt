@@ -480,7 +480,7 @@ class NowPlayingPageBackNavigationTest {
                     }
                     CompositionLocalProvider(LocalWindowInfo provides window) {
                         AppNowPlayingOverlay(
-                            visible = visible,
+                            shown = { visible },
                             cover = NowPlayingOverlayCover(null, null, null, 0),
                             queueFlow = queue,
                             theme = NowPlayingOverlayTheme(
