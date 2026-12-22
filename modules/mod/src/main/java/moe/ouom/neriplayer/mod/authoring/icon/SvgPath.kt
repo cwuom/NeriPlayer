@@ -44,7 +44,9 @@ internal class SvgPath private constructor(private val commands: List<Command>) 
             return SvgPath(commands)
         }
 
+        /** 大得离谱的数字算出来是无穷大，画不了 */
         fun format(number: Double): String {
+            if (!number.isFinite()) throw SvgException(SvgProblem.NotAnIcon)
             val text = BigDecimal(number).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
             return if (text == "-0") "0" else text
         }

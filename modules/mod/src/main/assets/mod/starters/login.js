@@ -41,13 +41,16 @@ neri.source({
   login: {
     hint: '{{填写服务器的完整地址|Enter the full address of the server}}',
     fields: [
-      { key: 'server', title: '{{地址|Address}}', type: 'server', placeholder: 'http://192.168.1.10:8080' },
+      { key: 'server', title: '{{地址|Address}}', type: 'server', placeholder: 'https://music.example.com' },
       { key: 'user', title: '{{用户名|User name}}', type: 'text' },
       { key: 'password', title: '{{密码|Password}}', type: 'password' },
     ],
     //zh 返回的 name 显示在界面上，session 以后用 neri.account.session() 取回。不要保存密码，保存 token
     //en name is shown to the user, session comes back from neri.account.session(). Keep the token, not the password
     async submit({ server, user, password }) {
+      //zh http 不加密，同一个网络里的人都能看到密码。确实只有 http 时删掉这一行，并在 hint 里告诉用户
+      //en http is not encrypted, so anyone on the same network can read the password. If there is only http, delete this line and say so in the hint
+      if (!server.startsWith('https://')) throw new Error('{{地址要以 https:// 开头|The address has to start with https://}}')
       //zh TODO: 换成你的服务器的登录接口
       //en TODO: use the sign-in call of your server
       const response = await neri.http.fetch(`${trim(server)}/login`, { method: 'POST', body: { user, password } })

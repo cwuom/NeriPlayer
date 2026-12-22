@@ -131,7 +131,7 @@ internal class ModEditorPageState(val viewModel: ModEditorViewModel) : ModCodeEv
     fun fix(problem: ScriptProblem) {
         val editor = view ?: return
         val edit = problem.fix ?: return
-        if (viewModel.code.glance?.revision != editor.revision) return
+        if (viewModel.code.problemsRevision != editor.revision) return
         val caret = editor.position.caret
         val moved = if (caret >= edit.to) caret + edit.text.length - (edit.to - edit.from) else minOf(caret, edit.from)
         editor.apply(ScriptChange(edit.from, edit.to, edit.text, moved))

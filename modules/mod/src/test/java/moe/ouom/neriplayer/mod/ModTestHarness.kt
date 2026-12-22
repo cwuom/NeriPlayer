@@ -84,7 +84,10 @@ internal class FakeServices {
         override suspend fun setShuffle(enabled: Boolean) { calls += "shuffle:$enabled" }
         override suspend fun setSpeed(speed: Float) { calls += "speed:$speed" }
         override suspend fun playSongs(songs: List<SongItem>, index: Int) { calls += "playSongs:${names(songs)}:$index" }
-        override suspend fun enqueue(songs: List<SongItem>, next: Boolean) { calls += "enqueue:${names(songs)}:$next" }
+        override suspend fun enqueue(songs: List<SongItem>, next: Boolean): Int {
+            calls += "enqueue:${names(songs)}:$next"
+            return songs.size
+        }
         override suspend fun skipTo(index: Int) { calls += "skipTo:$index" }
     }
 

@@ -139,9 +139,10 @@ object ModSongs {
     private class Platform(val source: String, val channel: String, val id: Regex, val covers: List<String>)
 
     private val numericId = Regex("\\d{1,18}")
+    private val videoId = Regex("\\d{1,18}|BV[0-9A-Za-z]{10}")
     private val platforms = listOf(
         Platform(SOURCE_NETEASE, ListenTogetherChannels.NETEASE, numericId, listOf(".music.126.net")),
-        Platform(SOURCE_BILIBILI, ListenTogetherChannels.BILIBILI, numericId, listOf(".hdslb.com")),
+        Platform(SOURCE_BILIBILI, ListenTogetherChannels.BILIBILI, videoId, listOf(".hdslb.com")),
         Platform(
             SOURCE_YOUTUBE, ListenTogetherChannels.YOUTUBE_MUSIC, Regex("[A-Za-z0-9_-]{6,20}"),
             listOf(".ytimg.com", ".googleusercontent.com", ".ggpht.com")

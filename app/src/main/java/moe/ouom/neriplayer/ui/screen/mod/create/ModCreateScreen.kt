@@ -181,7 +181,7 @@ private fun ModCreateFooter(create: ModCreateViewModel, onFinish: () -> Unit) = 
                 Text(stringResource(CoreCommonR.string.mod_create_previous))
             }
             MiuixSettingsButton(
-                { if (last) onFinish() else create.next() }, Modifier.weight(1.7f).heightIn(min = 50.dp), enabled = create.form.isReady
+                { if (last) onFinish() else create.next() }, Modifier.weight(1.7f).heightIn(min = 50.dp), enabled = create.form.allows(create.step)
             ) {
                 AnimatedContent(last, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mod-create-next") {
                     Text(stringResource(if (it) CoreCommonR.string.mod_create_start else CoreCommonR.string.mod_create_next))

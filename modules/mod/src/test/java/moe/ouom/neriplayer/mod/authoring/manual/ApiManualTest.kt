@@ -1,7 +1,13 @@
 package moe.ouom.neriplayer.mod.authoring.manual
 
 import java.io.File
+import java.io.IOException
+import java.net.InetAddress
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
@@ -9,8 +15,8 @@ import moe.ouom.neriplayer.mod.authoring.ScriptApi
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,27 +51,47 @@ class ApiManualTest {
         }
     }
 
-    /** 例子是要被照抄的，每一个都真的装上运行一遍 */
+    /** 例子是要被照抄的，每一个都真的装上运行一遍。请求发给本机上扮演公网的服务器，没有网络也能跑 */
     @Test
-    fun everyExampleRuns() = runBlocking {
+    fun everyExampleRuns() = withPublicServer("api.github.com") { client, port ->
         HostEngine.require()
-        val answer = OkHttpClient.Builder().addInterceptor { chain ->
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body("""{"stargazers_count":1}""".toResponseBody()).build()
-        }.build()
         for (language in listOf("zh", "en")) {
             val authoring = authoring(language)
             val desk = authoring.desk()
             for (topic in authoring.manual().topics) {
                 val source = authoring.manual().build(topic, "com.example.sample") ?: continue
                 assertEquals(topic.name, emptyList<ScriptProblemKind>(), desk.review(desk.glance(source)).problems.map { it.kind })
-                ModTestHarness(File(folder.root, "$language-${topic.name}"), httpClient = answer, tunnelled = true).use { harness ->
-                    val mod = harness.install(source)
-                    if (topic.run) harness.manager.pressSetting(mod.id, "run")
+                val local = source.replace("https://api.github.com/", "https://api.github.com:$port/")
+                ModTestHarness(File(folder.root, "$language-${topic.name}"), httpClient = client, tunnelled = true).use { harness ->
+                    val mod = harness.install(local)
+                    try {
+                        if (topic.run) harness.manager.pressSetting(mod.id, "run")
+                    } catch (error: IOException) {
+                        throw AssertionError("${topic.name}: ${error.message}", error)
+                    }
                     assertTrue(topic.name + harness.manager.find(mod.id)!!.haltMessage, harness.manager.find(mod.id)!!.running)
                     assertEquals(topic.name, emptyList<String>(), harness.manager.logs.of(mod.id).filter { it.level == 'e' && topic.name != "console.error" }.map { it.message })
                 }
             }
+        }
+    }
+
+    /** 开着 VPN 时，有证书的域名才算公网，所以用一张自签证书扮演 [host] */
+    private fun withPublicServer(host: String, run: suspend (OkHttpClient, Int) -> Unit) {
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName(host).build()
+        val serverSide = HandshakeCertificates.Builder().heldCertificate(certificate).build()
+        val trusting = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }
+            .sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager).build()
+        MockWebServer().use { server ->
+            server.useHttps(serverSide.sslSocketFactory())
+            server.protocols = listOf(Protocol.HTTP_1_1)
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse.Builder().addHeader("Content-Type", "application/json").body("""{"stargazers_count":1}""").build()
+            }
+            server.start()
+            runBlocking { run(client, server.port) }
         }
     }
 

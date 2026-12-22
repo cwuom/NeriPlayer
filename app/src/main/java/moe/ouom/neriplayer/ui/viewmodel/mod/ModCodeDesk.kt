@@ -45,6 +45,10 @@ internal class ModCodeDesk(
     var outline by mutableStateOf<List<OutlineItem>>(emptyList())
         private set
 
+    /** [problems] 是对着哪一版代码查出来的，比 [glance] 晚一步。修改方法里的位置只在这一版里对得上 */
+    var problemsRevision = -1
+        private set
+
     /** 接口说明页也读同一份资料，还没准备好时为空 */
     var reference by mutableStateOf<ScriptDesk?>(null)
         private set
@@ -62,6 +66,7 @@ internal class ModCodeDesk(
             delay(PAUSE_MILLIS)
             val review = withContext(Dispatchers.Default) { desk().review(found) }
             problems = review.problems
+            problemsRevision = revision
             outline = review.outline
             // 中文标点一定会让语法检查也报错，改好之前没必要说两遍
             if (problems.any { it.kind == ScriptProblemKind.WidePunctuation }) return@launch

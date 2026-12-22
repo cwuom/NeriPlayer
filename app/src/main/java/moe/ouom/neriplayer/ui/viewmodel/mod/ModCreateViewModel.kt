@@ -21,7 +21,7 @@ import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
 
-/** 新建模组时填的内容。[icon] 和 [color] 为空时用起点自己的，[icon] 是空字符串时显示名字的第一个字 */
+/** 新建模组时填的内容。[icon]、[color] 和 [icons] 为空时用起点自己的，[icon] 是空字符串时显示名字的第一个字 */
 internal data class ModCreateForm(
     val id: String,
     val name: String = "",
@@ -30,11 +30,19 @@ internal data class ModCreateForm(
     val hosts: String = "",
     val icon: String? = null,
     val color: String? = null,
-    val icons: Map<String, ModIconChoice> = emptyMap()
+    val icons: Map<String, ModIconChoice>? = null
 ) {
     val idIsValid: Boolean get() = ModManifestParser.isValidId(id)
     val hostsAreValid: Boolean get() = hostList().all { NetworkRule.parse(it) != null }
     val isReady: Boolean get() = idIsValid && hostsAreValid
+
+    /** 这一步填的东西能不能用。别的步骤里填错的，不拦着人往回走去改 */
+    fun allows(step: ModCreateStep): Boolean = when (step) {
+        ModCreateStep.Name -> idIsValid
+        ModCreateStep.Site -> hostsAreValid
+        ModCreateStep.Review -> isReady
+        else -> true
+    }
 
     /** 没填名字时先用起点的名字，不拦着人往下走 */
     fun identity(starter: ModStarter) = ModIdentity(
@@ -117,7 +125,7 @@ internal class ModCreateViewModel(
 
     /** 换一个起点时，名字和作者留着，图标跟着新的起点走 */
     fun choose(starter: ModStarter) {
-        if (chosen?.key != starter.key) form = form.copy(icon = null, color = null, icons = emptyMap())
+        if (chosen?.key != starter.key) form = form.copy(icon = null, color = null, icons = null)
         chosen = starter
         step = ModCreateStep.About
     }

@@ -42,7 +42,7 @@
     {"name": "neri.player.setShuffle", "call": "(enabled)", "insert": "(true)", "needs": "player.control", "zh": "打开或关闭随机播放", "en": "Turn shuffle on or off"},
     {"name": "neri.player.setSpeed", "call": "(speed)", "insert": "(1.0)", "needs": "player.control", "zh": "播放速度，0.25 到 4", "en": "Playback speed, 0.25 to 4"},
     {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
-    {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列。next: true 排在下一首", "en": "Add to the queue. next: true plays them next"},
+    {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
     {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
     {"name": "neri.library", "zh": "用户的本地歌单和收藏", "en": "The user's own playlists and favorites"},
     {"name": "neri.library.playlists", "call": "()", "returns": "LibraryPlaylist[]", "needs": "library.read", "zh": "全部本地歌单", "en": "All local playlists"},
@@ -368,7 +368,7 @@
       {"name": "selected", "shape": "IconLayer[]", "insert": "[$0]", "zh": "选中时的几层", "en": "Layers when selected"}
     ]},
     "ScheduledLook": {"members": [
-      {"name": "dates", "insert": "['$0']", "zh": "'12-25' 每年都算，['12-24', '12-26'] 是一段时间", "en": "'12-25' is every year, ['12-24', '12-26'] is a range"},
+      {"name": "dates", "insert": "['$0']", "zh": "'12-25' 每年都算，一段时间再写成一个数组：[['12-24', '12-26']]", "en": "'12-25' is every year. A range is an array of its own: [['12-24', '12-26']]"},
       {"name": "background", "shape": "Background", "needs": "ui.background", "insert": "{ $0 }", "zh": "这几天的背景", "en": "Background on those days"},
       {"name": "effects", "needs": "ui.effect", "insert": "{ $0 }", "zh": "这几天的动效", "en": "Effects on those days"},
       {"name": "texts", "needs": "ui.text", "insert": "{ zh: { $0 } }", "zh": "这几天的文字", "en": "Text on those days"},

@@ -61,13 +61,13 @@ internal class SongOperations(services: ModHostServices, private val book: ModSo
     private fun queueing() = mapOf(
         "player.playSongs" to Operation(ModPermission.PlayerControl) { mod, input ->
             val songs = songs(mod, input)
-            val index = input.primitive("index")?.intOrNull ?: 0
+            // 认不出来的歌会被跳过，前面少了几首，序号就要跟着往前挪
+            val wanted = input.list("songs").take((input.primitive("index")?.intOrNull ?: 0).coerceAtLeast(0))
+            val index = if (wanted.isEmpty()) 0 else find(mod, wanted).size
             done { player.playSongs(songs, index.coerceIn(songs.indices)) }
         },
         "player.enqueue" to Operation(ModPermission.PlayerControl) { mod, input ->
-            val songs = songs(mod, input)
-            player.enqueue(songs, input.flag("next"))
-            JsonPrimitive(songs.size)
+            JsonPrimitive(player.enqueue(songs(mod, input), input.flag("next")))
         },
         "player.skipTo" to control { input ->
             val index = input.whole("index")

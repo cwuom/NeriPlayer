@@ -9,8 +9,8 @@
  * @icon M11 2H13V8H11ZM11 16H13V22H11ZM2 11H8V13H2ZM16 11H22V13H16ZM5.600 4.200L9.200 7.800L7.800 9.200L4.200 5.600ZM14.800 16.200L16.200 14.800L19.800 18.400L18.400 19.800Z
  * @permission ui.effect
  * @setting {"key":"alpha","type":"slider","title":"不透明度","title:en":"Opacity","min":0.1,"max":1,"step":0.1,"default":0.5}
- * @result 播放页上多一道慢慢移动的光，暂停时停下
- * @result:en A slowly moving light on the player page that stops when playback pauses
+ * @result 播放页上多一道慢慢移动的光
+ * @result:en A slowly moving light on the player page
  * @needs Android 13 或更新的手机
  * @needs:en A phone with Android 13 or later
  * @needs 会一点 GLSL 更好，不会也可以先改数字看效果

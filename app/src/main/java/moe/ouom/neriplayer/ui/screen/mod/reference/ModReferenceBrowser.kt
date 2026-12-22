@@ -50,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,13 +79,26 @@ internal fun ModReferenceBrowser(manual: ApiManual, state: ModReferenceState, us
         AnimatedContent(state.page(), Modifier.weight(1f).fillMaxWidth(), { pageTransition() }, label = "mod-reference") { page ->
             when (page) {
                 ModReferencePage.Home -> ModReferenceGrid(home) { groups(manual, state) }
-                is ModReferencePage.Group -> ModReferenceGrid(rememberLazyGridState()) {
-                    manual.groups.firstOrNull { it.name == page.name }?.let { group(it, manual, state, use, embedded) }
+                is ModReferencePage.Group -> {
+                    val group = remember(manual, page) { manual.groups.firstOrNull { it.name == page.name } }
+                    val grid = rememberLazyGridState()
+                    ModReferenceJump(group, state, grid)
+                    ModReferenceGrid(grid) { group?.let { group(it, manual, state, use, embedded) } }
                 }
                 ModReferencePage.Search -> ModReferenceResults(manual, state, use)
             }
         }
     }
+}
+
+/** 从别的地方跳过来时，直接停在要看的那一条 */
+@Composable
+private fun ModReferenceJump(group: ApiGroup?, state: ModReferenceState, grid: LazyGridState) = LaunchedEffect(state.wanted, group) {
+    val index = group?.topics?.indexOfFirst { it.name == state.wanted } ?: return@LaunchedEffect
+    if (index < 0) return@LaunchedEffect
+    // 最前面一项是这一类的说明
+    grid.scrollToItem(index + 1)
+    state.arrived()
 }
 
 private fun AnimatedContentTransitionScope<ModReferencePage>.pageTransition(): ContentTransform {

@@ -7,6 +7,9 @@ package moe.ouom.neriplayer.mod.authoring
  */
 object WidePunctuation {
     private const val FULL_WIDTH_OFFSET = 0xFEE0
+
+    /** 一行里写了这么多个带网址的中文引号以后，剩下的再点一次修复 */
+    private const val MAX_ROUNDS = 8
     private val fullWidth = '！'..'～'
     private val quotes = mapOf('“' to '”', '‘' to '’')
     private val others = mapOf(
@@ -32,11 +35,20 @@ object WidePunctuation {
 
     /** 把代码里的中文标点全部换掉，没有时为空 */
     internal fun fix(text: String, tokens: ScriptTokens): ScriptEdit? {
-        val found = find(text, tokens)
-        if (found.isEmpty()) return null
-        val result = StringBuilder(text.substring(found.first(), found.last() + 1))
-        for (at in found) result[at - found.first()] = narrow(text[at])
-        return ScriptEdit(found.first(), found.last() + 1, result.toString())
+        val result = StringBuilder(text)
+        var known = tokens
+        var first = text.length
+        var last = -1
+        for (round in 0 until MAX_ROUNDS) {
+            val found = find(result.toString(), known)
+            if (found.isEmpty()) break
+            for (at in found) result[at] = narrow(result[at])
+            first = minOf(first, found.min())
+            last = maxOf(last, found.max())
+            // 网址里的 // 会让一行剩下的代码被当成注释，引号换好以后要重新看一遍
+            known = ScriptScanner(result.toString()).scan()
+        }
+        return if (last < 0) null else ScriptEdit(first, last + 1, result.substring(first, last + 1))
     }
 
     private fun find(text: String, tokens: ScriptTokens): List<Int> {
@@ -48,7 +60,9 @@ object WidePunctuation {
             if (at < quotedUntil || tokens.style(index) != ScriptStyle.Symbol || !isWide(text[at])) continue
             found += at
             val close = quotes[text[at]] ?: continue
-            quotedUntil = text.indexOf(close, at).takeIf { it >= 0 && '\n' !in text.subSequence(at, it) } ?: continue
+            val end = text.indexOf(close, at).takeIf { it >= 0 && '\n' !in text.subSequence(at, it) } ?: continue
+            found += end
+            quotedUntil = end + 1
         }
         return found
     }

@@ -49,8 +49,8 @@ interface ModPlayer {
     /** 换掉整个队列，从 [index] 开始播放 */
     suspend fun playSongs(songs: List<SongItem>, index: Int)
 
-    /** 加进当前队列，[next] 为真时排在正在播放的后面 */
-    suspend fun enqueue(songs: List<SongItem>, next: Boolean)
+    /** 加进当前队列，[next] 为真时排在正在播放的后面。返回真正放进去的数量，一起听的房间可能不让改队列 */
+    suspend fun enqueue(songs: List<SongItem>, next: Boolean): Int
     suspend fun skipTo(index: Int)
 }
 

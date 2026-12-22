@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.mod.workshop
 
+import kotlin.math.roundToLong
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.doubleOrNull
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.authoring.AppText
@@ -12,6 +14,7 @@ import moe.ouom.neriplayer.mod.authoring.ModTrialResult
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
+import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
@@ -34,9 +37,14 @@ class WorkshopBench internal constructor(
             "This mod has no part \"$part\". Available: ${parts(mod).joinToString().ifEmpty { "none" }}."
         )
         val seen = lastLine(id)
-        val result = withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given) }
-            ?: ModTrialResult(null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis)
+        val result = withTimeoutOrNull(patienceMillis) { trials.run(id, trial, text, playing = null, given, ModTrigger.Trial) } ?: abandoned(id)
         return result to newLines(id, seen)
+    }
+
+    /** 已经告诉 AI 停下了，还开着的弹窗和请求也要一起收走 */
+    private fun abandoned(id: String): ModTrialResult {
+        manager.abandon(id)
+        return ModTrialResult(null, "Stopped after ${patienceMillis / 1000} seconds. If it opened a dialog, nobody answered it on the phone.", patienceMillis)
     }
 
     /** [after] 之后的日志，传 0 取全部 */
@@ -63,12 +71,20 @@ class WorkshopBench internal constructor(
             ?: throw WorkshopRefusal("There is no setting \"$key\". Available: ${settings.joinToString { it.key }.ifEmpty { "none" }}.")
         val wanted = value as? JsonPrimitive
         if (wanted == null || !accepts(setting, wanted)) throw WorkshopRefusal("\"$key\" takes ${expected(setting)}.")
-        manager.setSetting(id, key, wanted)
+        manager.setSetting(id, key, if (setting.type == ModSettingType.Slider) onStep(setting, wanted.double) else wanted)
+    }
+
+    /** 手机上的滑块只能停在刻度上 */
+    private fun onStep(setting: ModSetting, value: Double): JsonPrimitive {
+        if (setting.step <= 0.0) return JsonPrimitive(value)
+        val steps = ((value - setting.min) / setting.step).roundToLong()
+        val exact = setting.min.toBigDecimal() + steps.toBigDecimal() * setting.step.toBigDecimal()
+        return JsonPrimitive(exact.toDouble().coerceAtMost(setting.max))
     }
 
     private fun accepts(setting: ModSetting, value: JsonPrimitive): Boolean = when (setting.type) {
         ModSettingType.Switch -> !value.isString && value.booleanOrNull != null
-        ModSettingType.Select -> setting.options.any { it.value == value.content }
+        ModSettingType.Select -> value.isString && setting.options.any { it.value == value.content }
         ModSettingType.Slider -> !value.isString && value.doubleOrNull.let { it != null && it in setting.min..setting.max }
         ModSettingType.Text -> value.isString && value.content.length <= MAX_TEXT_CHARS
         ModSettingType.Button -> false

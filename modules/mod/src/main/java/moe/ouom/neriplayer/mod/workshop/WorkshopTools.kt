@@ -15,7 +15,7 @@ class WorkshopTools(private val workshop: ModWorkshop) {
         tool.check(arguments)
         val input = WorkshopInput(arguments)
         return try {
-            tool.run(workshop, input).also { note(name, input, failed = false) }
+            workshop.whileOpen { tool.run(workshop, input) }.also { note(name, input, it.failed) }
         } catch (error: IOException) {
             note(name, input, failed = true)
             WorkshopAnswer(error.message ?: "failed", failed = true)
@@ -36,7 +36,7 @@ class WorkshopTools(private val workshop: ModWorkshop) {
                 "A new mod, a new permission or a new host has to be approved by the user on the phone. " +
                 "Ask for as few permissions as possible and never put passwords or tokens in the code."
 
-        /** 有源码的请求，按能编辑的最大脚本留出转义后的余量 */
+        /** 有源码的请求。编辑器打得开的脚本最多 30 万字，全是中文也只有 90 万字节，剩下的留给转义 */
         const val MAX_REQUEST_BYTES = 2 * 1024 * 1024
 
         private val TOOLS: List<WorkshopTool> by lazy { knowledgeTools + sourceTools + trialTools }

@@ -57,7 +57,8 @@ data class ModDialog(
                 ?.let { throw IOException("invalid dialog field: ${it.key}") }
             return dialog.copy(
                 title = dialog.title.take(MAX_TITLE_CHARS), message = dialog.message.take(MAX_MESSAGE_CHARS),
-                items = dialog.items.map { it.copy(title = it.title.take(MAX_TITLE_CHARS), detail = it.detail.take(MAX_TITLE_CHARS)) },
+                // 显示的标题会截短，交还给模组的仍然是它给的原文
+                items = dialog.items.map { it.copy(it.title.take(MAX_TITLE_CHARS), it.detail.take(MAX_TITLE_CHARS), it.answer) },
                 confirm = dialog.confirm.take(MAX_BUTTON_CHARS), cancel = dialog.cancel.take(MAX_BUTTON_CHARS)
             )
         }

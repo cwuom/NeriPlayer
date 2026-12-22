@@ -114,7 +114,7 @@ class ModCreateFlowTest {
         finish()
         val source = checkNotNull(written)
         assertTrue(source, "neri.ui.icon('nav.home', {" in source && "neri.ui.icon('nav.library', {" in source)
-        assertEquals(setOf("nav.home", "nav.library"), create.form.icons.keys)
+        assertEquals(setOf("nav.home", "nav.library"), create.form.icons.orEmpty().keys)
     }
 
     private fun tapNamed(name: String) {

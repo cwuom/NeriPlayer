@@ -43,6 +43,22 @@ class ScriptCompletionTest {
     }
 
     @Test
+    fun aNameIsReplacedAsAWhole() {
+        assertEquals("neri.ui.toast|('x')", accept("neri.ui.to|ast('x')", "toast"))
+        assertEquals("neri.ui.theme|()", accept("neri.ui.th|eme()", "theme"))
+        assertEquals("neri.on('player.state|', f)", accept("neri.on('player.s|rack', f)", "player.state"))
+        assertEquals("only the name of a key changes", "neri.menu({ title|: 'x' })", accept("neri.menu({ ti|: 'x' })", "title"))
+        assertEquals("nothing typed yet, so what follows stays", "neri.has('|')foo", accept("neri.|foo", "has"))
+    }
+
+    @Test
+    fun constructorsComeWithNew() {
+        assertEquals("const u = new URL('|')", accept("const u = UR|", "URL"))
+        assertEquals("const u = new URL('|')", accept("const u = new UR|", "URL"))
+        assertEquals("new TextEncoder()|", accept("TextEn|", "TextEncoder"))
+    }
+
+    @Test
     fun findsACallByItsLastPart() {
         assertEquals("const r = await neri.http.fetch(|)", accept("const r = await fet|", "neri.http.fetch"))
         assertEquals("neri", labels("ne|").first())

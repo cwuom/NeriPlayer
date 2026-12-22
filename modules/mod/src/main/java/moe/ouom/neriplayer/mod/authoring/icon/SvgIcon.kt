@@ -42,7 +42,7 @@ class SvgIcon private constructor(val shapes: List<IconShape>) {
             if (text.length > MAX_SOURCE_CHARS) throw SvgException(SvgProblem.TooDetailed)
             val shapes = if ('<' in text) markup(text) else listOf(IconShape(moved(text, View.Default)))
             if (shapes.isEmpty()) throw SvgException(SvgProblem.NotAnIcon)
-            if (shapes.sumOf { it.path.length } > MAX_PATH_CHARS) throw SvgException(SvgProblem.TooDetailed)
+            if (shapes.size > ModIcon.MAX_LAYERS || shapes.sumOf { it.path.length } > MAX_PATH_CHARS) throw SvgException(SvgProblem.TooDetailed)
             return SvgIcon(shapes)
         }
 
@@ -106,7 +106,11 @@ private object SvgShapes {
             "path" -> attributes["d"]
             "circle" -> ellipse(number("cx"), number("cy"), number("r"), number("r"))
             "ellipse" -> ellipse(number("cx"), number("cy"), number("rx"), number("ry"))
-            "rect" -> rect(number("x"), number("y"), number("width"), number("height"), maxOf(number("rx"), number("ry")))
+            "rect" -> {
+                // 只写了一个半径时另一个跟它一样
+                val radius = listOf("rx" to "ry", "ry" to "rx").map { (own, other) -> number(if (own in attributes) own else other) }
+                rect(number("x"), number("y"), number("width"), number("height"), radius[0], radius[1])
+            }
             "line" -> "M${number("x1")} ${number("y1")}L${number("x2")} ${number("y2")}"
             "polyline" -> attributes["points"]?.let { "M$it" }
             "polygon" -> attributes["points"]?.let { "M${it}Z" }
@@ -117,10 +121,12 @@ private object SvgShapes {
     private fun ellipse(x: Double, y: Double, rx: Double, ry: Double) =
         "M${x - rx} ${y}a$rx $ry 0 1 0 ${2 * rx} 0a$rx $ry 0 1 0 ${-2 * rx} 0Z"
 
-    private fun rect(x: Double, y: Double, width: Double, height: Double, round: Double): String {
-        val r = minOf(round, width / 2, height / 2)
-        if (r <= 0.0) return "M$x ${y}h${width}v${height}h${-width}Z"
-        return "M${x + r} ${y}h${width - 2 * r}a$r $r 0 0 1 $r ${r}v${height - 2 * r}a$r $r 0 0 1 ${-r} ${r}" +
-            "h${2 * r - width}a$r $r 0 0 1 ${-r} ${-r}v${2 * r - height}a$r $r 0 0 1 $r ${-r}Z"
+    private fun rect(x: Double, y: Double, width: Double, height: Double, roundX: Double, roundY: Double): String {
+        val rx = minOf(roundX, width / 2)
+        val ry = minOf(roundY, height / 2)
+        if (rx <= 0.0 || ry <= 0.0) return "M$x ${y}h${width}v${height}h${-width}Z"
+        fun corner(dx: Double, dy: Double) = "a$rx $ry 0 0 1 $dx $dy"
+        return "M${x + rx} ${y}h${width - 2 * rx}" + corner(rx, ry) + "v${height - 2 * ry}" + corner(-rx, ry) +
+            "h${2 * rx - width}" + corner(-rx, -ry) + "v${2 * ry - height}" + corner(rx, -ry) + "Z"
     }
 }

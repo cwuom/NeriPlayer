@@ -148,7 +148,8 @@ object ScriptEdits {
         val below = Lines(text, lines.to + 1, lines.to + 1)
         val other = text.substring(below.from, below.to)
         val shift = other.length + 1
-        return ScriptChange(lines.from, below.to, "$other\n$moved", start + shift, end + shift)
+        // 换到最后一行以后没有换行符了，原来选中的那个换行也就选不到了
+        return ScriptChange(lines.from, below.to, "$other\n$moved", start + shift, minOf(end + shift, lines.from + shift + moved.length + if (below.to < text.length) 1 else 0))
     }
 
     /** 光标旁边的括号和与它成对的那一个。[tokens] 里字符串和注释不是括号，不会配错 */
@@ -267,20 +268,22 @@ class ScriptSearch(val query: String, val ignoreCase: Boolean = true) {
     /** 输入 `:120` 表示跳到第 120 行 */
     val line: Int? = if (query.startsWith(':')) query.drop(1).toIntOrNull()?.takeIf { it > 0 } else null
 
-    fun find(text: String): IntArray {
-        if (query.isEmpty() || line != null) return IntArray(0)
-        val found = ArrayList<Int>()
-        var at = text.indexOf(query, 0, ignoreCase)
-        while (at >= 0 && found.size < MAX_MATCHES) {
-            found += at
-            at = text.indexOf(query, at + query.length, ignoreCase)
-        }
-        return found.toIntArray()
+    /** 要在界面上标出来的，最多一万处 */
+    fun find(text: String): IntArray = all(text).take(MAX_MATCHES).toList().toIntArray()
+
+    private fun all(text: String): Sequence<Int> =
+        if (query.isEmpty() || line != null) emptySequence()
+        else generateSequence(text.indexOf(query, 0, ignoreCase)) { text.indexOf(query, it + query.length, ignoreCase) }.takeWhile { it >= 0 }
+
+    /** 换掉 [from] 处或它后面的第一处，再后面没有时从头找。找出来以后代码可能又改过，所以按现在的 [text] 重新找 */
+    fun replaceOne(text: String, from: Int, replacement: String): ScriptChange? {
+        val at = all(text).firstOrNull { it >= from } ?: all(text).firstOrNull() ?: return null
+        return ScriptChange(at, at + query.length, replacement, at + replacement.length)
     }
 
     /** 一次换掉全部，只重写第一处到最后一处之间的内容，撤销一次就能全部还原 */
     fun replaceAll(text: String, replacement: String): ScriptChange? {
-        val found = find(text)
+        val found = all(text).toList()
         if (found.isEmpty()) return null
         val from = found.first()
         val to = found.last() + query.length

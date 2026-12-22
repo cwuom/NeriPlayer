@@ -22,6 +22,7 @@ class ModDraftsTest {
         drafts.write(first, "first")
         drafts.write(second, "second")
         drafts.write("com.example.a", "changed")
+        drafts.write("new-player.lyrics", "an installed mod whose name starts the same")
         File(directory, "$first.js").setLastModified(20_000)
         File(directory, "$second.js").setLastModified(10_000)
         assertEquals("only mods that were never installed, the latest first", listOf("first", "second"), drafts.unfinished().map(ModDraft::source))

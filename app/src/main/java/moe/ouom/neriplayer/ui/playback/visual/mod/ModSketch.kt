@@ -70,7 +70,8 @@ internal class ModSketch(private val look: ModAppearance, private val light: Sta
         val shader = compiled(effect, Size(area.width(), area.height())) ?: return
         canvas.drawRect(area, Paint().apply {
             this.shader = shader.shader
-            alpha = (effect.effect.alpha.coerceIn(0f, 1f) * OPAQUE).toInt()
+            // 刚开始的几秒是淡入的，和真正显示时一样
+            alpha = (effect.effect.alpha.coerceIn(0f, 1f) * shader.opacity * OPAQUE).toInt()
         })
     }
 

@@ -51,7 +51,7 @@ internal fun ModTrialPanel(session: ModEditorSession, page: ModEditorPageState) 
         ModPanelNote(stringResource(CoreCommonR.string.mod_run_save_first))
         MiuixSettingsButton(page::save, Modifier.padding(horizontal = 20.dp)) { Text(stringResource(CoreCommonR.string.mod_action_install)) }
     }
-    val trials = remember(mod.contributions) { AppContainer.mods.trials.of(mod) }
+    val trials = remember(mod.contributions, mod.manifest.settings) { AppContainer.mods.trials.of(mod) }
     var text by rememberSaveable { mutableStateOf("") }
     LazyColumn {
         if (dirty) item { ModStaleRow(page::save) }

@@ -231,6 +231,7 @@
     <string name="mod_create_mcp_desc">Claude Code、Cursor 这类支持 MCP 的工具，可以直接把模组写进手机，再试运行和看日志</string>
     <string name="mod_proposal_note">由连接的 AI 工具提交。看清楚它要的权限，不是你让它写的就不要安装</string>
     <string name="mod_proposal_installed">已安装 %1$s</string>
+    <string name="mod_proposal_withdrawn">AI 已经撤回或改过这个模组，请重新查看以后再确认</string>
     <string name="mod_assisted">交给 AI 工具修改</string>
     <string name="mod_assisted_desc">连接的 AI 可以改它的代码、运行它、看日志，也就能读到它保存的内容和登录状态</string>
     <string name="mod_create_paste">粘贴代码</string>

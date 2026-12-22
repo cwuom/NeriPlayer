@@ -46,16 +46,28 @@ private class Listening(val song: SongItem?, val playing: Boolean, val positionM
 private suspend fun reportFinishedSongs(manager: ModManager) {
     manager.mods.map { manager.hooks.isActive(ModHook.TrackFinished) }.distinctUntilChanged().flatMapLatest { wanted ->
         if (!wanted) return@flatMapLatest emptyFlow()
-        val tracker = PlatformPlayReportTracker(songKey = { it.stableKey() })
+        val finished = FinishedSongs(PlatformPlayReportTracker(songKey = { it.stableKey() }))
         combine(PlayerManager.currentSongFlow, PlayerManager.isPlayingFlow, PlayerManager.playbackPositionFlow, ::Listening)
-            .map { finishedSongs(tracker, it.song, it.playing, it.positionMs) }
+            .map { finished.follow(it.song, it.playing, it.positionMs) }
     }.collect { finished ->
         finished.forEach { manager.reportFinished(it.song, it.listenedMs, it.completed) }
     }
 }
 
-internal fun finishedSongs(
-    tracker: PlatformPlayReportTracker, song: SongItem?, playing: Boolean, positionMs: Long
-): List<PlatformPlayReportEvent.Finished> =
-    (tracker.onSongChanged(song) + tracker.onPlayingChanged(playing) + tracker.onProgress(positionMs))
-        .filterIsInstance<PlatformPlayReportEvent.Finished>()
+/** 刚换歌时进度还停在上一首的片尾，不能算到新的这一首头上，等它动了再跟 */
+internal class FinishedSongs(private val tracker: PlatformPlayReportTracker) {
+    private var key: String? = null
+    private var stalePositionMs: Long? = null
+
+    fun follow(song: SongItem?, playing: Boolean, positionMs: Long): List<PlatformPlayReportEvent.Finished> {
+        val current = song?.stableKey()
+        if (current != key) {
+            key = current
+            stalePositionMs = positionMs
+        }
+        if (positionMs != stalePositionMs) stalePositionMs = null
+        val progress = if (stalePositionMs == null) tracker::onProgress else ({ emptyList() })
+        return (tracker.onSongChanged(song) + tracker.onPlayingChanged(playing) + progress(positionMs))
+            .filterIsInstance<PlatformPlayReportEvent.Finished>()
+    }
+}

@@ -29,7 +29,7 @@ internal val trialTools = listOf(
         )
     ) { workshop, input ->
         val (result, lines) = workshop.bench.run(input.text("id"), input.text("part"), input.optional("text").orEmpty(), input.fields("input"))
-        answer {
+        answer(failed = result.error != null) {
             result.value?.let { put("value", it) }
             result.error?.let { put("error", it) }
             result.line?.let { put("line", it) }

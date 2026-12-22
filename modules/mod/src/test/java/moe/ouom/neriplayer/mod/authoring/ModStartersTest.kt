@@ -90,6 +90,13 @@ class ModStartersTest {
     }
 
     @Test
+    fun theExampleIconOnlyStaysWhenNobodyWasAsked() {
+        val example = "M4 11L12 4L20 11V20H4Z"
+        assertTrue(example in starter("icons").build(identity))
+        assertFalse("every icon was taken away again", example in starter("icons").build(identity.copy(icons = emptyMap())))
+    }
+
+    @Test
     fun theAnswersEndUpInTheHeader() {
         val source = starter("source").build(identity)
         val manifest = ModManifestParser.parse(source)

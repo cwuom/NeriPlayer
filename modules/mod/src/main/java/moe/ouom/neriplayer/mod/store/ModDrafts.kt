@@ -32,7 +32,7 @@ class ModDrafts(private val directory: File) {
 
     /** 还没安装的模组，最近改过的在前面 */
     fun unfinished(): List<ModDraft> = directory.listFiles().orEmpty()
-        .filter { it.name.startsWith(NEW) && it.extension == EXTENSION }
+        .filter { it.extension == EXTENSION && newName.matches(it.nameWithoutExtension) }
         .sortedByDescending(File::lastModified)
         .mapNotNull { file -> read(file.nameWithoutExtension)?.let { ModDraft(file.nameWithoutExtension, it) } }
 
@@ -47,7 +47,8 @@ class ModDrafts(private val directory: File) {
         private const val NEW = "new-"
 
         /** 模组的标识至少有一个点，这里没有点，不会重名 */
-        private val safeName = Regex("new-[a-z0-9]+|[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
+        private val newName = Regex("$NEW[a-z0-9]+")
+        private val safeName = Regex("${newName.pattern}|[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
 
         fun newKey(nowMillis: Long): String = NEW + nowMillis.toString(Character.MAX_RADIX)
     }

@@ -164,7 +164,7 @@ class ModBrokerTest {
         assertEquals(late, refusal("ui.copy", json("""{"text":"a"}""")))
         val slow = 1_000_000L
         runBlocking {
-            attention.during(manifest.id) {
+            attention.during(manifest.id, ModTrigger.Tap) {
                 now.set(slow)
                 assertEquals(JsonPrimitive(true), broker.handle(manifest.id, "ui.dialog", question))
             }
@@ -181,10 +181,27 @@ class ModBrokerTest {
         assertEquals(late, refusal("ui.share", json("""{"text":"歌词"}""")))
     }
 
+    /** 弹窗要等用户回答，剪贴板和分享却是马上生效的，AI 工具试运行时没有人看着 */
+    @Test
+    fun aRunStartedByAnAiToolCanAskButNotCopy() = runBlocking {
+        val question = json("""{"title":"确定吗"}""")
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertEquals(JsonPrimitive(true), broker.handle(manifest.id, "ui.dialog", question))
+            for (call in listOf("ui.copy", "ui.share")) assertEquals(
+                call, "a run started by an AI tool cannot copy or share, the user has to tap it on the phone", refusal(call, json("""{"text":"a"}"""))
+            )
+            attention.during(manifest.id, ModTrigger.Tap) { broker.handle(manifest.id, "ui.copy", json("""{"text":"b"}""")) }
+        }
+        assertEquals(listOf("copy:Test:b"), services.calls)
+        attention.end(manifest.id)
+        assertThrows(IOException::class.java) { send("ui.dialog", question) }
+        Unit
+    }
+
     @Test
     fun closingADialogEndsTheTurn() = runBlocking {
         services.answer = null
-        attention.during(manifest.id) {
+        attention.during(manifest.id, ModTrigger.Tap) {
             val question = json("""{"title":"确定吗"}""")
             assertEquals(JsonNull, broker.handle(manifest.id, "ui.dialog", question))
             assertThrows(IOException::class.java) { runBlocking { broker.handle(manifest.id, "ui.dialog", question) } }
