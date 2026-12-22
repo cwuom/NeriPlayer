@@ -104,19 +104,20 @@ internal class ModStore(private val root: File) {
     class ReplacedScript internal constructor(private val folder: File, private val installed: String?) {
         private val waiting = File(folder, REPLACED_SCRIPT)
 
-        /** 更新成功了，换下来的那份从这时起才算“上一版” */
+        /** 更新成功了，换下来的那份从这时起才算“上一版”。挪不动也不要紧，找上一版时会先看它 */
         fun keep() {
-            if (waiting.exists()) waiting.moveTo(File(folder, EARLIER_SCRIPT))
+            if (!waiting.exists()) return
+            try {
+                Files.move(waiting.toPath(), File(folder, EARLIER_SCRIPT).toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: IOException) {
+                NPLogger.w(TAG, "cannot rename the previous script", error)
+            }
         }
 
         fun restore() {
             val script = File(folder, SCRIPT)
             if (installed == null) script.delete() else script.writeTextAtomically(installed)
             waiting.delete()
-        }
-
-        private fun File.moveTo(target: File) {
-            Files.move(toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
