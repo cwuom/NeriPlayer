@@ -70,12 +70,15 @@ class ModelDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
         var nextUpdate = 0L
         // 总控的方法都要在主线程调用
         return withContext(Dispatchers.Main.immediate) {
-            task.run { download ->
+            val outcome = task.run { download ->
                 val now = SystemClock.elapsedRealtime()
                 if (now >= nextUpdate) {
                     nextUpdate = now + if (show(model, download)) NOTIFICATION_INTERVAL_MS else REFUSED_INTERVAL_MS
                 }
             }
+            // 趁还在主线程就划掉，用户紧接着重新下载时 start() 才会另排一个
+            running.remove(model, id)
+            outcome
         }
     }
 
