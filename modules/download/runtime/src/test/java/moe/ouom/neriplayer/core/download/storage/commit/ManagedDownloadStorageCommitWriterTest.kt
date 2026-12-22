@@ -337,12 +337,31 @@ class ManagedDownloadStorageCommitWriterTest {
         assertFalse(target.exists())
         assertFalse(marker.exists())
 
-        // 还没记身份就被杀：空文件也可能是别的应用建的，证明不了就不删，只清掉标记
+        // 还没记身份就被杀：空文件也可能是别的应用建的，不删，改名挪开，正式名字空出来
         target.writeText("")
+        val emptyFileKey = key()
         marker.writeText("\n" + content)
+        // 刚被动过：可能还有应用开着在写，先不挪
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertTrue(target.exists() && marker.exists())
+        target.setLastModified(System.currentTimeMillis() - 2 * SET_ASIDE_QUIET_MS)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(marker.exists())
+        val aside = root.listFiles().orEmpty().single()
+        assertTrue(aside.name.startsWith(".np-") && aside.name.endsWith(".unclaimed"))
+        assertEquals(
+            emptyFileKey,
+            java.nio.file.Files.readAttributes(
+                aside.toPath(),
+                java.nio.file.attribute.BasicFileAttributes::class.java
+            ).fileKey().toString()
+        )
+
+        // 没有标记的空文件和这次写入无关：不动它
+        target.writeText("")
         assertFalse(recoverInterruptedExclusiveCreate(target))
         assertTrue(target.exists())
-        assertFalse(marker.exists())
 
         // 已经写完整（只是标记没删掉）：保留
         target.writeText(content)
@@ -367,6 +386,121 @@ class ManagedDownloadStorageCommitWriterTest {
         marker.writeText("(dev=1,ino=1)\n" + content)
         assertFalse(recoverInterruptedExclusiveCreate(target))
         assertTrue(target.exists())
+    }
+
+    @Test
+    fun `a file set aside before a kill is settled on the next recovery without replacing anything`() {
+        val root = tempFolder.newFolder("set-aside")
+        val target = File(root, "song.npmeta.json")
+        val marker = exclusiveCreateMarker(target)
+        val record = SetAsideRecord(listOf(java.util.UUID.randomUUID().toString()))
+        val aside = record.files(target).single()
+        fun remember() = marker.writeText(record.firstLine() + "\n{\"title\":\"song\"}")
+        fun settleOld(): Boolean {
+            target.setLastModified(System.currentTimeMillis() - 2 * SET_ASIDE_QUIET_MS)
+            return recoverInterruptedExclusiveCreate(target)
+        }
+
+        // 改名后、放回前被杀，而别的应用已经写进了内容：原名空着就放回去
+        aside.writeText("theirs")
+        remember()
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("theirs", target.readText())
+        assertEquals("theirs", aside.readText())
+        assertFalse(marker.exists())
+
+        // 已经放回完整、只是标记没删掉：到此为止
+        remember()
+        assertFalse(settleOld())
+        assertEquals(setOf(target.name, aside.name), root.list().orEmpty().toSet())
+
+        // 放回时刚占住原名或写到一半就被杀：再挪开一次，接着放回，哪份都不删
+        listOf("", "the").forEach { unfinished ->
+            target.writeText(unfinished)
+            remember()
+            assertFalse(recoverInterruptedExclusiveCreate(target))
+            assertEquals(unfinished, target.readText())
+            assertTrue(marker.exists())
+            assertFalse(settleOld())
+            assertEquals("theirs", target.readText())
+            assertEquals("theirs", aside.readText())
+            assertFalse(marker.exists())
+            val again = root.listFiles().orEmpty().single { it != target && it != aside }
+            assertEquals(unfinished, again.readText())
+            assertTrue(again.delete())
+        }
+
+        // 原名被别的内容占着，不论长短都不动它，要放回的内容也留着
+        listOf("new", "newer content").forEach { occupant ->
+            target.writeText(occupant)
+            remember()
+            assertFalse(settleOld())
+            assertEquals(occupant, target.readText())
+            assertEquals("theirs", aside.readText())
+            assertFalse(marker.exists())
+        }
+
+        // 应用内别的写入正拿着这个名字的锁：什么都不动，记录留给下次
+        assertTrue(target.delete())
+        remember()
+        moe.ouom.neriplayer.core.download.storage.backend.FileStorageMutationLocks.withTargetLockBlocking(target) {
+            assertFalse(recoverInterruptedExclusiveCreate(target))
+        }
+        assertFalse(target.exists())
+        assertTrue(marker.exists())
+
+        // 挪开的文件一直是空的：名字空出来，空文件留着
+        aside.writeText("")
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertTrue(aside.exists())
+        assertFalse(marker.exists())
+        assertTrue(aside.delete())
+    }
+
+    @Test
+    fun `an empty leftover is set aside again when the kill came before the rename`() {
+        val root = tempFolder.newFolder("set-aside-retry")
+        val target = File(root, "song.npmeta.json")
+        val marker = exclusiveCreateMarker(target)
+        val record = SetAsideRecord(List(2) { java.util.UUID.randomUUID().toString() })
+        val (first, second) = record.files(target)
+        fun remember() = marker.writeText(record.firstLine() + "\ncontent")
+
+        // 挪了两次，后一次挪开的是前一次内容的一部分：放回完整的那份
+        first.writeText("theirs")
+        second.writeText("the")
+        remember()
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("theirs", target.readText())
+
+        // 后一次挪开的是别的内容：放回较新的那份
+        assertTrue(target.delete())
+        second.writeText("newer")
+        remember()
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("newer", target.readText())
+        assertTrue(first.delete() && second.delete())
+
+        // 记了去向、还没改名就被杀，原名下的空文件还在：重新挪一次，名字空出来
+        target.writeText("")
+        target.setLastModified(System.currentTimeMillis() - 2 * SET_ASIDE_QUIET_MS)
+        remember()
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(marker.exists())
+        assertTrue(root.list().orEmpty().single().endsWith(".unclaimed"))
+    }
+
+    @Test
+    fun `set aside record survives the marker format and rejects anything else`() {
+        val tokens = List(2) { java.util.UUID.randomUUID().toString() }
+        listOf(tokens.take(1), tokens).map(::SetAsideRecord).forEach { record ->
+            assertEquals(record, SetAsideRecord.parse(record.firstLine()))
+        }
+        listOf("", "(dev=1,ino=2)", "unclaimed", "unclaimed ", "unclaimed ../other").forEach { line ->
+            assertNull(SetAsideRecord.parse(line))
+        }
     }
 
     @Test

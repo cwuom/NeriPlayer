@@ -580,6 +580,64 @@ class ManagedDownloadStorageMigrationCompatGroup2Test : ManagedDownloadStorageMi
     }
 
     @Test
+    fun `an ordinary resume passes its target checks to the deletion guard`() = runBlocking {
+        val directory = Files.createTempDirectory("neriplayer-migration-target-check").toFile()
+        try {
+            val sourceFile = File(directory, "source.mp3").apply { writeText("same") }
+            val sourceEntry = StoredEntry(
+                name = sourceFile.name,
+                reference = sourceFile.absolutePath,
+                mediaUri = sourceFile.toURI().toString(),
+                localFilePath = sourceFile.absolutePath,
+                sizeBytes = sourceFile.length(),
+                lastModifiedMs = sourceFile.lastModified()
+            )
+            val asked = mutableListOf<String>()
+            var guardChecks: List<Boolean?> = emptyList()
+            val finalizer = ManagedDownloadMigrationFinalizer(
+                tag = "ManagedDownloadStorageMigrationCompatTest",
+                rewriteParallelism = { 1 },
+                deleteParallelism = { 1 },
+                readText = { _, _ -> null },
+                entryReader = InputStreamManagedMigrationEntryReader { _, entry ->
+                    File(entry.reference).inputStream()
+                },
+                writeRootText = { _, _, _, _ -> null },
+                deleteReference = { _, _, _ -> StorageMutationResult.Deleted },
+                deleteReferences = { _, references, _, _, _, guard ->
+                    val key = references.single().externalReference
+                    guardChecks = listOf(
+                        guard?.confirmTarget?.invoke(key),
+                        guard?.targetUnchangedSinceCheck?.invoke(key),
+                        guard?.confirmTarget?.invoke("unknown")
+                    )
+                    references.associateWith { StorageMutationResult.ProviderFailure(IOException("target gone")) }
+                },
+                rewriteMetadataReferences = { raw, _ -> raw }
+            )
+
+            val result = finalizer.cleanupMigratedEntriesDetailed(
+                context = mock(Context::class.java),
+                copiedEntries = listOf(
+                    CopiedMigrationEntry(ManagedMigrationEntry(null, sourceEntry), sourceEntry, createdNew = false)
+                ),
+                sourceRoot = ManagedDownloadRootHandle.FileRoot(directory),
+                targetsAlreadyVerified = true,
+                requireUnchangedSources = true,
+                confirmTarget = { copy -> asked += copy.original.entry.name; false },
+                targetUnchangedSinceCheck = { true }
+            )
+
+            assertEquals(listOf(false, true, false), guardChecks)
+            assertEquals(listOf(sourceFile.name), asked)
+            assertEquals(1, result.retryableFailedFiles)
+            assertTrue(sourceFile.exists())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `migration removes verified source when typed cleanup is confirmed`() = runBlocking {
         val directory = Files.createTempDirectory("neriplayer-migration-delete-success").toFile()
         try {
