@@ -13,8 +13,11 @@
     <string name="song_completion_parts">Information to complete</string>
     <string name="song_completion_part_names">Title and artist</string>
     <string name="song_completion_part_names_desc">Replace the video title and uploader</string>
+    <string name="song_completion_part_names_short">Title</string>
     <string name="song_completion_part_cover">Artwork</string>
     <string name="song_completion_part_cover_desc">Replace the video thumbnail with the album cover</string>
+    <string name="song_completion_cover_before">Now</string>
+    <string name="song_completion_cover_after">New</string>
     <string name="song_completion_part_lyrics">Lyrics</string>
     <string name="song_completion_part_lyrics_desc">Add lyrics and translations to songs without any</string>
     <string name="song_completion_time_words">Use word timing analysis</string>
@@ -25,6 +28,8 @@
     <string name="song_completion_redo">Match again even if already set</string>
     <string name="song_completion_redo_desc">For songs that were completed wrongly; you can review each one before saving</string>
     <string name="song_completion_background_hint">Runs in the background without interrupting playback. You can close this and come back later; nothing changes until you confirm</string>
+    <string name="song_completion_background">Runs in the background, you can close this</string>
+    <string name="song_completion_unchanged_yet">No songs have been changed yet</string>
     <string name="song_completion_start">Start matching</string>
     <string name="song_completion_no_songs">No online songs to complete in this list</string>
     <string name="song_completion_analyzing">Matching %1$d / %2$d</string>
@@ -37,6 +42,7 @@
     <string name="song_completion_filter_rest">Others</string>
     <string name="song_completion_phase_queued">Waiting</string>
     <string name="song_completion_phase_searching">Searching</string>
+    <string name="song_completion_phase_waiting">Found, waiting to listen to the vocals</string>
     <string name="song_completion_phase_listening">Listening to the vocals to time the lyrics</string>
     <string name="song_completion_phase_ready">Found: %s</string>
     <string name="song_completion_phase_complete">Already complete</string>
@@ -50,8 +56,8 @@
     <string name="song_completion_timing_unavailable">The audio was not available, so the lyrics were not checked against the vocals</string>
     <string name="song_completion_timeline_shifted">Found using the length of another version, so the timing may need calibration</string>
     <string name="song_completion_refreshing">Looking for the lyrics of this song</string>
-    <string name="song_completion_other_songs">Other possible songs</string>
-    <string name="song_completion_other_lyrics">Other lyrics</string>
+    <string name="song_completion_found_songs">Songs found</string>
+    <string name="song_completion_found_lyrics">Lyrics found</string>
     <string name="song_completion_save_hint">Shown on the player and in playlists after saving. The original title and cover can be restored in the song editor. For songs in platform playlists, the new title and cover stay on this device</string>
     <string name="song_completion_saving">Saving %1$d / %2$d</string>
     <string name="song_completion_stop_saving">Stop saving</string>

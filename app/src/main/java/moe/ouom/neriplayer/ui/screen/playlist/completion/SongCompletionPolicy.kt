@@ -24,8 +24,8 @@ internal fun List<SongItem>.inScope(scope: SongCompletionScope): List<SongItem> 
 
 /** 平台自己的歌名和歌手是准的，只有视频标题需要换 */
 internal fun wantedParts(song: SongItem, options: SongCompletionOptions): Set<SongCompletionPart> =
-    options.parts.filterTo(LinkedHashSet()) { part ->
-        when (part) {
+    SongCompletionPart.entries.filterTo(LinkedHashSet()) { part ->
+        part in options.parts && when (part) {
             SongCompletionPart.NAMES -> song.isVideoSong() && (options.redo || song.customName.isNullOrBlank())
             SongCompletionPart.COVER -> song.wantsCover(options.redo)
             SongCompletionPart.LYRICS -> options.redo || song.matchedLyric.isNullOrBlank()
@@ -95,6 +95,32 @@ internal fun SongCompletionItem.settled(): SongCompletionItem = copy(
     selected = confidentParts(),
     refreshing = false
 )
+
+/** 中途停下：已经找到的照样可以核对，只是没有听过；别的回到没开始的样子 */
+internal fun SongCompletionItem.interrupted(): SongCompletionItem = when (phase) {
+    SongCompletionPhase.SEARCHING -> copy(phase = SongCompletionPhase.QUEUED)
+    SongCompletionPhase.WAITING, SongCompletionPhase.LISTENING ->
+        settled().takeIf { it.phase == SongCompletionPhase.READY } ?: copy(phase = SongCompletionPhase.QUEUED)
+    else -> this
+}
+
+/**
+ * 进度页只露出最近在处理的几首：新开始的排在最上面，做完的往下沉，放不下时最早做完的先离开
+ *
+ * [previous] 是上一次的排列，还在的歌保持原来的先后，看着才像一条连续的队伍
+ */
+internal fun feedAfter(previous: List<String>, items: List<SongCompletionItem>, limit: Int): List<String> {
+    val phases = items.associate { it.key to it.phase }
+    val staying = previous.filter { it in phases }
+    val known = staying.toSet()
+    val entering = items.filter { it.phase.working && it.key !in known }.map { it.key }.asReversed()
+    val feed = (entering + staying).toMutableList()
+    while (feed.size > limit) {
+        val oldestIdle = feed.indexOfLast { phases[it]?.working != true }
+        feed.removeAt(if (oldestIdle >= 0) oldestIdle else feed.lastIndex)
+    }
+    return feed
+}
 
 internal enum class SongCompletionFilter { ALL, READY, ATTENTION, REST }
 

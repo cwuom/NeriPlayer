@@ -37,6 +37,8 @@ class SongCompletionPolicyTest {
     fun `only what is missing is looked for`() {
         val options = SongCompletionOptions()
         assertEquals(setOf(NAMES, COVER, LYRICS), wantedParts(video(1), options))
+        val toggled = options.copy(parts = options.parts - NAMES + NAMES)
+        assertEquals("always in the same order", listOf(NAMES, COVER, LYRICS), wantedParts(video(1), toggled).toList())
         assertEquals(setOf(COVER), wantedParts(video(1).copy(customName = "晴天", matchedLyric = "[00:01.00]a"), options))
         assertEquals(setOf(NAMES, COVER, LYRICS), wantedParts(video(1).copy(customName = "错", customCoverUrl = "c"), options.copy(redo = true)))
         assertEquals("platform titles are already right", setOf(LYRICS), wantedParts(cloudSong(1), options.copy(redo = true)))
@@ -89,6 +91,64 @@ class SongCompletionPolicyTest {
         assertEquals(setOf(COVER), found(null).copy(song = same).offered)
         assertEquals(SongCompletionPhase.NO_MATCH, found(null).copy(song = same, tracks = emptyList()).settled().phase)
     }
+
+    @Test
+    fun `stopping only keeps songs that have something to save`() {
+        val waiting = found(lyrics()).copy(phase = SongCompletionPhase.WAITING)
+        assertEquals(SongCompletionPhase.READY, waiting.interrupted().phase)
+        assertEquals(SongCompletionPhase.READY, waiting.copy(phase = SongCompletionPhase.LISTENING).interrupted().phase)
+        val nothing = waiting.copy(tracks = emptyList(), lyrics = emptyList())
+        assertEquals(SongCompletionPhase.QUEUED, nothing.interrupted().phase)
+        assertEquals(SongCompletionPhase.QUEUED, waiting.copy(phase = SongCompletionPhase.SEARCHING).interrupted().phase)
+        assertEquals(SongCompletionPhase.COMPLETE, waiting.copy(phase = SongCompletionPhase.COMPLETE).interrupted().phase)
+    }
+
+    @Test
+    fun `the newest song enters the feed on top and finished songs leave first`() {
+        val busy = SongCompletionPhase.SEARCHING
+        val done = SongCompletionPhase.READY
+        val start = feedAfter(emptyList(), feed(busy, busy, SongCompletionPhase.QUEUED), limit = 3)
+        assertEquals(listOf("1", "0"), start)
+        val next = feedAfter(start, feed(done, busy, busy), limit = 3)
+        assertEquals(listOf("2", "1", "0"), next)
+        assertEquals("the oldest finished one goes", listOf("3", "2", "1"), feedAfter(next, feed(done, busy, done, busy), limit = 3))
+        assertEquals("one that is still running stays", listOf("3", "2", "0"), feedAfter(next, feed(busy, done, done, busy), limit = 3))
+        assertEquals("all running", listOf("3", "2", "1"), feedAfter(next, feed(busy, busy, busy, busy), limit = 3))
+        assertEquals("songs of another batch are gone", listOf("0"), feedAfter(next, feed(done), limit = 3))
+    }
+
+    @Test
+    fun `progress counts what the current step has finished`() {
+        val items = feed(SongCompletionPhase.SAVED, SongCompletionPhase.FAILED, SongCompletionPhase.SAVING, SongCompletionPhase.READY)
+            .map { it.copy(selected = setOf(COVER)) } + feed(SongCompletionPhase.NO_MATCH).map { it.copy(key = "x") }
+        val session = SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.SAVING, items)
+        assertEquals(2 to 4, session.doneCount to session.stepTotal)
+        assertEquals(0.5f, session.progress)
+        assertEquals(1, session.workingCount)
+        assertEquals(4 to 5, session.copy(stage = SongCompletionStage.ANALYZING).let { it.doneCount to it.stepTotal })
+        assertEquals(0f, session.copy(items = emptyList()).progress)
+    }
+
+    @Test
+    fun `the finished page shows the covers the songs have now`() {
+        val saved = found(null).copy(phase = SongCompletionPhase.SAVED)
+        val items = listOf(
+            saved.copy(selected = setOf(COVER)), saved.copy(selected = setOf(COVER)), saved, saved.copy(phase = SongCompletionPhase.FAILED, song = video(9))
+        )
+        assertEquals(listOf("https://n.test/晴天.jpg", "https://b.test/1.jpg"), items.finishedCovers())
+        assertEquals(5, List(8) { saved.copy(song = video(it.toLong())) }.finishedCovers().size)
+    }
+
+    @Test
+    fun `an opened row is pushed up only as far as its title`() {
+        assertEquals(0, rowOverflow(top = 100, height = 200, viewportEnd = 400))
+        assertEquals(50, rowOverflow(top = 250, height = 200, viewportEnd = 400))
+        assertEquals("taller than the list", 100, rowOverflow(top = 100, height = 900, viewportEnd = 400))
+        assertEquals("already above the edge", 0, rowOverflow(top = -20, height = 900, viewportEnd = 400))
+    }
+
+    private fun feed(vararg phases: SongCompletionPhase) =
+        phases.mapIndexed { index, phase -> found(null).copy(key = "$index", phase = phase) }
 
     private fun found(lyrics: moe.ouom.neriplayer.platform.completion.CompletedLyrics?) = SongCompletionItem(
         key = "1", song = video(1), phase = SongCompletionPhase.READY, wanted = setOf(NAMES, COVER, LYRICS),

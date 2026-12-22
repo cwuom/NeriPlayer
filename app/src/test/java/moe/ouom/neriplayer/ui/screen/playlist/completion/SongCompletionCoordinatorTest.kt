@@ -90,6 +90,23 @@ class SongCompletionCoordinatorTest {
     }
 
     @Test
+    fun `one song is listened to while the others wait, and stopping keeps what was found`() = runTest {
+        val ports = FakePorts(listens = true).apply { hearing = CompletableDeferred() }
+        val coordinator = coordinator(ports)
+        coordinator.start(listOf(video(1), video(2)), SongCompletionOptions(timeWords = true))
+        runCurrent()
+        assertEquals(SongCompletionPhase.LISTENING, coordinator.item(1).phase)
+        assertEquals(SongCompletionPhase.WAITING, coordinator.item(2).phase)
+        assertEquals("a waiting song is not finished yet", 0, coordinator.session.value?.analyzedCount)
+
+        coordinator.cancel()
+        advanceUntilIdle()
+        assertEquals(listOf(1L), ports.listened)
+        assertEquals(SongCompletionStage.REVIEW, coordinator.session.value?.stage)
+        listOf(1L, 2L).forEach { assertEquals(everything, coordinator.item(it).selected) }
+    }
+
+    @Test
     fun `without the model nothing is listened to`() = runTest {
         val ports = FakePorts(listens = false)
         val coordinator = coordinator(ports)

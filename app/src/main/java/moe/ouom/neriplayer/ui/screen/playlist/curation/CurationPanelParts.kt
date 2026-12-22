@@ -95,26 +95,18 @@ internal fun CurationSheetFrame(
 }
 
 @Composable
-internal fun CurationSheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
+internal fun CurationSheetHeader(
+    title: String,
+    subtitle: String,
+    onClose: () -> Unit,
+    badge: @Composable () -> Unit = { CurationSheetBadge() }
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        badge()
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
@@ -130,13 +122,32 @@ internal fun CurationSheetHeader(title: String, subtitle: String, onClose: () ->
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
         HapticIconButton(onClick = onClose) {
             Icon(Icons.Filled.Close, contentDescription = stringResource(CoreCommonR.string.cd_close))
         }
+    }
+}
+
+@Composable
+private fun CurationSheetBadge() {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.AutoAwesome,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 

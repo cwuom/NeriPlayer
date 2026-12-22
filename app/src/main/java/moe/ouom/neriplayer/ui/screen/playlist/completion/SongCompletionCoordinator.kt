@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -25,7 +27,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 /**
  * 进程级的批量补全会话，关掉面板或离开歌单都不会中断，再打开时接着看
  *
- * 搜索几首一起做；听歌声一次只能听一首，在 [SongCompletionPorts.timeLyrics] 里排队。
+ * 搜索几首一起做；听歌声一次只能听一首，其余的排队等着。
  * 没有用户点头，什么都不会写进歌曲
  */
 class SongCompletionCoordinator(
@@ -105,7 +107,7 @@ class SongCompletionCoordinator(
         }
         val waiting = changed?.takeIf { it.refreshing } ?: return
         scope.launch {
-            val found = analyzer.lyricsFor(waiting, current.options, current.listens) {}
+            val found = analyzer.lyricsFor(waiting, current.options, current.listens)
             // 等的时候可能又换了一首，或者改过勾选，只补上歌词
             review(key, current.id) { item ->
                 if (!item.refreshing || item.trackIndex != index) return@review item
@@ -150,6 +152,7 @@ class SongCompletionCoordinator(
                 current.copy(listens = listens, items = current.items.mapIndexed { index, item -> item.copy(song = songs.getOrElse(index) { item.song }) })
             }
             val searches = Semaphore(PARALLEL_SEARCHES)
+            val ears = Mutex()
             coroutineScope {
                 session.items.forEachIndexed { index, queued ->
                     launch {
@@ -158,10 +161,17 @@ class SongCompletionCoordinator(
                             update(session.id, item.key) { it.copy(phase = SongCompletionPhase.SEARCHING) }
                             analyzer.search(item, session.options, listens)
                         }
-                        val settled = analyzer.listen(found, listens) {
-                            update(session.id, item.key) { it.copy(phase = SongCompletionPhase.LISTENING) }
+                        if (!analyzer.needsListening(found, listens)) {
+                            val settled = analyzer.listen(found, listens)
+                            update(session.id, item.key) { settled }
+                            return@launch
                         }
-                        update(session.id, item.key) { settled }
+                        update(session.id, item.key) { found.copy(phase = SongCompletionPhase.WAITING) }
+                        ears.withLock {
+                            update(session.id, item.key) { it.copy(phase = SongCompletionPhase.LISTENING) }
+                            val heard = analyzer.listen(found, listens)
+                            update(session.id, item.key) { heard }
+                        }
                     }
                 }
             }
@@ -178,9 +188,7 @@ class SongCompletionCoordinator(
             current.copy(
                 stage = SongCompletionStage.REVIEW,
                 cancelled = cancelled,
-                items = current.items.map {
-                    if (it.phase == SongCompletionPhase.SEARCHING || it.phase == SongCompletionPhase.LISTENING) it.copy(phase = SongCompletionPhase.QUEUED) else it
-                }
+                items = current.items.map(SongCompletionItem::interrupted)
             )
         }
         val phases = mutableSession.value?.takeIf { it.id == sessionId }?.items.orEmpty().groupingBy { it.phase }.eachCount()

@@ -52,6 +52,9 @@ internal class FakePorts(
     /** 不为空时，查找和保存停在这里 */
     var gate: CompletableDeferred<Unit>? = null
 
+    /** 不为空时，听歌声停在这里 */
+    var hearing: CompletableDeferred<Unit>? = null
+
     override suspend fun canListen() = listens
     override suspend fun withSaved(songs: List<SongItem>) = songs.map(saved)
     override suspend fun findTracks(query: SongCompletionQuery): List<CompletedTrack> {
@@ -67,6 +70,7 @@ internal class FakePorts(
 
     override suspend fun timeLyrics(song: SongItem, candidates: List<CompletedLyrics>): SongLyricTiming {
         listened += song.id
+        hearing?.await()
         return timing(candidates)
     }
 

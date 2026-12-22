@@ -13,8 +13,11 @@
     <string name="song_completion_parts">补全哪些信息</string>
     <string name="song_completion_part_names">歌名和歌手</string>
     <string name="song_completion_part_names_desc">把视频标题和 UP 主换成歌名和歌手</string>
+    <string name="song_completion_part_names_short">歌名</string>
     <string name="song_completion_part_cover">封面</string>
     <string name="song_completion_part_cover_desc">把视频截图换成专辑封面</string>
+    <string name="song_completion_cover_before">现在</string>
+    <string name="song_completion_cover_after">换成</string>
     <string name="song_completion_part_lyrics">歌词</string>
     <string name="song_completion_part_lyrics_desc">给还没有歌词的歌配上歌词和翻译</string>
     <string name="song_completion_time_words">结合逐词分析</string>
@@ -25,6 +28,8 @@
     <string name="song_completion_redo">已有的也重新匹配</string>
     <string name="song_completion_redo_desc">补错了时使用，保存前可以逐首核对</string>
     <string name="song_completion_background_hint">在后台进行，不影响播放。可以先关掉，稍后回来核对；你确认之前不会改动任何歌曲</string>
+    <string name="song_completion_background">在后台进行，可以先关掉面板</string>
+    <string name="song_completion_unchanged_yet">还没有改动任何歌曲</string>
     <string name="song_completion_start">开始匹配</string>
     <string name="song_completion_no_songs">当前列表没有可以补全的在线歌曲</string>
     <string name="song_completion_analyzing">正在匹配 %1$d / %2$d</string>
@@ -37,6 +42,7 @@
     <string name="song_completion_filter_rest">其余</string>
     <string name="song_completion_phase_queued">等待匹配</string>
     <string name="song_completion_phase_searching">正在搜索</string>
+    <string name="song_completion_phase_waiting">已找到，等着听歌声</string>
     <string name="song_completion_phase_listening">正在听歌声，对齐歌词</string>
     <string name="song_completion_phase_ready">已找到 %s</string>
     <string name="song_completion_phase_complete">信息已经完整</string>
@@ -50,8 +56,8 @@
     <string name="song_completion_timing_unavailable">没能取到音频，歌词没有和歌声核对过</string>
     <string name="song_completion_timeline_shifted">歌词按另一个版本的时长找到，时间可能要校准</string>
     <string name="song_completion_refreshing">正在找这首歌的歌词</string>
-    <string name="song_completion_other_songs">其他可能的歌曲</string>
-    <string name="song_completion_other_lyrics">其他歌词</string>
+    <string name="song_completion_found_songs">找到的歌曲</string>
+    <string name="song_completion_found_lyrics">找到的歌词</string>
     <string name="song_completion_save_hint">保存后会显示在播放页和歌单里，原来的标题和封面可以在歌曲编辑中恢复。平台歌单里的歌，换上的歌名和封面只记在这台设备上</string>
     <string name="song_completion_saving">正在保存 %1$d / %2$d</string>
     <string name="song_completion_stop_saving">停止保存</string>

@@ -45,6 +45,9 @@ sealed interface SongLyricTiming {
 enum class SongCompletionPhase {
     QUEUED,
     SEARCHING,
+
+    /** 找到了，排队等着听歌声；一次只能听一首 */
+    WAITING,
     LISTENING,
 
     /** 至少找到了一部分 */
@@ -57,6 +60,9 @@ enum class SongCompletionPhase {
     SAVED,
     FAILED
 }
+
+internal val SongCompletionPhase.working: Boolean
+    get() = this == SongCompletionPhase.SEARCHING || this == SongCompletionPhase.LISTENING || this == SongCompletionPhase.SAVING
 
 data class SongCompletionItem(
     val key: String,
@@ -137,8 +143,16 @@ data class SongCompletionSession(
     val failedCount: Int get() = count(SongCompletionPhase.FAILED)
     val settledCount: Int get() = savedCount + failedCount
     val analyzedCount: Int
-        get() = total - count(SongCompletionPhase.QUEUED) - count(SongCompletionPhase.SEARCHING) - count(SongCompletionPhase.LISTENING)
+        get() = total - count(SongCompletionPhase.QUEUED) - count(SongCompletionPhase.WAITING) - workingCount
+
+    /** 这一刻手上正在处理的 */
+    val workingCount: Int get() = SongCompletionPhase.entries.sumOf { if (it.working) count(it) else 0 }
     val busy: Boolean get() = stage == SongCompletionStage.ANALYZING || stage == SongCompletionStage.SAVING
+
+    /** 这一步做完了多少，一共多少 */
+    val doneCount: Int get() = if (stage == SongCompletionStage.SAVING) settledCount else analyzedCount
+    val stepTotal: Int get() = if (stage == SongCompletionStage.SAVING) selectedCount else total
+    val progress: Float get() = if (stepTotal > 0) doneCount.toFloat() / stepTotal else 0f
 
     fun count(phase: SongCompletionPhase): Int = phaseCounts[phase.ordinal]
 }

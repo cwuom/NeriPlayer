@@ -1,21 +1,23 @@
 package moe.ouom.neriplayer.ui.screen.playlist.completion
 
 import android.app.Application
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,22 +37,25 @@ class SongCompletionContentTest {
 
     @Test
     fun `the setup follows the chosen scope and needs something to complete`() {
-        var options by mutableStateOf(SongCompletionOptions())
-        var started = false
-        composeRule.setContent {
-            SongCompletionConfigureContent(listOf(video(1), cloudSong(2), cloudSong(3)), options, { options = it }) { started = true }
-        }
+        val coordinator = show(FakePorts().apply { gate = CompletableDeferred() }, listOf(video(1), cloudSong(2), cloudSong(3)))
 
         startButton(1).assertIsEnabled()
         composeRule.onNodeWithText(text(R.string.song_completion_scope_all, 3)).performClick()
-        assertEquals(SongCompletionScope.ALL_ONLINE, options.scope)
-        startButton(3).performClick()
-        assertTrue(started)
+        startButton(3).assertIsEnabled()
 
-        listOf(R.string.song_completion_part_names, R.string.song_completion_part_cover, R.string.song_completion_part_lyrics)
-            .forEach { composeRule.onNodeWithText(text(it)).performScrollTo().performClick() }
-        assertTrue(options.parts.isEmpty())
+        val parts = listOf(R.string.song_completion_part_names, R.string.song_completion_part_cover, R.string.song_completion_part_lyrics)
+        parts.forEach { composeRule.onNodeWithText(text(it)).performScrollTo().assertIsOn().performClick() }
+        composeRule.onNodeWithText(text(R.string.song_completion_part_lyrics_desc)).assertIsDisplayed()
         startButton(3).assertIsNotEnabled()
+        composeRule.onNodeWithText(text(R.string.song_completion_part_cover)).performClick()
+        startButton(3).performClick()
+
+        composeRule.onNodeWithText(text(R.string.song_completion_analyzing, 2, 3)).assertIsDisplayed()
+        assertEquals(setOf(SongCompletionPart.COVER), coordinator.session.value?.options?.parts)
+        composeRule.onNodeWithText(text(R.string.song_completion_stop_analyzing)).performClick()
+        composeRule.onNodeWithText(text(R.string.song_completion_stopped)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(CoreCommonR.string.action_cancel)).performClick()
+        startButton(3).assertIsDisplayed()
     }
 
     @Test
@@ -59,44 +64,90 @@ class SongCompletionContentTest {
             tracks = { listOf(track(), track("七里香", EditableLyricMatchConfidence.LOW)) },
             lyrics = { listOf(lyrics("[00:01.00]${it.title}第一句", timelineFits = false)) }
         )
-        val coordinator = SongCompletionCoordinator(ports, CoroutineScope(Dispatchers.Unconfined))
-        coordinator.start(listOf(video(1, "原来的标题"), video(2, "另一个")), SongCompletionOptions())
-        composeRule.setContent {
-            val session by coordinator.session.collectAsState()
-            session?.let { SongCompletionReviewContent(it, coordinator) }
-        }
+        val coordinator = show(ports, listOf(video(1, "原来的标题"), video(2, "另一个")))
+        startButton(2).performClick()
 
         composeRule.onNodeWithText(text(R.string.song_completion_original_title, "原来的标题")).assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("晴天第一句").assertIsDisplayed()
+        composeRule.onNodeWithText("晴天第一句").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.song_completion_timeline_shifted)).assertIsDisplayed()
         composeRule.onNodeWithText("七里香").performScrollTo().performClick()
         composeRule.onNodeWithText("七里香第一句").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText(application.resources.getQuantityString(R.plurals.song_completion_save_count, 2, 2)).performClick()
+        saveButton(2).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("七里香", "晴天"), ports.written.map { it.second.title })
+        composeRule.onNodeWithText(application.resources.getQuantityString(R.plurals.song_completion_saved_count, 2, 2)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(CoreCommonR.string.action_done)).performClick()
+        assertTrue(closed)
+        assertEquals(SongCompletionStage.FINISHED, coordinator.session.value?.stage)
     }
 
     @Test
-    fun `progress and results describe every song`() {
-        val phases = SongCompletionPhase.entries.mapIndexed { index, phase ->
+    fun `leaving a song out shows it unchanged and lowers the count`() {
+        show(FakePorts(), listOf(video(1, "原来的标题"), video(2, "另一个")))
+        startButton(2).performClick()
+        saveButton(2).assertIsEnabled()
+
+        composeRule.onAllNodes(isToggleable())[0].performClick()
+        composeRule.onNodeWithText("原来的标题").assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.song_completion_phase_ready, "晴天 - 周杰伦")).assertIsDisplayed()
+        saveButton(1).assertIsEnabled()
+        composeRule.onNodeWithText(text(CoreCommonR.string.action_select_all)).performClick()
+        composeRule.onNodeWithText(text(CoreCommonR.string.action_deselect_all)).performClick()
+        saveButton(0).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `failed songs are listed and can be tried again`() {
+        val ports = FakePorts().apply { failing += 2L }
+        show(ports, listOf(video(1), video(2, "存不了的歌")))
+        startButton(2).performClick()
+        saveButton(2).performClick()
+
+        composeRule.onNodeWithText(text(R.string.song_completion_phase_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText("存不了的歌").assertIsDisplayed()
+        ports.failing.clear()
+        composeRule.onNodeWithText(text(R.string.local_curation_retry_failed)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(text(R.string.song_completion_phase_failed)).assertDoesNotExist()
+        assertEquals(listOf(1L, 2L), ports.written.map { it.first })
+    }
+
+    @Test
+    fun `progress shows the songs in hand and every outcome`() {
+        val items = SongCompletionPhase.entries.mapIndexed { index, phase ->
             SongCompletionItem("$index", video(index.toLong(), "歌$index"), phase, tracks = listOf(track("找到的歌")))
         }
-        var stage by mutableStateOf(SongCompletionStage.ANALYZING)
         composeRule.setContent {
-            val session = SongCompletionSession(1, SongCompletionOptions(), stage, phases)
-            if (stage == SongCompletionStage.FINISHED) SongCompletionFinishedContent(session, {}, {})
-            else SongCompletionProgressContent(session, saving = false, onStop = {})
+            SongCompletionProgressContent(SongCompletionSession(1, SongCompletionOptions(), SongCompletionStage.ANALYZING, items), saving = false)
         }
 
-        composeRule.onNodeWithText(text(R.string.song_completion_analyzing, 6, 9)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.song_completion_phase_listening)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.song_completion_phase_ready, "找到的歌 - 周杰伦")).performScrollTo().assertIsDisplayed()
-
-        stage = SongCompletionStage.FINISHED
-        composeRule.onNodeWithText(text(R.string.song_completion_phase_failed)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.local_curation_retry_failed)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.song_completion_analyzing, 5, 10)).assertIsDisplayed()
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
+        listOf(R.string.song_completion_phase_searching, R.string.song_completion_phase_listening, R.string.song_completion_phase_saving)
+            .forEach { composeRule.onNodeWithText(text(it)).assertIsDisplayed() }
+        composeRule.onNodeWithText(text(R.string.song_completion_stat_ready, 1)).assertIsDisplayed()
     }
+
+    @Test
+    fun `the primary button gives way to the secondary one`() {
+        assertEquals(1f, primaryShare(hasSecondary = false, hasPrimary = true))
+        assertEquals(0f, primaryShare(hasSecondary = true, hasPrimary = false))
+        assertTrue(primaryShare(hasSecondary = true, hasPrimary = true) in 0.5f..0.9f)
+        assertEquals("both are fully visible side by side", 1f, buttonAlpha(share = 0.4f, settledShare = 0.4f))
+        assertEquals("gone before its text is squeezed", 0f, buttonAlpha(share = 0.1f, settledShare = 0.4f))
+    }
+
+    private var closed = false
+
+    private fun show(ports: FakePorts, songs: List<SongItem>): SongCompletionCoordinator {
+        val coordinator = SongCompletionCoordinator(ports, CoroutineScope(Dispatchers.Unconfined))
+        composeRule.setContent { Column { SongCompletionPanel(songs, coordinator) { closed = true } } }
+        return coordinator
+    }
+
+    private fun saveButton(count: Int) =
+        composeRule.onNodeWithText(application.resources.getQuantityString(R.plurals.song_completion_save_count, count, count))
 
     private fun startButton(count: Int) = composeRule.onNodeWithText(
         "${text(R.string.song_completion_start)} · ${application.resources.getQuantityString(R.plurals.song_completion_song_count, count, count)}"

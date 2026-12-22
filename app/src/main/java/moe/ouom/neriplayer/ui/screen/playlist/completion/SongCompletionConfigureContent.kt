@@ -9,7 +9,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -19,10 +18,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -31,15 +31,15 @@ import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.ui.component.common.SwappingText
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentStatusContent
 import moe.ouom.neriplayer.ui.component.lyrics.installStatus
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricAlignController
 import moe.ouom.neriplayer.ui.component.lyrics.rememberWordAlignmentActions
-import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationHintCard
 import moe.ouom.neriplayer.ui.screen.playlist.curation.CurationSwitchRow
 import moe.ouom.neriplayer.ui.screen.playlist.curation.localCurationMaxHeight
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.R as AppR
 
@@ -47,46 +47,31 @@ import moe.ouom.neriplayer.R as AppR
 internal fun SongCompletionConfigureContent(
     songs: List<SongItem>,
     options: SongCompletionOptions,
-    onOptionsChange: (SongCompletionOptions) -> Unit,
-    onStart: () -> Unit
+    onOptionsChange: (SongCompletionOptions) -> Unit
 ) {
     val videoCount = remember(songs) { songs.count(SongItem::isVideoSong) }
-    val songCount = if (options.scope == SongCompletionScope.BILIBILI) videoCount else songs.size
-    val maxHeight = localCurationMaxHeight(0.62f)
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(
-            modifier = Modifier
-                .heightIn(max = maxHeight)
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            if (videoCount in 1 until songs.size) {
-                ScopeSection(videoCount, songs.size, options.scope) { onOptionsChange(options.copy(scope = it)) }
-            }
-            PartsSection(videoCount > 0, options.parts) { onOptionsChange(options.copy(parts = it)) }
-            WordTimingSection(options.timeWords) { onOptionsChange(options.copy(timeWords = it)) }
-            SwitchCard {
-                CurationSwitchRow(
-                    title = stringResource(AppR.string.song_completion_redo),
-                    description = stringResource(AppR.string.song_completion_redo_desc),
-                    checked = options.redo,
-                    onCheckedChange = { onOptionsChange(options.copy(redo = it)) }
-                )
-            }
-            CurationHintCard(text = stringResource(AppR.string.song_completion_background_hint))
+    val scroll = rememberScrollState()
+    Column(
+        modifier = Modifier
+            .heightIn(max = localCurationMaxHeight(0.62f))
+            .scrollEdgeFade(scroll)
+            .verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        if (videoCount in 1 until songs.size) {
+            ScopeSection(videoCount, songs.size, options.scope) { onOptionsChange(options.copy(scope = it)) }
         }
-        MiuixSettingsButton(
-            onClick = onStart,
-            enabled = songCount > 0 && options.parts.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                if (songCount == 0) stringResource(AppR.string.song_completion_no_songs)
-                else stringResource(AppR.string.song_completion_start) + " · " +
-                    pluralStringResource(AppR.plurals.song_completion_song_count, songCount, songCount)
+        PartsSection(videoCount > 0, options.parts) { onOptionsChange(options.copy(parts = it)) }
+        SwitchCard {
+            WordTimingSwitch(options.timeWords) { onOptionsChange(options.copy(timeWords = it)) }
+            CurationSwitchRow(
+                title = stringResource(AppR.string.song_completion_redo),
+                description = stringResource(AppR.string.song_completion_redo_desc),
+                checked = options.redo,
+                onCheckedChange = { onOptionsChange(options.copy(redo = it)) }
             )
         }
+        Note(AppR.string.song_completion_background_hint)
     }
 }
 
@@ -110,27 +95,23 @@ private fun ScopeSection(videoCount: Int, total: Int, scope: SongCompletionScope
 private fun PartsSection(hasVideos: Boolean, parts: Set<SongCompletionPart>, onChange: (Set<SongCompletionPart>) -> Unit) {
     // 只有视频标题需要换，没有视频时不必问
     val shown = SongCompletionPart.entries.filter { hasVideos || it != SongCompletionPart.NAMES }
+    var explained by remember { mutableStateOf(shown.first()) }
     Section(AppR.string.song_completion_parts) {
-        SwitchCard {
-            shown.forEach { part ->
-                CurationSwitchRow(
-                    title = stringResource(part.label),
-                    description = stringResource(part.description),
-                    checked = part in parts,
-                    onCheckedChange = { onChange(if (it) parts + part else parts - part) }
-                )
-            }
-        }
+        SongCompletionPartTiles(shown, parts, onSelect = { part, selected ->
+            explained = part
+            onChange(if (selected) parts + part else parts - part)
+        })
+        Note(explained.description)
     }
 }
 
 @Composable
-private fun WordTimingSection(checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun WordTimingSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val controller by rememberLyricAlignController()
     val setup by produceState(LyricAlignSetup(), controller) { controller?.state?.collect { value = it } }
     if (!setup.supported) return
     val installed = setup.install == KaraokeInstallState.Installed
-    SwitchCard {
+    Column {
         CurationSwitchRow(
             title = stringResource(AppR.string.song_completion_time_words),
             description = stringResource(AppR.string.song_completion_time_words_desc),
@@ -140,8 +121,8 @@ private fun WordTimingSection(checked: Boolean, onChange: (Boolean) -> Unit) {
         )
         AnimatedVisibility(
             visible = !installed && setup.install != KaraokeInstallState.Unknown,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = fadeIn() + expandVertically(NeriMotion.smooth()),
+            exit = fadeOut() + shrinkVertically(NeriMotion.smooth())
         ) {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                 WordAlignmentStatusContent(
@@ -152,8 +133,8 @@ private fun WordTimingSection(checked: Boolean, onChange: (Boolean) -> Unit) {
         }
         AnimatedVisibility(
             visible = checked && installed,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = fadeIn() + expandVertically(NeriMotion.smooth()),
+            exit = fadeOut() + shrinkVertically(NeriMotion.smooth())
         ) {
             ListeningCost(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
@@ -183,7 +164,7 @@ private fun Section(@StringRes title: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun Note(@StringRes text: Int) {
-    Text(
+    SwappingText(
         text = stringResource(text),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -197,6 +178,10 @@ private fun SwitchCard(content: @Composable () -> Unit) {
         Column { content() }
     }
 }
+
+/** 列表里地方小，只写最短的 */
+internal val SongCompletionPart.shortLabel: Int
+    @StringRes get() = if (this == SongCompletionPart.NAMES) AppR.string.song_completion_part_names_short else label
 
 internal val SongCompletionPart.label: Int
     @StringRes get() = when (this) {

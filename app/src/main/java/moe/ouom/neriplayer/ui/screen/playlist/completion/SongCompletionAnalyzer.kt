@@ -37,23 +37,21 @@ internal class SongCompletionAnalyzer(private val ports: SongCompletionPorts) {
         return if (own != null) found.copy(lyrics = listOf(own), timesOwnLyrics = true) else found.withLyrics(options, listens)
     }
 
-    /** [onListening] 在真要听的时候才调用；没有歌词可对的直接有结果 */
-    suspend fun listen(item: SongCompletionItem, listens: Boolean, onListening: () -> Unit): SongCompletionItem {
+    /** 没有歌词可对的不用听，直接有结果 */
+    fun needsListening(item: SongCompletionItem, listens: Boolean): Boolean =
+        listens && item.phase != SongCompletionPhase.COMPLETE && item.lyrics.isNotEmpty() && SongCompletionPart.LYRICS in item.wanted
+
+    suspend fun listen(item: SongCompletionItem, listens: Boolean): SongCompletionItem {
         if (item.phase == SongCompletionPhase.COMPLETE) return item
-        if (!listens || item.lyrics.isEmpty() || SongCompletionPart.LYRICS !in item.wanted) return item.settled()
-        onListening()
+        if (!needsListening(item, listens)) return item.settled()
         val timing = runCatchingNonCancellation { ports.timeLyrics(item.song, item.lyrics) }
             .onFailure { NPLogger.w(TAG, "lyrics could not be timed", it) }
             .getOrDefault(SongLyricTiming.Unavailable)
         return item.copy(timing = timing, lyricIndex = (timing as? SongLyricTiming.Timed)?.index ?: 0).settled()
     }
 
-    suspend fun lyricsFor(
-        item: SongCompletionItem,
-        options: SongCompletionOptions,
-        listens: Boolean,
-        onListening: () -> Unit
-    ): SongCompletionItem = listen(item.withLyrics(options, listens), listens, onListening)
+    suspend fun lyricsFor(item: SongCompletionItem, options: SongCompletionOptions, listens: Boolean): SongCompletionItem =
+        listen(item.withLyrics(options, listens), listens)
 
     /** 歌词那边也能给封面，所以曲库没有封面时，只要封面也得找 */
     private suspend fun SongCompletionItem.withLyrics(options: SongCompletionOptions, listens: Boolean): SongCompletionItem {
