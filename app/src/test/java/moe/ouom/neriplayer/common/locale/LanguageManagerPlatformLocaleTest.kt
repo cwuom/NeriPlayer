@@ -79,14 +79,28 @@ class LanguageManagerPlatformLocaleTest {
     }
 
     @Test
-    fun `an external per-app language change is corrected where configuration changes arrive`() {
+    fun `a translated language picked in the system settings is kept`() {
         LanguageManager.setLanguage(context, Language.CHINESE)
 
         platformLocales.set(FRENCH)
         LanguageManager.applyLanguage(context, refreshPlatformLocales = true)
+        assertEquals(Language.FRENCH, LanguageManager.getCurrentLanguage(context))
+        assertEquals(FRENCH, platformLocales.get())
+
+        platformLocales.set(CHINESE)
+        LanguageManager.init(context)
+        assertEquals(Language.CHINESE, LanguageManager.getCurrentLanguage(context))
+    }
+
+    @Test
+    fun `a language without a translation is replaced where configuration changes arrive`() {
+        LanguageManager.setLanguage(context, Language.CHINESE)
+
+        platformLocales.set(SWEDISH)
+        LanguageManager.applyLanguage(context, refreshPlatformLocales = true)
         assertEquals(CHINESE, platformLocales.get())
 
-        platformLocales.set(FRENCH)
+        platformLocales.set(SWEDISH)
         LanguageManager.init(context)
         assertEquals(CHINESE, platformLocales.get())
     }
@@ -112,5 +126,6 @@ class LanguageManagerPlatformLocaleTest {
         val CHINESE = LocaleList(Locale.forLanguageTag("zh"))
         val ENGLISH = LocaleList(Locale.forLanguageTag("en"))
         val FRENCH = LocaleList(Locale.FRENCH)
+        val SWEDISH = LocaleList(Locale.forLanguageTag("sv"))
     }
 }

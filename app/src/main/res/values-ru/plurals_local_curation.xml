@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="one">%d локальный трек</item>
+        <item quantity="few">%d локальных трека</item>
+        <item quantity="many">%d локальных треков</item>
+        <item quantity="other">%d локального трека</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="one">Выбран %d</item>
+        <item quantity="few">Выбрано %d</item>
+        <item quantity="many">Выбрано %d</item>
+        <item quantity="other">Выбрано %d</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="one">Записать %d трек</item>
+        <item quantity="few">Записать %d трека</item>
+        <item quantity="many">Записать %d треков</item>
+        <item quantity="other">Записать %d трека</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="one">Записать %d трек?</item>
+        <item quantity="few">Записать %d трека?</item>
+        <item quantity="many">Записать %d треков?</item>
+        <item quantity="other">Записать %d трека?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="one">Записан %d трек</item>
+        <item quantity="few">Записано %d трека</item>
+        <item quantity="many">Записано %d треков</item>
+        <item quantity="other">Записано %d трека</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="one">Нет доступа к папке %d трека, поэтому картинки из неё не читаются</item>
+        <item quantity="few">Нет доступа к папкам %d треков, поэтому картинки из них не читаются</item>
+        <item quantity="many">Нет доступа к папкам %d треков, поэтому картинки из них не читаются</item>
+        <item quantity="other">Нет доступа к папкам %d трека, поэтому картинки из них не читаются</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="one">%d с ошибкой</item>
+        <item quantity="few">%d с ошибкой</item>
+        <item quantity="many">%d с ошибкой</item>
+        <item quantity="other">%d с ошибкой</item>
+    </plurals>
+</resources>

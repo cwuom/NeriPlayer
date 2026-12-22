@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Estadísticas</string>
+    <string name="stats_previous_page">Página anterior</string>
+    <string name="stats_next_page">Página siguiente</string>
+    <string name="stats_load_failed">No se pudieron leer las estadísticas. Reinténtalo.</string>
+    <string name="stats_play_page">Reproducir esta página</string>
+    <string name="stats_empty">Aún no hay nada\nEscucha música para ver tus estadísticas</string>
+    <string name="stats_period_empty">Aún no hay estadísticas de este periodo</string>
+    <string name="stats_period_missing_breakdown">Los datos antiguos no tienen detalle diario\nActualiza la app en tu otro dispositivo y sincroniza</string>
+    <string name="stats_period_compat_notice">Solo muestra lo que los datos antiguos precisan</string>
+    <string name="stats_total_plays">Reproducciones</string>
+    <string name="stats_total_time">Tiempo de escucha</string>
+    <string name="stats_track_count">Canciones</string>
+    <string name="stats_top_tracks">Más escuchadas</string>
+    <string name="stats_period_day">Día</string>
+    <string name="stats_period_week">Semana</string>
+    <string name="stats_period_month">Mes</string>
+    <string name="stats_period_year">Año</string>
+    <string name="stats_period_all">Todo</string>
+    <string name="stats_sort_play_count">Por reproducciones</string>
+    <string name="stats_sort_listen_time">Por tiempo de escucha</string>
+    <string name="stats_sort_recent">Por recientes</string>
+    <string name="stats_sort_first_played">Por primera escucha</string>
+    <string name="stats_clear_title">Borrar estadísticas</string>
+    <string name="stats_clear_message">¿Borrar todas las estadísticas de escucha? No se puede deshacer.</string>
+    <string name="stats_song_first_played">Primera escucha</string>
+    <string name="stats_song_total_listen">Total escuchado</string>
+    <string name="stats_song_play_count_label">Reproducciones</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Bilinmeyen sanatçı</string>
+    <string name="music_get_detail_failed">Ayrıntılar alınamadı</string>
+    <string name="music_edit_info">Şarkı bilgisini düzenle</string>
+    <string name="music_edit_cover">Kapağı düzenle</string>
+    <string name="music_edit_title">Başlığı düzenle</string>
+    <string name="music_edit_artist">Sanatçıyı düzenle</string>
+    <string name="music_cover_url">Kapak URL\'si</string>
+    <string name="music_cover_url_hint">Kapak görseli URL\'si girin</string>
+    <string name="music_auto_fill">Otomatik doldur</string>
+    <string name="music_auto_fill_custom_title">Özel şarkı adı</string>
+    <string name="music_auto_fill_custom_title_hint">Otomatik doldurma aramasında kullanılacak şarkı adını girin</string>
+    <string name="music_save_changes">Kaydet</string>
+    <string name="music_select_result">Arama sonucu seçin</string>
+    <string name="music_edit_lyrics">Sözleri düzenle</string>
+    <string name="music_auto_fill_select">Doldurulacakları seçin</string>
+    <string name="music_auto_fill_lyrics">Sözleri doldur</string>
+    <string name="music_auto_fill_cover">Kapağı doldur</string>
+    <string name="music_auto_fill_title">Başlığı doldur</string>
+    <string name="music_auto_fill_artist">Sanatçıyı doldur</string>
+    <string name="cover_download_unavailable">İndirilebilecek kapak yok</string>
+    <string name="cover_download_success">Kapak kaydedildi: %s</string>
+    <string name="cover_download_failed">Kapak kaydedilemedi: %s</string>
+    <string name="music_cover_import_failed">Seçilen görsel içe aktarılamadı</string>
+    <string name="cover_download_permission_required">Kapak kaydetmeden önce depolama izni verin</string>
+    <string name="cover_preview_unavailable">Önizlenecek kapak yok</string>
+    <string name="cover_preview_title">Kapak görseli</string>
+    <string name="cover_preview_image_content_description">Tam boy şarkı kapağı</string>
+    <string name="cover_preview_image_content_description_named">Tam boy kapak: %s</string>
+    <string name="cover_preview_zoom_hint">Sıkıştırıp yakınlaştırın · Sürükleyip gezin</string>
+    <string name="cover_preview_zoom_percent">%%%1$d</string>
+    <string name="cover_preview_reset_zoom">Yakınlaştırmayı sıfırla</string>
+    <string name="music_view_album">Albümü gör: %s</string>
+</resources>

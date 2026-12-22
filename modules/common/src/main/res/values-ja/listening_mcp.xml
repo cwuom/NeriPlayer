@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">ローカルネットワークMCP</string>
+    <string name="mcp_desc">サービスを開始し、同じネットワークのAIアプリにプロンプトを貼り付けると再生状況を質問できます。</string>
+    <string name="mcp_port">ポート</string>
+    <string name="mcp_starting">起動中…</string>
+    <string name="mcp_running">ローカルネットワークMCPが動作中</string>
+    <string name="mcp_start">開始</string>
+    <string name="mcp_stop">停止</string>
+    <string name="mcp_copy_prompt">プロンプトをコピー</string>
+    <string name="mcp_prompt">Streamable HTTPでNeriPlayerのMCPサービスに接続してください。\nサーバーURL：%1$s\nリクエストヘッダー：Authorization: Bearer %2$s\n指定する期間についてget_listening_statsを呼び出し（直近の期間はdaysに正の整数を指定。例：days=14で今日を含む直近14日間）、再生統計を要約してください。回答にアクセストークンを含めないでください。</string>
+    <string name="mcp_reset">トークンをリセット</string>
+    <string name="mcp_reset_done">アクセストークンをリセットしました</string>
+    <string name="mcp_unavailable">ローカルネットワークがありません。Wi-Fiかテザリングを確認してください。</string>
+    <string name="mcp_failed">サービスを開始できません。別のポートをお試しください。</string>
+    <string name="mcp_token_failed">アクセストークンを読み書きできません。もう一度お試しください。</string>
+    <string name="mcp_share">MCPで共有</string>
+</resources>

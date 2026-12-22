@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP jaringan lokal</string>
+    <string name="mcp_desc">Mulai layanan, lalu tempel prompt ke aplikasi AI di jaringan yang sama untuk menanyakan kebiasaan mendengarkan Anda.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Memulai…</string>
+    <string name="mcp_running">MCP jaringan lokal berjalan</string>
+    <string name="mcp_start">Mulai layanan</string>
+    <string name="mcp_stop">Hentikan layanan</string>
+    <string name="mcp_copy_prompt">Salin prompt</string>
+    <string name="mcp_prompt">Hubungkan ke layanan MCP NeriPlayer menggunakan Streamable HTTP.\nURL server: %1$s\nHeader permintaan: Authorization: Bearer %2$s\nPanggil get_listening_stats untuk periode yang saya tanyakan (untuk rentang berjalan, berikan bilangan bulat positif days, mis. days=14 untuk 14 hari terakhir termasuk hari ini) lalu rangkum statistik mendengarkan saya. Jangan sertakan token akses dalam balasan Anda.</string>
+    <string name="mcp_reset">Reset token</string>
+    <string name="mcp_reset_done">Token akses direset</string>
+    <string name="mcp_unavailable">Tidak ada jaringan lokal. Periksa Wi-Fi atau hotspot.</string>
+    <string name="mcp_failed">Tidak bisa memulai layanan. Coba port lain.</string>
+    <string name="mcp_token_failed">Tidak bisa membaca atau menyimpan token akses. Coba lagi.</string>
+    <string name="mcp_share">Bagikan lewat MCP</string>
+</resources>

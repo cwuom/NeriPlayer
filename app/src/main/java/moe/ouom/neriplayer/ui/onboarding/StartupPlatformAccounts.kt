@@ -28,9 +28,9 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.RegionalAccountCards
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthorizationSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountCardUiState
-import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountCardsContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountPlatform
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountProfile
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountProfileRequest
@@ -56,6 +56,7 @@ internal fun StartupPlatformAccounts(
     neteaseState: NeteaseAuthUiState,
     youTubeState: YouTubeAuthUiState,
     isActive: Boolean,
+    international: Boolean,
     inlineMessage: String?,
     onInlineMessageChange: (String?) -> Unit,
     onLogin: (SettingsAccountPlatform) -> Unit,
@@ -106,6 +107,7 @@ internal fun StartupPlatformAccounts(
         }
     }
     StartupPlatformAccountsContent(
+        international = international,
         accounts = listOf(
             SettingsAccountCardUiState(
                 platform = SettingsAccountPlatform.Netease,
@@ -176,15 +178,17 @@ internal fun StartupPlatformAccountsContent(
     onInlineMessageChange: (String?) -> Unit,
     onLogin: (SettingsAccountPlatform) -> Unit,
     onManageSaved: (SettingsAccountPlatform) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    international: Boolean = false
 ) {
     Column(modifier.fillMaxWidth().testTag("startupPlatformAccounts")) {
         inlineMessage?.let {
             InlineMessage(text = it, onClose = { onInlineMessageChange(null) })
             Spacer(Modifier.height(14.dp))
         }
-        SettingsAccountCardsContent(
+        RegionalAccountCards(
             accounts = accounts,
+            international = international,
             onLogin = onLogin,
             onManageSaved = onManageSaved,
             suppressInactiveNavigationSurface = true,

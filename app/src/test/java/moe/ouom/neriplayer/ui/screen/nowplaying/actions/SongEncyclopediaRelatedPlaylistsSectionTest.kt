@@ -20,8 +20,8 @@ class SongEncyclopediaRelatedPlaylistsSectionTest {
     fun `english playlist counts use the existing thousand and million units`() {
         render(10_000L, 3_000_000L)
 
-        composeRule.onNodeWithText("10.0K plays").assertExists()
-        composeRule.onNodeWithText("3.0M plays").assertExists()
+        composeRule.onNodeWithText("10K plays").assertExists()
+        composeRule.onNodeWithText("3M plays").assertExists()
         composeRule.onNodeWithText("万", substring = true).assertDoesNotExist()
     }
 

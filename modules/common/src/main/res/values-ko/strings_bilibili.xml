@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Bilibili CC 자막 가사</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">동영상 자막을 가사로 사용합니다. Bilibili 로그인이 필요합니다.</string>
+    <string name="settings_bili_cc_subtitle_language">CC 자막 트랙</string>
+    <string name="settings_bili_cc_subtitle_language_desc">더보기 옵션에서도 변경할 수 있습니다</string>
+    <string name="settings_bili_cc_subtitle_ai_only">AI 자막 대체 사용</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">다른 자막이 없으면 자동 생성 자막 사용</string>
+</resources>

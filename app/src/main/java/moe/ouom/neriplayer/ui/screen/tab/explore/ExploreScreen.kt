@@ -218,12 +218,10 @@ internal fun exploreSearchSourceDisplayOrder(
     youtubeEnabled: Boolean,
     musicServerEnabled: Boolean = false
 ): List<SearchSource> = buildList {
-    when {
-        !youtubeEnabled -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI))
-        isInternational -> addAll(listOf(SearchSource.YOUTUBE_MUSIC, SearchSource.NETEASE, SearchSource.BILIBILI))
-        else -> addAll(listOf(SearchSource.NETEASE, SearchSource.BILIBILI, SearchSource.YOUTUBE_MUSIC))
-    }
-    if (musicServerEnabled) add(SearchSource.MUSIC_SERVER)
+    val youtube = listOf(SearchSource.YOUTUBE_MUSIC).filter { youtubeEnabled }
+    val server = listOf(SearchSource.MUSIC_SERVER).filter { musicServerEnabled }
+    val chinese = listOf(SearchSource.NETEASE, SearchSource.BILIBILI)
+    addAll(if (isInternational) youtube + server + chinese else chinese + youtube + server)
     add(SearchSource.LINK_RECOGNITION)
 }
 

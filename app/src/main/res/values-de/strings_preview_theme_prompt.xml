@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Vorschau-Design ausprobieren?</string>
+    <string name="preview_theme_prompt_message">Probier das neue, schlichtere Aussehen. Zurück geht jederzeit unter Einstellungen → Design und Anzeige.</string>
+    <string name="preview_theme_prompt_enable">Jetzt aktivieren</string>
+    <string name="preview_theme_prompt_decline">Nicht jetzt</string>
+    <string name="preview_theme_prompt_save_failed">Auswahl nicht gespeichert. Versuch es erneut.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="other">Host offline. Ruang ditutup dalam sekitar %1$d menit.</item>
+    </plurals>
+</resources>

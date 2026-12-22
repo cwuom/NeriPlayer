@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Verschieben nach…</string>
+    <string name="playlist_insert_title">An Position verschieben</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="one">Ausgewählten Song an neue Position verschieben</item>
+        <item quantity="other">%1$d ausgewählte Songs gemeinsam in aktueller Reihenfolge verschieben</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Neue Startposition</string>
+    <string name="playlist_insert_position_summary">Startposition: %1$d</string>
+    <string name="playlist_insert_edit_position">Position ändern</string>
+    <string name="playlist_insert_position_hint">1 bis %1$d eingeben</string>
+    <string name="playlist_insert_position_help">Position in der Liste, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Gib eine ganze Zahl von 1 bis %1$d ein</string>
+    <string name="playlist_insert_preview_action">Vorschau der Position</string>
+    <string name="playlist_insert_confirm_action">Verschieben bestätigen</string>
+    <string name="playlist_insert_preview_title">Neue Reihenfolge</string>
+    <string name="playlist_insert_preview_range">Die ausgewählten Songs belegen die Positionen %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="one">Verschieben · %1$d Song</item>
+        <item quantity="other">Verschieben · %1$d Songs</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Vor der Einfügestelle</string>
+    <string name="playlist_insert_section_after">Nach der Einfügestelle</string>
+    <string name="playlist_insert_at_start">Listenanfang</string>
+    <string name="playlist_insert_at_end">Listenende</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="one">%1$d weiterer Song davor</item>
+        <item quantity="other">%1$d weitere Songs davor</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="one">%1$d weiterer Song danach</item>
+        <item quantity="other">%1$d weitere Songs danach</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">Auswahl geändert. Schließen und neu auswählen.</string>
+    <string name="playlist_insert_stale">Liste geändert. Sieh dir die Position erneut an</string>
+    <string name="playlist_insert_failed">Verschieben fehlgeschlagen. Versuch es erneut.</string>
+    <string name="playlist_insert_success">An Position %1$d verschoben</string>
+    <string name="playlist_insert_undone">Verschiebung widerrufen</string>
+    <string name="playlist_insert_undo_stale">Liste geändert. Nicht mehr rückgängig zu machen</string>
+    <string name="playlist_insert_undo_failed">Verschieben nicht widerrufen</string>
+</resources>

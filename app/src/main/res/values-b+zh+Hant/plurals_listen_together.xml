@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="other">房主目前離線，如果大約 %1$d 分鐘內沒有重新連線，房間會自動關閉</item>
+    </plurals>
+</resources>

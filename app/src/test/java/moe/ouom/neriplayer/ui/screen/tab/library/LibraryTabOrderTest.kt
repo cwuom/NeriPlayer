@@ -1,5 +1,11 @@
 package moe.ouom.neriplayer.ui.screen.tab.library
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.BILI
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.FAVORITE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
@@ -14,6 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryTabOrderTest {
 
     @Test
@@ -116,5 +123,49 @@ class LibraryTabOrderTest {
         listOf(LOCAL, FAVORITE, QQMUSIC, MY_MUSIC, null).forEach { tab ->
             assertFalse("$tab should not be refreshable", tab.isRefreshable())
         }
+    }
+
+    @Test
+    fun `international users only see Chinese platforms they signed in to`() {
+        val signedOut = setOf(NETEASE, BILI)
+
+        assertEquals(
+            listOf(LOCAL, FAVORITE, YTMUSIC, MY_MUSIC),
+            libraryTabDisplayOrder(isInternational = true, signedOutTabs = signedOut)
+        )
+        assertEquals(
+            listOf(LOCAL, FAVORITE, YTMUSIC, NETEASE, MY_MUSIC),
+            libraryTabDisplayOrder(isInternational = true, signedOutTabs = setOf(BILI))
+        )
+        assertEquals(
+            listOf(LOCAL, FAVORITE, NETEASE, YTMUSIC, BILI, MY_MUSIC),
+            libraryTabDisplayOrder(isInternational = false, signedOutTabs = signedOut)
+        )
+    }
+
+    @Test
+    fun `reordering keeps the place of platforms hidden while signed out`() {
+        val visible = libraryTabDisplayOrder(isInternational = true, signedOutTabs = setOf(NETEASE, BILI))
+        val saved = libraryTabOrderAfterReorder(
+            isInternational = true,
+            customOrder = emptyList(),
+            reorderedVisibleTabs = visible.reversed()
+        )
+
+        val signedIn = libraryTabDisplayOrder(isInternational = true, customOrder = saved.orEmpty())
+        assertEquals(listOf(MY_MUSIC, YTMUSIC, FAVORITE, NETEASE, BILI, LOCAL), signedIn)
+    }
+
+    @Test
+    fun `signing in brings the platform tab back`() = runTest {
+        val netease = MutableStateFlow(emptyMap<String, String>())
+        val states = mutableListOf<Set<LibraryTab>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            signedOutLibraryTabs(netease, MutableStateFlow(emptyMap())).toList(states)
+        }
+
+        netease.value = mapOf("MUSIC_U" to "x")
+
+        assertEquals(listOf(setOf(NETEASE, BILI), setOf(BILI)), states)
     }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">NetEase 재생목록에 추가</string>
+    <string name="nowplaying_netease_playlist_adding">“%1$s”에 추가하는 중</string>
+    <string name="nowplaying_netease_playlist_added">“%1$s”에 추가됨</string>
+    <string name="nowplaying_netease_playlist_existing">이미 “%1$s”에 있는 곡입니다</string>
+    <string name="nowplaying_netease_playlist_failed">“%1$s”에 추가할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="nowplaying_netease_playlist_login_required">재생목록에 곡을 추가하려면 NetEase에 로그인하세요</string>
+    <string name="nowplaying_netease_playlist_offline">오프라인입니다. NetEase 재생목록에 곡을 추가하려면 연결하세요.</string>
+</resources>

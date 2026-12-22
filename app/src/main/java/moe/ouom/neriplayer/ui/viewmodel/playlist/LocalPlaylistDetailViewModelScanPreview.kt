@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.viewmodel.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import java.util.concurrent.atomic.AtomicInteger
@@ -365,12 +366,8 @@ internal fun shouldHydrateLocalScanMetadata(
     return identityPending || isPlaceholderLocalScanArtist(song.artist, unknownArtist)
 }
 
-private val LOCAL_SCAN_PLACEHOLDER_ARTISTS = listOf(
-    "<unknown>",
-    "<unknown artist>",
-    "unknown artist",
-    "未知艺术家"
-)
+private val LOCAL_SCAN_PLACEHOLDER_ARTISTS =
+    listOf("<unknown>", "<unknown artist>") + LocalizedPlaceholders.unknownArtists
 
 private fun isPlaceholderLocalScanArtist(artist: String, unknownArtist: String): Boolean {
     val value = artist.trim()

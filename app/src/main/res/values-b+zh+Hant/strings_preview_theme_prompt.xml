@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">體驗預覽版主題？</string>
+    <string name="preview_theme_prompt_message">全新介面採用更簡潔的版面配置與視覺樣式。啟用後立即生效，也可以隨時在「設定 → 主題設定」中切換。</string>
+    <string name="preview_theme_prompt_enable">立即啟用</string>
+    <string name="preview_theme_prompt_decline">暫不啟用</string>
+    <string name="preview_theme_prompt_save_failed">未能儲存選擇，請重試</string>
+</resources>

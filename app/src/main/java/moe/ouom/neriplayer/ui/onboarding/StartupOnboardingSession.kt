@@ -193,7 +193,7 @@ internal fun rememberStartupNoPlatformConnected(session: StartupOnboardingSessio
 }
 
 @Composable
-internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActive: Boolean) {
+internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActive: Boolean, international: Boolean) {
     val neteaseState by session.neteaseVm.uiState.collectAsStateWithLifecycle()
     val biliState by session.biliVm.uiState.collectAsStateWithLifecycle()
     val youTubeState by session.youTubeVm.uiState.collectAsStateWithLifecycle()
@@ -204,6 +204,7 @@ internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActiv
         neteaseState = neteaseState,
         youTubeState = youTubeState,
         isActive = isActive,
+        international = international,
         onLogin = session::openLogin,
         onManageSaved = session::openSavedCookies
     )

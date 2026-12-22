@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Веб-вход в Bilibili</string>
+    <string name="bili_qr_login">Вход в Bilibili по QR</string>
+    <string name="bili_qr_login_title">Подключите аккаунт Bilibili</string>
+    <string name="bili_qr_login_subtitle">Отсканируйте в приложении Bilibili и вернитесь сюда</string>
+    <string name="bili_qr_login_loading">Создание QR-кода…</string>
+    <string name="bili_qr_login_waiting">Отсканируйте в приложении Bilibili</string>
+    <string name="bili_qr_login_scanned">Отсканировано. Подтвердите вход на телефоне</string>
+    <string name="bili_qr_login_expired">QR-код устарел. Обновите его</string>
+    <string name="bili_qr_login_failed">Ошибка входа в Bilibili по QR: %1$s</string>
+    <string name="bili_qr_login_retry">Обновить QR-код</string>
+    <string name="bili_qr_login_web_fallback">Запасной вариант: веб-вход</string>
+    <string name="bili_qr_login_cookie_incomplete">Вход не завершён. Повторите.</string>
+    <string name="bili_qr_login_hint">Код выдаёт Bilibili. Вход выполнится сразу после подтверждения.</string>
+    <string name="bili_loading_favorites">Загрузка избранного…</string>
+    <string name="bili_loading_watch_later">Загрузка «Смотреть позже»…</string>
+    <string name="bili_watch_later_account_changed">Аккаунт Bilibili сменился. Откройте «Смотреть позже» снова.</string>
+    <string name="bili_favorites_incomplete">Часть избранного не загрузилась. Обновите позже.</string>
+    <string name="bili_get_parts_failed">Не удалось получить части</string>
+    <string name="bili_cc_subtitle_manage">Субтитры CC</string>
+    <string name="bili_cc_subtitle_auto">Авто (сначала китайские)</string>
+    <string name="bili_cc_subtitle_auto_desc">Автовыбор дорожки, предложенной видео</string>
+    <string name="bili_cc_subtitle_ai_badge">ИИ-субтитры</string>
+    <string name="bili_cc_subtitle_current">Сейчас: %1$s</string>
+    <string name="bili_cc_subtitle_empty">У этого видео нет субтитров CC</string>
+    <string name="bili_cc_subtitle_login_required">Войдите в Bilibili, чтобы читать субтитры CC</string>
+    <string name="bili_cc_subtitle_load_failed">Не удалось прочитать дорожки субтитров</string>
+    <string name="bili_cc_subtitle_language_dialog_title">Дорожка CC по умолчанию</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">Китайский (упрощённый)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">Китайский (традиционный)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">Китайский (автоматические)</string>
+    <string name="bili_cc_subtitle_lang_en">Английский</string>
+    <string name="bili_cc_subtitle_lang_ja">Японский</string>
+    <string name="bili_cc_subtitle_lang_ko">Корейский</string>
+    <string name="settings_bili_cc_subtitle_group">Субтитры CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">Включены · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">Выключены</string>
+    <string name="bili_cc_subtitle_off">Выключить субтитры CC</string>
+    <string name="bili_cc_subtitle_off_desc">Не использовать субтитры видео как текст песни</string>
+    <string name="bili_cc_subtitle_ai_fallback">ИИ-субтитры как запасные</string>
+</resources>

@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">Playlist importieren</string>
+    <string name="playlist_import_entry">Playlist aus Zwischenablage importieren</string>
+    <string name="playlist_import_default_name">Importierte Playlist</string>
+    <string name="playlist_import_status_uncertain">Zu bestätigen</string>
+    <string name="playlist_import_pick">Auswählen</string>
+    <string name="playlist_import_input_placeholder">Ein Song pro Zeile: Titel - Künstler\nPlaylist-Links gehen auch</string>
+    <string name="playlist_import_paste">Aus Zwischenablage einfügen</string>
+    <string name="playlist_import_clear">Leeren</string>
+    <string name="playlist_import_clipboard_empty">Kein Text in der Zwischenablage</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="one">%1$d Zeile</item>
+        <item quantity="other">%1$d Zeilen</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">Keine Songs erkannt. Prüf das Textformat.</string>
+    <string name="playlist_import_parsing">Wird erkannt</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="one">%1$d Song</item>
+        <item quantity="other">%1$d Songs</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="one">%1$d Playlist-Link</item>
+        <item quantity="other">%1$d Playlist-Links</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="one">%1$d Duplikat entfernt</item>
+        <item quantity="other">%1$d Duplikate entfernt</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="one">Limit überschritten. Der letzte %1$d Song wird nicht importiert.</item>
+        <item quantity="other">Limit überschritten. Die letzten %1$d Songs werden nicht importiert.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="one">%1$d weiterer</item>
+        <item quantity="other">%1$d weitere</item>
+    </plurals>
+    <string name="playlist_import_link_hint">Songs aus Links werden beim Abgleich geladen</string>
+    <string name="playlist_import_order_title">Reihenfolge je Zeile</string>
+    <string name="playlist_import_order_auto">Automatisch</string>
+    <string name="playlist_import_order_title_first">Titel zuerst</string>
+    <string name="playlist_import_order_artist_first">Künstler zuerst</string>
+    <string name="playlist_import_start">Abgleich starten</string>
+    <string name="playlist_import_resolving">Playlist-Links werden geladen</string>
+    <string name="playlist_import_matching">Songs werden abgeglichen</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">Abbrechen</string>
+    <string name="playlist_import_name_label">Playlist-Name</string>
+    <string name="playlist_import_name_append">Playlist existiert schon. Songs werden hinzugefügt.</string>
+    <string name="playlist_import_fetch_lyrics">Songtexte zu Bilibili-Songs hinzufügen</string>
+    <string name="playlist_import_fetch_lyrics_hint">Zuerst Kugou, dann QQ Music</string>
+    <string name="playlist_import_select_all">Alle auswählen</string>
+    <string name="playlist_import_filter_empty">Keine Songs</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">Keine passende Quelle gefunden</string>
+    <string name="playlist_import_original_text">Originaltext: %1$s</string>
+    <string name="playlist_import_include">Diesen Song importieren</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="one">%1$d Link nicht geladen. Er ist evtl. privat oder abgelaufen.</item>
+        <item quantity="other">%1$d Links nicht geladen. Sie sind evtl. privat oder abgelaufen.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="one">Die Plattform hat %1$d Song der Playlist nicht geliefert</item>
+        <item quantity="other">Die Plattform hat %1$d Songs der Playlist nicht geliefert</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="one">NetEase ist nicht verfügbar. %1$d Song nur auf Bilibili gesucht.</item>
+        <item quantity="other">NetEase ist nicht verfügbar. %1$d Songs nur auf Bilibili gesucht.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">Quelle wählen</string>
+    <string name="playlist_import_candidates_empty">Keine Quellen gefunden</string>
+    <string name="playlist_import_candidates_skip">Diesen Song nicht importieren</string>
+    <string name="playlist_import_importing">Cover und Songtexte werden ergänzt</string>
+    <string name="playlist_import_importing_plain">Playlist wird gespeichert</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="one">%1$d Song war schon in der Playlist</item>
+        <item quantity="other">%1$d Songs waren schon in der Playlist</item>
+    </plurals>
+    <string name="playlist_import_done_open">Playlist öffnen</string>
+    <string name="playlist_import_done_again">Weitere importieren</string>
+    <string name="playlist_import_error_nothing_found">Keine importierbaren Songs gefunden</string>
+    <string name="playlist_import_error_links_failed">Link nicht geladen. Er ist evtl. privat oder abgelaufen.</string>
+    <string name="playlist_import_error_nothing_selected">Wähle die zu importierenden Songs</string>
+    <string name="playlist_import_error_name_reserved">Name ist reserviert. Nimm einen anderen.</string>
+    <string name="playlist_import_error_save_failed">Import fehlgeschlagen. Versuch es später erneut.</string>
+    <string name="playlist_import_leave_title">Import verwerfen?</string>
+    <string name="playlist_import_leave_message">Fertige Treffer werden nicht behalten.</string>
+    <string name="playlist_import_leave_confirm">Verwerfen</string>
+    <string name="playlist_import_leave_stay">Weiter</string>
+    <string name="playlist_import_first_line_as_name">Erste Zeile als Playlist-Name verwenden</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">Alle</string>
+    <string name="playlist_import_filter_uncertain">Zu prüfen</string>
+    <string name="playlist_import_filter_unmatched">Kein Treffer</string>
+    <string name="playlist_import_action">Importieren</string>
+    <string name="playlist_import_stop">Stoppen</string>
+    <string name="playlist_import_preview">Anhören</string>
+    <string name="playlist_import_preview_stop">Vorschau stoppen</string>
+    <string name="playlist_import_error_preview_failed">Vorschau fehlgeschlagen. Versuch es später.</string>
+    <string name="playlist_import_error_preview_blocked">Vorschau beim gemeinsamen Hören nicht verfügbar</string>
+    <string name="playlist_import_done_stat_added">Importiert</string>
+    <string name="playlist_import_done_stat_lyrics">Songtexte</string>
+    <string name="playlist_import_done_finish">Fertig</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="one">%1$d Song ausgewählt</item>
+        <item quantity="other">%1$d Songs ausgewählt</item>
+    </plurals>
+    <string name="playlist_import_review_ready">Abgleich abgeschlossen</string>
+    <string name="playlist_import_section_tracks">Songs</string>
+    <string name="playlist_import_select_none">Keine auswählen</string>
+    <string name="playlist_import_name_new">Eine neue Playlist wird erstellt</string>
+    <string name="playlist_import_done_title">Import abgeschlossen</string>
+    <string name="playlist_import_done_created">„%1$s“ erstellt</string>
+    <string name="playlist_import_done_appended">Zu „%1$s“ hinzugefügt</string>
+</resources>

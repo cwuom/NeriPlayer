@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabDisplayOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import sh.calvin.reorderable.ReorderableItem
@@ -73,9 +74,12 @@ internal fun SettingsPersonalizationLibraryCard(
             }
         }
     }
+    val signedOutTabs by rememberSignedOutLibraryTabs()
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder) {
-            libraryTabDisplayOrder(internationalEnabled, youtubeEnabled, savedOrder.orEmpty())
+        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, signedOutTabs) {
+            libraryTabDisplayOrder(
+                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), signedOutTabs.orEmpty()
+            )
         },
         customized = !savedOrder.isNullOrEmpty(),
         reorderEnabled = savedOrder != null,

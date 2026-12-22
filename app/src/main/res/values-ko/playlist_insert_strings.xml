@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">위치 이동…</string>
+    <string name="playlist_insert_title">지정 위치로 이동</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">선택한 %1$d곡을 현재 순서대로 함께 이동합니다</item>
+    </plurals>
+    <string name="playlist_insert_position_label">최종 시작 위치</string>
+    <string name="playlist_insert_position_summary">시작 위치: %1$d</string>
+    <string name="playlist_insert_edit_position">위치 수정</string>
+    <string name="playlist_insert_position_hint">1~%1$d 입력</string>
+    <string name="playlist_insert_position_help">목록 내 위치, 1~%1$d</string>
+    <string name="playlist_insert_invalid_position">1부터 %1$d까지의 정수를 입력하세요</string>
+    <string name="playlist_insert_preview_action">위치 미리보기</string>
+    <string name="playlist_insert_confirm_action">이동 확인</string>
+    <string name="playlist_insert_preview_title">이동 후 순서</string>
+    <string name="playlist_insert_preview_range">선택한 곡이 %1$d~%2$d번 위치에 놓입니다</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">이동할 곡 · %1$d곡</item>
+    </plurals>
+    <string name="playlist_insert_section_before">삽입 위치 앞</string>
+    <string name="playlist_insert_section_after">삽입 위치 뒤</string>
+    <string name="playlist_insert_at_start">목록 처음</string>
+    <string name="playlist_insert_at_end">목록 끝</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">앞에 %1$d곡 더 있음</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">뒤에 %1$d곡 더 있음</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">선택 항목이 변경되었습니다. 닫고 다시 선택하세요.</string>
+    <string name="playlist_insert_stale">목록이 변경되었습니다. 위치를 다시 미리 보세요</string>
+    <string name="playlist_insert_failed">곡을 이동할 수 없습니다. 다시 시도하세요.</string>
+    <string name="playlist_insert_success">%1$d번 위치로 이동됨</string>
+    <string name="playlist_insert_undone">이동 취소됨</string>
+    <string name="playlist_insert_undo_stale">목록이 변경되어 이동을 실행취소할 수 없습니다</string>
+    <string name="playlist_insert_undo_failed">이동을 취소할 수 없습니다</string>
+</resources>

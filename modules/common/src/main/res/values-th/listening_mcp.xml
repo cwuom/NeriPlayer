@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP ในเครือข่ายภายใน</string>
+    <string name="mcp_desc">เริ่มบริการ แล้ววางพรอมต์ในแอป AI บนเครือข่ายเดียวกันเพื่อถามเรื่องการฟังของคุณ</string>
+    <string name="mcp_port">พอร์ต</string>
+    <string name="mcp_starting">กำลังเริ่ม…</string>
+    <string name="mcp_running">MCP ในเครือข่ายภายในกำลังทำงาน</string>
+    <string name="mcp_start">เริ่มบริการ</string>
+    <string name="mcp_stop">หยุดบริการ</string>
+    <string name="mcp_copy_prompt">คัดลอกพรอมต์</string>
+    <string name="mcp_prompt">เชื่อมต่อกับบริการ MCP ของ NeriPlayer ด้วย Streamable HTTP\nURL เซิร์ฟเวอร์: %1$s\nส่วนหัวคำขอ: Authorization: Bearer %2$s\nเรียก get_listening_stats สำหรับช่วงเวลาที่ฉันถาม (สำหรับช่วงย้อนหลังให้ส่ง days เป็นจำนวนเต็มบวก เช่น days=14 สำหรับ 14 วันล่าสุดรวมวันนี้) แล้วสรุปสถิติการฟังของฉัน อย่าใส่โทเค็นการเข้าถึงในคำตอบ</string>
+    <string name="mcp_reset">รีเซ็ตโทเค็น</string>
+    <string name="mcp_reset_done">รีเซ็ตโทเค็นการเข้าถึงแล้ว</string>
+    <string name="mcp_unavailable">ไม่มีเครือข่ายภายใน ตรวจสอบ Wi-Fi หรือฮอตสปอต</string>
+    <string name="mcp_failed">เริ่มบริการไม่ได้ ลองพอร์ตอื่น</string>
+    <string name="mcp_token_failed">อ่านหรือบันทึกโทเค็นการเข้าถึงไม่ได้ ลองอีกครั้ง</string>
+    <string name="mcp_share">แชร์ผ่าน MCP</string>
+</resources>

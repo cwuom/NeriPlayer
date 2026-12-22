@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="other">로컬 곡 %d개</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="other">%d개 선택됨</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="other">%d곡에 쓰기</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="other">%d곡에 쓸까요?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="other">%d곡에 씀</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="other">%d곡의 폴더에 접근할 수 없어 커버 이미지를 읽을 수 없습니다</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="other">%d곡 실패</item>
+    </plurals>
+</resources>

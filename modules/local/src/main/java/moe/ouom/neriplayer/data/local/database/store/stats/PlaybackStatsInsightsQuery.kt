@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.database.store.stats
 import java.time.LocalDate
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.local.database.dao.stats.PlaybackStatsRankRow
 import moe.ouom.neriplayer.data.model.sync.validRecordedPlaybackDate
 import moe.ouom.neriplayer.data.stats.PlaybackStatsInsights
@@ -58,8 +59,13 @@ private fun PlaybackStatsRankRow.toRank(totalMs: Long) = PlaybackStatsRank(
     share = if (totalMs > 0) (totalListenMs.toDouble() / totalMs).coerceIn(0.0, 1.0) else 0.0, coverUrl = coverUrl
 )
 
+// SQLite 的 lower() 只转换英文字母，这里照同样的规则转，两边才对得上
+private fun sqlNames(names: Set<String>): String = names.joinToString { name ->
+    "'" + name.map { if (it in 'A'..'Z') it.lowercaseChar() else it }.joinToString("").replace("'", "''") + "'"
+}
+
 // only the canonical spaced separator denotes separate credits, so names such as AC/DC remain intact
-private const val ARTIST_MEMBERS_SQL = """
+private val ARTIST_MEMBERS_SQL = """
     credits(identity_key, name, rest) AS (
         SELECT identity_key, '', trim(COALESCE(NULLIF(trim(custom_artist), ''), artist, '')) || ' / ' FROM selected
         UNION ALL
@@ -68,11 +74,11 @@ private const val ARTIST_MEMBERS_SQL = """
     ),
     members AS (
         SELECT DISTINCT identity_key, name COLLATE NOCASE AS name, lower(name) AS groupKey
-        FROM credits WHERE lower(name) NOT IN ('', 'unknown', 'unknown artist', '未知艺术家', '未知歌手')
+        FROM credits WHERE lower(name) NOT IN ('', 'unknown', '未知歌手', ${sqlNames(LocalizedPlaceholders.unknownArtists)})
     )
 """
 
-private const val ALBUM_MEMBERS_SQL = """
+private val ALBUM_MEMBERS_SQL = """
     albumSources AS (
         SELECT identity_key, album_id, trim(album) AS rawName,
             trim(COALESCE(NULLIF(trim(custom_artist), ''), artist, '')) AS credits,
@@ -98,7 +104,8 @@ private const val ALBUM_MEMBERS_SQL = """
                  ELSE source || ':name:' || quote(lower(name)) || ':artist:' ||
                       quote(COALESCE(NULLIF(lower(primaryArtist), ''), identity_key)) END AS groupKey
         FROM albums WHERE lower(name) NOT IN ('', 'netease', 'bilibili', 'youtube music', 'youtubemusic',
-            'local files', 'local music', 'local_files', '__local_files__', 'qq music', 'unknown album', '本地音乐', '本地文件', '未知专辑')
+            'local music', 'local_files', '__local_files__', 'qq music', 'unknown album', '本地音乐', '未知专辑',
+            ${sqlNames(LocalizedPlaceholders.localFiles)})
     )
 """
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -88,6 +89,29 @@ class StartupOnboardingStepsComposeTest {
         settle()
 
         assertEquals(listOf(LanguageManager.Language.ENGLISH), picked)
+    }
+
+    @Test
+    fun `languages set on the phone come first and none is missing`() {
+        val order = startupLanguageOrder(listOf("ar-EG", "tr-TR", "zh-HK", "tr-CY").map(Locale::forLanguageTag))
+
+        assertEquals(
+            listOf(LanguageManager.Language.TURKISH, LanguageManager.Language.CHINESE_TRADITIONAL),
+            order.take(2)
+        )
+        assertEquals(LanguageManager.Language.translated.toSet(), order.toSet())
+        assertEquals(order.toSet().size, order.size)
+    }
+
+    @Test
+    fun `region picker reports the other region`() {
+        val picked = mutableListOf<Boolean>()
+        setStep { StartupRegionPicker(international = true, onInternationalChange = { picked += it }) }
+
+        composeRule.onNodeWithText(string(CoreCommonR.string.content_region_mainland_china)).performClick()
+        settle()
+
+        assertEquals(listOf(false), picked)
     }
 
     @Test

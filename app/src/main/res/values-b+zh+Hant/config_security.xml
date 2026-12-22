@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">匯出設定</string>
+    <string name="settings_config_export_options_description">選擇要轉移的內容和保護方式。預設不包含登入狀態。</string>
+    <string name="settings_config_include_login_state">包含登入狀態</string>
+    <string name="settings_config_include_login_state_description">平台 Cookie、GitHub 權杖和 WebDAV 密碼，僅限自己的裝置使用。</string>
+    <string name="settings_config_encrypt_file">使用密碼加密</string>
+    <string name="settings_config_encrypt_file_description">匯入時需要輸入此密碼。密碼不會儲存，遺失後無法復原。</string>
+    <string name="settings_config_plaintext_login_warning">登入憑證將以明文寫入檔案。任何拿到檔案的人都可能存取你的帳號，請勿分享。</string>
+    <string name="settings_config_password">密碼</string>
+    <string name="settings_config_confirm_password">確認密碼</string>
+    <string name="settings_config_password_requirements">8 到 1024 個字元，不能全部為空白字元</string>
+    <string name="settings_config_password_mismatch">兩次輸入的密碼不一致</string>
+    <string name="settings_config_import_password_title">輸入設定檔密碼</string>
+    <string name="settings_config_import_password_description">此檔案已加密，請輸入匯出時設定的密碼。密碼不會儲存。</string>
+    <string name="settings_config_password_invalid">密碼錯誤或檔案損壞，請檢查密碼並重試</string>
+    <string name="settings_config_export_options_expired">匯出選項已失效，請重新選擇保護方式後匯出</string>
+</resources>

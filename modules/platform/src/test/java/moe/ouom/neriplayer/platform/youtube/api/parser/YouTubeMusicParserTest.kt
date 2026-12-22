@@ -51,6 +51,16 @@ class YouTubeMusicParserTest {
     }
 
     @Test
+    fun parseTrackCount_understandsEveryAppLanguage() {
+        val subtitles = listOf(
+            "43 tracks", "43 首歌曲", "43 首歌", "43 曲", "노래 43곡", "43 canciones", "43 músicas", "43 titres",
+            "43 Titel", "43 brani", "43 трека", "43 şarkı", "43 lagu", "43 bài hát", "43 เพลง"
+        )
+
+        assertEquals(subtitles.associateWith { 43 }, subtitles.associateWith(YouTubeMusicParser::parseTrackCount))
+    }
+
+    @Test
     fun parsePlaylistTrackCount_readsHeaderDeclaredPlaylistTotal() {
         val cases = listOf(
             "1,033 songs • 7+ hours" to 1033,

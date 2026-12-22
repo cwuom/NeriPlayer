@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">Chưa có lịch sử phát. Hãy thử lại sau.</string>
+    <string name="feedback_stats_not_ready">Chưa có thống kê. Hãy thử lại sau.</string>
+    <string name="feedback_backup_input_unavailable">Không mở được tệp sao lưu</string>
+    <string name="feedback_backup_exceeds_memory">Không đủ bộ nhớ để khôi phục bản sao lưu. Khởi động lại ứng dụng và thử lại.</string>
+    <string name="feedback_backup_no_playlists">Tệp sao lưu không có dữ liệu danh sách phát</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Không tìm thấy máy chủ. Kiểm tra mạng hoặc proxy.</string>
+    <string name="failure_connect">Không kết nối được máy chủ. Hãy thử lại sau.</string>
+    <string name="failure_timeout">Kết nối quá thời gian. Hãy thử lại sau.</string>
+    <string name="failure_secure_connection">Kết nối bảo mật thất bại. Kiểm tra đồng hồ và proxy.</string>
+    <string name="failure_connection_lost">Kết nối bị gián đoạn. Hãy thử lại.</string>
+    <string name="failure_file_missing">Tệp bị thiếu hoặc không truy cập được.</string>
+    <string name="failure_permission">Quyền truy cập bị từ chối.</string>
+    <string name="failure_unknown">Lỗi không xác định</string>
+    <string name="server_failure_authentication">Phiên đăng nhập máy chủ đã hết hạn. Đăng nhập lại.</string>
+    <string name="server_failure_forbidden">Tài khoản này không có quyền.</string>
+    <string name="server_failure_not_found">Máy chủ nhạc không tìm thấy mục này.</string>
+    <string name="server_failure_rate_limited">Quá nhiều yêu cầu. Hãy thử lại sau.</string>
+    <string name="server_failure_unavailable">Máy chủ nhạc tạm thời không khả dụng.</string>
+    <string name="server_failure_unsupported">Máy chủ nhạc không hỗ trợ tính năng này.</string>
+    <string name="server_failure_invalid_response">Máy chủ nhạc gửi phản hồi không đầy đủ.</string>
+    <string name="server_failure_account">Tài khoản máy chủ này không khả dụng. Kiểm tra Cài đặt.</string>
+    <string name="server_failure_changed">Cài đặt máy chủ nhạc đã đổi. Hãy thử lại.</string>
+</resources>

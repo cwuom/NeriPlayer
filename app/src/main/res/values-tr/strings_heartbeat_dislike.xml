@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">Tümü</string>
+    <string name="heartbeat_dislike_kind_song">Şarkılar</string>
+    <string name="heartbeat_dislike_kind_artist">Sanatçılar</string>
+    <string name="heartbeat_dislike_kind_song_single">Şarkı</string>
+    <string name="heartbeat_dislike_kind_artist_single">Sanatçı</string>
+    <string name="heartbeat_dislike_overview_blocking">şu anda engelli</string>
+    <string name="heartbeat_dislike_status_permanent">Süresiz</string>
+    <string name="heartbeat_dislike_status_count">Atlamaya göre</string>
+    <string name="heartbeat_dislike_status_date">Süreli</string>
+    <string name="heartbeat_dislike_status_expired">Süresi doldu</string>
+    <string name="heartbeat_dislike_default_label">Yeni işaretler için varsayılan</string>
+    <string name="heartbeat_dislike_default_hint">Bundan sonra işaretlediğiniz şarkı ve sanatçılara uygulanır</string>
+    <string name="heartbeat_dislike_template_permanent">Süresiz engelle</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Şarkı veya sanatçı ara</string>
+    <string name="heartbeat_dislike_sort">Sırala</string>
+    <string name="heartbeat_dislike_sort_recent">Önce en yeni</string>
+    <string name="heartbeat_dislike_sort_oldest">Önce en eski</string>
+    <string name="heartbeat_dislike_sort_name_asc">Ada göre A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">Ada göre Z–A</string>
+    <string name="heartbeat_dislike_select">Seç</string>
+    <string name="heartbeat_dislike_select_all">Tümünü seç</string>
+    <string name="heartbeat_dislike_deselect_all">Hiçbirini seçme</string>
+    <string name="heartbeat_dislike_exit_selection">Seçimden çık</string>
+    <string name="heartbeat_dislike_batch_edit">Kuralı değiştir</string>
+    <string name="heartbeat_dislike_remove">Kaldır</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Kalp Atışı modu bunları yeniden önerebilir.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Kaldır</string>
+    <string name="heartbeat_dislike_cancel">İptal</string>
+    <string name="heartbeat_dislike_empty_title">Burada henüz bir şey yok</string>
+    <string name="heartbeat_dislike_empty_hint">Çalarken Diğer\'i açıp \"Bu şarkıyı beğenmiyorum\" veya \"Bu sanatçıyı beğenmiyorum\"a dokunun. Kalp Atışı onu atlar.</string>
+    <string name="heartbeat_dislike_empty_filtered">Bu filtreyle eşleşen yok</string>
+    <string name="heartbeat_dislike_empty_query">\"%1$s\" için sonuç yok</string>
+    <string name="heartbeat_dislike_footer">Yalnızca Kalp Atışı için geçerlidir. Süresi dolanlar 2 gün sonra kaldırılır.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Sanatçı · tüm şarkıları</string>
+    <string name="heartbeat_dislike_song_subtitle">Şarkı</string>
+    <string name="heartbeat_dislike_unknown_song">Şarkı %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Sanatçı %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Süresiz</string>
+    <string name="heartbeat_dislike_badge_expired">Süresi doldu</string>
+    <string name="heartbeat_dislike_badge_days">%1$d gün kaldı</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d g</string>
+    <string name="heartbeat_dislike_badge_count">Atlama %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">Kural</string>
+    <string name="heartbeat_dislike_mode_permanent">Süresiz</string>
+    <string name="heartbeat_dislike_mode_temporary">Bir süreliğine</string>
+    <string name="heartbeat_dislike_count_title">Atlamalardan sonra kaldır</string>
+    <string name="heartbeat_dislike_days_title">Günler sonra kaldır</string>
+    <string name="heartbeat_dislike_both_hint">İkisi de açıksa hangisi önce biterse engel kalkar.</string>
+    <string name="heartbeat_dislike_decrease">Azalt</string>
+    <string name="heartbeat_dislike_increase">Artır</string>
+    <string name="heartbeat_dislike_policy_reset_note">Kaydedince atlama sayacı baştan başlar.</string>
+    <string name="heartbeat_dislike_save">Kaydet</string>
+    <string name="heartbeat_dislike_default_sheet_title">Yeni işaretler için varsayılan</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Bundan sonra işaretlediklerinize uygulanır</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">Atlama sayaçları baştan başlar.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Kalıcı olarak engelli</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Kalp Atışı modu bunu önermez.</string>
+    <string name="heartbeat_dislike_hero_count_title">Atlandı: %1$d/%2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">Atlama hakkı bitti. Sıradaki sefer çalar ve size bildirilir.</string>
+    <string name="heartbeat_dislike_hero_date_body">%1$s sonrasında yeniden önerilir</string>
+    <string name="heartbeat_dislike_hero_expired_title">Süresi doldu</string>
+    <string name="heartbeat_dislike_hero_both_note">Hangisi önce biterse engeli kaldırır.</string>
+    <string name="heartbeat_dislike_marked_at">İşaretlenme: %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Eski bir sürümde işaretlendi</string>
+    <string name="heartbeat_dislike_artist_picker_title">Hangi sanatçı?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Kalp Atışı bu sanatçıların tüm şarkılarını atlar</string>
+    <string name="heartbeat_dislike_artist_picker_done">Bitti</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="one">%d kez atla</item>
+        <item quantity="other">%d kez atla</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="one">%d gün engelle</item>
+        <item quantity="other">%d gün engelle</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="one">Önerildiğinde %d kez atlanır</item>
+        <item quantity="other">Önerildiğinde %d kez atlanır</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="one">%d gün engellenir, sonra geri döner</item>
+        <item quantity="other">%d gün engellenir, sonra geri döner</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="one">%d atlama</item>
+        <item quantity="other">%d atlama</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="one">%d gün</item>
+        <item quantity="other">%d gün</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="one">%d seçili</item>
+        <item quantity="other">%d seçili</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="one">%d öğe kaldırılsın mı?</item>
+        <item quantity="other">%d öğe kaldırılsın mı?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="one">%d öğenin kuralını değiştir</item>
+        <item quantity="other">%d öğenin kuralını değiştir</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="one">%d öğeye uygula</item>
+        <item quantity="other">%d öğeye uygula</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="one">%d gün kaldı</item>
+        <item quantity="other">%d gün kaldı</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="one">%d atlama sonra geri döner</item>
+        <item quantity="other">%d atlama sonra geri döner</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="one">Kalp Atışı bunu normal sayar. %d gün içinde kaldırılır</item>
+        <item quantity="other">Kalp Atışı bunu normal sayar. %d gün içinde kaldırılır</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="one">%d öğe</item>
+        <item quantity="other">%d öğe</item>
+    </plurals>
+</resources>

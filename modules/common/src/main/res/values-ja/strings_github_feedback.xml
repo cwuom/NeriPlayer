@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="other">GitHubの制限に達しました。進行状況は保存済みです。%1$d秒後に再試行してください。%2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">同期は中断した位置から再開します。</string>
+    <string name="github_rate_limit_paused">自動再試行は停止中です。後でもう一度同期してください。</string>
+</resources>

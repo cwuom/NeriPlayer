@@ -5,7 +5,6 @@
     <string name="settings_theme_desc">界面风格、深浅色、背景图和界面大小</string>
     <string name="settings_theme_color">主题色</string>
     <string name="settings_theme_color_desc">选择一个你喜欢的颜色作为主色调</string>
-    <string name="settings_theme_palette_hint">关闭动态取色后会使用这里选择的主题色，也可以把常用颜色加入取色盘。</string>
     <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_dynamic_color_desc">跟随封面主题色</string>
     <string name="settings_theme_color_section">主题颜色</string>

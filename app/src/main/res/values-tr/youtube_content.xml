@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">Varsayılan içerik dili</string>
+    <string name="youtube_content_country">Varsayılan içerik ülkesi veya bölgesi</string>
+    <string name="youtube_content_automatic">Otomatik (%1$s)</string>
+    <string name="youtube_content_hide_explicit">Uygunsuz içeriği gizle</string>
+    <string name="youtube_content_hide_videos">Müzik videolarını gizle</string>
+</resources>

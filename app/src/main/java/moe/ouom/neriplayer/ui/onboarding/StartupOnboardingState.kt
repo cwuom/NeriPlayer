@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +141,7 @@ internal class StartupOnboardingState(
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
                     personalization.saveScale()
+                    if (Locale.getDefault().language != Locale.CHINESE.language) repo.hideLyricTranslationUnlessChosen()
                     repo.setStartupOnboardingCompleted(true)
                 }.logFailure("StartupOnboarding") { "Save onboarding completion failed" }
             }

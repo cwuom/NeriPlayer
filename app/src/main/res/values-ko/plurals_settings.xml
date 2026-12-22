@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_update_every_minutes">
+        <item quantity="other">%1$d분마다 업데이트</item>
+    </plurals>
+</resources>

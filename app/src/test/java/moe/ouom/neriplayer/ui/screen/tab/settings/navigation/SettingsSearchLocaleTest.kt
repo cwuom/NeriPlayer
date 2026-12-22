@@ -50,7 +50,7 @@ class SettingsSearchLocaleTest {
     fun languageAndContentSearchFindsEachAvailableControlOnItsCard() {
         val controls = mapOf(
             CoreCommonR.string.language_setting_title to "manual:language",
-            CoreCommonR.string.settings_internationalization to "manual:internationalization",
+            CoreCommonR.string.settings_content_region to "manual:content_region",
             AppR.string.youtube_content_language to "manual:youtube_content_language",
             AppR.string.youtube_content_country to "manual:youtube_content_country"
         )

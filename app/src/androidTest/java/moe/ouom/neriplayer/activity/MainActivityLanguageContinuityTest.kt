@@ -74,6 +74,7 @@ import org.junit.runner.RunWith
 import java.util.Locale
 import java.io.File
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityLanguageContinuityTest {
@@ -88,13 +89,7 @@ class MainActivityLanguageContinuityTest {
         withPreparedActivity(onboarding = true) { scenario, originalActivity ->
             waitForText(label(AppR.string.onboarding_language_title, Language.CHINESE))
             LanguageRoundTrips.forEach { language ->
-                val previous = LanguageManager.getCurrentLanguage(context)
-                val option = when (language) {
-                    Language.CHINESE -> CoreCommonR.string.language_display_chinese
-                    Language.ENGLISH -> CoreCommonR.string.language_display_english
-                    Language.SYSTEM -> error("此回归只切换显式语言")
-                }
-                composeRule.onNodeWithText(label(option, previous)).performScrollTo().performClick()
+                composeRule.onNodeWithText(language.nativeName).performScrollTo().performClick()
                 waitForText(label(AppR.string.onboarding_language_title, language))
                 assertSameActivity(scenario, originalActivity)
                 assertStep(language, 1)
@@ -196,12 +191,7 @@ class MainActivityLanguageContinuityTest {
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
                 waitForText(label(CoreCommonR.string.language_select_title, previous))
-                val option = if (language == Language.CHINESE) {
-                    CoreCommonR.string.language_display_chinese
-                } else {
-                    CoreCommonR.string.language_display_english
-                }
-                composeRule.onNodeWithText(label(option, previous)).performClick()
+                composeRule.onNodeWithText(language.nativeName).performClick()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 waitForTag(detailScene)
@@ -218,10 +208,13 @@ class MainActivityLanguageContinuityTest {
             clickText(CoreCommonR.string.action_close, Language.CHINESE)
             waitForTag(detailScene)
             val preferences = YouTubeContentSettings.preferences.value
-            val toggle = composeRule.onNode(isToggleable() and hasText(label(CoreCommonR.string.settings_internationalization, Language.CHINESE)))
             val country = hasText(label(AppR.string.youtube_content_country, Language.CHINESE))
             fun switchInternational(enabled: Boolean) {
-                toggle.performScrollTo().performClick()
+                val region = if (enabled) CoreCommonR.string.content_region_international
+                else CoreCommonR.string.content_region_mainland_china
+                composeRule.onNodeWithText(label(CoreCommonR.string.settings_content_region, Language.CHINESE))
+                    .performScrollTo().performClick()
+                composeRule.onNode(hasText(label(region, Language.CHINESE)) and hasAnyAncestor(isDialog())).performClick()
                 awaitUi { composeRule.onAllNodes(country and isEnabled()).fetchSemanticsNodes().isNotEmpty() == enabled }
                 assertLocaleControlsOnPage(Language.CHINESE, enabled)
                 assertDiscoveryControls(Language.CHINESE, enabled)
@@ -277,12 +270,7 @@ class MainActivityLanguageContinuityTest {
                 val previous = LanguageManager.getCurrentLanguage(context)
                 clickText(CoreCommonR.string.language_setting_title, previous)
                 waitForText(label(CoreCommonR.string.language_select_title, previous))
-                val option = if (language == Language.CHINESE) {
-                    CoreCommonR.string.language_display_chinese
-                } else {
-                    CoreCommonR.string.language_display_english
-                }
-                composeRule.onNodeWithText(label(option, previous)).performClick()
+                composeRule.onNodeWithText(language.nativeName).performClick()
                 awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
                 waitForText(label(CoreCommonR.string.language_setting_title, language))
                 assertSameActivity(scenario, originalActivity)
@@ -437,7 +425,7 @@ class MainActivityLanguageContinuityTest {
                 PreviewThemePromptRepository(context).answer(enable = false)
                 settings.setDisclaimerAccepted(true)
                 settings.setStartupOnboardingCompleted(!onboarding)
-                if (startInDomesticMode) settings.setInternationalizationEnabled(false)
+                if (startInDomesticMode) settings.setContentRegion(ContentRegion.MAINLAND_CHINA)
                 if (onboarding) settings.setNeteasePlaybackSourceFallback(false)
                 else settings.setDefaultStartDestination(Destinations.Settings.route)
             }
