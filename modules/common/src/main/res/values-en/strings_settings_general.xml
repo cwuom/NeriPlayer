@@ -6,7 +6,7 @@
     <string name="settings_search_empty">No matching settings</string>
     <string name="settings_general">General</string>
     <string name="settings_general_desc">Haptics, local music updates and logs</string>
-    <string name="settings_accounts_desc">Sign in to NetEase, Bilibili, YouTube and music servers</string>
+    <string name="settings_accounts_desc">Platform sign-in, music servers and sync</string>
     <string name="settings_personalization">Personalization</string>
     <string name="settings_network">Network &amp; Data</string>
     <string name="settings_bypass_proxy">Bypass Proxy</string>

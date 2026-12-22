@@ -6,7 +6,7 @@
     <string name="settings_search_empty">没有匹配的设置</string>
     <string name="settings_general">通用</string>
     <string name="settings_general_desc">触感、本地音乐更新和日志</string>
-    <string name="settings_accounts_desc">登录网易云、哔哩哔哩、YouTube 和音乐服务器</string>
+    <string name="settings_accounts_desc">登录各平台和音乐服务器，跨平台同步</string>
     <string name="settings_personalization">个性化</string>
     <string name="settings_network">网络与流量</string>
     <string name="settings_bypass_proxy">绕过系统代理</string>

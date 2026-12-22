@@ -15,7 +15,7 @@
     <string name="settings_page_lyric_offsets">Lyric Timing</string>
     <string name="settings_page_lyric_offsets_desc">Correct a source whose lyrics always run early or late</string>
     <string name="settings_page_ai">AI Features</string>
-    <string name="settings_page_ai_desc">Word-timed lyrics, vocal separation and song analysis, all on this device</string>
+    <string name="settings_page_ai_desc">Word-timed lyrics, vocal separation and song analysis</string>
 
     <!-- Settings / Playback cards -->
     <string name="settings_card_playback_session">Progress and Timer</string>

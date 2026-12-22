@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
@@ -44,7 +46,9 @@ import moe.ouom.neriplayer.ui.settings.route.rememberAppSettingsRouteState
 import moe.ouom.neriplayer.ui.settings.route.rememberAppStorageSettingsActions
 import moe.ouom.neriplayer.ui.settings.route.rememberAppUsbExclusiveSettingsActions
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,11 +64,22 @@ class SettingsCardRowsTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var page by mutableStateOf(SettingsPage.General)
+    private var previousDatabase: NeriUserDataDatabase? = null
+
+    /** The app container may still hold the application of an earlier test, which cannot open the real file. */
+    @Before
+    fun useOwnDatabase() {
+        val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
+        previousDatabase = NeriUserDataDatabase.replaceForTest(database)
+    }
+
+    @After
+    fun restoreDatabase() {
+        NeriUserDataDatabase.replaceForTest(previousDatabase)
+    }
 
     @Test
     fun everySettingIsDrawnOnThePageItsCardBelongsTo() {
-        // Robolectric leaves the declared process name empty; the database wants to know it is the main one.
-        application.applicationInfo.processName = application.packageName
         if (!AppContainer.isInitialized()) AppContainer.initialize(application)
         composeRule.setContent {
             NeriTheme(

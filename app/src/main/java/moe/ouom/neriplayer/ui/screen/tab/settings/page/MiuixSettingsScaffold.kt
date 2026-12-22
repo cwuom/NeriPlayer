@@ -431,7 +431,7 @@ private fun MiuixSettingsPageRow(
                 text = stringResource(page.descriptionRes),
                 style = if (clean) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

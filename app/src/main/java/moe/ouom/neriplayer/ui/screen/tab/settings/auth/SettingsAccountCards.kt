@@ -43,6 +43,7 @@ import coil.compose.AsyncImage
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
+import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsCardFallbackColor
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
@@ -174,7 +175,7 @@ internal fun SettingsAccountCardSurface(
             role = AdvancedGlassRole.SettingsSection,
             modifier = Modifier.fillMaxWidth(),
             shape = cardShape,
-            fallbackColor = fallbackColor ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            fallbackColor = fallbackColor ?: settingsCardFallbackColor,
             tintColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             suppressInactiveNavigationSurface = suppressInactiveNavigationSurface
         ) {
