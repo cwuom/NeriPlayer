@@ -316,7 +316,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `NeriMiniPlayer.kt` 负责底部迷你播放器、播放暂停和横向滑动切歌。
 - 睡眠定时器面板在同一目录。
 - 音效与倍速设置页位于 `ui/screen/tab/settings/audio/`。
-- `ui/component/` 根目录的同名文件是旧包兼容入口，新增实现放入 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包。
+- 新增界面组件放进 `ui/component/` 下 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包，不放在根目录。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 

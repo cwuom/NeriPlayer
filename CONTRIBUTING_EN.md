@@ -316,7 +316,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `NeriMiniPlayer.kt` handles the bottom Mini Player, play / pause, and horizontal swipe to change tracks.
 - The sleep-timer sheet lives in the same directory.
 - The audio effects and speed settings page is in `ui/screen/tab/settings/audio/`.
-- Same-named files in the `ui/component/` root are legacy package entry points. Put new implementations in responsibility subpackages such as `lyrics/`, `playback/`, `download/`, and `navigation/`.
+- Put new UI components in responsibility subpackages of `ui/component/` such as `lyrics/`, `playback/`, `download/`, and `navigation/`, not in its root.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 
