@@ -82,6 +82,7 @@ import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
+import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -839,6 +840,7 @@ object AppContainer {
      */
     private fun startSettingsObserver() {
         application.dataStore.data
+            .resubscribeOnFailure("settings")
             .onEach { preferences ->
                 YouTubeContentSettings.publish(preferences.toYouTubeContentPreferences())
                 persistStartupSettingsSnapshots(application, preferences)
@@ -846,6 +848,7 @@ object AppContainer {
             .launchIn(scope)
 
         application.dataStore.data
+            .resubscribeOnFailure("settings")
             .onEach { preferences ->
                 applyNetworkRouteChange(
                     next = preferences.toBootstrapSettingsSnapshot().networkRoute(),
@@ -865,24 +868,28 @@ object AppContainer {
             .launchIn(scope)
 
         settingsRepo.downloadDirectoryUriFlow
+            .resubscribeOnFailure("downloadDirectoryUri")
             .onEach { uri ->
                 ManagedDownloadStorage.updateCustomDirectoryUri(uri)
             }
             .launchIn(scope)
 
         settingsRepo.downloadDirectoryLabelFlow
+            .resubscribeOnFailure("downloadDirectoryLabel")
             .onEach { label ->
                 ManagedDownloadStorage.updateCustomDirectoryLabel(label)
             }
             .launchIn(scope)
 
         settingsRepo.downloadFileNameTemplateFlow
+            .resubscribeOnFailure("downloadFileNameTemplate")
             .onEach { template ->
                 ManagedDownloadStorage.updateDownloadFileNameTemplate(template)
             }
             .launchIn(scope)
 
         settingsRepo.youtubeEnabledFlow
+            .resubscribeOnFailure("youtubeEnabled")
             .onEach { enabled ->
                 val wasEnabled = YouTubeFeatureGate.isEnabled()
                 YouTubeFeatureGate.update(enabled)

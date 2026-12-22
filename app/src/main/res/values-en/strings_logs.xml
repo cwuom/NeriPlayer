@@ -21,8 +21,11 @@
     <string name="startup_crash_report_title_anr">Detected previous ANR</string>
     <string name="startup_crash_report_desc">The app crashed or stopped responding during the previous launch. A preview of the log is shown below.\nLog file: %1$s</string>
     <string name="startup_crash_report_truncated">The log is long, so only the first 64 KB is shown here. You can copy the full content or export the original file.</string>
+    <string name="storage_full_not_saved">Storage is full, your last change was not saved</string>
     <string name="safe_mode_title">Safe Mode</string>
     <string name="safe_mode_subtitle">A crash or ANR was detected from the previous launch, so all app components were skipped.</string>
+    <string name="safe_mode_database_newer">Your playlists and other data were saved by a newer version of the app and this version cannot open them. Nothing is lost: install the latest version to continue.</string>
+    <string name="safe_mode_database_unreadable">Local data cannot be read right now, so loading was stopped to keep it safe. Nothing was deleted. Restart the phone and try again, or export the log and report it.</string>
     <string name="safe_mode_component_lock">Only log viewing, log export, config export, playlist export, Cookie cleanup, sign-in reset, settings reset, and normal startup recovery are available.</string>
     <string name="safe_mode_log_preview">Abnormal exit log preview</string>
     <string name="safe_mode_log_file">Log file: %1$s</string>

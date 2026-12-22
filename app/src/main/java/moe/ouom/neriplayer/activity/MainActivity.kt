@@ -172,6 +172,7 @@ import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.onboarding.StartupOnboardingScreen
 import moe.ouom.neriplayer.ui.screen.safemode.SafeModeScreen
+import moe.ouom.neriplayer.ui.screen.safemode.safeModeReason
 import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.util.crash.CrashReportStore
@@ -1362,6 +1363,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun restoreFromSafeMode() {
+        SafeModeManager.databaseProblem(this, recheck = true)?.let { problem ->
+            AppFeedback.show(context = this, message = getString(safeModeReason(problem)), duration = SnackbarDuration.Long)
+            return
+        }
         runCatching {
             SafeModeRecoveryCoordinator(
                 initializeNormalComponents = {

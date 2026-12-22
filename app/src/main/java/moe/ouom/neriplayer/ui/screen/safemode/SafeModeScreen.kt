@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.safemode
 
 import android.content.ClipboardManager
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,7 @@ import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
+import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 
 @Composable
 fun SafeModeScreen(
@@ -218,7 +220,7 @@ fun SafeModeScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                SafeModeHeader()
+                SafeModeHeader(SafeModeManager.databaseProblem(context))
 
                 if (loading) {
                     Box(
@@ -282,7 +284,7 @@ fun SafeModeScreen(
 }
 
 @Composable
-private fun SafeModeHeader() {
+private fun SafeModeHeader(databaseProblem: DatabaseVersionState?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(AppR.string.safe_mode_title),
@@ -290,7 +292,7 @@ private fun SafeModeHeader() {
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = stringResource(AppR.string.safe_mode_subtitle),
+            text = stringResource(safeModeReason(databaseProblem)),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -300,6 +302,13 @@ private fun SafeModeHeader() {
             color = MaterialTheme.colorScheme.error
         )
     }
+}
+
+@StringRes
+internal fun safeModeReason(databaseProblem: DatabaseVersionState?): Int = when (databaseProblem) {
+    is DatabaseVersionState.NewerThanApp -> AppR.string.safe_mode_database_newer
+    is DatabaseVersionState.Unreadable -> AppR.string.safe_mode_database_unreadable
+    else -> AppR.string.safe_mode_subtitle
 }
 
 @Composable
