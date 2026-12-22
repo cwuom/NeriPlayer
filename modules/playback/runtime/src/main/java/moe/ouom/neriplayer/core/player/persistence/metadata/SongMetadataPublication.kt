@@ -59,7 +59,11 @@ internal class SongMetadataPublication(
         }
     }
 
-    /** [triggerSync] 表示这是用户改的：在线歌曲改过的名字和封面也从此记住，或者随着还原一起忘掉 */
+    /**
+     * [triggerSync] 表示这是用户改的：在线歌曲改过的名字和封面也从此记住，或者随着还原一起忘掉
+     *
+     * 有一处没能写进存储时返回 false：这次运行里照样有效，重启后会丢
+     */
     internal suspend fun updateSongInAllPlaces(
         originalSong: SongItem,
         updatedSong: SongItem,
@@ -68,9 +72,9 @@ internal class SongMetadataPublication(
         fastLocalUsageSync: Boolean = false,
         clearRestorableOverrides: RestorableMetadataClearPolicy =
             RestorableMetadataClearPolicy()
-    ) {
+    ): Boolean {
         localRepo().recordLyricSyncState(updatedSong)
-        if (triggerSync) repositories().onlineSongInfo?.remember(updatedSong)
+        val infoStored = !triggerSync || repositories().onlineSongInfo?.remember(updatedSong) != false
         NPLogger.d(
             "NERI-PlayerManager",
             "updateSongInAllPlaces: original=${originalSong.name}/${originalSong.id}, updated=${updatedSong.name}/${updatedSong.id}, hasCurrentMatch=${port.isCurrentSong(originalSong)}, stack=[${port.debugStackHint()}]"
@@ -88,8 +92,8 @@ internal class SongMetadataPublication(
             }
         }
 
-        val persistMetadata: suspend () -> Unit = {
-            runLocalPlaylistMutationSafely("updateSongInAllPlaces") {
+        val persistMetadata: suspend () -> Boolean = {
+            val playlistsStored = runLocalPlaylistMutationSafely("updateSongInAllPlaces") {
                 withContext(Dispatchers.IO) {
                     localRepo().updateSongMetadata(
                         originalSong = originalSong,
@@ -115,8 +119,9 @@ internal class SongMetadataPublication(
                 resolveLocalMetadataFallback = !fastLocalUsageSync
             )
             persistence.persistStateImpl()
+            playlistsStored.isSuccess
         }
-        persistMetadata()
+        return persistMetadata() && infoStored
     }
 }
 

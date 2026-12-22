@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lyrics.align.LibraryLyricTiming
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toStoredLyricsText
@@ -108,7 +109,7 @@ internal fun LibraryLyricTiming.forSaving(candidates: List<CompletedLyrics>): So
     is LibraryLyricTiming.Timed -> SongLyricTiming.Timed(
         index = index,
         lyrics = lyrics.lyrics.toStoredLyricsText(),
-        translation = lyrics.followedBy(candidates[index].translatedLyrics),
+        translation = lyrics.translation(candidates[index].translatedLyrics),
         romanization = lyrics.followedBy(candidates[index].romanizedLyrics),
         alignedLines = alignedLines,
         totalLines = totalLines
@@ -117,3 +118,12 @@ internal fun LibraryLyricTiming.forSaving(candidates: List<CompletedLyrics>): So
 
 private fun AlignedLyrics.followedBy(secondary: String?): String? =
     secondary?.let { follow(parseNeteaseLyricsAuto(it)).toStoredLyricsText() }?.takeIf(String::isNotBlank)
+
+/** 原文和译文写在一起的歌词，对齐时译文并进了原文那一行，存的时候要单独拿出来，否则就丢了 */
+private fun AlignedLyrics.translation(separate: String?): String? {
+    val given = separate?.let { follow(parseNeteaseLyricsAuto(it)) }.orEmpty()
+    val translated = given.mapTo(HashSet()) { it.startTimeMs }
+    val folded = lyrics.filter { !it.translation.isNullOrBlank() && it.startTimeMs !in translated }
+        .map { LyricEntry(it.translation.orEmpty().replace('\n', ' '), it.startTimeMs, it.endTimeMs) }
+    return (given + folded).sortedBy { it.startTimeMs }.toStoredLyricsText().takeIf(String::isNotBlank)
+}

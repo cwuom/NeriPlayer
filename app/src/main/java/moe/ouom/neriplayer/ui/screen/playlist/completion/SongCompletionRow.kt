@@ -64,8 +64,7 @@ internal fun SongCompletionRow(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val ready = item.phase == SongCompletionPhase.READY
-    val open = expanded && ready
+    val open = expanded && item.reviewable
     val fill = animateColorAsState(
         when {
             item.hasSelection -> colors.primaryContainer.copy(alpha = if (open) 0.5f else 0.4f)
@@ -86,7 +85,7 @@ internal fun SongCompletionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = ready) {
+                .clickable(enabled = item.reviewable) {
                     context.performHapticFeedback()
                     onToggleExpanded()
                 }
@@ -96,7 +95,7 @@ internal fun SongCompletionRow(
         ) {
             CompletionCover(item.song.shownCover(), item.newCoverUrl.takeIf { SongCompletionPart.COVER in item.selected }, size = 52.dp)
             RowSummary(item, Modifier.weight(1f))
-            if (ready) RowChevron(open)
+            if (item.reviewable) RowChevron(open)
             RowSelection(item) { coordinator.setSelected(item.key, it) }
         }
         AnimatedVisibility(
@@ -160,6 +159,7 @@ private fun RowSummary(item: SongCompletionItem, modifier: Modifier) {
         RowLine(names?.artist ?: item.song.displayArtist(), RowLineRole.ARTIST)
         val note = when {
             names != null -> stringResource(AppR.string.song_completion_original_title, item.song.displayName())
+            item.hasOtherTracks -> stringResource(AppR.string.song_completion_other_tracks)
             !ready || SongCompletionPart.NAMES in item.offered -> songCompletionStatus(item)
             else -> null
         }

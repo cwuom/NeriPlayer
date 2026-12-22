@@ -53,8 +53,8 @@ interface PlayerRepositoryDependencies {
 internal val settingsRepo get() = PlayerDependencies.repositories.settingsRepo
 internal val biliCookieRepo get() = PlayerDependencies.repositories.biliCookieRepo
 
+private val savedInfo: OnlineSongInfoStore?
+    get() = if (PlayerDependencies.isInitialized()) PlayerDependencies.repositories.onlineSongInfo else null
+
 /** 平台歌单每次打开都是平台给的原始信息，播放前换上用户存过的 */
-internal fun List<SongItem>.withSavedInfo(): List<SongItem> {
-    val store = if (PlayerDependencies.isInitialized()) PlayerDependencies.repositories.onlineSongInfo else null
-    return store?.applyTo(this) ?: this
-}
+internal fun List<SongItem>.withSavedInfo(): List<SongItem> = savedInfo?.applyTo(this) ?: this

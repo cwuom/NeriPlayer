@@ -115,6 +115,9 @@ class LowestQualityUrlsTest {
 
         assertTrue(resolver().lowestQualityUrls(SongItem(5L, "local", "a", "__local_files__", 0L, 1L, null)).isEmpty())
         assertTrue(requested.isEmpty())
+
+        resolver().lowestQualityUrls(YOUTUBE.copy(channelId = null, album = "", neteaseArtists = null))
+        assertEquals("older songs are known by their address", 1, requested.size)
     }
 
     @Test

@@ -47,6 +47,7 @@
     <string name="song_completion_phase_ready">Found: %s</string>
     <string name="song_completion_phase_complete">Already complete</string>
     <string name="song_completion_phase_no_match">No reliable match</string>
+    <string name="song_completion_other_tracks">Nothing to fill in. Tap to try another song</string>
     <string name="song_completion_phase_saving">Saving</string>
     <string name="song_completion_phase_saved">Saved</string>
     <string name="song_completion_phase_failed">Could not be saved</string>

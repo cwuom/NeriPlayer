@@ -44,6 +44,19 @@ class SongCompletionPolicyTest {
         assertEquals("platform titles are already right", setOf(LYRICS), wantedParts(cloudSong(1), options.copy(redo = true)))
         assertEquals(setOf(COVER, LYRICS), wantedParts(cloudSong(1, coverUrl = null), options))
         assertEquals(setOf(COVER), wantedParts(video(1), options.copy(parts = setOf(COVER))))
+        assertEquals("a cover put on by the user", setOf(LYRICS), wantedParts(cloudSong(1, coverUrl = null).copy(customCoverUrl = "c"), options))
+        assertEquals(setOf(COVER), wantedParts(video(1).copy(customCoverUrl = "c"), options.copy(parts = setOf(COVER), redo = true)))
+        assertTrue(wantedParts(video(1).copy(customCoverUrl = "c"), options.copy(parts = setOf(COVER))).isEmpty())
+    }
+
+    @Test
+    fun `names alone are nothing to do without videos`() {
+        val names = SongCompletionOptions(parts = setOf(NAMES))
+        assertTrue(names.worksOn(listOf(cloudSong(1), video(2))))
+        assertEquals(false, names.worksOn(listOf(cloudSong(1))))
+        assertTrue(names.copy(parts = setOf(NAMES, LYRICS)).worksOn(listOf(cloudSong(1))))
+        assertEquals(false, SongCompletionOptions().worksOn(emptyList()))
+        assertEquals(false, SongCompletionOptions(parts = emptySet()).worksOn(listOf(video(1))))
     }
 
     @Test
@@ -68,6 +81,17 @@ class SongCompletionPolicyTest {
         val item = found(lyrics(timelineFits = false))
         assertEquals(setOf(NAMES, COVER), item.confidentParts())
         assertEquals(setOf(NAMES, COVER, LYRICS), item.copy(timing = SongLyricTiming.Timed(0, "x", null, null, 1, 1)).confidentParts())
+    }
+
+    @Test
+    fun `a cover is only trusted with the song it belongs to`() {
+        val fromLyrics = found(lyrics(coverUrl = "https://q.test/c.jpg")).copy(tracks = listOf(track(coverUrl = null)))
+        assertTrue(COVER in fromLyrics.confidentParts())
+        val doubtful = lyrics(coverUrl = "https://q.test/c.jpg", confidence = EditableLyricMatchConfidence.MEDIUM)
+        assertTrue(fromLyrics.copy(lyrics = listOf(doubtful)).run { COVER in offered && COVER !in confidentParts() })
+        val otherSong = found(lyrics()).copy(tracks = listOf(track(confidence = EditableLyricMatchConfidence.MEDIUM)))
+        assertEquals(emptySet<SongCompletionPart>(), otherSong.confidentParts())
+        assertEquals(setOf(NAMES, COVER), found(lyrics()).copy(timing = SongLyricTiming.NoMatch).confidentParts())
     }
 
     @Test

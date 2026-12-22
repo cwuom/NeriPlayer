@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.persistence.metadata
 
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.persistence.PlaybackLyricOverrideProjection
@@ -26,22 +27,41 @@ class SongCompletionWriter internal constructor(
 ) {
     /** 平台歌单给的是原始信息；补上这台设备记着的名字、封面和歌词，才知道每首歌还缺什么 */
     suspend fun withSaved(songs: List<SongItem>): List<SongItem> = withContext(Dispatchers.IO) {
-        val named = savedInfo()?.applyTo(songs) ?: songs
-        PlaybackLyricOverrideProjection(savedLyrics(playbackLyricIdentityKeys(null, named, null))).playlist(named)
+        withSavedLyrics(savedInfo()?.loaded()?.applyTo(songs) ?: songs)
     }
 
+    private suspend fun withSavedLyrics(songs: List<SongItem>): List<SongItem> =
+        PlaybackLyricOverrideProjection(savedLyrics(playbackLyricIdentityKeys(null, songs, null))).playlist(songs)
+
+    /** 没能写进存储时抛出 [IOException]，由调用方标成失败，可以再试 */
     suspend fun complete(song: SongItem, completion: SongCompletion) = mutations.runSongMetadataMutation {
-        val latest = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(song) }
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(song) }
-            ?: song
-        // 只补歌词时，以前改过的名字也要带上，否则会被当成还原
-        val current = savedInfo()?.applyTo(latest) ?: latest
+        val current = latest(song)
         val revision = if (completion.lyrics == null) current.lyricSyncRevision else localRepo().nextUserLyricSyncRevision(current)
-        publication.updateSongInAllPlaces(
+        val stored = publication.updateSongInAllPlaces(
             originalSong = song,
             updatedSong = current.completedBy(completion, revision),
             triggerSync = true,
             fastLocalUsageSync = true
         )
+        if (!stored) throw IOException("The completed song was not stored")
     }
+
+    /**
+     * 核对的时候歌曲可能又被改过，要在最新的样子上只改勾选的部分
+     *
+     * 只补歌词时，以前改过的名字也要带上，否则会被当成还原
+     */
+    private suspend fun latest(song: SongItem): SongItem {
+        val info = savedInfo()?.loaded()
+        val kept = copyKeptByTheApp(song)
+        if (kept != null) return info?.applyTo(kept) ?: kept
+        return withSavedLyrics(listOf(info?.refresh(song) ?: song)).single()
+    }
+
+    /** 队列和本地歌单里的那份跟着每次修改一起变 */
+    private fun copyKeptByTheApp(song: SongItem): SongItem? = sequence {
+        yieldAll(queueStore.snapshot().playlist)
+        nowPlaying.currentSong.value?.let { yield(it) }
+        localRepo().playlists.value.forEach { yieldAll(it.songs) }
+    }.firstOrNull { it.sameIdentityAs(song) }
 }

@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.player.persistence.metadata
 
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -11,10 +13,12 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.platform.completion.SongCompletion
 import moe.ouom.neriplayer.platform.completion.SongCompletionLyrics
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,19 +40,25 @@ class SongCompletionWriterTest {
     private val queue = PlayerQueueStateStore(AppQueueSongIdentity)
     private var saved: OnlineSongInfoStore? = null
     private var overrides = emptyList<SyncSong>()
+    private var kept = mutableListOf<SongItem>()
+    private var stored = true
     private val writer = SongCompletionWriter(
         nowPlaying, queue,
         publication = mock(SongMetadataPublication::class.java, Answer { call ->
             if (call.method.name.startsWith("updateSongInAllPlaces")) {
                 assertTrue("the change has to reach the other devices", call.getArgument(2))
                 published += call.getArgument<SongItem>(0) to call.getArgument<SongItem>(1)
-            }
-            Answers.RETURNS_DEFAULTS.answer(call)
+                stored
+            } else Answers.RETURNS_DEFAULTS.answer(call)
         }),
         mutations = SongMetadataMutations(),
         localRepo = {
             mock(LocalPlaylistRepository::class.java, Answer { call ->
-                if (call.method.name == "nextUserLyricSyncRevision") 42L else Answers.RETURNS_DEFAULTS.answer(call)
+                when (call.method.name) {
+                    "nextUserLyricSyncRevision" -> 42L
+                    "getPlaylists" -> MutableStateFlow(listOf(LocalPlaylist(id = 1L, name = "收藏", songs = kept)))
+                    else -> Answers.RETURNS_DEFAULTS.answer(call)
+                }
             })
         },
         savedInfo = { saved },
@@ -80,6 +90,30 @@ class SongCompletionWriterTest {
         val song = published.single().second
         assertEquals("晴天" to "https://album/cover.jpg", song.customName to song.customCoverUrl)
         assertEquals("【4K】晴天MV", song.originalName)
+    }
+
+    @Test
+    fun `a change made during the review is not undone`() = runBlocking {
+        val reviewed = listed.copy(customName = "认错了", matchedLyric = "[00:01.00]旧的", lyricSyncEdited = true, lyricSyncRevision = 1L)
+        saved = store(listed.copy(customName = "晴天"))
+        overrides = listOf(
+            SyncSong(
+                id = listed.id, album = listed.album, channelId = listed.channelId, audioId = listed.audioId,
+                matchedLyric = "[00:01.00]故事", lyricSyncEdited = true, lyricSyncRevision = 5L
+            )
+        )
+        writer.complete(reviewed, SongCompletion(coverUrl = "https://album/cover.jpg"))
+        assertEquals("晴天" to "[00:01.00]故事", published.last().second.run { customName to matchedLyric })
+
+        kept += listed.copy(customName = "本地歌单里改的")
+        writer.complete(reviewed, SongCompletion(coverUrl = "https://album/cover.jpg"))
+        assertEquals("本地歌单里改的", published.last().second.customName)
+    }
+
+    @Test
+    fun `a song that could not be stored is reported`() {
+        stored = false
+        assertThrows(IOException::class.java) { runBlocking { writer.complete(listed, SongCompletion(title = "晴天")) } }
     }
 
     @Test

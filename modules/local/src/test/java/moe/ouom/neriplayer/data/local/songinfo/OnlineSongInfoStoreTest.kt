@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -102,13 +103,41 @@ class OnlineSongInfoStoreTest {
     }
 
     @Test
+    fun `what could not be written is reported and written the next time`() = runBlocking {
+        val inTheWay = File(folder.root, "nested").apply { writeText("x") }
+        val store = store()
+
+        assertFalse(store.remember(completed()))
+        assertEquals("it still works until the app is closed", "晴天", store.applyTo(video()).customName)
+
+        assertTrue(inTheWay.delete())
+        assertTrue(store.remember(completed()))
+        assertEquals("晴天", store().loaded().applyTo(video()).customName)
+    }
+
+    @Test
+    fun `an older copy of the song catches up with later changes`() = runBlocking {
+        val store = store()
+        val older = completed().copy(customName = "认错了")
+        assertSame("nothing is known about it", older, store.refresh(older))
+
+        store.remember(completed())
+        assertEquals("晴天", store.refresh(older).customName)
+        store.remember(video())
+        assertNull("restored in the meantime", store.refresh(older).customName)
+        store.remember(completed().copy(customName = "七里香"))
+        assertEquals("七里香", store.refresh(older).customName)
+    }
+
+    @Test
     fun `files on the device are not its business`() = runBlocking {
         val local = video().copy(
             album = "__local_files__", channelId = "local", mediaUri = "file:///music/a.mp3", localFilePath = "/music/a.mp3", customName = "晴天"
         )
 
         assertNull(OnlineSongInfoStore.keyOf(local))
-        store().remember(local)
+        assertTrue(store().remember(local))
+        assertSame(local, store().refresh(local))
         assertTrue(!file.exists())
     }
 }

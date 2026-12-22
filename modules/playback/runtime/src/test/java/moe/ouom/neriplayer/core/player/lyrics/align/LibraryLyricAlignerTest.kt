@@ -31,17 +31,17 @@ class LibraryLyricAlignerTest {
     private val engine = FakeEngine()
     private val installed = MutableStateFlow<LyricAlignAssets?>(assetsOf("m1"))
     private val song = SongItem(1L, "晴天", "周杰伦", "Bilibili|BV1", 0L, 60_000L, null)
-    private val short = listOf(LyricEntry("晴天", 0L, 1_000L))
+    private val longer = List(3) { LyricEntry("第${"一二三"[it]}行", it * 1_000L, (it + 1) * 1_000L) }
     private val long = listOf(LyricEntry("晴天", 0L, 1_000L), LyricEntry("花海", 1_000L, 2_000L))
     private var temporary: File? = null
     private var reachable = true
 
     @Test
     fun `the song is heard once and the lyrics with the most matching lines win`() = library { library ->
-        val timing = library.time({ song }, listOf(short, long)) as LibraryLyricTiming.Timed
+        val timing = library.time({ song }, listOf(long, longer)) as LibraryLyricTiming.Timed
 
         assertEquals(1, timing.index)
-        assertEquals(2 to 2, timing.alignedLines to timing.totalLines)
+        assertEquals(3 to 3, timing.alignedLines to timing.totalLines)
         assertTrue(timing.lyrics.lyrics.all { !it.words.isNullOrEmpty() })
         assertEquals(1, engine.listened)
         assertTrue(engine.songs.single().closed)
@@ -50,14 +50,17 @@ class LibraryLyricAlignerTest {
 
     @Test
     fun `lyrics with their own words are only moved when one shift fits`() = library { library ->
-        val worded = listOf(
-            LyricEntry("晴天", 0L, 1_000L, words = listOf(WordTiming(0L, 400L, 1), WordTiming(500L, 900L, 1))),
-            LyricEntry("花海", 1_000L, 2_000L, words = listOf(WordTiming(1_000L, 1_400L, 1), WordTiming(1_500L, 1_900L, 1)))
-        )
+        // 比唱的早 300 毫秒，字长和听出来的 400 毫秒不一样
+        val worded = listOf("晴天", "花海", "稻香").mapIndexed { index, text ->
+            val start = 700L + index * 1_000L
+            LyricEntry(text, start, start + 1_000L, words = listOf(WordTiming(start, start + 350L, 1), WordTiming(start + 500L, start + 750L, 1)))
+        }
 
         val timing = library.time({ song }, listOf(worded)) as LibraryLyricTiming.Timed
 
-        assertEquals(listOf(400L, 400L, 400L, 400L), timing.lyrics.lyrics.flatMap { it.words.orEmpty() }.map { it.endTimeMs - it.startTimeMs })
+        val words = timing.lyrics.lyrics.flatMap { it.words.orEmpty() }
+        assertEquals(List(6) { 1_000L + it * 500L }, words.map { it.startTimeMs })
+        assertEquals(List(6) { if (it % 2 == 0) 350L else 250L }, words.map { it.endTimeMs - it.startTimeMs })
     }
 
     @Test
@@ -72,7 +75,7 @@ class LibraryLyricAlignerTest {
     @Test
     fun `lyrics that are mostly inaudible belong to another song`() = library { library ->
         engine.trusted = false
-        assertEquals(LibraryLyricTiming.NoMatch, library.time({ song }, listOf(short, long)))
+        assertEquals(LibraryLyricTiming.NoMatch, library.time({ song }, listOf(long, longer)))
 
         assertEquals(LibraryLyricTiming.NoMatch, library.time({ song }, listOf(listOf(LyricEntry("♪", 0L, 1_000L)))))
         assertEquals(1, engine.listened)

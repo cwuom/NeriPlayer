@@ -109,6 +109,12 @@ data class SongCompletionItem(
             }
         }
 
+    /** 这一首没有能补的，不过还有别的歌可以换着找 */
+    val hasOtherTracks: Boolean get() = phase == SongCompletionPhase.NO_MATCH && tracks.size > 1
+
+    /** 能展开来核对 */
+    val reviewable: Boolean get() = phase == SongCompletionPhase.READY || hasOtherTracks
+
     val hasSelection: Boolean get() = selected.isNotEmpty()
 
     fun completion() = SongCompletion(

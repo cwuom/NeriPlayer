@@ -30,6 +30,23 @@ class TimedLyricsForSavingTest {
         assertEquals(3, shown.lines.size)
     }
 
+    @Test
+    fun `a translation written between the lines is not lost`() {
+        val written = lyrics("[00:01.00]你好\n[00:01.00]hello\n[00:05.00]再见\n[00:05.00]bye")
+        val entries = parseNeteaseLyricsAuto(written.lyrics)
+        val sungLines = entries.indices.filter { entries[it].text in setOf("你好", "再见") }
+        val alignment = LyricAlignment(sungLines.mapIndexed { index, entry -> sung(entry, 2_000 + index * 4_000) }, offsetMs = 1_000, timed = true)
+        val timing = LibraryLyricTiming.Timed(0, applyLyricAlignment(entries, alignment, lyricOffsetMs = 0), 2, 2)
+
+        val saved = timing.forSaving(listOf(written)) as SongLyricTiming.Timed
+
+        assertEquals(listOf("你好", "再见"), parseNeteaseLyricsAuto(saved.lyrics).map { it.text })
+        assertEquals(listOf("hello" to 2_000L, "bye" to 6_000L), parseNeteaseLyricsAuto(saved.translation!!).map { it.text to it.startTimeMs })
+        // 另外给了译文的，以那份为准，不重复
+        val both = timing.forSaving(listOf(written.copy(translatedLyrics = "[00:01.00]hi"))) as SongLyricTiming.Timed
+        assertEquals(listOf("hi", "bye"), parseNeteaseLyricsAuto(both.translation!!).map { it.text })
+    }
+
     private fun sung(entry: Int, startMs: Int, trusted: Boolean = true) = AlignedLyricLine(
         entryIndex = entry, unitEnds = intArrayOf(1, 2), startMs = intArrayOf(startMs, startMs + 300),
         endMs = intArrayOf(startMs + 300, startMs + 600), trusted = trusted

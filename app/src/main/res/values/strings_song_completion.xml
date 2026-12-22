@@ -47,6 +47,7 @@
     <string name="song_completion_phase_ready">已找到 %s</string>
     <string name="song_completion_phase_complete">信息已经完整</string>
     <string name="song_completion_phase_no_match">没有找到可信的结果</string>
+    <string name="song_completion_other_tracks">没有能补的，点开可以换一首再找</string>
     <string name="song_completion_phase_saving">正在保存</string>
     <string name="song_completion_phase_saved">已保存</string>
     <string name="song_completion_phase_failed">保存失败</string>

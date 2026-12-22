@@ -278,7 +278,7 @@ fun BiliPlaylistDetailScreen(
             val saved = video.toSongItem()
             listOf(video.title, video.uploader, video.bvid, video.id.toString(), saved.customName, saved.customArtist)
         },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery), extra = savedSongInfo
     )
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
@@ -400,7 +400,7 @@ fun BiliPlaylistDetailScreen(
                                 )
                             }
 
-                            PlaylistToolActions(remember(ui.videos) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                            PlaylistToolActions(remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)

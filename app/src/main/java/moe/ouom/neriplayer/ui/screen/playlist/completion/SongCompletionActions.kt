@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -58,13 +59,13 @@ internal fun SongCompletionActions(
     }
 )
 
-/** [songCount] 是照现在的选项会处理的歌数 */
+/** [songs] 是照现在的选项会处理的歌 */
 @Composable
-internal fun startAction(songCount: Int, options: SongCompletionOptions, onStart: () -> Unit) = PanelAction(
-    text = if (songCount == 0) stringResource(AppR.string.song_completion_no_songs)
+internal fun startAction(songs: List<SongItem>, options: SongCompletionOptions, onStart: () -> Unit) = PanelAction(
+    text = if (songs.isEmpty()) stringResource(AppR.string.song_completion_no_songs)
     else stringResource(AppR.string.song_completion_start) + " · " +
-        pluralStringResource(AppR.plurals.song_completion_song_count, songCount, songCount),
-    enabled = songCount > 0 && options.parts.isNotEmpty(),
+        pluralStringResource(AppR.plurals.song_completion_song_count, songs.size, songs.size),
+    enabled = options.worksOn(songs),
     onClick = onStart
 )
 

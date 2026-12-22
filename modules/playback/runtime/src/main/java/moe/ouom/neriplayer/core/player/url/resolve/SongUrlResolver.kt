@@ -195,8 +195,11 @@ internal class SongUrlResolver(
     }
 
     /** 不在播放的歌，直接取它自己平台上的那份录音；认不出是哪个平台时为空 */
-    internal suspend fun lowestQualityUrls(song: SongItem): List<String> =
-        if (song.playbackSourceKey() == ListenTogetherChannels.LOCAL) emptyList() else platformLowestQualityUrls(song)
+    internal suspend fun lowestQualityUrls(song: SongItem): List<String> {
+        // 老数据里的 YouTube 歌曲没有渠道标识，只能从地址认出来
+        val known = song.playbackSourceKey() != ListenTogetherChannels.LOCAL || PlaybackMediaItemFactory.isYouTubeSource(song)
+        return if (known) platformLowestQualityUrls(song) else emptyList()
+    }
 
     private suspend fun platformLowestQualityUrls(song: SongItem): List<String> = when {
         PlaybackMediaItemFactory.isYouTubeSource(song) -> youtube.lowestQualityUrls(song)

@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
+import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportReading
 import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
@@ -250,6 +251,13 @@ class PlaylistImportEnricherTest {
     fun `lyric text is normalised and unparseable text is kept`() {
         assertTrue(normalizeImportLyricText("[00:01.00]故事的小黄花\n[00:05.00]从出生那年就飘着").contains("故事的小黄花"))
         assertEquals("纯文本歌词", normalizeImportLyricText("  纯文本歌词  ").trim())
+    }
+
+    @Test
+    fun `lines without word timing are still there when the lyrics are read again`() {
+        val mixed = normalizeImportLyricText("[1000,1000](1000,500,0)ab(1500,500,0)cd\n[61230,770]hello")
+
+        assertEquals(listOf("abcd" to 1_000L, "hello" to 61_230L), parseNeteaseLyricsAuto(mixed).map { it.text to it.startTimeMs })
     }
 
     @Test

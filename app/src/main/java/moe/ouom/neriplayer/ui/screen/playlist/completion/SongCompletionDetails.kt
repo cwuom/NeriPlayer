@@ -53,7 +53,9 @@ internal fun SongCompletionDetails(item: SongCompletionItem, coordinator: SongCo
             .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SongCompletionPartTiles(item.offered, item.selected, onSelect = { part, selected -> coordinator.setSelected(item.key, part, selected) })
+        if (item.offered.isNotEmpty()) {
+            SongCompletionPartTiles(item.offered, item.selected, onSelect = { part, selected -> coordinator.setSelected(item.key, part, selected) })
+        }
         if (SongCompletionPart.COVER in item.offered) item.newCoverUrl?.let { CoverChange(item.song.shownCover(), it) }
         if (SongCompletionPart.LYRICS in item.wanted) LyricPreview(item)
         if (item.tracks.size > 1) TrackChoices(item) { coordinator.chooseTrack(item.key, it) }

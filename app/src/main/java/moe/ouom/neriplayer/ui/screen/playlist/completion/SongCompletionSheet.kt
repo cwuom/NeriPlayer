@@ -102,7 +102,7 @@ internal fun ColumnScope.SongCompletionPanel(songs: List<SongItem>, coordinator:
     }
     SongCompletionActions(
         session = session,
-        start = startAction(songs.inScope(options.scope).size, options) { coordinator.start(songs, options) },
+        start = startAction(songs.inScope(options.scope), options) { coordinator.start(songs, options) },
         coordinator = coordinator,
         onDone = onClose
     )

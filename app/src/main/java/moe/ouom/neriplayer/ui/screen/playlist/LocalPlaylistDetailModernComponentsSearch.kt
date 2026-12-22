@@ -342,12 +342,14 @@ internal fun <T> rememberPlaylistSearchResults(
     query: String,
     items: List<T>,
     tokens: (T) -> Iterable<Any?>,
-    buildIndex: Boolean = true
+    buildIndex: Boolean = true,
+    /** [tokens] 还读了 [items] 以外的东西时传进来，它变了索引也要重建 */
+    extra: Any? = null
 ): List<T> {
     if (!buildIndex) return items
 
     val localeTags = playlistSearchLocaleTags()
-    val indexOwner = remember(items, localeTags) { Any() }
+    val indexOwner = remember(items, localeTags, extra) { Any() }
     val preparedIndex by produceState<PlaylistSearchIndexState<T>?>(null, indexOwner) {
         value = withContext(Dispatchers.Default) {
             PlaylistSearchIndexState(indexOwner, SearchTextMatcher.index(items, tokens))

@@ -35,6 +35,12 @@ data class SavedSongInfo(val name: String?, val artist: String?, val coverUrl: S
 class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
     private val turn = Mutex()
     private var loaded = false
+
+    /** 只在内存里、还没写进文件的；再存一次时要重新写 */
+    private val unwritten = HashSet<String>()
+
+    /** 这次运行里还原过的，拿着旧副本的地方要跟着还原 */
+    private val restored = HashSet<String>()
     private val saved = MutableStateFlow<Map<String, SavedSongInfo>>(emptyMap())
 
     /** 有改动就有新值，列表据此重新显示；键是 [keyOf] */
@@ -44,15 +50,26 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
         scope.launch { exclusively {} }
     }
 
-    /** [song] 现在的样子就是用户想要的样子，都还原了就不再记 */
-    suspend fun remember(song: SongItem) {
-        val key = keyOf(song) ?: return
+    /** [song] 现在的样子就是用户想要的样子，都还原了就不再记；没能写进文件时返回 false，重启后会丢 */
+    suspend fun remember(song: SongItem): Boolean {
+        val key = keyOf(song) ?: return true
         val info = SavedSongInfo(song.customName, song.customArtist, song.customCoverUrl)
-        exclusively {
-            if ((saved.value[key] ?: nothing) == info) return@exclusively
-            append(key, info)
+        return exclusively {
+            if (info.isEmpty) restored += key else restored -= key
+            if ((saved.value[key] ?: nothing) == info && key !in unwritten) return@exclusively true
             saved.value = if (info.isEmpty) saved.value - key else saved.value + (key to info)
+            append(key, info).also { written -> if (written) unwritten -= key else unwritten += key }
         }
+    }
+
+    /** 刚启动时文件可能还没读完，等它读完 */
+    suspend fun loaded(): OnlineSongInfoStore = also { exclusively {} }
+
+    /** 手里这份可能是改名以前拿到的，换成最新记着的；没有记录过的不动 */
+    suspend fun refresh(song: SongItem): SongItem {
+        val key = keyOf(song) ?: return song
+        val latest = exclusively { saved.value[key] ?: nothing.takeIf { key in restored } }
+        return if (latest == null) song else song.showing(latest)
     }
 
     fun applyTo(songs: List<SongItem>): List<SongItem> = if (saved.value.isEmpty()) songs else songs.map(::applyTo)
@@ -60,20 +77,21 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
     /** 歌曲自己已经带着改过的信息时不动它 */
     fun applyTo(song: SongItem): SongItem {
         if (saved.value.isEmpty() || song.carriesOwnInfo()) return song
-        val info = keyOf(song)?.let(saved.value::get) ?: return song
-        return song.copy(
-            customName = info.name,
-            customArtist = info.artist,
-            customCoverUrl = info.coverUrl,
-            originalName = song.originalName ?: song.name,
-            originalArtist = song.originalArtist ?: song.artist,
-            originalCoverUrl = song.originalCoverUrl ?: song.coverUrl
-        )
+        return keyOf(song)?.let(saved.value::get)?.let { song.showing(it) } ?: song
     }
+
+    private fun SongItem.showing(info: SavedSongInfo) = copy(
+        customName = info.name,
+        customArtist = info.artist,
+        customCoverUrl = info.coverUrl,
+        originalName = originalName ?: name,
+        originalArtist = originalArtist ?: artist,
+        originalCoverUrl = originalCoverUrl ?: coverUrl
+    )
 
     private fun SongItem.carriesOwnInfo() = customName != null || customArtist != null || customCoverUrl != null
 
-    private suspend fun exclusively(work: () -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun <T> exclusively(work: () -> T): T = withContext(Dispatchers.IO) {
         turn.withLock {
             if (!loaded) load()
             loaded = true
@@ -99,18 +117,18 @@ class OnlineSongInfoStore(private val file: File, scope: CoroutineScope) {
         }
     }
 
-    private fun append(key: String, info: SavedSongInfo) = write {
+    private fun append(key: String, info: SavedSongInfo): Boolean = write {
         file.parentFile?.mkdirs()
         file.appendText(line(key, info))
     }
 
     /** 存不下时这次运行里仍然有效 */
-    private fun write(work: () -> Unit) {
-        try {
-            work()
-        } catch (error: IOException) {
-            NPLogger.w(TAG, "song info could not be saved", error)
-        }
+    private fun write(work: () -> Unit): Boolean = try {
+        work()
+        true
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "song info could not be saved", error)
+        false
     }
 
     companion object {

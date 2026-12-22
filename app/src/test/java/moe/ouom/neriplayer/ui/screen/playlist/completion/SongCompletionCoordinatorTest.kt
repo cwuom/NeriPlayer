@@ -162,6 +162,48 @@ class SongCompletionCoordinatorTest {
     }
 
     @Test
+    fun `another song can be tried when the first one has nothing to offer`() = runTest {
+        val ports = FakePorts(
+            tracks = { listOf(track(), track("七里香")) },
+            lyrics = { if (it.title == "七里香") listOf(lyrics("[00:01.00]七里香")) else emptyList() }
+        )
+        val coordinator = coordinator(ports)
+        coordinator.start(listOf(video(1)), SongCompletionOptions(parts = setOf(LYRICS)))
+        advanceUntilIdle()
+        assertEquals(SongCompletionPhase.NO_MATCH, coordinator.item(1).phase)
+        assertTrue(coordinator.item(1).matches(SongCompletionFilter.ATTENTION))
+
+        coordinator.chooseTrack(coordinator.item(1).key, 1)
+        advanceUntilIdle()
+        assertEquals(SongCompletionPhase.READY, coordinator.item(1).phase)
+        assertEquals("[00:01.00]七里香", coordinator.item(1).completion().lyrics?.text)
+
+        coordinator.chooseTrack(coordinator.item(1).key, 0)
+        advanceUntilIdle()
+        assertFalse(coordinator.item(1).hasSelection)
+        assertTrue("the choice is still open", coordinator.item(1).reviewable)
+    }
+
+    @Test
+    fun `stopping before anything ran does not leave the panel busy`() = runTest {
+        val ports = FakePorts()
+        val coordinator = coordinator(ports)
+        coordinator.start(listOf(video(1)), SongCompletionOptions())
+        coordinator.cancel()
+        advanceUntilIdle()
+        assertEquals(SongCompletionStage.REVIEW, coordinator.session.value?.stage)
+
+        coordinator.dismiss()
+        coordinator.start(listOf(video(1)), SongCompletionOptions())
+        advanceUntilIdle()
+        coordinator.save()
+        coordinator.cancel()
+        advanceUntilIdle()
+        assertEquals(SongCompletionStage.FINISHED, coordinator.session.value?.stage)
+        assertTrue(ports.written.isEmpty())
+    }
+
+    @Test
     fun `stopping keeps what was found and later results are dropped`() = runTest {
         val ports = FakePorts(tracks = { query -> if (query.title.endsWith("1")) listOf(track()) else throw IOException("offline") })
         val coordinator = coordinator(ports)

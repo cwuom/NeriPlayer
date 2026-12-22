@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.screen.playlist.completion
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +32,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
  * 搜索几首一起做；听歌声一次只能听一首，其余的排队等着。
  * 没有用户点头，什么都不会写进歌曲
  */
+@OptIn(DelicateCoroutinesApi::class)
 class SongCompletionCoordinator(
     private val ports: SongCompletionPorts,
     private val scope: CoroutineScope
@@ -58,7 +61,8 @@ class SongCompletionCoordinator(
             items = scoped.map { SongCompletionItem(it.stableKey(), it) }
         )
         mutableSession.value = session
-        activeJob = scope.launch { analyze(session) }
+        // 还没轮到运行就被停下时，也要走完收尾，否则会话一直显示在忙
+        activeJob = scope.launch(start = CoroutineStart.ATOMIC) { analyze(session) }
         return true
     }
 
@@ -103,7 +107,7 @@ class SongCompletionCoordinator(
                 lyricIndex = if (item.timesOwnLyrics) item.lyricIndex else 0,
                 timing = item.timing.takeIf { item.timesOwnLyrics },
                 refreshing = !item.timesOwnLyrics
-            ).let { it.copy(selected = it.offered) }.also { changed = it }
+            ).let { it.copy(selected = it.offered).readyIfOffered() }.also { changed = it }
         }
         val waiting = changed?.takeIf { it.refreshing } ?: return
         scope.launch {
@@ -112,7 +116,7 @@ class SongCompletionCoordinator(
             review(key, current.id) { item ->
                 if (!item.refreshing || item.trackIndex != index) return@review item
                 val filled = item.copy(lyrics = found.lyrics, lyricIndex = found.lyricIndex, timing = found.timing, refreshing = false)
-                filled.copy(selected = item.selected + filled.confidentParts().intersect(filled.offered - item.offered))
+                filled.copy(selected = item.selected + filled.confidentParts().intersect(filled.offered - item.offered)).readyIfOffered()
             }
         }
     }
@@ -127,7 +131,7 @@ class SongCompletionCoordinator(
             // 没勾的歌不进入保存列表，进度才是对的
             items = current.items.map { it.copy(refreshing = false) }
         )
-        activeJob = scope.launch { saveAll(current.id, current.items.filter { it.hasSelection }) }
+        activeJob = scope.launch(start = CoroutineStart.ATOMIC) { saveAll(current.id, current.items.filter { it.hasSelection }) }
         return true
     }
 
@@ -228,7 +232,7 @@ class SongCompletionCoordinator(
     private fun review(key: String, sessionId: Long? = null, change: (SongCompletionItem) -> SongCompletionItem) {
         mutableSession.update { current ->
             if (current?.stage != SongCompletionStage.REVIEW || sessionId != null && current.id != sessionId) return@update current
-            current.changing(key) { if (it.phase == SongCompletionPhase.READY) change(it) else it }
+            current.changing(key) { if (it.reviewable) change(it) else it }
         }
     }
 

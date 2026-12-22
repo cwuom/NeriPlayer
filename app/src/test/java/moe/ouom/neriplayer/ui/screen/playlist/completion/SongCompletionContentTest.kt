@@ -83,6 +83,20 @@ class SongCompletionContentTest {
     }
 
     @Test
+    fun `a song with nothing to fill in can be opened to try another one`() {
+        val ports = FakePorts(
+            tracks = { listOf(track(), track("七里香")) },
+            lyrics = { if (it.title == "七里香") listOf(lyrics("[00:01.00]七里香第一句")) else emptyList() }
+        ).apply { options = SongCompletionOptions(parts = setOf(SongCompletionPart.LYRICS)) }
+        show(ports, listOf(video(1, "原来的标题")))
+        startButton(1).performClick()
+
+        composeRule.onNodeWithText(text(R.string.song_completion_other_tracks)).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("七里香").performScrollTo().performClick()
+        composeRule.onNodeWithText("七里香第一句").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `leaving a song out shows it unchanged and lowers the count`() {
         show(FakePorts(), listOf(video(1, "原来的标题"), video(2, "另一个")))
         startButton(2).performClick()
