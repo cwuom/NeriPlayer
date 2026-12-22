@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.ui.component.playback
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +52,21 @@ class PlaybackTitleAndBadgeComposeTest {
             composeRule.onNodeWithContentDescription(context.getString(iconDescription)).assertExists()
             composeRule.onNodeWithText(context.getString(label)).assertExists()
         }
+    }
+
+    @Test
+    fun `source badge keeps only the icon when the cover is too small for the label`() {
+        val label = context.getString(CoreCommonR.string.local_files)
+        var width by mutableStateOf(300.dp)
+        composeRule.setContent {
+            Box(Modifier.width(width)) { PlaybackSourceBadge(source = PlaybackSourceType.LOCAL) }
+        }
+        composeRule.onNodeWithText(label).assertIsDisplayed()
+
+        width = 40.dp
+
+        composeRule.onNodeWithText(label).assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
     }
 
     @Test
