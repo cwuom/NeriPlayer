@@ -208,7 +208,7 @@ Fitting $T(n)=a+bn$ to the medians gives a slope of about 0.35 ms per child for 
 
 If $m$ files are looked up by name one at a time, the total time is about
 
-$$T_{\text{find}}(m,n)\approx b_f\,m\,\bar n,\qquad \bar n\approx n/2,$$
+$$T_{\text{find}}(m,n)\approx b_f\thinspace m\thinspace\bar n,\qquad \bar n\approx n/2,$$
 
 where $\bar n$ is the average number of children inspected. For $m=n=4000$, stopping half-way on average still takes $1.9\times 4000\times 2000$ ms, about 4.2 hours. Listing the folder once and building an index in memory takes about 1.4 s. This reuses the slope measured for the last child and is only an order of magnitude; `findFile` fetches all children every time, so the real time would be longer. The project therefore never calls `findFile` in a loop and keeps it only as a fallback.
 
@@ -276,7 +276,7 @@ With the folder lock, the commit steps alone explain most of the copying time, w
 
 The same method gives an estimate for the first approach (`7cfc2c9a8`). It copies one file at a time and calls `findFile` once before creating each file. The name does not exist in the new folder yet, so every call scans all existing children, which costs about as much as finding the last child in Section 3.1. If a folder ends up with $n$ files and already holds $k$ at the $k$-th write, the lookups take
 
-$$\sum_{k=0}^{n-1} b\,k= \frac{b\,n(n-1)}{2},\qquad b=1.87\ \text{ms}.$$
+$$\sum_{k=0}^{n-1} b\thinspace k= \frac{b\thinspace n(n-1)}{2},\qquad b=1.87\ \text{ms}.$$
 
 The library has 2,000 files in the root folder, 1,000 covers and 1,500 lyric files. These contribute 3,738, 934 and 2,102 s, about 6,775 s in total, or 1 h 53 min. Interpolating the measured medians instead of using the straight line gives about 7,500 s, or 2 h 5 min. In addition, every cover or lyric file requires another lookup of its subfolder in the root folder, 2,500 in all. With about 2,000 files in the root, listing alone adds about 980 s; the time to read individual names depends on where the subfolder appears and is not included. The first approach therefore needs **more than two hours**, nearly all of it in lookups that grow with the square of the number of files. The previous version indexes the names in the target folders in advance, which removes this part. The estimate only adds up single operations. The first version was not run, the duration of its complete migration is unknown, and the figure should be read as an order of magnitude.
 
@@ -364,7 +364,7 @@ The third rule keeps the working file a contiguous prefix. The argument is short
 
 "Clearly lags" is decided as follows. Let $m$ be the median duration of the full slices completed in this download (the larger of the middle two for an even number; no hedging before a full slice has completed), $e$ the time since this request started, $r$ the bytes received, $g$ the time since the first byte, and $\ell$ the slice length. A second request is considered only if $e\ge\max(1500\ \text{ms},m)$, and sent if
 
-$$\begin{cases} e\ge 2m, & r=0\ \text{or}\ g=0,\\[2pt] (\ell-r)\,g/r>2m, & \text{otherwise}.\end{cases}$$
+$$\begin{cases} e\ge 2m, & r=0\ \text{or}\ g=0,\cr (\ell-r)\thinspace g/r>2m, & \text{otherwise}.\end{cases}$$
 
 For example, let $m=800$ ms and suppose a slice received 128 KiB within 1,700 ms, with $g=1600$ ms. The remaining 384 KiB would take about $384/128\times1600=4800$ ms, more than $2m=1600$ ms, so a second request is sent. If the whole network becomes slow, $m$ grows as well: with $m=3000$ ms, the same $e$ does not even meet the first condition. On a network that is slow all along, the threshold therefore rises too and duplicate requests are fewer, although one that turns slow suddenly can still cause several in a row. Each slice is hedged at most once; the extra traffic was not measured. A short final slice below 512 KiB does not enter the median, so that slices of different length are not compared.
 
@@ -400,7 +400,7 @@ After the transfer the file must be non-empty, have the expected size, match the
 
 A file that is too small always fails. A small excess is tolerated because some servers declare slightly less than they send. The tolerance for duration is
 
-$$\tau(e)=\min\left(\max\left(1000,\ \left\lfloor\tfrac{e}{200}\right\rfloor\right),\ 2000\right)+1000\cdot[\,e\bmod 1000=0\,]\quad(\text{ms}),$$
+$$\tau(e)=\min\left(\max\left(1000,\ \left\lfloor\tfrac{e}{200}\right\rfloor\right),\ 2000\right)+1000\cdot[\thinspace e\bmod 1000=0\thinspace]\quad(\text{ms}),$$
 
 where $e$ is the expected duration: a previously verified audio duration if there is one, otherwise the one declared by the source. The last term is for sources that report whole seconds, whose rounding error can approach one second. For $e=240{,}000$, $e/200=1200$ and the tolerance is $1200+1000=2200$ ms. For $e=243{,}517$ it is 1217 ms.
 
@@ -591,7 +591,7 @@ A scan turns the content of the folder into a list of songs. The folder is the a
 
 **Read only changed metadata.** A listing yields files; song title, source and cover reference are in `.npmeta.json`. With $M$ the set of metadata files and $C$ the cache of earlier parsing results, only
 
-$$\{\,m\in M : (\text{identifier},\text{size},\text{modification time})(m)\neq C(m)\,\}$$
+$$\lbrace\thinspace m\in M : (\text{identifier},\text{size},\text{modification time})(m)\neq C(m)\thinspace\rbrace$$
 
 has to be read, together with files that have no cached result or an unknown modification time. Metadata not yet published is handled separately. If all 1,000 metadata files qualify for reuse, none is opened. Files that must be read are read 4 at a time.
 
@@ -817,7 +817,7 @@ This section explains why the invariants of Section 1.4 hold at each point of te
 
 **Running again is safe.** Let the sources not yet dealt with at the start of a recovery be
 
-$$U=\{\,s\in S\setminus K : s\ \text{is still in the old folder}\,\}.$$
+$$U=\lbrace\thinspace s\in S\setminus K : s\ \text{is still in the old folder}\thinspace\rbrace.$$
 
 As long as recovery stays on the resumed cleanup path, $S$ is the original plan; files that appear later do not belong to it and are not deleted. If control returns to the full procedure, the plan is rebuilt from the folder as it is then. In the first case, each successful deletion, and each decision to keep a file that has reached the journal, removes one element from $U$, and no step adds one unless another app recreates such a file at its old path. If every run deals with at least one file and saves the result, $U$ is empty after finitely many runs. The migration then completes in the first run in which the targets pass verification again and the journal is written.
 

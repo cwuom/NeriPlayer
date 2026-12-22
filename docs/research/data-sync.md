@@ -234,7 +234,7 @@ mergePlaylist(L, R, deletions):
 
 以下数值由脚本按上述规则推算得到，不是测量结果，可手工验算。检查点时歌单为 X、Y、Z，加入时间分别为 300、200、100，标记为 A1、A2、A3。所有时间均为虚构的整数。
 
-设备 A 离线时删除 Y（时间 1100，记录 $D=\{A2\}$），随后加入 W（时间 1200，标记 A4）。设备 B 离线时把顺序改为 Z、X、Y（时间 1300，加入时间改写为 1300、1299、1298），随后加入 V（时间 1400，标记 B1）。
+设备 A 离线时删除 Y（时间 1100，记录 $D=\lbrace A2\rbrace$），随后加入 W（时间 1200，标记 A4）。设备 B 离线时把顺序改为 Z、X、Y（时间 1300，加入时间改写为 1300、1299、1298），随后加入 V（时间 1400，标记 B1）。
 
 A 先同步；远端没有变化，A 直接发布。B 同步时两端都已变化，B 的修改时间 1400 较新，因此以 B 端为先。
 
@@ -246,7 +246,7 @@ A 先同步；远端没有变化，A 直接发布。B 同步时两端都已变�
 
 A 的删除与新增、B 的调序与新增全部得以保留。交换两台设备的同步次序，结果相同，因为“较新的一端”由修改时间决定，与哪一端是本地无关。
 
-再考虑同一首歌的并发删除与重新加入。A 删除 Y 并记录 $\{A2\}$；B 先删除 Y 再将其加回，标记变为 B2。合并得到 $\{B2\}\setminus\{A2\}=\{B2\}$，Y 保留。若 B 未改动 Y，则 $\{A2\}\setminus\{A2\}=\varnothing$，Y 被删除。
+再考虑同一首歌的并发删除与重新加入。A 删除 Y 并记录 $\lbrace A2\rbrace$；B 先删除 Y 再将其加回，标记变为 B2。合并得到 $\lbrace B2\rbrace\setminus\lbrace A2\rbrace=\lbrace B2\rbrace$，Y 保留。若 B 未改动 Y，则 $\lbrace A2\rbrace\setminus\lbrace A2\rbrace=\varnothing$，Y 被删除。
 
 ### 4.3 顺序与歌曲信息
 
@@ -422,7 +422,7 @@ when a registry entry is about to be replaced: if its revision is 1,
 
 编号从 3 开始。代码中不存在名为 V1、V2 的格式，升级逻辑把所有单文件格式统称为旧载荷（legacy payload），协议号记为 0。当前程序能够读取表中每一种格式，但只写入 V5。单文件的类型由开头字节识别：`1F 8B` 为 GZIP，`{` 为 JSON，其余内容按 Base64 解码。更早的 Protobuf 布局使用另一套字段编号，解码器为其保留了单独的结构。实现见 [`SyncDataSerializer.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/codec/SyncDataSerializer.kt)。
 
-V3 在由内容决定的位置把记录流切分为 64 KiB 到 1 MiB 的数据块。滚动值逐字节更新为 $h\leftarrow 2h+G[x]$，$G$ 为 256 项的固定表；当块长不小于 64 KiB 且 $h$ 的低 18 位为零时切开。若把数据视为随机，越过最小长度后平均再经过 256 KiB 出现切点；计入 1 MiB 上限后，块长的期望为 $64+256\,(1-e^{-960/256})\approx 314$ KiB（计算值）。在记录流中间插入内容后，其后的切点会重新对齐，后续数据块的哈希因此不变；若按固定长度切块，一次插入会改变其后的所有数据块。
+V3 在由内容决定的位置把记录流切分为 64 KiB 到 1 MiB 的数据块。滚动值逐字节更新为 $h\leftarrow 2h+G[x]$，$G$ 为 256 项的固定表；当块长不小于 64 KiB 且 $h$ 的低 18 位为零时切开。若把数据视为随机，越过最小长度后平均再经过 256 KiB 出现切点；计入 1 MiB 上限后，块长的期望为 $64+256\thinspace(1-e^{-960/256})\approx 314$ KiB（计算值）。在记录流中间插入内容后，其后的切点会重新对齐，后续数据块的哈希因此不变；若按固定长度切块，一次插入会改变其后的所有数据块。
 
 ### 5.2 对象、Merkle 树与清单
 
@@ -545,7 +545,7 @@ write(base, next, maxBytes):
 
 设压缩后的基线为 $B$ 字节，每次编辑使补丁增长约 $c$ 字节，补丁达到上限 $P$ 时改写基线。一个周期包含 $n=P/c$ 次编辑，上传一次基线以及长度为 $c,2c,\dots,nc$ 的补丁。每次编辑的平均上传量约为
 
-$$U(P)=\frac{B+c\,n(n+1)/2}{n}\approx\frac{cB}{P}+\frac{P}{2}$$
+$$U(P)=\frac{B+c\thinspace n(n+1)/2}{n}\approx\frac{cB}{P}+\frac{P}{2}$$
 
 第一项是基线的分摊成本，随 $P$ 增大而减小；第二项是反复上传补丁的成本，随 $P$ 增大而增大。令导数为零得 $P^\ast=\sqrt{2cB}$。[`SyncArchiveV5Remote.kt`](../../modules/sync/src/main/java/moe/ouom/neriplayer/data/sync/archive/v5/SyncArchiveV5Remote.kt) 中的代码使用
 

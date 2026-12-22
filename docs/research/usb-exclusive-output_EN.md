@@ -199,7 +199,7 @@ The driver first requires an exact match of channel count, valid bits, subslot b
 
 The interval count follows from the bus speed and `bInterval`, which is first clamped to the range 1 to 16:
 
-$$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{high speed and above}\\ 1000 & \text{full speed, low speed or unknown}\end{cases}$$
+$$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{high speed and above}\cr 1000 & \text{full speed, low speed or unknown}\end{cases}$$
 
 A feedback endpoint must satisfy three conditions together: IN direction, isochronous transfer and feedback usage. Older UAC1 descriptors leave the usage field empty and give the feedback endpoint address only in `bSynchAddress` of the data endpoint; this form is accepted as well. Exactly one endpoint must match; zero or several matches lead to rejection, since the wrong feedback endpoint would yield a meaningless rate. A feedback profile additionally requires a definite full or high speed; at unknown speed or SuperSpeed, asynchronous endpoints are rejected for the reason given in section 4.9. The selection procedure is given in the following pseudocode.
 
@@ -416,7 +416,7 @@ The event thread normally waits for at most 100 ms. With explicit feedback the w
 
 An asynchronous DAC periodically reports the number of frames it consumes per interval. At full speed the raw value counts frames per millisecond with 14 fractional bits and has a standard length of 3 bytes. At high speed it counts frames per microframe with 16 fractional bits in 4 bytes, and the top 4 bits must be zero. The scheduler requires frames per audio interval, and the two paces also differ when the audio endpoint's `bInterval` is not 1. Let $v$ be the raw integer, $q$ its number of fractional bits, $N_{src}$ the intervals per second of the feedback unit, $N$ the intervals per second of the audio endpoint, and $num/den$ the correction ratio given by the feedback profile. The result $R$ is a fixed-point number with 32 fractional bits, referred to as Q32 below:
 
-$$R = \mathrm{round}\!\left(\frac{v \cdot N_{src} \cdot num \cdot 2^{32}}{2^{q} \cdot N \cdot den}\right)$$
+$$R = \mathrm{round}\left(\frac{v \cdot N_{src} \cdot num \cdot 2^{32}}{2^{q} \cdot N \cdot den}\right)$$
 
 The expression follows step by step. $v/2^q$ is the number of frames per feedback unit; multiplying by $N_{src}$ gives frames per second; dividing by $N$ gives frames per audio interval; multiplying by $2^{32}$ converts the result to fixed point. Common factors of numerator and denominator are cancelled first and the remainder is multiplied in 64-bit integers. If this still overflows, a 128-bit long division over four 32-bit words is used, with rounding to nearest. A result of 0, or one above the limit corresponding to 768 kHz, is rejected.
 
@@ -583,9 +583,9 @@ Small dongles that support only 48 kHz are common, and a 44.1 kHz library has to
 
 The ideal method reconstructs the band-limited continuous signal from the discrete samples and evaluates it at the new instants; the corresponding interpolation kernel is the sinc function. The sinc function is infinitely long and must be truncated by a window function. This implementation uses a Kaiser window:
 
-$$f_c = 0.48 \cdot \min\!\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\!\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
+$$f_c = 0.48 \cdot \min\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
 
-$$h(t) = 2 f_c\,\mathrm{sinc}(2 f_c t)\; w(t/L),\quad w(x) = \frac{I_0\!\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
+$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thickspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
 
 Here $t$ is measured in input samples and $f_c$ in cycles per input sample; 0.48 corresponds to 96% of the lower Nyquist frequency, and $I_0$ is the modified Bessel function of order zero. $L$ is the number of taps per side, chosen to contain 32 zero crossings per side. When downsampling, $f_c$ decreases, the zero crossings move apart and the filter lengthens proportionally. The limit of 320 applies only when $f_{in}/f_{out}$ exceeds 9.6, so common conversions up to a factor of 8 are unaffected.
 
@@ -640,7 +640,7 @@ When the ring buffer is full or an allocation fails, the write must be repeatabl
 
 The playback thread writes the ring buffer and the event thread reads it. Its size is
 
-$$B = \min\!\left(64\ \text{MiB},\ \max(f_s\, b\, D/1000,\ 3\, c\, B_t)\right)$$
+$$B = \min\left(64\ \text{MiB},\ \max(f_s\thinspace b\thinspace D/1000,\ 3\thinspace c\thinspace B_t)\right)$$
 
 where $D$ is the buffer duration in milliseconds, $b$ the number of bytes per frame, $c$ the number of transfers and $B_t$ the number of bytes per transfer; the result is aligned to whole frames. The second term ensures that the ring buffer holds at least three windows in flight, so a short buffer setting does not necessarily produce a small buffer: at 192 kHz, 8 bytes per frame, high speed and no feedback, $3 \times 16 \times 12288 = 589824$ bytes, or 384 ms, exceeds a setting of 250 ms (calculated). With explicit feedback $B_t$ is computed from the endpoint limit and the capacity is larger still. The actual delay is determined by the running level; a larger ring buffer only occupies memory.
 
@@ -769,7 +769,7 @@ Toggling bit-perfect mode during playback can also cause a level jump, because t
 
 The first sound in exclusive mode may be far louder than expected, so the peak level is estimated once before playback starts:
 
-$$P = \max\!\left(20\log_{10}(g_{sys}\, g_{player}),\ P_{obs}\right)\ \text{dBFS}$$
+$$P = \max\left(20\log_{10}(g_{sys}\thinspace g_{player}),\ P_{obs}\right)\ \text{dBFS}$$
 
 Here $g_{sys}$ is the system volume gain and $g_{player}$ the player's gain (taken as 1 while nothing is audible yet); in bit-perfect mode their product is taken as 1. $P_{obs}$ is the peak already observed at the native output. Because $P_{obs}$ may belong to the previous track or to a paused stream, it is used only to raise the estimate, never to lower it.
 

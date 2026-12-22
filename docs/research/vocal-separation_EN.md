@@ -128,9 +128,9 @@ The four planes are left real, right real, left imaginary and right imaginary, s
 
 In synthesis each frame is inverse-transformed, multiplied by the same window, overlap-added, and divided by the sum of squared windows:
 
-$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\,\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
+$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\thinspace\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
 
-If the network leaves the input unchanged ($\hat V=X$), then $\hat v_t[m]=w[m]\,x[m+tH]\,g$, the numerator equals $g\,x[n]\sum_t w^2[n-tH]$, and division by the denominator yields exactly $x[n]$. Perfect reconstruction therefore has a single condition: the denominator must be bounded away from zero throughout the window. For a Hann window the denominator equals $\frac{3N}{8H}$ exactly when $N/H$ is an integer of at least 3; it ripples slightly when $N/H$ is not an integer, and its minimum falls to 0.5 at $H=N/2$. The code requires $H\le N/2$ to keep the denominator at or above 0.5. The denominators of the four layouts, computed by a script, are listed below (calculated values).
+If the network leaves the input unchanged ($\hat V=X$), then $\hat v_t[m]=w[m]\thinspace x[m+tH]\thinspace g$, the numerator equals $g\thinspace x[n]\sum_t w^2[n-tH]$, and division by the denominator yields exactly $x[n]$. Perfect reconstruction therefore has a single condition: the denominator must be bounded away from zero throughout the window. For a Hann window the denominator equals $\frac{3N}{8H}$ exactly when $N/H$ is an integer of at least 3; it ripples slightly when $N/H$ is not an integer, and its minimum falls to 0.5 at $H=N/2$. The code requires $H\le N/2$ to keep the denominator at or above 0.5. The denominators of the four layouts, computed by a script, are listed below (calculated values).
 
 | Layout | $N$ / $H$ | $N/H$ | Denominator, window interior | Denominator, minimum at the window ends |
 |---|---:|---:|---:|---:|
@@ -178,7 +178,7 @@ The model has learned the frequency represented by each bin and the time interva
 
 Preserving the bin spacing requires $N'=\frac{48000}{44100}N$. For 2048 points the ideal value is 2229.1, which has no small factors and would make the FFT slow. The app therefore uses
 
-$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\!\left(\frac{48000}{44100}H\right)$$
+$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\left(\frac{48000}{44100}H\right)$$
 
 The ratios $35/32$ and $48/44.1$ differ by only 0.49%, and $35\cdot2^k$ requires only additional radix-5 and radix-7 stages in the FFT.
 
@@ -245,7 +245,7 @@ The following table gives the tensor shapes, parameter counts and computational 
 
 The training loss is computed on waveforms after loudness normalisation:
 
-$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\{4096,2048,1024,512,256\}}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
+$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\lbrace4096,2048,1024,512,256\rbrace}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
 
 $\hat v$ and $v$ are the estimated and target vocals, $S_W$ is the normalised complex STFT with window $W$ and hop $W/4$, and each norm is the mean absolute value over all elements. The waveform term constrains the signal as a whole, while the five window lengths address pitch (long windows) and onsets (short windows). Because complex values are compared, phase errors are also penalised. The weight of 10 and the five window lengths were not compared with alternative values.
 
@@ -414,9 +414,9 @@ Two-dimensional weights are optimised with Muon [12] and all other parameters wi
 
 $$B\leftarrow0.95B+0.05G,\qquad Y_0=\frac{0.05G+0.95B}{\lVert0.05G+0.95B\rVert_F}$$
 
-$$Y_{k+1}=3.4445\,Y_k-4.7750\,Y_kY_k^\top Y_k+2.0315\,(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
+$$Y_{k+1}=3.4445\thinspace Y_k-4.7750\thinspace Y_kY_k^\top Y_k+2.0315\thinspace(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
 
-$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\;Y_5$$
+$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thickspace Y_5$$
 
 $\eta$ is the learning rate, rows and cols are the dimensions of the weight matrix, and each step also applies a weight decay of 0.01. The polynomial iteration drives the singular values towards 1. The choice of Muon rests on experiments with reduced models, in which Muon reached a validation score about 0.25 dB above the best AdamW setting after the same 1000 steps (one random seed per configuration). Each band has a set of small matrices of identical shapes; stacking them reduced the update time for 372 matrices from 311 ms to 104 ms.
 
@@ -424,7 +424,7 @@ $\eta$ is the learning rate, rows and cols are the dimensions of the weight matr
 
 A false removal often lasts only a few seconds, and the L1 loss is nearly insensitive to it. The silence penalty applies only to cells of 0.25 s in which the true vocals are at least 60 dB below the accompaniment:
 
-$$L_{sil}=\frac{1}{45\,|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\!\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
+$$L_{sil}=\frac{1}{45\thinspace|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
 
 $C$ is the set of all cells, $C_{quiet}$ the subset that meets the condition and has accompaniment power above $10^{-6}$, and $P_{\hat v}$ and $P_a$ are the mean powers of the estimated vocals and the true accompaniment. The bracketed term is 0 for zero output and about 45 when the output is as loud as the accompaniment; division by 45 maps it to the range 0 to 1. The total loss is $L+\lambda L_{sil}$, with $\lambda=0.05$ in stage 2 and 0.1 in stage 3.
 
@@ -462,7 +462,7 @@ In total, 125,420 s of audio were processed in 24 minutes, yielding 1694 s from 
 
 The fine-tuned model has less false removal and more complete vocals, but slightly more residual (1.676 dB against a limit of 1.589 dB). The final weights are the parameter-wise average of the original and the fine-tuned weights:
 
-$$\theta=0.5\,\theta_{base}+0.5\,\theta_{ft}$$
+$$\theta=0.5\thinspace\theta_{base}+0.5\thinspace\theta_{ft}$$
 
 This is valid because fine-tuning started from the same weights with small steps, so interpolated points between the two remain usable models. The mixing ratio was selected on the 14 validation songs only:
 
@@ -486,7 +486,7 @@ $$\hat a=x-\hat v=a+(v-\hat v)$$
 
 The whole error of the vocal estimate appears in the accompaniment with the opposite sign and the same absolute size, while the voice that could have masked it is gone. The error takes two forms: the output is louder than the true accompaniment (excess energy, mostly vocals that were not removed) or softer (missing energy, mostly instruments removed along with the vocals). A level tells which of the two occurred, not why. If $R=\hat A-A$ is the error of the accompaniment in one frequency bin, then
 
-$$|\hat A|^2-|A|^2=2\,\mathrm{Re}(R\overline A)+|R|^2$$
+$$|\hat A|^2-|A|^2=2\thinspace\mathrm{Re}(R\overline A)+|R|^2$$
 
 Residual vocals in opposite phase to the instrument also lower the level (as long as $|R|<2|A|$), and residual vocals in phase can hide a loss.
 
@@ -508,7 +508,7 @@ Compared with the training of `nvs-p-v4`, five things changed: labels from two t
 
 The first teacher is Duality [9], which rarely takes an instrument for a voice but is less accurate. The second is BS-RoFormer ViperX 1297 [20]. Its mean vocal SDR on the 14 validation songs is 0.55 dB higher, but it removes instruments in 3.4% of the time without vocals (Duality: 1.6%). Their complex spectra are merged by frequency and then faded by level:
 
-$$\hat V=w(f)\,V_{1297}+\bigl(1-w(f)\bigr)V_{Duality},\qquad w(f)=\tfrac12+\tfrac12\,\mathrm{clip}\!\left(\frac{f-4000}{3000},0,1\right)$$
+$$\hat V=w(f)\thinspace V_{1297}+\bigl(1-w(f)\bigr)V_{Duality},\qquad w(f)=\tfrac12+\tfrac12\thinspace\mathrm{clip}\left(\frac{f-4000}{3000},0,1\right)$$
 
 Below 4 kHz this is the mean of the two, above 7 kHz only 1297 is used, and the transition is linear; at 5.5 kHz, for example, $w=0.75$. The result is then checked in cells of 0.25 s: if the vocals of either teacher are more than 50 dB below the mix, the cell is silenced; within 35 dB it is left as it is; in between the gain is linear. One cell of margin is kept on each side so that the beginnings and ends of words are not cut. As soon as one teacher considers a passage to be without vocals, the label is silent, and instruments that 1297 removed by mistake do not enter the answer.
 
@@ -524,7 +524,7 @@ All signals are first brought to the same loudness per window. $A$ and $\hat A$ 
 
 Only bins within 30 dB of the loudest bin of the frame count. The loss measures the share of the partial that is gone in the direction of its true phase:
 
-$$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole}=\mathrm{mean}\,\min\bigl(\max(\ell-0.15,\,0),\ 1.5\bigr)$$
+$$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole}=\mathrm{mean}\thinspace\min\bigl(\max(\ell-0.15,\thinspace0),\ 1.5\bigr)$$
 
 It is relative to the partial itself, so a soft piano note has the same weight as a loud one. Worked example: if a partial with $|A|=1$ loses 40%, then $\ell=0.4$ and the loss is 0.25. If the model also leaves some vocals at a right angle to $A$, so that $|\hat A|$ is 1 again, the level looks correct but $\ell$ is still 0.4. Conversely, residual vocals in phase lower $\ell$, so it is not strictly the share of the instrument that was removed.
 
@@ -532,7 +532,7 @@ It is relative to the partial itself, so a soft piano note has the same weight a
 
 With $L_{hole}$ alone, the model learns to remove less of everything. Its counterpart penalises an accompaniment that is too loud:
 
-$$L_{spill}\propto\sum\max\!\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\right)$$
+$$L_{spill}\propto\sum\max\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\right)$$
 
 Here $f$ is the power 50 dB below the loudest bin of the frame. Added to both numerator and denominator, it reduces the influence of very soft bins. An excess of less than 3 dB is not penalised.
 
@@ -540,7 +540,7 @@ Here $f$ is the power 50 dB below the loudest bin of the frame. Added to both nu
 
 The form of this loss was selected by a comparison. The language model GPT-6.3 Astra scored 33 short excerpts, each in five or six versions, without knowing the version, and the scores were compared with six measures. The best agreement was found for the level error of the worst 5% of cells, a cell being one third of an octave by 23 ms: after subtracting the mean of each excerpt, the Spearman correlation is −0.74 [−0.79, −0.68], against only −0.30 [−0.45, −0.13] for the total error (95% intervals from resampling the excerpts). This evidence has two weaknesses: the scores come from a model and not from people, and two of the versions had already been trained on the measure, which was not checked on a separate set of excerpts. Training optimises the measure directly:
 
-$$L_{dip}=\operatorname*{mean}_{\text{worst }5\%}\left|10\log_{10}\frac{\hat E+f}{E+f}\right|$$
+$$L_{dip}=\underset{\text{worst five percent}}{\mathrm{mean}}\left|10\log_{10}\frac{\hat E+f}{E+f}\right|$$
 
 $E$ and $\hat E$ are the energies in a cell, and $f$ is the power 60 dB below the loudest moment of the window. Worked example: a cell that loses half of its energy has an error of about 3 dB, one that keeps a quarter about 6 dB, regardless of how loud the cell is. A cell 40 dB below the loudest moment, however, is capped at about 20 dB even if it disappears completely, and one 60 dB below at 3 dB, so nearly inaudible cells do not fill the 5%.
 
@@ -566,7 +566,7 @@ $|\cdot|$ is the Euclidean norm over all samples of one window, and the scale is
 
 Mixes assembled from stems lack the difficulties of real songs, such as shared reverberation, mastering and doubled vocals. In the last stage 40% of the windows come from real FMA songs. The teacher answers them during training but is trusted only where both teachers agree. With $T$ and $D$ the vocal spectra of 1297 and Duality, $C$ that of the model at the start of the stage, and sums over a neighbourhood of 3 bins × 5 frames:
 
-$$w=\max\!\left(0,\ 1-10\,\frac{\sum|T-D|^2}{\sum|T|^2+\sum|D|^2}\right)\ (100\ \mathrm{Hz}\text{–}2\ \mathrm{kHz}),\qquad w=0\ \text{at other frequencies}$$
+$$w=\max\left(0,\ 1-10\thinspace\frac{\sum|T-D|^2}{\sum|T|^2+\sum|D|^2}\right)\ (100\ \mathrm{Hz}\text{–}2\ \mathrm{kHz}),\qquad w=0\ \text{at other frequencies}$$
 
 The answer is $wT+(1-w)C$. Worked example with $T=1$ and equal phase: $D=0.9$ gives $w=0.94$, $D=0.7$ gives $w=0.40$ and $D=0.5$ gives $w=0$. The more the teachers disagree, the closer the answer is to the previous output of the model, that is, "leave it unchanged"; where both are close to silence, a small constant in the denominator makes $w=1$ and the answer is silence. The mean trust between 100 Hz and 2 kHz was 0.35. This stage trains only the 24 output heads whose bands end below 2 kHz and leaves all other weights unchanged, so the output above 2 kHz is the same as after the previous stage.
 
@@ -609,7 +609,7 @@ $$s_w=\frac{\max_j|w_j|}{127},\qquad q_j=\mathrm{clip}\bigl(\mathrm{round}(w_j/s
 
 The range of the activations is not known in advance and is therefore computed for every frame during inference; $x$ denotes the input vector of the frame:
 
-$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\!\left(-128-\frac{l}{s_x}\right)$$
+$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\left(-128-\frac{l}{s_x}\right)$$
 
 $$q=\mathrm{clip}\bigl(\mathrm{round}(x/s_x)+z,-128,127\bigr)$$
 
@@ -633,7 +633,7 @@ The scheduler must satisfy several competing requirements: playback must not sto
 
 For a window of length $W$, the step $S$ follows from the overlap ratio $o$:
 
-$$S=\mathrm{clip}\!\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
+$$S=\mathrm{clip}\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
 
 Near the ends of a window the model has less context and its output is less accurate, so joining windows end to end would produce discontinuities at the seams. Adjacent windows therefore overlap by $n=W-S$ frames and are crossfaded with linear weights. Frame $i$ of the overlap (counted from 0) in the later window has the weight
 
@@ -720,7 +720,7 @@ $$y=g_v\hat v+g_a(x-\hat v)=g_a x+(g_v-g_a)\hat v$$
 
 so only the vocals need to be stored. Values of $y$ beyond 0.9 are soft-clipped to avoid hard clipping when a gain exceeds 1:
 
-$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\,\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
+$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\thinspace\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
 
 The curve meets the identity line at 0.9 with continuous slope and never exceeds 1. Worked example: for a sample with $x=0.5$ and $\hat v=0.3$, vocals at 0 and accompaniment at 1 give 0.2, and vocals at 0.3 give 0.29; a value of 0.95 becomes 0.933 and 1.3 becomes 0.98. If the two volumes are equal and not above 1, no clipping is applied. For 32-bit integer input, scaling uses double precision to preserve the low-order bits.
 
@@ -1068,7 +1068,7 @@ $$\mathrm{uSDR}=10\log_{10}\frac{\sum_n v[n]^2}{\sum_n(v[n]-\hat v[n])^2}$$
 
 - Residual / missing (dB, lower is better). Metrics defined in this project. The estimated and the true accompaniment are analysed with a 4096-point STFT and a hop of 1024, combined into 512 mel bands from 60 to 16,000 Hz, and converted to $E=20\log_{10}(\mathrm{mel}+10^{-3})$. Only frames with vocals are counted, and only cells in which the larger of the two values exceeds −35 dB. With $\delta=\hat E-E$:
 
-$$\text{residual}=\mathrm{mean}\{\delta:\delta>0\},\qquad \text{missing}=\mathrm{mean}\{-\delta:\delta<0\}$$
+$$\text{residual}=\mathrm{mean}\lbrace\delta:\delta>0\rbrace,\qquad \text{missing}=\mathrm{mean}\lbrace-\delta:\delta<0\rbrace$$
 
   Each average covers only cells with an error of the corresponding sign, so many small errors can improve the value. For example, errors of 3, 3 and 3 dB give a residual of 3; adding three cells with errors of 1 dB lowers it to 2.
 

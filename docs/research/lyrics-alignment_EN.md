@@ -127,7 +127,7 @@ The network input is a log-mel spectrogram: the signal is divided into short fra
 
 Music is usually sampled at 44.1 or 48 kHz and the network uses 16 kHz. The channels are mixed to mono and converted with a polyphase windowed-sinc filter. With source rate $f_s$ and $g=\gcd(f_s,16000)$, the upsampling factor is $U=16000/g$ and the downsampling factor is $D=f_s/g$. Output sample $n$ lies at position $nD/U$ in the source; the integer part selects the input segment and the remainder $nD \bmod U$ selects the coefficient phase.
 
-$$h(x)=c\,\mathrm{sinc}(c\,x)\,w_\beta(x/H),\qquad c=0.95\cdot\min\left(1,\ \frac{16000}{f_s}\right)$$
+$$h(x)=c\thinspace\mathrm{sinc}(c\thinspace x)\thinspace w_\beta(x/H),\qquad c=0.95\cdot\min\left(1,\ \frac{16000}{f_s}\right)$$
 
 Here $x$ is measured in source samples, $w_\beta$ is a Kaiser window with $\beta=8$, and $H=\lceil 32/c\rceil$ rounded up to a multiple of 8. The coefficients of each phase are normalised to sum to 1, so the DC gain is independent of the phase.
 
@@ -149,7 +149,7 @@ The native test [`neri_lyricalign_test.cpp`](../../modules/native/src/main/cpp/t
 2. Frame $k$ is centred on sample $160k+80$. The window of frame −1 also covers the start of the song, so 280 zeros are prepended and computation starts at frame −1; silence is appended at the end so that the last frames have complete windows. Frames outside the song are treated as silence.
 3. 80 triangular filters equally spaced on the mel scale $m(f)=2595\log_{10}(1+f/700)$, from 30 to 7,800 Hz. The triangles are linear on the mel axis and are not area-normalised.
 
-$$E_{k,b}=\sum_i P_k[i]\cdot\max\left(0,\ 1-\frac{|m(31.25\,i)-m_b|}{\Delta}\right),\quad \Delta=34.155\ \text{mel}$$
+$$E_{k,b}=\sum_i P_k[i]\cdot\max\left(0,\ 1-\frac{|m(31.25\thinspace i)-m_b|}{\Delta}\right),\quad \Delta=34.155\ \text{mel}$$
 
 The computed band centres are 52.5 Hz for band 0, 679.5 Hz for band 20, 1,829 Hz for band 40, 3,936 Hz for band 60 and 7,546 Hz for band 79. The lowest band is about 45 Hz wide, wider than one FFT bin, so no band is empty.
 
@@ -400,7 +400,7 @@ $$e_t(c) = \ln p_t(c) - \max_{c'}\ln p_t(c')\ \le 0$$
 |---|---|
 | Symbols; blanks at line start and line end | $e_t(c)$ |
 | Off-lyric vocal state | $-1.0$, i.e. always 1.0 below the most probable symbol |
-| In-line pause | $e_t(\text{blank}) - 0.1\,q_t$ |
+| In-line pause | $e_t(\text{blank}) - 0.1\thinspace q_t$ |
 
 The off-lyric vocal state absorbs ad-libs, backing vocals and speech in introductions. It does not depend on the content and costs 1.0 per frame. Where the lyrics fit the audio, the correct symbols score close to 0 and are preferred; where they do not, remaining in this state at −1.0 per frame scores higher than forcing a symbol with low posterior.
 
@@ -417,9 +417,9 @@ The 35 frames at each end lie close to a symbol onset and are not charged, so a 
 Let $s$ denote a state, with $\sigma_s=0$ if the preceding state may be skipped and $\sigma_s=\infty$ otherwise; $h_t(s)$ is non-zero only for the first symbol of a line:
 
 $$D_t(s) = \mathrm{score}_t(s) + \max\begin{cases}
-D_{t-1}(s)\\
-D_{t-1}(s-1) - h_t(s)\\
-D_{t-1}(s-2) - \sigma_s - h_t(s)\\
+D_{t-1}(s)\cr
+D_{t-1}(s-1) - h_t(s)\cr
+D_{t-1}(s-2) - \sigma_s - h_t(s)\cr
 D_{t-1}(u) - \kappa_{u\to s} - h_t(s) & \text{shortcut } u\to s
 \end{cases}$$
 
@@ -438,7 +438,7 @@ The per-symbol cost admits a direct interpretation: a line skip is preferred onl
 
 The soft cost is charged only when the path enters the first symbol of a line. $\tau$ is the line timestamp after offset correction, in frames. When part of the audio may have been cut, each line has two candidate times and the nearer one applies:
 
-$$h_t = \min\left(0.5\cdot\max(\min_j|t-\tau_j|-15,\,0),\ 10\right)$$
+$$h_t = \min\left(0.5\cdot\max(\min_j|t-\tau_j|-15,\thinspace0),\ 10\right)$$
 
 | Distance between line start and line timestamp | ≤ 300 ms | 400 ms | 500 ms | 600 ms | ≥ 700 ms |
 |---|---|---|---|---|---|
@@ -664,11 +664,11 @@ The best path represents a single alignment. Under loud accompaniment several al
 
 Within the range of the line (10 frames before the first word to 25 frames after the last symbol, bounded by the neighbouring lines) a new state chain is built, from which optional words that were not sung are omitted. The weight per frame is $w_t(s)=e^{\mathrm{score}_t(s)}$; when line timestamps exist, entry into the first symbol is additionally multiplied by $e^{-h_t}$. The in-line pause cost is not applied, because the range is already short. The forward and backward recursions sum over all paths that reach and leave a state, respectively:
 
-$$\alpha_t(s)=\bigl[\alpha_{t-1}(s)+A_t(s)\bigr]\,w_t(s),\qquad A_t(s)=\bigl[\alpha_{t-1}(s-1)+\delta_s\,\alpha_{t-1}(s-2)\bigr]\,e^{-h_t(s)}$$
+$$\alpha_t(s)=\bigl[\alpha_{t-1}(s)+A_t(s)\bigr]\thinspace w_t(s),\qquad A_t(s)=\bigl[\alpha_{t-1}(s-1)+\delta_s\thinspace\alpha_{t-1}(s-2)\bigr]\thinspace e^{-h_t(s)}$$
 
 Here $\delta_s=1$ when the preceding state may be skipped. At frame 0 the path may start in any of the first three states, and $A_0(s)$ is set to 1 multiplied by the same discount. Since $A_t(s)$ contains only the mass entering from other states, the posterior probability that word $i$, whose first symbol is state $s_i$, starts exactly at frame $t$ is
 
-$$P_i(t)=\frac{A_t(s_i)\,w_t(s_i)\,\beta_t(s_i)}{\sum_{s}\alpha_t(s)\,\beta_t(s)}$$
+$$P_i(t)=\frac{A_t(s_i)\thinspace w_t(s_i)\thinspace\beta_t(s_i)}{\sum_{s}\alpha_t(s)\thinspace\beta_t(s)}$$
 
 At every frame $\alpha$ is normalised to unit sum and $\beta$ to unit maximum to prevent underflow in long products; the normalisation factors cancel between numerator and denominator.
 
@@ -758,11 +758,11 @@ Each trusted line contributes the median of "sung time minus written time". When
 - Fewer than 3 lines are trusted, or the trusted lines do not span at least half of all lines. When only the opening lines are reliably aligned, the offset of the remainder is unknown.
 - Fewer than 60% of the lines fall inside the interval.
 - The remaining lines form a second cluster with more than 1 line and at least 15% of all lines, which indicates that the lyrics are broken in the middle.
-- For some split point, the medians of the two parts differ by at least 200 ms and by more than $7.4\,m\sqrt{1/n_1+1/n_2}$.
+- For some split point, the medians of the two parts differ by at least 200 ms and by more than $7.4\thinspace m\sqrt{1/n_1+1/n_2}$.
 
-The last condition detects small breaks and gradually accumulating drift. It is evaluated on the lines inside the interval, and each side of a split must contain at least $\max(3,\lceil 0.15\,n\rceil)$ of these $n$ lines. $n_1$ and $n_2$ are the numbers of lines on the two sides, and $m$ is the median absolute deviation of each line from the median of its own side. If the errors are approximately normal with standard deviation $\sigma$, then $m\approx\sigma/1.483$, and the standard error of the median of $n$ values is about $1.253\,\sigma/\sqrt n$. The standard error of the difference of two medians is therefore $1.253\times1.483\,m\sqrt{1/n_1+1/n_2}$, and 4 times this value gives the factor $4\times1.253\times1.483=7.43\approx7.4$.
+The last condition detects small breaks and gradually accumulating drift. It is evaluated on the lines inside the interval, and each side of a split must contain at least $\max(3,\lceil 0.15\thinspace n\rceil)$ of these $n$ lines. $n_1$ and $n_2$ are the numbers of lines on the two sides, and $m$ is the median absolute deviation of each line from the median of its own side. If the errors are approximately normal with standard deviation $\sigma$, then $m\approx\sigma/1.483$, and the standard error of the median of $n$ values is about $1.253\thinspace\sigma/\sqrt n$. The standard error of the difference of two medians is therefore $1.253\times1.483\thinspace m\sqrt{1/n_1+1/n_2}$, and 4 times this value gives the factor $4\times1.253\times1.483=7.43\approx7.4$.
 
-| Lines on the two sides | $m$ | $7.4\,m\sqrt{1/n_1+1/n_2}$ | Effective threshold |
+| Lines on the two sides | $m$ | $7.4\thinspace m\sqrt{1/n_1+1/n_2}$ | Effective threshold |
 |---|---|---|---|
 | 20 and 20 | 30 ms | 70 ms | 200 ms |
 | 20 and 20 | 100 ms | 234 ms | 234 ms |
@@ -817,7 +817,7 @@ The validation set holds out 6% of songs, selected by a hash of the song title, 
 
 #### Losses
 
-$$L = L_{\text{phoneme}} + 0.5\,L_{\text{onset}} + \lambda_{\text{kd}}L_{\text{teacher}} + \lambda_{\text{keep}}L_{\text{keep}}$$
+$$L = L_{\text{phoneme}} + 0.5\thinspace L_{\text{onset}} + \lambda_{\text{kd}}L_{\text{teacher}} + \lambda_{\text{keep}}L_{\text{keep}}$$
 
 $L_{\text{phoneme}}$ is the frame-wise cross entropy of the phoneme head with label smoothing 0.03, computed only on frames with reliable annotations. $L_{\text{onset}}$ is the binary cross entropy of the word-onset score; since onsets are rare, positive frames receive weight 4. These two terms provide the supervision of onset and offset positions.
 

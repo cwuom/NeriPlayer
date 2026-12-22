@@ -128,9 +128,9 @@ $$X\in\mathbb R^{4\times F\times T}$$
 
 合成时对每帧做反变换，再乘以同一窗函数，重叠相加后除以窗函数平方之和：
 
-$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\,\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
+$$\hat v[n]=\frac{1}{g}\cdot\frac{\sum_t w[n-tH]\thinspace\hat v_t[n-tH]}{\sum_t w^2[n-tH]}$$
 
-若网络不做任何修改（$\hat V=X$），则 $\hat v_t[m]=w[m]\,x[m+tH]\,g$，分子等于 $g\,x[n]\sum_t w^2[n-tH]$，与分母相约后恰好还原 $x[n]$。因此完美重建只需一个条件：分母在窗口内处处远离零。对 Hann 窗，当 $N/H$ 为不小于 3 的整数时，分母恒为 $\frac{3N}{8H}$；$N/H$ 非整数时分母略有起伏；$H=N/2$ 时其最小值降至 0.5。代码要求 $H\le N/2$，即为保证分母不低于 0.5。四种布局的分母由脚本算出，如下表（计算值）。
+若网络不做任何修改（$\hat V=X$），则 $\hat v_t[m]=w[m]\thinspace x[m+tH]\thinspace g$，分子等于 $g\thinspace x[n]\sum_t w^2[n-tH]$，与分母相约后恰好还原 $x[n]$。因此完美重建只需一个条件：分母在窗口内处处远离零。对 Hann 窗，当 $N/H$ 为不小于 3 的整数时，分母恒为 $\frac{3N}{8H}$；$N/H$ 非整数时分母略有起伏；$H=N/2$ 时其最小值降至 0.5。代码要求 $H\le N/2$，即为保证分母不低于 0.5。四种布局的分母由脚本算出，如下表（计算值）。
 
 | 布局 | $N$ / $H$ | $N/H$ | 分母，窗口内部 | 分母，窗口两端最小值 |
 |---|---:|---:|---:|---:|
@@ -178,7 +178,7 @@ Kotlin 与 C++ 之间以复制方式传递 PCM，约 2 MB。实现没有使用�
 
 保持频点间隔不变需要 $N'=\frac{48000}{44100}N$。对 2048 点，理想值为 2229.1，无法分解为小因数，FFT 会很慢。应用因此取
 
-$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\!\left(\frac{48000}{44100}H\right)$$
+$$N'=\frac{35}{32}N,\qquad H'=\mathrm{round}\left(\frac{48000}{44100}H\right)$$
 
 $35/32$ 与 $48/44.1$ 仅相差 0.49%，且 $35\cdot2^k$ 只需在 FFT 中增加基 5 和基 7 的级。
 
@@ -245,7 +245,7 @@ FFT 变长后，同一声音的频谱幅度按 $N'/N$ 增大（0.78 dB），因�
 
 训练损失在响度归一化后的波形上计算：
 
-$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\{4096,2048,1024,512,256\}}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
+$$L=\lVert\hat v-v\rVert_1+10\cdot\frac15\sum_{W\in\lbrace4096,2048,1024,512,256\rbrace}\lVert S_W(\hat v)-S_W(v)\rVert_1$$
 
 其中 $\hat v$、$v$ 为估计人声与目标人声，$S_W$ 为窗长 $W$、帧移 $W/4$ 的归一化复数 STFT，范数取所有元素绝对值的平均。波形项约束整体信号，五种窗长分别兼顾音高（长窗）与起音（短窗）。由于比较的是复数，相位误差同样受到惩罚。权重 10 与五个窗长未与其他取值做过对照。
 
@@ -414,9 +414,9 @@ forward(X):                                      # X: [768 frames, 4, 1025]
 
 $$B\leftarrow0.95B+0.05G,\qquad Y_0=\frac{0.05G+0.95B}{\lVert0.05G+0.95B\rVert_F}$$
 
-$$Y_{k+1}=3.4445\,Y_k-4.7750\,Y_kY_k^\top Y_k+2.0315\,(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
+$$Y_{k+1}=3.4445\thinspace Y_k-4.7750\thinspace Y_kY_k^\top Y_k+2.0315\thinspace(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
 
-$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\;Y_5$$
+$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thickspace Y_5$$
 
 $\eta$ 为学习率，rows 和 cols 为权重矩阵的行数与列数，每步另施加 0.01 的权重衰减。该多项式迭代将奇异值推向 1 附近。选用 Muon 的依据来自缩小模型上的试验：同样训练 1000 步，Muon 的验证分数比最佳 AdamW 设置高约 0.25 dB（每组一个随机种子）。每个频带都有一组形状相同的小矩阵，将其堆叠后统一计算，372 个矩阵的更新耗时由 311 ms 降至 104 ms。
 
@@ -424,7 +424,7 @@ $\eta$ 为学习率，rows 和 cols 为权重矩阵的行数与列数，每步�
 
 误删通常只持续数秒，L1 损失对其几乎不敏感。静音惩罚只作用于真实人声比伴奏低 60 dB 以上的小格，每格 0.25 s：
 
-$$L_{sil}=\frac{1}{45\,|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\!\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
+$$L_{sil}=\frac{1}{45\thinspace|C|}\sum_{c\in C_{quiet}}\left[10\log_{10}\left(\frac{P_{\hat v}(c)}{P_a(c)}+10^{-4.5}\right)+45\right]$$
 
 $C$ 为全部小格，$C_{quiet}$ 为其中满足上述条件且伴奏功率大于 $10^{-6}$ 的小格，$P_{\hat v}$、$P_a$ 为估计人声与真实伴奏的平均功率。方括号内的值在输出为零时等于 0，在输出与伴奏同样响时约为 45，除以 45 后落在 0 到 1 之间。总损失为 $L+\lambda L_{sil}$，阶段 2 取 $\lambda=0.05$，阶段 3 取 0.1。
 
@@ -462,7 +462,7 @@ sampling in stage 3: draw a song with records uniformly, then a passage from tha
 
 微调后的模型误删更少、人声更完整，但残留略有增加（1.676 dB，门槛为 1.589 dB）。最终权重取原权重与微调权重的逐参数平均：
 
-$$\theta=0.5\,\theta_{base}+0.5\,\theta_{ft}$$
+$$\theta=0.5\thinspace\theta_{base}+0.5\thinspace\theta_{ft}$$
 
 该做法成立的前提是微调从同一份权重出发且步长很小，两者之间的插值点仍是可用的模型。混合比例只在 14 首验证曲上选择：
 
@@ -486,7 +486,7 @@ $$\hat a=x-\hat v=a+(v-\hat v)$$
 
 人声估计的全部误差以相反的符号、相同的绝对大小出现在伴奏中，而原本能够掩盖它的人声已被减去。误差有两种表现：输出比真实伴奏响（多余能量，多为未去除的人声），或比真实伴奏轻（缺失，多为与人声一起被减去的乐器）。电平只能说明发生了哪一种，不能说明原因。设某个频点上伴奏的误差为 $R=\hat A-A$，则
 
-$$|\hat A|^2-|A|^2=2\,\mathrm{Re}(R\overline A)+|R|^2$$
+$$|\hat A|^2-|A|^2=2\thinspace\mathrm{Re}(R\overline A)+|R|^2$$
 
 残留的人声若与乐器相位相反，也会使电平下降（只要 $|R|<2|A|$）；若相位相同，则可能掩盖乐器的损失。
 
@@ -508,7 +508,7 @@ SDR 几乎反映不出长音的损失。计算示例：某个钢琴泛音比人�
 
 第一个教师是 Duality [9]，它较少把乐器当成人声，但精度较低。第二个教师是 BS-RoFormer ViperX 1297 [20]，在 14 首验证曲上的人声 SDR 均值高 0.55 dB，却在 3.4% 的无人声时间里误删乐器（Duality 为 1.6%）。两者的复数频谱按频率合并，再按电平淡出：
 
-$$\hat V=w(f)\,V_{1297}+\bigl(1-w(f)\bigr)V_{Duality},\qquad w(f)=\tfrac12+\tfrac12\,\mathrm{clip}\!\left(\frac{f-4000}{3000},0,1\right)$$
+$$\hat V=w(f)\thinspace V_{1297}+\bigl(1-w(f)\bigr)V_{Duality},\qquad w(f)=\tfrac12+\tfrac12\thinspace\mathrm{clip}\left(\frac{f-4000}{3000},0,1\right)$$
 
 4 kHz 以下取两者的平均，7 kHz 以上只用 1297，中间线性过渡，例如 5.5 kHz 处 $w=0.75$。此后以 0.25 s 为一格检查：任一教师的人声比混音低 50 dB 以上，该格置为静音；低 35 dB 以内保持原样；两者之间线性过渡，前后各多留一格，以免切掉字头和字尾。这样只要有一个教师认为“此处无人演唱”，标签就是静音，1297 误删的乐器不会进入答案。
 
@@ -524,7 +524,7 @@ GTSinger 与 M4Singer 的许可含 ShareAlike 条款。为避免同一份权重�
 
 只统计比该帧最响频点低不到 30 dB 的频点，计算泛音在真实相位方向上损失的比例：
 
-$$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole}=\mathrm{mean}\,\min\bigl(\max(\ell-0.15,\,0),\ 1.5\bigr)$$
+$$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole}=\mathrm{mean}\thinspace\min\bigl(\max(\ell-0.15,\thinspace0),\ 1.5\bigr)$$
 
 损失以泛音自身的大小为基准，因此轻的钢琴音与响的钢琴音权重相同。计算示例：$|A|=1$ 的泛音被削去 40%，则 $\ell=0.4$，损失为 0.25。如果模型同时留下一些与 $A$ 相位垂直的人声，使 $|\hat A|$ 恢复为 1，电平看似正确，$\ell$ 仍为 0.4。反过来，同相的残留人声会降低 $\ell$，所以它并不严格等于“乐器被削去的比例”。
 
@@ -532,7 +532,7 @@ $$\ell=\frac{\mathrm{Re}\bigl((A-\hat A)\overline A\bigr)}{|A|^2},\qquad L_{hole
 
 只有 $L_{hole}$ 时，模型会学成什么都少减一些。与之配对的惩罚针对过响的伴奏：
 
-$$L_{spill}\propto\sum\max\!\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\right)$$
+$$L_{spill}\propto\sum\max\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\right)$$
 
 其中 $f$ 是比该帧最响频点低 50 dB 的功率。它同时加在分子和分母上，使很轻的频点影响变小；多出不到 3 dB 时不惩罚。
 
@@ -540,7 +540,7 @@ $$L_{spill}\propto\sum\max\!\left(10\log_{10}\frac{|\hat A|^2+f}{|A|^2+f}-3,\ 0\
 
 该损失的形式由一次对照选出。33 个短片段各有五到六个版本，由语言模型 GPT-6.3 Astra 在不知道版本的情况下打分，再与六种指标比较。与评分最一致的是“最差 5% 的格子的电平误差”，每格为三分之一倍频程 × 23 ms：扣除各片段的均值后，Spearman 相关系数为 −0.74 [−0.79, −0.68]，总误差只有 −0.30 [−0.45, −0.13]（95% 区间由片段重抽样得到）。这一依据有两处不足：评分来自模型而不是人；其中两个版本已用该指标训练过，也没有在另一批片段上核对。训练时直接优化该指标：
 
-$$L_{dip}=\operatorname*{mean}_{\text{最差 }5\%}\left|10\log_{10}\frac{\hat E+f}{E+f}\right|$$
+$$L_{dip}=\underset{\text{最差的百分之五}}{\mathrm{mean}}\left|10\log_{10}\frac{\hat E+f}{E+f}\right|$$
 
 $E$、$\hat E$ 为一格的能量，$f$ 为比窗口内最响时刻低 60 dB 的功率。计算示例：能量减半的格子误差约为 3 dB，减至四分之一约为 6 dB，与该格本身的响度无关；但某格若只比最响时刻低 40 dB，即使完全丢失，误差也以约 20 dB 封顶，低 60 dB 的格子至多 3 dB，因此接近听不见的格子不会占据这 5%。
 
@@ -566,7 +566,7 @@ $|\cdot|$ 为一个窗口全部采样点上的欧氏范数，缩放系数在反�
 
 由分轨拼成的混音缺少真实歌曲的难点，例如共同的混响、母带处理和叠唱。最后一个阶段有 40% 的窗口取自真实的 FMA 歌曲，由教师在训练时作答，但只采信两个教师一致的部分。设 $T$、$D$ 为 1297 与 Duality 的人声频谱，$C$ 为本阶段起点模型的人声频谱，在 3 个频点 × 5 帧的邻域内求和：
 
-$$w=\max\!\left(0,\ 1-10\,\frac{\sum|T-D|^2}{\sum|T|^2+\sum|D|^2}\right)\ (100\ \mathrm{Hz}\text{–}2\ \mathrm{kHz}),\qquad \text{其余频率 }w=0$$
+$$w=\max\left(0,\ 1-10\thinspace\frac{\sum|T-D|^2}{\sum|T|^2+\sum|D|^2}\right)\ (100\ \mathrm{Hz}\text{–}2\ \mathrm{kHz}),\qquad \text{其余频率 }w=0$$
 
 答案为 $wT+(1-w)C$。计算示例：设 $T=1$、相位相同，$D=0.9$ 时 $w=0.94$，$D=0.7$ 时 $w=0.40$，$D=0.5$ 时 $w=0$。两个教师分歧越大，答案越接近模型原来的输出，即“保持不变”；两者都接近静音时，分母中的小常数使 $w=1$，答案为静音。100 Hz 到 2 kHz 的平均采信度为 0.35。此阶段只训练频带上限低于 2 kHz 的 24 个输出头，其余权重不变，因此 2 kHz 以上的输出与上一阶段相同。
 
@@ -609,7 +609,7 @@ $$s_w=\frac{\max_j|w_j|}{127},\qquad q_j=\mathrm{clip}\bigl(\mathrm{round}(w_j/s
 
 激活的范围事先未知，因此在推理时对每一帧实时计算，$x$ 为该帧的输入向量：
 
-$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\!\left(-128-\frac{l}{s_x}\right)$$
+$$l=\min(\min x,0),\quad h=\max(\max x,0),\quad s_x=\frac{h-l}{255},\quad z=\mathrm{round}\left(-128-\frac{l}{s_x}\right)$$
 
 $$q=\mathrm{clip}\bigl(\mathrm{round}(x/s_x)+z,-128,127\bigr)$$
 
@@ -633,7 +633,7 @@ $$q=\mathrm{clip}\bigl(\mathrm{round}(x/s_x)+z,-128,127\bigr)$$
 
 设窗口长度为 $W$，步进 $S$ 由重叠比例 $o$ 决定：
 
-$$S=\mathrm{clip}\!\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
+$$S=\mathrm{clip}\left(\mathrm{round}(W(1-o)),\ \lceil W/2\rceil,\ W\right)$$
 
 模型在窗口两端可用的上下文较少，结果较差，若首尾直接相接，接缝处会出现跳变。因此相邻窗口重叠 $n=W-S$ 帧，并以线性权重交叉淡化。后一个窗口重叠部分第 $i$ 帧（从 0 起计）的权重为
 
@@ -720,7 +720,7 @@ $$y=g_v\hat v+g_a(x-\hat v)=g_a x+(g_v-g_a)\hat v$$
 
 因此只需保存人声一路。$y$ 超过 0.9 的部分做软限幅，以免增益大于 1 时出现削波：
 
-$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\,\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
+$$\mathrm{soft}(y)=\mathrm{sign}(y)\left(0.9+0.1\thinspace\frac{u}{1+u}\right),\qquad u=\frac{|y|-0.9}{0.1}\quad(|y|>0.9)$$
 
 该曲线在 0.9 处与直线相接且斜率连续，输出不超过 1。计算示例：某采样 $x=0.5$、$\hat v=0.3$，人声 0、伴奏 1 时输出 0.2，人声 0.3 时输出 0.29；0.95 被压至 0.933，1.3 被压至 0.98。两路音量相等且不超过 1 时不经过限幅。输入为 32 位整数时，缩放以双精度计算，以免丢失低位。
 
@@ -1068,7 +1068,7 @@ $$\mathrm{uSDR}=10\log_{10}\frac{\sum_n v[n]^2}{\sum_n(v[n]-\hat v[n])^2}$$
 
 - 残留 / 缺失（dB，越低越好）。本项目定义的指标。对伴奏的估计值与真值各做 4096 点、帧移 1024 的 STFT，合并为 60 到 16,000 Hz 的 512 个梅尔频带，取 $E=20\log_{10}(\mathrm{mel}+10^{-3})$。只统计有人声的帧，以及两者中较大值高于 −35 dB 的格。设 $\delta=\hat E-E$：
 
-$$\text{残留}=\mathrm{mean}\{\delta:\delta>0\},\qquad \text{缺失}=\mathrm{mean}\{-\delta:\delta<0\}$$
+$$\text{残留}=\mathrm{mean}\lbrace\delta:\delta>0\rbrace,\qquad \text{缺失}=\mathrm{mean}\lbrace-\delta:\delta<0\rbrace$$
 
   两者只对相应符号的误差格取平均，大量微小误差因此可能使数值变好。例如误差为 3、3、3 dB 时残留为 3；再增加三格 1 dB 的误差，残留反而降至 2。
 

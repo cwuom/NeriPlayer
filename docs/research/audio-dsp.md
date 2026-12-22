@@ -127,7 +127,7 @@ process(input, output, bytes):
 
 非规格化数是绝对值极小的浮点数，部分处理器对其运算明显变慢。混响与滤波器的尾音会衰减到这一范围，将其置零可避免静音段反而消耗更多计算时间。经过处理的 32 位整数样本以 32 位浮点表示，有效精度约为 24 位，因此该路径并非无损。
 
-写回 16 位时，若舍入误差与信号相关，便表现为失真。以幅度 0.4 LSB（最低有效位，16 位时为 1/32768）的正弦为例，直接舍入的结果全部为 0，信号完全消失。抖动（dither）在舍入前加入小幅随机数，使误差成为与信号无关的平稳噪声。本引擎取两个均匀分布随机数之差，得到 ±1 LSB 范围内的三角分布，即 TPDF [9]。随机数由线性同余发生器 $s\leftarrow 1664525\,s+1013904223\pmod{2^{32}}$ 产生，取其高 24 位，初值为 `0x9e3779b9`，左右声道共用一个序列。
+写回 16 位时，若舍入误差与信号相关，便表现为失真。以幅度 0.4 LSB（最低有效位，16 位时为 1/32768）的正弦为例，直接舍入的结果全部为 0，信号完全消失。抖动（dither）在舍入前加入小幅随机数，使误差成为与信号无关的平稳噪声。本引擎取两个均匀分布随机数之差，得到 ±1 LSB 范围内的三角分布，即 TPDF [9]。随机数由线性同余发生器 $s\leftarrow 1664525\thinspace s+1013904223\pmod{2^{32}}$ 产生，取其高 24 位，初值为 `0x9e3779b9`，左右声道共用一个序列。
 
 ```text
 write16(value, channel):
@@ -185,7 +185,7 @@ $$H(z)=\frac{b_0+b_1z^{-1}+b_2z^{-2}}{1+a_1z^{-1}+a_2z^{-2}} \tag{2}$$
 
 系数按 [1] 由模拟原型推导。以峰值滤波器为例，其原型为
 
-$$H(s)=\frac{s^2+s\,A/Q+1}{s^2+s/(AQ)+1},\qquad A=10^{G/40}$$
+$$H(s)=\frac{s^2+s\thinspace A/Q+1}{s^2+s/(AQ)+1},\qquad A=10^{G/40}$$
 
 其中 $s$ 为归一化复频率，$s=j$ 对应中心频率。代入 $s=j$ 后 $s^2+1$ 项相消，剩余 $A^2=10^{G/20}$，恰为 $G$ dB；$s$ 趋于 0 或无穷时响应为 1，即远离中心频率处信号不变。随后以双线性变换 $s=\frac{1}{\tan(w_0/2)}\cdot\frac{1-z^{-1}}{1+z^{-1}}$ 将其映射到离散域，其中 $w_0=2\pi f_0/f_s$。该变换将整条模拟频率轴压缩到 0 至 $f_s/2$，中心频率精确对应，其余频率越接近 $f_s/2$ 被压缩得越厉害；因此在 48 kHz 采样率下，16 kHz 峰值滤波器的右侧比左侧更陡。令 $\alpha=\sin w_0/(2Q)$、$c=\cos w_0$，代码使用的系数（除以 $a_0$ 之前）见下表。
 
@@ -197,7 +197,7 @@ $$H(s)=\frac{s^2+s\,A/Q+1}{s^2+s/(AQ)+1},\qquad A=10^{G/40}$$
 | 陷波 | $1$ | $-2c$ | $1$ | $1+\alpha$ | $-2c$ | $1-\alpha$ |
 | 带通 | $\alpha$ | $0$ | $-\alpha$ | $1+\alpha$ | $-2c$ | $1-\alpha$ |
 
-低搁架令 $\beta=2\sqrt A\,\alpha$，系数为 $b_0=A[(A+1)-(A-1)c+\beta]$，$b_1=2A[(A-1)-(A+1)c]$，$b_2=A[(A+1)-(A-1)c-\beta]$，$a_0=(A+1)+(A-1)c+\beta$，$a_1=-2[(A-1)+(A+1)c]$，$a_2=(A+1)+(A-1)c-\beta$。高搁架将所有 $c$ 前的符号取反，并将 $b_1$ 与 $a_1$ 的符号取反。
+低搁架令 $\beta=2\sqrt A\thinspace\alpha$，系数为 $b_0=A[(A+1)-(A-1)c+\beta]$，$b_1=2A[(A-1)-(A+1)c]$，$b_2=A[(A+1)-(A-1)c-\beta]$，$a_0=(A+1)+(A-1)c+\beta$，$a_1=-2[(A-1)+(A+1)c]$，$a_2=(A+1)+(A-1)c-\beta$。高搁架将所有 $c$ 前的符号取反，并将 $b_1$ 与 $a_1$ 的符号取反。
 
 频率限制在 5 Hz 至 $0.45f_s$，Q 限制在 0.1 至 24，非有限输入返回直通系数。上限 $0.45f_s$ 使 44.1 kHz 音源的中心频率最高为 19,845 Hz。滤波采用转置直接 II 型（transposed direct form II），每声道每样本需 5 次乘法与 4 次加法，保存两个状态量，计算步骤如下。
 
@@ -317,7 +317,7 @@ per frame:
 
 上述两种做法都由未被提升的成分承担代价。增强限量器将信号分解为原有部分 $x$ 与增强所叠加的部分 $d$（低音提升、高音提升与虚拟低音之和），仅对 $d$ 施加增益：
 
-$$y=x+g\,d,\qquad g^*=\min_{L,R}\ \mathrm{clip}\left(\frac{0.87-\mathrm{sgn}(d)\,x}{\lvert d\rvert},\ 0,\ 1\right) \tag{5}$$
+$$y=x+g\thinspace d,\qquad g^*=\min_{L,R}\ \mathrm{clip}\left(\frac{0.87-\mathrm{sgn}(d)\thinspace x}{\lvert d\rvert},\ 0,\ 1\right) \tag{5}$$
 
 $g^*$ 为当前样本允许的最大增益。$d>0$ 时要求 $x+gd\le0.87$，$d<0$ 时要求 $x+gd\ge-0.87$，分别解出 $g$ 即得式 (5)。$x$ 在整个过程中不乘以任何增益，低频过强时被削减的只是增强量，中高频保持不变。
 
@@ -368,7 +368,7 @@ after it, for each frame:
 
 温暖（warmth）模拟磁带与电子管设备的轻度饱和及高频柔化。处理先进行频响倾斜，即 220 Hz 峰值 $+1.8a$ dB（Q 0.8）与 9 kHz 高搁架 $-2.5a$ dB（Q 0.707）；随后进行带偏置的饱和，其中 $d=1+2.5a$，$b=0.08a$：
 
-$$s(x)=\frac{\tanh(d(x+b))-\tanh(db)}{d\,(1-\tanh^2(db))},\qquad m=x+0.45a\,(s(x)-x) \tag{6}$$
+$$s(x)=\frac{\tanh(d(x+b))-\tanh(db)}{d\thinspace(1-\tanh^2(db))},\qquad m=x+0.45a\thinspace(s(x)-x) \tag{6}$$
 
 减去 $\tanh(db)$ 使零输入对应零输出；除以 $d(1-\tanh^2(db))$ 即除以曲线在零点的斜率，使小信号增益恰为 1，仅较大的信号被压弯。偏置使正负半周不对称，从而产生偶次谐波。不对称同时引入直流分量，最后由 12 Hz 一阶高通 $y_n=m_n-m_{n-1}+(1-k)y_{n-1}$ 滤除，其中 $k=1-e^{-2\pi\cdot12/f_s}$。
 
@@ -386,7 +386,7 @@ $\tanh$ 产生的高于 $f_s/2$ 的谐波会折返到与原信号无关的频率
 
 激励器（exciter）为高频补充泛音，使发闷的录音更为清晰。该级以高通滤波器（界面 2 至 10 kHz，引擎 1.5 至 12 kHz，默认 5 kHz，Q 0.707）提取高频成分 $h$，驱动量为 $d=2+8a$：
 
-$$u=\frac{\tanh(dh)+0.3\tanh^2(dh)}{d}-h,\qquad y=x+a\left(0.35h+0.9\,\mathrm{HP}(u)\right) \tag{7}$$
+$$u=\frac{\tanh(dh)+0.3\tanh^2(dh)}{d}-h,\qquad y=x+a\left(0.35h+0.9\thinspace\mathrm{HP}(u)\right) \tag{7}$$
 
 减去 $h$ 是为了从饱和结果中去除线性部分，只保留新生成的成分；再经一次高通，以滤除差频等低频副产物。该级同时带来约 $0.35a$ 的普通高频提升。
 
@@ -428,7 +428,7 @@ $$L'=L+g\left(\mathrm{LP}(R_{n-D})-\mathrm{LP}(L)\right) \tag{8}$$
 | 左耳 | −5.8 dB | −4.4 dB | −2.2 dB | −0.6 dB | −0.3 dB |
 | 右耳 | −6.1 dB | −6.8 dB | −9.0 dB | −15.6 dB | −23.0 dB |
 
-源码注释称“居中的人声和整体响度保持不变”，这一说法仅在极低频与高频成立。左右相同时，式 (8) 化为 $1+g\,\mathrm{LP}(z)(z^{-D}-1)$；延迟使对侧低频与本侧低频之间产生相位差，二者之差不为零。居中信号响应的计算值见下表。
+源码注释称“居中的人声和整体响度保持不变”，这一说法仅在极低频与高频成立。左右相同时，式 (8) 化为 $1+g\thinspace\mathrm{LP}(z)(z^{-D}-1)$；延迟使对侧低频与本侧低频之间产生相位差，二者之差不为零。居中信号响应的计算值见下表。
 
 | 频率 | 100 Hz | 300 Hz | 500 Hz | 1 kHz | 2 kHz | 3 kHz |
 |---|---|---|---|---|---|---|
@@ -469,7 +469,7 @@ per frame:
     L += 1.5 a * left result;  R += 1.5 a * right result
 ```
 
-梳状滤波器长度在 44.1 kHz 下为 1116、1188、1277、1356、1422、1491、1557、1617，串联级为 556、441、341、225，右声道各加 23，其他采样率下按比例缩放后取整。`feedback` 为 $0.7+0.28\,room$，`damp` 为 $0.4\,damping$。
+梳状滤波器长度在 44.1 kHz 下为 1116、1188、1277、1356、1422、1491、1557、1617，串联级为 556、441、341、225，右声道各加 23，其他采样率下按比例缩放后取整。`feedback` 为 $0.7+0.28\thinspace room$，`damp` 为 $0.4\thinspace damping$。
 
 衰减时间可以直接推导。声音每在长度为 $D$（帧）的梳状滤波器中循环一次，即乘以一次反馈系数 $g$；衰减 60 dB 需满足 $g^n=10^{-3}$，故
 
@@ -512,7 +512,7 @@ fourth-order high-pass -> virtual bass -> clarity -> side widening -> two-band c
 | 门限（dB） | $-8-22e$ | 同左 | −16.8 | −30 |
 | 压缩比 | $2.5+1.5e$ | $2.5+2.5e$ | 3.1 与 3.5 | 4 与 5 |
 | 起始、恢复、拐点 | 4 ms、140 ms、6 dB | 同左 | 同左 | 同左 |
-| 补偿增益（dB） | $-0.55\,T(1-1/R)$ | 同左 | 6.3 与 6.6 | 12.4 与 13.2 |
+| 补偿增益（dB） | $-0.55\thinspace T(1-1/R)$ | 同左 | 6.3 与 6.6 | 12.4 与 13.2 |
 
 补偿增益 $-T(1-1/R)$ 恰好使 0 dBFS 的输入回到 0 dBFS，代码只补偿其中的 55%，其余作为余量保留。$e=1$ 时小电平部分被抬高 12 dB 以上，本底噪声也随之增大。该效果未针对具体机型的扬声器进行标定，截止频率仅按三类尺寸给出。满负载时每帧需 8 个立体声 biquad、4 个单声道 biquad 与两个检测器。强度改变时立即重算压缩参数。
 
@@ -520,7 +520,7 @@ fourth-order high-pass -> virtual bass -> clarity -> side widening -> two-band c
 
 压缩器（compressor）缩小响亮与安静部分之间的电平差，适用于在嘈杂环境中收听动态范围较大的录音。检测电平取左右声道绝对值中的较大者，即 $L=20\log_{10}\max(\lvert l\rvert,\lvert r\rvert)$，两声道使用同一增益，以免声像偏移。设门限为 $T$、压缩比为 $R$、拐点宽度为 $W$，目标增益变化为
 
-$$\Delta=\begin{cases}0 & L-T\le -W/2\\ \left(\frac1R-1\right)\frac{(L-T+W/2)^2}{2W} & |L-T|\le W/2\\ \left(\frac1R-1\right)(L-T) & L-T> W/2\end{cases} \tag{10}$$
+$$\Delta=\begin{cases}0 & L-T\le -W/2\cr \left(\frac1R-1\right)\frac{(L-T+W/2)^2}{2W} & |L-T|\le W/2\cr \left(\frac1R-1\right)(L-T) & L-T> W/2\end{cases} \tag{10}$$
 
 中间段为抛物线，在两端与直线段的值和斜率均连续，故称软拐点。$\Delta$ 在 dB 域平滑：目标值更低时采用起始（attack）时间，否则采用恢复（release）时间，二者的系数均为 $1-e^{-1/(f_s t)}$。最终增益为 $10^{\Delta/20}$ 乘以补偿增益（make-up gain）。
 
@@ -532,7 +532,7 @@ $$\Delta=\begin{cases}0 & L-T\le -W/2\\ \left(\frac1R-1\right)\frac{(L-T+W/2)^2}
 
 以 $L=-18$ 为例，$L-T=0$，$\Delta=-0.5\times3^2/12=-0.375$ dB。起始时间指完成 63% 变化所需的时间。起始时间为 10 ms、目标为 −6 dB 时，10 ms 后为 −3.8 dB，20 ms 后为 −5.2 dB，50 ms 后为 −5.96 dB；因此最初几毫秒的瞬态会通过压缩器，由其后的限幅器处理。
 
-引擎范围为门限 −60 至 0 dB、压缩比 1 至 20、起始 0.1 至 200 ms、恢复 5 至 2,000 ms、拐点 0 至 24 dB、补偿 0 至 24 dB。界面另提供单一的“强度” $s$，换算关系为 $T=-10-26s$、$R=1.5+4.5s$、起始 $12-6s$ ms、恢复 180 ms、拐点 8 dB、补偿 $-0.5\,T(1-1/R)$；$s=0.5$ 时分别为 −23 dB、3.75、9 ms 与 8.4 dB。
+引擎范围为门限 −60 至 0 dB、压缩比 1 至 20、起始 0.1 至 200 ms、恢复 5 至 2,000 ms、拐点 0 至 24 dB、补偿 0 至 24 dB。界面另提供单一的“强度” $s$，换算关系为 $T=-10-26s$、$R=1.5+4.5s$、起始 $12-6s$ ms、恢复 180 ms、拐点 8 dB、补偿 $-0.5\thinspace T(1-1/R)$；$s=0.5$ 时分别为 −23 dB、3.75、9 ms 与 8.4 dB。
 
 检测器使用瞬时绝对值，未先计算 RMS；起始时间很短时，低频信号在一个周期内被反复压缩与释放，从而产生失真。每帧需一次对数与一次幂运算，是引擎中开销较大的一级；省电模式每 4 帧检测一次，时间常数按检测速率换算，其间增益保持不变。开关与补偿增益的改变没有平滑。实现位于 [`neri_dsp_dynamics_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp)。
 
@@ -643,7 +643,7 @@ handleBuffer(buffer):
 
 对每个播放缓冲，所有声道的样本合并计算 RMS 与最大绝对值。RMS 低于 0.00177828（−55 dBFS）的缓冲视为静音，不计入累计值，目标增益也保持当前值，以免将前奏中的空白误判为低电平歌曲而大幅提升音量。其余缓冲按样本数累加平方和。目标增益为
 
-$$g=\mathrm{clip}\left(\min\left(\frac{0.12589254}{RMS}\,g_{source},\ \frac{0.7943282}{peak}\right),\ 0.25118864,\ g_{max}\right) \tag{12}$$
+$$g=\mathrm{clip}\left(\min\left(\frac{0.12589254}{RMS}\thinspace g_{source},\ \frac{0.7943282}{peak}\right),\ 0.25118864,\ g_{max}\right) \tag{12}$$
 
 $RMS$ 为本曲截至当前的累计值，$peak$ 为累计峰值。式 (12) 对应的目标为 −18 dBFS RMS，样本峰值不超过 −2 dBFS，增益最多降低 12 dB；最大提升 $g_{max}$ 默认为 6 dB，可选 0、3、6、9、12、15 dB。$g_{source}$ 是按音源（网易云音乐、Bilibili、YouTube Music、本地等）设置的 −6 至 +6 dB 偏移。尚无任何测量时，增益等于该偏移。
 
@@ -758,7 +758,7 @@ saving: duration >= 20 s, and at least 80% of the old duration or 120 s, to repl
 
 `AudioTrack` 的缓冲中存放已写入、等待播放的音频；应用停顿的时间超过缓冲所含时长时即发生欠载。记录在案的欠载报告有两次。其一在 192 kHz 下发生 11 次欠载，当时媒体缓冲仍有约 16 s，最长一次未写入持续 1.49 s，超过 640 ms 的缓冲（PR #656）；其二的缓冲为 480 ms，欠载时媒体缓冲仅剩 85 至 127 ms（PR #698）。据此，[`SystemAudioTrackBufferSizeProvider.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/SystemAudioTrackBufferSizeProvider.kt) 改为按下式计算缓冲大小：
 
-$$\text{bytes}=\max\left(D,\ \min\left(\max\left(f_sT,\ \lfloor 2D/b\rfloor\right),\ \lfloor 4\,\mathrm{MiB}/b\rfloor\right)\cdot b\right) \tag{13}$$
+$$\text{bytes}=\max\left(D,\ \min\left(\max\left(f_sT,\ \lfloor 2D/b\rfloor\right),\ \lfloor 4\thinspace\mathrm{MiB}/b\rfloor\right)\cdot b\right) \tag{13}$$
 
 $b$ 为每帧字节数；$T$ 在采样率不低于 176.4 kHz 时为 2 s，否则为 1 s。$D$ 为 Media3 的默认值，即系统最小缓冲的 4 倍，并限制在 250 至 750 ms 之间。乘 2 的理由见代码注释：动态调度会消耗一部分已写入的音频，需再预留一次延迟供数的余量。
 

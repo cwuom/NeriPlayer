@@ -63,7 +63,7 @@ NTP [2] 以四个时间戳估计两台机器之间的时钟偏移，并指出时
 | 四时间戳偏移与往返公式 | NTP，经 BeatSync |
 | 成对探针与 ±5 ms 间隔检查 | Huygens 的思想，参数来自 BeatSync |
 | 16 个样本的窗口、最小 RTT 选取、25 ms 探针间隔、2.5 s 稳态周期 | BeatSync |
-| 起播提前量 $\mathrm{clamp}(1.5\,RTT + 200, 400, 3000)$ ms | BeatSync |
+| 起播提前量 $\mathrm{clamp}(1.5\thinspace RTT + 200, 400, 3000)$ ms | BeatSync |
 | 未校时阶段的重复间隔改为 25 ms | 本项目（BeatSync 为 50 ms） |
 | 全员装载屏障、输出就绪屏障、代次检查 | 本项目 |
 | 静音预热、时间戳窗口、首帧定位 | 本项目 |
@@ -137,7 +137,7 @@ $$\varepsilon = \frac{u_0 - d_0}{2} + \frac{q_u - q_d}{2}$$
 
 单个样本无法判断自身是否经历了排队，因为链路的最小时延未知。连续发送两个探针可以提供额外信息。设发送间隔为 $\Delta_c$，房主观测到的接收间隔为 $\Delta_s$：
 
-$$\Delta_s - \Delta_c = (u_2 - u_1) + \rho\,\Delta_c$$
+$$\Delta_s - \Delta_c = (u_2 - u_1) + \rho\thinspace\Delta_c$$
 
 偏移 $\theta$ 在相减时消去，速率差项在 25 ms 间隔、50 ppm 时仅约 0.001 ms，剩余部分即为两个探针去程耗时之差。若两者均未排队，或排队时间恰好相同，差值接近 0；若只有其中一个遇到排队、重传或线程停顿，差值便会显现。本项目在 $|\Delta_s - \Delta_c| > 5$ ms 时丢弃整对样本。
 
@@ -414,7 +414,7 @@ on LAN_HOLD:  if accept:  cancel everything;  stop output
 
 设 $R$ 为全部成员中最大的平滑 RTT，$c$ 为最大的补偿量，单位均为 ms。提前量为
 
-$$D = \max\{\mathrm{clamp}(1.5R + 200,\ 400,\ 3000),\ c + 200,\ 1000,\ c + 600\}$$
+$$D = \max\lbrace\mathrm{clamp}(1.5R + 200,\ 400,\ 3000),\ c + 200,\ 1000,\ c + 600\rbrace$$
 
 共同时刻为 $O = \text{房主当前时钟} + D$。第一项来自 BeatSync，其源码注释说明 1.5 倍系数是为抖动与处理时间预留的余量。第二项 $c + 200$ 不见于仓库保存的上游文件。后两项由本项目为经过屏障的起播加入：提交首帧至少需要 100 ms 的提前量，此外还须为消息传递与线程调度留出时间。
 
@@ -500,7 +500,7 @@ poll_timestamp():
 
 若输出以采样率 $r$ 匀速推进，则“第 0 帧在何时播出”应为常数。将每个时间戳换算为该量，称为相位：
 
-$$p_i = t_i - \frac{1000\,f_i}{r}$$
+$$p_i = t_i - \frac{1000\thinspace f_i}{r}$$
 
 全部 $p_i$ 接近同一值，表明输出已经稳定；$p_i$ 出现跳动，表明输出曾经停顿，或设备报告的时间戳本身存在抖动。估计器取最近 1000 ms 内帧位置互不相同的样本，至多 64 个，以相位中位数 $c$ 作为估计值。选用中位数的原因是偶发的异常时间戳往往偏离很远，均值会被其拉偏。
 
@@ -549,7 +549,7 @@ $T$ 与 $T'$ 之间保持静音。提前量检查仍以 $T$ 为准，因此媒�
 
 最后由参考点 $(f, t)$ 求出帧序号：
 
-$$f_{start} = \left\lceil f + \frac{(T' - t)\,r}{1000} \right\rceil = \left\lceil \frac{(T' - c)\,r}{1000} \right\rceil$$
+$$f_{start} = \left\lceil f + \frac{(T' - t)\thinspace r}{1000} \right\rceil = \left\lceil \frac{(T' - c)\thinspace r}{1000} \right\rceil$$
 
 第二个等号由 $t = c + 1000f/r$ 得出，表明结果只取决于中位相位。向上取整使首帧至多晚一帧的时长，在 48 kHz 下约为 0.021 ms。若 $f_{start}$ 小于已写入的静音帧数，该位置已无法改写，提交失败。
 
@@ -620,7 +620,7 @@ $$f_{start} = \left\lceil \frac{(6479.6 - 4001.05) \times 48000}{1000} \right\rc
 
 设起播时已计入的补偿为 $n_0$，新的目标为 $n$，则净丢弃帧数应为
 
-$$N = \mathrm{round}\!\left(\frac{n\,r}{1000}\right) - \mathrm{round}\!\left(\frac{n_0\,r}{1000}\right)$$
+$$N = \mathrm{round}\left(\frac{n\thinspace r}{1000}\right) - \mathrm{round}\left(\frac{n_0\thinspace r}{1000}\right)$$
 
 ```text
 when the target changes:  target = N
@@ -759,7 +759,7 @@ $$x = s - \left(w + \frac{RTT}{2}\right)$$
 
 该式等价于 3.1 节公式在 $t_1 = t_2 = s$ 时的特例：服务端处理时间未被扣除，误差同样为去回程之差的一半。去程 80 ms、回程 220 ms 时，误差为 −70 ms。往返超过 30 s 的样本被丢弃。首个往返样本直接采用，此后做指数平滑：
 
-$$\theta \leftarrow 0.7\,\theta + 0.3\,x$$
+$$\theta \leftarrow 0.7\thinspace\theta + 0.3\thinspace x$$
 
 在收到首个往返样本之前，其他消息中携带的服务器时间可先提供一个粗略值，该值未扣除网络时延。获得往返样本之后，此类单程样本不再使用。
 

@@ -63,7 +63,7 @@ NTP [2] estimates the clock offset between two machines from four timestamps and
 | Four-timestamp offset and round-trip formulas | NTP, through BeatSync |
 | Probe pairs and the ±5 ms spacing check | Idea from Huygens, parameters from BeatSync |
 | Window of 16 samples, minimum-RTT selection, 25 ms probe spacing, 2.5 s steady period | BeatSync |
-| Start lead $\mathrm{clamp}(1.5\,RTT + 200, 400, 3000)$ ms | BeatSync |
+| Start lead $\mathrm{clamp}(1.5\thinspace RTT + 200, 400, 3000)$ ms | BeatSync |
 | 25 ms repetition interval before synchronisation | This project (50 ms in BeatSync) |
 | Barriers on loading and on output readiness, generation checks | This project |
 | Silent preroll, timestamp window, first-frame placement | This project |
@@ -137,7 +137,7 @@ The synchronisation error between two members is the difference of their individ
 
 A single sample cannot reveal whether it was queued, because the minimum delay of the link is unknown. Two probes sent in succession provide additional information. Let $\Delta_c$ be the sending spacing and $\Delta_s$ the receiving spacing observed by the host:
 
-$$\Delta_s - \Delta_c = (u_2 - u_1) + \rho\,\Delta_c$$
+$$\Delta_s - \Delta_c = (u_2 - u_1) + \rho\thinspace\Delta_c$$
 
 The offset $\theta$ cancels in the subtraction, and the rate term is only about 0.001 ms for a spacing of 25 ms at 50 ppm; the remainder is the difference between the outward delays of the two probes. If neither probe was queued, or both were queued equally long, the difference is close to 0; if only one of them encountered queueing, a retransmission or a stalled thread, the difference becomes visible. The project discards the whole pair when $|\Delta_s - \Delta_c| > 5$ ms.
 
@@ -409,7 +409,7 @@ The host must place $O$ far enough ahead that the slowest member can still commi
 
 Let $R$ be the largest smoothed RTT among all members and $c$ the largest compensation, both in ms. The lead is
 
-$$D = \max\{\mathrm{clamp}(1.5R + 200,\ 400,\ 3000),\ c + 200,\ 1000,\ c + 600\}$$
+$$D = \max\lbrace\mathrm{clamp}(1.5R + 200,\ 400,\ 3000),\ c + 200,\ 1000,\ c + 600\rbrace$$
 
 and the common instant is $O = \text{current host clock} + D$. The first term comes from BeatSync, whose source comment states that the factor 1.5 provides a margin for jitter and processing time. The second term, $c + 200$, does not occur in the upstream files kept in the repository. The last two terms were added by this project for starts that pass the barrier: committing the first frame requires a lead of at least 100 ms, and additional time must be reserved for message delivery and thread scheduling.
 
@@ -495,7 +495,7 @@ When $e_2 - e_1$ does not exceed 2 ms, using the midpoint as the time of $m$ int
 
 If the output advances uniformly at sample rate $r$, the time at which frame 0 would be played is a constant. Each timestamp is converted into this quantity, referred to as the phase:
 
-$$p_i = t_i - \frac{1000\,f_i}{r}$$
+$$p_i = t_i - \frac{1000\thinspace f_i}{r}$$
 
 When all $p_i$ are close to one value, the output is stable; jumps in $p_i$ indicate that the output has stalled or that the timestamps reported by the device are themselves jittery. The estimator takes the samples with distinct frame positions from the last 1000 ms, at most 64, and uses the median phase $c$ as its estimate. The median is used because an occasional faulty timestamp tends to deviate strongly and would bias a mean.
 
@@ -544,7 +544,7 @@ with silence between $T$ and $T'$. The lead check still uses $T$, so a differenc
 
 The frame index then follows from the reference point $(f, t)$:
 
-$$f_{start} = \left\lceil f + \frac{(T' - t)\,r}{1000} \right\rceil = \left\lceil \frac{(T' - c)\,r}{1000} \right\rceil$$
+$$f_{start} = \left\lceil f + \frac{(T' - t)\thinspace r}{1000} \right\rceil = \left\lceil \frac{(T' - c)\thinspace r}{1000} \right\rceil$$
 
 The second equality follows from $t = c + 1000f/r$ and shows that the result depends only on the median phase. Rounding up delays the first frame by at most the duration of one frame, about 0.021 ms at 48 kHz. If $f_{start}$ is smaller than the number of silent frames already written, that position can no longer be overwritten and the commit fails.
 
@@ -615,7 +615,7 @@ Hardware timestamps do not reflect the latency of Bluetooth coding, external amp
 
 Let $n_0$ be the compensation already included at the start and $n$ the new target. The net number of dropped frames is then
 
-$$N = \mathrm{round}\!\left(\frac{n\,r}{1000}\right) - \mathrm{round}\!\left(\frac{n_0\,r}{1000}\right)$$
+$$N = \mathrm{round}\left(\frac{n\thinspace r}{1000}\right) - \mathrm{round}\left(\frac{n_0\thinspace r}{1000}\right)$$
 
 ```text
 when the target changes:  target = N
@@ -754,7 +754,7 @@ $$x = s - \left(w + \frac{RTT}{2}\right)$$
 
 This is the special case $t_1 = t_2 = s$ of the formula in section 3.1: the server processing time is not removed, and the error is again half the difference between the two directions. With 80 ms outward and 220 ms back, the error is −70 ms. Samples with a round trip above 30 s are discarded. The first round-trip sample is adopted directly, and subsequent samples are smoothed exponentially:
 
-$$\theta \leftarrow 0.7\,\theta + 0.3\,x$$
+$$\theta \leftarrow 0.7\thinspace\theta + 0.3\thinspace x$$
 
 Before the first round-trip sample is available, the server time carried by other messages may provide a rough initial value that does not account for network delay. Once a round-trip sample exists, such one-way samples are no longer used.
 

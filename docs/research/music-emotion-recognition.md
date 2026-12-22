@@ -112,7 +112,7 @@ $$m=\frac{L+R}{2},\qquad s=\frac{L-R}{2} \tag{1}$$
 
 若直接隔点抽取，高于新奈奎斯特频率的成分会折叠为原本不存在的低频成分，因此每次抽取前先进行低通滤波。最后一级采用 25 抽头的加窗 sinc 滤波器：
 
-$$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\,(n-12)\right)}{\pi(n-12)}\left(0.42-0.5\cos\frac{2\pi n}{24}+0.08\cos\frac{4\pi n}{24}\right),\quad n=0,\dots,24 \tag{2}$$
+$$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\thinspace(n-12)\right)}{\pi(n-12)}\left(0.42-0.5\cos\frac{2\pi n}{24}+0.08\cos\frac{4\pi n}{24}\right),\quad n=0,\dots,24 \tag{2}$$
 
 括号内为 Blackman 窗，0.22 为截止频率与该级输入采样率之比，$n=12$ 处取极限值 0.44，系数最后归一化为和为 1。此前各级距折叠点较远，采用 11 抽头最大平坦半带滤波器，系数为 $\frac{1}{512}(3,0,-25,0,150,256,150,0,-25,0,3)$。除中心系数外每隔一个系数为零，每个输出只需 4 次乘法。
 
@@ -145,7 +145,7 @@ $$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\,(n-12)\right)}{\pi(n-12)}\left(0.42-
 
 信号加 Hann 窗后做实数 FFT，功率按下式归一化：
 
-$$P_k=\frac{2\,\lvert X_k\rvert^2}{0.375\,N^2}\quad(0<k<N/2) \tag{3}$$
+$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0<k<N/2) \tag{3}$$
 
 其中 0.375 为 Hann 窗平方的均值，因子 2 计入负频率。归一化后，全部频点之和约等于该帧信号的均方值，满幅正弦约为 0.5。
 
@@ -180,7 +180,7 @@ onset 指音符开始的时刻，鼓击、拨弦和换字都会产生 onset。�
 
 高潮检测所用的包络对每段取 $\ln(1+10^6P)$，再对正向增量求均值。情绪与节拍所用的包络为
 
-$$o_t=\frac{1}{12}\sum_{b=1}^{12}\max\left(0,\ \ln\frac{P_{b,t}+10^{-4}q_t}{P_{b,t-1}+10^{-4}q_t}\right),\qquad q_t=\max\left(q_{t-1}e^{-\Delta/2\,\mathrm{s}},\ \max_b P_{b,t}\right) \tag{5}$$
+$$o_t=\frac{1}{12}\sum_{b=1}^{12}\max\left(0,\ \ln\frac{P_{b,t}+10^{-4}q_t}{P_{b,t-1}+10^{-4}q_t}\right),\qquad q_t=\max\left(q_{t-1}e^{-\Delta/2\thinspace\mathrm{s}},\ \max_b P_{b,t}\right) \tag{5}$$
 
 其中 $P_{b,t}$ 为第 $b$ 段在第 $t$ 个短帧的功率，$\Delta$ 为短帧间隔，$q_t$ 为以 2 s 时间常数衰减的峰值，由 12 段共用。第一帧没有前一帧，取 0。
 
@@ -199,7 +199,7 @@ $$o_t=\frac{1}{12}\sum_{b=1}^{12}\max\left(0,\ \ln\frac{P_{b,t}+10^{-4}q_t}{P_{b
 
 36 档细分 chroma 首先确定一次全曲的调音偏移：将档号按模 3 的余数分为三组分别求和，取和最大的一组作为各音级的中心档 $c_p=3p+\mathrm{offset}$，然后取
 
-$$x_p=y_{c_p}+0.5\,(y_{c_p-1}+y_{c_p+1}) \tag{6}$$
+$$x_p=y_{c_p}+0.5\thinspace(y_{c_p-1}+y_{c_p+1}) \tag{6}$$
 
 其中 $y$ 为 36 档 chroma，下标按 36 取模，$x$ 为 12 维音级向量。高潮检测还要从每格减去全曲平均音级向量的一半，再去均值并归一化为单位长度。代码注释给出的理由是：对于始终循环同一和弦进行的歌曲，可区分的信息来自旋律，直接比较会导致处处相似。情绪所用的大小三和弦线索使用未归一化的 $x$。
 
@@ -259,7 +259,7 @@ $$r_\ell=\frac{\sum_{t=0}^{n-\ell-1}(o_t-\mu)(o_{t+\ell}-\mu)}{\sum_{t=0}^{n-1}(
 
 $$S(\ell)=\max\left(0,\ \hat r_{\lfloor\ell/2\rfloor}+r_{\ell}+\hat r_{2\ell}+\hat r_{4\ell}+\hat r_{8\ell}\right)\cdot e^{-\frac12\left(\frac{\log_2(B/102)}{0.8}\right)^2}\cdot e^{-\frac12\left(\frac{\log_2(d/2.2)}{0.9}\right)^2} \tag{8}$$
 
-其中 $B=60R/\ell$ 为该拍长对应的 BPM；$d=60\,d_1/B$ 为每拍 onset 数，$d_1$ 为每秒 onset 数；$\hat r$ 表示在前后 1、2、2、3 帧范围内取最大值（依次对应半拍、两拍、四拍、八拍）。设置容差的原因是拍长取整后再乘以倍数会偏离实际的峰。后两个因子分别为速度偏好与密度偏好，均按八度距离以高斯形式衰减。
+其中 $B=60R/\ell$ 为该拍长对应的 BPM；$d=60\thinspace d_1/B$ 为每拍 onset 数，$d_1$ 为每秒 onset 数；$\hat r$ 表示在前后 1、2、2、3 帧范围内取最大值（依次对应半拍、两拍、四拍、八拍）。设置容差的原因是拍长取整后再乘以倍数会偏离实际的峰。后两个因子分别为速度偏好与密度偏好，均按八度距离以高斯形式衰减。
 
 半拍项用于排除附点节奏。附点节奏会在四分之三拍长处造成伪峰，该伪峰在一拍处与正确拍长相似，但其半拍位置落在没有音符的间隙中，相关值为负。
 
@@ -360,14 +360,14 @@ $$\mathrm{triad}=\frac{\max_p(x_p+x_{p+4}+x_{p+7})-\max_p(x_p+x_{p+3}+x_{p+7})}{
 
 唤醒度使用十条线索中除 mode 以外的九条：
 
-$$A=0.47+0.15\,bright+0.06(width+compression+rough)+0.04\,bass+0.05(speed+density)+0.04\,regularity+0.02\,attack \tag{11}$$
+$$A=0.47+0.15\thinspace bright+0.06(width+compression+rough)+0.04\thinspace bass+0.05(speed+density)+0.04\thinspace regularity+0.02\thinspace attack \tag{11}$$
 
 效价先计算基础值 $T$，再加上节拍项并减去紧张项：
 
 $$\begin{aligned}
-T&=0.46+0.13\,attack+0.09\,width+0.06\,compression+0.06\,bright+0.10\,mode\\
-K&=bright^+\cdot density^+\cdot\left(1-\max(attack,regularity,mode)^+\right)\\
-V&=0.5+0.90(T-0.5)+0.09\,regularity\cdot\mathrm{clip}(c/0.08,0,1)-0.20K
+T&=0.46+0.13\thinspace attack+0.09\thinspace width+0.06\thinspace compression+0.06\thinspace bright+0.10\thinspace mode\cr
+K&=bright^+\cdot density^+\cdot\left(1-\max(attack,regularity,mode)^+\right)\cr
+V&=0.5+0.90(T-0.5)+0.09\thinspace regularity\cdot\mathrm{clip}(c/0.08,0,1)-0.20K
 \end{aligned} \tag{12}$$
 
 上标 + 表示截去负值，$A$ 与 $V$ 最后都限制在 0 至 1 之间。
@@ -498,7 +498,7 @@ $$e=1-e^{-h/3.2} \tag{13}$$
 
 歌词通过两种方式起作用。首先整体平移效价：
 
-$$V'=V+0.44\cdot\frac{\sum_m (v_m-0.5)\,e_m}{\max(1,\sum_m e_m)} \tag{14}$$
+$$V'=V+0.44\cdot\frac{\sum_m (v_m-0.5)\thinspace e_m}{\max(1,\sum_m e_m)} \tag{14}$$
 
 然后对每种情绪单独打分：
 
@@ -564,7 +564,7 @@ $$V'=0.3349+0.44\times\frac{(0.34-0.5)\times0.7135+(0.20-0.5)\times0.2684+(0.60-
 
 副歌通常更响、更饱满、更明亮，鼓点更密集，人声更突出。五个分量先按本曲内的分布缩放，使安静的民谣与高度压缩的电子音乐可以使用同一尺度：
 
-$$z(x)=\mathrm{clip}\left(0.5+0.5\,\frac{x-Q_{50}}{\max(Q_{85}-Q_{15},\ \mathrm{floor})},0,1\right) \tag{17}$$
+$$z(x)=\mathrm{clip}\left(0.5+0.5\thinspace\frac{x-Q_{50}}{\max(Q_{85}-Q_{15},\ \mathrm{floor})},0,1\right) \tag{17}$$
 
 其中 $Q_p$ 为曲内第 $p$ 百分位。下限 floor 防止几乎不变的分量把噪声放大到满幅。
 
@@ -582,7 +582,7 @@ $$z(x)=\mathrm{clip}\left(0.5+0.5\,\frac{x-Q_{50}}{\max(Q_{85}-Q_{15},\ \mathrm{
 
 每格比较其左右各 6 s 的均值，差别大的位置可能是段落分界。该曲线即新颖度曲线（novelty curve）：
 
-$$N_c\propto1.2\,\Delta E+\frac{0.6}{6}\,\Delta_{\mathrm{bands}}+0.5\,\Delta_{\mathrm{chroma}} \tag{18}$$
+$$N_c\propto1.2\thinspace\Delta E+\frac{0.6}{6}\thinspace\Delta_{\mathrm{bands}}+0.5\thinspace\Delta_{\mathrm{chroma}} \tag{18}$$
 
 $\Delta$ 为左右均值之差，频带（dB）与 12 维 chroma 取各维的均方根。结果除以全曲第 98 百分位并截断到 1。距有声范围两端不足约 2 s 的格记为 0，因为从静音进入声音无论多么突然都不构成段落边界。计算使用前缀和，每格的代价与窗长无关。
 
@@ -597,8 +597,8 @@ $\Delta$ 为左右均值之差，频带（dB）与 12 维 chroma 取各维的均
 #### 4.10.5 打分
 
 $$\begin{aligned}
-Q=\;&16.5\,lift+1.85\,standing+5.2\,bright+4.45\,edge-1.85\,straddle\\
-&-4.5\ln^2(len/28)-3.9\,\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
+Q=\thickspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
+&-4.5\ln^2(len/28)-3.9\thinspace\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
 \end{aligned} \tag{19}$$
 
 | 项 | 定义 | 作用 |
@@ -622,7 +622,7 @@ $lyric$ 由四部分相加：重唱块恰好从此处开始（起点相差小于
 
 取最佳段落的前 15 s（段落结尾常有增减，最后一遍还可能被截断），在全曲范围内按滞后进行比对。两格之间的相似度为
 
-$$g(i,i+\ell)=0.7\cdot\max_k\left[\mathrm{smooth}\left(\gamma_k\,\langle x_i,\ \mathrm{rot}_k\,x_{i+\ell}\rangle\right)-\kappa_k\right]+0.3\,\langle t_i,t_{i+\ell}\rangle \tag{20}$$
+$$g(i,i+\ell)=0.7\cdot\max_k\left[\mathrm{smooth}\left(\gamma_k\thinspace\langle x_i,\ \mathrm{rot}_k\thinspace x_{i+\ell}\rangle\right)-\kappa_k\right]+0.3\thinspace\langle t_i,t_{i+\ell}\rangle \tag{20}$$
 
 其中 $x$ 为相邻格以 0.25、0.5、0.25 平滑后的 chroma，$t$ 为减去各频带中位数后归一化的频带形状。$k$ 取 0、+1、+2、+3、−1 个半音，以容许最后一遍升调；$\gamma_k$ 依次为 1、0.94、0.94、0.9、0.9，$k\ne0$ 时再减去 $\kappa=0.08$。每种移调先沿滞后方向平滑约 25 格再取最大值，以防逐格切换移调拼凑出虚高的相似度。
 
@@ -733,7 +733,7 @@ other marks: platform secondary marks, then local marks, then the platform main 
 
 本地情绪只有在平面上与某种平台情绪的距离不超过 0.5 时才视为相容。设平台权重为 $p_m$，相容的本地权重为 $l_m$，其和为 $g\le1$，则
 
-$$w_m=(1-0.35g)\,p_m+0.35\,l_m \tag{22}$$
+$$w_m=(1-0.35g)\thinspace p_m+0.35\thinspace l_m \tag{22}$$
 
 取最大的 4 种后重新归一化。不相容部分的份额归还平台，而不分配给其余本地情绪，否则仅剩的一条弱线索会被放大到 35%。没有平台情绪时直接使用本地结果；用户将来源设为“本地分析”时优先级相反，存在本地情绪时不使用平台情绪。曲风标签与 BPM 各自取第一个有值的来源。
 
@@ -745,7 +745,7 @@ $$w_m=(1-0.35g)\,p_m+0.35\,l_m \tag{22}$$
 
 一首歌的收听时长按其情绪占比分摊，因此各情绪的时长之和等于已识别歌曲的总收听时长，一首含 4 种情绪的歌不会被计 4 次：
 
-$$L_m=\sum_{\text{歌曲 }i} t_i\,w_{i,m},\qquad share_m=\frac{L_m}{\sum_{m'}L_{m'}} \tag{23}$$
+$$L_m=\sum_{\text{歌曲 }i} t_i\thinspace w_{i,m},\qquad share_m=\frac{L_m}{\sum_{m'}L_{m'}} \tag{23}$$
 
 其中 $t_i$ 为所选时段内第 $i$ 首歌的收听时长，$w_{i,m}$ 为合并后的占比。例如，上一节合并所得的歌曲收听 40 分钟，另一首伤感 70%、孤独 30% 的歌曲收听 20 分钟，则思念 23.8 分钟（39.7%）、伤感 19.1 分钟（31.9%）、欢快 11.1 分钟（18.4%）、孤独 6 分钟（10.0%），合计 60 分钟。
 
@@ -981,9 +981,9 @@ on change of song, matched platform track, settings or recording duration:
 
 ### 8.4 以绝对响度作为线索
 
-第 3 版的唤醒度为 $0.12+0.28\,loud+0.36\,bright+0.26\,drive-0.15\,consonant$，其中 loud 将加权响度的第 70 百分位从 −20 至 −6 dB 线性映射到 0 至 1。同一录音降低 6 dB 时，loud 减少 $6/14=0.43$，唤醒度下降 0.12；降低 12 dB 时唤醒度下降 0.24，足以跨越好几种情绪。旧的 onset 包络还会随音量降低而变平，连 BPM 也随之改变。120 段中分别有 35 段和 51 段的首位情绪发生变化，改用曲内相对量后均为 0。
+第 3 版的唤醒度为 $0.12+0.28\thinspace loud+0.36\thinspace bright+0.26\thinspace drive-0.15\thinspace consonant$，其中 loud 将加权响度的第 70 百分位从 −20 至 −6 dB 线性映射到 0 至 1。同一录音降低 6 dB 时，loud 减少 $6/14=0.43$，唤醒度下降 0.12；降低 12 dB 时唤醒度下降 0.24，足以跨越好几种情绪。旧的 onset 包络还会随音量降低而变平，连 BPM 也随之改变。120 段中分别有 35 段和 51 段的首位情绪发生变化，改用曲内相对量后均为 0。
 
-旧效价为 $0.56+0.27\,punch-0.29\,swell$，最低只能到 0.27。忧郁的效价为 0.15，孤独为 0.24 且唤醒度相同，因此仅凭声音时孤独总比忧郁更近，忧郁永远不可能排在首位。
+旧效价为 $0.56+0.27\thinspace punch-0.29\thinspace swell$，最低只能到 0.27。忧郁的效价为 0.15，孤独为 0.24 且唤醒度相同，因此仅凭声音时孤独总比忧郁更近，忧郁永远不可能排在首位。
 
 第 3 版的注释还记录：在当时那批歌曲中，大小调和速度快慢与情绪正负几乎不相关，因此没有进入公式。第 4 版重新加入了大小三和弦线索。支持这一改动的证据只有 7.3 的整体结果，没有逐条线索的消融实验。
 

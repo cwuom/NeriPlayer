@@ -199,7 +199,7 @@ Offset  Bytes                                            Meaning
 
 间隔数由总线速度与 `bInterval` 决定，其中 `bInterval` 先被限制在 1 至 16 之间：
 
-$$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{高速及以上}\\ 1000 & \text{全速、低速或未知}\end{cases}$$
+$$N = \frac{N_0}{2^{bInterval-1}},\qquad N_0 = \begin{cases}8000 & \text{高速及以上}\cr 1000 & \text{全速、低速或未知}\end{cases}$$
 
 反馈端点须同时满足 IN 方向、等时传输与反馈用途三个条件。UAC1 的旧式描述符将用途字段留空，仅在数据端点的 `bSynchAddress` 中给出反馈端点地址，此种写法同样接受。匹配结果必须恰为一个，零个或多个均予拒绝，因为选错反馈端点将得到无意义的速率。此外，建立反馈配置需要确定的全速或高速；速度未知或为超高速（SuperSpeed）时，异步端点被拒绝，原因见 4.9 节。选择流程的伪代码如下。
 
@@ -416,7 +416,7 @@ on_complete(transfer):
 
 异步 DAC 周期性地报告每个间隔消耗的帧数。全速时原始值以每毫秒计，含 14 个小数位，标准长度为 3 字节；高速时以每微帧计，含 16 个小数位，长度为 4 字节，且最高 4 位必须为零。调度器需要的是每个音频间隔的帧数，而音频端点的 `bInterval` 不为 1 时，两者的节拍也不相同。设原始整数为 $v$，小数位数为 $q$，反馈单位对应的每秒间隔数为 $N_{src}$，音频端点的每秒间隔数为 $N$，$num/den$ 为反馈配置给出的修正比，结果以含 32 个小数位的定点数 $R$ 表示（下称 Q32）：
 
-$$R = \mathrm{round}\!\left(\frac{v \cdot N_{src} \cdot num \cdot 2^{32}}{2^{q} \cdot N \cdot den}\right)$$
+$$R = \mathrm{round}\left(\frac{v \cdot N_{src} \cdot num \cdot 2^{32}}{2^{q} \cdot N \cdot den}\right)$$
 
 该式可逐步推导。$v/2^q$ 为每个反馈单位的帧数，乘以 $N_{src}$ 得每秒帧数，除以 $N$ 得每个音频间隔的帧数，再乘以 $2^{32}$ 即转换为定点数。计算时先约去分子与分母的公因子，再以 64 位整数相乘；若仍溢出，则改用由 4 个 32 位字构成的 128 位长除法，并四舍五入。结果为 0 或超过 768 kHz 对应的上限时予以拒绝。
 
@@ -588,9 +588,9 @@ $$\phi \leftarrow \phi + R,\quad n = \lfloor \phi/2^{32} \rfloor,\quad \phi \lef
 
 理想做法是将离散样本还原为带限连续信号，再在新的时刻取值，对应的插值核为 sinc 函数。sinc 函数无限长，须乘以窗函数加以截断。本实现采用 Kaiser 窗：
 
-$$f_c = 0.48 \cdot \min\!\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\!\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
+$$f_c = 0.48 \cdot \min\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
 
-$$h(t) = 2 f_c\,\mathrm{sinc}(2 f_c t)\; w(t/L),\quad w(x) = \frac{I_0\!\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
+$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thickspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
 
 式中 $t$ 以输入样本为单位，$f_c$ 的单位为每个输入样本的周期数，0.48 对应较低奈奎斯特频率的 96%，$I_0$ 为零阶修正贝塞尔函数。$L$ 为单侧抽头数，按每侧 32 个过零点确定；降采样时 $f_c$ 减小，过零点间距增大，滤波器按比例加长。上限 320 仅在 $f_{in}/f_{out}$ 超过 9.6 时起作用，8 倍以内的常见转换不受影响。
 
@@ -645,7 +645,7 @@ drain(at the end of a track or before a format change):
 
 环形缓冲由播放线程写入、事件线程读取，其大小为
 
-$$B = \min\!\left(64\ \text{MiB},\ \max(f_s\, b\, D/1000,\ 3\, c\, B_t)\right)$$
+$$B = \min\left(64\ \text{MiB},\ \max(f_s\thinspace b\thinspace D/1000,\ 3\thinspace c\thinspace B_t)\right)$$
 
 其中 $D$ 为缓冲时长（毫秒），$b$ 为每帧字节数，$c$ 为传输数，$B_t$ 为每个传输的字节数，结果最后按整帧对齐。第二项保证环形缓冲至少能容纳三个在途窗口，因此较短的缓冲设置未必产生较小的缓冲：在 192 kHz、8 字节/帧、高速无反馈的条件下，$3 \times 16 \times 12288 = 589824$ 字节，相当于 384 ms，大于 250 ms 的设置值（计算）。有显式反馈时 $B_t$ 按端点上限计算，容量更大。实际延迟由运行水位决定，较大的环形缓冲仅占用内存。
 
@@ -774,7 +774,7 @@ failure: forget the confirmed value, output zeros for all later PCM, tell the us
 
 独占模式下的首次出声可能远比预期响亮，因此起播前对峰值做一次估计：
 
-$$P = \max\!\left(20\log_{10}(g_{sys}\, g_{player}),\ P_{obs}\right)\ \text{dBFS}$$
+$$P = \max\left(20\log_{10}(g_{sys}\thinspace g_{player}),\ P_{obs}\right)\ \text{dBFS}$$
 
 其中 $g_{sys}$ 为系统音量增益，$g_{player}$ 为播放器增益（尚未出声时按 1 估计），比特完美模式下二者之积取 1；$P_{obs}$ 为原生输出已观测到的峰值。$P_{obs}$ 可能属于上一首曲目或已暂停的流，因此只用于抬高估计值，不用于降低估计值。
 

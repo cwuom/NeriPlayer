@@ -127,7 +127,7 @@ The status bits are 1 (idle), 2 (processed) and 4 (a recovery occurred), and the
 
 Denormals are floating-point numbers of very small magnitude, and some processors compute with them much more slowly. The tails of reverbs and filters decay into this range, and flushing them to zero prevents silent passages from costing more computation than music. A 32-bit integer sample that is processed is represented in 32-bit float with an effective precision of about 24 bits, so this path is not lossless.
 
-When writing 16 bits, a rounding error that is correlated with the signal appears as distortion. A sine with an amplitude of 0.4 LSB (least significant bit, 1/32768 at 16 bits) rounds to 0 at every sample, and the signal vanishes. Dither adds a small random value before rounding, which turns the error into stationary noise that is independent of the signal. The engine takes the difference of two uniformly distributed random values, giving a triangular distribution over ±1 LSB, known as TPDF [9]. The random values come from the linear congruential generator $s\leftarrow 1664525\,s+1013904223\pmod{2^{32}}$, of which the top 24 bits are used, with initial value `0x9e3779b9` and one sequence shared by both channels.
+When writing 16 bits, a rounding error that is correlated with the signal appears as distortion. A sine with an amplitude of 0.4 LSB (least significant bit, 1/32768 at 16 bits) rounds to 0 at every sample, and the signal vanishes. Dither adds a small random value before rounding, which turns the error into stationary noise that is independent of the signal. The engine takes the difference of two uniformly distributed random values, giving a triangular distribution over ±1 LSB, known as TPDF [9]. The random values come from the linear congruential generator $s\leftarrow 1664525\thinspace s+1013904223\pmod{2^{32}}$, of which the top 24 bits are used, with initial value `0x9e3779b9` and one sequence shared by both channels.
 
 ```text
 write16(value, channel):
@@ -185,7 +185,7 @@ $$H(z)=\frac{b_0+b_1z^{-1}+b_2z^{-2}}{1+a_1z^{-1}+a_2z^{-2}} \tag{2}$$
 
 The coefficients follow [1] and are derived from an analogue prototype. For the peaking filter the prototype is
 
-$$H(s)=\frac{s^2+s\,A/Q+1}{s^2+s/(AQ)+1},\qquad A=10^{G/40}$$
+$$H(s)=\frac{s^2+s\thinspace A/Q+1}{s^2+s/(AQ)+1},\qquad A=10^{G/40}$$
 
 where $s$ is the normalised complex frequency and $s=j$ corresponds to the centre frequency. Substituting $s=j$ cancels the $s^2+1$ terms and leaves $A^2=10^{G/20}$, which is exactly $G$ dB. As $s$ tends to 0 or infinity the response tends to 1, so the signal far from the centre frequency is unchanged. The bilinear transform $s=\frac{1}{\tan(w_0/2)}\cdot\frac{1-z^{-1}}{1+z^{-1}}$, with $w_0=2\pi f_0/f_s$, then maps the prototype to discrete time. This transform compresses the whole analogue frequency axis into 0 to $f_s/2$. The centre frequency maps exactly, and other frequencies are compressed more strongly the closer they are to $f_s/2$. At a sample rate of 48 kHz, a 16 kHz peaking filter is therefore steeper on its right side than on its left. With $\alpha=\sin w_0/(2Q)$ and $c=\cos w_0$, the code uses the coefficients in the table (before division by $a_0$).
 
@@ -197,7 +197,7 @@ where $s$ is the normalised complex frequency and $s=j$ corresponds to the centr
 | Notch | $1$ | $-2c$ | $1$ | $1+\alpha$ | $-2c$ | $1-\alpha$ |
 | Band-pass | $\alpha$ | $0$ | $-\alpha$ | $1+\alpha$ | $-2c$ | $1-\alpha$ |
 
-The low shelf sets $\beta=2\sqrt A\,\alpha$ and uses $b_0=A[(A+1)-(A-1)c+\beta]$, $b_1=2A[(A-1)-(A+1)c]$, $b_2=A[(A+1)-(A-1)c-\beta]$, $a_0=(A+1)+(A-1)c+\beta$, $a_1=-2[(A-1)+(A+1)c]$ and $a_2=(A+1)+(A-1)c-\beta$. The high shelf inverts the sign in front of every $c$ and the signs of $b_1$ and $a_1$.
+The low shelf sets $\beta=2\sqrt A\thinspace\alpha$ and uses $b_0=A[(A+1)-(A-1)c+\beta]$, $b_1=2A[(A-1)-(A+1)c]$, $b_2=A[(A+1)-(A-1)c-\beta]$, $a_0=(A+1)+(A-1)c+\beta$, $a_1=-2[(A-1)+(A+1)c]$ and $a_2=(A+1)+(A-1)c-\beta$. The high shelf inverts the sign in front of every $c$ and the signs of $b_1$ and $a_1$.
 
 Frequency is limited to 5 Hz to $0.45f_s$ and Q to 0.1 to 24, and non-finite input yields pass-through coefficients. The upper limit $0.45f_s$ allows centre frequencies up to 19,845 Hz for a 44.1 kHz source. The filter is computed in transposed direct form II, with 5 multiplications and 4 additions per channel and sample and two stored state values, in the following steps.
 
@@ -317,7 +317,7 @@ If the preamp is not lowered and the output limiter handles the excess, the prob
 
 In both approaches the cost is borne by components that were not boosted. The enhancement limiter splits the signal into the original part $x$ and the part $d$ added by the enhancement (the sum of bass boost, treble boost and virtual bass), and applies a gain only to $d$:
 
-$$y=x+g\,d,\qquad g^*=\min_{L,R}\ \mathrm{clip}\left(\frac{0.87-\mathrm{sgn}(d)\,x}{\lvert d\rvert},\ 0,\ 1\right) \tag{5}$$
+$$y=x+g\thinspace d,\qquad g^*=\min_{L,R}\ \mathrm{clip}\left(\frac{0.87-\mathrm{sgn}(d)\thinspace x}{\lvert d\rvert},\ 0,\ 1\right) \tag{5}$$
 
 $g^*$ is the largest gain allowed for the current sample. For $d>0$ the condition is $x+gd\le0.87$, for $d<0$ it is $x+gd\ge-0.87$, and solving each for $g$ gives equation (5). $x$ is never multiplied by any gain, so excessive bass reduces only the enhancement, and mids and highs are unaffected.
 
@@ -368,7 +368,7 @@ The state is 1 gain, 1 hold counter and two dry copies of 128 frames, with two d
 
 Warmth imitates the mild saturation and softened highs of tape and valve equipment. The stage first applies a spectral tilt, a 220 Hz peak of $+1.8a$ dB (Q 0.8) and a 9 kHz high shelf of $-2.5a$ dB (Q 0.707), followed by a biased saturation with $d=1+2.5a$ and $b=0.08a$:
 
-$$s(x)=\frac{\tanh(d(x+b))-\tanh(db)}{d\,(1-\tanh^2(db))},\qquad m=x+0.45a\,(s(x)-x) \tag{6}$$
+$$s(x)=\frac{\tanh(d(x+b))-\tanh(db)}{d\thinspace(1-\tanh^2(db))},\qquad m=x+0.45a\thinspace(s(x)-x) \tag{6}$$
 
 Subtracting $\tanh(db)$ maps zero input to zero output. Dividing by $d(1-\tanh^2(db))$ divides by the slope of the curve at zero, so small signals have a gain of exactly 1 and only larger signals are bent. The bias makes the two half-waves asymmetric, which produces even harmonics. The asymmetry also introduces a DC component, which is removed at the end by the first-order 12 Hz high-pass $y_n=m_n-m_{n-1}+(1-k)y_{n-1}$ with $k=1-e^{-2\pi\cdot12/f_s}$.
 
@@ -386,7 +386,7 @@ Harmonics of $\tanh$ above $f_s/2$ fold back to frequencies unrelated to the ori
 
 The exciter adds partials to the high frequencies so that dull recordings sound clearer. The stage extracts the highs $h$ with a high-pass filter (2 to 10 kHz in the interface, 1.5 to 12 kHz in the engine, 5 kHz by default, Q 0.707), and the drive is $d=2+8a$:
 
-$$u=\frac{\tanh(dh)+0.3\tanh^2(dh)}{d}-h,\qquad y=x+a\left(0.35h+0.9\,\mathrm{HP}(u)\right) \tag{7}$$
+$$u=\frac{\tanh(dh)+0.3\tanh^2(dh)}{d}-h,\qquad y=x+a\left(0.35h+0.9\thinspace\mathrm{HP}(u)\right) \tag{7}$$
 
 Subtracting $h$ removes the linear part from the saturated result and keeps only the newly generated components. A second high-pass removes low-frequency by-products such as difference tones. The stage also gives an ordinary treble lift of about $0.35a$.
 
@@ -428,7 +428,7 @@ The right channel is processed symmetrically. The low-pass models the shadowing 
 | Left ear | −5.8 dB | −4.4 dB | −2.2 dB | −0.6 dB | −0.3 dB |
 | Right ear | −6.1 dB | −6.8 dB | −9.0 dB | −15.6 dB | −23.0 dB |
 
-A source comment states that centred vocals and overall loudness remain unchanged. This holds only at very low and at high frequencies. For identical channels, equation (8) reduces to $1+g\,\mathrm{LP}(z)(z^{-D}-1)$. The delay introduces a phase difference between the opposite and the own low frequencies, so their difference is not zero. The calculated response for a centred signal is given in the table.
+A source comment states that centred vocals and overall loudness remain unchanged. This holds only at very low and at high frequencies. For identical channels, equation (8) reduces to $1+g\thinspace\mathrm{LP}(z)(z^{-D}-1)$. The delay introduces a phase difference between the opposite and the own low frequencies, so their difference is not zero. The calculated response for a centred signal is given in the table.
 
 | Frequency | 100 Hz | 300 Hz | 500 Hz | 1 kHz | 2 kHz | 3 kHz |
 |---|---|---|---|---|---|---|
@@ -469,7 +469,7 @@ per frame:
     L += 1.5 a * left result;  R += 1.5 a * right result
 ```
 
-At 44.1 kHz the comb lengths are 1116, 1188, 1277, 1356, 1422, 1491, 1557 and 1617, and the series stages 556, 441, 341 and 225. The right channel adds 23 to each length, and other sample rates scale the lengths proportionally and round them. `feedback` is $0.7+0.28\,room$ and `damp` is $0.4\,damping$.
+At 44.1 kHz the comb lengths are 1116, 1188, 1277, 1356, 1422, 1491, 1557 and 1617, and the series stages 556, 441, 341 and 225. The right channel adds 23 to each length, and other sample rates scale the lengths proportionally and round them. `feedback` is $0.7+0.28\thinspace room$ and `damp` is $0.4\thinspace damping$.
 
 The decay time can be derived directly. Each circulation through a comb filter of length $D$ (frames) multiplies the sound by the feedback $g$. A decay of 60 dB requires $g^n=10^{-3}$, so
 
@@ -512,7 +512,7 @@ When the loudness strength $e$ is above 0, the signal is split at 1.2 kHz into t
 | Threshold (dB) | $-8-22e$ | Same | −16.8 | −30 |
 | Ratio | $2.5+1.5e$ | $2.5+2.5e$ | 3.1 and 3.5 | 4 and 5 |
 | Attack, release, knee | 4 ms, 140 ms, 6 dB | Same | Same | Same |
-| Make-up gain (dB) | $-0.55\,T(1-1/R)$ | Same | 6.3 and 6.6 | 12.4 and 13.2 |
+| Make-up gain (dB) | $-0.55\thinspace T(1-1/R)$ | Same | 6.3 and 6.6 | 12.4 and 13.2 |
 
 A make-up gain of $-T(1-1/R)$ would return an input at 0 dBFS to exactly 0 dBFS. The code applies 55% of it and keeps the remainder as headroom. At $e=1$ quiet passages are raised by more than 12 dB, and the noise floor rises with them. The effect has not been calibrated for the speaker of any particular model, and the cut-off is given only for three size classes. At full load each frame needs 8 stereo biquads, 4 mono biquads and two detectors. A change of strength recomputes the compressor parameters immediately.
 
@@ -520,7 +520,7 @@ A make-up gain of $-T(1-1/R)$ would return an input at 0 dBFS to exactly 0 dBFS.
 
 The compressor reduces the level difference between loud and quiet passages, for example when listening to recordings with a wide dynamic range in noisy surroundings. The detected level is the larger absolute value of the two channels, $L=20\log_{10}\max(\lvert l\rvert,\lvert r\rvert)$, and both channels receive the same gain so that the stereo image does not shift. With threshold $T$, ratio $R$ and knee width $W$, the target gain change is
 
-$$\Delta=\begin{cases}0 & L-T\le -W/2\\ \left(\frac1R-1\right)\frac{(L-T+W/2)^2}{2W} & |L-T|\le W/2\\ \left(\frac1R-1\right)(L-T) & L-T> W/2\end{cases} \tag{10}$$
+$$\Delta=\begin{cases}0 & L-T\le -W/2\cr \left(\frac1R-1\right)\frac{(L-T+W/2)^2}{2W} & |L-T|\le W/2\cr \left(\frac1R-1\right)(L-T) & L-T> W/2\end{cases} \tag{10}$$
 
 The middle segment is a parabola that joins the straight segments with continuous value and slope at both ends, hence the name soft knee. $\Delta$ is smoothed in the dB domain, with the attack time when the target is lower and the release time otherwise; both coefficients are $1-e^{-1/(f_s t)}$. The final gain is $10^{\Delta/20}$ multiplied by the make-up gain.
 
@@ -532,7 +532,7 @@ The table gives calculated steady-state values for the default parameters $T=-18
 
 For $L=-18$, $L-T=0$ and $\Delta=-0.5\times3^2/12=-0.375$ dB. The attack time is the time needed to complete 63% of a change. With an attack of 10 ms and a target of −6 dB, the change is −3.8 dB after 10 ms, −5.2 dB after 20 ms and −5.96 dB after 50 ms, so transients in the first milliseconds pass the compressor and are handled by the limiter that follows.
 
-The engine allows a threshold of −60 to 0 dB, a ratio of 1 to 20, an attack of 0.1 to 200 ms, a release of 5 to 2,000 ms, a knee of 0 to 24 dB and a make-up of 0 to 24 dB. The interface additionally provides a single "amount" $s$, which maps to $T=-10-26s$, $R=1.5+4.5s$, an attack of $12-6s$ ms, a release of 180 ms, a knee of 8 dB and a make-up of $-0.5\,T(1-1/R)$. At $s=0.5$ these are −23 dB, 3.75, 9 ms and 8.4 dB.
+The engine allows a threshold of −60 to 0 dB, a ratio of 1 to 20, an attack of 0.1 to 200 ms, a release of 5 to 2,000 ms, a knee of 0 to 24 dB and a make-up of 0 to 24 dB. The interface additionally provides a single "amount" $s$, which maps to $T=-10-26s$, $R=1.5+4.5s$, an attack of $12-6s$ ms, a release of 180 ms, a knee of 8 dB and a make-up of $-0.5\thinspace T(1-1/R)$. At $s=0.5$ these are −23 dB, 3.75, 9 ms and 8.4 dB.
 
 The detector uses the instantaneous absolute value without a preceding RMS stage. With a very short attack, low-frequency signals are compressed and released repeatedly within one period, which causes distortion. Each frame needs one logarithm and one power, which makes this one of the more expensive stages of the engine. Eco mode evaluates the detector every 4 frames, converts the time constants to that rate and holds the gain constant in between. Switching on, switching off and changes of make-up gain are not smoothed. The stage is implemented in [`neri_dsp_dynamics_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp).
 
@@ -643,7 +643,7 @@ The average level of songs varies between years and platforms, and listeners hav
 
 For each playback buffer, the RMS and the largest absolute value are computed over the samples of all channels together. A buffer with an RMS below 0.00177828 (−55 dBFS) is treated as silence. It is not accumulated, and the target gain keeps its current value, so that an empty intro is not mistaken for a quiet song and boosted strongly. Other buffers add to a sum of squares weighted by their number of samples. The target gain is
 
-$$g=\mathrm{clip}\left(\min\left(\frac{0.12589254}{RMS}\,g_{source},\ \frac{0.7943282}{peak}\right),\ 0.25118864,\ g_{max}\right) \tag{12}$$
+$$g=\mathrm{clip}\left(\min\left(\frac{0.12589254}{RMS}\thinspace g_{source},\ \frac{0.7943282}{peak}\right),\ 0.25118864,\ g_{max}\right) \tag{12}$$
 
 $RMS$ is the accumulated value of the song so far and $peak$ the accumulated peak. Equation (12) corresponds to a target of −18 dBFS RMS, a sample peak no higher than −2 dBFS, and a gain reduction of at most 12 dB. The maximum boost $g_{max}$ is 6 dB by default and can be set to 0, 3, 6, 9, 12 or 15 dB. $g_{source}$ is an offset of −6 to +6 dB set per source (NetEase Cloud Music, Bilibili, YouTube Music, local files and others). Before any measurement exists, the gain equals this offset.
 
@@ -758,7 +758,7 @@ For 16-bit sources, float output adds no information; its only benefit is that t
 
 The buffer of `AudioTrack` holds audio that has been written and is waiting to be played; if the app stalls for longer than the duration of its content, an underrun occurs. Two underrun reports are on record. In the first, at 192 kHz, there were 11 underruns while the media buffer still held about 16 s, and the longest interval without a write was 1.49 s, longer than the 640 ms buffer (PR #656). In the second, the buffer was 480 ms, and only 85 to 127 ms remained in the media buffer at the underrun (PR #698). [`SystemAudioTrackBufferSizeProvider.kt`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/SystemAudioTrackBufferSizeProvider.kt) was therefore changed to compute the buffer size as
 
-$$\text{bytes}=\max\left(D,\ \min\left(\max\left(f_sT,\ \lfloor 2D/b\rfloor\right),\ \lfloor 4\,\mathrm{MiB}/b\rfloor\right)\cdot b\right) \tag{13}$$
+$$\text{bytes}=\max\left(D,\ \min\left(\max\left(f_sT,\ \lfloor 2D/b\rfloor\right),\ \lfloor 4\thinspace\mathrm{MiB}/b\rfloor\right)\cdot b\right) \tag{13}$$
 
 $b$ is the number of bytes per frame. $T$ is 2 s for sample rates of at least 176.4 kHz and 1 s otherwise. $D$ is the Media3 default, 4 times the system minimum buffer, limited to 250 to 750 ms. A code comment gives the reason for the factor 2: dynamic scheduling consumes part of the written audio, and room for one more late delivery should remain.
 

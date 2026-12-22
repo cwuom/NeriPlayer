@@ -127,7 +127,7 @@ flowchart LR
 
 音乐的采样率多为 44.1 或 48 kHz，网络使用 16 kHz。信号先混为单声道，再经窗化 sinc 多相滤波器（polyphase windowed-sinc filter）转换采样率。设源采样率为 $f_s$，$g=\gcd(f_s,16000)$，则上采样倍数 $U=16000/g$，下采样倍数 $D=f_s/g$。第 $n$ 个输出样本位于源信号的 $nD/U$ 处，其整数部分决定所取的输入段，余数 $nD \bmod U$ 决定所用的系数相位。
 
-$$h(x)=c\,\mathrm{sinc}(c\,x)\,w_\beta(x/H),\qquad c=0.95\cdot\min\left(1,\ \frac{16000}{f_s}\right)$$
+$$h(x)=c\thinspace\mathrm{sinc}(c\thinspace x)\thinspace w_\beta(x/H),\qquad c=0.95\cdot\min\left(1,\ \frac{16000}{f_s}\right)$$
 
 其中 $x$ 以源样本为单位，$w_\beta$ 为 Kaiser 窗，$\beta=8$，$H=\lceil 32/c\rceil$ 并向上取整到 8 的倍数。每一相的系数归一化为和等于 1，因而直流增益与相位无关。
 
@@ -149,7 +149,7 @@ $$h(x)=c\,\mathrm{sinc}(c\,x)\,w_\beta(x/H),\qquad c=0.95\cdot\min\left(1,\ \fra
 2. 第 $k$ 帧的中心位于第 $160k+80$ 个样本。第 −1 帧的窗口同样覆盖歌曲开头，因此在信号前补 280 个零，并从第 −1 帧开始计算；末尾补一段静音，使最后几帧的窗口完整。歌曲范围以外的帧按静音处理。
 3. 80 个三角滤波器在梅尔尺度 $m(f)=2595\log_{10}(1+f/700)$ 上等距分布，范围为 30 至 7,800 Hz。三角形在梅尔轴上为直线，不做面积归一化。
 
-$$E_{k,b}=\sum_i P_k[i]\cdot\max\left(0,\ 1-\frac{|m(31.25\,i)-m_b|}{\Delta}\right),\quad \Delta=34.155\ \text{mel}$$
+$$E_{k,b}=\sum_i P_k[i]\cdot\max\left(0,\ 1-\frac{|m(31.25\thinspace i)-m_b|}{\Delta}\right),\quad \Delta=34.155\ \text{mel}$$
 
 计算得到的频带中心为：第 0 带 52.5 Hz，第 20 带 679.5 Hz，第 40 带 1,829 Hz，第 60 带 3,936 Hz，第 79 带 7,546 Hz。最低频带宽约 45 Hz，大于一个 FFT 频点间隔，因此不存在空频带。
 
@@ -400,7 +400,7 @@ $$e_t(c) = \ln p_t(c) - \max_{c'}\ln p_t(c')\ \le 0$$
 |---|---|
 | 符号；行首和行尾的空白 | $e_t(c)$ |
 | 歌词外人声状态 | $-1.0$，即始终比后验最高的符号低 1.0 |
-| 行内停顿 | $e_t(\text{空白}) - 0.1\,q_t$ |
+| 行内停顿 | $e_t(\text{空白}) - 0.1\thinspace q_t$ |
 
 歌词外人声状态吸收即兴演唱、和声以及前奏中的说话声。其得分与内容无关，每帧固定为 −1.0：歌词与音频吻合时，正确符号的得分接近 0，路径倾向于经过这些符号；不吻合时，在该状态停留（每帧 −1.0）的得分高于强行放置后验很低的符号。
 
@@ -417,9 +417,9 @@ $q_t=1$ 表示前后各 35 帧（0.7 s）内每一帧的空白后验都不低于
 $s$ 为状态；允许跳过前一个状态时 $\sigma_s=0$，否则为无穷大；$h_t(s)$ 只在一行的第一个符号上非零：
 
 $$D_t(s) = \mathrm{score}_t(s) + \max\begin{cases}
-D_{t-1}(s)\\
-D_{t-1}(s-1) - h_t(s)\\
-D_{t-1}(s-2) - \sigma_s - h_t(s)\\
+D_{t-1}(s)\cr
+D_{t-1}(s-1) - h_t(s)\cr
+D_{t-1}(s-2) - \sigma_s - h_t(s)\cr
 D_{t-1}(u) - \kappa_{u\to s} - h_t(s) & \text{近路 } u\to s
 \end{cases}$$
 
@@ -438,7 +438,7 @@ D_{t-1}(u) - \kappa_{u\to s} - h_t(s) & \text{近路 } u\to s
 
 软代价只在路径进入一行的第一个符号时收取。$\tau$ 为修正偏移后的行时间，以帧为单位；音频可能被剪去一段时，每行有两个候选时间，取较近者：
 
-$$h_t = \min\left(0.5\cdot\max(\min_j|t-\tau_j|-15,\,0),\ 10\right)$$
+$$h_t = \min\left(0.5\cdot\max(\min_j|t-\tau_j|-15,\thinspace0),\ 10\right)$$
 
 | 行首与行时间之差 | ≤ 300 ms | 400 ms | 500 ms | 600 ms | ≥ 700 ms |
 |---|---|---|---|---|---|
@@ -664,11 +664,11 @@ $$R_{\text{正}}-R_{\text{倒}}\ \ge\ \ln 1.35=0.300$$
 
 在该行的范围内（第一个字之前 10 帧至最后一个符号之后 25 帧，不越过前后两行）重新构建一条状态链，未演唱的可选词不放入链中。每帧的权重为 $w_t(s)=e^{\mathrm{score}_t(s)}$；有行时间时，进入第一个符号另乘 $e^{-h_t}$。由于范围已经很短，此处不使用行内停顿代价。前向与后向递推分别对到达和离开某一状态的全部路径求和：
 
-$$\alpha_t(s)=\bigl[\alpha_{t-1}(s)+A_t(s)\bigr]\,w_t(s),\qquad A_t(s)=\bigl[\alpha_{t-1}(s-1)+\delta_s\,\alpha_{t-1}(s-2)\bigr]\,e^{-h_t(s)}$$
+$$\alpha_t(s)=\bigl[\alpha_{t-1}(s)+A_t(s)\bigr]\thinspace w_t(s),\qquad A_t(s)=\bigl[\alpha_{t-1}(s-1)+\delta_s\thinspace\alpha_{t-1}(s-2)\bigr]\thinspace e^{-h_t(s)}$$
 
 $\delta_s=1$ 表示允许跳过前一个状态。第 0 帧可以从前三个状态中的任一个开始，此时 $A_0(s)$ 取 1 乘以同样的折扣。$A_t(s)$ 只包含从其他状态转入的部分，因此第 $i$ 个字（其首符号状态为 $s_i$）恰好从第 $t$ 帧开始的后验概率为
 
-$$P_i(t)=\frac{A_t(s_i)\,w_t(s_i)\,\beta_t(s_i)}{\sum_{s}\alpha_t(s)\,\beta_t(s)}$$
+$$P_i(t)=\frac{A_t(s_i)\thinspace w_t(s_i)\thinspace\beta_t(s_i)}{\sum_{s}\alpha_t(s)\thinspace\beta_t(s)}$$
 
 每帧将 $\alpha$ 归一化为和为 1、将 $\beta$ 归一化为最大值为 1，以避免连乘下溢；归一化系数在分子与分母中相消。
 
@@ -758,11 +758,11 @@ $$\bar p_t(c)=\tfrac12\bigl(p^{(1)}_t(c)+p^{(2)}_t(c)\bigr)$$
 - 可信行少于 3 行，或可信行未跨越全部行的一半。只有开头几行对齐可靠时，后续部分的偏移未知。
 - 落入该区间的行不足 60%。
 - 其余的行自成另一簇，多于 1 行且占全部行的 15% 以上，表明歌词在中间断开过。
-- 在某一断点处分开后，前后两段的中位数相差至少 200 ms，且大于 $7.4\,m\sqrt{1/n_1+1/n_2}$。
+- 在某一断点处分开后，前后两段的中位数相差至少 200 ms，且大于 $7.4\thinspace m\sqrt{1/n_1+1/n_2}$。
 
-最后一条用于发现较小的断开和逐渐累积的偏差。它在落入区间的 $n$ 行上计算，断点每一侧至少包含 $\max(3,\lceil 0.15\,n\rceil)$ 行。$n_1$、$n_2$ 为断点两侧的行数，$m$ 为各行与本侧中位数之差的绝对值的中位数。若误差近似服从标准差为 $\sigma$ 的正态分布，则 $m\approx\sigma/1.483$，$n$ 个数的中位数的标准误差约为 $1.253\,\sigma/\sqrt n$。两个中位数之差的标准误差因此为 $1.253\times1.483\,m\sqrt{1/n_1+1/n_2}$，取其 4 倍即得系数 $4\times1.253\times1.483=7.43\approx7.4$。
+最后一条用于发现较小的断开和逐渐累积的偏差。它在落入区间的 $n$ 行上计算，断点每一侧至少包含 $\max(3,\lceil 0.15\thinspace n\rceil)$ 行。$n_1$、$n_2$ 为断点两侧的行数，$m$ 为各行与本侧中位数之差的绝对值的中位数。若误差近似服从标准差为 $\sigma$ 的正态分布，则 $m\approx\sigma/1.483$，$n$ 个数的中位数的标准误差约为 $1.253\thinspace\sigma/\sqrt n$。两个中位数之差的标准误差因此为 $1.253\times1.483\thinspace m\sqrt{1/n_1+1/n_2}$，取其 4 倍即得系数 $4\times1.253\times1.483=7.43\approx7.4$。
 
-| 两侧行数 | $m$ | $7.4\,m\sqrt{1/n_1+1/n_2}$ | 实际门槛 |
+| 两侧行数 | $m$ | $7.4\thinspace m\sqrt{1/n_1+1/n_2}$ | 实际门槛 |
 |---|---|---|---|
 | 20 和 20 | 30 ms | 70 ms | 200 ms |
 | 20 和 20 | 100 ms | 234 ms | 234 ms |
@@ -817,7 +817,7 @@ function make_sample():
 
 #### 损失
 
-$$L = L_{\text{音素}} + 0.5\,L_{\text{字头}} + \lambda_{\text{kd}}L_{\text{教师}} + \lambda_{\text{keep}}L_{\text{保持}}$$
+$$L = L_{\text{音素}} + 0.5\thinspace L_{\text{字头}} + \lambda_{\text{kd}}L_{\text{教师}} + \lambda_{\text{keep}}L_{\text{保持}}$$
 
 $L_{\text{音素}}$ 是音素头的逐帧交叉熵，标签平滑 0.03，只在标注可靠的帧上计算。$L_{\text{字头}}$ 是字起点分数的二元交叉熵；字起点稀少，正例权重取 4。这两项提供起止位置的直接监督。
 
