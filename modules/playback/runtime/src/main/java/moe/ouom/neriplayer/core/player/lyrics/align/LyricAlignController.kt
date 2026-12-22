@@ -64,7 +64,10 @@ class LyricAlignController internal constructor(
     internal val installedAssets: Flow<LyricAlignAssets?> = settled.map { (_, files) -> files }.distinctUntilChanged()
 
     internal fun start() {
-        replaceJob { settle(readInstalled()) }
+        replaceJob {
+            withContext(ioDispatcher) { installer.clearLeftoverImports() }
+            settle(readInstalled())
+        }
     }
 
     /** 第一次打开时顺便下载；下载途中关掉就取消，已经下载的部分留着下次接着用 */

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.karaoke.assets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -26,6 +27,22 @@ class ImportCopiesTest {
             assertEquals(1, copies.size)
         }
         assertTrue(copies.isEmpty())
+    }
+
+    @Test
+    fun `only copies left by an earlier process are cleared at startup`() {
+        val store = KaraokeAssetStore(folder.root)
+        val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        val leftover = store.newImportFile(0).apply { writeText("old"); setLastModified(dayAgo) }
+        val importing = store.newImportFile(1).apply { writeText("new") }
+        val partial = store.partFile(KaraokeRemoteFile("m.pte", 10L, "ab".repeat(32)))
+            .apply { writeText("half"); setLastModified(dayAgo) }
+
+        store.clearLeftoverImports()
+
+        assertFalse(leftover.exists())
+        assertTrue(importing.isFile)
+        assertTrue(partial.isFile)
     }
 
     @Test

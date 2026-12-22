@@ -35,6 +35,8 @@ internal class KaraokeInstaller(
 ) {
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
 
+    fun clearLeftoverImports() = store.clearLeftoverImports()
+
     /** @throws KaraokeInstallException 取不到或看不懂清单 */
     suspend fun refreshManifest(): KaraokeManifest {
         val fetched = parseOrThrow(downloader.fetchText(baseUrl + KARAOKE_MANIFEST_NAME))
@@ -48,7 +50,15 @@ internal class KaraokeInstaller(
     }
 
     private fun storeManifest(fetched: KaraokeManifest): KaraokeManifest =
-        withInstalledModels(fetched).also { store.writeManifest(it.toJson()) }
+        withInstalledModels(fetched).also(::saveManifest)
+
+    private fun saveManifest(manifest: KaraokeManifest) {
+        store.writeManifest(manifest.toJson())
+        // 应用自带地址的运行库包不在清单里，没下载完时同样要留着续传
+        val archives = abi?.let { store.catalog.archivesFor(it, manifest.runtimePackages) }.orEmpty()
+        val weights = manifest.models.flatMap(::filesOf).filterNot(store::isInstalled)
+        store.deleteUnreferenced(weights + archives + manifest.runtimePackages.values + manifest.npuPackages.values)
+    }
 
     private fun withInstalledModels(fetched: KaraokeManifest): KaraokeManifest =
         cachedManifest().let { previous ->
@@ -278,7 +288,7 @@ internal class KaraokeInstaller(
             }
         }
         // 清单最后写：中途失败时仍然沿用原来的清单和模型
-        if (imported != null && manifest != null) store.writeManifest(manifest.toJson())
+        if (imported != null && manifest != null) saveManifest(manifest)
         return KaraokeImportSummary(imported != null, runtime, models)
     }
 
