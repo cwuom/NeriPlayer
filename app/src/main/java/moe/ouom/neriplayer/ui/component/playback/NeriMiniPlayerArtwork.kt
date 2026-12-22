@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.ui.component.playback
  * Created: 2025/8/8
  */
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -29,10 +30,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import coil.request.ImageRequest
 import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import kotlin.math.min
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 
 internal const val MINI_PLAYER_COVER_CLEAR_DELAY_MS = 900L
 internal const val MINI_PLAYER_COVER_FRAME_CACHE_LIMIT = 4
@@ -162,6 +165,19 @@ private fun isFailedMiniPlayerCoverRequest(
 internal fun miniPlayerCoverCacheKey(frame: MiniPlayerCoverFrame): String {
     return "${frame.identityKey}|data=${frame.coverUrl}"
 }
+
+/**
+ * 封面解码后要留一份副本。硬件位图得从显存读回来，会卡住切歌那一帧，因此直接解码成普通位图
+ */
+internal fun miniPlayerCoverRequest(context: Context, frame: MiniPlayerCoverFrame, offlineMode: Boolean): ImageRequest =
+    fastScrollableImageRequest(
+        context = context,
+        data = frame.coverUrl,
+        sizePx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX,
+        crossfade = false,
+        offlineMode = offlineMode,
+        cacheKey = miniPlayerCoverCacheKey(frame)
+    ).newBuilder().allowHardware(false).build()
 
 internal fun resolveMiniPlayerCoverBitmap(drawable: Drawable): ImageBitmap? {
     return runCatching {

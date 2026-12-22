@@ -107,9 +107,7 @@ import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.effect.glass.enhancedGlassRim
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
-import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.util.platform.isCarUiMode
 import kotlin.math.abs
@@ -623,14 +621,7 @@ fun NeriMiniPlayer(
             } else if (visibleFrame != null) {
                 key(visibleFrame.requestToken) {
                     AsyncImage(
-                        model = fastScrollableImageRequest(
-                            context = context,
-                            data = visibleFrame.coverUrl,
-                            sizePx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX,
-                            crossfade = false,
-                            offlineMode = offlineMode,
-                            cacheKey = miniPlayerCoverCacheKey(visibleFrame)
-                        ),
+                        model = miniPlayerCoverRequest(context, visibleFrame, offlineMode),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -663,14 +654,7 @@ fun NeriMiniPlayer(
             ) {
                 key(requestedFrame.requestToken) {
                     AsyncImage(
-                        model = fastScrollableImageRequest(
-                            context = context,
-                            data = requestedFrame.coverUrl,
-                            sizePx = PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX,
-                            crossfade = false,
-                            offlineMode = offlineMode,
-                            cacheKey = miniPlayerCoverCacheKey(requestedFrame)
-                        ),
+                        model = miniPlayerCoverRequest(context, requestedFrame, offlineMode),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
