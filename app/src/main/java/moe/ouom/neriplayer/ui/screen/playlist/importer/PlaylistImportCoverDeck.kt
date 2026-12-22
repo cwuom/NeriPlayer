@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.playlist.importer
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -30,6 +29,7 @@ import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private const val DECK_SIZE = 4
 private const val DECK_HOLD_MS = 460L

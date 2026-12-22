@@ -39,7 +39,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -134,6 +133,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader

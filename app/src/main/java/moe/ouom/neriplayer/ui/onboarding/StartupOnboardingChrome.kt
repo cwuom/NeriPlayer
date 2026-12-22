@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.onboarding
 
-import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -13,7 +12,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -38,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,14 +62,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -81,17 +79,21 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.control.ClickableSurface
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
+import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 
 private data class StartupAmbientAnchors(val first: Offset, val second: Offset, val third: Offset)
 
@@ -110,6 +112,9 @@ private fun startupAmbientAnchors(step: StartupStep): StartupAmbientAnchors {
         )
         StartupChapter.Playback -> StartupAmbientAnchors(
             Offset(0.12f, 0.2f + drift), Offset(0.86f, 0.12f), Offset(0.56f, 0.9f)
+        )
+        StartupChapter.Ai -> StartupAmbientAnchors(
+            Offset(0.3f, 0.08f), Offset(0.94f, 0.44f), Offset(0.2f, 0.94f)
         )
         StartupChapter.Personalize -> StartupAmbientAnchors(
             Offset(0.88f, 0.24f), Offset(0.2f + drift, 0.08f), Offset(0.4f, 0.86f)
@@ -188,6 +193,7 @@ internal fun startupChapterLabel(chapter: StartupChapter): String = stringResour
         StartupChapter.Privacy -> AppR.string.onboarding_chapter_privacy
         StartupChapter.Connect -> AppR.string.onboarding_chapter_connect
         StartupChapter.Playback -> AppR.string.onboarding_chapter_playback
+        StartupChapter.Ai -> AppR.string.onboarding_chapter_ai
         StartupChapter.Personalize -> AppR.string.onboarding_chapter_personalize
         StartupChapter.Ready -> AppR.string.onboarding_chapter_ready
     }
@@ -197,16 +203,16 @@ internal fun startupChapterLabel(chapter: StartupChapter): String = stringResour
 internal fun StartupProgressHeader(
     steps: List<StartupStep>,
     stepIndex: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSkip: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val stepCount = steps.size
     val chapter = steps.getOrNull(stepIndex)?.chapter ?: StartupChapter.Look
     Column(modifier = modifier.fillMaxWidth()) {
         StartupProgressTrack(steps = steps, stepIndex = stepIndex)
-        Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AnimatedContent(
@@ -234,6 +240,24 @@ internal fun StartupProgressHeader(
                 color = colors.onSurfaceVariant,
                 maxLines = 1
             )
+            AnimatedVisibility(
+                visible = onSkip != null,
+                enter = expandHorizontally(spring(0.9f, 420f)) + fadeIn(tween(200)),
+                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(220)),
+                // 按钮的文字和页面右边对齐
+                modifier = Modifier.offset(x = 10.dp)
+            ) {
+                HapticTextButton(
+                    onClick = { onSkip?.invoke() },
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Text(
+                        text = stringResource(AppR.string.onboarding_action_skip),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

@@ -52,10 +52,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun SettingsFloatingLyricsSection(
     preferences: FloatingLyricsPreferences,
-    onPreferencesChange: (FloatingLyricsPreferences) -> Unit,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    onPreferencesChange: (FloatingLyricsPreferences) -> Unit
 ) {
     val editor = rememberFloatingLyricsEditor(preferences, onPreferencesChange)
     val current = editor.committed
@@ -94,9 +91,6 @@ internal fun SettingsFloatingLyricsSection(
             icon = Icons.Outlined.PictureInPictureAlt,
             checked = current.enabled,
             targetId = "setting:floating_lyrics_enabled",
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished,
             onCheckedChange = { enabled ->
                 if (enabled && !overlayPermissionGranted) {
                     FloatingLyricsOverlayManager.openOverlayPermissionSettings(context)

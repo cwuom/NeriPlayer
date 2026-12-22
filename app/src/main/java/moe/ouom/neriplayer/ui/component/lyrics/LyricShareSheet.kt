@@ -1,10 +1,15 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
-import moe.ouom.neriplayer.common.logging.logFailure
-import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -12,25 +17,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
-import moe.ouom.neriplayer.ui.component.control.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -39,37 +44,64 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
-import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
-import moe.ouom.neriplayer.ui.theme.NeriDesign
-import moe.ouom.neriplayer.ui.theme.cleanTintedAccent
-import moe.ouom.neriplayer.ui.theme.neriRoundedShape
-import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
-import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
+import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
+import moe.ouom.neriplayer.ui.component.lyrics.card.LyricCardContent
+import moe.ouom.neriplayer.ui.component.lyrics.card.LyricCardDesigner
+import moe.ouom.neriplayer.ui.component.lyrics.card.LyricCardLine
+import moe.ouom.neriplayer.ui.component.lyrics.card.shareLyricCard
+import moe.ouom.neriplayer.ui.component.control.FilterChip
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
+import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
+import moe.ouom.neriplayer.ui.component.overlay.FilledDialogActionButton
+import moe.ouom.neriplayer.ui.component.overlay.SheetActionBar
+import moe.ouom.neriplayer.ui.component.overlay.SheetCardInset
+import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowInset
+import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
+import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
+import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
+import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 
+private val LineListMaxHeight = 430.dp
+private val LineCorner = 14.dp
+private val TwoPaneWindowHeight = 520.dp
+private const val DesignerHeightFraction = 0.84f
+private const val UnselectedLineAlpha = 0.55f
+private const val SelectedLineTint = 0.12f
+
+/**
+ * 分享歌词分两步：先选要分享的几句，再决定是复制、分享歌曲，还是做成图片。
+ * [translatedLyrics] 按时间对到每一句；[cardStyle] 是上次用的图片样式，带不带翻译也记在里面，
+ * 复制文字和做图片都照它来。页面里用 [SavedStyleLyricShareSheet]，它会把样式存进设置。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricShareSheet(
@@ -77,326 +109,271 @@ fun LyricShareSheet(
     lyrics: List<LyricEntry>,
     initialLine: LyricEntry,
     queue: List<SongItem>,
+    cardStyle: LyricCardStyle,
+    onCardStyleChange: (LyricCardStyle) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    translatedLyrics: List<LyricEntry> = emptyList(),
     onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val composeResources = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val shareableLyrics = remember(lyrics) {
-        lyrics.filter { it.text.isNotBlank() }
+    val lines = remember(lyrics, translatedLyrics) { shareableLines(lyrics, translatedLyrics) }
+    val initialKey = remember(lines, initialLine) { resolveInitialShareLineKey(lines.map { it.entry }, initialLine) }
+    var selectedKeys by remember(lines, initialKey) { mutableStateOf(setOfNotNull(initialKey)) }
+    val selectedLines = remember(lines, selectedKeys) { lines.filter { it.key in selectedKeys } }
+    var style by remember { mutableStateOf(cardStyle) }
+    val changeStyle = { next: LyricCardStyle ->
+        style = next
+        onCardStyleChange(next)
     }
-    val initialKey = remember(shareableLyrics, initialLine) {
-        resolveInitialShareLineKey(shareableLyrics, initialLine)
-    }
-    val initialIndex = remember(shareableLyrics, initialKey) {
-        shareableLyrics.indices
-            .firstOrNull { index -> shareLineKey(index, shareableLyrics[index]) == initialKey }
-            ?: 0
-    }
-    val initialScrollIndex = remember(initialIndex) {
-        (initialIndex - 2).coerceAtLeast(0)
-    }
-    val lyricsListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialScrollIndex
-    )
-    val shareLineKeys = remember(shareableLyrics) {
-        shareableLyrics.mapIndexed { index, line -> shareLineKey(index, line) }
-    }
-    var selectedKeys by remember(shareableLyrics, initialKey) {
-        mutableStateOf(setOfNotNull(initialKey))
-    }
-    var selectionStartKey by remember(shareableLyrics, initialKey) {
-        mutableStateOf(initialKey)
-    }
-    val selectedLines = remember(shareableLyrics, selectedKeys) {
-        shareableLyrics.filterIndexed { index, line ->
-            shareLineKey(index, line) in selectedKeys
-        }
-    }
-    val selectedText = remember(selectedLines) {
-        selectedLines.joinToString(separator = "\n") { it.text }
-    }
-    val selectedCharCount = selectedText.length
-    val coverUrl = rememberSongDisplayCoverUrl(song)
-    var isSharingCard by remember { mutableStateOf(false) }
+    var designing by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(shareableLyrics, initialKey) {
-        if (shareableLyrics.isEmpty()) {
-            onDismiss()
-        }
-    }
-    LaunchedEffect(shareableLyrics, initialScrollIndex) {
-        if (shareableLyrics.isNotEmpty()) {
-            lyricsListState.scrollToItem(initialScrollIndex)
-        }
+    LaunchedEffect(lines) {
+        if (lines.isEmpty()) onDismiss()
     }
 
-    ModalBottomSheet(
+    DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        modifier = modifier
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            LyricShareHeader(
-                coverUrl = coverUrl,
-                title = stringResource(CoreCommonR.string.lyric_share_selected_lines, selectedLines.size),
-                subtitle = stringResource(
-                    CoreCommonR.string.lyric_share_character_count,
-                    selectedCharCount
+        AnimatedContent(
+            targetState = designing,
+            transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
+            label = "lyric_share_step"
+        ) { makingCard ->
+            if (makingCard) {
+                val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+                LyricCardDesigner(
+                    content = remember(song, selectedLines) {
+                        LyricCardContent(
+                            title = song.displayName(),
+                            artist = song.displayArtist(),
+                            lines = selectedLines.map { LyricCardLine(it.entry.text.trim(), it.translation) }
+                        )
+                    },
+                    coverUrl = rememberSongDisplayCoverUrl(song),
+                    initialStyle = style,
+                    maxHeight = windowHeight * DesignerHeightFraction,
+                    twoPane = windowHeight < TwoPaneWindowHeight,
+                    onStyleChange = changeStyle,
+                    onShare = { card ->
+                        shareLyricCard(context, card, song, queue)
+                        onDismiss()
+                    },
+                    onBack = { designing = false }
                 )
-            )
-
-            Spacer(Modifier.height(18.dp))
-
-            LazyColumn(
-                state = lyricsListState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 430.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                itemsIndexed(
-                    items = shareableLyrics,
-                    key = { index, line -> shareLineKey(index, line) }
-                ) { index, line ->
-                    val key = shareLineKeys[index]
-                    val selected = key in selectedKeys
-                    LyricShareLine(
-                        line = line,
-                        selected = selected,
-                        onToggle = {
-                            val previousKeys = selectedKeys
-                            val nextKeys = toggleShareLine(
-                                currentKeys = previousKeys,
-                                toggledKey = key
-                            )
-                            selectedKeys = nextKeys
-                            if (key !in previousKeys) {
-                                selectionStartKey = key
-                            }
-                        },
-                        onRangeSelect = {
-                            selectedKeys = selectShareLineRange(
-                                currentKeys = selectedKeys,
-                                lineKeys = shareLineKeys,
-                                selectionStartKey = selectionStartKey,
-                                targetKey = key
-                            )
-                        }
-                    )
-                }
+            } else {
+                ChooseLines(
+                    lines = lines,
+                    selectedKeys = selectedKeys,
+                    initialKey = initialKey,
+                    withTranslation = style.showTranslation,
+                    onTranslationChange = { changeStyle(style.copy(showTranslation = it)) },
+                    onSelectionChange = { selectedKeys = it },
+                    actions = {
+                        ShareActions(
+                            text = shareText(selectedLines, style.showTranslation),
+                            onShareSong = { shareSong(context, song, queue, onShowMessage) },
+                            onMakeCard = { designing = true },
+                            onDismiss = onDismiss
+                        )
+                    }
+                )
             }
-
-            Spacer(Modifier.height(18.dp))
-
-            LyricShareActions(
-                enabled = selectedText.isNotBlank(),
-                cardInProgress = isSharingCard,
-                onCopy = {
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText("lyrics", selectedText))
-                        )
-                        onDismiss()
-                    }
-                },
-                onShareSong = {
-                    scope.launch {
-                        shareSong(
-                            context = context,
-                            song = song,
-                            queue = queue,
-                            onShowMessage = onShowMessage
-                        )
-                        onDismiss()
-                    }
-                },
-                onShareCard = {
-                    if (!isSharingCard) {
-                        isSharingCard = true
-                        scope.launch {
-                            val result = runCatching {
-                                createAndShareLyricCard(
-                                    context = context,
-                                    song = song,
-                                    coverUrl = coverUrl,
-                                    lyrics = selectedLines,
-                                    queue = queue
-                                )
-                            }.logFailure("LyricShare") { "Create lyric card failed: songId=${song.id}, lines=${selectedLines.size}" }
-                            result.onFailure {
-                                onShowMessage(
-                                    composeResources.getString(CoreCommonR.string.lyric_share_card_failed)
-                                )
-                            }.onSuccess {
-                                onDismiss()
-                            }
-                            isSharingCard = false
-                        }
-                    }
-                }
-            )
         }
+    }
+}
+
+private class ShareableLine(val key: String, val entry: LyricEntry, val translation: String?)
+
+private fun shareText(lines: List<ShareableLine>, withTranslation: Boolean): String = lines.joinToString("\n") {
+    listOfNotNull(it.entry.text, it.translation.takeIf { withTranslation }).joinToString("\n")
+}
+
+private fun shareableLines(lyrics: List<LyricEntry>, translatedLyrics: List<LyricEntry>): List<ShareableLine> {
+    val shown = lyrics.filter { it.text.isNotBlank() }
+    val matched = matchTranslationsToLineIndices(shown, translatedLyrics)
+    return shown.mapIndexed { index, line ->
+        val translation = resolveLyricTranslationText(line, matched[index], showEmbeddedTranslations = true)
+        ShareableLine(shareLineKey(index, line), line, translation?.trim()?.takeIf { it.isNotEmpty() && it != line.text.trim() })
     }
 }
 
 @Composable
-private fun LyricShareHeader(
-    coverUrl: String?,
-    title: String,
-    subtitle: String
+private fun ChooseLines(
+    lines: List<ShareableLine>,
+    selectedKeys: Set<String>,
+    initialKey: String?,
+    withTranslation: Boolean,
+    onTranslationChange: (Boolean) -> Unit,
+    onSelectionChange: (Set<String>) -> Unit,
+    actions: @Composable () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            modifier = Modifier.size(58.dp),
-            shape = neriRoundedShape(12.dp),
-            color = if (NeriDesign.isClean) MaterialTheme.colorScheme.surfaceContainerHigh
-                else MaterialTheme.colorScheme.surfaceVariant
+    val firstShown = remember(lines, initialKey) { (lines.indexOfFirst { it.key == initialKey } - 2).coerceAtLeast(0) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstShown)
+    val lineKeys = remember(lines) { lines.map { it.key } }
+    var rangeStart by remember(lines, initialKey) { mutableStateOf(initialKey) }
+    val characters = remember(lines, selectedKeys, withTranslation) {
+        shareText(lines.filter { it.key in selectedKeys }, withTranslation).length
+    }
+    val hasTranslation = remember(lines) { lines.any { it.translation != null } }
+    LaunchedEffect(lines, firstShown) {
+        if (lines.isNotEmpty()) listState.scrollToItem(firstShown)
+    }
+
+    Column {
+        SheetHeader(
+            title = stringResource(CoreCommonR.string.lyric_share_selected_lines, selectedKeys.size),
+            subtitle = stringResource(CoreCommonR.string.lyric_share_character_count, characters) + " · " +
+                stringResource(CoreCommonR.string.lyric_share_range_hint),
+            trailing = { if (hasTranslation) TranslationToggle(withTranslation, onTranslationChange) }
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = LineListMaxHeight)
+                .listEdgeFade(listState)
+                .bottomSheetScrollGuard()
         ) {
-            if (!coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = offlineCachedImageRequest(
-                        context = LocalContext.current,
-                        data = coverUrl,
-                        sizePx = 192,
-                        allowHardware = false
-                    ),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(58.dp)
+            itemsIndexed(lines, key = { _, line -> line.key }) { index, line ->
+                LyricShareLine(
+                    line = line,
+                    withTranslation = withTranslation,
+                    selected = line.key in selectedKeys,
+                    joinsAbove = lineKeys.getOrNull(index - 1) in selectedKeys,
+                    joinsBelow = lineKeys.getOrNull(index + 1) in selectedKeys,
+                    onToggle = {
+                        if (line.key !in selectedKeys) rangeStart = line.key
+                        onSelectionChange(toggleShareLine(selectedKeys, line.key))
+                    },
+                    onRangeSelect = {
+                        onSelectionChange(selectShareLineRange(selectedKeys, lineKeys, rangeStart, line.key))
+                    }
                 )
             }
         }
-
-        Column(
-            modifier = Modifier
-                .padding(start = 14.dp)
-                .weight(1f)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        actions()
     }
 }
 
+/** 放在标题右边：要不要带翻译，列表、复制的文字和图片一起变。 */
+@Composable
+private fun TranslationToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    FilterChip(
+        selected = checked,
+        onClick = { onCheckedChange(!checked) },
+        label = { Text(stringResource(CoreCommonR.string.lyric_share_with_translation)) },
+        modifier = Modifier.padding(end = 8.dp),
+        leadingIcon = { Icon(if (checked) Icons.Rounded.Check else Icons.Outlined.Translate, null, Modifier.size(16.dp)) }
+    )
+}
+
+@Composable
+private fun Modifier.listEdgeFade(state: LazyListState): Modifier = sheetEdgeFade(
+    color = MaterialTheme.colorScheme.surface,
+    hiddenAbove = { if (state.canScrollBackward) Int.MAX_VALUE else 0 },
+    hiddenBelow = { if (state.canScrollForward) Int.MAX_VALUE else 0 }
+)
+
+/** 相邻的选中行连成一整块，一眼看出要分享哪一段。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LyricShareLine(
-    line: LyricEntry,
+    line: ShareableLine,
+    withTranslation: Boolean,
     selected: Boolean,
+    joinsAbove: Boolean,
+    joinsBelow: Boolean,
     onToggle: () -> Unit,
     onRangeSelect: () -> Unit
 ) {
-    val shape = neriRoundedShape(14.dp)
-    val selectedBrush = Brush.horizontalGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.62f),
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.48f),
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)
-        )
+    val colors = MaterialTheme.colorScheme
+    val top by animateDpAsState(if (selected && joinsAbove) 0.dp else LineCorner, label = "lyric_share_line_top")
+    val bottom by animateDpAsState(if (selected && joinsBelow) 0.dp else LineCorner, label = "lyric_share_line_bottom")
+    val tint by animateColorAsState(
+        colors.primary.copy(alpha = if (selected) SelectedLineTint else 0f), label = "lyric_share_line_tint"
     )
-    val background = if (NeriDesign.isClean) {
-        Modifier.background(
-            if (selected) MaterialTheme.colorScheme.cleanTintedAccent()
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
-            shape
-        )
-    } else if (selected) {
-        Modifier.background(selectedBrush, shape)
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f), shape)
-    }
-
-    Box(
+    val ink by animateColorAsState(
+        colors.onSurface.copy(alpha = if (selected) 1f else UnselectedLineAlpha), label = "lyric_share_line_ink"
+    )
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .then(background)
-            .combinedClickable(
-                onClick = onToggle,
-                onLongClick = onRangeSelect
-            )
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(horizontal = SheetCardInset)
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+            .background(tint)
+            .combinedClickable(role = Role.Checkbox, onClick = onToggle, onLongClick = onRangeSelect)
+            .semantics { this.selected = selected }
+            .padding(horizontal = SheetRowInset, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
-            text = line.text,
+            text = line.entry.text,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = if (selected && NeriDesign.isClean) MaterialTheme.colorScheme.primary
-                else if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis
+            fontWeight = FontWeight.SemiBold,
+            color = ink
         )
+        if (withTranslation && line.translation != null) {
+            Text(
+                text = line.translation,
+                style = MaterialTheme.typography.bodyMedium,
+                color = ink.copy(alpha = ink.alpha * 0.72f)
+            )
+        }
     }
 }
 
 @Composable
-private fun LyricShareActions(
-    enabled: Boolean,
-    cardInProgress: Boolean,
-    onCopy: () -> Unit,
-    onShareSong: () -> Unit,
-    onShareCard: () -> Unit
+private fun ShareActions(
+    text: String,
+    onShareSong: suspend () -> Unit,
+    onMakeCard: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilledTonalButton(
-            onClick = onCopy,
-            enabled = enabled,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                Icons.Outlined.ContentCopy,
-                contentDescription = stringResource(CoreCommonR.string.lyric_share_copy_lyrics)
-            )
-        }
-        FilledTonalButton(
-            onClick = onShareSong,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                Icons.Outlined.Share,
-                contentDescription = stringResource(CoreCommonR.string.lyric_share_song)
-            )
-        }
-        FilledTonalButton(
-            onClick = onShareCard,
-            enabled = enabled && !cardInProgress,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                Icons.Outlined.Wallpaper,
-                contentDescription = stringResource(CoreCommonR.string.lyric_share_card)
-            )
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    SheetActionBar {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundAction(Icons.Outlined.ContentCopy, stringResource(CoreCommonR.string.lyric_share_copy_lyrics)) {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("lyrics", text)))
+                    onDismiss()
+                }
+            }
+            RoundAction(Icons.Outlined.Share, stringResource(CoreCommonR.string.lyric_share_song)) {
+                scope.launch {
+                    onShareSong()
+                    onDismiss()
+                }
+            }
+            FilledDialogActionButton(
+                onClick = onMakeCard,
+                modifier = Modifier.weight(1f).heightIn(min = DialogButtonHeight),
+                enabled = text.isNotBlank()
+            ) {
+                Icon(Icons.Outlined.Image, contentDescription = null, Modifier.size(20.dp))
+                Text(stringResource(CoreCommonR.string.lyric_card_make), Modifier.padding(start = 8.dp), maxLines = 1)
+            }
         }
     }
+}
+
+@Composable
+private fun RoundAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(DialogButtonHeight)
+            .clip(CircleShape)
+            .background(colors.onSurface.copy(alpha = 0.07f))
+            .combinedClickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, description, tint = colors.onSurface) }
 }
 
 internal fun toggleShareLine(

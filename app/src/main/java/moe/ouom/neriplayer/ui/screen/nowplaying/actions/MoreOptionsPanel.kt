@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,34 +27,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -64,6 +51,10 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.cleanCardColor
+import moe.ouom.neriplayer.ui.component.overlay.insetHairline
+import moe.ouom.neriplayer.ui.component.overlay.rememberSheetContentMaxHeight
+import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
+import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
@@ -71,31 +62,21 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 
 /*
  * Layout of the player's "more" panel: the song it acts on stays pinned on top, the few actions
- * people open it for sit in one row of tiles, and everything else is a roomy grouped list that
+ * people open it for sit in one row of icon tiles, and everything else is a roomy grouped list that
  * scrolls inside a capped height so the cover above it stays in view.
  *
  * The two styles share this structure and nothing else. Material: tonal circles and separated list
  * segments. Clean: plain line icons on white cards with inset hairlines.
  */
 
-private const val PanelHeightFraction = 0.7f
-private const val CompactPanelHeightFraction = 0.82f
-private val CompactWindowHeight = 520.dp
 private val PanelSideInset = 16.dp
-private val PanelFadeHeight = 28.dp
 private val RowIconSlot = 24.dp
+private val TileHeight = 54.dp
 private val CleanCardShape = RoundedCornerShape(20.dp)
 private val CleanTileShape = RoundedCornerShape(18.dp)
 private val MaterialGroupShape = RoundedCornerShape(24.dp)
 private val MaterialSegmentShape = RoundedCornerShape(4.dp)
 private const val LargeTextScale = 1.25f
-
-/**
- * Tallest the content may get. With the drag handle and the navigation bar that makes a sheet of
- * about three quarters of the window, or nearly all of a landscape phone.
- */
-internal fun moreOptionsPanelMaxHeight(windowHeight: Dp): Dp =
-    windowHeight * if (windowHeight < CompactWindowHeight) CompactPanelHeightFraction else PanelHeightFraction
 
 @Composable
 internal fun MoreOptionsPanel(
@@ -103,8 +84,7 @@ internal fun MoreOptionsPanel(
     offlineMode: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val window = LocalWindowInfo.current.containerSize
-    val maxHeight = with(LocalDensity.current) { moreOptionsPanelMaxHeight(window.height.toDp()) }
+    val maxHeight = rememberSheetContentMaxHeight()
     val scrollState = rememberScrollState()
     val sheetColor = MaterialTheme.colorScheme.surface
     Column(Modifier.heightIn(max = maxHeight)) {
@@ -112,7 +92,7 @@ internal fun MoreOptionsPanel(
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
-                .scrollEdgeFade(
+                .sheetEdgeFade(
                     color = sheetColor,
                     hiddenAbove = { scrollState.value },
                     hiddenBelow = { scrollState.maxValue - scrollState.value }
@@ -121,36 +101,6 @@ internal fun MoreOptionsPanel(
                 .verticalScroll(scrollState)
                 .padding(bottom = 20.dp),
             content = content
-        )
-    }
-}
-
-/** Fades content into the sheet where more of it is hidden, by painting the sheet's own colour. */
-private fun Modifier.scrollEdgeFade(
-    color: Color,
-    hiddenAbove: () -> Int,
-    hiddenBelow: () -> Int
-): Modifier = drawWithContent {
-    drawContent()
-    val height = PanelFadeHeight.toPx().coerceAtMost(size.height / 2f)
-    val above = (hiddenAbove() / height).coerceIn(0f, 1f)
-    val below = (hiddenBelow() / height).coerceIn(0f, 1f)
-    val clear = color.copy(alpha = 0f)
-    if (above > 0f) {
-        drawRect(
-            Brush.verticalGradient(listOf(color.copy(alpha = above), clear), endY = height * 0.6f),
-            size = Size(size.width, height * 0.6f)
-        )
-    }
-    if (below > 0f) {
-        drawRect(
-            Brush.verticalGradient(
-                listOf(clear, color.copy(alpha = below)),
-                startY = size.height - height,
-                endY = size.height
-            ),
-            topLeft = Offset(0f, size.height - height),
-            size = Size(size.width, height)
         )
     }
 }
@@ -214,7 +164,7 @@ private fun MoreOptionsCover(song: SongItem, offlineMode: Boolean) {
     }
 }
 
-/** Set inside the quick row: items there draw themselves as equal-width tiles. */
+/** Set inside the quick row: items there draw themselves as equal-width, icon-only tiles. */
 private val LocalQuickActionRow = staticCompositionLocalOf<RowScope?> { null }
 
 @Composable
@@ -222,10 +172,8 @@ internal fun MoreOptionsQuickActions(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = PanelSideInset)
-            // 标签可能折成两行，按最高的一格统一高度
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(if (NeriDesign.isClean) 10.dp else 4.dp)
+            .padding(horizontal = PanelSideInset),
+        horizontalArrangement = Arrangement.spacedBy(if (NeriDesign.isClean) 10.dp else 8.dp)
     ) {
         CompositionLocalProvider(LocalQuickActionRow provides this, content = content)
     }
@@ -255,7 +203,8 @@ private fun Modifier.spacingUnlessEmpty(top: Dp): Modifier = layout { measurable
 
 /**
  * One entry of the panel, drawn as a tile or a list row depending on where it sits. [opensPage]
- * adds the trailing chevron in the clean list; plain toggles leave it out.
+ * adds the trailing chevron in the clean list; plain toggles leave it out. [highlighted] marks a
+ * tile whose feature is running.
  */
 @Composable
 internal fun MoreOptionsItem(
@@ -266,7 +215,8 @@ internal fun MoreOptionsItem(
     busy: Boolean = false,
     subtitle: String? = null,
     marked: Boolean = false,
-    opensPage: Boolean = true
+    opensPage: Boolean = true,
+    highlighted: Boolean = false
 ) {
     val quickRow = LocalQuickActionRow.current
     when {
@@ -276,7 +226,8 @@ internal fun MoreOptionsItem(
             onClick = onClick,
             enabled = enabled,
             busy = busy,
-            modifier = with(quickRow) { Modifier.weight(1f).fillMaxHeight() }
+            highlighted = highlighted,
+            modifier = with(quickRow) { Modifier.weight(1f) }
         )
         NeriDesign.isClean -> CleanOptionsRow(title, icon, onClick, enabled, busy, subtitle, marked, opensPage)
         else -> MaterialOptionsRow(title, icon, onClick, enabled, busy, subtitle, marked)
@@ -290,33 +241,25 @@ private fun MoreOptionsTile(
     onClick: () -> Unit,
     enabled: Boolean,
     busy: Boolean,
+    highlighted: Boolean,
     modifier: Modifier
 ) {
-    val clean = NeriDesign.isClean
     val colors = MaterialTheme.colorScheme
-    Column(
+    val clean = NeriDesign.isClean
+    val rest = if (clean) cleanCardColor else colors.secondaryContainer
+    val ink = if (clean) colors.onSurface else colors.onSecondaryContainer
+    Box(
         modifier = modifier
-            .clip(if (clean) CleanTileShape else MaterialGroupShape)
-            .background(if (clean) cleanCardColor else Color.Transparent)
+            .height(TileHeight)
+            .clip(if (clean) CleanTileShape else CircleShape)
+            // 没有文字以后，正在运行的那一格靠整块反色认出来
+            .background(if (highlighted) colors.primary else rest)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = if (clean) 13.dp else 8.dp)
+            .semantics { contentDescription = title }
             .alpha(if (enabled) 1f else DisabledAlpha),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (clean) 7.dp else 8.dp)
+        contentAlignment = Alignment.Center
     ) {
-        if (clean) {
-            MoreOptionsGlyph(icon, colors.onSurface, busy)
-        } else {
-            MaterialGlyphCircle(icon, busy, marked = false, size = 52.dp)
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        MoreOptionsGlyph(icon, if (highlighted) colors.onPrimary else ink, busy)
     }
 }
 
@@ -337,7 +280,7 @@ private fun CleanOptionsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .insetHairline(colors.onSurface.copy(alpha = 0.08f), start = 54.dp)
+            .insetHairline(sheetHairlineColor, start = 54.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
@@ -446,23 +389,6 @@ private fun MoreOptionsGlyph(icon: ImageVector, tint: Color, busy: Boolean) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         }
     }
-}
-
-/** Separator above a row, left out for whichever row turns out to be first in its card. */
-@Composable
-private fun Modifier.insetHairline(color: Color, start: Dp): Modifier {
-    var first by remember { mutableStateOf(true) }
-    return onPlaced { first = it.positionInParent().y <= 0f }
-        .drawBehind {
-            if (first) return@drawBehind
-            val inset = start.toPx()
-            val rtl = layoutDirection == LayoutDirection.Rtl
-            drawRect(
-                color = color,
-                topLeft = Offset(if (rtl) 0f else inset, 0f),
-                size = Size(size.width - inset, 0.7.dp.toPx())
-            )
-        }
 }
 
 private const val DisabledAlpha = 0.4f

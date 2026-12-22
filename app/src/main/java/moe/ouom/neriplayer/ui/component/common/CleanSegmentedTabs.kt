@@ -254,7 +254,7 @@ private fun Modifier.softHorizontalEdgeFade(startFade: () -> Float, endFade: () 
 
 /** Raised thumb: white on light, a lifted grey on dark so it never reads as a hole. */
 @Composable
-private fun cleanSegmentThumbColor(): Color {
+internal fun cleanSegmentThumbColor(): Color {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
     return if (dark) {

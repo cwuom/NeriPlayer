@@ -69,7 +69,7 @@
     <string name="cache_clear_partial">Some caches could not be cleared</string>
     <string name="cache_clear_complete">Cache cleared</string>
     <string name="settings_storage_cache">Storage &amp; Cache</string>
-    <string name="settings_storage_expand">Cache size, cleanup, and storage use</string>
+    <string name="settings_storage_expand">Cache limit and cleanup</string>
     <string name="settings_cache_notice">Audio is kept in app storage and managed by the app. Set 0 MB to disable caching, or move the slider to the end for unlimited. Changes apply immediately; disabling keeps existing audio.</string>
     <string name="settings_cache_size_gb">%.1f GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -88,7 +88,6 @@
     </plurals>
     <string name="storage_details_empty">No measurable files found yet</string>
     <string name="storage_cleanup_title">Clear cache</string>
-    <string name="storage_cleanup_media_group">Audio and artwork</string>
     <string name="storage_cleanup_other_group">More caches</string>
     <string name="storage_cleanup_selected_size">Selected: about %1$s</string>
     <string name="storage_cleanup_size_notice">Actual space freed may vary</string>
@@ -106,7 +105,6 @@
     <string name="storage_cleanup_size_unavailable">--</string>
     <string name="storage_cleanup_estimated_total">Estimated space to clear</string>
     <string name="storage_cleanup_retain_count">%1$d songs</string>
-    <string name="storage_cleanup_estimate_label">Estimated cleanup</string>
     <string name="storage_cleanup_estimating">Calculating…</string>
     <string name="storage_cleanup_occupied_size">Occupied: %1$s</string>
     <string name="storage_cleanup_estimate_unavailable">Some cache sizes are temporarily unavailable</string>

@@ -10,7 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import androidx.compose.runtime.Composable
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -119,7 +119,7 @@ internal fun DislikeArtistPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.heartbeat_dislike_artist_picker_done)) }
+            DialogActionTextButton(onClick = onDismiss) { Text(stringResource(R.string.heartbeat_dislike_artist_picker_done)) }
         },
     )
 }

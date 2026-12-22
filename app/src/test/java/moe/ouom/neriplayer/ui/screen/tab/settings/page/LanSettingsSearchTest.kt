@@ -17,10 +17,12 @@ class LanSettingsSearchTest {
         val entries = buildSettingsSearchEntries(app.resources)
         assertTrue(searchSettingsEntries(entries, "LAN").any { it.page == SettingsPage.ListenTogether })
         assertTrue(searchSettingsEntries(entries, "局域网").any { it.page == SettingsPage.ListenTogether })
-        val setting = AutoSettingsMetadata.settings.single { it.keyName == "lan_listen_nudge_ms" }
-        assertEquals(SettingsPage.ListenTogether, setting.settingsPage())
-        assertEquals("manual:lan_listen_together", setting.searchTargetId())
-        assertEquals(ListenTogetherTab.Lan, listenTogetherTabForSearchTarget(setting.searchTargetId()))
+        for (key in listOf("lan_listen_nudge_ms", "lan_listen_host_permissions")) {
+            val setting = AutoSettingsMetadata.settings.single { it.keyName == key }
+            assertEquals(key, SettingsPage.ListenTogether, setting.settingsPage())
+            assertEquals(key, "manual:lan_listen_together", setting.searchTargetId())
+            assertEquals(key, ListenTogetherTab.Lan, listenTogetherTabForSearchTarget(setting.searchTargetId()))
+        }
         assertTrue(searchSettingsEntries(entries, "LAN").any {
             it.page == SettingsPage.ListenTogether && it.targetId == "manual:lan_listen_together"
         })

@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.material3.Checkbox as MaterialCheckbox
@@ -108,6 +109,8 @@ internal fun RadioButton(
     Spacer(
         modifier = modifier
             .then(interaction)
+            // 外面给的点按区域再大，标记本身也保持原来的大小
+            .wrapContentSize()
             .padding(1.dp)
             .size(MarkSize)
             .drawWithCache {
@@ -163,6 +166,8 @@ private fun CleanTickMark(
     Spacer(
         modifier = modifier
             .then(interaction)
+            // 外面给的点按区域再大，标记本身也保持原来的大小
+            .wrapContentSize()
             .padding(1.dp)
             .size(MarkSize)
             .tickMark(fill = { fill }, dash = { dash }, rest = rest, active = active, ink = ink)

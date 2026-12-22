@@ -25,7 +25,9 @@ data class KaraokeModelInfo(
     /** 运行时额外占用的内存，0 表示未知 */
     val memoryMb: Int = 0,
     /** 按这台设备的总内存看，是否放得下 */
-    val fitsMemory: Boolean = true
+    val fitsMemory: Boolean = true,
+    /** 还没装时，按这台设备和选中的处理器会下载哪一版 */
+    val downloadsNpu: Boolean = false
 )
 
 /** 没有使用选中的模型、暂时换成较轻模型的原因 */

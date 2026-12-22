@@ -48,7 +48,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,8 +65,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.outlined.Repeat
@@ -77,9 +74,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
+import moe.ouom.neriplayer.ui.component.playlist.AddToPlaylistSheet
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,7 +97,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -130,7 +125,6 @@ import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.identity.isSyncableRemoteSong
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
@@ -143,16 +137,15 @@ import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.ui.component.lyrics.LyricShareSheet
+import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
 import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
-import moe.ouom.neriplayer.ui.component.playback.SleepTimerDialog
+import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.NeteaseCollectionFeedbackHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
@@ -204,7 +197,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOf
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LocalShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
-import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.effectivePhoneticLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
@@ -613,7 +605,7 @@ fun NowPlayingScreen(
 
     var showAddSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
     var showCoverPageSourceBadge by remember { mutableStateOf(false) }
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
     var previousLyricsScreenState by remember { mutableStateOf(false) }
@@ -1037,9 +1029,10 @@ fun NowPlayingScreen(
     lyricShareInitialLine?.let { initialLine ->
         val song = currentSong
         if (song != null) {
-            LyricShareSheet(
+            SavedStyleLyricShareSheet(
                 song = song,
                 lyrics = plainLyrics,
+                translatedLyrics = plainTranslatedLyrics,
                 initialLine = initialLine,
                 queue = displayedQueue,
                 onDismiss = { lyricShareInitialLine = null },
@@ -1408,13 +1401,15 @@ fun NowPlayingScreen(
                                 enabled = secondaryActionsEnabled,
                                 sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
                                 onQueue = { showQueueSheet = true },
-                                onSleepTimer = { showSleepTimerDialog = true },
+                                onSleepTimer = { showSleepTimer = true },
                                 onVolume = { showVolumeSheet = true },
                                 onAddToPlaylist = { showAddSheet = true },
                                 onShare = rememberShareSongAction(
                                     currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState
                                 ),
-                                onHiddenKaraokePanel = rememberHiddenKaraokePanel()
+                                onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
+                                onLyrics = nowPlayingLyricsToggle(tabletLandscape, isLyricsMode, onShowLyricsScreenChange),
+                                lyricsShown = isLyricsMode
                             )
 
                             val coverTopBar: @Composable () -> Unit = {
@@ -1819,58 +1814,29 @@ fun NowPlayingScreen(
                         }
 
                         if (showAddSheet) {
-                            val selectablePlaylists = remember(playlists, context) {
-                                playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) }
-                            }
-                            ModalBottomSheet(
+                            AddToPlaylistSheet(
+                                song = currentSong,
+                                playlists = playlists,
                                 onDismissRequest = { showAddSheet = false },
-                                sheetState = addSheetState,
-                                sheetGesturesEnabled = false
-                            ) {
-                                LazyColumn(modifier = Modifier.bottomSheetScrollGuard()) {
-                                    itemsIndexed(
-                                        items = selectablePlaylists,
-                                        key = { _, pl -> pl.id },
-                                        contentType = { _, _ -> "playlist_option" }
-                                    ) { _, pl ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    launchWithLocalSyncWarning(
-                                                        song = currentSong,
-                                                        actionLabel = CoreCommonR.string.playlist_add_to,
-                                                        warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(pl, context) ||
-                                                            shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
-                                                    ) {
-                                                        playbackSource.addCurrentToPlaylist(pl.id)
-                                                        showAddSheet = false
-                                                    }
-                                                }
-                                                .padding(horizontal = 24.dp, vertical = 16.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(pl.name, style = MaterialTheme.typography.bodyLarge)
-                                            Spacer(modifier = Modifier.weight(1f))
-                                            Text(
-                                                pluralStringResource(
-                                                    AppR.plurals.nowplaying_song_count_format,
-                                                    pl.songs.size,
-                                                    pl.songs.size
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                onPlaylistClick = { playlist ->
+                                    launchWithLocalSyncWarning(
+                                        song = currentSong,
+                                        actionLabel = CoreCommonR.string.playlist_add_to,
+                                        warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(playlist, context) ||
+                                            shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
+                                    ) {
+                                        playbackSource.addCurrentToPlaylist(playlist.id)
+                                        showAddSheet = false
                                     }
-                                }
-                                Spacer(Modifier.height(12.dp))
-                            }
+                                },
+                                sheetState = addSheetState
+                            )
                         }
 
                         // 睡眠定时器对话框
-                        if (showSleepTimerDialog) {
-                            SleepTimerDialog(
-                                onDismiss = { showSleepTimerDialog = false }
+                        if (showSleepTimer) {
+                            SleepTimerSheet(
+                                onDismiss = { showSleepTimer = false }
                             )
                         }
 

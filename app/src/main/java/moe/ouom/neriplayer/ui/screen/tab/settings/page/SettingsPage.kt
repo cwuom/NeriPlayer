@@ -4,12 +4,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Cloud
@@ -17,6 +15,9 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
@@ -48,12 +49,6 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_page_language_desc,
         icon = Icons.Outlined.Translate
     ),
-    // 旧版本通过 rememberSaveable 保存了这个枚举值
-    Content(
-        titleRes = CoreCommonR.string.settings_page_language,
-        descriptionRes = CoreCommonR.string.settings_page_language_desc,
-        icon = Icons.Outlined.Translate
-    ),
     AudioEffects(
         titleRes = AppR.string.settings_audio_effects_title,
         descriptionRes = AppR.string.settings_audio_effects_desc,
@@ -63,8 +58,15 @@ internal enum class SettingsPage(
         AutoSettingsSchema.theme.metadata,
         Icons.Outlined.Palette
     ),
+
+    /** 调色风格与色彩空间，从主题页的颜色卡片进入。 */
+    ThemePalette(
+        titleRes = CoreCommonR.string.settings_page_theme_palette,
+        descriptionRes = CoreCommonR.string.settings_page_theme_palette_desc,
+        icon = Icons.Outlined.ColorLens
+    ),
     Accounts(
-        titleRes = CoreCommonR.string.settings_login_platforms,
+        titleRes = CoreCommonR.string.settings_page_accounts,
         descriptionRes = CoreCommonR.string.settings_accounts_desc,
         icon = Icons.Filled.AccountCircle
     ),
@@ -78,11 +80,6 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_page_now_playing_desc,
         icon = Icons.Outlined.Album
     ),
-    Background(
-        titleRes = CoreCommonR.string.settings_page_background,
-        descriptionRes = CoreCommonR.string.settings_page_background_desc,
-        icon = Icons.Outlined.Wallpaper
-    ),
     Motion(
         AutoSettingsSchema.motion.metadata,
         Icons.Outlined.Bolt
@@ -91,6 +88,18 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.settings_page_lyrics,
         descriptionRes = CoreCommonR.string.settings_page_lyrics_desc,
         icon = Icons.Outlined.Lyrics
+    ),
+
+    /** 各歌词来源的默认偏移，从歌词页进入。 */
+    LyricOffsets(
+        titleRes = CoreCommonR.string.settings_page_lyric_offsets,
+        descriptionRes = CoreCommonR.string.settings_page_lyric_offsets_desc,
+        icon = Icons.Outlined.Timer
+    ),
+    Ai(
+        titleRes = CoreCommonR.string.settings_page_ai,
+        descriptionRes = CoreCommonR.string.settings_page_ai_desc,
+        icon = Icons.Outlined.Memory
     ),
     ExternalLyrics(
         titleRes = CoreCommonR.string.settings_page_external_lyrics,
@@ -125,11 +134,6 @@ internal enum class SettingsPage(
         descriptionRes = CoreCommonR.string.settings_usb_exclusive_page_desc,
         icon = Icons.Outlined.Usb
     ),
-    PlaybackSource(
-        titleRes = CoreCommonR.string.settings_playback_source,
-        descriptionRes = CoreCommonR.string.settings_playback_source_desc,
-        icon = Icons.Outlined.LibraryMusic
-    ),
     MusicServers(
         titleRes = CoreCommonR.string.server_manage,
         descriptionRes = CoreCommonR.string.server_settings_desc,
@@ -147,10 +151,6 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.settings_storage_cache_details,
         descriptionRes = CoreCommonR.string.settings_storage_cache_details_desc,
         icon = Icons.Outlined.Storage
-    ),
-    TrafficManagement(
-        AutoSettingsSchema.trafficManagement.metadata,
-        Icons.Outlined.Analytics
     ),
     Downloads(
         AutoSettingsSchema.download.metadata,
@@ -180,7 +180,13 @@ internal enum class SettingsPage(
         titleRes = CoreCommonR.string.settings_heartbeat_dislike_title,
         descriptionRes = CoreCommonR.string.settings_heartbeat_dislike_desc,
         icon = Icons.Outlined.ThumbDown
-    );
+    ),
+
+    // 已并入其他页面，见 destination。旧版本用 rememberSaveable 存过这些枚举值，删掉会在恢复时崩溃
+    Content(CoreCommonR.string.settings_page_language, CoreCommonR.string.settings_page_language_desc, Icons.Outlined.Translate),
+    Background(AutoSettingsSchema.theme.metadata, Icons.Outlined.Palette),
+    PlaybackSource(AutoSettingsSchema.audioQuality.metadata, Icons.Filled.Audiotrack),
+    TrafficManagement(AutoSettingsSchema.network.metadata, Icons.Outlined.Router);
 
     constructor(section: AutoSettingsSectionEntry, fallbackIcon: ImageVector) : this(
         titleRes = section.titleRes,
@@ -189,57 +195,65 @@ internal enum class SettingsPage(
     )
 }
 
-/** Mirrors the desktop settings layout: one group per concern, nothing hidden behind another page. */
 /** Lets nested settings rows open a second-level page without threading callbacks through. */
 internal val LocalSettingsPageNavigator = staticCompositionLocalOf<((SettingsPage) -> Unit)?> { null }
 
-internal val SettingsHomePageGroups: List<List<SettingsPage>> = listOf(
-    listOf(SettingsPage.Accounts),
-    listOf(
-        SettingsPage.General,
-        SettingsPage.Language
+/** One titled block of the settings home. */
+internal class SettingsHomeGroup(val titleRes: Int, val pages: List<SettingsPage>)
+
+/** What people look for first comes first: who they are signed in as, then what they hear, read and see. */
+internal val SettingsHomeGroups: List<SettingsHomeGroup> = listOf(
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_account,
+        listOf(SettingsPage.Accounts, SettingsPage.Backup, SettingsPage.ListenTogether)
     ),
-    listOf(
-        SettingsPage.Playback,
-        SettingsPage.AudioQuality,
-        SettingsPage.AudioEffects,
-        SettingsPage.PlaybackSource,
-        SettingsPage.UsbExclusive
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_playback,
+        listOf(
+            SettingsPage.Playback,
+            SettingsPage.AudioQuality,
+            SettingsPage.AudioEffects,
+            SettingsPage.UsbExclusive
+        )
     ),
-    listOf(
-        SettingsPage.Theme,
-        SettingsPage.NowPlaying,
-        SettingsPage.Background,
-        SettingsPage.Personalization,
-        SettingsPage.Motion
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_lyrics,
+        listOf(SettingsPage.Lyrics, SettingsPage.ExternalLyrics, SettingsPage.Ai)
     ),
-    listOf(
-        SettingsPage.Lyrics,
-        SettingsPage.ExternalLyrics
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_look,
+        listOf(
+            SettingsPage.Theme,
+            SettingsPage.NowPlaying,
+            SettingsPage.Personalization,
+            SettingsPage.Motion
+        )
     ),
-    listOf(
-        SettingsPage.Downloads,
-        SettingsPage.Storage,
-        SettingsPage.Network,
-        SettingsPage.TrafficManagement
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_storage,
+        listOf(SettingsPage.Downloads, SettingsPage.Storage, SettingsPage.Network)
     ),
-    listOf(
-        SettingsPage.Backup,
-        SettingsPage.ListenTogether
-    ),
-    listOf(SettingsPage.About)
+    SettingsHomeGroup(
+        CoreCommonR.string.settings_group_app,
+        listOf(SettingsPage.General, SettingsPage.Language, SettingsPage.About)
+    )
 )
 
-/** Card indices of the shared lyrics section rendered on each lyrics page, in display order. */
-internal val LyricsPageCards = listOf(4, 1, 3)
-internal val ExternalLyricsPageCards = listOf(0, 2)
-
+/** Where a page that was merged into another one leads now; every other page is its own destination. */
 internal val SettingsPage.destination: SettingsPage
-    get() = if (this == SettingsPage.Content) SettingsPage.Language else this
+    get() = when (this) {
+        SettingsPage.Content -> SettingsPage.Language
+        SettingsPage.Background -> SettingsPage.Theme
+        SettingsPage.PlaybackSource -> SettingsPage.AudioQuality
+        SettingsPage.TrafficManagement -> SettingsPage.Network
+        else -> this
+    }
 
 internal fun SettingsPage.backTargetPage(): SettingsPage? = when (this) {
     SettingsPage.MusicServers -> SettingsPage.Accounts
     SettingsPage.StorageCacheDetails -> SettingsPage.Storage
+    SettingsPage.ThemePalette -> SettingsPage.Theme
+    SettingsPage.LyricOffsets -> SettingsPage.Lyrics
     SettingsPage.XiaomiSuperIsland,
     SettingsPage.FloatingLyricsStyle,
     SettingsPage.FloatingLyricsPosition -> SettingsPage.ExternalLyrics

@@ -63,10 +63,7 @@ internal fun LyricsOffsetSliderListItem(
     description: String,
     offsetMs: Long,
     defaultOffsetMs: Long,
-    onOffsetChange: (Long) -> Unit,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    onOffsetChange: (Long) -> Unit
 ) {
     var pendingOffset by remember(offsetMs) { mutableLongStateOf(offsetMs) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +77,7 @@ internal fun LyricsOffsetSliderListItem(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(shape)
             .background(if (NeriDesign.isClean) colors.surfaceContainer else colors.surfaceContainerLow)
-            .settingsHighlightTarget(targetId, highlightTargetId, highlightPulse, onHighlightFinished)
+            .settingsHighlightTarget(targetId)
             .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

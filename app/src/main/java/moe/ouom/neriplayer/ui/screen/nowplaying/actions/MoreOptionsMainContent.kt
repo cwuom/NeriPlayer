@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenSleepTimerAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import androidx.compose.ui.draw.alpha
 import moe.ouom.neriplayer.common.logging.logFailure
@@ -28,13 +30,15 @@ import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ThumbDown as ThumbDownOutlined
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
@@ -61,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
@@ -164,19 +169,12 @@ internal fun MoreOptionsMainContent(
                 snackbarHostState = snackbarHostState,
                 onDismissSheet = onDismissSheet
             )
-            NeteasePlaylistCollectionAction(
-                owner = viewModel.neteasePlaylistCollection,
-                song = originalSong,
-                audioInfo = currentPlaybackAudioInfo,
-                offlineMode = offlineMode,
-                isDismissing = isDismissing,
-                onSubmitted = { onDismissSheet {} }
-            )
             MoreOptionsItem(
                 title = stringResource(CoreCommonR.string.listen_together_title),
                 icon = Icons.Outlined.Headphones,
                 onClick = onOpenListenTogether
             )
+            if (toolbar != null) HiddenSleepTimerAction(toolbar, onDismissSheet)
         }
         if (!isLocalSong) MoreOptionsDownloadProgress(download.task)
         if (toolbar != null) HiddenPlaybackToolbar(toolbar, onDismissSheet)
@@ -185,6 +183,14 @@ internal fun MoreOptionsMainContent(
                 audioInfo = currentPlaybackAudioInfo,
                 onOpenEditInfo = onOpenEditInfo,
                 onShowQualitySwitch = onShowQualitySwitch
+            )
+            NeteasePlaylistCollectionAction(
+                owner = viewModel.neteasePlaylistCollection,
+                song = originalSong,
+                audioInfo = currentPlaybackAudioInfo,
+                offlineMode = offlineMode,
+                isDismissing = isDismissing,
+                onSubmitted = { onDismissSheet {} }
             )
             NeteaseAlbumAction(
                 song = originalSong,
@@ -201,7 +207,7 @@ internal fun MoreOptionsMainContent(
             PlaybackStatsAction(originalSong)
         }
         MoreOptionsGroup {
-            OpenLyricsPageItem(onOpenLyrics, onDismissSheet)
+            if (toolbar?.items?.contains(PlaybackToolbarItem.LYRICS) != true) OpenLyricsPageItem(onOpenLyrics, onDismissSheet)
             LyricsActions(
                 lyricFontScale = lyricFontScale,
                 translationFontScale = translationFontScale,
@@ -339,7 +345,7 @@ private fun DownloadAction(viewModel: NowPlayingViewModel, song: SongItem, downl
         task?.status == DownloadStatus.WAITING_NETWORK
     MoreOptionsItem(
         title = stringResource(downloadActionLabel(task)),
-        icon = if (running) Icons.Outlined.Close else Icons.Outlined.Download,
+        icon = downloadActionIcon(task),
         enabled = !running || remember(task) { isDownloadTaskCancellable(task) },
         onClick = {
             when {
@@ -372,6 +378,15 @@ private fun downloadActionLabel(task: DownloadTask?): Int {
         DownloadStatus.FAILED -> CoreCommonR.string.action_retry
         else -> CoreCommonR.string.download_to_local
     }
+}
+
+/** 这一格没有文字，下载、取消和重试要靠图标分清 */
+private fun downloadActionIcon(task: DownloadTask?): ImageVector = when (task?.status) {
+    DownloadStatus.QUEUED,
+    DownloadStatus.DOWNLOADING,
+    DownloadStatus.WAITING_NETWORK -> Icons.Outlined.Close
+    DownloadStatus.FAILED -> Icons.Outlined.Refresh
+    else -> Icons.Outlined.Download
 }
 
 @Composable
@@ -472,7 +487,7 @@ private fun OpenLyricsPageItem(onOpenLyrics: (() -> Unit)?, dismiss: (() -> Unit
     if (onOpenLyrics == null) return
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.lyrics_title),
-        icon = Icons.Outlined.Subtitles,
+        icon = Icons.Outlined.Lyrics,
         onClick = { dismiss(onOpenLyrics) }
     )
 }
@@ -488,7 +503,7 @@ private fun LyricsActions(
     val translationPercent = (translationFontScale * 100).roundToInt()
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.lyrics_adjust_behavior),
-        icon = Icons.Outlined.Timer,
+        icon = Icons.Outlined.Tune,
         onClick = onOpenLyricBehavior
     )
     MoreOptionsItem(

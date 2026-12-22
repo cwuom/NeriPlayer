@@ -291,15 +291,13 @@ internal fun SettingsGitHubDialogs(
             text = { Text(stringResource(CoreCommonR.string.sync_clear_config_desc)) },
             confirmButton = {
                 MiuixSettingsTextButton(
+                    destructive = true,
                     onClick = {
                         githubVm.clearConfiguration(context)
                         onShowClearGitHubConfigDialogChange(false)
                     }
                 ) {
-                    Text(
-                        stringResource(CoreCommonR.string.action_confirm_clear),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Text(stringResource(CoreCommonR.string.action_confirm_clear))
                 }
             },
             dismissButton = {
