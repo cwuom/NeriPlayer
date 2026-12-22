@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download
 
+import moe.ouom.neriplayer.core.download.manager.runtime.startAllowedByMods
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import android.content.Context
@@ -762,7 +763,9 @@ object GlobalDownloadManager {
         catalogPlayback.findFastCachedDownloadedSongPlaybackUriImpl(context, song)
 
     fun startDownload(context: Context, song: SongItem) {
-        runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
+        startAllowedByMods(scope, listOf(song)) {
+            runtimeWiring.downloadUserRequests.scheduleUserDownload(context, song, skipTrafficRiskPrompt = false)
+        }
     }
 
     suspend fun startDownload(
@@ -807,7 +810,9 @@ object GlobalDownloadManager {
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
     fun startBatchDownload(context: Context, songs: List<SongItem>) {
-        runtimeWiring.downloadBatchStartup.startBatchDownload(context, songs, skipTrafficRiskPrompt = false)
+        startAllowedByMods(scope, songs) { allowed ->
+            runtimeWiring.downloadBatchStartup.startBatchDownload(context, allowed, skipTrafficRiskPrompt = false)
+        }
     }
 
     fun confirmTrafficRiskDownload(

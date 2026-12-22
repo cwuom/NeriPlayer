@@ -211,7 +211,42 @@ class PlaybackFailureRecoveryOwnerTest {
         assertTrue(port.advances.isEmpty())
     }
 
+    @Test
+    fun `a song refused by a mod is skipped without counting as a failure`() {
+        val port = FakePort()
+        val owner = PlaybackFailureRecoveryOwner(port)
+
+        owner.onRefused(9L, PlaybackCommandSource.LOCAL, wholeQueue = false)
+        assertTrue("an older request", port.advances.isEmpty())
+        owner.onRefused(10L, PlaybackCommandSource.LOCAL, wholeQueue = false)
+        assertEquals(listOf("refused_by_mod"), port.advances)
+        port.resumePlaybackRequested = false
+        owner.onRefused(10L, PlaybackCommandSource.LOCAL, wholeQueue = false)
+
+        assertEquals(1, port.advances.size)
+        assertEquals(1, port.stopCount)
+        assertEquals(0, port.failureCount)
+        assertEquals(0, port.queueRefusals)
+    }
+
+    @Test
+    fun `playback stops with a word when every song was refused`() {
+        val port = FakePort()
+
+        PlaybackFailureRecoveryOwner(port).onRefused(10L, PlaybackCommandSource.LOCAL, wholeQueue = true)
+
+        assertEquals(1, port.queueRefusals)
+        assertEquals(1, port.stopCount)
+        assertTrue(port.advances.isEmpty())
+    }
+
     private class FakePort : PlaybackFailureRecoveryPort {
+        var queueRefusals = 0
+
+        override fun reportQueueRefused() {
+            queueRefusals++
+        }
+
         override var requestToken = 10L
         override var resumePlaybackRequested = true
         var networkHold = false

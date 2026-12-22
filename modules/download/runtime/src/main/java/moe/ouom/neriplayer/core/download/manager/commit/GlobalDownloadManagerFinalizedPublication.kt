@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import android.content.Context
 import android.media.MediaExtractor
@@ -491,6 +492,7 @@ internal class DownloadFinalizedPublication(
             "下载完成并已发布: song=${song.name}, songKey=$songKey, operationId=$operationId, " +
                 "file=${finalizedAudio.name}, size=${finalizedAudio.sizeBytes}"
         )
+        DownloadHosts.sources.modGate?.downloaded(song)
         // publishCompletedDownloadOptimistically 已经写入内存和 Room delta；
         // 正常完成不再为每首歌曲触发一次完整目录扫描。真正需要对账的异常路径
         // 会显式请求 forceRefresh

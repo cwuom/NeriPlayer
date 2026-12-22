@@ -41,6 +41,9 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
             }
         }
 
+        override fun reportQueueRefused() =
+            PlayerManager.postPlayerEvent(PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.player_queue_refused_by_mod)))
+
         override fun recordFailure() {
             PlayerManager.playbackAttempt.recordPlayFailure()
         }

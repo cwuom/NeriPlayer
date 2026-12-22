@@ -101,6 +101,27 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         return PlayerQueueSnapshot.from(songs, selectedIndex)
     }
 
+    /**
+     * 整个队列换成 [wanted]，正在播放的那首不断。[expected] 是当初拿去安排的队列，期间变过就作废
+     *
+     * [wanted] 可以少几首，也可以有新的歌。漏掉正在播放的歌时把它放在最前面
+     */
+    fun rearrange(
+        current: PlayerQueueSnapshot,
+        expected: List<SongItem>,
+        wanted: List<SongItem>,
+        currentSong: SongItem?,
+    ): PlayerQueueSnapshot? {
+        val playing = currentSong ?: current.playlist.getOrNull(current.currentIndex) ?: return null
+        val keys = current.playlist.map(identity::stableKey)
+        if (wanted.isEmpty() || keys != expected.map(identity::stableKey)) return null
+        val latest = HashMap<String, SongItem>(keys.size * 2)
+        keys.forEachIndexed { index, key -> latest.putIfAbsent(key, current.playlist[index]) }
+        val songs = wanted.map { latest[identity.stableKey(it)] ?: it }
+        val index = songs.indexOfFirst { identity.sameIdentity(it, playing) }
+        return if (index >= 0) PlayerQueueSnapshot.from(songs, index) else PlayerQueueSnapshot.from(listOf(playing) + songs, 0)
+    }
+
     internal fun insertNext(
         queue: PlayerQueueSnapshot,
         song: SongItem,

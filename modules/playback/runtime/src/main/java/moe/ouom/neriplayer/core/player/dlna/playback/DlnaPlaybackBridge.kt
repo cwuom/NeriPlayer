@@ -14,7 +14,11 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
+import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -45,9 +49,6 @@ import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
-import moe.ouom.neriplayer.core.player.dlna.session.PlayerSyncHost
 
 internal fun cacheKeyToExportFileName(cacheKey: String, versionToken: String? = null): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(cacheKey.toByteArray(Charsets.UTF_8))
@@ -211,6 +212,7 @@ internal class DlnaPlaybackBridge(
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         if (DlnaCastManager.castStateFlow.value.currentGenerationId != generationId) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         port.handleTrackEnded()
     }
 
@@ -251,6 +253,7 @@ internal class DlnaPlaybackBridge(
     override fun onDlnaGaplessTransitionedToNext(expectedSong: SongItem, audioInfo: PlaybackAudioInfo?) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
         runtimeSession.playbackStatsOwner.onTrackEnded(writesEnabled = engine.initialized)
+        PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         val isLastInPlaylist = queueStore.snapshot().currentIndex >= queueStore.snapshot().playlist.lastIndex
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             port.pause()

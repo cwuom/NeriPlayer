@@ -127,6 +127,7 @@ internal class SongPlaybackStart(
     private val progressUpdates: PlaybackProgressUpdates,
     private val eventChannels: PlayerEventChannels,
     private val failureRecovery: PlaybackFailureRecoveryOwner,
+    private val modGate: ModPlaybackGate,
     private val lifecycle: PlaybackLifecyclePort,
     private val songPublication: PlaybackSongPublicationPort,
     private val transportPort: SongPlaybackStartTransportPort
@@ -289,15 +290,18 @@ internal class SongPlaybackStart(
         val requestToken = request.requestToken
         val resolvedResumePositionMs = request.resolvedResumePositionMs
         val commandSource = request.commandSource
-        val localResult = songUrlResolver.resolveSongUrl(
-            song = song,
-            deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && !request.startPaused &&
-                commandSource == PlaybackCommandSource.LOCAL && !listenTogetherGate.isActive(),
-            playbackRequestTokenOverride = requestToken,
-            shouldApplyCacheMutation = {
-                shouldApplyResolvedMedia(requestToken, playbackRequestToken) && scope.isActive
-            }
-        )
+        val localPlayback = commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
+        val localResult = modGate.unlessRefused(song, asks = localPlayback) {
+            songUrlResolver.resolveSongUrl(
+                song = song,
+                deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && localPlayback &&
+                    !listenTogetherGate.isActive(),
+                playbackRequestTokenOverride = requestToken,
+                shouldApplyCacheMutation = {
+                    shouldApplyResolvedMedia(requestToken, playbackRequestToken) && scope.isActive
+                }
+            )
+        } ?: return skipRefusedSong(request)
         val result = mergeListenTogetherFallbackResult(
             localResult = localResult,
             listenTogetherFallback = listenTogetherStreams.listenTogetherFallbackResult(song),
@@ -377,6 +381,13 @@ internal class SongPlaybackStart(
                     )
                 }
             }
+        }
+        return PlaybackResolutionOutcome.FINISHED
+    }
+
+    private suspend fun skipRefusedSong(request: PlaybackStartRequest): PlaybackResolutionOutcome {
+        withContext(Dispatchers.Main) {
+            failureRecovery.onRefused(request.requestToken, request.commandSource, modGate.refusedWholeQueue(currentPlaylist.size))
         }
         return PlaybackResolutionOutcome.FINISHED
     }
