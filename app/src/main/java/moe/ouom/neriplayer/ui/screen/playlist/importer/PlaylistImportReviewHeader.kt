@@ -27,7 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.component.common.NeriSwitch
+import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportFilter
@@ -179,7 +180,7 @@ private fun MatchStatusLine(state: PlaylistImportUiState, summary: PlaylistImpor
                 fontWeight = FontWeight.SemiBold
             )
         }
-        ImportRollingText(
+        RollingText(
             text = if (matching) {
                 stringResource(AppR.string.playlist_import_count_progress, state.progress.done, state.progress.total)
             } else {

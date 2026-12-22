@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.settings.settingGlyphFor
 import moe.ouom.neriplayer.ui.settings.SettingGlyphIcon
+import moe.ouom.neriplayer.ui.settings.SettingSymbols
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
@@ -88,19 +89,11 @@ internal fun <T> AutoSettingSpecListItem(
     leadingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val title = autoSettingSpecString(setting.titleRes) ?: setting.key
     val description = autoSettingSpecString(setting.descriptionRes)
-    val highlightedModifier = modifier.settingsHighlightTarget(
-        targetId = "setting:${setting.key}",
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
-    )
+    val highlightedModifier = modifier.settingsHighlightTarget("setting:${setting.key}")
     val clickableModifier = if (onClick == null) {
         highlightedModifier
     } else {
@@ -141,9 +134,6 @@ internal fun AutoSettingSpecSwitchItem(
     showDefaultIcon: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = null,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null,
     afterCheckedChange: ((Boolean) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
@@ -163,10 +153,7 @@ internal fun AutoSettingSpecSwitchItem(
         enabled = enabled,
         showDefaultIcon = showDefaultIcon,
         leadingContent = leadingContent,
-        supportingContent = supportingContent,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        supportingContent = supportingContent
     )
 }
 
@@ -179,10 +166,7 @@ internal fun AutoSettingSpecSwitchItem(
     enabled: Boolean = true,
     showDefaultIcon: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
-    supportingContent: (@Composable () -> Unit)? = null,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    supportingContent: (@Composable () -> Unit)? = null
 ) {
     AutoSettingSpecListItem(
         setting = setting,
@@ -191,9 +175,6 @@ internal fun AutoSettingSpecSwitchItem(
         showDefaultIcon = showDefaultIcon,
         leadingContent = leadingContent,
         supportingContent = supportingContent,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished,
         trailingContent = {
             MiuixSettingsSwitch(
                 checked = checked,
@@ -235,6 +216,7 @@ private fun autoSettingSpecIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Layers -> Icons.Outlined.Layers
         AutoSettingIcon.LibraryMusic -> Icons.Outlined.LibraryMusic
         AutoSettingIcon.Palette -> Icons.Outlined.Palette
+        AutoSettingIcon.PlaylistFavorite -> SettingSymbols.PlaylistFavorite
         AutoSettingIcon.PlaylistPlay -> Icons.AutoMirrored.Outlined.PlaylistPlay
         AutoSettingIcon.Public -> Icons.Outlined.Public
         AutoSettingIcon.RecordVoiceOver -> Icons.Outlined.RecordVoiceOver

@@ -5,12 +5,51 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerQueueSessionBindingsTest {
     private val songs = (1L..3L).map { SongItem(it, "Song $it", "Artist", "Album", it, 100L, null) }
+
+    @Test
+    fun `selecting another original row retains owned queue storage and emits a start`() {
+        val store = PlayerQueueStateStore(AppQueueSongIdentity)
+        val bindings = PlayerQueueSessionBindings(store)
+        val input = songs.toMutableList()
+        bindings.startPlaylist(input, 1, PlaybackCommandSource.LOCAL)
+        val owned = store.snapshot().playlist
+        bindings.startPlaylist(input, 2, PlaybackCommandSource.LOCAL)
+        input.clear()
+        assertNotSame(input, owned)
+        assertSame(owned, store.snapshot().playlist)
+        assertEquals(songs, owned)
+        assertEquals(2, store.snapshot().currentIndex)
+        assertEquals(2L, bindings.playlistStarts.value)
+    }
+
+    @Test
+    fun `changed order edits or selection dependent lyrics still replace the queue`() {
+        val store = PlayerQueueStateStore(AppQueueSongIdentity)
+        val bindings = PlayerQueueSessionBindings(store)
+        fun verifyReplacement(before: List<SongItem>, after: List<SongItem>) {
+            bindings.startPlaylist(before, 0, PlaybackCommandSource.LOCAL)
+            val owned = store.snapshot().playlist
+            bindings.startPlaylist(after, 1, PlaybackCommandSource.LOCAL)
+            assertNotSame(owned, store.snapshot().playlist)
+            assertEquals(after, store.snapshot().playlist)
+        }
+        verifyReplacement(songs, songs.reversed())
+        verifyReplacement(songs, songs.toMutableList().also {
+            it[2] = it[2].copy(lyricSyncEdited = true, matchedLyric = "edited")
+        })
+        val cached = songs.toMutableList().also {
+            it[1] = it[1].copy(lyricSyncEdited = false, originalTranslatedLyric = "cached")
+        }
+        verifyReplacement(cached, cached)
+    }
 
     @Test
     fun `new engine without restored state cannot inherit the released engine shuffle mode`() {

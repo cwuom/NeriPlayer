@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SpeakerGroup
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -192,20 +193,27 @@ class PlaybackOutputControlsTest {
     @Test
     fun iconAnnouncesTheDeviceAndListenTogetherWhenIdleAndRoomManagementWhenActive() {
         val active = mutableStateOf(false)
-        val deviceName = "Test speakers"
+        val speakerName = "Test speakers"
+        val headsetName = "Test headphones"
+        val device = mutableStateOf(speakerName to Icons.Default.SpeakerGroup)
         val listenTogetherLabel = context.getString(CoreR.string.listen_together_title)
         compose.setContent {
             MaterialTheme {
-                PlaybackOutputIcon(roomActive = active.value, device = deviceName to Icons.Default.SpeakerGroup)
+                PlaybackOutputIcon(roomActive = active.value, device = device.value)
             }
         }
 
         compose.onNode(
-            hasContentDescription(deviceName, substring = true) and
+            hasContentDescription(speakerName, substring = true) and
                 hasContentDescription(listenTogetherLabel, substring = true)
         ).assertIsDisplayed()
+        compose.runOnIdle { device.value = headsetName to Icons.Outlined.Headphones }
+        compose.onNodeWithContentDescription(headsetName, substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(speakerName, substring = true).assertDoesNotExist()
         compose.runOnIdle { active.value = true }
         compose.onNodeWithContentDescription(manageLabel).assertIsDisplayed()
-        compose.onNodeWithContentDescription(deviceName, substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(headsetName, substring = true).assertDoesNotExist()
+        compose.runOnIdle { active.value = false }
+        compose.onNodeWithContentDescription(headsetName, substring = true).assertIsDisplayed()
     }
 }

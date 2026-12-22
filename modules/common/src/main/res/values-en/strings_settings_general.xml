@@ -5,10 +5,10 @@
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No matching settings</string>
     <string name="settings_general">General</string>
-    <string name="settings_general_desc">Haptics, background service and interface scale</string>
-    <string name="settings_accounts_desc">Manage NetEase, Bilibili, and YouTube sign-in states</string>
+    <string name="settings_general_desc">Haptics, local music updates and logs</string>
+    <string name="settings_accounts_desc">Platform sign-in, music servers and sync</string>
     <string name="settings_personalization">Personalization</string>
-    <string name="settings_network">Network</string>
+    <string name="settings_network">Network &amp; Data</string>
     <string name="settings_bypass_proxy">Bypass Proxy</string>
     <string name="settings_bypass_proxy_desc">Ignore system proxy</string>
     <string name="settings_restart_hint">May need to restart app for best effect</string>
@@ -25,6 +25,8 @@
     <string name="settings_playback_idle_shutdown_desc">Remove notification after timeout; keep queue and progress</string>
     <string name="settings_prefer_high_refresh_rate">High Refresh Rate</string>
     <string name="settings_prefer_high_refresh_rate_desc">Request the highest refresh rate supported by this device. Power, thermal, and system settings can still limit it.</string>
+    <string name="settings_hide_tablet_navigation_bar">Hide system navigation bar in landscape</string>
+    <string name="settings_hide_tablet_navigation_bar_desc">For tablets only. Leave this off on car displays to keep vehicle controls accessible.</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Exit after being paused for</string>
     <string name="settings_playback_idle_shutdown_off">Never</string>
     <string name="settings_playback_background_recovery">Resume background playback</string>
@@ -79,8 +81,8 @@
     <string name="settings_display">Display Settings</string>
     <string name="settings_display_desc">Control cover, lyrics, and background display.</string>
     <string name="settings_home_hidden_notice">Home is hidden from the bottom bar while it has no sections to show.</string>
-    <string name="settings_playback">Playback Settings</string>
-    <string name="settings_playback_expand">Fades, progress memory, and audio output</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_playback_expand">Progress, transitions, sound output and background behavior</string>
     <string name="settings_playback_section_behavior">Playback Behavior</string>
     <string name="settings_playback_section_behavior_desc">Control playback state, progress memory, and disconnect handling.</string>
     <string name="settings_playback_section_audio_output">Audio Output</string>
@@ -170,7 +172,7 @@
     <string name="settings_usb_exclusive_floating_keep_alive">Floating window keep-alive</string>
     <string name="settings_usb_exclusive_floating_keep_alive_desc">Shows an invisible 1-pixel floating window during background playback, which helps on systems that freeze apps after the screen turns off and drop the DAC connection</string>
     <string name="settings_usb_exclusive_floating_keep_alive_permission">Needs the \"Display over other apps\" permission. Tap to grant.</string>
-    <string name="settings_usb_exclusive_page_desc">USB exclusive output settings</string>
+    <string name="settings_usb_exclusive_page_desc">Direct output to a USB DAC</string>
     <string name="settings_usb_exclusive_state_enabled">On</string>
     <string name="settings_usb_exclusive_state_disabled">Off</string>
     <string name="settings_usb_exclusive_device_section">USB Audio Device</string>
@@ -316,11 +318,11 @@
     <string name="settings_custom_background">Custom Background</string>
     <string name="settings_background_change">Change</string>
     <string name="settings_background_select">Select image</string>
-    <string name="settings_network_expand">Network and proxy options</string>
+    <string name="settings_network_expand">Proxy, name lookup, data usage and external access</string>
     <string name="settings_no_cache">No cache</string>
     <string name="settings_cache_unlimited">Unlimited</string>
-    <string name="settings_download_management">Download Management</string>
-    <string name="settings_download_expand">Audio quality, metadata, and download tasks</string>
+    <string name="settings_download_management">Downloads</string>
+    <string name="settings_download_expand">Quality, tasks, folder and file names</string>
     <string name="settings_download_progress">Download Progress</string>
     <string name="settings_download_songs_count" formatted="false">%d/%d songs</string>
     <string name="settings_download_manager">Download Manager</string>
@@ -352,8 +354,8 @@
     <string name="settings_download_parallelism">Download thread count</string>
     <string name="settings_download_parallelism_desc">Controls how many song download tasks can run at the same time, up to 8</string>
     <string name="settings_download_parallelism_current">Current: %1$d, max %2$d</string>
-    <string name="settings_storage_download_section">Download Directory</string>
-    <string name="settings_storage_download_section_desc">Choose where downloaded files are saved.</string>
+    <string name="settings_storage_download_section">Save Location</string>
+    <string name="settings_storage_download_section_desc">Where songs, lyrics, and covers go, and how files are named</string>
     <string name="settings_storage_filename_section">File Name Format</string>
     <string name="settings_storage_filename_section_desc">Control how downloaded files are named.</string>
     <string name="settings_storage_cache_limit_section">Cache Limit</string>
@@ -387,6 +389,9 @@
     <string name="settings_download_directory_migrating_stage_rewriting">Updating metadata references</string>
     <string name="settings_download_directory_migrating_stage_verifying">Verifying migrated files</string>
     <string name="settings_download_directory_migrating_stage_cleanup">Deleting verified old files</string>
+    <string name="settings_download_directory_migrating_stage_cleanup_checking">Checking migrated files</string>
+    <string name="settings_download_directory_migrating_stage_cleanup_repairing">Repairing migrated metadata</string>
+    <string name="settings_download_directory_migrating_stage_cleanup_rechecking">Rechecking migrated files</string>
     <string name="settings_download_directory_migrating_progress_bytes">Copied %1$s / %2$s</string>
     <string name="settings_download_directory_migrating_verification_progress_bytes">Verified %1$s / %2$s</string>
     <string name="settings_download_directory_migrating_current">Current: %1$s</string>

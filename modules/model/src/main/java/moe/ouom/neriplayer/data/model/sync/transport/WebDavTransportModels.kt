@@ -27,4 +27,7 @@ object WebDavArchiveObjectPolicy {
     private val strongETag = Regex("\"[!#-~\\u0080-\\u00ff]*\"")
     fun isOwnedPath(path: String): Boolean = ownedPath.matches(path)
     fun isStrongETag(etag: String): Boolean = strongETag.matches(etag)
+
+    /** ETag 没变能否说明字节没变：弱 ETag 只保证语义相同；坚果云不带引号的 ETag 随内容变化，可以使用 */
+    fun provesContent(etag: String): Boolean = etag.isNotBlank() && !etag.startsWith("W/", ignoreCase = true)
 }

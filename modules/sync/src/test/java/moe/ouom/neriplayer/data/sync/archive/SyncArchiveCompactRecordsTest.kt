@@ -128,6 +128,25 @@ class SyncArchiveCompactRecordsTest {
     }
 
     @Test
+    fun `records packed alone accept no legacy order and need complete literals`() {
+        val large = record(15, field(82, ByteArray(SyncCompactWire.BLOCK_BYTES + 1) { 65 }))
+        val packed = SyncArchiveCompactRecords.packAlone(large.inputStream(), temporaryFolder.newFolder()) {}.use { joined(it.mainParts) }
+        fun restore(content: ByteArray): ByteArray = ByteArrayOutputStream().also {
+            SyncArchiveCompactRecords.unpackAlone(content.inputStream(), it, large.size.toLong(), temporaryFolder.newFolder()) {}
+        }.toByteArray()
+        assertArrayEquals(large, restore(packed))
+        assertEquals(1, packed[8].toInt())
+        assertThrows(IllegalArgumentException::class.java) { restore(packed.clone().apply { this[8] = 2 }) }
+        assertThrows(IllegalArgumentException::class.java) { restore(packed.copyOf(9)) }
+        for (length in listOf(-1, SyncCompactWire.MAX_RECORD_BYTES + 1)) {
+            val invalid = ByteArrayOutputStream().also { DataOutputStream(it).run { writeByte(15); writeInt(length) } }.toByteArray()
+            assertThrows(IllegalArgumentException::class.java) {
+                SyncArchiveCompactRecords.packAlone(invalid.inputStream(), temporaryFolder.newFolder()) {}
+            }
+        }
+    }
+
+    @Test
     fun `rejects duplicate lyric bodies even with equal payload`() {
         val source = record(15, field(82, "duplicate".toByteArray()))
         SyncArchiveCompactRecords.pack(source.inputStream(), byteArrayOf().inputStream(), temporaryFolder.newFolder()) {}.use { packed ->

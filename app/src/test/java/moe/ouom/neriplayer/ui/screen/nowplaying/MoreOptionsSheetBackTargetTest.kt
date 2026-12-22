@@ -11,11 +11,10 @@ import org.junit.Test
 
 class MoreOptionsSheetBackTargetTest {
 
-    private fun owner(initialPage: MoreOptionsPage = MoreOptionsPage.MAIN) = MoreOptionsSheetOwner(
+    private fun owner() = MoreOptionsSheetOwner(
         scope = CoroutineScope(Dispatchers.Unconfined),
         hide = {},
         expand = {},
-        initialPage = initialPage,
         onDismiss = {}
     )
 
@@ -27,22 +26,12 @@ class MoreOptionsSheetBackTargetTest {
     @Test
     fun `sub pages go back to the main page`() {
         val owner = owner()
-        owner.open(MoreOptionsPage.SEARCH)
+        owner.open(MoreOptionsPage.ENCYCLOPEDIA)
 
         assertTrue(owner.canGoBackToMainPage)
         owner.back()
         assertEquals(MoreOptionsPage.MAIN, owner.page)
         assertFalse(owner.canGoBackToMainPage)
-    }
-
-    @Test
-    fun `a sheet opened straight on a sub page dismisses instead of showing the main page`() {
-        val owner = owner(initialPage = MoreOptionsPage.LYRIC_BEHAVIOR)
-
-        assertFalse(owner.canGoBackToMainPage)
-        owner.open(MoreOptionsPage.MAIN)
-        owner.open(MoreOptionsPage.FONT_SIZE)
-        assertTrue(owner.canGoBackToMainPage)
     }
 
     @Test
@@ -70,38 +59,11 @@ class MoreOptionsSheetBackTargetTest {
     }
 
     @Test
-    fun `a sheet opened straight on a sub page owns the back gesture because it dismisses`() {
-        val owner = owner(initialPage = MoreOptionsPage.LYRIC_BEHAVIOR)
-
-        assertTrue(owner.canPredictiveDismiss)
-    }
-
-    @Test
     fun `saving song info disables the predictive dismiss gesture`() {
         val owner = owner()
         owner.setEditSaving(true)
 
         assertFalse(owner.canPredictiveDismiss)
-    }
-
-    @Test
-    fun `metadata application keeps the search visible until completion`() {
-        val owner = owner()
-        owner.open(MoreOptionsPage.SEARCH)
-        owner.setMetadataApplying(true)
-
-        owner.back()
-        owner.dismiss()
-
-        assertEquals(MoreOptionsPage.SEARCH, owner.page)
-        assertFalse(owner.isDismissing)
-        assertFalse(owner.canGoBackToMainPage)
-        assertFalse(owner.canPredictiveDismiss)
-        assertFalse(owner.sheetGesturesEnabled)
-
-        owner.setMetadataApplying(false)
-        assertTrue(owner.canGoBackToMainPage)
-        assertTrue(owner.sheetGesturesEnabled)
     }
 
     @Test

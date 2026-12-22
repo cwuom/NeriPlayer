@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
-import moe.ouom.neriplayer.platform.search.api.client.CloudMusicSearchApi
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
@@ -12,7 +11,6 @@ import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsRepository
 import moe.ouom.neriplayer.platform.lyrics.repository.EditableLyricsMatcher
 import moe.ouom.neriplayer.platform.lyrics.repository.LrcLibLyricsRepository
-import moe.ouom.neriplayer.platform.lyrics.repository.QQMusicLyricsRepository
 import moe.ouom.neriplayer.platform.bilibili.playback.BiliPlaybackRepository
 import moe.ouom.neriplayer.platform.bilibili.skip.BiliVideoSkipRepository
 import moe.ouom.neriplayer.platform.bilibili.skip.sponsorblock.BiliSponsorBlockRepository
@@ -38,8 +36,6 @@ interface PlayerRepositoryDependencies {
     val youtubeMusicPlaybackRepository: YouTubeMusicPlaybackRepository
     val biliSponsorBlockRepository: BiliSponsorBlockRepository
     val biliVideoSkipRepository: BiliVideoSkipRepository
-    val cloudMusicSearchApi: CloudMusicSearchApi
-    val qqMusicSearchApi: QQMusicLyricsRepository
     val lrcLibClient: LrcLibLyricsRepository
     val amllTtmlClient: AmllLyricsRepository
     val editableLyricsMatcher: EditableLyricsMatcher

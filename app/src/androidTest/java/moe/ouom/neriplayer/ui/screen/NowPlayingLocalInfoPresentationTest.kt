@@ -153,7 +153,8 @@ class NowPlayingLocalInfoPresentationTest {
                                 onTranslationChange = { translation.value = it; translationChanges++ },
                                 onPhoneticChange = { phonetic.value = it; phoneticChanges++ },
                                 onOffsetCommit = {},
-                                onDismiss = {}
+                                onDismiss = {},
+                                calibration = {}
                             )
                         }
                     }

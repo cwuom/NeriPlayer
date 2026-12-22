@@ -4,10 +4,15 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 class ScreenInteractiveMonitorTest {
@@ -31,12 +36,32 @@ class ScreenInteractiveMonitorTest {
         monitor.start()
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        ShadowLooper.idleMainLooper()
         monitor.stop()
         monitor.stop()
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        ShadowLooper.idleMainLooper()
 
         assertEquals(listOf(true, false, true), states)
+    }
+
+    @Test
+    fun `waiting for the screen ends when it turns on or nobody watches it any more`() = runTest {
+        val monitor = ScreenInteractiveMonitor(context) {}
+        monitor.start()
+        ScreenInteractiveMonitor.awaitInteractive()
+
+        for (turnOn in listOf<() -> Unit>({ context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON)) }, monitor::stop)) {
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            ShadowLooper.idleMainLooper()
+            val waiting = launch { ScreenInteractiveMonitor.awaitInteractive() }
+            testScheduler.advanceUntilIdle()
+            assertFalse(waiting.isCompleted)
+
+            turnOn()
+            ShadowLooper.idleMainLooper()
+            testScheduler.advanceUntilIdle()
+            assertTrue(waiting.isCompleted)
+        }
     }
 }

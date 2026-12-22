@@ -60,13 +60,16 @@ object InsightFusion {
         val bpm = ordered.firstNotNullOfOrNull(TrackMood::bpm)
         val source = (origin ?: ordered.firstOrNull { it.tags.isNotEmpty() || it.bpm != null })?.source ?: return null
         val local = ordered.firstOrNull { it.source == InsightSource.Local }?.moods.orEmpty()
-        val added = if (origin?.source == InsightSource.Netease) local.filter { it.agreesWith(origin.moods) } else emptyList()
+        val original = origin?.moods.orEmpty()
+        val added = if (source == InsightSource.Netease) local.filter { it.weight > 0f && it.agreesWith(original) } else emptyList()
+        val moods = if (added.isEmpty()) original else blend(original, added)
+        val supplemented = added.any { share -> moods.any { it.mood == share.mood } }
         return TrackMood(
-            moods = if (added.isEmpty()) origin?.moods.orEmpty() else blend(origin?.moods.orEmpty(), added),
+            moods = moods,
             tags = tags,
             bpm = bpm,
             source = source,
-            supplement = InsightSource.Local.takeIf { added.isNotEmpty() }
+            supplement = InsightSource.Local.takeIf { supplemented }
         )
     }
 
@@ -76,8 +79,10 @@ object InsightFusion {
             val total = shares.sumOf { it.weight.toDouble() }.toFloat()
             for (share in shares) weights.merge(share.mood, share.weight / total * portion, Float::plus)
         }
-        add(platform, 1f - LOCAL_MOOD_SHARE)
-        add(local, LOCAL_MOOD_SHARE)
+        // 冲突项被过滤后，把它们的份额还给平台，避免把仅剩的微弱线索放大成主情绪
+        val localShare = LOCAL_MOOD_SHARE * local.sumOf { it.weight.toDouble() }.toFloat().coerceAtMost(1f)
+        add(platform, 1f - localShare)
+        add(local, localShare)
         val kept = weights.entries.sortedByDescending { it.value }.take(MAX_MOODS)
         val total = kept.sumOf { it.value.toDouble() }.toFloat()
         return kept.map { (mood, weight) -> MoodShare(mood, weight / total) }

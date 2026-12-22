@@ -65,6 +65,7 @@ internal enum class AppUpdateError {
     Verification,
     Storage,
     Install,
+    InstallAborted,
     Unknown
 }
 

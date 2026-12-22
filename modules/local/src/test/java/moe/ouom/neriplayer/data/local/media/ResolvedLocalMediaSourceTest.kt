@@ -91,6 +91,37 @@ class ResolvedLocalMediaSourceTest {
     }
 
     @Test
+    fun `sidecars only use a declared file for a matching or inaccessible MediaStore item`() {
+        val file = directory.newFile("declared.mp3").apply { writeText("audio") }
+        val candidate = readableDeclaredSong(file)
+        val verified = requireNotNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate))
+        assertEquals(original, verified.anchorFor(candidate, file.path))
+
+        mediaStorePath(path)
+        assertNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate))
+        mediaStorePath("")
+        val fallback = requireNotNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate))
+        assertEquals(file.path, fallback.reference)
+        assertEquals(original, fallback.unverifiedDeclaredReferenceFor(candidate, file.path))
+
+        val descriptor = mock(AssetFileDescriptor::class.java)
+        doReturn(descriptor).`when`(resolver).openAssetFileDescriptor(Uri.parse(original), "r")
+        assertNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate))
+        verify(descriptor).close()
+    }
+
+    @Test
+    fun `sidecar fallback requires a MediaStore audio item and a readable local file`() {
+        val candidate = readableDeclaredSong(directory.newFile("declared.mp3"))
+        listOf(null, "file:///song.mp3", "content://other/external/audio/media/7", original.substringBeforeLast('/'))
+            .forEach { uri ->
+                assertNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate.copy(mediaUri = uri)))
+            }
+        assertNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate.copy(localFilePath = null)))
+        assertNull(ResolvedLocalMediaSource.writableSidecarFile(context, candidate.copy(localFilePath = path)))
+    }
+
+    @Test
     fun `readable declared aliases compare complete canonical paths rather than their spelling`() {
         val file = directory.newFile("canonical.mp3").apply { writeText("audio") }
         val child = directory.newFolder("child")

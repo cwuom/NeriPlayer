@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 582" width="1080" height="582" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>Two ways a song is added</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="581" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">Two ways a song is added</text>
+<line x1="542" y1="56" x2="542" y2="562" stroke="#e7e7e7" stroke-width="1"/>
+<text x="280.0" y="66.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">A finished download</text>
+<text x="805.0" y="66.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="600">Music already on the phone</text>
+<rect x="60.0" y="94.0" width="440.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="280.0" y="118.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Files are in the user&#x27;s folder and verified (Section 5.2)</text>
+<rect x="585.0" y="84.0" width="440.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="805.0" y="108.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Folder: media library if possible, then list each folder</text>
+<text x="805.0" y="128.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Whole device: query the media library</text>
+<rect x="60.0" y="178.0" width="440.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="280.0" y="202.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Add the new files to the in-memory</text>
+<text x="280.0" y="222.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">snapshot, without listing the folder</text>
+<polygon points="585.0,207.0 598.0,188.0 1012.0,188.0 1025.0,207.0 1012.0,226.0 598.0,226.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="805.0" y="212.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">More than 256 songs?</text>
+<rect x="60.0" y="282.0" width="440.0" height="58.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="280.0" y="306.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Add or replace this one song in</text>
+<text x="280.0" y="326.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">the library; the screen updates</text>
+<rect x="585.0" y="282.0" width="210.0" height="58.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="690.0" y="306.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">No: read the tags</text>
+<text x="690.0" y="326.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">up to 24 in parallel</text>
+<rect x="815.0" y="272.0" width="210.0" height="78.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="920.0" y="296.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Yes: show the list first</text>
+<text x="920.0" y="316.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">slower parsing</text>
+<text x="920.0" y="336.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">in the preview</text>
+<rect x="60.0" y="386.0" width="210.0" height="98.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="165.0" y="410.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Database: only</text>
+<text x="165.0" y="430.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">changed rows</text>
+<text x="165.0" y="450.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">changes within</text>
+<text x="165.0" y="470.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">1.2 s are merged</text>
+<rect x="290.0" y="406.0" width="210.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="395.0" y="430.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Fast index: 1 shard</text>
+<text x="395.0" y="450.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">of 32 is rewritten</text>
+<rect x="585.0" y="406.0" width="440.0" height="58.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="805.0" y="430.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Preview, select, add to the library</text>
+<text x="805.0" y="450.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">remember the time of every file, selected or not</text>
+<rect x="60.0" y="520.0" width="440.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="280.0" y="544.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">A failed index write schedules a full scan</text>
+<rect x="585.0" y="520.0" width="440.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="805.0" y="544.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">Later refreshes read only new and changed files</text>
+<polyline points="280.0,132.0 280.0,178.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="280.0,236.0 280.0,282.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="280.0,340.0 280.0,362.0 165.0,362.0 165.0,386.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="280.0,340.0 280.0,362.0 395.0,362.0 395.0,406.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="805.0,142.0 805.0,188.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="805.0,226.0 805.0,248.0 690.0,248.0 690.0,282.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="805.0,226.0 805.0,248.0 920.0,248.0 920.0,272.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="805.0,464.0 805.0,520.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="395.0,464.0 395.0,520.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="690.0,340.0 690.0,406.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="920.0,350.0 920.0,406.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+</svg>

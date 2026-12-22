@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
 import android.app.Application
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
@@ -14,45 +13,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasImeAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
-import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
-import moe.ouom.neriplayer.ui.component.playback.MetadataSearchInput
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSheetTextField
 import moe.ouom.neriplayer.ui.theme.NeriTheme
-import moe.ouom.neriplayer.ui.viewmodel.ManualSearchState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,86 +65,6 @@ class ListenTogetherTextFieldTest {
 
     @Test
     fun materialDarkLabelsKeepTheirOutlineAndFieldBehavior() = verifyFields(UiStyle.Material, true)
-
-    @Test
-    fun metadataSearchInCleanLightKeepsHintFillAndSearchActions() = verifyMetadataSearch(dark = false)
-
-    @Test
-    fun metadataSearchInCleanDarkKeepsHintFillAndSearchActions() = verifyMetadataSearch(dark = true)
-
-    private fun verifyMetadataSearch(dark: Boolean) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val labelText = context.getString(CoreCommonR.string.search_keywords)
-        val state = mutableStateOf(ManualSearchState())
-        val searchActions = mutableListOf<Pair<String, String>>()
-        var clearFocus: () -> Unit = {}
-        var expectedFill = 0
-        composeRule.setContent {
-            NeriTheme(false, dark, false, "6750A4", uiStyle = UiStyle.Clean, animateColors = false) {
-                val view = LocalView.current
-                val focusManager = LocalFocusManager.current
-                val focusRequester = remember { FocusRequester() }
-                val colors = MaterialTheme.colorScheme
-                val surface = colors.surfaceContainerLow
-                val fill = colors.onSurface.copy(alpha = 0.06f).compositeOver(surface).toArgb()
-                SideEffect {
-                    hostView = view
-                    expectedFill = fill
-                    clearFocus = { focusManager.clearFocus(force = true) }
-                }
-                Surface(Modifier.fillMaxSize(), color = surface) {
-                    Column(Modifier.padding(24.dp)) {
-                        MetadataSearchInput(
-                            state = state.value,
-                            enabled = true,
-                            canSearch = state.value.keyword.isNotBlank(),
-                            focusRequester = focusRequester,
-                            onKeywordChange = { state.value = state.value.copy(keyword = it) },
-                            onSearch = { searchActions += "button" to state.value.keyword },
-                            onSearchSubmitted = { searchActions += "ime" to state.value.keyword }
-                        )
-                    }
-                }
-            }
-        }
-
-        val field = composeRule.onNode(hasSetTextAction())
-        val trailingSearch = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_search))
-        fun assertFill(stage: String) {
-            val label = composeRule.onNodeWithText(labelText, useUnmergedTree = true)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val bounds = field.fetchSemanticsNode().boundsInRoot
-            withFieldPixels { bitmap ->
-                val (besideLabel, insideField) = bitmap.labelPixels(label)
-                val body = bitmap.getPixel(bounds.center.x.toInt(), bounds.center.y.toInt())
-                assertTrue("Metadata search label has a fill gap: dark=$dark stage=$stage",
-                    colorDistance(besideLabel, insideField) < 0.025f)
-                assertTrue("Metadata search fill changed: dark=$dark stage=$stage",
-                    listOf(besideLabel, insideField, body).all { colorDistance(it, expectedFill) < 0.025f })
-            }
-        }
-
-        field.assertIsDisplayed().assertIsNotFocused()
-        trailingSearch.assertIsNotEnabled()
-        assertFill("empty")
-
-        field.performClick().assertIsFocused()
-        assertFill("focused")
-
-        field.performTextReplacement("Blue Hour")
-        field.assertTextContains("Blue Hour")
-        assertFill("focused with text")
-        field.assert(hasImeAction(ImeAction.Search))
-        field.performImeAction()
-        trailingSearch.assertIsEnabled().performClick()
-        composeRule.runOnIdle {
-            assertEquals(listOf("ime" to "Blue Hour", "button" to "Blue Hour"), searchActions)
-            clearFocus()
-        }
-
-        field.assertIsNotFocused().assertTextContains("Blue Hour")
-        assertFill("unfocused with text")
-    }
 
     @Test
     fun sharedInputsKeepAddressHintsAndMultilineInvitesWhileJoiningDisablesEditing() {

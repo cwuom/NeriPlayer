@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsCol
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsPositionX
 import moe.ouom.neriplayer.data.model.settings.lyrics.resolveFloatingLyricsPositionY
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 
 private val FloatingLyricsPreviewShape = RoundedCornerShape(18.dp)
 private val FloatingLyricsStageShape = RoundedCornerShape(14.dp)
@@ -332,9 +333,10 @@ private fun SingleLinePreview(
     scrolls: Boolean,
     content: @Composable () -> Unit
 ) {
+    val marquee = scrolls && LocalPageOnScreen.current
     Layout(
         content = {
-            Box(if (scrolls) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier) { content() }
+            Box(if (marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier) { content() }
         },
         modifier = Modifier.fillMaxWidth().clipToBounds()
     ) { measurables, constraints ->

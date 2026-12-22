@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen
 
-import androidx.compose.ui.graphics.Color
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.lyrics.offset.LYRIC_DEFAULT_OFFSET_STEP_MS
 import moe.ouom.neriplayer.lyrics.offset.MAX_LYRIC_DEFAULT_OFFSET_MS
@@ -16,7 +15,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.isLyricPhoneticSwitchChec
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.isLyricPhoneticSwitchEnabled
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricFontInputSyncAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricFontSizeDoneAction
-import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricOffsetTextColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricPhoneticHint
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricPhoneticSwitchAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricSecondaryToggleDescription
@@ -25,6 +23,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.lyricTranslationToggleCop
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.resolveLyricOffsetSliderRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -65,13 +64,10 @@ class NowPlayingLyricSettingsSheetTest {
     }
 
     @Test
-    fun `offset text and color preserve signed neutral behavior`() {
+    fun `offset text keeps its sign`() {
         assertEquals("+50 ms", formatLyricOffset(50))
         assertEquals("-50 ms", formatLyricOffset(-50))
         assertEquals("0 ms", formatLyricOffset(0))
-        assertEquals(Color.Red, lyricOffsetTextColor(50, Color.Red, Color.Green, Color.Blue))
-        assertEquals(Color.Green, lyricOffsetTextColor(-50, Color.Red, Color.Green, Color.Blue))
-        assertEquals(Color.Blue, lyricOffsetTextColor(0, Color.Red, Color.Green, Color.Blue))
     }
 
     @Test
@@ -92,9 +88,8 @@ class NowPlayingLyricSettingsSheetTest {
         assertEquals(CoreCommonR.string.settings_show_lyric_translation,
             lyricSecondaryToggleTitle(true, true)
         )
-        assertEquals(CoreCommonR.string.settings_show_lyric_translation_desc,
-            lyricSecondaryToggleDescription(false, false)
-        )
+        assertNull(lyricSecondaryToggleDescription(false, false))
+        assertNull(lyricSecondaryToggleDescription(true, true))
         assertEquals(CoreCommonR.string.lyrics_translation_use_phonetic_requires_translation,
             lyricPhoneticHint(false, true)
         )

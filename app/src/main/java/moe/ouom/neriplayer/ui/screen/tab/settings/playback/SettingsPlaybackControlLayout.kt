@@ -99,10 +99,7 @@ internal class PlaybackControlLayoutOwner {
 @Composable
 internal fun PlaybackControlLayoutSettings(
     preferences: PlaybackControlLayoutPreferences,
-    onPreferencesChange: (PlaybackControlLayoutPreferences) -> Unit,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    onPreferencesChange: (PlaybackControlLayoutPreferences) -> Unit
 ) {
     val owner = remember { PlaybackControlLayoutOwner() }
     owner.update(preferences, onPreferencesChange)
@@ -113,10 +110,7 @@ internal fun PlaybackControlLayoutSettings(
         title = stringResource(CoreCommonR.string.settings_nowplaying_control_placement),
         description = stringResource(CoreCommonR.string.settings_nowplaying_control_placement_desc),
         value = nowPlayingControlPlacementLabel(preferences.nowPlayingPlacement),
-        onClick = owner::openPlacement,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        onClick = owner::openPlacement
     )
     PlaybackControlLayoutListItem(
         targetId = "setting:nowplaying_control_size",
@@ -124,10 +118,7 @@ internal fun PlaybackControlLayoutSettings(
         title = stringResource(CoreCommonR.string.settings_nowplaying_control_size),
         description = stringResource(CoreCommonR.string.settings_nowplaying_control_size_desc),
         value = playbackControlSizeLabel(preferences.nowPlayingSize),
-        onClick = owner::openNowPlayingSize,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        onClick = owner::openNowPlayingSize
     )
     PlaybackControlLayoutListItem(
         targetId = "setting:lyrics_control_size",
@@ -135,10 +126,7 @@ internal fun PlaybackControlLayoutSettings(
         title = stringResource(CoreCommonR.string.settings_lyrics_control_size),
         description = stringResource(CoreCommonR.string.settings_lyrics_control_size_desc),
         value = playbackControlSizeLabel(preferences.lyricsSize),
-        onClick = owner::openLyricsSize,
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        onClick = owner::openLyricsSize
     )
     PlacementDialogHost(owner)
     NowPlayingSizeDialogHost(owner)
@@ -267,19 +255,11 @@ private fun PlaybackControlLayoutListItem(
     title: String,
     description: String,
     value: String,
-    onClick: () -> Unit,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    onClick: () -> Unit
 ) {
     ListItem(
         modifier = Modifier
-            .settingsHighlightTarget(
-                targetId = targetId,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
-            )
+            .settingsHighlightTarget(targetId)
             .settingsItemClickable(onClick = onClick),
         leadingContent = {
             Icon(

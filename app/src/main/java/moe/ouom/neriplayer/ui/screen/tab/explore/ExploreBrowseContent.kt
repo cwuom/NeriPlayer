@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.explore
 
+import moe.ouom.neriplayer.ui.component.control.FilterChip
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -27,10 +29,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.status.ContentStatePanel
+import moe.ouom.neriplayer.ui.component.status.YouTubeFeedFailurePanel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -48,15 +51,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
+import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreUiState
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
-import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistCard
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.R as AppR
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LibraryMusic
 
 internal data class NeteaseBrowseState(
     val selectedTag: String,
@@ -65,10 +73,19 @@ internal data class NeteaseBrowseState(
     val error: String?
 )
 
+@Composable
+internal fun ExploreUiState.neteaseBrowseState() = NeteaseBrowseState(
+    selectedTag = selectedTag,
+    playlists = playlists,
+    loading = loading,
+    error = error?.asString()
+)
+
 internal data class YouTubeBrowseState(
     val playlists: List<YouTubeMusicPlaylist>,
     val loading: Boolean,
-    val error: String?
+    val error: String?,
+    val signInHelps: Boolean = false
 )
 
 internal val ExploreBrowseContentMaxWidth = 1240.dp
@@ -89,6 +106,7 @@ internal fun NeteaseDefaultContent(
     favoriteKeys: Set<String>,
     onTagSelected: (String) -> Unit,
     onPlay: (PlaylistSummary) -> Unit,
+    onShowSnackbar: (String) -> Unit,
     tagChipSelectedAlpha: Float,
     tagChipUnselectedAlpha: Float,
     tagChipBorderAlpha: Float,
@@ -172,7 +190,8 @@ internal fun NeteaseDefaultContent(
                 PlaylistCard(
                     playlist = playlist,
                     isFavorite = favoriteKeys.contains("netease:${playlist.id}"),
-                    onClick = { onPlay(playlist) }
+                    onClick = { onPlay(playlist) },
+                    onShowSnackbar = onShowSnackbar
                 )
             }
         } else if (browse.loading) {
@@ -210,6 +229,10 @@ internal fun ExploreTagChip(
     borderAlpha: Float,
     icon: ImageVector? = null
 ) {
+    if (NeriDesign.isClean) {
+        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) })
+        return
+    }
     ExploreGlassPillSurface(
         fallbackColor = tagContainerColor(selected, selectedAlpha, unselectedAlpha),
         tintColor = tagTintColor(selected),
@@ -271,6 +294,7 @@ private fun ExploreTagIcon(icon: ImageVector?) {
 @Composable
 internal fun YouTubeMusicExploreContent(
     browse: YouTubeBrowseState,
+    onSignIn: () -> Unit,
     onRetry: () -> Unit,
     onClick: (YouTubeMusicPlaylist) -> Unit,
     offlineMode: Boolean,
@@ -297,17 +321,13 @@ internal fun YouTubeMusicExploreContent(
                     .padding(bottom = miniPlayerHeight),
                 Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        browse.error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    HapticTextButton(onClick = onRetry) {
-                        Text(stringResource(CoreCommonR.string.action_retry))
-                    }
-                }
+                YouTubeFeedFailurePanel(
+                    reason = browse.error,
+                    signInHelps = browse.signInHelps,
+                    onSignIn = onSignIn,
+                    onRetry = onRetry,
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
             }
         }
         browse.playlists.isEmpty() -> {
@@ -317,9 +337,11 @@ internal fun YouTubeMusicExploreContent(
                     .padding(bottom = miniPlayerHeight),
                 Alignment.Center
             ) {
-                Text(
-                    stringResource(AppR.string.youtube_explore_no_playlists),
-                    style = MaterialTheme.typography.bodyLarge
+                ContentStatePanel(
+                    icon = Icons.Outlined.LibraryMusic,
+                    title = stringResource(AppR.string.home_feed_empty_title),
+                    message = stringResource(AppR.string.youtube_explore_no_playlists),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
                 )
             }
         }

@@ -11,8 +11,11 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
+import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
+import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
-import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
+import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
@@ -39,8 +42,30 @@ internal data class LoadedLyricsState(
     val confirmedLyricsKey: NowPlayingConfirmedLyricsKey? = null
 ) {
     // 高级歌词与完整显示快照共用寿命，重开可复用结果，内容 copy 则建立新准备状态
-    val advancedLyricsPreparation = AdvancedLyricsPreparationCache()
+    var advancedLyricsPreparation = AdvancedLyricsPreparationCache()
+        private set
+
+    /** 换上逐词时间。新歌词排好版之前继续显示原来的，同一份歌词不能闪成空白 */
+    fun withWordTimes(aligned: AlignedLyrics): LoadedLyricsState {
+        // 单独给了翻译或者清空过翻译时，原文里自带的那份一直不显示
+        val timed = if (rawTranslatedLyrics == null) aligned.lyrics else aligned.lyrics.map { it.copy(translation = null) }
+        return copy(
+            // 高级歌词会直接解析网易云的逐词原文，留着它就看不到新的时间
+            rawLyrics = rawLyrics?.takeUnless(::isNeteaseYrc),
+            lyrics = timed,
+            // 翻译原文里还是旧的行时间，重新解析会配错行，只用已经跟着原文走的那一份；空白表示用户清空过
+            rawTranslatedLyrics = rawTranslatedLyrics?.takeIf(String::isBlank),
+            translatedLyrics = aligned.follow(translatedLyrics),
+            phoneticLyrics = aligned.follow(phoneticLyrics),
+            plainLyrics = timed.flattenWordTimedEntries(),
+            plainTranslatedLyrics = aligned.follow(plainTranslatedLyrics),
+            embeddedPhoneticLyrics = aligned.follow(embeddedPhoneticLyrics)
+        ).also { it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) }
+    }
 }
+
+internal fun LoadedLyricsState.effectivePhoneticLyrics(): List<LyricEntry> =
+    resolveEffectivePhoneticLyrics(rawPhoneticLyrics, phoneticLyrics, embeddedPhoneticLyrics)
 
 internal enum class ManagedLyricVariant(
     val localText: (LocalLyricsScanMetadata) -> String?,
@@ -100,30 +125,30 @@ private fun fallbackManagedLyricText(
 ): String? = indexed?.text ?: local?.text ?: stored
 
 internal fun resolveNowPlayingLyricText(
-    isManagedLocalDownload: Boolean,
-    localLyrics: LocalLyricsScanMetadata?,
-    downloadedLyrics: DownloadedLyricsBundle?,
-    localLyric: String?,
-    storedLyric: String?,
-    downloadedLyric: String?,
+    song: SongItem?,
+    managed: Boolean,
+    local: LocalLyricsScanMetadata?,
+    downloaded: DownloadedLyricsBundle?,
     variant: ManagedLyricVariant
 ): String? {
-    return if (isManagedLocalDownload) {
-        resolveManagedDownloadFastLyricText(
-            localLyrics = localLyrics,
-            downloadedLyrics = downloadedLyrics,
-            storedLyric = storedLyric,
-            variant = variant
-        )
+    song.confirmedLyricFor(variant)?.let { return it }
+    val stored = song.storedLyricFor(variant)
+    val text = if (managed) {
+        resolveManagedDownloadFastLyricText(local, downloaded, stored, variant)
     } else {
-        resolveLyricTextForPlayback(
-            isManagedLocalDownload = false,
-            localLyric = localLyric,
-            storedLyric = storedLyric,
-            downloadedLyric = downloadedLyric
-        )
+        resolveLyricTextForPlayback(false, local.lyricFor(variant), stored, downloaded.lyricFor(variant))
     }
+    if (variant != ManagedLyricVariant.TRANSLATED || text != "") return text
+    if (hasTranslationSidecar(local, downloaded)) return text
+    // 本地导入用空串记录没有独立译文，快读和后台扫描都可能回填它，不能因此清掉双语歌词里的译文
+    return text.takeUnless { song.hasMissingTranslationBaseline() }
 }
+
+private fun hasTranslationSidecar(local: LocalLyricsScanMetadata?, downloaded: DownloadedLyricsBundle?): Boolean =
+    local?.hasTranslatedSidecar == true || downloaded?.hasTranslatedSidecar == true
+
+private fun SongItem?.hasMissingTranslationBaseline(): Boolean =
+    this != null && originalTranslatedLyric == "" && matchedTranslatedLyric == null && isLocalSong()
 
 internal fun buildNowPlayingFastLyricsState(
     rawLyrics: String?,
@@ -153,7 +178,7 @@ internal fun buildNowPlayingFastLyricsState(
 
 private fun parseFastLyric(raw: String?, bypass: Boolean): List<LyricEntry> {
     if (raw.isNullOrBlank() || bypass) return emptyList()
-    return parseNeteaseLyricsAuto(raw)
+    return parsePlaybackLyricTimeline(raw)
 }
 
 internal fun buildPreferredLyricSourceState(
@@ -174,13 +199,8 @@ internal fun buildPreferredLyricSourceState(
 /**
  * 为当前曲目建立无需磁盘访问的首帧歌词快照
  */
-internal fun buildNowPlayingImmediateLyricsState(song: SongItem?): LoadedLyricsState {
-    return overlayConfirmedUserLyrics(song, buildNowPlayingFastLyricsState(
-        rawLyrics = song.storedLyricFor(ManagedLyricVariant.ORIGINAL),
-        rawTranslatedLyrics = song.storedLyricFor(ManagedLyricVariant.TRANSLATED),
-        rawPhoneticLyrics = song.storedLyricFor(ManagedLyricVariant.ROMANIZED)
-    ))
-}
+internal fun buildNowPlayingImmediateLyricsState(song: SongItem?): LoadedLyricsState =
+    buildFastState(song, managed = false, local = null, downloaded = null)
 
 internal fun buildNowPlayingInitialLyricsState(
     song: SongItem?,

@@ -67,7 +67,7 @@ internal fun rememberStartupNavigationRoutes(
 @Composable
 internal fun AppStartupDestinationEffect(
     navController: NavHostController,
-    currentRoute: String?,
+    observedRoute: () -> String?,
     showHomeTab: Boolean,
     effectiveStartDestination: String,
     defaultStartDestination: String?,
@@ -77,7 +77,7 @@ internal fun AppStartupDestinationEffect(
         mutableStateOf(defaultStartDestination == null)
     }
     val input = AppStartupDestinationInput(
-        currentRoute = currentRoute,
+        currentRoute = observedRoute(),
         showHomeTab = showHomeTab,
         effectiveStartDestination = effectiveStartDestination,
         defaultStartDestination = defaultStartDestination,

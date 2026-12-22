@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.resolver.netease
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliStoredPlaybackIds
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +70,15 @@ class PlayerManagerNeteaseAutoSourceSwitchTest {
 
         assertTrue(key.startsWith("bili-auto-"))
         assertFalse(key.startsWith("netease-"))
+    }
+
+    @Test
+    fun neteaseAutoBiliIdsOrNull_readsBackTheVideoOfItsOwnKeysOnly() {
+        val key = buildNeteaseAutoBiliCacheKey("BV1UyuRz5ERv", 31144021363L, biliStream(id = 30280))
+
+        assertEquals(BiliStoredPlaybackIds("BV1UyuRz5ERv", 31144021363L), neteaseAutoBiliIdsOrNull(key))
+        assertEquals(null, neteaseAutoBiliIdsOrNull("bili-BV1UyuRz5ERv-31144021363-high"))
+        assertEquals(null, neteaseAutoBiliIdsOrNull("bili-auto-BV1UyuRz5ERv-99999999999999999999-id-30280"))
     }
 
     @Test

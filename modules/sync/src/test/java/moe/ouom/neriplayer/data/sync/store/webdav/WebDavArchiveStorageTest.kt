@@ -33,6 +33,19 @@ class WebDavArchiveStorageTest {
         assertEquals(state, reopened.archiveGcState(target))
     }
 
+    @Test fun `object receipts survive reopen per target and ignore damaged lines`() {
+        val prefs = MemorySyncPreferences()
+        val paths = (0 until 3).map { "neriplayer-sync-v4-${it.toString().repeat(64)}.zst" }
+        val storage = WebDavStorage(prefs.preferences)
+        assertEquals(emptyMap<String, String>(), storage.archiveReceipts(target))
+        storage.saveArchiveReceipts(target, mapOf(paths[0] to "\"one\"", paths[1] to "\"two\\nlines\"".replace("\\n", "\n"), paths[2] to "\"a\tb\"", "notes.txt" to "\"x\""))
+        val reopened = WebDavStorage(prefs.restart().preferences)
+        assertEquals(mapOf(paths[0] to "\"one\"", paths[2] to "\"a\tb\""), reopened.archiveReceipts(target))
+        assertEquals(emptyMap<String, String>(), reopened.archiveReceipts(scope(manifestUrl, "another-account")))
+        reopened.saveArchiveReceipts(target, emptyMap())
+        assertEquals(emptyMap<String, String>(), reopened.archiveReceipts(target))
+    }
+
     @Test fun `a captured account scope stays fixed while active preferences change`() {
         val prefs = MemorySyncPreferences()
         val storage = WebDavStorage(prefs.preferences)

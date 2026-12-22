@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -43,6 +44,11 @@ class AppUpdateConfirmationEffectTest {
 
     private fun confirmIntent() = Intent(CONFIRM_INSTALL_ACTION)
 
+    private fun consumeSession(intent: Intent): AppUpdateConfirmation {
+        consumed += intent
+        return AppUpdateConfirmation.Session
+    }
+
     private fun setEffect(
         confirmation: Intent?,
         context: Context,
@@ -54,7 +60,8 @@ class AppUpdateConfirmationEffectTest {
                 AppUpdateConfirmationEffect(
                     confirmation = confirmation,
                     isResumed = isResumed,
-                    onConsumed = { consumed += it },
+                    onConsumed = ::consumeSession,
+                    onApkResult = { error("unexpected APK result") },
                     onUnavailable = { unavailable++ }
                 )
             }
@@ -118,7 +125,8 @@ class AppUpdateConfirmationEffectTest {
                 AppUpdateConfirmationEffect(
                     confirmation = intent,
                     isResumed = resumed,
-                    onConsumed = { consumed += it },
+                    onConsumed = ::consumeSession,
+                    onApkResult = { error("unexpected APK result") },
                     onUnavailable = { unavailable++ }
                 )
             }
@@ -132,6 +140,40 @@ class AppUpdateConfirmationEffectTest {
 
         assertSame(intent, shadowOf(activity).nextStartedActivity)
         assertEquals(listOf(intent), consumed)
+    }
+
+    @Test
+    fun `APK retry reports cancellation and does not reopen a consumed request`() {
+        val intent = Intent(Intent.ACTION_VIEW)
+        var resumed by mutableStateOf(true)
+        val results = mutableListOf<Boolean>()
+        composeRule.setContent {
+            AppUpdateConfirmationEffect(
+                confirmation = intent,
+                isResumed = resumed,
+                onConsumed = {
+                    if (it in consumed) null else {
+                        consumed += it
+                        AppUpdateConfirmation.Apk
+                    }
+                },
+                onApkResult = { results += it },
+                onUnavailable = { unavailable++ }
+            )
+        }
+        composeRule.waitForIdle()
+        val host = shadowOf(activity)
+        assertSame(intent, host.nextStartedActivityForResult.intent)
+        composeRule.runOnIdle {
+            resumed = false
+            host.receiveResult(intent, Activity.RESULT_CANCELED, null)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { resumed = true }
+        composeRule.waitForIdle()
+        assertEquals(listOf(false), results)
+        assertNull(host.nextStartedActivityForResult)
+        assertEquals(0, unavailable)
     }
 
     @Test

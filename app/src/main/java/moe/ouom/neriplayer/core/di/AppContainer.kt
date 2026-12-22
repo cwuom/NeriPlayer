@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.di
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
+import moe.ouom.neriplayer.platform.autoeq.AutoEqRepository
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicResourceInterceptor
@@ -96,6 +97,8 @@ import moe.ouom.neriplayer.platform.youtube.auth.mergeYouTubeAuthCookieUpdates
 import moe.ouom.neriplayer.data.auth.youtube.YouTubeAuthRotationWorker
 import moe.ouom.neriplayer.data.model.youtube.auth.YOUTUBE_MUSIC_ORIGIN
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
+import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.data.playlist.favorite.NeteasePlaylistFavoriteSync
 import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
 import moe.ouom.neriplayer.data.playlist.sort.LocalPlaylistSortRepository
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
@@ -119,6 +122,7 @@ import moe.ouom.neriplayer.data.settings.bootstrap.synchronizeBootstrapSettingsS
 import moe.ouom.neriplayer.data.settings.playback.persistPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.navigation.synchronizeStartDestinationSnapshot
 import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.bootstrap.toBootstrapSettingsSnapshot
 import moe.ouom.neriplayer.data.settings.playback.toPlaybackPreferenceSnapshot
@@ -302,6 +306,9 @@ object AppContainer {
 
     // 基础 Repo
     val settingsRepo by lazy { SettingsRepository(application) }
+    internal val autoEqRepository by lazy {
+        AutoEqRepository(sharedOkHttpClient, application.cacheDir.resolve("autoeq"))
+    }
     val listenTogetherPreferences by lazy { ListenTogetherPreferences(application) }
     val neteaseCookieRepo by lazy { NeteaseCookieRepository(application) }
     val biliCookieRepo by lazy { BiliCookieRepository(application) }
@@ -488,6 +495,20 @@ object AppContainer {
     internal val neteaseFavoriteSync by lazy {
         moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
             LocalPlaylistRepository.getInstance(application)
+        }
+    }
+
+    internal val neteasePlaylistFavoriteSync by lazy {
+        NeteasePlaylistFavoriteSync(
+            scope = scope,
+            local = FavoritePlaylistRepository.getInstance(application),
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.playback.neteasePlaylistSyncEnabled)
+        ) {
+            val client = neteaseClient
+            neteaseCookieRepo.withCurrentCookies { cookies ->
+                client.setPersistedCookies(cookies)
+                client.openFavoriteSession()
+            }
         }
     }
 

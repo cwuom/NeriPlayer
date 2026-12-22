@@ -35,6 +35,7 @@
     <string name="app_update_error_verification">The downloaded file failed verification and was discarded</string>
     <string name="app_update_error_storage">Not enough storage, or the file could not be written</string>
     <string name="app_update_error_install">The system did not finish the install</string>
+    <string name="app_update_error_install_aborted">Installation stopped. Tap Retry to open the APK in the system installer.</string>
     <string name="app_update_error_unknown">Something unexpected went wrong while updating</string>
     <string name="app_update_notes_title">What is new</string>
     <string name="app_update_notes_expand">Show full changelog</string>

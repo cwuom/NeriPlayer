@@ -16,10 +16,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
 @Composable
 internal fun ListeningMcpSettings(
-    repository: SettingsRepository,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: () -> Unit
+    repository: SettingsRepository
 ) {
     val setting = AutoSettingsSchema.network.listeningMcpPort
     val stored by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = null)
@@ -38,7 +35,6 @@ internal fun ListeningMcpSettings(
                     if (on) stored?.let { ListeningMcpService.start(context, it) } else ListeningMcpService.stop(context)
                 })
         },
-        highlightTargetId = highlightTargetId, highlightPulse = highlightPulse, onHighlightFinished = onHighlightFinished,
         onClick = { show = true }
     )
     if (show) {

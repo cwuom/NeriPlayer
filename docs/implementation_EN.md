@@ -181,7 +181,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Now Playing, Lyrics, artist detail and Settings limit content width on tablets and adjust the bottom action area.
 - Landscape uses a left navigation rail, and portrait uses bottom navigation.
 - The rail shows a label only for the selected item, and its option group is vertically centered.
-- Landscape hides system navigation. An edge swipe reveals it temporarily, and portrait restores it.
+- The system navigation bar stays visible by default. The main window and dialogs hide it only in landscape when the user enables “Hide system navigation bar in landscape” on this device, the smallest width is at least 600 dp, and safe mode is off. Car mode and devices that declare the automotive feature always keep the bar visible. Settings backups omit this preference.
 - The tablet mini player adds previous and next buttons. Narrow windows keep only play/pause and swipe.
 - Portrait Now Playing limits artwork and control widths to leave room for lyrics.
 - The portrait Lyrics page uses a centered reading pane and compact controls.
@@ -239,8 +239,10 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - On-device analysis reads local files or complete audio from the playback cache, skipping cache entries playback has given up on. Its data source has no upstream, so it cannot cause network requests. Lyrics already on the device are read first; only with NetEase as the source are missing ones read the same way as on the playback page. Plain lyrics carry invented timestamps spread evenly until the very end of the song, so they only inform the moods, and section boundaries come from the audio. Entering power saving mode stops decoding and analysis, which start over afterwards. Analysis is dropped when the decoded length does not match playback or exceeds 15 minutes.
 - Demuxing drives the media3 extractors directly and decoding prefers the bundled FFmpeg, the same code the player uses. The platform `MediaExtractor` cannot read 96 kHz FLAC inside MP4 (the sample rate does not fit its field and is written as 0), so high-resolution downloads used to never get a result. `MediaCodec` is used only for formats the bundled decoder lacks.
 - `DownloadedInsightWorker` analyses downloaded songs that have no result yet while the device is charging and the battery is not low, reading only local files and lyrics. Each run lasts up to eight minutes and continues later; unplugging stops it at once. When the downloaded file is a different recording from the one that was played, the result for the audio actually played is kept.
-- `audio/analysis` in `:playback:logic` extracts loudness, bands, pitch classes, and onsets in cells of about 0.37 seconds. High points are found in three steps. Every candidate section is scored on the rise at its opening, brightness, section boundaries, length, and repeated lyrics; when lyrics exist, boundaries fall only on lyric lines. Melody recurrence then locates each repeat, and evidence is weighed against position to pick the main one. Finally, other sections with nearly as much evidence are added, up to 4 marks including the main one. Moods are placed by arousal and valence, with the wording of the lyrics contributing to both.
-- The weights were fitted on 95 songs with platform labels. In ten-fold cross-validation on the 65 songs labelled to the millisecond, the labelled chorus is found for 83% of songs with lyrics (intersection over union of at least 0.3), and the main chorus is the labelled pass for 54%; without lyrics the figures are 72% and 42%. Marking sections with similar evidence raises the share of songs with at least one hit on the same set from 85% to 92%, and from 77% to 85% without lyrics (this step was not cross-validated), at about 3 marks per song.
+- `audio/analysis` in `:playback:logic` extracts loudness, bands, pitch classes, and onsets in cells of about 0.37 seconds. High points are found in three steps. Every candidate section is scored on the rise at its opening, brightness, section boundaries, length, and repeated lyrics; when lyrics exist, boundaries fall only on lyric lines. Melody recurrence then locates each repeat, and evidence is weighed against position to pick the main one. Finally, other sections with nearly as much evidence are added, up to 4 marks including the main one.
+- Local mood analysis first checks for musical variation. Onset density and speed contribute to arousal. For evenly spaced onsets without alternating accents, autocorrelation checks whether a single onset can represent one beat. Valence draws on attack strength, beat regularity, spectral bands and major versus minor triads. Bright, dense passages lean toward tension when accents, a steady beat and major chords provide little support for a positive mood. Nearby negation suppresses a match, repeated lines count at most twice, and the combined shift in valence is bounded before individual moods get a boost. When lyrics are missing, the title without bracketed notes counts at half the weight of a lyric line. Neither titles nor lyrics can give silence or steady tones a mood.
+- Local revision 6 recomputes old moods and retains chorus results from revisions 3 through 5 for the same recording. NetEase tags match as whole entries and synonyms count once. With NetEase moods enabled, playback refreshes the encyclopedia if a tag in a revision 1 record matches the expanded vocabulary. When blending results, the platform keeps the share of conflicting local labels so weak matches retain their original influence.
+- The chorus weights were fitted on 95 songs with platform labels. In ten-fold cross-validation on the 65 songs labelled to the millisecond, the labelled chorus is found for 83% of songs with lyrics (intersection over union of at least 0.3), and the main chorus is the labelled pass for 54%; without lyrics the figures are 72% and 42%. Marking sections with similar evidence raises the share of songs with at least one hit on the same set from 85% to 92%, and from 77% to 85% without lyrics (this step was not cross-validated), at about 3 marks per song.
 - Results are stored in `track_insight`, one row per song and source. A write updates only the part that was just computed, so the analysis during playback and the one while charging cannot overwrite each other. The UI only observes that table, so switching the source needs no new analysis. When the algorithm changes, raise `LocalInsightAnalysis.REVISION`; old results are recomputed on the next play or charge.
 - `ui/component/playback/progress` draws the chorus in the progress bar: the outline comes from the primary mood, the colours blend up to three moods, and only the mark being played ripples; secondary marks have half the height and tint. While playback is away from every mark the track shape does not change and its path is reused.
 
@@ -270,6 +272,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Separation slides over windows of about 6 seconds, works ahead of playback, and keeps the vocals. When it falls behind, the original plays without interruption.
 - Sources at 88.2 kHz and above are downsampled before separation. The accompaniment is the original samples minus the vocals, so high-frequency content is kept.
 - The manifest, model, and inference runtime are downloaded from a GitHub Release or imported from files. The runtime's SHA-256 is pinned in the app, and it is loaded only after it passes the check.
+- Karaoke and lyric alignment share one runtime. If ARM64 CPU features are unavailable, lack `atomics`, or list `sme2` without `sme`, both use the separate `arm64-v8a-baseline` package from `vocal-separation-v4` and reuse the same models. If every core has `atomics` and `sme` and none has `sme2`, the `arm64-v8a-sme` package is preferred; an installed original package keeps working and is replaced with the next model download or import. If the accelerated package cannot be downloaded or fails verification, the installed original stays in use, or the original is installed instead. If its files are changed later, they are deleted before loading and the original is used. If intact files cannot be loaded, the device stops choosing that accelerated build; after an app restart it uses the original, which is downloaded if it is not installed. For offline import on those devices, select the [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) alongside the karaoke files or the lyric timing offline pack.
 - The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
 
 ### USB exclusive playback
@@ -410,10 +413,10 @@ Automatic sync:
 - When both providers are enabled, WebDAV starts 10 seconds later.
 - The auto sync setting and sync-format upgrade approval decide whether the work may run.
 
-### GitHub sync and the V4 archive
+### GitHub sync and the V5 archive
 
 - Archives use a Protobuf record stream with ZSTD content chunks, each compressed object at most 2 MiB.
-- A root manifest commits the complete snapshot, and unchanged chunks are reused without re-uploading.
+- A root manifest commits the complete snapshot. Each lyric is stored once, and later syncs upload only changed records and new lyrics.
 - Repositories store raw binary bodies, read through the raw endpoint pinned to a fixed remote commit.
 - Base64 in API requests is only a transport envelope.
 
@@ -425,12 +428,12 @@ The commit path depends on the current changes, not on total archive size:
 
 ### Sync format upgrade
 
-- New installations default to V4.
+- New installations default to V5.
 - Existing installations with a configured sync target show the upgrade dialog on first launch of the new version.
-- Newly configured targets prompt for an upgrade when traditional cloud data or V3 is detected.
+- Newly configured targets prompt for an upgrade when traditional cloud data, V3, or V4 is detected.
 - The new format is not backward compatible. Update every participating device before confirming.
 - Confirming syncs immediately and migrates that target's cloud data, preserving all legacy lyrics.
-- After a target reaches V4, its upgrade prompt disappears. Failures and cancellations can be retried.
+- After a target reaches V5, its upgrade prompt disappears. Failures and cancellations can be retried.
 - While an upgrade is deferred, the app stays usable and sync for that target is paused.
 - The client cannot verify the versions of offline devices automatically.
 
@@ -468,6 +471,9 @@ Recovery and cancellation:
 - The download directory index keeps a snapshot cache and sidecar references, reducing SAF directory walks.
 - An empty directory read does not clear an existing index.
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
+- Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
+- When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.
 

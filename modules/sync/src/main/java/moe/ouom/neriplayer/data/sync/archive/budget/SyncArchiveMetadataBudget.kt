@@ -2,7 +2,6 @@
 
 package moe.ouom.neriplayer.data.sync.archive.budget
 
-import java.io.IOException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.protobuf.ProtoBuf
 
@@ -27,7 +26,7 @@ internal class SyncArchiveMetadataBudget(private val limits: SyncArchiveMetadata
     }
 
     fun addObject() {
-        if (objects == limits.maxObjects) throw IOException("Sync retained objects exceed safe capacity")
+        if (objects == limits.maxObjects) throw SyncArchiveCapacityException("Sync retained objects exceed safe capacity")
         objects++
     }
 
@@ -46,7 +45,7 @@ internal class SyncArchiveMetadataBudget(private val limits: SyncArchiveMetadata
     }
 
     private fun reserveBytes(size: Long) {
-        if (size > limits.maxPayloadBytes - payloadBytes) throw IOException("Sync retained payload exceeds safe capacity")
+        if (size > limits.maxPayloadBytes - payloadBytes) throw SyncArchiveCapacityException("Sync retained payload exceeds safe capacity")
         payloadBytes += size
     }
 }

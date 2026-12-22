@@ -45,21 +45,27 @@ internal fun androidCarMediaLibrary(context: Context): CarMediaLibrary {
 }
 
 internal fun CarLibraryItem.toAndroidMediaItem(context: Context): MediaBrowser.MediaItem {
-    val localizedContext = LanguageManager.applyLanguage(context)
+    return MediaBrowser.MediaItem(
+        toMediaDescription(LanguageManager.applyLanguage(context)),
+        if (isPlayable) MediaBrowser.MediaItem.FLAG_PLAYABLE else MediaBrowser.MediaItem.FLAG_BROWSABLE,
+    )
+}
+
+private fun CarLibraryItem.toMediaDescription(
+    context: Context,
+    localAlbumNames: Set<String>? = null
+): MediaDescription {
     val builder = MediaDescription.Builder()
         .setMediaId(mediaId)
         .setTitle(title.take(CAR_MEDIA_TEXT_LIMIT))
         .setSubtitle(subtitle?.take(CAR_MEDIA_TEXT_LIMIT))
-        .setDescription((song?.displayAlbum(localizedContext) ?: description)?.take(CAR_MEDIA_TEXT_LIMIT))
+        .setDescription((song?.displayAlbum(context, localAlbumNames) ?: description)?.take(CAR_MEDIA_TEXT_LIMIT))
         .setExtras(Bundle().apply {
             putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1)
             putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1)
         })
     song?.let { builder.setIconUri(CarArtworkProvider.uriFor(context, it)) }
-    return MediaBrowser.MediaItem(
-        builder.build(),
-        if (isPlayable) MediaBrowser.MediaItem.FLAG_PLAYABLE else MediaBrowser.MediaItem.FLAG_BROWSABLE,
-    )
+    return builder.build()
 }
 
 /**
@@ -79,7 +85,11 @@ internal fun carMediaSessionQueue(
     currentItemTitleOverride: String? = null,
     currentItemSubtitleOverride: String? = null,
 ): List<MediaSession.QueueItem> {
-    return carQueueWindow(carQueueEntries(songs), selectedIndex).map { entry ->
+    val window = carQueueWindow(carQueueEntries(songs), selectedIndex)
+    if (window.isEmpty()) return emptyList()
+    val localized = LanguageManager.applyLanguage(context)
+    val localAlbumNames = LocalFilesPlaylist.candidateNames(localized)
+    return window.map { entry ->
         val song = entry.song
         val isCurrent = entry.index == selectedIndex
         val item = CarLibraryItem(
@@ -93,7 +103,7 @@ internal fun carMediaSessionQueue(
             description = song.album,
             song = song,
         )
-        MediaSession.QueueItem(item.toAndroidMediaItem(context).description, entry.id)
+        MediaSession.QueueItem(item.toMediaDescription(localized, localAlbumNames), entry.id)
     }
 }
 

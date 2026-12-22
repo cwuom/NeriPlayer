@@ -15,7 +15,7 @@ class SyncProtocolUpgradeChallengeTest {
         assertEquals(target, challenge.targetId)
         assertEquals(fingerprint, challenge.fingerprint)
         assertEquals(0, challenge.fromVersion)
-        assertEquals(4, challenge.toVersion)
+        assertEquals(5, challenge.toVersion)
         assertEquals(challenge, challenge.copy())
     }
 

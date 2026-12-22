@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.sync.hasSyncLyricText
 
 internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateStore) {
     private val _playlistStarts = MutableStateFlow(0L)
@@ -38,13 +39,30 @@ internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateSto
         commandSource: PlaybackCommandSource,
         shuffleRemaining: (MutableList<Int>) -> Unit = { it.shuffle() }
     ): PlayerQueueSnapshot? {
-        val requested = PlayerQueueSnapshot.from(songs, startIndex.coerceIn(songs.indices))
+        val index = startIndex.coerceIn(songs.indices)
+        val current = store.snapshot()
+        val requested = if (canReuseQueue(current.playlist, songs)) {
+            current.selecting(index)
+        } else {
+            PlayerQueueSnapshot.from(songs, index)
+        }
         val started = store.startPlayback(
             requested, commandSource != PlaybackCommandSource.REMOTE_SYNC, shuffleRemaining
         )
         // 队列发布之后才通知，观察方读到的一定是新队列
         _playlistStarts.update { it + 1 }
         return started.takeUnless { it === requested }
+    }
+
+    // 顺序和曲目引用都未变时只需保存新位置，仍照常发布播放事件并执行随机模式
+    private fun canReuseQueue(owned: List<SongItem>, incoming: List<SongItem>): Boolean {
+        if (owned.size != incoming.size) return false
+        incoming.forEachIndexed { index, song ->
+            if (song !== owned[index]) return false
+            // 未编辑的歌词缓存仅为选中曲目持久化，换曲后需要重写
+            if (song.lyricSyncEdited == false && song.hasSyncLyricText()) return false
+        }
+        return true
     }
 
     fun restore(snapshot: RestoredPlayerStateSnapshot): Boolean {

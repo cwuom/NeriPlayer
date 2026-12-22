@@ -9,11 +9,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
+import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
+import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
 import moe.ouom.neriplayer.data.local.media.localMediaUri
+import moe.ouom.neriplayer.data.local.media.metadata.canCreateSidecarTemporaryFile
+import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.model.SongItem
 
 private const val MEDIA_STORE_AUTHORITY = "media"
@@ -51,8 +58,52 @@ object LocalMediaWriteAccess {
     fun isMediaStoreItem(uri: Uri): Boolean =
         uri.scheme.equals("content", ignoreCase = true) && uri.authority == MEDIA_STORE_AUTHORITY
 
-    fun requiresDocumentFolderGrant(context: Context, uri: Uri): Boolean =
-        pendingDocumentFolder(uri) { context.contentResolver.persistedUriPermissions.orEmpty() } != null
+    /** 单曲的媒体修改授权不包括相邻的歌词、封面和元数据文件 */
+    suspend fun planSidecars(context: Context, song: SongItem): LocalMediaWriteAccessPlan =
+        withContext(Dispatchers.IO) {
+            val source = song.localMediaUri() ?: return@withContext LocalMediaWriteAccessPlan.Ready
+            try {
+                if (ResolvedLocalMediaSource.writableSidecarFile(context, song) != null) {
+                    return@withContext LocalMediaWriteAccessPlan.Ready
+                }
+                val folder = sidecarFolder(context, source) ?: return@withContext LocalMediaWriteAccessPlan.Ready
+                val writable = FolderArtworkLocator.writableExternalStorageDocumentUri(
+                    FolderArtworkLocator.documentUriFor(folder),
+                    folder,
+                    context.contentResolver.persistedUriPermissions.orEmpty()
+                )
+                if (writable != null) LocalMediaWriteAccessPlan.Ready
+                else LocalMediaWriteAccessPlan.FolderGrant(folder, 1)
+            } catch (error: IOException) {
+                LocalMediaWriteAccessPlan.Unavailable(error)
+            } catch (error: SecurityException) {
+                LocalMediaWriteAccessPlan.Unavailable(error)
+            }
+        }
+
+    private fun sidecarFolder(context: Context, source: Uri): StorageDocumentPath? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isMediaStoreItem(source)) {
+            return mediaStoreSidecarFolder(context, source)
+        }
+        val (file, path) = sharedAudioFileAndPath(source)
+            ?: return FolderArtworkLocator.externalStorageDocumentParent(source)
+        if (canCreateSidecarTemporaryFile(file)) return null
+        return path.copy(relativePath = path.relativePath.substringBeforeLast('/', ""))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun mediaStoreSidecarFolder(context: Context, source: Uri): StorageDocumentPath? {
+        val segments = source.pathSegments
+        if (segments.size != 4 || segments[1] != "audio" || segments[2] != "media" ||
+            segments[3].toLongOrNull() == null || segments.first() == MediaStore.VOLUME_INTERNAL
+        ) return null
+        val info = queryContentInfo(context, source)
+        val volume = mediaStoreDocumentVolumeId(source, info.volumeName) ?: return null
+        val directory = info.relativePath?.trimEnd('/') ?: return null
+        if (directory.split('/').any { it.isBlank() || it == "." || it == ".." }) return null
+        val volumeId = if (volume == "primary") volume else volume.uppercase(Locale.ROOT)
+        return StorageDocumentPath(volumeId, directory)
+    }
 
     suspend fun plan(context: Context, songs: List<SongItem>): LocalMediaWriteAccessPlan =
         withContext(Dispatchers.IO) {

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.animation
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import kotlin.math.max
 import kotlin.math.min
@@ -212,11 +211,10 @@ class SharedCoverFlightState {
     /** Resting fill of the mini player capsule, so the morph card can start from the same color. */
     var miniPlayerContainerColor: Color by mutableStateOf(Color.Unspecified)
 
-    /** Clean container morph progress (0 closed, 1 open); the page underneath recedes with it. */
-    var nowPlayingMorphProgress: Float by mutableFloatStateOf(0f)
-
-    // 绘制门控直接观察动画状态，不能用异步同步的进度判断是否已经完整遮挡
+    // 底层缩放、遮挡判断和封面都读同一帧，异步复制进度会让底层慢一拍
     internal var nowPlayingMorphProgressState: State<Float>? by mutableStateOf(null)
+    val nowPlayingMorphProgress: Float
+        get() = nowPlayingMorphProgressState?.value ?: 0f
 
     /** Set while the clean container morph draws the artwork itself. */
     var linked: Boolean by mutableStateOf(false)
@@ -261,7 +259,7 @@ class SharedCoverFlightState {
 
     private fun followLatestMiniBounds() {
         clearMiniBoundsCorrection()
-        val p = nowPlayingMorphProgressState?.value ?: nowPlayingMorphProgress
+        val p = nowPlayingMorphProgress
         if (p > 0f && p < 1f) {
             correctionStartProgress = p
             sourceBoundsCorrection = miniBoundsDifference(sourceBounds, latestSourceBounds)
@@ -292,7 +290,7 @@ class SharedCoverFlightState {
     private fun correctedMiniBounds(bounds: Rect?, correction: Rect?): Rect? {
         if (bounds == null || correction == null) return bounds
         // 反向先保留已画出的端点，再随剩余关闭进度交还实时 Mini 几何
-        val p = nowPlayingMorphProgressState?.value ?: nowPlayingMorphProgress
+        val p = nowPlayingMorphProgress
         val remaining = (p / correctionStartProgress).coerceIn(0f, 1f)
         if (remaining == 0f) return bounds
         return Rect(bounds.left + correction.left * remaining, bounds.top + correction.top * remaining,
@@ -314,7 +312,7 @@ class SharedCoverFlightState {
                     true
                 } == true
                 if (!ready) return@launch
-                progress.animateTo(1f, spring(OPEN_DAMPING, OPEN_STIFFNESS, 0.001f))
+                progress.animateTo(1f, spring(OPEN_DAMPING, OPEN_STIFFNESS))
             } finally {
                 flying = false
             }
@@ -330,7 +328,7 @@ class SharedCoverFlightState {
         job = scope.launch {
             try {
                 if (progress.value < 0.5f) progress.snapTo(1f)
-                progress.animateTo(0f, spring(CLOSE_DAMPING, CLOSE_STIFFNESS, 0.001f))
+                progress.animateTo(0f, spring(CLOSE_DAMPING, CLOSE_STIFFNESS))
             } finally {
                 flying = false
             }

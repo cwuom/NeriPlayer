@@ -35,6 +35,7 @@
     <string name="app_update_error_verification">下载的文件校验失败，已丢弃</string>
     <string name="app_update_error_storage">存储空间不足或无法写入</string>
     <string name="app_update_error_install">系统没有完成安装</string>
+    <string name="app_update_error_install_aborted">安装已中止。点“重试”用系统安装器打开安装包</string>
     <string name="app_update_error_unknown">更新时出现意外错误</string>
     <string name="app_update_notes_title">更新内容</string>
     <string name="app_update_notes_expand">查看完整更新日志</string>

@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import moe.ouom.neriplayer.ui.component.control.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,7 +30,7 @@ internal fun DialogActionTextButton(
     destructive: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (colors == null && LocalDialogButtonSlot.current == DialogButtonSlot.Confirm && !NeriDesign.isClean) {
+    if (colors == null && LocalDialogButtonSlot.current == DialogButtonSlot.Confirm) {
         FilledDialogActionButton(
             onClick = onClick,
             modifier = modifier,
@@ -80,11 +80,37 @@ internal fun FilledDialogActionButton(
     )
 }
 
+/** 面板底部和主按钮并排的次要按钮，形状和高度与主按钮一致。 */
+@Composable
+internal fun SheetSecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val clean = NeriDesign.isClean
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = DialogButtonHeight),
+        enabled = enabled,
+        shape = if (clean) CircleShape else MaterialDialogActionShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (clean) colors.onSurface.copy(alpha = 0.07f) else colors.secondaryContainer,
+            contentColor = if (clean) colors.onSurface else colors.onSecondaryContainer,
+            disabledContainerColor = colors.onSurface.copy(alpha = 0.04f),
+            disabledContentColor = colors.onSurface.copy(alpha = 0.38f)
+        ),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        content = content
+    )
+}
+
 /** Inside a clean dialog action slot the button becomes the whole pill */
 @Composable
 internal fun Modifier.dialogSlotButtonSize(defaultHeight: Dp): Modifier =
     if (NeriDesign.isClean && LocalDialogButtonSlot.current != DialogButtonSlot.None) {
-        fillMaxWidth().heightIn(min = 46.dp)
+        fillMaxWidth().heightIn(min = DialogButtonHeight)
     } else {
         heightIn(min = defaultHeight)
     }

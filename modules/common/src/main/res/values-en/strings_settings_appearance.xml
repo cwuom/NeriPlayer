@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings / Theme & Appearance -->
-    <string name="settings_theme">Theme</string>
-    <string name="settings_theme_desc">Dark mode, dynamic color, and accent colors</string>
+    <string name="settings_theme">Theme &amp; Display</string>
+    <string name="settings_theme_desc">Style, dark mode, background image and interface size</string>
     <string name="settings_theme_color">Theme Color</string>
     <string name="settings_theme_color_desc">Choose your favorite color</string>
     <string name="settings_theme_palette_hint">When dynamic color is off, this accent color is used. You can also save frequent colors to the palette.</string>
@@ -46,6 +46,13 @@
     <string name="settings_nowplaying_cover_lyrics_desc">Show line-by-line lyrics on the Now Playing cover page</string>
     <string name="settings_nowplaying_progress_quality_switch">Show current quality below progress bar</string>
     <string name="settings_nowplaying_progress_quality_switch_desc">Shown below the progress bar; quality switching is available in More Options</string>
+    <string name="settings_toolbar_items">Customize bottom toolbar</string>
+    <string name="settings_toolbar_items_desc">Choose and reorder buttons on Now Playing and Lyrics</string>
+    <string name="toolbar_remove">Remove %1$s</string>
+    <string name="toolbar_available">Available actions</string>
+    <string name="toolbar_share_song">Share song</string>
+    <string name="toolbar_reset">Restore defaults</string>
+    <string name="toolbar_count">Visible %1$d / %2$d</string>
     <string name="settings_nowplaying_toolbar_dock">Use dock-style bottom toolbar</string>
     <string name="settings_nowplaying_toolbar_dock_desc">Show a rounded dock container for the bottom toolbar on Now Playing</string>
     <string name="settings_nowplaying_toolbar_dock_disabled_by_control_position">Dock is temporarily disabled because bottom playback controls would overlap it</string>

@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.visibleProc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import moe.ouom.neriplayer.core.download.MigrationCleanupStep
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 
@@ -57,6 +58,25 @@ class SettingsDownloadDirectoryPresentationTest {
             CoreCommonR.string.settings_download_directory_migrating_desc,
             managedLibraryProcessingStageId(null, null)
         )
+    }
+
+    @Test
+    fun `resumed cleanup names the step it is on`() {
+        val labels = mapOf(
+            MigrationCleanupStep.CHECKING_TARGETS to
+                CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_checking,
+            MigrationCleanupStep.REPAIRING_METADATA to
+                CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_repairing,
+            MigrationCleanupStep.RECHECKING_TARGETS to
+                CoreCommonR.string.settings_download_directory_migrating_stage_cleanup_rechecking,
+            MigrationCleanupStep.DELETING_SOURCES to
+                CoreCommonR.string.settings_download_directory_migrating_stage_cleanup
+        )
+        assertEquals(MigrationCleanupStep.entries.toSet(), labels.keys)
+        labels.forEach { (step, label) ->
+            assertEquals(label, managedLibraryProcessingStageId(MigrationStage.CLEANING_UP, null, step))
+            assertEquals(label, downloadDirectoryMigrationStageId(MigrationStage.CLEANING_UP, step))
+        }
     }
 
     @Test

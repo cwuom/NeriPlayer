@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.listentogether
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
+import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.di.AppContainer
 import org.junit.Rule
@@ -33,16 +36,14 @@ class SettingsListenTogetherSectionTest {
                 AppContainer.listenTogetherPreferences, AppContainer.listenTogetherApi, AppContainer.listenTogetherSessionManager
             ) {}
             val target = searchTarget.value
-            if (target == null) {
-                SettingsListenTogetherSection(controller)
-            } else {
-                SettingsListenTogetherSection(controller, Modifier.testTag("search-result"), target, 1)
+            CompositionLocalProvider(LocalSettingsHighlight provides SettingsHighlight(target, pulse = 1)) {
+                SettingsListenTogetherSection(controller, Modifier.testTag(target ?: "no-search"))
             }
         }
         compose.onNodeWithText(app.getString(R.string.listen_together_tab_cloud)).assertIsSelected()
         compose.onNodeWithText(app.getString(R.string.listen_together_join_room)).assertExists()
         compose.runOnIdle { searchTarget.value = "manual:lan_listen_together" }
-        compose.onNodeWithTag("search-result").assertExists()
+        compose.onNodeWithTag("manual:lan_listen_together").assertExists()
         compose.onNodeWithText(app.getString(R.string.listen_together_tab_lan)).assertIsSelected()
         compose.onNodeWithText(app.getString(R.string.lan_create)).assertExists()
         compose.runOnIdle { searchTarget.value = "manual:listen_together_nickname" }

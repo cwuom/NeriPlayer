@@ -137,10 +137,12 @@ class AppPlaybackNavigationReturnTimingTest {
                                         Destinations.Home to Icons.Outlined.Home,
                                         Destinations.Library to Icons.Outlined.LibraryMusic
                                     ),
-                                    currentDestination = null,
-                                    showNowPlaying = shouldSuppressPlaybackNavigation(
-                                        playbackOpen = playbackOpen.value
-                                    ),
+                                    currentDestination = { null },
+                                    showNowPlaying = {
+                                        shouldSuppressPlaybackNavigation(
+                                            playbackOpen = playbackOpen.value
+                                        )
+                                    },
                                     offlineMode = true,
                                     alwaysUseNewTabStyle = false,
                                     backgroundImageUri = null
@@ -164,7 +166,7 @@ class AppPlaybackNavigationReturnTimingTest {
                                 Box(Modifier.fillMaxSize().background(Color(0xFFE5E7ED)))
                             }
                             AppNowPlayingOverlay(
-                                visible = playbackOpen.value,
+                                shown = { playbackOpen.value },
                                 cover = NowPlayingOverlayCover(null, null, null, 0),
                                 queueFlow = queue,
                                 theme = NowPlayingOverlayTheme(

@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -40,13 +39,28 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +75,8 @@ import moe.ouom.neriplayer.ui.effect.glass.advancedGlassMainTabTransitionSpec
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 @Immutable
 internal data class MainTabGlassOwner(
@@ -79,9 +95,7 @@ internal data class MainTabLayerScene(
     val phase: MainTabLayerScenePhase,
     val direction: Int = 0,
     val transitionToken: Long = 0L,
-    val glassOwner: MainTabGlassOwner = MainTabGlassOwner(route),
-    val restored: Boolean = false,
-    val restorationToken: Long = 0L
+    val glassOwner: MainTabGlassOwner = MainTabGlassOwner(route)
 )
 
 internal fun resolveMainTabLayerSceneOffsetFraction(
@@ -132,7 +146,8 @@ private fun Modifier.blockInactiveMainTabScene(blocked: Boolean): Modifier = if 
     this
 }
 
-internal val LocalMainTabSceneRestored = staticCompositionLocalOf { false }
+/** 只让读取它的宿主重组；换成静态值会在切换中途把整页重算一遍 */
+internal val LocalMainTabSceneRestored = compositionLocalOf { false }
 
 internal fun shouldSuppressRestoredMainTabHostEntry(
     restoredEntry: Boolean,
@@ -211,8 +226,7 @@ internal fun rememberMainTabLayerTransitionState(
     val scope = rememberCoroutineScope()
     val transitionState = remember(scope) {
         MainTabLayerTransitionState(
-            controller = MainTabLayerTransitionController(scope, initialRoute),
-            initialRoute = initialRoute
+            controller = MainTabLayerTransitionController(scope, initialRoute)
         )
     }
     DisposableEffect(transitionState) {
@@ -223,25 +237,24 @@ internal fun rememberMainTabLayerTransitionState(
 
 @Stable
 internal class MainTabLayerTransitionState internal constructor(
-    private val controller: MainTabLayerTransitionController,
-    initialRoute: String
+    private val controller: MainTabLayerTransitionController
 ) {
-    private val visitedRoutes = mutableSetOf(initialRoute)
-
     val visibleScenes: List<MainTabLayerScene>
         get() = controller.visibleScenes
 
-    fun request(targetRoute: String) {
-        controller.request(
-            targetRoute = targetRoute,
-            restored = !visitedRoutes.add(targetRoute)
-        )
+    val visibleRoutes: List<String> by derivedStateOf(structuralEqualityPolicy()) {
+        controller.visibleScenes.map(MainTabLayerScene::route)
     }
 
-    fun beginPredictiveBack(targetRoute: String): Boolean = controller.beginPredictiveBack(
-        targetRoute = targetRoute,
-        restored = !visitedRoutes.add(targetRoute)
-    )
+    val visibleGlassOwners: Set<MainTabGlassOwner> by derivedStateOf(structuralEqualityPolicy()) {
+        visibleRoutes.mapTo(linkedSetOf(), ::MainTabGlassOwner)
+    }
+
+    val switching: Boolean get() = visibleRoutes.size > 1
+
+    fun request(targetRoute: String) = controller.request(targetRoute)
+
+    fun beginPredictiveBack(targetRoute: String): Boolean = controller.beginPredictiveBack(targetRoute)
 
     fun seekPredictiveBack(progress: Float) = controller.seekPredictiveBack(progress)
 
@@ -249,8 +262,12 @@ internal class MainTabLayerTransitionState internal constructor(
 
     fun commitPredictiveBack() = controller.commitPredictiveBack()
 
-    fun offsetFractionFor(scene: MainTabLayerScene): Float =
-        controller.offsetFractionFor(scene)
+    /** 看不见的页面按完全移出计算 */
+    fun offsetFractionFor(route: String): Float =
+        sceneFor(route)?.let(controller::offsetFractionFor) ?: 1f
+
+    fun sceneFor(route: String): MainTabLayerScene? =
+        controller.visibleScenes.firstOrNull { it.route == route }
 
     fun onContainerWidthChanged(widthPx: Int) {
         controller.onContainerWidthChanged(widthPx)
@@ -264,10 +281,6 @@ internal class MainTabLayerTransitionState internal constructor(
         controller.onIncomingScenePrepared(transitionToken)
     }
 
-    fun consumeRestoredScene(restorationToken: Long) {
-        controller.consumeRestoredScene(restorationToken)
-    }
-
     fun dispose() {
         controller.dispose()
     }
@@ -277,7 +290,6 @@ internal class MainTabLayerTransitionState internal constructor(
 internal fun MainTabLayerHost(
     selectedRoute: String,
     modifier: Modifier = Modifier,
-    onVisibleGlassOwnersChanged: (Set<MainTabGlassOwner>) -> Unit = {},
     content: @Composable (route: String) -> Unit
 ) {
     val transitionState = rememberMainTabLayerTransitionState(selectedRoute)
@@ -285,23 +297,23 @@ internal fun MainTabLayerHost(
         selectedRoute = selectedRoute,
         transitionState = transitionState,
         modifier = modifier,
-        onVisibleGlassOwnersChanged = onVisibleGlassOwnersChanged,
         content = content
     )
 }
 
+/**
+ * 主标签页的叠放层。每一页是独立的子组合：切换时只有位移、缩放和透明度在变，页面本身不重组
+ */
 @Composable
 internal fun MainTabLayerHost(
     selectedRoute: String,
     transitionState: MainTabLayerTransitionState,
     modifier: Modifier = Modifier,
-    onVisibleGlassOwnersChanged: (Set<MainTabGlassOwner>) -> Unit = {},
     backHandlingEnabled: Boolean = true,
+    retention: MainTabRetention = MainTabRetention(),
+    isQuiet: () -> Boolean = { true },
     content: @Composable (route: String) -> Unit
 ) {
-    val useScaleTransition = shouldUseMainTabScaleTransition(
-        LocalConfiguration.current.smallestScreenWidthDp
-    )
     LaunchedEffect(transitionState, selectedRoute) {
         transitionState.request(selectedRoute)
     }
@@ -310,136 +322,188 @@ internal fun MainTabLayerHost(
         withFrameNanos { }
         transitionState.onInitialSceneFrameRendered()
     }
-    val visibleScenes = transitionState.visibleScenes
-    var widthPx by remember { mutableIntStateOf(0) }
-    SideEffect {
-        onVisibleGlassOwnersChanged(visibleScenes.mapTo(linkedSetOf()) { scene ->
-            scene.glassOwner
-        })
-    }
-    val saveableStateHolder = rememberSaveableStateHolder()
-    AdvancedGlassNavigationHandoff(enabled = visibleScenes.size > 1) {
-        Box(
-            modifier = modifier
-                .clipToBounds()
-                .onSizeChanged { size ->
-                    widthPx = size.width
-                    transitionState.onContainerWidthChanged(size.width)
-                }
-        ) {
-            visibleScenes.forEach { scene ->
-                key(scene.route) {
-                    val parentGlassOpacity = LocalAdvancedGlassSceneOpacity.current
-                    val glassOpacity = remember(
-                        transitionState,
-                        scene,
-                        parentGlassOpacity,
-                        useScaleTransition
-                    ) {
-                        {
-                            val sceneAlpha = if (useScaleTransition) {
-                                resolveMainTabLayerSceneTransform(
-                                    transitionState.offsetFractionFor(scene)
-                                ).alpha
-                            } else {
-                                1f
-                            }
-                            parentGlassOpacity() * sceneAlpha
-                        }
+    val widthPx = remember { mutableIntStateOf(0) }
+    val latestContent by rememberUpdatedState(content)
+    val backRoute = rememberUpdatedState(selectedRoute.takeIf { backHandlingEnabled })
+    val stateHolder = rememberSaveableStateHolder()
+    val pool = remember(transitionState, stateHolder) {
+        MainTabPagePool { page ->
+            MainTabPageLayer(page, transitionState, widthPx) {
+                MainTabSceneBackScope(enabled = { backRoute.value == page.route }) {
+                    stateHolder.SaveableStateProvider(page.route) {
+                        latestContent(page.route)
                     }
-                    val blockSceneInput by remember(transitionState, scene) {
-                        derivedStateOf(structuralEqualityPolicy()) {
-                            shouldBlockMainTabSceneInput(scene.phase, transitionState.offsetFractionFor(scene))
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (useScaleTransition) {
-                                    Modifier
-                                } else {
-                                    Modifier.offset {
-                                        IntOffset(
-                                            x = (
-                                                transitionState.offsetFractionFor(scene) * widthPx
-                                            ).roundToInt(),
-                                            y = 0
-                                        )
-                                    }
-                                }
-                            )
-                            .blockInactiveMainTabScene(blockSceneInput)
-                            .graphicsLayer {
-                                if (useScaleTransition) {
-                                    val transform = resolveMainTabLayerSceneTransform(
-                                        transitionState.offsetFractionFor(scene)
-                                    )
-                                    scaleX = transform.scale
-                                    scaleY = transform.scale
-                                    alpha = transform.alpha
-                                } else {
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    alpha = 1f
-                                }
-                                transformOrigin = TransformOrigin.Center
-                            }
-                    ) {
-                        CompositionLocalProvider(
-                            LocalAdvancedGlassSceneOpacity provides glassOpacity,
-                            LocalAdvancedGlassNavigationOwner provides scene.glassOwner,
-                            LocalMainTabSceneRestored provides scene.restored
-                        ) {
-                            MainTabSceneBackScope(
-                                enabled = backHandlingEnabled && scene.route == selectedRoute
-                            ) {
-                                saveableStateHolder.SaveableStateProvider(scene.route) {
-                                    content(scene.route)
-                                }
-                                if (scene.restored) {
-                                    LaunchedEffect(scene.restorationToken) {
-                                        withFrameNanos { }
-                                        transitionState.consumeRestoredScene(scene.restorationToken)
-                                    }
-                                }
-                                if (
-                                    scene.phase == MainTabLayerScenePhase.Entering &&
-                                    scene.transitionToken != 0L
-                                ) {
-                                    LaunchedEffect(scene.transitionToken) {
-                                        withFrameNanos { }
-                                        withFrameNanos { }
-                                        transitionState.onIncomingScenePrepared(
-                                            scene.transitionToken
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    MainTabPageEffects(page, transitionState)
                 }
             }
         }
+    }
+    pool.onAppearance(rememberMainTabAppearance()) { transitionState.visibleRoutes }
+    MainTabSwitchHandoff(transitionState) {
+        SubcomposeLayout(
+            state = pool.slots,
+            modifier = modifier
+                .clipToBounds()
+                .onSizeChanged { size ->
+                    widthPx.intValue = size.width
+                    transitionState.onContainerWidthChanged(size.width)
+                }
+        ) { constraints ->
+            val visibleRoutes = transitionState.visibleRoutes
+            val shown = arrayOfNulls<List<Placeable>>(visibleRoutes.size)
+            pool.pagesFor(visibleRoutes, retention.keepsHiddenPages, constraints).forEach { page ->
+                val measurables = subcompose(page.route, page.slot)
+                val order = visibleRoutes.indexOf(page.route)
+                if (order >= 0) shown[order] = measurables.map { it.measure(constraints) }
+            }
+            val pages = shown.filterNotNull().flatten()
+            layout(
+                width = constraints.constrainWidth(pages.maxOfOrNull(Placeable::width) ?: 0),
+                height = constraints.constrainHeight(pages.maxOfOrNull(Placeable::height) ?: 0)
+            ) {
+                // 进入的页面始终盖在离开的页面上面，与它们的创建先后无关
+                shown.forEachIndexed { order, placeables ->
+                    placeables?.forEach { it.place(0, 0, zIndex = order.toFloat()) }
+                }
+            }
+        }
+    }
+    MainTabMemoryPressureEffect(pool) { transitionState.visibleRoutes }
+    MainTabPrewarmEffect(pool, retention) { !transitionState.switching && isQuiet() }
+}
+
+/** 这些值一变，每个标签页都要整体重算 */
+@Composable
+private fun rememberMainTabAppearance(): Any =
+    listOf(
+        MaterialTheme.colorScheme,
+        NeriDesign.tokens,
+        LocalConfiguration.current,
+        LocalDensity.current,
+        LocalLayoutDirection.current
+    )
+
+@Composable
+private fun MainTabSwitchHandoff(
+    transitionState: MainTabLayerTransitionState,
+    content: @Composable () -> Unit
+) {
+    AdvancedGlassNavigationHandoff(enabled = transitionState.switching, content = content)
+}
+
+/** 承载一页的位移和透明度，并向页面内提供玻璃归属、生命周期和是否可见 */
+@Composable
+private fun MainTabPageLayer(
+    page: MainTabPage,
+    transitionState: MainTabLayerTransitionState,
+    widthPx: IntState,
+    content: @Composable () -> Unit
+) {
+    val useScaleTransition = shouldUseMainTabScaleTransition(
+        LocalConfiguration.current.smallestScreenWidthDp
+    )
+    val parentGlassOpacity = LocalAdvancedGlassSceneOpacity.current
+    val glassOpacity = remember(page, transitionState, parentGlassOpacity, useScaleTransition) {
+        {
+            parentGlassOpacity() * mainTabSceneAlpha(
+                transitionState.offsetFractionFor(page.route),
+                useScaleTransition
+            )
+        }
+    }
+    val onScreen by remember(page, transitionState) {
+        derivedStateOf(structuralEqualityPolicy()) { page.route in transitionState.visibleRoutes }
+    }
+    val blockSceneInput by remember(page, transitionState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            shouldBlockMainTabSceneInput(
+                transitionState.sceneFor(page.route)?.phase ?: MainTabLayerScenePhase.Exiting,
+                transitionState.offsetFractionFor(page.route)
+            )
+        }
+    }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(page, onScreen) {
+        // 页面不再销毁，输入框的焦点要主动交还，键盘才会收起
+        if (!onScreen && page.hasFocus) focusManager.clearFocus(force = true)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .mainTabSceneOffset(useScaleTransition) {
+                (transitionState.offsetFractionFor(page.route) * widthPx.intValue).roundToInt()
+            }
+            .blockInactiveMainTabScene(blockSceneInput)
+            .onFocusChanged { page.hasFocus = it.hasFocus }
+            .graphicsLayer {
+                if (useScaleTransition) {
+                    val transform = resolveMainTabLayerSceneTransform(
+                        transitionState.offsetFractionFor(page.route)
+                    )
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    alpha = transform.alpha
+                }
+                transformOrigin = TransformOrigin.Center
+            }
+    ) {
+        CompositionLocalProvider(
+            LocalAdvancedGlassSceneOpacity provides glassOpacity,
+            LocalAdvancedGlassNavigationOwner provides page.glassOwner,
+            LocalMainTabSceneRestored provides page.restored,
+            LocalPageOnScreen provides onScreen,
+            // 隐藏页面仍收数据，切回来就是最新的；只有正在显示的页面才算在前台
+            LocalLifecycleOwner provides rememberLifecycleOwner(
+                maxLifecycle = if (onScreen) Lifecycle.State.RESUMED else Lifecycle.State.STARTED
+            ),
+            content = content
+        )
+    }
+}
+
+private fun mainTabSceneAlpha(offsetFraction: Float, useScaleTransition: Boolean): Float =
+    if (useScaleTransition) resolveMainTabLayerSceneTransform(offsetFraction).alpha else 1f
+
+private fun Modifier.mainTabSceneOffset(useScaleTransition: Boolean, x: () -> Int): Modifier =
+    if (useScaleTransition) this else offset { IntOffset(x = x(), y = 0) }
+
+/** 首帧过后撤销恢复标记，并在首次切换前确认新页面已经画出来 */
+@Composable
+private fun MainTabPageEffects(page: MainTabPage, transitionState: MainTabLayerTransitionState) {
+    LaunchedEffect(page) {
+        withFrameNanos { }
+        page.consumeRestored()
+    }
+    val preparationToken by remember(page, transitionState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            transitionState.sceneFor(page.route)?.transitionToken ?: 0L
+        }
+    }
+    LaunchedEffect(preparationToken) {
+        if (preparationToken == 0L) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        transitionState.onIncomingScenePrepared(preparationToken)
     }
 }
 
 @Composable
 private fun MainTabSceneBackScope(
-    enabled: Boolean,
+    enabled: () -> Boolean,
     content: @Composable () -> Unit
 ) {
     val navigationOwner = LocalNavigationEventDispatcherOwner.current
     if (navigationOwner != null) {
         val sceneOwner = rememberNavigationEventDispatcherOwner(
-            enabled = enabled,
+            enabled = enabled(),
             parent = navigationOwner
         )
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides sceneOwner, content = content)
     } else {
         val parentOwner = LocalOnBackPressedDispatcherOwner.current
-        val sceneOwner = remember(parentOwner, enabled) {
-            if (enabled) parentOwner else parentOwner?.let { parent ->
+        val ownsBack = enabled()
+        val sceneOwner = remember(parentOwner, ownsBack) {
+            if (ownsBack) parentOwner else parentOwner?.let { parent ->
                 object : OnBackPressedDispatcherOwner {
                     override val lifecycle = parent.lifecycle
                     override val onBackPressedDispatcher = OnBackPressedDispatcher()
@@ -464,8 +528,6 @@ internal class MainTabLayerTransitionController(
     private var directionState by mutableIntStateOf(1)
     private var progressState by mutableFloatStateOf(1f)
     private var runningState by mutableStateOf(false)
-    private var targetSceneRestoredState by mutableStateOf(false)
-    private var targetSceneRestorationToken = 0L
     private var transitionJob: Job? = null
     private var generation = 0L
     private var containerReady = false
@@ -474,7 +536,7 @@ internal class MainTabLayerTransitionController(
     private var pendingTransitionStart: TransitionStart? = null
     private var awaitingIncomingScenePreparation = false
     private var hasStartedTabAnimation = false
-    private var queuedTransitionRequest: TransitionRequest? = null
+    private var queuedTargetRoute: String? = null
     private var predictiveBackActive = false
     private var predictiveBackStartProgress = 0f
 
@@ -485,9 +547,7 @@ internal class MainTabLayerTransitionController(
                 return listOf(
                     MainTabLayerScene(
                         route = toRouteState,
-                        phase = MainTabLayerScenePhase.Settled,
-                        restored = targetSceneRestoredState,
-                        restorationToken = targetSceneRestorationToken
+                        phase = MainTabLayerScenePhase.Settled
                     )
                 )
             }
@@ -495,8 +555,7 @@ internal class MainTabLayerTransitionController(
                 MainTabLayerScene(
                     route = fromRoute,
                     phase = MainTabLayerScenePhase.Exiting,
-                    direction = directionState,
-                    restored = false
+                    direction = directionState
                 ),
                 MainTabLayerScene(
                     route = toRouteState,
@@ -506,9 +565,7 @@ internal class MainTabLayerTransitionController(
                         generation
                     } else {
                         0L
-                    },
-                    restored = targetSceneRestoredState,
-                    restorationToken = targetSceneRestorationToken
+                    }
                 )
             )
         }
@@ -520,10 +577,10 @@ internal class MainTabLayerTransitionController(
             progress = progressState
         )
 
-    fun beginPredictiveBack(targetRoute: String, restored: Boolean = false): Boolean {
+    fun beginPredictiveBack(targetRoute: String): Boolean {
         if (!containerReady || predictiveBackActive) return false
-        val next = resolveNextTransition(targetRoute, restored) ?: return false
-        val requestGeneration = ++generation
+        val next = resolveNextTransition(targetRoute) ?: return false
+        generation++
         transitionJob?.cancel()
         transitionJob = null
         fromRouteState = next.fromRoute
@@ -531,8 +588,6 @@ internal class MainTabLayerTransitionController(
         directionState = next.direction
         progressState = next.progress.coerceIn(0f, 1f)
         predictiveBackStartProgress = progressState
-        targetSceneRestoredState = next.restored
-        targetSceneRestorationToken = requestGeneration
         awaitingIncomingScenePreparation = false
         runningState = true
         predictiveBackActive = true
@@ -553,7 +608,7 @@ internal class MainTabLayerTransitionController(
         if (!predictiveBackActive) return
         predictiveBackActive = false
         // 取消后仍需完成手势开始前已选中的页面，提交返回时才放弃它
-        if (commit) queuedTransitionRequest = null
+        if (commit) queuedTargetRoute = null
         hasStartedTabAnimation = true
         val requestGeneration = generation
         val targetProgress = if (commit) 1f else 0f
@@ -571,7 +626,6 @@ internal class MainTabLayerTransitionController(
                 if (requestGeneration == generation) {
                     if (!commit) {
                         toRouteState = fromRouteState ?: toRouteState
-                        targetSceneRestorationToken = 0L
                     }
                     settleAtTarget()
                 }
@@ -579,10 +633,10 @@ internal class MainTabLayerTransitionController(
         }
     }
 
-    fun request(targetRoute: String, restored: Boolean = false) {
+    fun request(targetRoute: String) {
         if (predictiveBackActive) {
             if (targetRoute == fromRouteState) {
-                queuedTransitionRequest = null
+                queuedTargetRoute = null
                 cancelPredictiveBack()
                 return
             }
@@ -594,7 +648,7 @@ internal class MainTabLayerTransitionController(
                 pendingTransitionStart = null
                 return
             }
-            pendingTransitionStart = resolveNextTransition(targetRoute, restored)
+            pendingTransitionStart = resolveNextTransition(targetRoute)
             return
         }
         if (runningState) {
@@ -607,19 +661,19 @@ internal class MainTabLayerTransitionController(
                 return
             }
             if (targetRoute == toRouteState) {
-                queuedTransitionRequest = null
+                queuedTargetRoute = null
                 return
             }
             if (awaitingIncomingScenePreparation && progressState == 0f) {
-                val next = resolveNextTransition(targetRoute, restored) ?: return
+                val next = resolveNextTransition(targetRoute) ?: return
                 startTransition(next)
             } else {
-                queuedTransitionRequest = TransitionRequest(targetRoute, restored)
+                queuedTargetRoute = targetRoute
             }
             return
         }
         if (targetRoute == toRouteState && (!runningState || fromRouteState == null)) return
-        val next = resolveNextTransition(targetRoute, restored) ?: return
+        val next = resolveNextTransition(targetRoute) ?: return
         startTransition(next)
     }
 
@@ -674,8 +728,6 @@ internal class MainTabLayerTransitionController(
         toRouteState = next.toRoute
         directionState = next.direction
         progressState = next.progress.coerceIn(0f, 1f)
-        targetSceneRestoredState = next.restored
-        targetSceneRestorationToken = requestGeneration
         awaitingIncomingScenePreparation = !hasStartedTabAnimation
         runningState = true
         transitionJob = null
@@ -694,9 +746,7 @@ internal class MainTabLayerTransitionController(
         progressState = 1f
         runningState = false
         awaitingIncomingScenePreparation = false
-        queuedTransitionRequest = null
-        targetSceneRestoredState = false
-        targetSceneRestorationToken = 0L
+        queuedTargetRoute = null
     }
 
     fun dispose() {
@@ -712,24 +762,10 @@ internal class MainTabLayerTransitionController(
         initialSceneFrameRendered = false
         awaitingIncomingScenePreparation = false
         hasStartedTabAnimation = false
-        queuedTransitionRequest = null
-        targetSceneRestoredState = false
-        targetSceneRestorationToken = 0L
+        queuedTargetRoute = null
     }
 
-    fun consumeRestoredScene(restorationToken: Long) {
-        if (
-            targetSceneRestoredState &&
-            targetSceneRestorationToken == restorationToken
-        ) {
-            targetSceneRestoredState = false
-        }
-    }
-
-    private fun resolveNextTransition(
-        targetRoute: String,
-        restored: Boolean
-    ): TransitionStart? {
+    private fun resolveNextTransition(targetRoute: String): TransitionStart? {
         val currentFromRoute = fromRouteState
         val currentToRoute = toRouteState
         if (!runningState || currentFromRoute == null || currentFromRoute == currentToRoute) {
@@ -739,8 +775,7 @@ internal class MainTabLayerTransitionController(
                 fromRoute = currentToRoute,
                 toRoute = targetRoute,
                 direction = direction,
-                progress = 0f,
-                restored = restored
+                progress = 0f
             )
         }
         if (targetRoute == currentToRoute) return null
@@ -749,8 +784,7 @@ internal class MainTabLayerTransitionController(
                 fromRoute = currentToRoute,
                 toRoute = currentFromRoute,
                 direction = -directionState,
-                progress = 1f - progressState,
-                restored = restored
+                progress = 1f - progressState
             )
         }
 
@@ -779,8 +813,7 @@ internal class MainTabLayerTransitionController(
                     fromRoute = candidate.route,
                     toRoute = targetRoute,
                     direction = nextDirection,
-                    progress = nextProgress,
-                    restored = restored
+                    progress = nextProgress
                 ),
                 snapDistance = abs(projectedOffset - candidate.offsetFraction),
                 centerDistance = abs(candidate.offsetFraction)
@@ -818,28 +851,17 @@ internal class MainTabLayerTransitionController(
         runningState = false
         transitionJob = null
         awaitingIncomingScenePreparation = false
-        targetSceneRestoredState = false
-        val queuedRequest = queuedTransitionRequest ?: return
-        queuedTransitionRequest = null
-        if (queuedRequest.targetRoute == toRouteState) return
-        val next = resolveNextTransition(
-            targetRoute = queuedRequest.targetRoute,
-            restored = queuedRequest.restored
-        ) ?: return
-        startTransition(next)
+        val queuedRoute = queuedTargetRoute ?: return
+        queuedTargetRoute = null
+        if (queuedRoute == toRouteState) return
+        startTransition(resolveNextTransition(queuedRoute) ?: return)
     }
 
     private data class TransitionStart(
         val fromRoute: String,
         val toRoute: String,
         val direction: Int,
-        val progress: Float,
-        val restored: Boolean
-    )
-
-    private data class TransitionRequest(
-        val targetRoute: String,
-        val restored: Boolean
+        val progress: Float
     )
 
     private data class RouteOffset(

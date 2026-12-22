@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab
 
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.ToolbarDockSwitchState
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.resolveToolbarDockSwitchState
-import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.switchRowClick
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.switchRowClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,7 +30,7 @@ class SettingsPersonalizationContentTest {
 
     @Test
     fun disabledSwitchDoesNotExposeRowClick() {
-        assertNull(switchRowClick(enabled = false, checked = true) { })
+        assertNull(switchRowClick(enabled = false, checked = true, onCheckedChange = { }))
     }
 
     @Test

@@ -49,6 +49,25 @@ class TempoEstimatorTest {
     }
 
     @Test
+    fun sparsePulsesKeepTheirTempoUnlessAlternateHitsAreAccented() {
+        val hz = 44_100f / 1_024
+        fun pulseTrain(bpm: Int, weak: Float): FloatArray {
+            val onset = FloatArray((hz * 60).toInt())
+            for (beat in 0 until bpm) {
+                val frame = (beat * hz * 60 / bpm).toInt()
+                onset[frame] = if (beat % 2 == 0) 1f else weak
+            }
+            return onset
+        }
+        for (bpm in listOf(72, 96, 112, 120, 132, 140)) {
+            val tempo = TempoEstimator.estimate(pulseTrain(bpm, 1f), hz)
+            assertEquals(bpm.toFloat(), tempo.bpm, 1f)
+            assertTrue(tempo.clarity > 0.3f)
+        }
+        assertEquals(60f, TempoEstimator.estimate(pulseTrain(120, 0.45f), hz).bpm, 2f)
+    }
+
+    @Test
     fun evenPulsesGiveTheirOwnTempo() {
         val beat = rate * 60f / 96f
         val onset = FloatArray(4_000)

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.longClick
@@ -56,6 +58,7 @@ import moe.ouom.neriplayer.data.model.comments.SongComment
 import moe.ouom.neriplayer.data.model.comments.CommentQuote
 import moe.ouom.neriplayer.data.model.comments.CommentReplyTarget
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollFactory
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
@@ -63,6 +66,7 @@ import moe.ouom.neriplayer.ui.viewmodel.CommentListStatus
 import moe.ouom.neriplayer.ui.viewmodel.CommentUiState
 import moe.ouom.neriplayer.ui.viewmodel.CommentReplyState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -345,6 +349,99 @@ class CommentSheetTest {
         assertEquals(bounds, composeRule.onNodeWithTag("comment-sheet-content").fetchSemanticsNode().boundsInRoot)
     }
 
+    @Test
+    fun switchingScrolledSortsRendersOnlyTheNewFirstPage() = verifySortDuringDrag(pullToRefresh = false)
+
+    @Test
+    fun switchingSortDuringPullDoesNotKeepTheOldRefreshIndicator() = verifySortDuringDrag(pullToRefresh = true)
+
+    private fun verifySortDuringDrag(pullToRefresh: Boolean) {
+        val hot = sampleState(many = true)
+        val recommended = hot.copy(
+            sort = CommentSort.RECOMMENDED,
+            comments = hot.comments.map {
+                it.copy(
+                    id = "rec-${it.id}", username = "推荐 ${it.id}",
+                    content = "推荐评论 ${it.id}", quotedComments = emptyList()
+                )
+            }
+        )
+        val state = mutableStateOf(hot)
+        composeRule.setContent {
+            MaterialTheme {
+                CommentSheetSurface({}, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                    CompositionLocalProvider(LocalOverscrollFactory provides AdvancedGlassOverscrollFactory) {
+                        Box(Modifier.testTag("comment-preview")) {
+                            CommentSheetContent(
+                                ui = state.value, offlineMode = false, onRefresh = {}, onRetry = {}, onLoadMore = {},
+                                onSort = {}, onLike = {}, onDismissLikeError = {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val original = savePreview("comment-hot-initial")
+        val list = composeRule.onNodeWithTag("comment-list")
+        list.performScrollToIndex(2)
+        composeRule.runOnIdle { state.value = hot.copy(pendingSort = CommentSort.RECOMMENDED) }
+        composeRule.onNodeWithText("#1").assertIsNotDisplayed()
+        composeRule.runOnIdle { state.value = recommended }
+        composeRule.onNodeWithText(recommended.comments.first().username, useUnmergedTree = true).assertIsDisplayed()
+
+        // 等待热门结果时继续拖动，让旧列表仍持有滚动或下拉刷新手势
+        if (!pullToRefresh) list.performScrollToIndex(1)
+        composeRule.runOnIdle { state.value = recommended.copy(pendingSort = CommentSort.HOT) }
+        list.performTouchInput {
+            val delta = Offset(0f, height * if (pullToRefresh) 0.16f else -0.1f)
+            down(center)
+            moveBy(delta)
+            moveBy(delta)
+        }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnIdle { state.value = hot }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(64L)
+            // 已退出语义树的评论仍可能画在标题或输入框上，直接比较面板画面
+            val switched = savePreview(if (pullToRefresh) "comment-hot-after-pull" else "comment-hot-after-sort")
+            assertTrue("Previous sort overlaps the first page", original.sameAs(switched))
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            list.performTouchInput { up() }
+        }
+        composeRule.onNodeWithText("#1").assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingSortAtEndDoesNotPageUntilTheNewListReachesEnd() {
+        val hot = sampleState(many = true)
+        val state = mutableStateOf(hot)
+        var loads = 0
+        composeRule.setContent {
+            MaterialTheme {
+                CommentSheetContent(
+                    ui = state.value, offlineMode = false, onRefresh = {}, onRetry = {}, onLoadMore = { loads++ },
+                    onSort = {}, onLike = {}, onDismissLikeError = {}
+                )
+            }
+        }
+        val list = composeRule.onNodeWithTag("comment-list")
+        list.performScrollToIndex(hot.comments.lastIndex)
+        composeRule.runOnIdle { state.value = hot.copy(pendingSort = CommentSort.RECOMMENDED) }
+        composeRule.onNodeWithText("#1").assertIsNotDisplayed()
+        composeRule.runOnIdle { state.value = hot.copy(error = CommentError.NETWORK) }
+        composeRule.onNodeWithText("#1").assertIsNotDisplayed()
+        composeRule.runOnIdle { state.value = hot.copy(pendingSort = CommentSort.RECOMMENDED) }
+        composeRule.runOnIdle {
+            state.value = hot.copy(sort = CommentSort.RECOMMENDED, comments = hot.comments.reversed(), hasMore = true)
+        }
+        composeRule.onNodeWithText("#1").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(0, loads) }
+        list.performScrollToIndex(hot.comments.lastIndex)
+        composeRule.runOnIdle { assertEquals(1, loads) }
+    }
+
     private fun renderPreview(dark: Boolean, fontScale: Float, clean: Boolean = false) {
         composeRule.setContent {
             PreviewTheme(clean, dark) {
@@ -386,11 +483,12 @@ class CommentSheetTest {
         }
     }
 
-    private fun savePreview(name: String) {
+    private fun savePreview(name: String): Bitmap {
         val bitmap = composeRule.onNodeWithTag("comment-preview").captureToImage().asAndroidBitmap()
         File(context.cacheDir, "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        return bitmap
     }
 
     private fun sampleState(many: Boolean = false) = CommentUiState(

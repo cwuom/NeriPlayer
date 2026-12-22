@@ -8,7 +8,8 @@ import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.TreeMap
 
-internal class SyncCompactBlock(private val pool: SyncLyricPoolFiles, private val checkActive: () -> Unit) {
+internal class SyncCompactBlock(private val pool: SyncLyricPoolFiles, private val checkActive: () -> Unit,
+                                private val poolLyrics: Boolean = true) {
     data class Parsed(val kind: Int, val message: Message, val metadataBytes: Int, val fieldCount: Int)
     data class Message(val context: String, val fields: List<Value>)
     data class Value(val key: Long, val body: ByteArray?, val lyric: SyncLyricPoolFiles.Ref?, val child: Message?)
@@ -61,7 +62,7 @@ internal class SyncCompactBlock(private val pool: SyncLyricPoolFiles, private va
                 metadata += prefix
                 return Value(field.key, null, null, message(field.body, nested, depth + 1))
             }
-            if (field.key and 7 == 2L && SyncCompactWire.isLyric(context, tag)) {
+            if (poolLyrics && field.key and 7 == 2L && SyncCompactWire.isLyric(context, tag)) {
                 metadata += prefix + 32
                 return Value(field.key, null, pool.add(field.body), null)
             }
@@ -262,6 +263,7 @@ internal class SyncCompactBlock(private val pool: SyncLyricPoolFiles, private va
     }
 
     companion object {
+        val EMPTY_ORDER = byteArrayOf(0)
         private data class DictionaryValue(val bytes: ByteArray?, val hash: ByteArray?, val length: Int)
 
         private fun canonicalNumber(body: ByteArray): Long? {

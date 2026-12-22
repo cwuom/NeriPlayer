@@ -286,9 +286,24 @@ internal class PlaybackHeartbeat(
         synchronized(heartbeatInsertedKeys) { heartbeatInsertedKeys.remove(heartbeatKeyOf(song)) }
     }
 
-    /** 外部整体替换队列（换歌单播放）时调用：此后队列里的歌都不归心动模式所有。 */
-    internal fun clearHeartbeatInsertedSongs() {
+    /**
+     * 整体替换队列（换歌单播放）前调用，此时队列还是旧的：此后队列里的歌都不归心动模式所有。
+     *
+     * 换成另一张歌单就关掉心动，与随机播放、私人漫游一致：否则新歌单第一首后面会插进一批推荐，
+     * 听起来像又接回了原来的歌单。在同一张歌单里重新点歌不算换歌单，心动继续生效。
+     */
+    internal fun onQueueReplacing(songs: List<SongItem>, commandSource: PlaybackCommandSource) {
+        val switchingPlaylist = heartbeatModeState == HeartbeatMode.ON && !isOriginalQueue(songs)
+        // 先清空记录再关：旧队列马上整体换掉，不必先从里面逐首删心动歌
         synchronized(heartbeatInsertedKeys) { heartbeatInsertedKeys.clear() }
+        if (switchingPlaylist) setHeartbeatMode(HeartbeatMode.OFF, commandSource, userInitiated = false)
+    }
+
+    /** 去掉心动插入的歌之后，当前队列是不是就是 [songs] 这张歌单 */
+    private fun isOriginalQueue(songs: List<SongItem>): Boolean {
+        val inserted = heartbeatInsertedSnapshot()
+        val original = queueStore.snapshot().playlist.map(::heartbeatKeyOf).filterNot { it in inserted }
+        return original == songs.map(::heartbeatKeyOf)
     }
 
     /** 落盘用：当前队列里由心动模式插入的歌。 */

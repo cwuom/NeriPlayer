@@ -19,11 +19,7 @@ internal data class SharedAudioPathWriteTarget(
     val recoveryAliases: List<Uri>
 )
 
-internal fun resolveSharedAudioPathWriteTarget(
-    context: Context,
-    source: Uri,
-    permissions: () -> List<UriPermission>
-): SharedAudioPathWriteTarget? {
+internal fun sharedAudioFileAndPath(source: Uri): Pair<File, StorageDocumentPath>? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
         !source.scheme.equals("file", ignoreCase = true) || !source.authority.isNullOrEmpty()
     ) return null
@@ -37,6 +33,16 @@ internal fun resolveSharedAudioPathWriteTarget(
         FolderArtworkLocator.storagePathOf(file.path)?.takeUnless { it.volumeId == "primary" } ?: return null
     }
     if (storagePath.relativePath.isEmpty()) return null
+    return file to storagePath
+}
+
+internal fun resolveSharedAudioPathWriteTarget(
+    context: Context,
+    source: Uri,
+    sidecarsOnly: Boolean = false,
+    permissions: () -> List<UriPermission>
+): SharedAudioPathWriteTarget? {
+    val (file, storagePath) = sharedAudioFileAndPath(source) ?: return null
     val parent = storagePath.copy(relativePath = storagePath.relativePath.substringBeforeLast('/', ""))
     val document = FolderArtworkLocator.documentUriFor(storagePath)
     val writableDocument = FolderArtworkLocator.writableExternalStorageDocumentUri(document, parent, permissions())
@@ -44,7 +50,8 @@ internal fun resolveSharedAudioPathWriteTarget(
         resolveMediaStoreAudioItem(context, file.path, storagePath.volumeId)
     } else null
     val canWriteFile = file.canWrite()
-    val target = if (!canWriteFile || file.parentFile?.canWrite() != true ||
+    val target = if ((sidecarsOnly && writableDocument != null) ||
+        !canWriteFile || file.parentFile?.canWrite() != true ||
         mediaItem?.let { LocalMediaWriteAccess.hasWriteGrant(context, it) } == true
     ) {
         // 媒体授权也可能让路径看起来可写，但不会授权创建同目录的侧载

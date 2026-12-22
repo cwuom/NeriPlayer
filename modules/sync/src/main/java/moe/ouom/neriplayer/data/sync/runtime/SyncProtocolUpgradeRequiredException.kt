@@ -4,7 +4,7 @@ data class SyncProtocolUpgradeChallenge(
     val targetId: String,
     val fingerprint: String,
     val fromVersion: Int = 0,
-    val toVersion: Int = 4
+    val toVersion: Int = 5
 ) {
     init {
         require(targetId.matches(Sha256) && fingerprint.matches(Sha256)) { "Invalid sync upgrade challenge" }

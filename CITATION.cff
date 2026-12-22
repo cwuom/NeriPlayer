@@ -1,0 +1,54 @@
+cff-version: 1.2.0
+message: >-
+  If you use NeriPlayer, its models or its documentation in research, please
+  cite this repository. For a single method, also name the document under
+  docs/research/ and the model file or commit you used. The software is
+  GPL-3.0; the documents under docs/research/ and docs/benchmarks/ are
+  CC BY 4.0.
+title: "NeriPlayer: a native Android audio player with on-device music analysis"
+abstract: >-
+  NeriPlayer is an open-source Android audio player. Its research-relevant parts
+  include word-level lyric alignment, vocal separation, mood and high-point
+  analysis, an audio effects engine, a user-space USB Audio Class driver,
+  synchronized playback on a local network, and conflict-tolerant library sync.
+  The music analysis runs on the device.
+type: software
+authors:
+  - alias: cwuom
+    website: "https://github.com/cwuom"
+  - name: "NeriPlayer contributors"
+    website: "https://github.com/cwuom/NeriPlayer/graphs/contributors"
+repository-code: "https://github.com/cwuom/NeriPlayer"
+url: "https://github.com/cwuom/NeriPlayer"
+license: GPL-3.0
+version: 3a1efb048.12210310
+commit: 3a1efb04890fa0fde2d30f26d5d9f471dfc9a9b8
+date-released: "2026-12-21"
+references:
+  - type: software
+    title: "Neri Lyric Alignment: On-Device Word-Level Lyrics-to-Audio Alignment for Mandarin, Cantonese, Japanese and English"
+    authors:
+      - alias: cwuom
+    version: 3.0.0
+    date-released: "2026-12-20"
+    doi: 10.5281/zenodo.25461416
+    repository-code: "https://github.com/cwuom/neri-lyric-alignment"
+    license: GPL-3.0-only
+  - type: software
+    title: "Neri Vocal Separation: On-Device Separation of Vocals and Accompaniment"
+    authors:
+      - alias: cwuom
+    version: 5.0.0
+    date-released: "2026-12-22"
+    doi: 10.5281/zenodo.25507511
+    repository-code: "https://github.com/cwuom/neri-vocal-separation"
+    license: GPL-3.0-only
+keywords:
+  - music information retrieval
+  - lyrics alignment
+  - music source separation
+  - music emotion recognition
+  - on-device inference
+  - audio signal processing
+  - USB Audio Class
+  - Android

@@ -173,6 +173,16 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.AutoAwesome
         )
 
+        // 部分车机上报的是普通平板配置，不能从其他设备的备份继承隐藏偏好
+        @AutoSetting(order = 47, exportable = false)
+        val hideTabletNavigationBar = autoSwitchSetting(
+            key = "hide_tablet_navigation_bar",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_hide_tablet_navigation_bar,
+            descriptionRes = CoreCommonR.string.settings_hide_tablet_navigation_bar_desc,
+            icon = AutoSettingIcon.Home
+        )
+
         @AutoSetting(
             key = "dev_mode_enabled",
             type = SettingValueType.Boolean,
@@ -758,6 +768,22 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Home
         )
 
+        @AutoSetting(
+            key = "nowplaying_toolbar_items",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 41,
+            ui = SettingUiType.Custom
+        )
+        val nowPlayingToolbarItems = autoSetting(
+            titleRes = CoreCommonR.string.settings_toolbar_items,
+            descriptionRes = CoreCommonR.string.settings_toolbar_items_desc
+        )
+
+        // 歌词图片的样式在制作图片时调整，设置页里没有入口
+        @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43)
+        val lyricCardStyle = autoSetting()
+
         @AutoSetting(order = 42)
         val nowPlayingImmersiveMode = autoSwitchSetting(
             key = "nowplaying_immersive_mode",
@@ -1266,6 +1292,22 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_bili_cc_subtitle_ai_only,
             descriptionRes = CoreCommonR.string.settings_bili_cc_subtitle_ai_only_desc,
             icon = AutoSettingIcon.AutoAwesome
+        )
+
+        // 要先下载模型，打开时由总控负责下载，所以不用自动生成的开关
+        @AutoSetting(
+            key = "lyric_word_alignment_enabled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 15,
+            ui = SettingUiType.Custom
+        )
+        val wordAlignmentEnabled = autoSwitchSetting(
+            key = "lyric_word_alignment_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_lyric_word_alignment,
+            descriptionRes = CoreCommonR.string.settings_lyric_word_alignment_desc,
+            icon = AutoSettingIcon.Subtitles
         )
     }
 

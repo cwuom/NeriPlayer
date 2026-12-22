@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 794" width="1080" height="794" font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" role="img">
+<title>目录迁移的阶段</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a7a7a"/></marker></defs>
+<rect x="0.5" y="0.5" width="1079" height="793" rx="10" fill="#ffffff" stroke="#e7e7e7"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#191919">目录迁移的阶段</text>
+<rect x="100.0" y="62.0" width="460.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="330.0" y="86.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">取得目录租约，等待下载收尾；完整列出源目录</text>
+<rect x="100.0" y="132.0" width="460.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="330.0" y="156.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">写日志 PLANNED：计划和目标名字</text>
+<rect x="100.0" y="202.0" width="460.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="330.0" y="226.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">并行复制音频、封面、歌词，边复制边算 SHA-256</text>
+<rect x="100.0" y="272.0" width="460.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="330.0" y="296.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">写元数据：符合条件的一次写成最终内容，其余复制后再改写</text>
+<polygon points="100.0,371.0 113.0,352.0 547.0,352.0 560.0,371.0 547.0,390.0 113.0,390.0" fill="#fff8e8" stroke="#e0a400" stroke-width="1.3"/>
+<text x="330.0" y="376.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">全部目标都通过核对？</text>
+<rect x="630.0" y="342.0" width="400.0" height="58.0" rx="18" fill="#fdeeee" stroke="#dc3c3d" stroke-width="1.3"/>
+<text x="830.0" y="366.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">回滚：删除本次新建的目标，恢复备份</text>
+<text x="830.0" y="386.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">源文件一个都没动</text>
+<rect x="100.0" y="432.0" width="460.0" height="58.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="330.0" y="456.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">先写清理凭据（每个目标的 SHA-256），</text>
+<text x="330.0" y="476.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">再写日志 TARGETS_VERIFIED</text>
+<rect x="100.0" y="522.0" width="460.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="330.0" y="546.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">清理替换留下的备份，失败则停止</text>
+<rect x="100.0" y="592.0" width="460.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="330.0" y="616.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">删除源文件</text>
+<rect x="630.0" y="592.0" width="400.0" height="38.0" rx="6" fill="#f3f8fe" stroke="#84b9f3" stroke-width="1.3"/>
+<text x="830.0" y="616.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">途中被杀，重新打开：按日志决定怎样继续（6.2、6.5 节）</text>
+<rect x="100.0" y="662.0" width="460.0" height="38.0" rx="6" fill="#f6f6f6" stroke="#c2c2c2" stroke-width="1.3"/>
+<text x="330.0" y="686.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">写日志 DIRECTORY_COMMITTED</text>
+<rect x="100.0" y="732.0" width="460.0" height="38.0" rx="18" fill="#eaf8ec" stroke="#0aac23" stroke-width="1.3"/>
+<text x="330.0" y="756.0" font-size="14" fill="#191919" text-anchor="middle" font-weight="400">切换目录设置，发布新曲库</text>
+<polyline points="330.0,100.0 330.0,132.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,170.0 330.0,202.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,240.0 330.0,272.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,310.0 330.0,352.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,390.0 330.0,432.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="334.0" y="401.0" width="20.5" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="338.0" y="414.5" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">是</text>
+<polyline points="330.0,490.0 330.0,522.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,560.0 330.0,592.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,630.0 330.0,662.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="330.0,700.0 330.0,732.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="560.0,371.0 630.0,371.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="584.8" y="350.0" width="20.5" height="18" fill="#ffffff" fill-opacity="0.92"/>
+<text x="595.0" y="363.5" font-size="12.5" fill="#666666" text-anchor="middle" font-weight="400">否</text>
+<polyline points="560.0,611.0 630.0,611.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="830.0,630.0 830.0,681.0 560.0,681.0" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="24.0,506.0 316.0,506.0" fill="none" stroke="#0aac23" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<polyline points="344.0,506.0 1056.0,506.0" fill="none" stroke="#0aac23" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<text x="1056.0" y="524.0" font-size="12.5" fill="#006c10" text-anchor="end" font-weight="400">此线以上不删除任何源文件；以下只向前推进</text>
+</svg>

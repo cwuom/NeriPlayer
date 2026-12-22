@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -42,6 +43,16 @@ class AppDragBoundsOwnerTest {
                 owner.visibleBounds(hasSong = hasSong, showNowPlaying = true)
             )
         }
+    }
+
+    @Test
+    fun coveredControlsDoNotSubscribeToMovingBounds() {
+        val owner = measuredOwner()
+        var reads = 0
+        Snapshot.observe(readObserver = { reads++ }) {
+            owner.visibleBounds(hasSong = true, showNowPlaying = true)
+        }
+        assertEquals(0, reads)
     }
 
     @Test

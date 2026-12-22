@@ -21,6 +21,16 @@ class UsbExclusiveRuntimeReportFieldTest {
     )
 
     @Test
+    fun `sparse reports read complete keys across separators without matching nested values`() {
+        val metrics = "source=player_pcm\tother=sampleRate=96000\nchannels=2  peak=outputPeak=0.4".usbRuntimeMetrics()
+
+        assertTrue(metrics.reportValid)
+        assertEquals(2, metrics.channelCount)
+        assertNull(metrics.sampleRate)
+        assertNull(metrics.outputPeak)
+    }
+
+    @Test
     fun `typed fields fail closed on malformed, negative or non-finite values`() {
         listOf(
             "sampleRate=abc" to "invalid_sampleRate",

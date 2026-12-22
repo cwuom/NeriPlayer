@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPre
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,7 +55,20 @@ class StartupOnboardingFlowTest {
         val landscape = startupStepsFor(tabletLandscape = true)
         assertEquals(StartupStep.entries - StartupStep.Lyrics, landscape)
         val playback = startupChapterSegments(landscape).single { it.chapter == StartupChapter.Playback }
-        assertEquals(StartupChapterSegment(StartupChapter.Playback, 7, 1), playback)
+        assertEquals(StartupChapterSegment(StartupChapter.Playback, 6, 1), playback)
+    }
+
+    @Test
+    fun `everything after the privacy notice can be skipped except asking for the notification permission`() {
+        StartupStep.entries.filterNot { it.requiresConsent }.forEach { step ->
+            assertNull(startupSkipTarget(step, needsNotificationPermission = false))
+        }
+        assertNull(startupSkipTarget(StartupStep.LearningGuide, needsNotificationPermission = true))
+
+        assertEquals(StartupStep.Permissions, startupSkipTarget(StartupStep.Platforms, needsNotificationPermission = true))
+        assertEquals(StartupStep.LearningGuide, startupSkipTarget(StartupStep.Platforms, needsNotificationPermission = false))
+        assertEquals(StartupStep.LearningGuide, startupSkipTarget(StartupStep.Permissions, needsNotificationPermission = true))
+        assertEquals(StartupStep.LearningGuide, startupSkipTarget(StartupStep.Ai, needsNotificationPermission = true))
     }
 
     @Test

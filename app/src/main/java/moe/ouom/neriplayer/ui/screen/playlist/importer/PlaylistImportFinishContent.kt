@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.haptic.HapticFeedbackEffect
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -122,7 +123,7 @@ private fun WritingProgress(state: PlaylistImportUiState, onCancel: (() -> Unit)
             textAlign = TextAlign.Center
         )
         ImportProgressBar(fraction = progress.fraction, modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth())
-        ImportRollingText(
+        RollingText(
             text = stringResource(AppR.string.playlist_import_count_progress, progress.done, progress.total),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant

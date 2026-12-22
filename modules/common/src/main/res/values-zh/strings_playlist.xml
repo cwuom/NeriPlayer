@@ -9,6 +9,7 @@
     <string name="playlist_no_favorite">暂无收藏的歌单</string>
     <string name="playlist_count">当前歌单数量</string>
     <string name="playlist_add_to">添加到歌单</string>
+    <string name="playlist_song_already_added">已在这个歌单中</string>
     <string name="playlist_export">导出歌单</string>
     <string name="playlist_import">导入歌单</string>
     <string name="playlist_export_desc">将歌单导出为备份文件</string>

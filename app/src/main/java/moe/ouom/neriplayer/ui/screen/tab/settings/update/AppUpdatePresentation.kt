@@ -85,6 +85,7 @@ internal fun AppUpdateError.messageRes(): Int = when (this) {
     AppUpdateError.Verification -> R.string.app_update_error_verification
     AppUpdateError.Storage -> R.string.app_update_error_storage
     AppUpdateError.Install -> R.string.app_update_error_install
+    AppUpdateError.InstallAborted -> R.string.app_update_error_install_aborted
     AppUpdateError.Unknown -> R.string.app_update_error_unknown
 }
 

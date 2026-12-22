@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingActiveContentColorTran
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberStableNowPlayingActiveContentColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -39,7 +41,7 @@ class NowPlayingActiveHighlightColorTest {
         try {
             composeRule.setContent {
                 targetColor = androidx.compose.runtime.remember { mutableStateOf(oldColor) }
-                val animatedColor = rememberStableNowPlayingActiveContentColor(targetColor.value)
+                val animatedColor = rememberStableNowPlayingActiveContentColor(targetColor.value).value
                 SideEffect { renderedColor = animatedColor }
             }
 
@@ -69,6 +71,40 @@ class NowPlayingActiveHighlightColorTest {
     }
 
     @Test
+    fun samplingTheHighlightOnlyRecomposesTheIcon() {
+        val target = mutableStateOf(Color.Red)
+        var hostPasses = 0
+        val colors = mutableSetOf<Color>()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val animated = rememberStableNowPlayingActiveContentColor(target.value)
+                SideEffect { hostPasses++ }
+                RecordIconColor(colors) { animated.value }
+            }
+            advanceFrameAndAwaitIdle()
+            composeRule.runOnIdle { target.value = Color.Blue }
+            advanceFrameAndAwaitIdle()
+            composeRule.mainClock.advanceTimeBy(NowPlayingActiveContentColorStabilizationDelayMs.toLong() + 1)
+            advanceUntilFirstInterpolatedColor()
+            val before = composeRule.runOnIdle { hostPasses }
+            repeat(6) { advanceFrameAndAwaitIdle() }
+            composeRule.runOnIdle {
+                assertTrue("colors=$colors", colors.size > 5)
+                assertEquals(before, hostPasses)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Composable
+    private fun RecordIconColor(colors: MutableSet<Color>, readColor: () -> Color) {
+        val color = readColor()
+        SideEffect { colors.add(color) }
+    }
+
+    @Test
     fun transientBlueCandidateDoesNotReplaceThePreviousColor() {
         lateinit var targetColor: MutableState<Color>
         var renderedColor = Color.Unspecified
@@ -81,7 +117,7 @@ class NowPlayingActiveHighlightColorTest {
         try {
             composeRule.setContent {
                 targetColor = androidx.compose.runtime.remember { mutableStateOf(oldColor) }
-                val stableColor = rememberStableNowPlayingActiveContentColor(targetColor.value)
+                val stableColor = rememberStableNowPlayingActiveContentColor(targetColor.value).value
                 SideEffect { renderedColor = stableColor }
             }
 

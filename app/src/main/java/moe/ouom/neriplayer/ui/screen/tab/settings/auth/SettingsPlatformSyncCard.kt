@@ -20,10 +20,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitc
 internal fun SettingsPlatformSyncCard(
     neteaseSignedIn: Boolean,
     biliSignedIn: Boolean,
-    serverConfigured: Boolean = false,
-    highlightTargetId: String? = null,
-    highlightPulse: Int = 0,
-    onHighlightFinished: (() -> Unit)? = null
+    serverConfigured: Boolean = false
 ) {
     SettingsAccountCardSurface(modifier = Modifier.testTag("settingsPlatformSyncCard")) {
         Column(
@@ -41,56 +38,44 @@ internal fun SettingsPlatformSyncCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled,
                 enabled = neteaseSignedIn,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
                 enabled = biliSignedIn,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
             )
-            PlayHistorySyncSwitch(
+            PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.serverPlayHistorySyncEnabled,
                 enabled = serverConfigured,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required,
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required
             )
-            FavoriteTargetSetting(
-                highlightTargetId = highlightTargetId,
-                highlightPulse = highlightPulse,
-                onHighlightFinished = onHighlightFinished
+            FavoriteTargetSetting()
+            PlatformSyncSwitch(
+                setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled,
+                testTag = "settingsNeteasePlaylistSync",
+                enabled = neteaseSignedIn,
+                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
             )
         }
     }
 }
 
 @Composable
-private fun PlayHistorySyncSwitch(
+private fun PlatformSyncSwitch(
     setting: AutoSettingSpec<Boolean>,
     enabled: Boolean,
     disabledDescriptionRes: Int,
-    highlightTargetId: String?,
-    highlightPulse: Int,
-    onHighlightFinished: (() -> Unit)?
+    testTag: String = "settingsPlayHistorySync:${setting.key}"
 ) {
     val description = if (enabled) setting.descriptionRes else disabledDescriptionRes
     AutoSettingSpecSwitchItem(
         setting = setting,
-        modifier = Modifier.testTag("settingsPlayHistorySync:${setting.key}"),
+        modifier = Modifier.testTag(testTag),
         enabled = enabled,
-        supportingContent = { Text(stringResource(description)) },
-        highlightTargetId = highlightTargetId,
-        highlightPulse = highlightPulse,
-        onHighlightFinished = onHighlightFinished
+        supportingContent = { Text(stringResource(description)) }
     )
 }

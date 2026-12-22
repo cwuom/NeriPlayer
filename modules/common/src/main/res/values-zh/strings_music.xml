@@ -2,7 +2,6 @@
 <resources>
     <!-- Music Info -->
     <string name="music_unknown_artist">未知艺术家</string>
-    <string name="music_get_info">获取歌曲信息</string>
     <string name="music_get_detail_failed">获取详情失败</string>
     <string name="music_edit_info">编辑歌曲信息</string>
     <string name="music_edit_cover">编辑封面</string>

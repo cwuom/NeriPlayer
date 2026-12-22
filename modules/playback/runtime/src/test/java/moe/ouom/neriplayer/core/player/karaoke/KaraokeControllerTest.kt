@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.core.player.karaoke
 
+import java.io.File
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -9,6 +13,14 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownload
+import moe.ouom.neriplayer.core.player.assets.ModelDownloadRequest
+import moe.ouom.neriplayer.core.player.assets.RecordingDownloadWork
 import moe.ouom.neriplayer.core.player.karaoke.assets.KARAOKE_MANIFEST_NAME
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
@@ -34,10 +46,6 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokePerformanceMode
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettings
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeSettingsCodec
-import mockwebserver3.Dispatcher
-import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.Assert.assertEquals
@@ -49,9 +57,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.security.MessageDigest
-import java.util.concurrent.CountDownLatch
 
 private const val SAVE_WAIT_MS = 5_000L
 
@@ -61,12 +66,13 @@ class KaraokeControllerTest {
     val folder = TemporaryFolder()
 
     private val port = FakePort()
+    private val work = RecordingDownloadWork()
     private val power = MutableStateFlow(KaraokePowerCondition())
 
     /** 开启时会同步读一次当前温度 */
     private var whenEnabled: () -> Unit = {}
     private val stored = MutableStateFlow("")
-    private val saved = ArrayList<String>()
+    private val saved = MutableStateFlow<List<String>>(emptyList())
     private val enabledChanges = ArrayList<Boolean>()
     private var pcmRefreshes = 0
     private lateinit var root: File
@@ -116,11 +122,11 @@ class KaraokeControllerTest {
         controller.updateSettings(KaraokeMixPreset.GUIDE_VOCAL::applyTo)
 
         assertEquals(0.3f, port.last.gains.vocal, 0f)
-        assertTrue(saved.isEmpty())
+        assertTrue(saved.value.isEmpty())
         advanceTimeBy(1_000)
 
-        assertEquals(1, saved.size)
-        assertEquals(0.3f, KaraokeSettingsCodec.decode(saved.single()).vocalLevel, 0f)
+        assertEquals(1, saved.value.size)
+        assertEquals(0.3f, KaraokeSettingsCodec.decode(saved.value.single()).vocalLevel, 0f)
     }
 
     @Test
@@ -192,7 +198,7 @@ class KaraokeControllerTest {
     @Test
     fun `a load failure is shown and cleared when karaoke is turned on again`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
-        port.listener.onLoadFailed("m")
+        port.listener.onLoadFailed(modelInUse())
         runCurrent()
         assertEquals(KaraokeBlocker.LOAD_FAILED, port.last.blocker)
 
@@ -207,7 +213,7 @@ class KaraokeControllerTest {
     fun `a late failure of another model does not block the current one`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
 
-        port.listener.onLoadFailed("replaced")
+        port.listener.onLoadFailed(modelInUse().copy(id = "replaced"))
         runCurrent()
 
         assertNull(port.last.blocker)
@@ -294,13 +300,13 @@ class KaraokeControllerTest {
 
     @Test
     fun `short memory falls back and blocks only when nothing lighter is left`() = heavyModelTest { controller ->
-        port.listener.onMemoryShort("p")
+        port.listener.onMemoryShort(modelInUse())
         runCurrent()
         assertEquals("m", port.last.model?.id)
         assertEquals(KaraokeFallback.LOW_MEMORY, controller.state.value.fallback)
         assertNull(port.last.blocker)
 
-        port.listener.onMemoryShort("m")
+        port.listener.onMemoryShort(modelInUse())
         runCurrent()
         assertEquals(KaraokeBlocker.LOW_MEMORY, port.last.blocker)
 
@@ -320,12 +326,14 @@ class KaraokeControllerTest {
         // 导入在真实的 IO 线程上复制文件，之后的处理也留在那个线程
         // 先让选极致档时排下的保存落盘，导入期间测试线程上就没有别的任务和它同时改状态
         advanceTimeBy(SAVE_WAIT_MS)
-        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }))
+        val previousSaves = saved.value.size
+        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }), thenEnable = true)
         controller.state.first { it.models.any { model -> model.id == "p2" } && !it.install.busy }
-        advanceTimeBy(SAVE_WAIT_MS)
+        // 真实 IO 线程可能还没把保存任务排进虚拟时钟，等这次写入完成再检查
+        val updated = saved.first { it.size > previousSaves }
 
         assertEquals("p2", controller.state.value.selectedModelId)
-        assertEquals("p2", KaraokeSettingsCodec.decode(saved.last()).preferredModelId)
+        assertEquals("p2", KaraokeSettingsCodec.decode(updated.last()).preferredModelId)
     }
 
     @Test
@@ -427,7 +435,8 @@ class KaraokeControllerTest {
                     mayRead.await()
                     content.inputStream()
                 }
-            }
+            },
+            thenEnable = true
         )
         controller.state.first { it.install == KaraokeInstallState.Importing }
         mayRead.countDown()
@@ -438,8 +447,22 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `importing the first model outside the player only gets it ready`() = controllerTest { controller ->
+        val bytes = byteArrayOf(1, 2, 3)
+        writeFakeRuntime()
+
+        controller.importFiles(
+            listOf(manifestJson(sha256(bytes), bytes.size).toByteArray(), bytes).map { KaraokeImportSource { it.inputStream() } },
+            thenEnable = false
+        )
+        controller.state.first { !it.install.busy && it.ready }
+
+        assertFalse(controller.state.value.enabled)
+    }
+
+    @Test
     fun `a file that is not a model leaves karaoke off with a reason`() = controllerTest { controller ->
-        controller.importFiles(listOf(KaraokeImportSource { "hello".byteInputStream() }))
+        controller.importFiles(listOf(KaraokeImportSource { "hello".byteInputStream() }), thenEnable = true)
         controller.state.first { !it.install.busy }
 
         assertEquals(
@@ -511,7 +534,7 @@ class KaraokeControllerTest {
     @Test
     fun `a model that failed to load on the cpu is tried again on the npu`() = npuTest { controller ->
         controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
-        port.listener.onLoadFailed("m")
+        port.listener.onLoadFailed(modelInUse())
         runCurrent()
         assertEquals(KaraokeBlocker.LOAD_FAILED, port.last.blocker)
 
@@ -523,7 +546,7 @@ class KaraokeControllerTest {
 
     @Test
     fun `karaoke moves to the cpu when the npu fails and tries again only when asked`() = npuTest { controller ->
-        port.listener.onNpuUnavailable("m", KaraokeNpuIssue.FAILED)
+        port.listener.onNpuUnavailable(modelInUse(), KaraokeNpuIssue.FAILED)
         runCurrent()
 
         assertEquals("m", port.last.model?.id)
@@ -577,7 +600,7 @@ class KaraokeControllerTest {
 
         npuTest { controller ->
             val manifest = File(root, "manifest.json").readText()
-            controller.importFiles(listOf(KaraokeImportSource { manifest.byteInputStream() }))
+            controller.importFiles(listOf(KaraokeImportSource { manifest.byteInputStream() }), thenEnable = true)
             controller.state.first { !it.install.busy }
             runCurrent()
 
@@ -609,12 +632,29 @@ class KaraokeControllerTest {
 
     @Test
     fun `an npu failure of a model that is no longer used keeps the current one on the npu`() = npuTest { controller ->
-        port.listener.onNpuUnavailable("p", KaraokeNpuIssue.FAILED)
+        port.listener.onNpuUnavailable(modelInUse().copy(id = "p"), KaraokeNpuIssue.FAILED)
         runCurrent()
 
         assertNull(controller.state.value.npu.issue)
         assertTrue(controller.state.value.npu.active)
     }
+
+    @Test
+    fun `a late failure of replaced weights or of the other processor does not count against the files in use`() =
+        npuTest(cpuFiles = false) { controller ->
+            val current = modelInUse()
+            val retries = port.retries
+
+            port.listener.onNpuUnavailable(current.copy(npu = current.npu?.copy(file = File(root, "models/old.gguf"))), KaraokeNpuIssue.FAILED)
+            port.listener.onLoadFailed(current.weights)
+            runCurrent()
+
+            assertNull(controller.state.value.npu.issue)
+            assertTrue(controller.state.value.npu.active)
+            assertNull(port.last.blocker)
+            // 推理线程也要忘掉，否则以后换回那份文件时不会再试
+            assertEquals(retries + 2, port.retries)
+        }
 
     @Test
     fun `without the npu files or on another chip the cpu is used`() = controllerTest(installed = true) { controller ->
@@ -627,15 +667,328 @@ class KaraokeControllerTest {
         assertNull(port.last.blocker)
     }
 
-    /** 装好带 NPU 版的模型并开启 */
-    private fun npuTest(body: suspend TestScope.(KaraokeController) -> Unit) {
+    @Test
+    fun `a model with only its npu files is ready and keeps using the npu until the cpu files arrive`() = npuTest(cpuFiles = false) { controller ->
+        assertTrue(controller.state.value.npu.active)
+        assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+        assertEquals(0L, controller.state.value.pendingDownloadBytes)
+        assertEquals(7L, controller.state.value.models.single().sizeBytes)
+
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+        runCurrent()
+
+        assertTrue(controller.state.value.npu.active)
+        assertNull(port.last.blocker)
+        assertEquals(KaraokeInstallState.NotInstalled, controller.state.value.install)
+        assertEquals(5L, controller.state.value.pendingDownloadBytes)
+
+        controller.updateSettings { it.copy(compute = KaraokeCompute.AUTO) }
+        assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+        assertEquals(0L, controller.state.value.pendingDownloadBytes)
+    }
+
+    @Test
+    fun `without the cpu files an npu failure asks for them and trying the npu again still works`() = npuTest(cpuFiles = false) { controller ->
+        port.listener.onNpuUnavailable(modelInUse(), KaraokeNpuIssue.FAILED)
+        runCurrent()
+
+        assertFalse(controller.state.value.ready)
+        assertTrue(controller.state.value.enabled)
+        assertEquals(KaraokeBlocker.NOT_INSTALLED, port.last.blocker)
+        assertEquals(KaraokeNpuIssue.FAILED, controller.state.value.npu.issue)
+        assertEquals(KaraokeInstallState.NotInstalled, controller.state.value.install)
+        assertEquals(5L, controller.state.value.pendingDownloadBytes)
+
+        controller.retryNpu()
+        runCurrent()
+
+        assertTrue(controller.state.value.npu.active)
+        assertNull(port.last.blocker)
+        assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+    }
+
+    @Test
+    fun `after choosing the cpu without its files a failed npu can still be tried again`() = npuTest(cpuFiles = false) { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+        port.listener.onNpuUnavailable(modelInUse(), KaraokeNpuIssue.FAILED)
+        runCurrent()
+        assertFalse(controller.state.value.ready)
+        // 面板靠它知道本机还有 NPU 版可以重试
+        assertTrue(controller.state.value.models.single().installed)
+
+        controller.retryNpu()
+        runCurrent()
+
+        assertTrue(controller.state.value.npu.active)
+        assertNull(port.last.blocker)
+    }
+
+    @Test
+    fun `a failed cpu download is no longer shown after going back to the npu`() {
+        serveRelease(emptyMap()) {
+            npuTest(cpuFiles = false) { controller ->
+                controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+                controller.install(thenEnable = false)
+                controller.state.first { it.install is KaraokeInstallState.Failed }
+
+                controller.updateSettings { it.copy(compute = KaraokeCompute.AUTO) }
+                controller.state.first { it.install == KaraokeInstallState.Installed }
+
+                assertTrue(controller.state.value.npu.active)
+            }
+        }
+    }
+
+    @Test
+    fun `an old version that is still in use is shown as installed and can be deleted`() = npuTest(cpuFiles = false) { controller ->
+        val next = File(root, "manifest.json").readText().replace("\"id\":\"m\"", "\"id\":\"m2\"")
+            .replace("ab".repeat(32), "ef".repeat(32)).replace(sha256(ByteArray(7)), "cd".repeat(32)).replace("\"size\":7", "\"size\":9")
+        controller.importFiles(listOf(KaraokeImportSource { next.byteInputStream() }), thenEnable = true)
+        controller.state.first { it.models.any { model -> model.id == "m2" } && !it.install.busy }
+
+        val latest = controller.state.value.models.single()
+        assertTrue(latest.installed)
+        assertEquals(7L, latest.sizeBytes)
+        assertEquals(9L, controller.state.value.pendingDownloadBytes)
+        assertTrue(controller.state.value.npu.active)
+
+        controller.deleteModel("m2")
+        controller.state.first { !it.models.single().installed }
+
+        assertFalse(npuWeights(ByteArray(7)).exists())
+        assertEquals(9L, controller.state.value.models.single().sizeBytes)
+    }
+
+    @Test
+    fun `short memory on the npu does not ask for cpu files that need as much`() = npuTest(cpuFiles = false) { controller ->
+        port.listener.onNpuUnavailable(modelInUse(), KaraokeNpuIssue.LOW_MEMORY)
+        runCurrent()
+
+        assertNull(controller.state.value.npu.issue)
+        assertEquals(KaraokeBlocker.LOW_MEMORY, port.last.blocker)
+        assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+    }
+
+    @Test
+    fun `deleting a model with only its npu files removes them and turns karaoke off`() = npuTest(cpuFiles = false) { controller ->
+        controller.deleteModel("m")
+        runCurrent()
+
+        assertFalse(controller.state.value.enabled)
+        assertFalse(controller.state.value.ready)
+        assertFalse(npuWeights(ByteArray(7)).exists())
+        // 重新下载时仍然只下载 NPU 版
+        assertEquals(7L, controller.state.value.pendingDownloadBytes)
+    }
+
+    @Test
+    fun `settings restored from a backup decide which version is still needed`() = npuTest(cpuFiles = false) { controller ->
+        stored.value = KaraokeSettingsCodec.encode(KaraokeSettings(compute = KaraokeCompute.CPU))
+        runCurrent()
+
+        assertEquals(5L, controller.state.value.pendingDownloadBytes)
+        assertFalse(controller.state.value.models.single().downloadsNpu)
+        assertTrue(controller.state.value.npu.active)
+    }
+
+    @Test
+    fun `a phone with an npu downloads only the npu version and the cpu one when the cpu is chosen`() {
+        val served = HashMap<String, ByteArray>()
+        val cpu = ByteArray(5) { 7 }
+        val requested = serveRelease(served) {
+            npuTest(cpuFiles = false) { controller ->
+                controller.deleteModel("m")
+                runCurrent()
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readText().replace("ab".repeat(32), sha256(cpu)).toByteArray()
+                served["m.pte"] = cpu
+                served["npu.gguf"] = ByteArray(7)
+                assertTrue(controller.state.value.models.single().downloadsNpu)
+
+                controller.install(thenEnable = true)
+                controller.state.first { it.enabled && !it.install.busy }
+
+                assertTrue(controller.state.value.npu.active)
+                assertFalse(cpuWeights(sha256(cpu)).exists())
+
+                controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+                controller.state.first { it.pendingDownloadBytes == 5L }
+                controller.install(thenEnable = false)
+                controller.state.first { !it.npu.active && !it.install.busy }
+                assertTrue(cpuWeights(sha256(cpu)).exists())
+                // 两个版本都装了，显示的是合计大小
+                assertEquals(12L, controller.state.value.models.single().sizeBytes)
+                assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+            }
+        }
+        assertEquals(listOf("npu.gguf", "m.pte"), requested.filter { it != KARAOKE_MANIFEST_NAME })
+    }
+
+    @Test
+    fun `an npu version added later reports its failure and can go on from there`() {
+        val served = HashMap<String, ByteArray>()
+        serveRelease(served) {
+            npuTest { controller ->
+                npuWeights(ByteArray(7)).delete()
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readBytes()
+
+                controller.installNpu()
+                val request = work.started.single()
+                assertTrue(request.npuOnly)
+                controller.downloads(request).first { it is KaraokeInstallState.Failed }
+
+                served["npu.gguf"] = ByteArray(7)
+                controller.download(request)
+                assertTrue(controller.downloads(request).first().busy)
+                controller.downloads(request).first { it == KaraokeInstallState.Installed }
+                assertTrue(npuWeights(ByteArray(7)).exists())
+            }
+        }
+    }
+
+    @Test
+    fun `an installed cpu version does not count as the npu version`() {
         npuArchitecture = "v81"
-        val hash = "ef".repeat(32)
+        writeFakeNpuRuntime()
+        val npu = """{"file":"npu.gguf","size":7,"sha256":"${sha256(ByteArray(7))}","memoryMb":470}"""
+        controllerTest(installed = true, npu = npu) { controller ->
+            assertEquals(KaraokeInstallState.Installed, controller.downloads(ModelDownloadRequest()).first())
+            assertEquals(KaraokeInstallState.NotInstalled, controller.downloads(ModelDownloadRequest(npuOnly = true)).first())
+        }
+    }
+
+    @Test
+    fun `a download that goes on later still turns the feature on`() {
+        val cpu = ByteArray(5) { 7 }
+        val served = hashMapOf(KARAOKE_MANIFEST_NAME to manifestJson(sha256(cpu), size = 5).toByteArray())
+        writeFakeRuntime()
+        serveRelease(served) {
+            controllerTest { controller ->
+                controller.install(thenEnable = true)
+                controller.state.first { it.install is KaraokeInstallState.Failed }
+
+                served["m.pte"] = cpu
+                controller.download(work.started.single())
+                controller.state.first { !it.install.busy && it.ready }
+
+                assertTrue(controller.state.value.enabled)
+            }
+        }
+    }
+
+    @Test
+    fun `cancelling or choosing another model drops the waiting download`() = heavyModelTest { controller ->
+        val before = work.dropped
+        controller.updateSettings { it.copy(vocalLevel = 0.5f) }
+        assertEquals(before, work.dropped)
+
+        controller.updateSettings { it.copy(preferredModelId = "m") }
+        assertEquals(before + 1, work.dropped)
+        controller.cancelInstall()
+        assertEquals(before + 2, work.dropped)
+        controller.deleteModel("m")
+        assertEquals(before + 3, work.dropped)
+    }
+
+    @Test
+    fun `when the npu version cannot be downloaded the cpu one can be chosen instead`() {
+        npuArchitecture = "v81"
+        writeFakeRuntime()
+        writeFakeNpuRuntime()
+        val cpu = ByteArray(5) { 7 }
+        val npu = """"npu":{"file":"npu.gguf","size":7,"sha256":"${sha256(ByteArray(7))}"}"""
+        val manifest = manifestJson(sha256(cpu), size = 5).replace("\"}]", "\",$npu}]")
+        serveRelease(mapOf(KARAOKE_MANIFEST_NAME to manifest.toByteArray(), "m.pte" to cpu)) {
+            controllerTest { controller ->
+                controller.install(thenEnable = true)
+                controller.state.first { it.install is KaraokeInstallState.Failed }
+
+                assertFalse(controller.state.value.ready)
+                assertTrue(controller.state.value.npu.offered)
+                assertNull(controller.state.value.npu.issue)
+                controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+                controller.state.first { it.install == KaraokeInstallState.NotInstalled && it.pendingDownloadBytes == 5L }
+
+                controller.install(thenEnable = true)
+                controller.state.first { it.enabled && !it.install.busy }
+
+                assertFalse(controller.state.value.npu.active)
+                assertTrue(cpuWeights(sha256(cpu)).exists())
+            }
+        }
+    }
+
+    @Test
+    fun `cancelling after the new weights replaced the old ones keeps karaoke usable`() {
+        val newer = ByteArray(9) { 3 }
+        val asked = CountDownLatch(1)
+        val mayAnswer = CountDownLatch(1)
+        val served = HashMap<String, ByteArray>()
+        serveRelease(served, beforeAnswer = { name ->
+            if (name == "npu.gguf") {
+                asked.countDown()
+                mayAnswer.await()
+            }
+        }) {
+            npuTest(cpuFiles = false) { controller ->
+                served[KARAOKE_MANIFEST_NAME] = File(root, "manifest.json").readText().replace("\"id\":\"m\"", "\"id\":\"m2\"")
+                    .replace("ab".repeat(32), "ef".repeat(32)).replace(sha256(ByteArray(7)), sha256(newer)).replace("\"size\":7", "\"size\":9")
+                    .toByteArray()
+
+                controller.install(thenEnable = false)
+                asked.await()
+                // 取消时安装已经走到换文件这一步：新权重放好了，旧的删掉了
+                npuWeights(newer).writeBytes(newer)
+                assertTrue(npuWeights(ByteArray(7)).delete())
+                controller.cancelInstall()
+                controller.state.first { !it.install.busy }
+                mayAnswer.countDown()
+
+                assertTrue(controller.state.value.ready)
+                assertTrue(controller.state.value.npu.active)
+                assertEquals(npuWeights(newer), port.last.model?.npu?.file)
+                assertEquals(KaraokeInstallState.Installed, controller.state.value.install)
+            }
+        }
+    }
+
+    private fun modelInUse() = checkNotNull(port.last.model)
+
+    private fun cpuWeights(hash: String = "ab".repeat(32)) = File(root, "models/${hash.take(12)}-m.pte")
+
+    private fun npuWeights(content: ByteArray) = File(root, "models/${sha256(content).take(12)}-npu.gguf")
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** 用本机服务器代替发布页，返回依次请求过的文件名 */
+    private fun serveRelease(served: Map<String, ByteArray>, beforeAnswer: (String) -> Unit = {}, body: () -> Unit): List<String> {
+        val requested = Collections.synchronizedList(ArrayList<String>())
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val name = checkNotNull(request.url.pathSegments.last())
+                requested += name
+                beforeAnswer(name)
+                return served[name]?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
+            }
+        }
+        server.start()
+        releaseUrl = server.url("/release/").toString()
+        server.use { body() }
+        return requested
+    }
+
+    /** 装好带 NPU 版的模型并开启；cpuFiles 为 false 时只有 NPU 版 */
+    private fun npuTest(cpuFiles: Boolean = true, body: suspend TestScope.(KaraokeController) -> Unit) {
+        npuArchitecture = "v81"
+        val hash = sha256(ByteArray(7))
         File(root, "models").mkdirs()
-        File(root, "models/${hash.take(12)}-npu.gguf").writeBytes(ByteArray(7))
-        val runtime = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/v81").apply { mkdirs() }
-        checkNotNull(KaraokeNpuCatalog.librariesFor("v81")).forEach { File(runtime, it.fileName).writeText("x") }
-        controllerTest(installed = true, npu = """{"file":"npu.gguf","size":7,"sha256":"$hash","memoryMb":470}""") { controller ->
+        npuWeights(ByteArray(7)).writeBytes(ByteArray(7))
+        writeFakeNpuRuntime()
+        controllerTest(
+            installed = true,
+            npu = """{"file":"npu.gguf","size":7,"sha256":"$hash","memoryMb":470}""",
+            cpuFiles = cpuFiles
+        ) { controller ->
             controller.setEnabled(true)
             runCurrent()
             body(controller)
@@ -658,24 +1011,29 @@ class KaraokeControllerTest {
         installed: Boolean = false,
         withHeavy: Boolean = false,
         npu: String? = null,
+        cpuFiles: Boolean = true,
         profile: KaraokeDeviceProfile = KaraokeDeviceProfile(List(8) { 2_800_000 }, 8, 8_000, "test", ABI),
         body: suspend TestScope.(KaraokeController) -> Unit
     ) =
         runTest(UnconfinedTestDispatcher()) {
             if (installed) installFakeModel(withHeavy, npu)
+            if (!cpuFiles) check(cpuWeights().delete())
+            val store = KaraokeAssetStore(root, catalog)
+            val downloader = KaraokeDownloader(OkHttpClient())
             val controller = KaraokeController(
                 KaraokeEnvironment(
                     scope = backgroundScope,
                     ioDispatcher = if (ioRunsLater) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
-                    installer = releaseUrl?.let { KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture, it) }
-                        ?: KaraokeInstaller(KaraokeAssetStore(root), KaraokeDownloader(OkHttpClient()), ABI, npuArchitecture),
+                    installer = releaseUrl?.let { KaraokeInstaller(store, downloader, ABI, npuArchitecture, it) }
+                        ?: KaraokeInstaller(store, downloader, ABI, npuArchitecture),
+                    background = BackgroundDownload(ModelDownload.VOCAL_SEPARATION, work) { false },
                     profile = profile,
                     npuGuard = KaraokeNpuGuard(File(root, "npu-attempts")),
                     powerCondition = power,
                     storedSettings = stored,
-                    saveSettings = { saved += it },
+                    saveSettings = { saved.value += it },
                     onEnabledChanged = { enabled ->
                         enabledChanges += enabled
                         if (enabled) whenEnabled() else power.value = KaraokePowerCondition()
@@ -702,9 +1060,16 @@ class KaraokeControllerTest {
         File(root, "manifest.json").writeText(if (withHeavy) manifest.replace("\"}]", heavy) else manifest)
     }
 
+    private val catalog = KaraokeRuntimeCatalog("Features: fp asimd atomics")
+
     private fun writeFakeRuntime() {
         val runtime = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}/$ABI").apply { mkdirs() }
-        checkNotNull(KaraokeRuntimeCatalog.librariesFor(ABI)).forEach { File(runtime, it.fileName).writeText("x") }
+        checkNotNull(catalog.librariesFor(ABI)).forEach { File(runtime, it.fileName).writeText("x") }
+    }
+
+    private fun writeFakeNpuRuntime() {
+        val runtime = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/v81").apply { mkdirs() }
+        checkNotNull(KaraokeNpuCatalog.librariesFor("v81")).forEach { File(runtime, it.fileName).writeText("x") }
     }
 
     private fun manifestJson(hash: String, size: Int): String =

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.platform.LocalDensity
@@ -33,7 +34,6 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
@@ -56,9 +56,7 @@ import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipT
 import moe.ouom.neriplayer.data.model.comments.CommentSource
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTargetOption
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
-import moe.ouom.neriplayer.data.model.music.SongSearchInfo
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.core.player.metadata.SongMetadataApplyOptions
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.data.local.media.isLocalSong
@@ -73,7 +71,6 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.common.PredictiveDismissHandler
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
-import moe.ouom.neriplayer.ui.component.playback.SongMetadataSearchContent
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -96,7 +93,6 @@ private val EditSongInfoFeedbackControlClearance = 72.dp
 
 internal enum class MoreOptionsPage {
     MAIN,
-    SEARCH,
     LYRIC_BEHAVIOR,
     FONT_SIZE,
     EDIT_INFO,
@@ -105,9 +101,6 @@ internal enum class MoreOptionsPage {
     LISTEN_TOGETHER,
     ENCYCLOPEDIA
 }
-
-internal fun resolveMoreOptionsInitialPage(startWithLyricBehavior: Boolean): MoreOptionsPage =
-    if (startWithLyricBehavior) MoreOptionsPage.LYRIC_BEHAVIOR else MoreOptionsPage.MAIN
 
 internal class MoreOptionsBiliTargetOwner(
     private val resolveTarget: (SongItem) -> BiliVideoSkipTarget?
@@ -130,56 +123,47 @@ internal class MoreOptionsSheetOwner(
     private val scope: CoroutineScope,
     private val hide: suspend () -> Unit,
     private val expand: suspend () -> Unit,
-    private val initialPage: MoreOptionsPage = MoreOptionsPage.MAIN,
     private val onDismiss: () -> Unit
 ) {
     val biliTargetOwner = MoreOptionsBiliTargetOwner { song ->
         BiliVideoSkipPlaybackController.activeTargetFor(song)
     }
-    var page by mutableStateOf(initialPage)
+    var page by mutableStateOf(MoreOptionsPage.MAIN)
         private set
     var isDismissing by mutableStateOf(false)
         private set
     var isEditSongSaving by mutableStateOf(false)
         private set
-    var isMetadataApplicationBusy by mutableStateOf(false)
-        private set
     var sheetImeVisible by mutableStateOf(false)
         private set
 
     val sheetGesturesEnabled: Boolean
-        get() = page != MoreOptionsPage.LISTEN_TOGETHER && !isEditSongSaving && !isMetadataApplicationBusy
+        get() = page != MoreOptionsPage.LISTEN_TOGETHER && !isEditSongSaving
 
     val onBack: () -> Unit = ::back
     val onDismissRequest: () -> Unit = ::dismiss
     val onSavingChanged: (Boolean) -> Unit = ::setEditSaving
 
     fun open(target: MoreOptionsPage) {
-        if (!isEditSongSaving && !isMetadataApplicationBusy) page = target
+        if (!isEditSongSaving) page = target
     }
 
     /** 返回会回到面板主页；会直接关闭面板或正在保存时为 false，交给弹层自身或保存期间的拦截处理 */
     val canGoBackToMainPage: Boolean
-        get() = !isEditSongSaving && !isMetadataApplicationBusy && page != MoreOptionsPage.MAIN &&
-            !(page == initialPage && initialPage != MoreOptionsPage.MAIN)
+        get() = !isEditSongSaving && page != MoreOptionsPage.MAIN
 
     fun back() {
-        if (isEditSongSaving || isMetadataApplicationBusy) return
-        if (page == initialPage && initialPage != MoreOptionsPage.MAIN) dismiss()
-        else page = MoreOptionsPage.MAIN
+        if (isEditSongSaving) return
+        page = MoreOptionsPage.MAIN
     }
 
     fun setEditSaving(saving: Boolean) {
         isEditSongSaving = saving
     }
 
-    fun setMetadataApplying(applying: Boolean) {
-        isMetadataApplicationBusy = applying
-    }
-
     /** 子页转场、保存和关闭过程各自持有返回，其余状态由面板接管关闭手势 */
     val canPredictiveDismiss: Boolean
-        get() = !isDismissing && !isEditSongSaving && !isMetadataApplicationBusy && !canGoBackToMainPage
+        get() = !isDismissing && !isEditSongSaving && !canGoBackToMainPage
 
     fun updateSheetImeVisibility(visible: Boolean) {
         sheetImeVisible = visible
@@ -195,7 +179,7 @@ internal class MoreOptionsSheetOwner(
     fun dismiss() = dismiss({})
 
     fun dismiss(afterHidden: () -> Unit) {
-        if (isDismissing || isEditSongSaving || isMetadataApplicationBusy) return
+        if (isDismissing || isEditSongSaving) return
         isDismissing = true
         scope.launch {
             try {
@@ -210,18 +194,6 @@ internal class MoreOptionsSheetOwner(
             }
         }
     }
-}
-
-private class MoreOptionsSearchActions(
-    private val viewModel: NowPlayingViewModel,
-    private val song: SongItem,
-    private val owner: MoreOptionsSheetOwner
-) {
-    val onSongSelected: (SongSearchInfo, SongMetadataApplyOptions) -> Unit = { result, options ->
-        if (viewModel.onSongSelected(song, result, options = options)) owner.setMetadataApplying(true)
-    }
-    val onApplied: () -> Unit = { owner.dismiss() }
-    val onDone: () -> Unit = { owner.open(MoreOptionsPage.MAIN) }
 }
 
 private class MoreOptionsBiliSkipActions(
@@ -249,6 +221,8 @@ private class MoreOptionsFontScaleActions(
 }
 
 private class MoreOptionsMainActions(
+    val toolbar: PlaybackToolbarActions?,
+    val onOpenLyrics: (() -> Unit)?,
     private val owner: MoreOptionsSheetOwner,
     private val originalSong: SongItem,
     private val onShowSongDetails: (SongItem) -> Unit,
@@ -256,7 +230,6 @@ private class MoreOptionsMainActions(
     private val onEnterAlbum: (AlbumSummary) -> Unit,
     private val onNavigateUp: () -> Unit
 ) {
-    val onOpenSearch: () -> Unit = { owner.open(MoreOptionsPage.SEARCH) }
     val onOpenEditInfo: () -> Unit = { owner.open(MoreOptionsPage.EDIT_INFO) }
     val onOpenLyricBehavior: () -> Unit = { owner.open(MoreOptionsPage.LYRIC_BEHAVIOR) }
     val onOpenFontSize: () -> Unit = { owner.open(MoreOptionsPage.FONT_SIZE) }
@@ -298,13 +271,14 @@ class MoreOptionsFontSettings(
     val onChange: (LyricFontScaleTarget, Float) -> Unit
 )
 
-class MoreOptionsSheetNavigation(
+internal class MoreOptionsSheetNavigation(
     val onDismiss: () -> Unit,
     val onShowSongDetails: (SongItem) -> Unit,
     val onEnterAlbum: (AlbumSummary) -> Unit,
     val onNavigateUp: () -> Unit,
     val onShowQualitySwitch: () -> Unit = {},
-    val startWithLyricBehavior: Boolean = false,
+    val toolbar: PlaybackToolbarActions? = null,
+    val onOpenLyrics: (() -> Unit)? = null,
     val onEnterArtist: (NeteaseArtistSummary) -> Unit = {},
     val onEnterPlaylist: (PlaylistSummary) -> Unit = {},
     /** 百科页「查看全部评论」：先关掉更多面板，再由宿主打开原生评论面板。 */
@@ -322,10 +296,9 @@ private fun rememberMoreOptionsSheetSession(
     return remember(sheetState, coroutineScope) {
         MoreOptionsSheetSession(
             sheetState,
-            MoreOptionsSheetOwner(
-                coroutineScope, sheetState::hide, sheetState::expand,
-                initialPage = resolveMoreOptionsInitialPage(navigation.startWithLyricBehavior)
-            ) { latestOnDismiss.value() }
+            MoreOptionsSheetOwner(coroutineScope, sheetState::hide, sheetState::expand) {
+                latestOnDismiss.value()
+            }
         )
     }
 }
@@ -333,7 +306,7 @@ private fun rememberMoreOptionsSheetSession(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @NonRestartableComposable
-fun MoreOptionsSheet(
+internal fun MoreOptionsSheet(
     viewModel: NowPlayingViewModel,
     originalSong: SongItem,
     queue: List<SongItem>,
@@ -375,6 +348,7 @@ private fun MoreOptionsSheetContent(
     val currentTranslationFontScale = fontSettings.scales.scaleFor(translationFontScaleTarget)
 
     val mainActions = MoreOptionsMainActions(
+        navigation.toolbar, navigation.onOpenLyrics,
         session.owner, originalSong, navigation.onShowSongDetails,
         navigation.onShowQualitySwitch, navigation.onEnterAlbum, navigation.onNavigateUp
     )
@@ -428,7 +402,6 @@ private fun MoreOptionsPages(
     MoreOptionsListenTogetherPage(targetState)
     MoreOptionsBiliVideoSkipPage(targetState, actualSong, owner, biliClient)
     MoreOptionsBiliCcSubtitlePage(targetState, actualSong, owner, biliClient)
-    MoreOptionsSearchPage(targetState, viewModel, actualSong, offlineMode, owner)
     MoreOptionsLyricBehaviorPage(
         targetState, originalSong, hasTranslationLyrics, hasPhoneticLyrics, owner
     )
@@ -517,11 +490,11 @@ internal fun shouldHideCompactEditSongHandle(compactEditSheet: Boolean, imeVisib
 
 /**
  * 子页返回主页由 [MoreOptionsAnimatedPage] 的可拖动转场处理，关闭面板由独立的预测性返回处理器接管；
- * 保存与应用歌曲信息期间吞掉返回，避免面板被收起
+ * 保存歌曲信息期间吞掉返回，避免面板被收起
  */
 @Composable
 private fun MoreOptionsBackHandlers(owner: MoreOptionsSheetOwner) {
-    BackHandler(enabled = owner.isEditSongSaving || owner.isMetadataApplicationBusy) {}
+    BackHandler(enabled = owner.isEditSongSaving) {}
 }
 
 @Composable
@@ -714,41 +687,6 @@ private fun MoreOptionsBiliCcSubtitlePage(
         song = actualSong,
         biliClient = biliClient,
         onDismiss = { owner.open(MoreOptionsPage.MAIN) }
-    )
-}
-
-@Composable
-private fun MoreOptionsSearchPage(
-    targetState: MoreOptionsPage,
-    viewModel: NowPlayingViewModel,
-    actualSong: SongItem,
-    offlineMode: Boolean,
-    owner: MoreOptionsSheetOwner
-) {
-    if (targetState != MoreOptionsPage.SEARCH) return
-    MoreOptionsSearchContent(viewModel, actualSong, offlineMode, owner)
-}
-
-@Composable
-private fun MoreOptionsSearchContent(
-    viewModel: NowPlayingViewModel,
-    actualSong: SongItem,
-    offlineMode: Boolean,
-    owner: MoreOptionsSheetOwner
-) {
-    val actions = MoreOptionsSearchActions(viewModel, actualSong, owner)
-    DisposableEffect(owner) {
-        onDispose { owner.setMetadataApplying(false) }
-    }
-    SongMetadataSearchContent(
-        viewModel = viewModel,
-        song = actualSong,
-        offlineMode = offlineMode,
-        enabled = !owner.isDismissing,
-        onSongSelected = actions.onSongSelected,
-        onBusyChanged = owner::setMetadataApplying,
-        onApplied = actions.onApplied,
-        onDone = actions.onDone
     )
 }
 
@@ -970,7 +908,6 @@ private fun MoreOptionsMainPageContent(
         currentPlaybackAudioInfo = currentPlaybackAudioInfo,
         isDismissing = owner.isDismissing,
         snackbarHostState = snackbarHostState,
-        onOpenSearch = actions.onOpenSearch,
         onOpenEditInfo = actions.onOpenEditInfo,
         onOpenLyricBehavior = actions.onOpenLyricBehavior,
         onOpenFontSize = actions.onOpenFontSize,
@@ -982,6 +919,8 @@ private fun MoreOptionsMainPageContent(
         onShowQualitySwitch = actions.onShowQuality,
         onEnterAlbum = actions.onAlbum,
         onDismissSheet = actions.onDismissSheet,
+        toolbar = actions.toolbar,
+        onOpenLyrics = actions.onOpenLyrics,
         offlineMode = offlineMode
     )
 }

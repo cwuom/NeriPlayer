@@ -4,12 +4,8 @@ package moe.ouom.neriplayer.core.player.insight
 
 import android.content.Context
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.ContentMetadata
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackMood
@@ -53,6 +49,8 @@ internal class AppTrackInsightPort(
         media.storedLyrics(song).ifEmpty { if (allowNetwork) media.lyrics(song) else emptyList() }
     }
 ) {
+    private val audio = PlayingAudioLookup(media)
+
     override fun platformSubject(song: SongItem): String? = NeteaseTrackInsightSource.subjectOf(song)?.toString()
 
     override suspend fun resolvePlatformSong(song: SongItem): Long? = platform().resolveSongId(song)
@@ -65,32 +63,5 @@ internal class AppTrackInsightPort(
 
     override val recordingMs: Flow<Long> get() = media.durationMs
 
-    override suspend fun currentAudio(song: SongItem): TrackAudio? {
-        val (url, key) = withContext(Dispatchers.Main.immediate) {
-            if (media.currentSong()?.stableKey() != song.stableKey()) return@withContext null
-            media.mediaUrl() to media.cacheKey()
-        } ?: return null
-        if (url != null && isLocalMediaUrl(url)) return TrackAudio.Local(url)
-        if (key.isNullOrBlank() || isPreviewCacheKey(key) || media.isCacheUnsafe(key)) return null
-        return withContext(Dispatchers.IO) { completeCache(key) }
-    }
-
-    private fun completeCache(key: String): TrackAudio? {
-        val cache = media.cache() ?: return null
-        return runCatching {
-            val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-            TrackAudio.Cached(cache, key).takeIf { length > 0L && cache.isCached(key, 0L, length) }
-            // 缓存可能正随播放器释放而关闭，下一轮再看
-        }.getOrNull()
-    }
-
-    internal companion object {
-        /** 试听片段的缓存键；只有几十秒，不能代表整首歌。 */
-        private const val PREVIEW_KEY_PREFIX = "netease-preview-"
-
-        fun isPreviewCacheKey(key: String): Boolean = key.startsWith(PREVIEW_KEY_PREFIX)
-
-        fun isLocalMediaUrl(url: String): Boolean =
-            url.startsWith("/") || url.startsWith("file://") || url.startsWith("content://")
-    }
+    override suspend fun currentAudio(song: SongItem): TrackAudio? = audio.find(song)?.ready
 }

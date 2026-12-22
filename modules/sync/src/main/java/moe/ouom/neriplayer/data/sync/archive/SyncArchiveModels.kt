@@ -57,6 +57,7 @@ class SyncPreparedArchive internal constructor(
         this(content, paths, { excluded -> refs.asSequence().filter { it.path !in excluded }
             .map { SyncArchiveObject(it.path, cache.readCompressed(it)) } }, cache::trim)
 
+    val protocol: Int by lazy { SyncArchiveRepository.protocolVersion(content) }
     val objects: Sequence<SyncArchiveObject> get() = objects(emptySet())
     fun objects(excludingPaths: Set<String>): Sequence<SyncArchiveObject> = readObjects(excludingPaths)
     override fun close() { release(paths) }

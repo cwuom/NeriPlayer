@@ -227,6 +227,19 @@ CPU 汇总及分箱负载标为未知的情况：
 - 毫秒级触控延迟不能仅凭主机 ADB 命令完成时间断言
 - 采集中出现降频、后台下载、网络请求或温度条件明显不同时，保留该轮并注明无效原因，重新取得匹配条件的轮次
 
+### 模拟器播放页回放
+
+在没有账号和同步目标的专用竖屏模拟器上安装 debug 和 androidTest 包。下例会临时切换到 Material 主题，生成本地歌单和 300 行逐词歌词，依次打开迷你播放器、返回、点另一首歌、往返歌词页两次。用 `-e uiStyle Clean` 可复测另一种主题。省略 `lyricsRoundTrips` 时保留原有的点歌回放范围。
+
+```bash
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class moe.ouom.neriplayer.ui.NowPlayingManualPerformanceReplayTest \
+  -e runNowPlayingPerformanceReplay true -e uiStyle Material -e lyricsRoundTrips 2 \
+  moe.ouom.neriplayer.debug.test/moe.ouom.neriplayer.testing.NeriPlayerInstrumentationTestRunner
+```
+
+每个动作记录 3.5 秒。通过 logcat 的 `NowPlayingPerfReplay` 标签查看 `diagnosticArtifacts` 目录，按动作读取 `*-frames.csv` 和 `*-resources.csv`。`nativeRelease upNs` 记录注入松手前的时间，可与 `intendedVsyncNs` 对齐。它不代表屏幕呈现时间。调试包数据用来定位问题，最终帧耗时对比用相同配置的 benchmarkRelease 包复测。
+
 ## 工具测试
 
 ```bash

@@ -262,7 +262,7 @@ class NowPlayingTrackSwitchVisualTest {
                                         Box(Modifier.fillMaxSize().testTag(ViewportTag)) {
                                             NowPlayingScreen(
                                                 onNavigateUp = {},
-                                                showLyricsScreen = false,
+                                                showLyricsScreen = { false },
                                                 onShowLyricsScreenChange = {},
                                                 onEnterAlbum = {},
                                                 lyricBlurEnabled = false,

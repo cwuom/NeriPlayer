@@ -1,12 +1,26 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
+import com.mocharealm.accompanist.lyrics.core.parser.AutoParser
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mockito.Mockito.mockConstruction
 
 class AdvancedLyricsPhoneticFallbackTest {
+
+    @Test
+    fun `checking for embedded pronunciation does not parse a YRC track again`() {
+        val raw = "[1000,1000](1000,500,0)one(1500,500,0)two"
+        val lines = listOf(LyricEntry("onetwo", 1000, 2000, listOf(
+            WordTiming(1000, 1500, 3), WordTiming(1500, 2000, 3)
+        )))
+        mockConstruction(AutoParser::class.java).use { parsers ->
+            assertEquals(emptyList<LyricEntry>(), buildPhoneticLyricEntries(raw, lines))
+            assertEquals(0, parsers.constructed().size)
+        }
+    }
 
     @Test
     fun `zero length words before the last word are dropped from the karaoke line`() {

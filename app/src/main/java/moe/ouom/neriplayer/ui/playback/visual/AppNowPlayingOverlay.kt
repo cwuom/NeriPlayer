@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.ui.component.common.predictiveDismissTransform
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -121,9 +123,18 @@ internal fun shouldUseNowPlayingContainerMorph(
     smallestScreenWidthDp: Int
 ): Boolean = smallestScreenWidthDp < PHONE_SMALLEST_SCREEN_WIDTH_DP
 
+/** 播放页出现之前要不要先组合好；[isQuiet] 为 false 时先不占用主线程 */
+@Stable
+internal class NowPlayingPreparation(
+    val enabled: Boolean = false,
+    val isQuiet: () -> Boolean = { true }
+)
+
+private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
+
 @Composable
 internal fun AppNowPlayingOverlay(
-    visible: Boolean,
+    shown: () -> Boolean,
     cover: NowPlayingOverlayCover,
     queueFlow: StateFlow<List<SongItem>>,
     theme: NowPlayingOverlayTheme,
@@ -131,8 +142,10 @@ internal fun AppNowPlayingOverlay(
     onVisibilityChanged: (Boolean) -> Unit,
     onClose: () -> Unit,
     dismissState: PredictiveDismissState = rememberPredictiveDismissState(),
+    preparation: NowPlayingPreparation = remember { NowPlayingPreparation() },
     content: @Composable () -> Unit
 ) {
+    val visible = shown()
     val latestOnVisibilityChanged by rememberUpdatedState(onVisibilityChanged)
     val focusManager = LocalFocusManager.current
     val textToolbar = LocalTextToolbar.current
@@ -199,7 +212,13 @@ internal fun AppNowPlayingOverlay(
                 } else 0f
             }
         )
-        if (morph.mounted) {
+        PreparedContentHost(
+            shown = { morph.mounted },
+            prepares = preparation.enabled,
+            prepareKey = cover.songKey,
+            isQuiet = preparation.isQuiet,
+            startDelayMillis = NOW_PLAYING_PREPARE_DELAY_MS
+        ) {
             NowPlayingContainerMorph(
                 morph = morph,
                 flight = sharedCoverFlight,

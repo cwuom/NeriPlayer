@@ -148,7 +148,7 @@ class WebDavArchiveLease internal constructor(
             }
         }
 
-        private fun collectionRoot(remoteUrl: String): HttpUrl {
+        internal fun collectionRoot(remoteUrl: String): HttpUrl {
             val url = remoteUrl.toHttpUrl()
             return url.newBuilder().fragment(null).removePathSegment(url.pathSize - 1).addPathSegment("").build()
         }

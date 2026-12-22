@@ -1,27 +1,29 @@
 package moe.ouom.neriplayer.core.update.install
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.download.matches
 
-internal fun interface AppUpdatePackageInstaller {
+internal interface AppUpdatePackageInstaller {
     suspend fun install(apk: File)
+    suspend fun prepareApkIntent(apk: File, expected: AppUpdateDownload): Intent?
 }
 
-/**
- * Hands the verified APK to the system through a PackageInstaller session.
- * The system always shows its own confirmation; the result arrives in [AppUpdateInstallReceiver].
- */
+/** 首次安装由系统会话回调结果，中止后可让系统安装器直接打开校验过的 APK */
 internal class AppUpdateInstaller(private val context: Context) : AppUpdatePackageInstaller {
 
     override suspend fun install(apk: File) = withContext(Dispatchers.IO) {
@@ -53,6 +55,31 @@ internal class AppUpdateInstaller(private val context: Context) : AppUpdatePacka
             installer.abandonSession(sessionId)
             throw AppUpdateException(AppUpdateError.Install, error.message, error)
         }
+    }
+
+    override suspend fun prepareApkIntent(apk: File, expected: AppUpdateDownload): Intent? = withContext(Dispatchers.IO) {
+        val manager = context.packageManager
+        // 打开文件时没有会话的 setAppPackageName 约束，需要自行核对包名
+        val verified = try {
+            expected.matches(apk) && manager.getPackageArchiveInfo(apk.path, 0)?.packageName == context.packageName
+        } catch (error: IOException) {
+            throw AppUpdateException(AppUpdateError.Verification, error.message, error)
+        }
+        if (!verified) throw AppUpdateException(AppUpdateError.Verification)
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+        val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
+        // 预装的通用文件查看器也可能匹配 APK
+        val handler = manager.queryIntentActivities(intent, flags).firstOrNull {
+            manager.checkPermission(Manifest.permission.INSTALL_PACKAGES, it.activityInfo.packageName) ==
+                PackageManager.PERMISSION_GRANTED
+        } ?: return@withContext null
+        NPLogger.i("AppUpdate", "重试时交给系统安装器打开 APK: ${handler.activityInfo.packageName}")
+        intent.setPackage(handler.activityInfo.packageName)
     }
 
     private fun statusReceiver(sessionId: Int): PendingIntent {

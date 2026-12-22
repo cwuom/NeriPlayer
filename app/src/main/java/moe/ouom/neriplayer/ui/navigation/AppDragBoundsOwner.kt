@@ -25,12 +25,9 @@ internal class AppDragBoundsOwner {
     }
 
     fun visibleBounds(hasSong: Boolean, showNowPlaying: Boolean): AppDragBounds = AppDragBounds(
-        miniPlayer = visibleMeasuredBounds(measuredMiniPlayerBounds, hasSong && !showNowPlaying),
-        bottomTabBar = visibleMeasuredBounds(measuredTabBarBounds, !showNowPlaying)
+        miniPlayer = if (hasSong && !showNowPlaying) measuredMiniPlayerBounds?.takeUnless { it.isEmpty } else null,
+        bottomTabBar = if (!showNowPlaying) measuredTabBarBounds?.takeUnless { it.isEmpty } else null
     )
-
-    private fun visibleMeasuredBounds(bounds: Rect?, visible: Boolean): Rect? =
-        bounds?.takeIf { visible && !it.isEmpty }
 }
 
 internal fun resolveBottomTabDragBounds(

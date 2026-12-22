@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import moe.ouom.neriplayer.ui.theme.background.CustomBackground
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
@@ -20,14 +21,16 @@ internal typealias HostSceneRenderer =
 
 internal val PassThroughHostSceneRenderer: HostSceneRenderer = { _, _, content -> content() }
 
+/** 实例要在切换页面时保持不变：它传进每一页，换一个就等于把所有页面重算一遍 */
+@Stable
 internal class AppNavigationSceneRenderer(
     private val advancedGlassController: AdvancedGlassController,
     private val backgroundImageUri: String?,
     private val backgroundImageBlur: Float,
     private val effectiveBackgroundImageAlpha: Float,
     private val coherentFeedbackEnabled: Boolean,
-    private val currentRoute: String?,
-    private val visibleNavigationRoutes: Set<String?>,
+    private val currentRoute: () -> String?,
+    private val visibleNavigationRoutes: () -> Set<String?>,
     private val mainTabNavigationMotion: () -> MainTabNavigationMotionState
 ) {
     // 整组动画参数打包成一个值传入：Compose 会为每个带默认值的参数生成分支，拆开传参会推高复杂度
@@ -68,7 +71,7 @@ internal class AppNavigationSceneRenderer(
         content: @Composable () -> Unit
     ) {
         val intent = navHostSceneMotionIntent(
-            sceneRoute, currentRoute, visibleNavigationRoutes
+            sceneRoute, currentRoute(), visibleNavigationRoutes()
         )
         val motion = transition.animateAdvancedGlassVisibilitySceneMotion(
             coherentFeedbackEnabled = coherentFeedbackEnabled,

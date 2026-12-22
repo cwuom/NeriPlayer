@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.update
 import java.io.File
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
 
+internal enum class AppUpdateConfirmation { Session, Apk }
+
 internal sealed interface AppUpdateState {
     data object Idle : AppUpdateState
 
@@ -27,7 +29,8 @@ internal sealed interface AppUpdateState {
 
     data class Installing(
         val candidate: AppUpdateCandidate,
-        val apk: File
+        val apk: File,
+        val confirmation: AppUpdateConfirmation = AppUpdateConfirmation.Session
     ) : AppUpdateState
 
     data class Failed(

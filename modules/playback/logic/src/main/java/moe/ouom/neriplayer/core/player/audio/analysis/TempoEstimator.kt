@@ -22,14 +22,26 @@ internal object TempoEstimator {
     /** 一拍里通常有两三个起音；明显偏少说明把拍子数快了一倍。 */
     private const val PREFERRED_ONSETS_PER_BEAT = 2.2f
     private const val DENSITY_SPREAD = 0.9f
+    private const val MIN_PULSES = 12
+    private const val MAX_GAP_SPREAD = 2
+    private const val MAX_ACCENT_IMBALANCE = 0.15f
+    private const val MAX_SINGLE_PULSE_BPM = 144f
+    private const val MIN_PULSE_CLARITY = 0.35f
 
     fun estimate(onset: FloatArray, rate: Float, checkpoint: () -> Unit = {}): Tempo {
         val mean = usableMean(onset, rate) ?: return Tempo(0f, 0f, 0f)
-        val density = onsetDensity(onset, rate, mean)
+        val pulses = countPulses(onset, rate, mean)
+        val density = pulses.density
         if (density == 0f) return Tempo(0f, 0f, 0f)
+        // 等距且没有强弱交替时，一次起音就是一拍，不必按每拍两次去找半速
+        if (pulses.bpm > 0f) {
+            val lag = (rate * 60f / pulses.bpm).roundToInt()
+            val clarity = autocorrelation(onset, lag..lag, mean, checkpoint)[lag]
+            if (clarity >= MIN_PULSE_CLARITY) return Tempo(pulses.bpm, clarity.coerceAtMost(1f), density)
+        }
         val shortest = (rate * 60f / MAX_BPM).toInt().coerceAtLeast(1)
         val longest = (rate * 60f / MIN_BPM).toInt().coerceAtLeast(shortest)
-        val correlation = autocorrelation(onset, (longest + 1) * 8, mean, checkpoint)
+        val correlation = autocorrelation(onset, 1..(longest + 1) * 8 + 3, mean, checkpoint)
         val bestLag = (shortest..longest).maxBy { lag -> beatScore(correlation, lag, rate, density) }
         if (correlation[bestLag] <= 0f) return Tempo(0f, 0f, density)
         return Tempo(
@@ -67,15 +79,16 @@ internal object TempoEstimator {
         return exp(-0.5f * octaves * octaves)
     }
 
-    private fun autocorrelation(onset: FloatArray, longestLag: Int, mean: Float, checkpoint: () -> Unit): FloatArray {
-        val result = FloatArray(longestLag + 4)
+    private fun autocorrelation(onset: FloatArray, lags: IntRange, mean: Float, checkpoint: () -> Unit): FloatArray {
+        val result = FloatArray(lags.last + 1)
+        val centered = FloatArray(onset.size) { onset[it] - mean }
         var zero = 0.0
-        for (value in onset) zero += (value - mean) * (value - mean)
-        for (lag in 1 until result.size) {
+        for (value in centered) zero += value * value
+        for (lag in lags) {
             checkpoint()
             var sum = 0.0
             for (index in 0 until onset.size - lag) {
-                sum += (onset[index] - mean) * (onset[index + lag] - mean)
+                sum += centered[index] * centered[index + lag]
             }
             result[lag] = (sum / zero).toFloat()
         }
@@ -95,17 +108,49 @@ internal object TempoEstimator {
         return mean.takeIf { it.isFinite() && it >= 1e-4f }
     }
 
-    private fun onsetDensity(onset: FloatArray, rate: Float, mean: Float): Float {
+    private data class Pulses(val density: Float, val bpm: Float)
+
+    private fun countPulses(onset: FloatArray, rate: Float, mean: Float): Pulses {
         val gap = max(2, (rate * 0.07f).roundToInt())
-        var count = 0
-        var last = -gap
+        val train = PulseTrain()
         for (index in 1 until onset.size - 1) {
             val value = onset[index]
             if (value < mean * 2.2f || value < onset[index - 1] || value < onset[index + 1]) continue
-            if (index - last < gap) continue
+            train.add(index, value, gap)
+        }
+        return train.summary(rate, onset.size)
+    }
+
+    private class PulseTrain {
+        private var count = 0
+        private var last = 0
+        private var first = 0
+        private var shortest = Int.MAX_VALUE
+        private var longest = 0
+        private var accents = 0f
+        private var total = 0f
+
+        fun add(index: Int, value: Float, gap: Int) {
+            if (count == 0) {
+                first = index
+            } else {
+                if (index - last < gap) return
+                shortest = minOf(shortest, index - last)
+                longest = maxOf(longest, index - last)
+            }
+            accents += if (count % 2 == 0) value else -value
+            total += value
             count++
             last = index
         }
-        return count * rate / onset.size
+
+        fun summary(rate: Float, frames: Int): Pulses {
+            val density = count * rate / frames
+            if (count < MIN_PULSES || longest - shortest > MAX_GAP_SPREAD ||
+                abs(accents) > MAX_ACCENT_IMBALANCE * total
+            ) return Pulses(density, 0f)
+            val bpm = rate * 60f * (count - 1) / (last - first)
+            return Pulses(density, if (bpm in MIN_BPM..MAX_SINGLE_PULSE_BPM) bpm else 0f)
+        }
     }
 }
