@@ -6,24 +6,16 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
+import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 越权请求。继承 IOException 是因为它可能从 OkHttp 的拦截器里抛出 */
 class ModDeniedException(val permission: ModPermission, message: String) : IOException(message)
-
-/** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
-interface ModHostServices {
-    suspend fun currentTrack(): JsonElement
-    suspend fun play()
-    suspend fun pause()
-    suspend fun next()
-    suspend fun previous()
-    suspend fun seekTo(positionMs: Long)
-    fun showToast(modName: String, message: String)
-}
 
 internal interface ModPrivateData {
     fun read(modId: String): JsonObject
@@ -33,6 +25,11 @@ internal interface ModPrivateData {
     fun session(modId: String): JsonElement
 }
 
+internal class Operation(
+    val permission: ModPermission,
+    val run: suspend (InstalledMod, JsonElement) -> JsonElement
+)
+
 /**
  * 模组请求进入应用的唯一入口
  *
@@ -41,16 +38,16 @@ internal interface ModPrivateData {
  */
 internal class ModBroker(
     private val current: (modId: String) -> InstalledMod?,
-    private val services: ModHostServices,
+    services: ModHostServices,
     private val http: ModHttp,
-    private val data: ModPrivateData
+    private val data: ModPrivateData,
+    book: ModSongBook,
+    attention: ModAttention
 ) {
-    private class Operation(
-        val permission: ModPermission,
-        val run: suspend (InstalledMod, JsonElement) -> JsonElement
-    )
+    private val operations: Map<String, Operation> = dataOperations() +
+        SongOperations(services, book).all + ScreenOperations(services.screen, attention).all
 
-    private val operations: Map<String, Operation> = mapOf(
+    private fun dataOperations() = mapOf(
         "http.fetch" to Operation(ModPermission.Network) { mod, input -> http.fetch(NetworkScope.of(mod), input) },
         "storage.get" to Operation(ModPermission.Storage) { mod, input ->
             data.read(mod.id)[input.text("key")] ?: JsonNull
@@ -63,19 +60,7 @@ internal class ModBroker(
         "storage.keys" to Operation(ModPermission.Storage) { mod, _ ->
             JsonArray(data.read(mod.id).keys.map(::JsonPrimitive))
         },
-        "account.session" to Operation(ModPermission.Account) { mod, _ -> data.session(mod.id) },
-        "player.current" to Operation(ModPermission.PlayerRead) { _, _ -> services.currentTrack() },
-        "player.play" to Operation(ModPermission.PlayerControl) { _, _ -> done { services.play() } },
-        "player.pause" to Operation(ModPermission.PlayerControl) { _, _ -> done { services.pause() } },
-        "player.next" to Operation(ModPermission.PlayerControl) { _, _ -> done { services.next() } },
-        "player.previous" to Operation(ModPermission.PlayerControl) { _, _ -> done { services.previous() } },
-        "player.seek" to Operation(ModPermission.PlayerControl) { _, input ->
-            val position = (input as? JsonObject)?.get("positionMs") as? JsonPrimitive
-            done { services.seekTo(position?.longOrNull?.coerceAtLeast(0L) ?: throw IOException("invalid position")) }
-        },
-        "ui.toast" to Operation(ModPermission.Toast) { mod, input ->
-            done { services.showToast(mod.manifest.name, input.text("message").take(MAX_TOAST_CHARS)) }
-        }
+        "account.session" to Operation(ModPermission.Account) { mod, _ -> data.session(mod.id) }
     )
 
     suspend fun handle(modId: String, operation: String, input: JsonElement): JsonElement {
@@ -90,25 +75,34 @@ internal class ModBroker(
     private fun store(mod: InstalledMod, input: JsonElement): JsonElement {
         val key = input.text("key")
         val value = (input as JsonObject)["value"] ?: JsonNull
-        data.update(mod.id) { stored ->
-            JsonObject(stored + (key to value)).also {
-                if (it.toString().length > MAX_STORAGE_CHARS) throw IOException("storage is full")
-            }
-        }
+        data.update(mod.id) { stored -> JsonObject(stored + (key to value)).withinStorage() }
         return JsonNull
-    }
-
-    private inline fun done(action: () -> Unit): JsonElement {
-        action()
-        return JsonNull
-    }
-
-    private fun JsonElement.text(name: String): String =
-        ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull
-            ?: throw IOException("missing argument: $name")
-
-    private companion object {
-        const val MAX_TOAST_CHARS = 200
-        const val MAX_STORAGE_CHARS = 1024 * 1024
     }
 }
+
+private const val MAX_STORAGE_CHARS = 1024 * 1024
+
+internal fun JsonObject.withinStorage(): JsonObject =
+    also { if (it.toString().length > MAX_STORAGE_CHARS) throw IOException("storage is full") }
+
+internal inline fun done(action: () -> Unit): JsonElement {
+    action()
+    return JsonNull
+}
+
+internal fun JsonElement.primitive(name: String): JsonPrimitive? = (this as? JsonObject)?.get(name) as? JsonPrimitive
+
+internal fun JsonElement.text(name: String): String =
+    primitive(name)?.contentOrNull ?: throw IOException("missing argument: $name")
+
+internal fun JsonElement.flag(name: String): Boolean =
+    primitive(name)?.booleanOrNull ?: throw IOException("missing argument: $name")
+
+internal fun JsonElement.whole(name: String): Long =
+    primitive(name)?.longOrNull ?: throw IOException("missing argument: $name")
+
+internal fun JsonElement.decimal(name: String): Float =
+    primitive(name)?.floatOrNull ?: throw IOException("missing argument: $name")
+
+internal fun JsonElement.list(name: String): JsonArray =
+    (this as? JsonObject)?.get(name) as? JsonArray ?: throw IOException("missing argument: $name")

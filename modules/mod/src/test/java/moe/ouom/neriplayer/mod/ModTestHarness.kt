@@ -16,9 +16,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.broker.ModLibrary
+import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
+import moe.ouom.neriplayer.mod.broker.ModLyrics
+import moe.ouom.neriplayer.mod.broker.ModPlayer
+import moe.ouom.neriplayer.mod.broker.ModPlayerState
+import moe.ouom.neriplayer.mod.broker.ModQueue
+import moe.ouom.neriplayer.mod.broker.ModRepeat
+import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
@@ -44,16 +54,67 @@ internal object HostEngine {
     fun runtimeScript(name: String): String = File(System.getProperty("neri.mod.assets"), name).readText()
 }
 
-internal class FakeServices : ModHostServices {
+/** 记下模组让应用做的每一件事 */
+internal class FakeServices {
     val calls = CopyOnWriteArrayList<String>()
+    val song = SongItem(186016, "晴天", "周杰伦", "Netease叶惠美", 18905, 269_000, null)
 
-    override suspend fun currentTrack(): JsonElement = buildJsonObject { put("title", "Song") }
-    override suspend fun play() { calls += "play" }
-    override suspend fun pause() { calls += "pause" }
-    override suspend fun next() { calls += "next" }
-    override suspend fun previous() { calls += "previous" }
-    override suspend fun seekTo(positionMs: Long) { calls += "seek:$positionMs" }
-    override fun showToast(modName: String, message: String) { calls += "toast:$modName:$message" }
+    /** 本地文件，模组只拿得到摘要 */
+    val localSong = SongItem(7, "我的录音", "我", "Local", 0, 60_000, null, "content://media/7")
+    var state = ModPlayerState(song, playing = true, positionMs = 1_000L, speed = 1.1f)
+    var queue = ModQueue(listOf(song, localSong), 0)
+    var lyrics: ModLyrics? = ModLyrics("[00:01.00]故事的小黄花", null, null)
+    val playlists = linkedMapOf(1L to mutableListOf(song), 2L to mutableListOf(localSong))
+
+    /** 用户对弹窗的回答，null 是关掉 */
+    var answer: JsonElement? = JsonPrimitive(true)
+    val dialogs = CopyOnWriteArrayList<ModDialog>()
+
+    val player = object : ModPlayer {
+        override suspend fun state() = this@FakeServices.state
+        override suspend fun queue() = this@FakeServices.queue
+        override suspend fun lyrics() = this@FakeServices.lyrics
+        override suspend fun play() { calls += "play" }
+        override suspend fun pause() { calls += "pause" }
+        override suspend fun toggle() { calls += "toggle" }
+        override suspend fun next() { calls += "next" }
+        override suspend fun previous() { calls += "previous" }
+        override suspend fun seekTo(positionMs: Long) { calls += "seek:$positionMs" }
+        override suspend fun setRepeat(mode: ModRepeat) { calls += "repeat:${mode.id}" }
+        override suspend fun setShuffle(enabled: Boolean) { calls += "shuffle:$enabled" }
+        override suspend fun setSpeed(speed: Float) { calls += "speed:$speed" }
+        override suspend fun playSongs(songs: List<SongItem>, index: Int) { calls += "playSongs:${names(songs)}:$index" }
+        override suspend fun enqueue(songs: List<SongItem>, next: Boolean) { calls += "enqueue:${names(songs)}:$next" }
+        override suspend fun skipTo(index: Int) { calls += "skipTo:$index" }
+    }
+
+    val library = object : ModLibrary {
+        override fun rebuild(track: ListenTogetherTrack) =
+            SongItem(track.audioId.orEmpty().toLongOrNull() ?: 0L, track.name, track.artist, "rebuilt", 0, track.durationMs, track.coverUrl)
+
+        override suspend fun playlists() = playlists.map { (id, songs) -> ModLibraryPlaylist(id, "歌单 $id", songs.size, id == 1L) }
+        override suspend fun songs(playlistId: Long): List<SongItem>? = playlists[playlistId]
+        override suspend fun isFavorite(song: SongItem) = song in playlists.getValue(1L)
+        override suspend fun setFavorite(song: SongItem, favorite: Boolean) { calls += "favorite:${song.name}:$favorite" }
+        override suspend fun create(title: String, songs: List<SongItem>): Long = 9L.also {
+            calls += "create:$title:${names(songs)}"
+            playlists[it] = songs.toMutableList()
+        }
+        override suspend fun add(playlistId: Long, songs: List<SongItem>): Int = songs.size.also { calls += "add:$playlistId:${names(songs)}" }
+        override suspend fun remove(playlistId: Long, songs: List<SongItem>) { calls += "remove:$playlistId:${names(songs)}" }
+    }
+
+    val screen = object : ModScreen {
+        override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
+        override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = answer.also { dialogs += dialog }
+        override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
+        override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
+        override suspend fun share(text: String) { calls += "share:$text" }
+    }
+
+    val all = ModHostServices(player, library, screen)
+
+    private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }
 
 internal class MemoryVault : ModSessionVault {
@@ -139,7 +200,7 @@ internal class ModTestHarness(
             directory = directory,
             scope = scope,
             httpClient = httpClient,
-            services = services,
+            services = services.all,
             vault = vault,
             appVersion = "test",
             language = { language },

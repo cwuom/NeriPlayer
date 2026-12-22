@@ -27,18 +27,27 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.broker.LocalConnections
+import moe.ouom.neriplayer.mod.broker.ModAttention
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
+import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
+import moe.ouom.neriplayer.mod.broker.describe
+import moe.ouom.neriplayer.mod.broker.withinStorage
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.runtime.ModFaultPolicy
 import moe.ouom.neriplayer.mod.runtime.ModHooks
@@ -93,6 +102,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val registry: ModRegistry = ModRegistry(store, scope) { hooks.update(it) }
     private val faults = ModFaultPolicy(environment.now)
     private val data = PrivateData()
+    private val attention = ModAttention(environment.now)
+
+    /** 交给模组的歌都从这里出去，模组交回来时才认得出是哪一首 */
+    internal val book = ModSongBook(environment.services.library::rebuild)
 
     val logs = ModLogs(environment.now)
     val mods: StateFlow<List<InstalledMod>> get() = registry.mods
@@ -105,7 +118,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         connector = environment.connector,
         broker = ModBroker(
             registry::find, environment.services,
-            ModHttp(environment.httpClient, LocalConnections(environment.tunnelled)), data
+            ModHttp(environment.httpClient, LocalConnections(environment.tunnelled)), data, book, attention
         ),
         events = RuntimeEvents(),
         loadBoot = ::loadBoot,
@@ -220,7 +233,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 图标画不出来时用回应用自己的，原因写进这个模组的日志 */
-    fun reportIcon(modId: String, slot: String, reason: String) = logs.append(modId, 'e', "icon $slot is not usable: $reason")
+    fun reportIcon(modId: String, slot: String, reason: String) = reportLook(modId, "icon $slot is not usable: $reason")
+
+    /** 这一个模组在某一天的外观，不和别的模组混在一起。出过错被停掉的效果不在里面 */
+    fun lookOf(mod: InstalledMod, day: String): ModAppearance = ModAppearance.of(listOf(mod), effects.stopped.value, day)
+
+    /** 外观里画不出来的部分，写进这个模组的日志 */
+    fun reportLook(modId: String, problem: String) = logs.append(modId, 'e', problem)
 
     /** 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。返回 false 时没有记上，不要画 */
     suspend fun beginEffectTrial(effect: OwnedEffect): Boolean = withContext(Dispatchers.IO) { effects.begin(effect.key) }
@@ -256,9 +275,20 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         return ModInstallPreview(manifest, script, ModManifestParser.sha256Hex(script), registry.find(manifest.id))
     }
 
+    /** 不执行代码，只看语法。返回引擎给出的说明，里面带着 `mod.js:行号` */
+    suspend fun checkSyntax(script: String): String? = try {
+        runtime.check(script)
+    } catch (error: IOException) {
+        NPLogger.w("ModManager", "syntax could not be checked", error)
+        null
+    }
+
     suspend fun source(modId: String): String = withContext(Dispatchers.IO) {
         readScript(registry.find(modId) ?: throw IOException("mod is not installed"))
     }
+
+    /** 上一次更新之前的源码，没有更新过时为空 */
+    suspend fun previousSource(modId: String): String? = withContext(Dispatchers.IO) { store.readPreviousScript(modId) }
 
     /** 放弃对自带模组源码的修改，设置和数据保留 */
     suspend fun restore(modId: String) {
@@ -287,10 +317,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /**
      * 写入脚本并试运行一次，拿到它声明的接入点。[grants] 是用户在确认页勾选的权限
      *
-     * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因
+     * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因。[assisted] 是第一次由 AI 工具交上来的
      */
-    suspend fun install(preview: ModInstallPreview, grants: Set<ModPermission>): InstalledMod {
-        val mod = runtime.replace(preview.manifest.id) { withContext(Dispatchers.IO) { commit(preview, grants) } }
+    suspend fun install(preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false): InstalledMod {
+        val mod = runtime.replace(preview.manifest.id) { withContext(Dispatchers.IO) { commit(preview, grants, assisted) } }
         faults.reset(mod.id)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
         if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
@@ -301,7 +331,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 脚本和索引都写进磁盘才算数，写不进去时恢复成原来的样子 */
-    private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>): InstalledMod {
+    private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean): InstalledMod {
         val previous = registry.find(preview.manifest.id)
         // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
         val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
@@ -319,7 +349,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             installedAt = environment.now(),
             bundled = previous?.bundled == true,
             edited = previous?.bundled == true,
-            activatedAt = previous?.activatedAt ?: environment.now()
+            activatedAt = previous?.activatedAt ?: environment.now(),
+            assisted = assisted || previous?.assisted == true
         )
         registry.put(mod)
         try {
@@ -351,6 +382,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 洛雪音源自己不运行脚本，对它的操作要落到导入的每一个脚本上 */
     private fun managedBy(modId: String): List<String> = if (modId != BundledMods.LX_HOST) listOf(modId)
     else registry.mods.value.filter { it.manifest.kind == ModKind.Lx }.map(InstalledMod::id)
+
+    /** 是否允许连进来的 AI 工具读写它 */
+    fun setAssisted(modId: String, assisted: Boolean) = registry.change(modId) { it.copy(assisted = assisted) }
 
     fun setLxMode(modId: String, mode: LxMode) = registry.change(modId) { it.copy(lxMode = mode) }
 
@@ -386,6 +420,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
     }
 
+    /** 模组用 `neri.storage` 存下的内容 */
+    suspend fun storage(modId: String): JsonObject = withContext(Dispatchers.IO) { data.read(modId) }
+
+    /** 开发时清掉或换掉存下的内容，和模组自己存一样有大小限制 */
+    suspend fun changeStorage(modId: String, change: (JsonObject) -> JsonObject) = withContext(Dispatchers.IO) {
+        if (registry.find(modId) == null) throw IOException("mod is not installed")
+        data.update(modId) { change(it).withinStorage() }
+    }
+
     /** 调用音源方法或菜单动作，权限在这里核对一次，执行过程中的请求仍由 broker 逐次核对 */
     suspend fun call(
         modId: String,
@@ -397,6 +440,38 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
         if (!mod.isGranted(permission)) throw IOException("permission ${permission.id} is not granted")
         return runtime.invoke(modId, method, value, timeoutMillis)
+    }
+
+    /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
+    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = attention.during(modId) {
+        val value = buildJsonObject { put("song", book.describe(song)) }
+        call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS)
+    }
+
+    /** 用户点了设置里的按钮 */
+    suspend fun pressSetting(modId: String, key: String) {
+        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
+        if (mod.manifest.settings.none { it.key == key && it.type == ModSettingType.Button }) throw IOException("there is no button $key")
+        attention.during(modId) { runtime.invoke(modId, "button.$key", JsonNull, ACTION_TIMEOUT_MILLIS) }
+    }
+
+    /** 播放状态变化时通知订阅了的模组 */
+    fun report(hook: ModHook, state: () -> ModPlayerState) = hooks.emit(hook) { state().describe(book) }
+
+    /** 一首歌听完或被切走，[playedMs] 是真正听了多久 */
+    fun reportFinished(song: SongItem, playedMs: Long, completed: Boolean) = hooks.emit(ModHook.TrackFinished) {
+        buildJsonObject {
+            put("song", book.describe(song))
+            put("playedMs", playedMs)
+            put("completed", completed)
+        }
+    }
+
+    /** 单独通知一个模组，不等它处理完 */
+    suspend fun notify(modId: String, hook: ModHook, value: JsonElement) {
+        val mod = registry.find(modId)?.takeIf(InstalledMod::running) ?: throw IOException("mod is not running")
+        if (!mod.isGranted(hook.permission)) throw IOException("permission ${hook.permission.id} is not granted")
+        runtime.emit(modId, hook.id, value)
     }
 
     /** [serverHosts] 是登录表单里的服务器地址，用户亲手填写即视为允许该模组访问 */
@@ -530,7 +605,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     companion object {
         const val CALL_TIMEOUT_MILLIS = 20_000L
-        private val MOD_RUNTIME = listOf("core.js", "neri.js")
+        private const val ACTION_TIMEOUT_MILLIS = 5L * 60 * 1000
+        private val MOD_RUNTIME = listOf("core.js", "web.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val LOGOUT_TIMEOUT_MILLIS = 5_000L

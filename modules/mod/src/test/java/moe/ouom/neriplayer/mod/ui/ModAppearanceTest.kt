@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
+import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.mod.manifest.ModUiContributions
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertArrayEquals
@@ -82,6 +83,26 @@ class ModAppearanceTest {
         val owners = ModAppearance.of(listOf(older, newer), emptySet(), TODAY).icons.mapValues { it.value.modId }
         assertEquals(mapOf("nav.home" to "b.b", "home.title" to "a.a"), owners)
         assertTrue(ModAppearance.of(listOf(older.copy(grants = emptySet())), emptySet(), TODAY).icons.isEmpty())
+    }
+
+    @Test
+    fun theThemeOfTheModInFrontIsUsed() {
+        fun withTheme(id: String, turnedOn: Long, theme: String?, holiday: String? = null): InstalledMod {
+            val ui = ModUiContributions(
+                theme = theme?.let(::ModTheme),
+                schedule = listOfNotNull(holiday?.let { ModScheduledLayer(listOf(ModDateRange("03-20", "03-20")), theme = ModTheme(it)) })
+            )
+            return mod(id, ui).copy(activatedAt = turnedOn).let {
+                it.copy(manifest = it.manifest.copy(permissions = listOf(ModPermission.Theme.id)), grants = setOf(ModPermission.Theme.id))
+            }
+        }
+        fun color(vararg mods: InstalledMod) = ModAppearance.of(mods.toList(), emptySet(), TODAY).theme?.seedHex
+        val older = withTheme("a.a", 1, "#112233")
+        assertEquals("112233", color(older))
+        assertEquals("AABBCC", color(older, withTheme("b.b", 2, "#aabbcc")))
+        assertEquals("a broken color is skipped", "112233", color(older, withTheme("b.b", 2, "red")))
+        assertEquals("today comes first", "445566", color(withTheme("a.a", 1, "#112233", holiday = "#445566")))
+        assertNull(color(older.copy(grants = emptySet())))
     }
 
     @Test

@@ -231,9 +231,10 @@ Java_moe_ouom_neriplayer_mod_engine_NativeScriptEngine_nativeCreate(
 
 JNIEXPORT void JNICALL
 Java_moe_ouom_neriplayer_mod_engine_NativeScriptEngine_nativeEvaluate(
-    JNIEnv* env, jclass, jlong handle, jstring source, jstring fileName, jlong budgetMillis) {
+    JNIEnv* env, jclass, jlong handle, jstring source, jstring fileName, jlong budgetMillis,
+    jboolean compileOnly) {
     deliver(env, session(handle)->engine->evaluate(
-        fromJava(env, source), toNarrow(env, fileName), budgetMillis));
+        fromJava(env, source), toNarrow(env, fileName), budgetMillis, compileOnly == JNI_TRUE));
 }
 
 JNIEXPORT jstring JNICALL

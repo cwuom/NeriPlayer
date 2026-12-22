@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -10,6 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.FakeServices
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -28,10 +32,18 @@ class ModBrokerTest {
         override fun session(modId: String): JsonElement = JsonPrimitive("session of $modId")
     }
     private val manifest = ModManifestParser.parse(
-        neri("", "permission player.control", "permission ui.toast", "permission storage")
+        neri(
+            "", "permission player.control", "permission player.read", "permission library.read", "permission library.write",
+            "permission ui.toast", "permission ui.dialog", "permission ui.share", "permission storage"
+        )
     )
     private var mod: InstalledMod? = InstalledMod(manifest, "", enabled = true, grants = manifest.permissions.toSet())
-    private val broker = ModBroker({ id -> mod?.takeIf { it.id == id } }, services, ModHttp(OkHttpClient(), LocalConnections { false }), data)
+    private val now = AtomicLong()
+    private val attention = ModAttention(now::get)
+    private val broker = ModBroker(
+        { id -> mod?.takeIf { it.id == id } }, services.all, ModHttp(OkHttpClient(), LocalConnections { false }), data,
+        ModSongBook(services.library::rebuild), attention
+    )
 
     private fun send(operation: String, input: JsonElement = JsonNull): JsonElement =
         runBlocking { broker.handle(manifest.id, operation, input) }
@@ -75,6 +87,111 @@ class ModBrokerTest {
         assertEquals("missing argument: message", refusal("ui.toast"))
         assertEquals("missing argument: message", refusal("ui.toast", buildJsonObject { put("message", JsonNull) }))
         assertEquals("missing argument: message", refusal("ui.toast", buildJsonObject { put("message", JsonObject(emptyMap())) }))
+    }
+
+    private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
+
+    @Test
+    fun thePlayerIsReadAsAWhole() {
+        val state = send("player.current") as JsonObject
+        assertEquals(setOf("song", "playing", "positionMs", "durationMs", "repeat", "shuffle", "speed"), state.keys)
+        assertEquals(json("1.1"), state["speed"])
+        assertEquals(json("269000"), state["durationMs"])
+        val queue = send("player.queue") as JsonObject
+        assertEquals(json("0"), queue["index"])
+        assertEquals(2, (queue["items"] as JsonArray).size)
+        assertEquals("本地文件的路径不能给模组", false, "content://" in queue.toString())
+        assertEquals(json("""{"lyric":"[00:01.00]故事的小黄花","translated":null,"romanized":null}"""), send("player.lyrics"))
+        services.lyrics = null
+        assertEquals(JsonNull, send("player.lyrics"))
+        services.state = ModPlayerState(null, playing = false, positionMs = 0L)
+        assertEquals(JsonNull, (send("player.current") as JsonObject)["song"])
+    }
+
+    @Test
+    fun thePlayerIsControlled() {
+        for (operation in listOf("play", "toggle", "next", "previous")) send("player.$operation")
+        send("player.repeat", json("""{"mode":"one"}"""))
+        send("player.shuffle", json("""{"enabled":true}"""))
+        send("player.speed", json("""{"speed":1.5}"""))
+        send("player.skipTo", json("""{"index":1}"""))
+        assertEquals(listOf("play", "toggle", "next", "previous", "repeat:one", "shuffle:true", "speed:1.5", "skipTo:1"), services.calls)
+        assertEquals("unknown repeat mode: twice", refusal("player.repeat", json("""{"mode":"twice"}""")))
+        assertEquals("missing argument: enabled", refusal("player.shuffle", json("""{"enabled":"maybe"}""")))
+        for (speed in listOf("9", "0")) assertEquals("speed must be between 0.25 and 4.0", refusal("player.speed", json("""{"speed":$speed}""")))
+        assertEquals("missing argument: speed", refusal("player.speed", json("""{"speed":"fast"}""")))
+        assertEquals("the queue has no song 2", refusal("player.skipTo", json("""{"index":2}""")))
+        assertEquals("missing argument: index", refusal("player.skipTo", json("{}")))
+    }
+
+    @Test
+    fun songsComeBackAsTheOnesTheAppKnows() {
+        val items = (send("player.queue") as JsonObject)["items"]
+        send("player.playSongs", json("""{"songs":$items,"index":7}"""))
+        send("player.enqueue", json("""{"songs":[{"source":"netease","id":"5","title":"新歌"},{"source":"local","id":"nope"}],"next":true}"""))
+        assertEquals(listOf("playSongs:晴天,我的录音:1", "enqueue:新歌:true"), services.calls)
+        assertEquals("missing argument: songs", refusal("player.playSongs", json("""{"songs":"all"}""")))
+        assertEquals("missing argument: next", refusal("player.enqueue", json("""{"songs":$items}""")))
+        val unknown = "unknown song: pass a song the app gave you, or one of your own source"
+        assertEquals(unknown, refusal("player.playSongs", json("""{"songs":[{"source":"local","id":"/data/secret"}]}""")))
+        val many = List(5_001) { "{}" }.joinToString(",")
+        assertEquals("up to 5000 songs at once", refusal("player.playSongs", json("""{"songs":[$many]}""")))
+    }
+
+    @Test
+    fun playlistsAreReadAndChanged() {
+        val playlists = send("library.playlists") as JsonArray
+        assertEquals(json("""{"id":"1","title":"歌单 1","songCount":1,"favorites":true}"""), playlists.first())
+        val song = (send("library.songs", json("""{"id":"1"}""")) as JsonArray).single()
+        assertEquals(JsonPrimitive(true), send("library.isFavorite", json("""{"song":$song}""")))
+        send("library.setFavorite", json("""{"song":$song,"favorite":false}"""))
+        assertEquals(JsonPrimitive("9"), send("library.create", json("""{"title":" 新歌单 ","songs":[$song]}""")))
+        assertEquals(JsonPrimitive("9"), send("library.create", json("""{"title":"空的","songs":[]}""")))
+        assertEquals(JsonPrimitive(1), send("library.add", json("""{"id":"2","songs":[$song]}""")))
+        send("library.remove", json("""{"id":"2","songs":[$song]}"""))
+        assertEquals(listOf("favorite:晴天:false", "create:新歌单:晴天", "create:空的:", "add:2:晴天", "remove:2:晴天"), services.calls)
+        for (id in listOf("77", "favorites")) assertEquals("there is no such playlist", refusal("library.songs", json("""{"id":"$id"}""")))
+        assertEquals("a playlist needs a title", refusal("library.create", json("""{"title":" ","songs":[]}""")))
+        assertEquals("missing argument: favorite", refusal("library.setFavorite", json("""{"song":$song}""")))
+        assertThrows(IOException::class.java) { send("library.isFavorite", JsonNull) }
+    }
+
+    @Test
+    fun aModMayOnlyInterruptRightAfterItWasUsed() {
+        val late = "this only works right after the user tapped a menu item or a button of this mod"
+        val question = json("""{"title":"确定吗"}""")
+        assertEquals(late, refusal("ui.dialog", question))
+        assertEquals(late, refusal("ui.copy", json("""{"text":"a"}""")))
+        val slow = 1_000_000L
+        runBlocking {
+            attention.during(manifest.id) {
+                now.set(slow)
+                assertEquals(JsonPrimitive(true), broker.handle(manifest.id, "ui.dialog", question))
+            }
+        }
+        now.addAndGet(60_000L)
+        send("ui.copy", json("""{"text":"歌词"}"""))
+        send("ui.share", json("""{"text":"歌词"}"""))
+        assertEquals(JsonPrimitive(true), send("ui.open", json("""{"url":"https://example.org/a?b=1"}""")))
+        assertEquals(listOf("copy:Test:歌词", "share:歌词", "open:https://example.org/a?b=1"), services.calls)
+        for (url in listOf("intent://x", "file:///data", "https://example.org/${"a".repeat(3_000)}")) {
+            assertEquals("only http and https addresses can be opened", refusal("ui.open", json("""{"url":"$url"}""")))
+        }
+        now.addAndGet(1L)
+        assertEquals(late, refusal("ui.share", json("""{"text":"歌词"}""")))
+    }
+
+    @Test
+    fun closingADialogEndsTheTurn() = runBlocking {
+        services.answer = null
+        attention.during(manifest.id) {
+            val question = json("""{"title":"确定吗"}""")
+            assertEquals(JsonNull, broker.handle(manifest.id, "ui.dialog", question))
+            assertThrows(IOException::class.java) { runBlocking { broker.handle(manifest.id, "ui.dialog", question) } }
+        }
+        assertEquals("关掉以后，这一次动作结束也不再算用户刚用过", 1, services.dialogs.size)
+        assertThrows(IOException::class.java) { send("ui.dialog", json("""{"title":"再来一次"}""")) }
+        Unit
     }
 
     @Test

@@ -51,8 +51,13 @@ data class ModLoginField(
 @Serializable
 data class LxSourceSpec(val name: String = "", val qualities: List<String> = emptyList())
 
+/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上 */
 @Serializable
-data class ModMenuItem(val id: String, val title: String)
+data class ModMenuItem(
+    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList()
+) {
+    fun appliesTo(source: String): Boolean = sources.isEmpty() || source in sources
+}
 
 @Serializable
 data class ModUiContributions(
@@ -60,6 +65,7 @@ data class ModUiContributions(
     val effects: Map<String, ModEffect> = emptyMap(),
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
+    val theme: ModTheme? = null,
     val schedule: List<ModScheduledLayer> = emptyList()
 )
 
@@ -74,7 +80,8 @@ data class ModScheduledLayer(
     val background: ModBackground? = null,
     val effects: Map<String, ModEffect> = emptyMap(),
     val texts: Map<String, Map<String, String>> = emptyMap(),
-    val icons: Map<String, ModIcon> = emptyMap()
+    val icons: Map<String, ModIcon> = emptyMap(),
+    val theme: ModTheme? = null
 ) {
     /** [today] 的格式是 `yyyy-MM-dd` */
     fun isActive(today: String): Boolean = dates.any { today in it }
@@ -87,6 +94,17 @@ data class ModDateRange(val from: String, val to: String = from) {
         val day = today.takeLast(from.length)
         // 补零的日期按文字比较就是按先后比较
         return if (from <= to) day in from..to else day >= from || day <= to
+    }
+}
+
+/** 主题色，写成 `#RRGGBB`。[followCover] 为真时，正在播放的封面取得到颜色就用封面的 */
+@Serializable
+data class ModTheme(val color: String, val followCover: Boolean = false) {
+    /** 不带井号的六位色值，写错了就是 null */
+    val seedHex: String? get() = color.removePrefix("#").uppercase().takeIf(HEX::matches)
+
+    private companion object {
+        val HEX = Regex("[0-9A-F]{6}")
     }
 }
 
@@ -130,6 +148,16 @@ data class ModIcon(val layers: List<ModIconLayer>, val selected: List<ModIconLay
     companion object {
         const val VIEWPORT = 24f
         const val MAX_LAYERS = 64
+
+        /** 清单里 `@icon` 的内容：一条填充的路径，或者 `stroke=2` 加一条只描边的路径 */
+        fun ofManifest(text: String): ModIcon {
+            val (width, path) = outlined.matchEntire(text)?.destructured ?: return ModIcon(listOf(ModIconLayer(text, evenOdd = true)))
+            return ModIcon(listOf(ModIconLayer(path, stroke = width.toFloat())))
+        }
+
+        private val outlined = Regex("stroke=(\\d+(?:\\.\\d+)?) (.+)")
+
+        const val STROKE = "stroke="
 
         /** 首页标题旁边的小装饰，其余位置是 `nav.` 加导航项 */
         const val HOME_TITLE = "home.title"

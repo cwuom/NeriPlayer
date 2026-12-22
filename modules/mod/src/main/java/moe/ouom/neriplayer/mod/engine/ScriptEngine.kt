@@ -37,6 +37,9 @@ data class ScriptLimits(
 /** 除 [cancel] 外都只能在创建它的线程上调用 */
 interface ScriptEngine : AutoCloseable {
     fun evaluate(source: String, fileName: String, budgetMillis: Long)
+
+    /** 只检查语法，不执行任何代码 */
+    fun check(source: String, fileName: String, budgetMillis: Long)
     fun dispatch(type: String, payload: String?, budgetMillis: Long): String?
     fun cancel()
     fun collectGarbage()

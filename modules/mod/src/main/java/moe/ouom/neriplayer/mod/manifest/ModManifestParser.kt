@@ -44,6 +44,8 @@ object ModManifestParser {
     private val settingKey = Regex("[A-Za-z][A-Za-z0-9_]{0,63}")
     private val json = Json { ignoreUnknownKeys = true }
 
+    fun isValidId(id: String): Boolean = id.length <= ID_CHARS && identifier.matches(id)
+
     /**
      * [language] 是界面语言标签，`@name:en` 这类带语言的标签优先于不带的。
      * [knownName] 是已经装好的模组现在的名字，没写名字的洛雪脚本改动后仍然认作同一个
@@ -109,7 +111,7 @@ object ModManifestParser {
 
     private fun readId(tags: List<Pair<String, String>>): String {
         val id = tags.value("id").orEmpty()
-        if (id.length > ID_CHARS || !identifier.matches(id)) throw ManifestException(ManifestProblem.InvalidId, id)
+        if (!isValidId(id)) throw ManifestException(ManifestProblem.InvalidId, id)
         return id
     }
 
@@ -164,7 +166,9 @@ object ModManifestParser {
             val setting = try {
                 json.decodeFromJsonElement<ModSetting>(localize(json.parseToJsonElement(text), language))
             } catch (error: SerializationException) {
-                throw ManifestException(ManifestProblem.InvalidSetting, error.message.orEmpty().lineSequence().first())
+                // 整行都不是 JSON 时解析器说的位置没有意义，直接指出是哪一行
+                val detail = if (text.startsWith('{')) error.message.orEmpty().lineSequence().first() else text
+                throw ManifestException(ManifestProblem.InvalidSetting, detail)
             }
             if (!isValid(setting)) throw ManifestException(ManifestProblem.InvalidSetting, setting.key)
             setting
@@ -197,12 +201,12 @@ object ModManifestParser {
     private fun suffixes(language: String): List<String> =
         if (language.isEmpty()) emptyList() else listOf(":$language", ":" + language.substringBefore('-')).distinct()
 
-    private fun isValid(setting: ModSetting): Boolean {
+    internal fun isValid(setting: ModSetting): Boolean {
         if (!settingKey.matches(setting.key) || setting.title.isBlank()) return false
         return when (setting.type) {
             ModSettingType.Select -> setting.options.isNotEmpty()
             ModSettingType.Slider -> isSliderRange(setting)
-            ModSettingType.Switch, ModSettingType.Text -> true
+            ModSettingType.Switch, ModSettingType.Text, ModSettingType.Button -> true
         }
     }
 

@@ -278,6 +278,14 @@ class ModNetworkTest {
     }
 
     @Test
+    fun aRedirectCanBeReadInsteadOfFollowed() {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "https://elsewhere.example.org/a").build())
+        val response = fetch(scope("localhost"), "http://localhost:${server.port}/") { put("redirect", "manual") }
+        assertEquals("302", response["status"].text())
+        assertEquals("https://elsewhere.example.org/a", response["headers"]?.jsonObject?.get("location").text())
+    }
+
+    @Test
     fun redirectWithoutATargetIsAnOrdinaryAnswerAndLoopsEnd() {
         server.enqueue(MockResponse.Builder().code(302).build())
         assertEquals("302", fetch(scope("*"), "http://localhost:${server.port}/")["status"].text())

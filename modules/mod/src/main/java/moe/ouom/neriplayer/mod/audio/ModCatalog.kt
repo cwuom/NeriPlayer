@@ -73,11 +73,6 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         }.filter { it.playlists.isNotEmpty() || it.songs.isNotEmpty() }
     }
 
-    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem) {
-        val value = buildJsonObject { put("song", ModSongs.describe(song)) }
-        manager.call(modId, "menu.$itemId", value, ModPermission.Menu)
-    }
-
     /**
      * 让模组过滤、排序或改写平台的搜索结果
      *
@@ -85,7 +80,7 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
      */
     suspend fun adjustSearch(source: String, query: String, songs: List<SongItem>): List<SongItem> {
         if (!manager.hooks.isActive(ModHook.SearchResults) || songs.isEmpty()) return songs
-        val described = songs.map(ModSongs::describe)
+        val described = songs.map(manager.book::describe)
         val original = buildJsonObject {
             put("source", source)
             put("query", query)

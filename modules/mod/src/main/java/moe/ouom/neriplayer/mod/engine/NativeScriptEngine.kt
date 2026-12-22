@@ -17,7 +17,10 @@ class NativeScriptEngine(host: ScriptHost, limits: ScriptLimits = ScriptLimits()
     }
 
     override fun evaluate(source: String, fileName: String, budgetMillis: Long) =
-        nativeEvaluate(requireHandle(), source, fileName, budgetMillis)
+        nativeEvaluate(requireHandle(), source, fileName, budgetMillis, compileOnly = false)
+
+    override fun check(source: String, fileName: String, budgetMillis: Long) =
+        nativeEvaluate(requireHandle(), source, fileName, budgetMillis, compileOnly = true)
 
     override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? =
         nativeDispatch(requireHandle(), type, payload, budgetMillis)
@@ -54,7 +57,13 @@ class NativeScriptEngine(host: ScriptHost, limits: ScriptLimits = ScriptLimits()
         private external fun nativeCreate(host: ScriptHost, memoryLimit: Long, stackLimit: Long): Long
 
         @JvmStatic
-        private external fun nativeEvaluate(handle: Long, source: String, fileName: String, budgetMillis: Long)
+        private external fun nativeEvaluate(
+            handle: Long,
+            source: String,
+            fileName: String,
+            budgetMillis: Long,
+            compileOnly: Boolean
+        )
 
         @JvmStatic
         private external fun nativeDispatch(

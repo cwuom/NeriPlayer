@@ -1,9 +1,9 @@
 'use strict'
 
 /**
- * 洛雪桌面版的脚本跑在浏览器环境里，这里补上其中引擎没有自带、又不涉及界面的几个
+ * 浏览器里有、引擎没有自带、又不涉及界面的几个：URL、URLSearchParams、TextEncoder、TextDecoder、atob、btoa
  *
- * 只给洛雪脚本用。不提供 window 和 document，有的脚本看到它们会以为自己在网页里
+ * 洛雪桌面版的脚本跑在浏览器环境里，会直接用它们。不提供 window 和 document，有的脚本看到它们会以为自己在网页里
  */
 ;(() => {
   const { bytes, define } = globalThis.__neri_core
@@ -163,7 +163,13 @@
     decode(data = new Uint8Array()) { return bytes.toString(data, this.encoding === 'utf-8' ? 'utf8' : 'latin1') }
   }
 
-  for (const [name, value] of Object.entries({ URL, URLSearchParams, TextEncoder, TextDecoder })) {
+  const atob = (text) => bytes.toString(bytes.from(String(text), 'base64'), 'latin1')
+  const btoa = (text) => {
+    if (/[^\0-\xff]/.test(text)) throw new TypeError('btoa only takes characters up to U+00FF')
+    return bytes.toString(bytes.from(String(text), 'latin1'), 'base64')
+  }
+
+  for (const [name, value] of Object.entries({ URL, URLSearchParams, TextEncoder, TextDecoder, atob, btoa })) {
     if (typeof globalThis[name] === 'undefined') define(name, value)
   }
 })()

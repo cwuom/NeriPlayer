@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.mod.sandbox
 
+import java.security.GeneralSecurityException
+import java.security.KeyPairGenerator
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.Cipher
 import moe.ouom.neriplayer.mod.engine.ScriptEngine
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import org.junit.Assert.assertArrayEquals
@@ -53,6 +57,7 @@ class SandboxPartsTest {
         val stuck = CountDownLatch(1)
         val watchdog = TurnWatchdog(20, clock::get) { stuck.countDown() }
         val engine = object : ScriptEngine {
+            override fun check(source: String, fileName: String, budgetMillis: Long) = Unit
             override fun evaluate(source: String, fileName: String, budgetMillis: Long) = Unit
             override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? = null
             override fun cancel() = Unit
@@ -95,6 +100,37 @@ class SandboxPartsTest {
         val packed = transform("zlib.deflate", null, ByteArray(20_000))
         assertTrue(packed.size < 200)
         assertEquals(20_000, transform("zlib.inflate", null, packed).size)
+    }
+
+    @Test
+    fun everyCipherModeOpensWhatItSealed() {
+        val key = ByteArray(16) { it.toByte() }
+        val data = "a message longer than one block".toByteArray()
+        for ((mode, iv) in listOf("cbc" to ByteArray(16), "ecb" to null, "ctr" to ByteArray(16), "gcm" to ByteArray(12))) {
+            val sealed = transform("cipher.encrypt", "aes-128-$mode", data, key, iv)
+            assertArrayEquals(mode, data, transform("cipher.decrypt", "aes-128-$mode", sealed, key, iv))
+            // 流式的两种不补齐，gcm 多出 16 字节校验值
+            val extra = mapOf("cbc" to 32 - data.size, "ecb" to 32 - data.size, "ctr" to 0, "gcm" to 16).getValue(mode)
+            assertEquals(mode, data.size + extra, sealed.size)
+        }
+        val sealed = transform("cipher.encrypt", "aes-128-gcm", data, key, ByteArray(12))
+        sealed[0] = (sealed[0] + 1).toByte()
+        assertThrows(GeneralSecurityException::class.java) { transform("cipher.decrypt", "aes-128-gcm", sealed, key, ByteArray(12)) }
+    }
+
+    @Test
+    fun aPublicKeyEncryptsWithEveryPadding() {
+        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        val plain = Base64.getEncoder().encodeToString(pair.public.encoded)
+        val pem = "-----BEGIN PUBLIC KEY-----\n${plain.chunked(64).joinToString("\n")}\n-----END PUBLIC KEY-----\n"
+        val data = "secret".toByteArray()
+        for ((padding, name) in listOf("pkcs1" to "PKCS1Padding", "oaep" to "OAEPWithSHA-1AndMGF1Padding")) {
+            val sealed = transform("rsa.$padding", pem, data)
+            val opened = Cipher.getInstance("RSA/ECB/$name").apply { init(Cipher.DECRYPT_MODE, pair.private) }.doFinal(sealed)
+            assertArrayEquals(padding, data, opened)
+        }
+        assertArrayEquals("LX scripts use the old name", transform("rsa.none", pem, data), transform("rsa.encrypt", plain, data))
+        assertThrows(IllegalArgumentException::class.java) { transform("rsa.later", pem, data) }
     }
 
     @Test
