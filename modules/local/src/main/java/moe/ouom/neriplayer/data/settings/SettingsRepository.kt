@@ -245,7 +245,7 @@ class SettingsRepository(private val context: Context) {
         .map { PlaybackToolbarItem.decode(it) }.distinctUntilChanged()
 
     suspend fun setNowPlayingToolbarItems(items: List<PlaybackToolbarItem>) {
-        autoSettingsRepository.setNowPlayingToolbarItems(items.joinToString(",") { it.id })
+        autoSettingsRepository.setNowPlayingToolbarItems(PlaybackToolbarItem.encode(items))
     }
 
     val playbackControlLayoutPreferencesFlow: Flow<PlaybackControlLayoutPreferences> =

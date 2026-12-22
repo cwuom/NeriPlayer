@@ -1,18 +1,35 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.storage
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
+import moe.ouom.neriplayer.ui.component.overlay.SheetActionBar
+import moe.ouom.neriplayer.ui.component.overlay.SheetCard
+import moe.ouom.neriplayer.ui.component.overlay.SheetCardInset
+import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowIconGap
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowInset
+import moe.ouom.neriplayer.ui.component.overlay.SheetSecondaryButton
+import moe.ouom.neriplayer.ui.component.overlay.SheetSectionLabel
+import moe.ouom.neriplayer.ui.component.overlay.drawHairline
+import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
+import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
@@ -45,7 +62,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsCheckbox
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
-import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +96,8 @@ internal fun StorageCacheCleanupSheet(
     DensityScaledModalBottomSheet(
         onDismissRequest = { if (!isClearing) onDismiss() },
         sheetState = sheetState,
-        sheetGesturesEnabled = !isClearing
+        sheetGesturesEnabled = !isClearing,
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         StorageCacheCleanupContent(
             storageDetails, isScanning, hasScanned, isClearing, options,
@@ -122,142 +139,70 @@ internal fun StorageCacheCleanupContent(
     val totalSize = sizes.values.sumKnownCacheBytes()
     val selectedSize = choices.filter { it.checked }.map { sizes.getValue(it.kind) }.sumKnownCacheBytes()
 
+    val scrollState = rememberScrollState()
+
     Column(Modifier.fillMaxWidth().heightIn(max = 720.dp)) {
+        SheetHeader(stringResource(CoreCommonR.string.storage_cleanup_title))
         Column(
             modifier = Modifier.weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .bottomSheetScrollGuard()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .sheetEdgeFade(
+                    color = MaterialTheme.colorScheme.surface,
+                    hiddenAbove = { scrollState.value },
+                    hiddenBelow = { scrollState.maxValue - scrollState.value }
+                )
+                .bottomSheetScrollGuard { scrollState.value == 0 }
+                .verticalScroll(scrollState)
         ) {
-            Text(
-                stringResource(CoreCommonR.string.storage_cleanup_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            MiuixSettingsSectionCard {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (scanFailed) stringResource(CoreCommonR.string.storage_scan_failed)
-                        else if (waitingForScan) stringResource(CoreCommonR.string.storage_scan_title)
-                        else stringResource(CoreCommonR.string.storage_cleanup_estimated_total),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (scanFailed) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (scanFailed) {
-                        Text(
-                            stringResource(CoreCommonR.string.storage_scan_failed_desc),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        MiuixSettingsTextButton(onClick = onRetryScan, enabled = !isClearing) {
-                            Text(stringResource(CoreCommonR.string.storage_scan_refresh))
-                        }
-                    } else if (waitingForScan) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(CoreCommonR.string.storage_cleanup_waiting_scan), style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        AnimatedCacheEstimateText(
-                            totalSize?.let(::formatFileSize)
-                                ?: stringResource(CoreCommonR.string.storage_cleanup_size_unavailable),
-                            modifier = Modifier.fillMaxWidth().testTag("cache_estimate_total"),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        AnimatedCacheEstimateText(
-                            stringResource(CoreCommonR.string.storage_cleanup_selected_size,
-                                selectedSize?.let(::formatFileSize)
-                                    ?: stringResource(CoreCommonR.string.storage_cleanup_size_unavailable)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().testTag("cache_estimate_selected")
-                        )
-                        StorageCacheEstimateNotice(
+            SheetCard {
+                Column(Modifier.fillMaxWidth().padding(SheetRowInset)) {
+                    when {
+                        scanFailed -> CacheScanFailure(onRetryScan, enabled = !isClearing)
+                        waitingForScan -> CacheScanProgress()
+                        else -> CacheEstimateSummary(
+                            totalSize = totalSize,
+                            selectedSize = selectedSize,
                             isEstimating = isEstimating,
                             isUnavailable = estimate?.audioBytes == null || estimate.imageBytes == null
                         )
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(CoreCommonR.string.settings_select_cache_types),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                MiuixSettingsTextButton(
-                    enabled = enabled,
-                    onClick = {
-                        val next = !allSelected
-                        onOptionsChange(selectedOptions.copy(
-                            audioCache = next, imageCache = next, sharedMedia = next,
-                            lyricsCache = next, neteasePlaylistCache = next,
-                            biliFavoriteCache = next, biliArchiveCache = next,
-                            youtubePlaylistCache = next, serverBrowseCache = next,
-                            logFiles = next, crashLogs = next,
-                            localImportCache = next, otherCache = next
-                        ))
-                    }
-                ) {
-                    Text(stringResource(if (allSelected) CoreCommonR.string.storage_cleanup_deselect_all else CoreCommonR.string.storage_cleanup_select_all))
-                }
-            }
-            MiuixSettingsSectionCard {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(CoreCommonR.string.storage_cleanup_media_group), style = MaterialTheme.typography.titleSmall)
-                    mediaChoices.forEach { choice ->
-                        CacheCleanupChoiceRow(
-                            choice, sizes.getValue(choice.kind), waitingForScan || scanFailed, enabled,
-                            occupiedBytes = storageDetails.sizeOf(choice.kind)
-                        ) {
-                            onOptionsChange(choice.withChecked(selectedOptions, it))
-                        }
-                    }
-                    HorizontalDivider()
-                    val retentionLabel = stringResource(CoreCommonR.string.storage_cleanup_retain_label)
-                    val retentionCount = stringResource(CoreCommonR.string.storage_cleanup_retain_count, retainedCount)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(retentionLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text(retentionCount, style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    }
-                    MiuixSettingsSlider(
-                        value = retainedCount.toFloat(),
-                        onValueChange = { value ->
-                            onOptionsChange(selectedOptions.copy(retainRecentSongs = snapRetainedCacheSongs(value)))
-                        },
+            SheetSectionLabel(
+                stringResource(CoreCommonR.string.settings_select_cache_types),
+                trailing = {
+                    MiuixSettingsTextButton(
                         enabled = enabled,
-                        valueRange = 0f..MAX_RETAINED_CACHE_SONGS.toFloat(),
-                        steps = MAX_RETAINED_CACHE_SONGS / RETAINED_CACHE_SONG_STEP - 1,
-                        modifier = Modifier.testTag("cache_retention_slider").semantics {
-                            contentDescription = retentionLabel
-                            stateDescription = retentionCount
-                        }
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("0", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(MAX_RETAINED_CACHE_SONGS.toString(), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        onClick = { onOptionsChange(selectedOptions.withAllCaches(!allSelected)) }
+                    ) {
+                        Text(stringResource(if (allSelected) CoreCommonR.string.storage_cleanup_deselect_all else CoreCommonR.string.storage_cleanup_select_all))
                     }
-                    Text(
-                        stringResource(CoreCommonR.string.storage_cleanup_retain_help),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        stringResource(CoreCommonR.string.storage_cleanup_retain_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                }
+            )
+            SheetCard {
+                mediaChoices.forEachIndexed { index, choice ->
+                    CacheCleanupChoiceRow(
+                        choice, sizes.getValue(choice.kind), waitingForScan || scanFailed, enabled,
+                        first = index == 0,
+                        occupiedBytes = storageDetails.sizeOf(choice.kind)
+                    ) {
+                        onOptionsChange(choice.withChecked(selectedOptions, it))
+                    }
                 }
             }
-            MiuixSettingsSectionCard {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(CoreCommonR.string.storage_cleanup_other_group), style = MaterialTheme.typography.titleSmall)
-                    otherChoices.forEach { choice ->
-                        CacheCleanupChoiceRow(choice, sizes.getValue(choice.kind), waitingForScan || scanFailed, enabled) { checked ->
-                            onOptionsChange(choice.withChecked(selectedOptions, checked))
-                        }
+            Spacer(Modifier.height(12.dp))
+            SheetCard {
+                CacheRetentionSetting(retainedCount, enabled) {
+                    onOptionsChange(selectedOptions.copy(retainRecentSongs = it))
+                }
+            }
+            SheetSectionLabel(stringResource(CoreCommonR.string.storage_cleanup_other_group))
+            SheetCard {
+                otherChoices.forEachIndexed { index, choice ->
+                    CacheCleanupChoiceRow(
+                        choice, sizes.getValue(choice.kind), waitingForScan || scanFailed, enabled,
+                        first = index == 0
+                    ) { checked ->
+                        onOptionsChange(choice.withChecked(selectedOptions, checked))
                     }
                 }
             }
@@ -265,25 +210,157 @@ internal fun StorageCacheCleanupContent(
                 stringResource(CoreCommonR.string.settings_clear_cache_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(horizontal = SheetCardInset + SheetRowInset, vertical = 12.dp)
             )
         }
-        HorizontalDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MiuixSettingsTextButton(onClick = onDismiss, enabled = !isClearing) {
-                Text(stringResource(CoreCommonR.string.action_cancel))
+        SheetActionBar {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetSecondaryButton(
+                    onClick = onDismiss,
+                    enabled = !isClearing,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(CoreCommonR.string.action_cancel))
+                }
+                MiuixSettingsButton(
+                    modifier = Modifier.weight(1f).heightIn(min = DialogButtonHeight),
+                    enabled = enabled && !isEstimating && selectedOptions.hasSelection,
+                    onClick = { onClear(selectedOptions) }
+                ) {
+                    Text(stringResource(if (isClearing) CoreCommonR.string.storage_cleanup_running else CoreCommonR.string.action_confirm_clear))
+                }
             }
-            MiuixSettingsButton(
-                modifier = Modifier.weight(1f),
-                enabled = enabled && !isEstimating && selectedOptions.hasSelection,
-                onClick = { onClear(selectedOptions) }
-            ) {
-                Text(stringResource(if (isClearing) CoreCommonR.string.storage_cleanup_running else CoreCommonR.string.action_confirm_clear))
+        }
+    }
+}
+
+private fun StorageCacheClearOptions.withAllCaches(selected: Boolean) = copy(
+    audioCache = selected, imageCache = selected, sharedMedia = selected,
+    lyricsCache = selected, neteasePlaylistCache = selected,
+    biliFavoriteCache = selected, biliArchiveCache = selected,
+    youtubePlaylistCache = selected, serverBrowseCache = selected,
+    logFiles = selected, crashLogs = selected,
+    localImportCache = selected, otherCache = selected
+)
+
+@Composable
+private fun CacheScanFailure(onRetry: () -> Unit, enabled: Boolean) {
+    Text(
+        stringResource(CoreCommonR.string.storage_scan_failed),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.error
+    )
+    Text(
+        stringResource(CoreCommonR.string.storage_scan_failed_desc),
+        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    SheetSecondaryButton(onClick = onRetry, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(CoreCommonR.string.storage_scan_refresh))
+    }
+}
+
+@Composable
+private fun CacheScanProgress() {
+    Text(
+        stringResource(CoreCommonR.string.storage_scan_title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    Text(
+        stringResource(CoreCommonR.string.storage_cleanup_waiting_scan),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun CacheEstimateSummary(
+    totalSize: Long?,
+    selectedSize: Long?,
+    isEstimating: Boolean,
+    isUnavailable: Boolean
+) {
+    val unknownSize = stringResource(CoreCommonR.string.storage_cleanup_size_unavailable)
+    Text(
+        stringResource(CoreCommonR.string.storage_cleanup_estimated_total),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    AnimatedCacheEstimateText(
+        totalSize?.let(::formatFileSize) ?: unknownSize,
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).testTag("cache_estimate_total"),
+        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold)
+    )
+    CacheShareBar(selectedSize, totalSize, Modifier.padding(top = 12.dp, bottom = 10.dp))
+    AnimatedCacheEstimateText(
+        stringResource(CoreCommonR.string.storage_cleanup_selected_size, selectedSize?.let(::formatFileSize) ?: unknownSize),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().testTag("cache_estimate_selected")
+    )
+    Spacer(Modifier.height(2.dp))
+    StorageCacheEstimateNotice(isEstimating = isEstimating, isUnavailable = isUnavailable)
+}
+
+/** 已选部分占全部可清理空间的比例；大小还没算出来时停在上一次的位置。 */
+@Composable
+private fun CacheShareBar(selectedSize: Long?, totalSize: Long?, modifier: Modifier = Modifier) {
+    var shown by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(selectedSize, totalSize) {
+        if (selectedSize != null && totalSize != null) shown = cacheShare(selectedSize, totalSize)
+    }
+    val share by animateFloatAsState(shown, NeriMotion.smooth(), label = "cache_share")
+    LinearProgressIndicator(
+        progress = { share },
+        modifier = modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {}
+    )
+}
+
+internal fun cacheShare(selectedBytes: Long, totalBytes: Long): Float =
+    if (totalBytes <= 0L) 0f else (selectedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+
+@Composable
+private fun CacheRetentionSetting(retainedCount: Int, enabled: Boolean, onCountChange: (Int) -> Unit) {
+    val label = stringResource(CoreCommonR.string.storage_cleanup_retain_label)
+    val count = stringResource(CoreCommonR.string.storage_cleanup_retain_count, retainedCount)
+    Column(Modifier.fillMaxWidth().padding(horizontal = SheetRowInset, vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                Modifier.weight(1f).padding(end = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                count,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        MiuixSettingsSlider(
+            value = retainedCount.toFloat(),
+            onValueChange = { onCountChange(snapRetainedCacheSongs(it)) },
+            enabled = enabled,
+            valueRange = 0f..MAX_RETAINED_CACHE_SONGS.toFloat(),
+            steps = MAX_RETAINED_CACHE_SONGS / RETAINED_CACHE_SONG_STEP - 1,
+            showTicks = false,
+            modifier = Modifier.testTag("cache_retention_slider").semantics {
+                contentDescription = label
+                stateDescription = count
             }
+        )
+        listOf(
+            CoreCommonR.string.storage_cleanup_retain_help,
+            CoreCommonR.string.storage_cleanup_retain_notice
+        ).forEach { hint ->
+            Text(
+                stringResource(hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -377,54 +454,54 @@ private fun cleanupChoices(options: StorageCacheClearOptions) = listOf(
     ) { current, checked -> current.copy(crashLogs = checked) }
 )
 
+private val CacheMarkSlot = 24.dp
+
 @Composable
 private fun CacheCleanupChoiceRow(
     choice: CacheCleanupChoice,
     estimatedBytes: Long?,
     waitingForScan: Boolean,
     enabled: Boolean,
+    first: Boolean,
     occupiedBytes: Long? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val unknownSize = stringResource(CoreCommonR.string.storage_cleanup_size_unavailable)
     Row(
         modifier = Modifier.fillMaxWidth()
+            .drawHairline(sheetHairlineColor, SheetRowInset + CacheMarkSlot + SheetRowIconGap) { !first }
             .toggleable(value = choice.checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = SheetRowInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         MiuixSettingsCheckbox(checked = choice.checked, onCheckedChange = null, enabled = enabled)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(choice.title), style = MaterialTheme.typography.bodyLarge)
+        Column(
+            Modifier.weight(1f).padding(start = SheetRowIconGap, end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                stringResource(choice.title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Text(
                 if (occupiedBytes == null) stringResource(choice.description)
                 else stringResource(CoreCommonR.string.storage_cleanup_occupied_size,
-                    if (waitingForScan) stringResource(CoreCommonR.string.storage_cleanup_size_unavailable)
-                    else formatFileSize(occupiedBytes)),
+                    if (waitingForScan) unknownSize else formatFileSize(occupiedBytes)),
                 modifier = if (occupiedBytes == null) Modifier
                     else Modifier.testTag("cache_occupied_${choice.kind.name}"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Column(
-            if (occupiedBytes == null) Modifier else Modifier.widthIn(min = 88.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            AnimatedCacheEstimateText(
-                if (waitingForScan || estimatedBytes == null) stringResource(CoreCommonR.string.storage_cleanup_size_unavailable)
-                else formatFileSize(estimatedBytes),
-                modifier = Modifier.testTag("cache_estimate_${choice.kind.name}"),
-                alignment = Alignment.CenterEnd,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            if (choice.kind == StorageCacheKind.Audio || choice.kind == StorageCacheKind.Image) {
-                Text(stringResource(CoreCommonR.string.storage_cleanup_estimate_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        AnimatedCacheEstimateText(
+            if (waitingForScan || estimatedBytes == null) unknownSize else formatFileSize(estimatedBytes),
+            modifier = Modifier.testTag("cache_estimate_${choice.kind.name}"),
+            alignment = Alignment.CenterEnd,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = if (choice.checked) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -40,7 +41,6 @@ class PlaybackToolbarEditorTest {
             }
         }
         rule.onNodeWithTag("toolbarPreview").assertExists()
-        rule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_title)).assertDoesNotExist()
     }
 
     private fun title(item: PlaybackToolbarItem) = context.getString(item.titleRes)
@@ -51,19 +51,29 @@ class PlaybackToolbarEditorTest {
 
     @Test
     fun editorShowsOnePlaybackDeviceAndHidesTheCandidatesOnceEveryActionIsShown() {
-        render(PlaybackToolbarItem.decode("listen_together,queue,timer,volume,karaoke,add"))
+        render(PlaybackToolbarItem.decode("listen_together,queue,volume,karaoke,lyrics,add,timer"))
         val share = PlaybackToolbarItem.SHARE
         val output = PlaybackToolbarItem.OUTPUT
         rule.onNodeWithText(context.getString(CoreCommonR.string.listen_together_title)).assertDoesNotExist()
         rule.onNodeWithText(title(output)).assertExists()
         rule.onNodeWithText(title(share)).performClick()
-        assertEquals(PlaybackToolbarItem.defaults + share, changes.single())
+        assertEquals(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER + share, changes.single())
         rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_available)).assertDoesNotExist()
         remove(output).performClick()
         rule.onNodeWithText(title(output)).performClick()
-        assertEquals(listOf("queue", "timer", "karaoke", "add", "share", "volume"), changes.last().map { it.id })
+        assertEquals(listOf("queue", "karaoke", "lyrics", "add", "timer", "share", "volume"), changes.last().map { it.id })
         rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_reset)).performClick()
         assertEquals(PlaybackToolbarItem.defaults, changes.last())
+    }
+
+    @Test
+    fun theDefaultBarOffersTheTimerAsAnExtra() {
+        render()
+        remove(PlaybackToolbarItem.LYRICS).assertExists()
+        remove(PlaybackToolbarItem.TIMER).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_reset)).assertIsNotEnabled()
+        rule.onNodeWithText(title(PlaybackToolbarItem.TIMER)).performScrollTo().performClick()
+        assertEquals(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER, changes.single())
     }
 
     @OptIn(ExperimentalTestApi::class)

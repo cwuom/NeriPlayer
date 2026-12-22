@@ -170,7 +170,7 @@ private fun NowPlayingCoverToolbarContent(
                 preferredHorizontalPadding = toolbarPreferredPadding(spec),
                 defaultIconSize = spec.iconSize,
                 preferredMinimumTouchTarget = spec.minimumTouchTarget,
-                itemCount = actions.items.size
+                itemCount = actions.items.size.coerceAtLeast(1)
             )
         CompositionLocalProvider(
             LocalMinimumInteractiveComponentSize provides layout.minimumInteractiveComponentSize

@@ -79,7 +79,8 @@ private fun parseOwnedNeteaseRemotePlaylist(
     return NeteaseRemotePlaylist(
         id = id,
         name = name,
-        trackCount = playlist.optInt("trackCount", 0)
+        trackCount = playlist.optInt("trackCount", 0),
+        coverUrl = playlist.optString("coverImgUrl", "").trim().replaceFirst("http://", "https://").ifBlank { null }
     )
 }
 

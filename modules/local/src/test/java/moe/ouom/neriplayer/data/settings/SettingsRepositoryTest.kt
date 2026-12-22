@@ -126,17 +126,37 @@ class SettingsRepositoryTest {
     fun toolbarDefaultsAndSavedOrderSurviveReloadAndInvalidIds() {
         withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
             val repository = SettingsRepository(context)
-            val defaults = listOf("queue", "timer", "volume", "karaoke", "add")
+            val defaults = listOf("queue", "volume", "karaoke", "lyrics", "add")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
             val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
             repository.setNowPlayingToolbarItems(custom)
             assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
             val storage = AutoSettingsRepository(context)
             assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
-            storage.setNowPlayingToolbarItems("lyrics,unknown,share,share,queue,timer,volume,karaoke,add,listen_together")
+            storage.setNowPlayingToolbarItems("unknown,share,share,queue,volume,karaoke,lyrics,add,listen_together")
             assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
-            storage.setNowPlayingToolbarItems("lyrics,unknown")
+            storage.setNowPlayingToolbarItems("unknown")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
+        }
+    }
+
+    @Test
+    fun savedOldToolbarDefaultsFollowTheNewOnesWhileTheSameOrderChosenByHandStays() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val storage = AutoSettingsRepository(context)
+            val repository = SettingsRepository(context)
+            storage.setNowPlayingToolbarItems("queue,timer,volume,karaoke,add")
+            assertEquals(PlaybackToolbarItem.defaults, repository.nowPlayingToolbarItemsFlow.first())
+
+            val sameAsOldDefaults = listOf(
+                PlaybackToolbarItem.QUEUE, PlaybackToolbarItem.TIMER, PlaybackToolbarItem.OUTPUT,
+                PlaybackToolbarItem.KARAOKE, PlaybackToolbarItem.ADD
+            )
+            repository.setNowPlayingToolbarItems(sameAsOldDefaults)
+            assertEquals(sameAsOldDefaults, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
+
+            repository.setNowPlayingToolbarItems(PlaybackToolbarItem.defaults)
+            assertEquals("", storage.nowPlayingToolbarItemsFlow.first())
         }
     }
 

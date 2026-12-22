@@ -3,18 +3,16 @@ package moe.ouom.neriplayer.ui.dialog
 import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EnergySavingsLeaf
+import androidx.compose.material.icons.outlined.Settings
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.component.overlay.SheetActionRow
+import moe.ouom.neriplayer.ui.component.overlay.DialogCard
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,7 +87,6 @@ internal fun TrafficRiskDownloadDialog(
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 internal fun MobileDataDownloadInterruptionDialog(
     request: MobileDataDownloadInterruptionRequest,
     onContinue: () -> Unit,
@@ -101,49 +98,39 @@ internal fun MobileDataDownloadInterruptionDialog(
     AlertDialog(
         onDismissRequest = onWaitWifi,
         title = { Text(stringResource(CoreCommonR.string.mobile_data_download_interruption_title)) },
-        confirmButton = {},
-        dismissButton = {},
         text = {
-            ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    pluralStringResource(
-                        AppR.plurals.mobile_data_download_interruption_message,
-                        request.taskCount,
-                        networkLabel,
-                        request.taskCount
-                    )
+            Text(
+                pluralStringResource(
+                    AppR.plurals.mobile_data_download_interruption_message,
+                    request.taskCount,
+                    networkLabel,
+                    request.taskCount
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    HapticTextButton(onClick = onWaitWifi) {
-                        Text(stringResource(CoreCommonR.string.mobile_data_download_wait_wifi))
-                    }
-                    HapticTextButton(onClick = onContinue) {
-                        Text(stringResource(CoreCommonR.string.traffic_risk_download_confirm))
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentWidth(Alignment.End)
-                ) {
-                    HapticTextButton(onClick = onCancelAll) {
-                        Text(
-                            stringResource(CoreCommonR.string.mobile_data_download_cancel_all),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
+            )
+        },
+        // 直接关掉弹窗也是等待 Wi-Fi，突出显示的按钮和它保持一致
+        confirmButton = {
+            HapticTextButton(onClick = onWaitWifi) {
+                Text(stringResource(CoreCommonR.string.mobile_data_download_wait_wifi))
+            }
+        },
+        neutralButton = {
+            HapticTextButton(onClick = onContinue) {
+                Text(stringResource(CoreCommonR.string.traffic_risk_download_confirm))
+            }
+        },
+        dismissButton = {
+            HapticTextButton(onClick = onCancelAll) {
+                Text(
+                    stringResource(CoreCommonR.string.mobile_data_download_cancel_all),
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     )
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 internal fun UsbExclusiveBackgroundPermissionDialog(
     batteryOptimizationAllowed: Boolean,
     onRequestBatteryOptimization: () -> Unit,
@@ -156,37 +143,33 @@ internal fun UsbExclusiveBackgroundPermissionDialog(
         title = {
             Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_title))
         },
-        confirmButton = {},
-        dismissButton = {},
         text = {
-            ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_desc))
-                if (!batteryOptimizationAllowed) {
-                    HapticTextButton(
-                        onClick = onRequestBatteryOptimization,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_battery))
+                DialogCard {
+                    if (!batteryOptimizationAllowed) {
+                        SheetActionRow(
+                            title = stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_battery),
+                            icon = Icons.Outlined.EnergySavingsLeaf,
+                            onClick = onRequestBatteryOptimization
+                        )
                     }
+                    SheetActionRow(
+                        title = stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_app_settings),
+                        icon = Icons.Outlined.Settings,
+                        onClick = onOpenAppSettings
+                    )
                 }
-                HapticTextButton(
-                    onClick = onOpenAppSettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_app_settings))
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    HapticTextButton(onClick = onNeverShowAgain) {
-                        Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_never))
-                    }
-                    HapticTextButton(onClick = onDismiss) {
-                        Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_later))
-                    }
-                }
+            }
+        },
+        confirmButton = {
+            HapticTextButton(onClick = onDismiss) {
+                Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_later))
+            }
+        },
+        dismissButton = {
+            HapticTextButton(onClick = onNeverShowAgain) {
+                Text(stringResource(CoreCommonR.string.settings_usb_exclusive_background_permission_never))
             }
         }
     )

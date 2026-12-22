@@ -27,6 +27,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.test.espresso.Espresso.pressBack
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -90,7 +92,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
             SettingsRepository(context).apply {
                 setNowPlayingImmersiveMode(true)
                 setNowPlayingToolbarDockEnabled(true)
-                setNowPlayingToolbarItems(PlaybackToolbarItem.defaults)
+                setNowPlayingToolbarItems(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER)
                 setUiDensityScale(1f)
             }
         }
@@ -370,8 +372,10 @@ class NowPlayingPortraitImmersiveLayoutTest {
 
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
             composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_close))
-                .assertIsDisplayed().performTouchInput { click() }
+            pressBack()
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
+            }
             val back = button(CoreCommonR.string.action_back)
             assertFullyVisible(back, viewport)
             back.performTouchInput { click() }

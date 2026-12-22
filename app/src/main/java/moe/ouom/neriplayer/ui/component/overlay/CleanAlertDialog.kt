@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -125,14 +126,14 @@ internal fun CleanAlertDialog(
                         CompactAlertContent(icon, title, text, colors.primary, colors.onSurface, colors.onSurfaceVariant) {
                             CleanDialogButtonRow(dismissButton, confirmButton, neutralButton)
                         }
-                    } else Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 20.dp)) {
+                    } else Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 24.dp)) {
                         val centered = icon != null
                         icon?.let { iconContent ->
                             CompositionLocalProvider(LocalContentColor provides colors.primary) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterHorizontally)
-                                        .padding(bottom = 14.dp)
+                                        .padding(bottom = 16.dp)
                                 ) { iconContent() }
                             }
                         }
@@ -142,7 +143,7 @@ internal fun CleanAlertDialog(
                                     Box(
                                         modifier = Modifier
                                             .align(if (centered) Alignment.CenterHorizontally else Alignment.Start)
-                                            .padding(bottom = 10.dp)
+                                            .padding(bottom = 12.dp)
                                     ) { titleContent() }
                                 }
                             }
@@ -153,14 +154,14 @@ internal fun CleanAlertDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f, fill = false)
-                                            .padding(bottom = 22.dp)
+                                            .padding(bottom = 26.dp)
                                             .align(if (centered) Alignment.CenterHorizontally else Alignment.Start)
                                     ) { textContent() }
                                 }
                             }
                         }
                         if (title != null && text == null) {
-                            Box(Modifier.padding(bottom = 12.dp))
+                            Box(Modifier.padding(bottom = 14.dp))
                         }
                         CleanDialogButtonRow(
                             dismissButton = dismissButton,
@@ -225,12 +226,15 @@ private fun rememberCleanDialogMotion(enhanced: Boolean, onDismissRequest: () ->
     return remember(enhanced) { CleanDialogMotion(enhanced, scope, latestDismiss) }
 }
 
+/** 弹窗里的按钮和面板底部的按钮同高 */
+internal val DialogButtonHeight = 48.dp
 private val DialogButtonGap = 10.dp
-private val DialogButtonStackGap = 8.dp
+private const val DialogButtonsPerRow = 2
 
 /**
- * actions share a row when every label fits its equal-width slot, otherwise each action uses
- * the full width with confirm first
+ * Two actions share a row, confirm trailing. With a third one confirm takes the full width on top
+ * and the other two share the row below it, cancel leading. A row whose labels do not fit is
+ * stacked instead, in the order the actions were given with confirm first.
  */
 @Composable
 private fun CleanDialogButtonRow(
@@ -257,32 +261,33 @@ private fun CleanDialogButtonRow(
         }
         if (measurables.isEmpty()) return@Layout layout(width, 0) {}
         val gap = DialogButtonGap.roundToPx()
-        val count = measurables.size
-        val slotWidth = (width - gap * (count - 1)) / count
-        val sideBySide = measurables.all { it.value.maxIntrinsicWidth(Constraints.Infinity) <= slotWidth }
-        if (sideBySide) {
-            // preserve secondary action order while the original confirm slot trails
-            val placeables = measurables.sortedBy { if (it.index == 0) 1 else 0 }.map {
-                it.value.measure(Constraints.fixedWidth(slotWidth).copy(minHeight = 0, maxHeight = constraints.maxHeight))
-            }
-            val height = placeables.maxOf { it.height }
-            layout(width, height) {
-                placeables.forEachIndexed { index, placeable ->
-                    placeable.placeRelative(index * (slotWidth + gap), (height - placeable.height) / 2)
+        val halfWidth = (width - gap) / DialogButtonsPerRow
+        fun fits(slots: List<Measurable>, slotWidth: Int) =
+            slots.all { it.maxIntrinsicWidth(Constraints.Infinity) <= slotWidth }
+
+        val actions = measurables.map { it.value }
+        val rows = when {
+            actions.size == 1 -> listOf(actions)
+            // 原本的确认按钮排在行尾，其余保持先后顺序
+            actions.size == DialogButtonsPerRow && fits(actions, halfWidth) ->
+                listOf(measurables.sortedBy { if (it.index == 0) 1 else 0 }.map { it.value })
+            actions.size > DialogButtonsPerRow && fits(actions.drop(1), halfWidth) ->
+                listOf(actions.take(1), actions.drop(1).asReversed())
+            else -> actions.map(::listOf)
+        }
+        val placed = rows.map { row ->
+            val slotWidth = if (row.size == 1) width else halfWidth
+            row.map { it.measure(Constraints(slotWidth, slotWidth, 0, constraints.maxHeight)) }
+        }
+        val height = placed.sumOf { row -> row.maxOf { it.height } } + gap * (placed.size - 1)
+        layout(width, height) {
+            var y = 0
+            placed.forEach { row ->
+                val rowHeight = row.maxOf { it.height }
+                row.forEachIndexed { index, placeable ->
+                    placeable.placeRelative(index * (halfWidth + gap), y + (rowHeight - placeable.height) / 2)
                 }
-            }
-        } else {
-            val stackGap = DialogButtonStackGap.roundToPx()
-            val placeables = measurables.map {
-                it.value.measure(Constraints.fixedWidth(width).copy(minHeight = 0, maxHeight = constraints.maxHeight))
-            }
-            val height = placeables.sumOf { it.height } + stackGap * (count - 1)
-            layout(width, height) {
-                var y = 0
-                placeables.forEach { placeable ->
-                    placeable.place(0, y)
-                    y += placeable.height + stackGap
-                }
+                y += rowHeight + gap
             }
         }
     }
@@ -305,7 +310,7 @@ private fun CleanDialogButtonSlot(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 46.dp)
+            .heightIn(min = DialogButtonHeight)
             .clip(CircleShape)
             .background(background),
         contentAlignment = Alignment.Center,

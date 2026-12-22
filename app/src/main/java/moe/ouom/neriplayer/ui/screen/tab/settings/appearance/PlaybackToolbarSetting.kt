@@ -1,21 +1,38 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
+import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
+import moe.ouom.neriplayer.ui.component.overlay.SheetActionBar
+import moe.ouom.neriplayer.ui.component.overlay.SheetActionRow
+import moe.ouom.neriplayer.ui.component.overlay.SheetCard
+import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowIconGap
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowInset
+import moe.ouom.neriplayer.ui.component.overlay.SheetRowTextStart
+import moe.ouom.neriplayer.ui.component.overlay.SheetSectionLabel
+import moe.ouom.neriplayer.ui.component.overlay.drawHairline
+import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
+import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
+import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +57,6 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.icon
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.titleRes
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.settings.AutoSettingsListItem
 import sh.calvin.reorderable.ReorderableItem
 
@@ -66,6 +82,7 @@ internal fun PlaybackToolbarSetting(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaybackToolbarEditor(
     initial: List<PlaybackToolbarItem>,
@@ -78,40 +95,71 @@ internal fun PlaybackToolbarEditor(
         items = it
         onChange(it)
     }
-    MiuixSettingsDialog(
+    DensityScaledModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(CoreCommonR.string.settings_toolbar_items)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ToolbarPreview(items)
-                Text(
-                    stringResource(CoreCommonR.string.toolbar_count, items.size, PlaybackToolbarItem.entries.size),
-                    modifier = Modifier.padding(top = 12.dp),
-                    style = MaterialTheme.typography.labelMedium
-                )
-                ToolbarOrder(items, update)
-                ToolbarCandidates(items) { update(items + it) }
-            }
-        },
-        dismissButton = {
-            HapticTextButton(onClick = { update(PlaybackToolbarItem.defaults) }) {
-                Text(stringResource(CoreCommonR.string.toolbar_reset))
-            }
-        },
-        confirmButton = {
-            HapticTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_done)) }
-        }
-    )
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = false,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        PlaybackToolbarEditorContent(items, update, onDismiss)
+    }
 }
 
 @Composable
+internal fun PlaybackToolbarEditorContent(
+    items: List<PlaybackToolbarItem>,
+    update: (List<PlaybackToolbarItem>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+    Column {
+        SheetHeader(
+            title = stringResource(CoreCommonR.string.settings_toolbar_items),
+            trailing = {
+                HapticTextButton(
+                    onClick = { update(PlaybackToolbarItem.defaults) },
+                    enabled = items != PlaybackToolbarItem.defaults
+                ) {
+                    Text(stringResource(CoreCommonR.string.toolbar_reset))
+                }
+            }
+        )
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .sheetEdgeFade(
+                    color = MaterialTheme.colorScheme.surface,
+                    hiddenAbove = { scrollState.value },
+                    hiddenBelow = { scrollState.maxValue - scrollState.value }
+                )
+                .bottomSheetScrollGuard()
+                .verticalScroll(scrollState)
+        ) {
+            ToolbarPreview(items)
+            SheetSectionLabel(
+                stringResource(CoreCommonR.string.toolbar_count, items.size, PlaybackToolbarItem.entries.size)
+            )
+            ToolbarOrder(items, update)
+            ToolbarCandidates(items) { update(items + it) }
+            Spacer(Modifier.height(4.dp))
+        }
+        SheetActionBar {
+            MiuixSettingsButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight)) {
+                Text(stringResource(CoreCommonR.string.action_done))
+            }
+        }
+    }
+}
+
+/** 和播放页底部同样的排布，改动立刻能看到效果。 */
+@Composable
 private fun ToolbarPreview(items: List<PlaybackToolbarItem>) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    SheetCard {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("toolbarPreview"),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp).testTag("toolbarPreview"),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            items.forEach { item -> Icon(item.icon, null, Modifier.size(21.dp)) }
+            items.forEach { item -> Icon(item.icon, null, Modifier.size(22.dp)) }
         }
     }
 }
@@ -123,26 +171,58 @@ private fun ToolbarOrder(
 ) {
     val keys = items.map { it.id }
     val reorder: (List<String>) -> Unit = { ids -> update(ids.map { items[keys.indexOf(it)] }) }
-    HomeReorderableColumn(keys, reorder) { index, _, dragging ->
-        val item = items[index]
-        val title = stringResource(item.titleRes)
-        ReorderableItem {
-            ReorderDragLift(dragging) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    HapticIconButton(onClick = { update(items - item) }, enabled = items.size > 1) {
-                        Icon(
-                            Icons.Outlined.RemoveCircleOutline,
-                            stringResource(CoreCommonR.string.toolbar_remove, title),
-                            tint = if (items.size > 1) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.outline
-                        )
+    val hairline = sheetHairlineColor
+    SheetCard {
+        HomeReorderableColumn(keys, reorder) { index, _, dragging ->
+            val item = items[index]
+            val title = stringResource(item.titleRes)
+            ReorderableItem {
+                ReorderDragLift(dragging) {
+                    ToolbarRow(
+                        item = item,
+                        title = title,
+                        modifier = Modifier.drawHairline(hairline, SheetRowTextStart) { index > 0 && !dragging }
+                    ) {
+                        ToolbarRemoveButton(title, enabled = items.size > 1) { update(items - item) }
+                        HomeReorderHandleIcon(title, keys, index, reorder, enabled = items.size > 1)
                     }
-                    Icon(item.icon, null, Modifier.size(20.dp))
-                    Text(title, Modifier.weight(1f).padding(start = 10.dp))
-                    HomeReorderHandleIcon(title, keys, index, reorder, enabled = items.size > 1)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ToolbarRow(
+    item: PlaybackToolbarItem,
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = SheetRowInset, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(item.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = SheetRowIconGap),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        trailing()
+    }
+}
+
+@Composable
+private fun ToolbarRemoveButton(title: String, enabled: Boolean, onClick: () -> Unit) {
+    HapticIconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            Icons.Outlined.RemoveCircleOutline,
+            stringResource(CoreCommonR.string.toolbar_remove, title),
+            Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f)
+        )
     }
 }
 
@@ -153,18 +233,21 @@ private fun ToolbarCandidates(
 ) {
     val available = PlaybackToolbarItem.entries - items.toSet()
     if (available.isEmpty()) return
-    Text(
-        stringResource(CoreCommonR.string.toolbar_available),
-        Modifier.padding(top = 8.dp),
-        style = MaterialTheme.typography.labelMedium
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SheetSectionLabel(stringResource(CoreCommonR.string.toolbar_available))
+    SheetCard {
         available.forEach { item ->
-            FilterChip(
-                selected = false,
+            SheetActionRow(
+                title = stringResource(item.titleRes),
+                icon = item.icon,
                 onClick = { onSelect(item) },
-                leadingIcon = { Icon(item.icon, null, Modifier.size(18.dp)) },
-                label = { Text(stringResource(item.titleRes)) }
+                trailing = {
+                    Icon(
+                        Icons.Outlined.AddCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             )
         }
     }

@@ -133,15 +133,13 @@ internal fun SettingsWebDavDialogs(
             text = { Text(stringResource(CoreCommonR.string.webdav_clear_config_desc)) },
             confirmButton = {
                 MiuixSettingsTextButton(
+                    destructive = true,
                     onClick = {
                         webDavVm.clearConfiguration(context)
                         onShowClearWebDavConfigDialogChange(false)
                     }
                 ) {
-                    Text(
-                        stringResource(CoreCommonR.string.action_confirm_clear),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Text(stringResource(CoreCommonR.string.action_confirm_clear))
                 }
             },
             dismissButton = {

@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.ui.component.control
 
 import androidx.compose.ui.unit.dp
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.moreOptionsPanelMaxHeight
+import moe.ouom.neriplayer.ui.component.overlay.sheetContentMaxHeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,8 +31,8 @@ class CleanControlMotionTest {
 
     @Test
     fun `the more panel leaves the cover in view on a phone and fits a landscape one`() {
-        assertTrue(moreOptionsPanelMaxHeight(900.dp) in 600.dp..660.dp)
-        val landscape = moreOptionsPanelMaxHeight(400.dp)
+        assertTrue(sheetContentMaxHeight(900.dp) in 600.dp..660.dp)
+        val landscape = sheetContentMaxHeight(400.dp)
         assertTrue(landscape > 300.dp && landscape < 400.dp)
     }
 }

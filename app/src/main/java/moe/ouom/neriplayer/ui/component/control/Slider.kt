@@ -64,7 +64,12 @@ internal fun Slider(
             valueRange = valueRange,
             steps = steps,
             onValueChangeFinished = onValueChangeFinished,
-            colors = colors
+            colors = if (showTicks) colors else colors.copy(
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+                disabledActiveTickColor = Color.Transparent,
+                disabledInactiveTickColor = Color.Transparent
+            )
         )
         return
     }
@@ -135,6 +140,7 @@ private fun cleanSliderPalette(enabled: Boolean): CleanSliderPalette {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** 轨道两端各多画半个滑块宽，和滑块停在尽头时的外沿对齐，也就和上下文字左右对齐。 */
 private fun DrawScope.drawCleanTrack(
     state: SliderState,
     held: Float,
@@ -148,10 +154,12 @@ private fun DrawScope.drawCleanTrack(
     val thickness = rest + (SliderTrackHeld.toPx() - rest) * held
     val top = (size.height - thickness) / 2f
     val radius = CornerRadius(thickness / 2f)
-    drawRoundRect(palette.inactive, Offset(0f, top), Size(size.width, thickness), radius)
+    val overhang = SliderKnob.toPx() / 2f
+    drawRoundRect(palette.inactive, Offset(-overhang, top), Size(size.width + overhang * 2f, thickness), radius)
     if (fraction > 0f) {
-        val width = maxOf(thickness, size.width * fraction).coerceAtMost(size.width)
-        drawRoundRect(palette.active, Offset(if (rtl) size.width - width else 0f, top), Size(width, thickness), radius)
+        val width = overhang + size.width * fraction
+        val start = if (rtl) size.width + overhang - width else -overhang
+        drawRoundRect(palette.active, Offset(start, top), Size(width, thickness), radius)
     }
     if (!showTicks) return
     for (index in 1..state.steps) {

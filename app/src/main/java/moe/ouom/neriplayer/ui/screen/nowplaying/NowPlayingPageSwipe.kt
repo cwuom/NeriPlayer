@@ -24,6 +24,13 @@ internal fun nowPlayingLyricsPageAction(
     showLyrics: (Boolean) -> Unit
 ): (() -> Unit)? = if (tabletLandscape || isLyricsMode || !hasLyrics) null else ({ showLyrics(true) })
 
+/** 工具栏上的歌词按钮在封面页和歌词页之间来回切；平板横屏两栏同时显示，不需要它。 */
+internal fun nowPlayingLyricsToggle(
+    tabletLandscape: Boolean,
+    isLyricsMode: Boolean,
+    showLyrics: (Boolean) -> Unit
+): (() -> Unit)? = if (tabletLandscape) null else ({ showLyrics(!isLyricsMode) })
+
 internal fun isNowPlayingPageSwipe(
     totalDragPx: Float,
     thresholdPx: Float,

@@ -66,8 +66,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -84,7 +82,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -114,7 +111,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -129,7 +125,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
@@ -160,8 +155,7 @@ import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
 import moe.ouom.neriplayer.ui.component.playback.rememberDelayedPlaybackWaiting
 import moe.ouom.neriplayer.ui.component.playback.WaveformSlider
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.component.playlist.AddToPlaylistSheet
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.component.lyrics.rememberLyricSeekHapticFeedback
@@ -180,7 +174,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import moe.ouom.neriplayer.ui.component.playback.SleepTimerDialog
+import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsExitTransition
@@ -206,7 +200,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFligh
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightRow
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
-import moe.ouom.neriplayer.R as AppR
 
 internal data class LyricsTabletPortraitWidths(
     val header: Dp,
@@ -366,7 +359,7 @@ fun LyricsScreen(
     val primaryControlIconSize = (primaryControlSize * nowPlayingPrimaryGlyphRatio(NeriDesign.isClean)).coerceAtLeast(20.dp)
     val snackbarHostState = remember { SnackbarHostState() }
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     val toolbarActions = PlaybackToolbarActions(
@@ -374,11 +367,13 @@ fun LyricsScreen(
         enabled = secondaryActionsEnabled,
         sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
         onQueue = { showQueueSheet = true },
-        onSleepTimer = { showSleepTimerDialog = true },
+        onSleepTimer = { showSleepTimer = true },
         onVolume = { showVolumeSheet = true },
         onAddToPlaylist = { showAddSheet = true },
         onShare = rememberShareSongAction(currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState),
-        onHiddenKaraokePanel = rememberHiddenKaraokePanel()
+        onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
+        onLyrics = onNavigateBack,
+        lyricsShown = true
     )
 
     // 启动进入动画
@@ -1030,7 +1025,7 @@ fun LyricsScreen(
                 preferredHorizontalPadding = if (isTabletLandscape) 18.dp else 16.dp,
                 defaultIconSize = toolbarIconSize,
                 preferredMinimumTouchTarget = toolbarMinimumTouchTarget,
-                itemCount = toolbarItems.size
+                itemCount = toolbarActions.items.size.coerceAtLeast(1)
             )
             CompositionLocalProvider(
                 LocalMinimumInteractiveComponentSize provides
@@ -1052,7 +1047,7 @@ fun LyricsScreen(
                             vertical = if (isTabletLandscape) 8.dp else 4.dp
                         ),
                     horizontalArrangement = when {
-                        toolbarItems.size == 1 -> Arrangement.Center
+                        toolbarActions.items.size == 1 -> Arrangement.Center
                         toolbarLayout.useEqualWidthSlots -> Arrangement.Start
                         else -> Arrangement.SpaceBetween
                     },
@@ -1068,9 +1063,9 @@ fun LyricsScreen(
         }
 
         // 定时器对话框
-        if (showSleepTimerDialog) {
-            SleepTimerDialog(
-                onDismiss = { showSleepTimerDialog = false }
+        if (showSleepTimer) {
+            SleepTimerSheet(
+                onDismiss = { showSleepTimer = false }
             )
         }
 
@@ -1097,52 +1092,23 @@ fun LyricsScreen(
 
         // 添加到歌单弹窗
         if (showAddSheet && currentSong != null) {
-            val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val playlists by playbackSource.playlistsFlow.collectAsStateWithLifecycle()
-            val selectablePlaylists = remember(playlists, context) {
-                playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) }
-            }
-            DensityScaledModalBottomSheet(
+            AddToPlaylistSheet(
+                song = currentSong,
+                playlists = playlists,
                 onDismissRequest = { showAddSheet = false },
-                sheetState = addSheetState,
-                sheetGesturesEnabled = false
-            ) {
-                LazyColumn(
-                    modifier = Modifier.bottomSheetScrollGuard()
-                ) {
-                    itemsIndexed(selectablePlaylists) { _, pl ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    launchWithLocalSyncWarning(
-                                        song = currentSong,
-                                        actionLabel = CoreCommonR.string.playlist_add_to,
-                                        warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(pl, context) ||
-                                            shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
-                                    ) {
-                                        playbackSource.addCurrentToPlaylist(pl.id)
-                                        showAddSheet = false
-                                    }
-                                }
-                                .padding(horizontal = 24.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(pl.name, style = MaterialTheme.typography.bodyLarge)
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                pluralStringResource(
-                                    AppR.plurals.lyrics_song_count,
-                                    pl.songs.size,
-                                    pl.songs.size
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                onPlaylistClick = { playlist ->
+                    launchWithLocalSyncWarning(
+                        song = currentSong,
+                        actionLabel = CoreCommonR.string.playlist_add_to,
+                        warnForLocalSync = !FavoritesPlaylist.isSystemPlaylist(playlist, context) ||
+                            shouldConfirmFavoriteSync(currentSong, adding = true, context = context)
+                    ) {
+                        playbackSource.addCurrentToPlaylist(playlist.id)
+                        showAddSheet = false
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-            }
+            )
         }
         }
 

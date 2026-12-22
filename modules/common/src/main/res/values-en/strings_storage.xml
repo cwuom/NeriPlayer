@@ -88,7 +88,6 @@
     </plurals>
     <string name="storage_details_empty">No measurable files found yet</string>
     <string name="storage_cleanup_title">Clear cache</string>
-    <string name="storage_cleanup_media_group">Audio and artwork</string>
     <string name="storage_cleanup_other_group">More caches</string>
     <string name="storage_cleanup_selected_size">Selected: about %1$s</string>
     <string name="storage_cleanup_size_notice">Actual space freed may vary</string>
@@ -106,7 +105,6 @@
     <string name="storage_cleanup_size_unavailable">--</string>
     <string name="storage_cleanup_estimated_total">Estimated space to clear</string>
     <string name="storage_cleanup_retain_count">%1$d songs</string>
-    <string name="storage_cleanup_estimate_label">Estimated cleanup</string>
     <string name="storage_cleanup_estimating">Calculating…</string>
     <string name="storage_cleanup_occupied_size">Occupied: %1$s</string>
     <string name="storage_cleanup_estimate_unavailable">Some cache sizes are temporarily unavailable</string>

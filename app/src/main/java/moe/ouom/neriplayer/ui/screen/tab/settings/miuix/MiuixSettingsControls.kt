@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.common.NeriSegmentedTabs
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,7 +77,8 @@ internal fun MiuixSettingsDialog(
     icon: @Composable (() -> Unit)? = null,
     title: @Composable (() -> Unit)? = null,
     text: @Composable (() -> Unit)? = null,
-    properties: DialogProperties? = null
+    properties: DialogProperties? = null,
+    neutralButton: @Composable (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -93,7 +93,8 @@ internal fun MiuixSettingsDialog(
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         tonalElevation = 0.dp,
-        properties = properties
+        properties = properties,
+        neutralButton = neutralButton
     )
 }
 
@@ -153,6 +154,7 @@ internal fun MiuixSettingsTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     text: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -164,7 +166,8 @@ internal fun MiuixSettingsTextButton(
         modifier = modifier.dialogSlotButtonSize(40.dp),
         enabled = enabled,
         shape = buttonShape,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        destructive = destructive
     ) {
         text()
     }
@@ -338,7 +341,7 @@ internal fun MiuixSettingsSlider(
         showTicks = showTicks,
         onValueChangeFinished = onValueChangeFinished,
         colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.onPrimary,
+            thumbColor = MaterialTheme.colorScheme.primary,
             activeTrackColor = MaterialTheme.colorScheme.primary,
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             activeTickColor = if (showTicks) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.55f) else Color.Transparent,
@@ -419,7 +422,8 @@ internal fun MiuixSettingsCheckbox(
     Checkbox(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        modifier = modifier.size(40.dp),
+        // 整行可点时标记只是装饰，不占多余的位置
+        modifier = if (onCheckedChange == null) modifier else modifier.size(40.dp),
         enabled = enabled,
         colors = CheckboxDefaults.colors(
             checkedColor = MaterialTheme.colorScheme.primary,
