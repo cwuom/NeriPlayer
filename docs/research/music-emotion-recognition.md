@@ -597,7 +597,7 @@ $\Delta$ 为左右均值之差，频带（dB）与 12 维 chroma 取各维的均
 #### 4.10.5 打分
 
 $$\begin{aligned}
-Q=\thickspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
+Q=\thinspace&16.5\thinspace lift+1.85\thinspace standing+5.2\thinspace bright+4.45\thinspace edge-1.85\thinspace straddle\cr
 &-4.5\ln^2(len/28)-3.9\thinspace\mathrm{clip}\left(\frac{pos-0.6}{0.4},0,1\right)+lyric
 \end{aligned} \tag{19}$$
 

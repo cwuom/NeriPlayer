@@ -590,7 +590,7 @@ $$\phi \leftarrow \phi + R,\quad n = \lfloor \phi/2^{32} \rfloor,\quad \phi \lef
 
 $$f_c = 0.48 \cdot \min\left(1, \frac{f_{out}}{f_{in}}\right),\quad L = \mathrm{clamp}\left(\left\lceil \frac{32}{2 f_c} \right\rceil, 32, 320\right)$$
 
-$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thickspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
+$$h(t) = 2 f_c\thinspace\mathrm{sinc}(2 f_c t)\thinspace w(t/L),\quad w(x) = \frac{I_0\left(9\sqrt{1-x^2}\right)}{I_0(9)},\quad \lvert t\rvert < L$$
 
 式中 $t$ 以输入样本为单位， $f_c$ 的单位为每个输入样本的周期数，0.48 对应较低奈奎斯特频率的 96%， $I_0$ 为零阶修正贝塞尔函数。 $L$ 为单侧抽头数，按每侧 32 个过零点确定；降采样时 $f_c$ 减小，过零点间距增大，滤波器按比例加长。上限 320 仅在 $f_{in}/f_{out}$ 超过 9.6 时起作用，8 倍以内的常见转换不受影响。
 
