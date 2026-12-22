@@ -342,12 +342,11 @@ internal class ManagedDownloadArtifactCoordinator {
         val database = database(appContext)
         database.withTransaction {
             val dao = database.managedDownloadArtifactDao()
-            val existingKeys = dao.findAllByStableKeys(
-                candidates.map { (stableKey, _) -> stableKey }
-            )
-                .asSequence()
-                .map(ManagedDownloadArtifactEntity::stableKey)
-                .toSet()
+            // Android 11 及更早版本的 SQLite 一条语句最多带 999 个参数
+            val existingKeys = candidates.map { (stableKey, _) -> stableKey }
+                .chunked(BATCH_ARTIFACT_QUERY_CHUNK_SIZE)
+                .flatMap { chunk -> dao.findAllByStableKeys(chunk) }
+                .mapTo(HashSet(), ManagedDownloadArtifactEntity::stableKey)
             val missing = candidates
                 .filterNot { (stableKey, _) -> stableKey in existingKeys }
                 .map { (_, discovered) -> discovered }
