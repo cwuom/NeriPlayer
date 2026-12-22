@@ -62,6 +62,9 @@ internal class AppNowPlayingState(
     var sourceRoute by sourceRoute
     var restoreLyricsAfterAlbumBack by restoreLyricsAfterAlbumBack
     var lyricsAlbumRouteObserved by lyricsAlbumRouteObserved
+
+    /** 播放页完全盖住主界面；返回手势一露出底下的页面就不算 */
+    val coversApp: () -> Boolean = { this.show && !backRevealing.value }
 }
 
 @Composable
