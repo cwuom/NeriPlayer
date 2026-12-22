@@ -18,7 +18,7 @@
     <string name="settings_nowplaying_immersive_mode_desc">Large-cover layout: full-width artwork, left-aligned title and no cover lyrics; long-press play on Now Playing to toggle</string>
     <string name="nowplaying_immersive_mode_on">Immersive mode on</string>
     <string name="nowplaying_immersive_mode_off">Immersive mode off</string>
-    <string name="settings_page_language">Language and content</string>
+    <string name="settings_page_language">Language &amp; Content</string>
     <string name="settings_page_language_desc">App language, international mode, and content preferences</string>
     <string name="settings_page_home_start">Home &amp; Library</string>
     <string name="settings_page_home_start_desc">Start page, Home sections and Library tab order</string>
@@ -29,7 +29,7 @@
     <string name="settings_page_background_desc">Custom background image, blur and opacity</string>
     <string name="settings_page_lyrics">Lyrics</string>
     <string name="settings_page_lyrics_desc">Text size, translation and lyric sources</string>
-    <string name="settings_page_external_lyrics">Floating &amp; external lyrics</string>
+    <string name="settings_page_external_lyrics">Floating &amp; External Lyrics</string>
     <string name="settings_page_external_lyrics_desc">Floating lyrics, status bar, live island and Bluetooth lyrics</string>
     <string name="home_reorder_section">Reorder %1$s</string>
     <string name="home_move_up">Move up</string>
