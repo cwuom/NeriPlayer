@@ -320,6 +320,7 @@ object PlayerLyricsProvider {
 
     private val neteaseRefreshInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val neteaseColdLoadLocks = ConcurrentHashMap<Long, Mutex>()
+    private val neteaseLyricFiles = NeteaseLyricFiles()
     private val lyricsCacheGeneration = AtomicLong(0L)
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
@@ -612,7 +613,7 @@ object PlayerLyricsProvider {
     }
 
     private fun persistedNeteaseLyricsFile(songId: Long): File {
-        return File(lyricsCacheDirectory(PlayerDependencies.applicationContext), "netease_$songId.json")
+        return neteaseLyricFiles.file(lyricsCacheDirectory(PlayerDependencies.applicationContext), songId)
     }
 
     private fun writeNeteaseLyricsEntryIfCurrent(
@@ -658,13 +659,10 @@ object PlayerLyricsProvider {
             return
         }
         runCatching {
-            val target = persistedNeteaseLyricsFile(songId)
-            target.parentFile?.mkdirs()
-            val temporary = File(target.parentFile, ".${target.name}.tmp")
-            temporary.writeText(entry.rawResponse, Charsets.UTF_8)
-            if (!temporary.renameTo(target)) {
-                target.writeText(entry.rawResponse, Charsets.UTF_8)
-                temporary.delete()
+            val directory = lyricsCacheDirectory(PlayerDependencies.applicationContext)
+            neteaseLyricFiles.write(directory, songId, entry.rawResponse)
+            if (neteaseLyricFiles.trimDue()) {
+                PlayerDependencies.launchBackgroundIo { neteaseLyricFiles.trim(directory) }
             }
         }.onFailure {
             NPLogger.w("NERI-PlayerManager", "写入持久化歌词缓存失败: songId=$songId", it)
