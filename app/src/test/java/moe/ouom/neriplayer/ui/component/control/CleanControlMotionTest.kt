@@ -31,7 +31,7 @@ class CleanControlMotionTest {
 
     @Test
     fun `the more panel leaves the cover in view on a phone and fits a landscape one`() {
-        assertTrue(moreOptionsPanelMaxHeight(900.dp) < 520.dp)
+        assertTrue(moreOptionsPanelMaxHeight(900.dp) in 600.dp..660.dp)
         val landscape = moreOptionsPanelMaxHeight(400.dp)
         assertTrue(landscape > 300.dp && landscape < 400.dp)
     }
