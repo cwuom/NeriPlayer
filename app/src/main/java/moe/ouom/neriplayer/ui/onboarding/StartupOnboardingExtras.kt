@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.onboarding
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,7 +38,6 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as Aler
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import moe.ouom.neriplayer.ui.component.control.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -198,17 +198,6 @@ internal fun StartupPlaybackSourceContent(
             )
         }
     }
-    Spacer(Modifier.height(14.dp))
-    ControlSection(
-        title = stringResource(AppR.string.onboarding_playback_sources_detail_title),
-        description = stringResource(AppR.string.onboarding_playback_sources_detail_desc)
-    ) {
-        Text(
-            text = stringResource(AppR.string.onboarding_playback_sources_detail_bullets),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
 
     if (showConfirmation) {
         AlertDialog(
@@ -239,88 +228,74 @@ internal fun StartupPlaybackSourceContent(
     }
 }
 
+private class LearningGuide(val icon: ImageVector, @param:StringRes val title: Int, @param:StringRes val body: Int)
+
+private val LearningGuides = listOf(
+    LearningGuide(
+        Icons.Filled.PlayArrow,
+        AppR.string.onboarding_learning_now_playing_title, AppR.string.onboarding_learning_now_playing_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.LibraryMusic,
+        AppR.string.onboarding_learning_lyrics_title, AppR.string.onboarding_learning_lyrics_desc
+    ),
+    LearningGuide(
+        Icons.AutoMirrored.Outlined.QueueMusic,
+        AppR.string.onboarding_learning_playlist_selection_title, AppR.string.onboarding_learning_playlist_selection_desc
+    ),
+    LearningGuide(
+        Icons.AutoMirrored.Outlined.PlaylistAdd,
+        AppR.string.onboarding_learning_download_title, AppR.string.onboarding_learning_download_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.CloudSync,
+        AppR.string.onboarding_learning_backup_title, AppR.string.onboarding_learning_backup_desc
+    ),
+    LearningGuide(
+        Icons.Filled.SpeakerGroup,
+        AppR.string.onboarding_learning_listen_together_title, AppR.string.onboarding_learning_listen_together_desc
+    ),
+    LearningGuide(
+        Icons.Outlined.Tune,
+        AppR.string.onboarding_learning_queue_title, AppR.string.onboarding_learning_queue_desc
+    )
+)
+
 @Composable
 internal fun StartupLearningGuideContent() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LearningGuideItem(
-            icon = Icons.Filled.PlayArrow,
-            title = stringResource(AppR.string.onboarding_learning_now_playing_title),
-            body = stringResource(AppR.string.onboarding_learning_now_playing_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.LibraryMusic,
-            title = stringResource(AppR.string.onboarding_learning_lyrics_title),
-            body = stringResource(AppR.string.onboarding_learning_lyrics_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.AutoMirrored.Outlined.QueueMusic,
-            title = stringResource(AppR.string.onboarding_learning_playlist_selection_title),
-            body = stringResource(AppR.string.onboarding_learning_playlist_selection_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
-            title = stringResource(AppR.string.onboarding_learning_download_title),
-            body = stringResource(AppR.string.onboarding_learning_download_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.CloudSync,
-            title = stringResource(AppR.string.onboarding_learning_backup_title),
-            body = stringResource(AppR.string.onboarding_learning_backup_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Filled.SpeakerGroup,
-            title = stringResource(AppR.string.onboarding_learning_listen_together_title),
-            body = stringResource(AppR.string.onboarding_learning_listen_together_desc)
-        )
-        LearningGuideItem(
-            icon = Icons.Outlined.Tune,
-            title = stringResource(AppR.string.onboarding_learning_queue_title),
-            body = stringResource(AppR.string.onboarding_learning_queue_desc)
-        )
+    OnboardingGlassSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            LearningGuides.forEach { LearningGuideRow(it) }
+        }
     }
 }
 
 @Composable
-private fun LearningGuideItem(
-    icon: ImageVector,
-    title: String,
-    body: String
-) {
+private fun LearningGuideRow(guide: LearningGuide) {
     val colors = MaterialTheme.colorScheme
-    OnboardingGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top
+        Box(
+            modifier = Modifier.size(38.dp).background(colors.primaryContainer, OnboardingControlShape),
+            contentAlignment = Alignment.Center
         ) {
-            Surface(
-                modifier = Modifier.size(42.dp),
-                shape = OnboardingControlShape,
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null)
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
+            Icon(guide.icon, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(guide.title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface
+            )
+            Text(
+                text = stringResource(guide.body),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
         }
     }
 }
@@ -463,38 +438,6 @@ private fun PermissionGuidanceItem(
                     maxLines = 1
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ControlSection(
-    title: String,
-    description: String,
-    content: @Composable () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    OnboardingGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-            content()
         }
     }
 }

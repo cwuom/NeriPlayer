@@ -122,7 +122,9 @@ private fun SettingsAccountCard(
         fallbackColor = fallbackColor
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val inlineActions = maxWidth >= (560f * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+            // 没登录时只有一个按钮，手机上也放得下
+            val inlineWidth = if (account.hasSavedAuthorization) 560f else 260f
+            val inlineActions = maxWidth >= (inlineWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
             if (inlineActions && supported) {
                 Row(
                     modifier = Modifier.fillMaxWidth().testTag("settingsAccountInline:$key"),
@@ -235,7 +237,7 @@ private fun SettingsAccountIdentity(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                SettingsAccountAuthorization(account)
+                if (account.hasSavedAuthorization) SettingsAccountAuthorization(account)
             } else {
                 Text(
                     text = stringResource(CoreCommonR.string.common_coming_soon),
@@ -257,34 +259,26 @@ private fun SettingsAccountAuthorization(account: SettingsAccountCardUiState) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(6.dp).clip(CircleShape).background(
-                if (account.hasSavedAuthorization) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         )
         Text(
-            text = stringResource(
-                if (account.hasSavedAuthorization) CoreCommonR.string.settings_account_authorization_saved
-                else CoreCommonR.string.settings_account_authorization_missing
-            ),
+            text = stringResource(CoreCommonR.string.settings_account_authorization_saved),
             modifier = Modifier.testTag("settingsAccountAuthorization:${account.platform.key}"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-    if (account.hasSavedAuthorization) {
-        val detail = if (!account.authorizationComplete) {
-            stringResource(CoreCommonR.string.settings_account_authorization_incomplete)
-        } else account.savedAtLabel?.let {
-            stringResource(CoreCommonR.string.settings_account_last_updated, it)
-        }
-        if (detail != null) {
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    val detail = if (!account.authorizationComplete) {
+        stringResource(CoreCommonR.string.settings_account_authorization_incomplete)
+    } else account.savedAtLabel?.let {
+        stringResource(CoreCommonR.string.settings_account_last_updated, it)
+    }
+    if (detail != null) {
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

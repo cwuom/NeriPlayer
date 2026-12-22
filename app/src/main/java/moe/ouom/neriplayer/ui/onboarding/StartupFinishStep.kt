@@ -83,17 +83,12 @@ internal fun StartupFinishStepBody(
                 )
             }
         }
+        StartupModelDownloads()
         Text(
             text = stringResource(AppR.string.onboarding_learning_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(AppR.string.onboarding_learning_desc),
-            modifier = Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         StartupLearningGuideContent()
     }

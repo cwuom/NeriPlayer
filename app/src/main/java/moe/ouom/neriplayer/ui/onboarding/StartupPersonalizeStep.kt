@@ -136,10 +136,5 @@ internal fun StartupPersonalizeStepBody(
                 )
             }
         }
-        Text(
-            text = stringResource(AppR.string.onboarding_complete_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
     }
 }

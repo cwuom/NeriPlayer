@@ -100,6 +100,8 @@ class SettingsAccountCardsTest {
         val login = bounds("settingsAccountLogin:netease")
         assertTrue(login.top > bounds("settingsAccountNickname:netease", true).bottom)
         assertInside(login, netease)
+        // 没登录的账号只有一个按钮，放在同一行
+        composeRule.onNodeWithTag("settingsAccountInline:youtube", true).assertIsDisplayed()
         composeRule.onNodeWithTag("settingsAccountLogin:youtube").assertIsDisplayed()
         capture("accounts-phone")
     }
@@ -373,8 +375,7 @@ class SettingsAccountCardsTest {
         }
         composeRule.onNodeWithTag("settingsAccountNickname:bilibili", true)
             .assertTextEquals(string(CoreCommonR.string.settings_account_sign_in_hint))
-        composeRule.onNodeWithTag("settingsAccountAuthorization:bilibili", true)
-            .assertTextEquals(string(CoreCommonR.string.settings_account_authorization_missing))
+        composeRule.onNodeWithTag("settingsAccountAuthorization:bilibili", true).assertDoesNotExist()
         composeRule.onNodeWithTag("settingsAccountAvatar:bilibili", true).assertDoesNotExist()
     }
 

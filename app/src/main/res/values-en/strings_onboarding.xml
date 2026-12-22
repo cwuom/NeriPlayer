@@ -55,17 +55,11 @@
     <string name="onboarding_enhanced_blur_prompt_desc">You just chose a background image. Enhanced Advanced Blur blends the image with interface surfaces more naturally, but uses more rendering resources. Allowing it enables the setting immediately; you can also leave it off.</string>
     <string name="onboarding_enhanced_blur_prompt_enable">Allow and enable</string>
     <string name="onboarding_enhanced_blur_prompt_not_now">Leave off</string>
-    <string name="onboarding_complete_hint">After the preference steps, the learning guide will show you easy-to-miss feature entry points.</string>
     <string name="onboarding_action_next">Continue</string>
     <string name="onboarding_platform_action_manage">Manage</string>
-    <string name="onboarding_playback_sources_title">Playback source fallback</string>
-    <string name="onboarding_playback_sources_desc">Automatic fallback is off by default. It only tries another source after you confirm it here.</string>
-    <string name="onboarding_playback_sources_switch_title">Allow automatic source fallback</string>
-    <string name="onboarding_playback_sources_switch_desc">Includes NetEase source switching and matched local audio. When off, only the original source is used.</string>
+    <string name="onboarding_playback_sources_switch_title">Try another source when a song won\'t play</string>
+    <string name="onboarding_playback_sources_switch_desc">If the original source fails, play the same song from another platform or from this device</string>
     <string name="onboarding_playback_sources_partial_status">One fallback option is already enabled in settings. Confirming will enable both together.</string>
-    <string name="onboarding_playback_sources_detail_title">What this setting does</string>
-    <string name="onboarding_playback_sources_detail_desc">It only applies when the original source fails or is restricted, and does not change the normal preferred source.</string>
-    <string name="onboarding_playback_sources_detail_bullets">When enabled, the app may match the song from another platform or use a matching local audio file. Confirm that you have the lawful right to use that content; the app cannot determine copyright or licensing for you.</string>
     <string name="onboarding_playback_sources_confirm_title">Confirm source fallback</string>
     <string name="onboarding_playback_sources_confirm_desc">When the original source is unavailable, the app may automatically try another platform source or a matching local file. Confirm that you understand this behavior and will verify your own usage rights.</string>
     <string name="onboarding_playback_sources_confirm_enable">Enable fallback</string>
@@ -129,8 +123,7 @@
     <string name="onboarding_controls_preview_lyric_10">Keep the one before your eyes</string>
     <string name="onboarding_controls_preview_lyric_11">Where can longing find its name</string>
     <string name="onboarding_controls_preview_lyric_12">Let the new words meet the wine</string>
-    <string name="onboarding_learning_title">A quick tour of NeriPlayer</string>
-    <string name="onboarding_learning_desc">These entry points help you find common features faster before you start using the app.</string>
+    <string name="onboarding_learning_title">Things to try next</string>
     <string name="onboarding_learning_now_playing_title">Now Playing</string>
     <string name="onboarding_learning_now_playing_desc">Tap the mini player to open Now Playing, then swipe between the cover and lyrics pages.</string>
     <string name="onboarding_learning_lyrics_title">Advanced lyrics</string>
@@ -184,7 +177,7 @@
     <string name="onboarding_style_title">Choose a look</string>
     <string name="onboarding_style_desc">Tap a preview to switch. The whole setup changes its look right away.</string>
     <string name="onboarding_style_clean">Clean</string>
-    <string name="onboarding_style_hint">You can switch any time in Settings - Personalization.</string>
+    <string name="onboarding_style_hint">You can switch any time in Settings - Theme &amp; Display.</string>
     <string name="onboarding_style_material_desc">Colors drawn from your wallpaper, rich tones, and expressive shapes with clear layers.</string>
     <string name="onboarding_style_clean_desc">Neutral colors, continuous corners, and glass surfaces that stay easy on the eyes for long sessions.</string>
     <string name="onboarding_style_material_feature_color">Dynamic color</string>
@@ -239,4 +232,13 @@
     <string name="disclaimer_section4_bullet4">Listen Together connects to the NeriPlayer Listen Together service by default and can be switched to a self-hosted one. Inside a room, your nickname, playback state, and track details are shared with room members.</string>
     <string name="disclaimer_section4_bullet5">The motion recommendation during setup reads only the device model, chipset, memory, and refresh rate, and is computed on this device. Nothing is uploaded.</string>
     <string name="disclaimer_section4_bullet6">Automatic update checks are off by default. When on, the app reads version info from GitHub at launch. Manual checks and updates you choose also contact only GitHub, and no device or account data is uploaded.</string>
+    <string name="onboarding_action_skip">Skip</string>
+    <string name="onboarding_chapter_ai">AI</string>
+    <string name="onboarding_ai_title">Let your phone listen</string>
+    <string name="onboarding_ai_desc">Word-by-word lyrics and vocal separation run on this device. Your music is never uploaded</string>
+    <string name="onboarding_ai_demo_line">Night wind down a quiet street</string>
+    <string name="onboarding_ai_vocal_desc">Turn the vocals down or off and sing along</string>
+    <string name="onboarding_ai_hint">Downloads run in the background, so you can move on. Change or remove them later in Settings - AI Features</string>
+    <string name="onboarding_ai_downloading_title">Still downloading</string>
+    <string name="onboarding_ai_downloading_desc">It goes on after you enter the app and is ready once it finishes</string>
 </resources>
