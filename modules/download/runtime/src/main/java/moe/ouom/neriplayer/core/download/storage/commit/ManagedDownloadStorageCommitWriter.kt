@@ -728,7 +728,7 @@ internal class ManagedDownloadStorageCommitWriter(
             }
         } catch (error: Exception) {
             // 没写完：按标记确认还是自己的半截文件才删，认不出就不动（标记留着下次再判断）
-            recoverInterruptedExclusiveCreateLocked(target)
+            runCatching { recoverInterruptedExclusiveCreateLocked(target) }.onFailure(error::addSuppressed)
             throw IOException("独占创建后写入失败: $displayName", error)
         }
         marker.delete()
