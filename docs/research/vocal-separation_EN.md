@@ -118,7 +118,7 @@ Worked example (not a measurement): music at −18 dBFS has $r=0.1259$ and a gai
 
 The network operates on the short-time Fourier transform (STFT): the waveform is divided into short overlapping frames, each frame is multiplied by a window function that tapers to zero at both ends, and a Fourier transform yields a complex time-frequency table. The periodic Hann window is used:
 
-$$w[n]=0.5-0.5\cos\frac{2\pi n}{N},\qquad 0\le n<N$$
+$$w[n]=0.5-0.5\cos\frac{2\pi n}{N},\qquad 0\le n\lt N$$
 
 $N$ is the FFT length and $H$ the distance between adjacent frames (the hop), both in samples. A window has $T$ frames and $L=(T-1)H$ samples. Frames are centred, so $N/2$ samples are added at both ends by reflection, and frame $t$ starts at $tH$ in the padded signal. The tensor passed to the network is
 

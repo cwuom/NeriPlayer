@@ -145,7 +145,7 @@ $$h[n]\propto\frac{\sin\left(2\pi\cdot0.22\thinspace(n-12)\right)}{\pi(n-12)}\le
 
 信号加 Hann 窗后做实数 FFT，功率按下式归一化：
 
-$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0<k<N/2) \tag{3}$$
+$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0\lt k\lt N/2) \tag{3}$$
 
 其中 0.375 为 Hann 窗平方的均值，因子 2 计入负频率。归一化后，全部频点之和约等于该帧信号的均方值，满幅正弦约为 0.5。
 

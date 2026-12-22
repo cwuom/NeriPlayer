@@ -145,7 +145,7 @@ Pitch and timbre analysis requires a long window to resolve adjacent semitones, 
 
 After a Hann window and a real FFT, power is normalised as
 
-$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0<k<N/2) \tag{3}$$
+$$P_k=\frac{2\thinspace\lvert X_k\rvert^2}{0.375\thinspace N^2}\quad(0\lt k\lt N/2) \tag{3}$$
 
 where 0.375 is the mean of the squared Hann window and the factor 2 accounts for negative frequencies. After normalisation, the sum over all bins approximates the mean square of the frame, about 0.5 for a full-scale sine.
 

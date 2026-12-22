@@ -307,7 +307,7 @@ When a word is split across several units, its symbols are distributed among the
 
 The reading of a kanji depends on the whole word and on the kana that follow it; 走 in 走る, for example, is read ハシ. The table key therefore consists of a kanji string and up to two following kana. A run of consecutive kanji may consist of several words written together and must be segmented first. Let $\mathrm{cost}(i,j)$ denote the cost of the best entry for the substring $[i,j)$, expressed in integer multiples of one eighth and derived from the occurrence costs in the dictionary. The segmentation solves
 
-$$C(j)=\min_{i<j}\ C(i)+\mathrm{cost}(i,j),\qquad C(0)=0$$
+$$C(j)=\min_{i\lt j}\ C(i)+\mathrm{cost}(i,j),\qquad C(0)=0$$
 
 On a tie, the segmentation whose segment starts earlier is retained. An unknown single kanji costs 30 and receives an empty reading.
 
