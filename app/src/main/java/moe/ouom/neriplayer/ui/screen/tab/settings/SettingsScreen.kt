@@ -56,8 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -141,7 +139,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBac
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthDialogs
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountAuthController
-import moe.ouom.neriplayer.ui.screen.tab.settings.auth.shouldLoadSettingsAccountProfiles
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountProfilesActiveState
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.ObserveSettingsBackupPlaylistCount
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupRemoteDialogPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.rememberSettingsBackupTransferController
@@ -298,10 +296,7 @@ internal fun SettingsScreen(
     SettingsHomeShortcutEffect(navigation, environment)
     val isSettingsSplitLayout = navigation.splitLayout
     val activeSettingsPage = navigation.activePage
-    val settingsVisible by rememberUpdatedState(environment.settingsVisible)
-    val accountProfilesActive by remember(isActive, activeSettingsPage) {
-        derivedStateOf { shouldLoadSettingsAccountProfiles(isActive, settingsVisible(), activeSettingsPage) }
-    }
+    val accountProfilesActive by accountProfilesActiveState(isActive, environment.settingsVisible, activeSettingsPage)
     val storageDetailsController = rememberSettingsStorageDetailsController(context)
     var isClearingStorageCache by remember { mutableStateOf(false) }
     LaunchedEffect(storageSelection.showClearCacheDialog) {
