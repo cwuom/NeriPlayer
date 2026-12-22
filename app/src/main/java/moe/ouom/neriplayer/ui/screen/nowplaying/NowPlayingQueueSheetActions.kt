@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -163,8 +164,8 @@ internal fun NowPlayingQueueQuickActionsFab(
     ) {
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut()
+            enter = fadeIn() + scaleIn(NeriMotion.smooth()),
+            exit = fadeOut() + scaleOut(NeriMotion.smooth())
         ) {
             QueueQuickActionItems(
                 hasSourceRoute = hasSourceRoute,
