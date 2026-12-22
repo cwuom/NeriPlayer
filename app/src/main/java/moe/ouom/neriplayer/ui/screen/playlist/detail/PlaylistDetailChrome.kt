@@ -16,21 +16,13 @@ import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroHeight
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernHeroSearchHeight
-import moe.ouom.neriplayer.ui.screen.playlist.interpolatePlaylistColor
 import moe.ouom.neriplayer.ui.screen.playlist.interpolatePlaylistDp
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernCollapsedTopBarContentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernSearchVisibilityProgress
-import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistChromeCollapseProgress
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistDockedSearchRevealProgress
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistModernHeroBackgroundColor
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistTwoPaneLayout
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDockedSearchSlotProgress
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistEasedProgress
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistHeaderSearchAlpha
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistSelectionTopBarColor
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistSelectionTopBarContentColor
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistSolidTopBarContentColor
-import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistTranslucentTopBarColor
 import moe.ouom.neriplayer.ui.screen.playlist.shouldComposePlaylistSearchSlot
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.playlist.shouldShowPlaylistSearch
@@ -42,18 +34,20 @@ internal data class PlaylistDetailChrome(
     val searchVisibilityEased: Float,
     val heroHeight: Dp,
     val twoPane: Boolean,
-    val visualProgress: Float,
+    private val collapse: PlaylistChromeCollapse,
     val searchDockedVisualProgress: Float,
     val dockedSearchProgress: Float,
     val headerSearchAlpha: Float,
     val headerSearchVisible: Boolean,
     val searchFieldFocusInHeader: Boolean,
-    val topBarColor: Color,
-    val topBarContentColor: Color,
-    val selectionTopBarColor: Color,
-    val selectionTopBarContentColor: Color,
     val hasCustomBackground: Boolean
-)
+) {
+    val visualProgress: Float get() = collapse.visualProgress
+    val topBarColor: Color get() = collapse.topBarColor
+    val topBarContentColor: Color get() = collapse.topBarContentColor
+    val selectionTopBarColor: Color get() = collapse.selectionTopBarColor
+    val selectionTopBarContentColor: Color get() = collapse.selectionTopBarContentColor
+}
 
 /**
  * 按封面取色、列表折叠进度和搜索开关算出详情页的头部与顶栏状态，
@@ -95,13 +89,11 @@ internal fun rememberPlaylistDetailChrome(
     )
     // 横屏平板两栏时头部固定在侧栏, 顶栏不随列表折叠, 搜索框也留在侧栏
     val twoPane = rememberPlaylistTwoPaneLayout()
-    val playlistChromeCollapseProgress = rememberPlaylistChromeCollapseProgress(
+    val collapse = rememberPlaylistChromeCollapse(
         listState = listState,
         heroHeight = playlistHeroHeight,
-        twoPane = twoPane
-    )
-    val playlistChromeVisualProgress = resolvePlaylistEasedProgress(
-        playlistChromeCollapseProgress
+        twoPane = twoPane,
+        playlistColor = playlistChromeColor
     )
     val dockedSearchRevealProgress = rememberPlaylistDockedSearchRevealProgress(
         listState = listState,
@@ -118,10 +110,7 @@ internal fun rememberPlaylistDetailChrome(
         searchVisible = searchVisible,
         visibilityProgress = dockedSearchProgress
     )
-    val headerSearchAlpha = resolvePlaylistHeaderSearchAlpha(
-        searchVisibilityProgress = searchVisibilityProgress,
-        chromeCollapseProgress = if (twoPane) 0f else playlistChromeCollapseProgress
-    )
+    val headerSearchAlpha = collapse.headerSearchAlpha(searchVisibilityProgress)
     val headerSearchVisible = shouldComposePlaylistSearchSlot(
         searchVisible = searchVisible,
         visibilityProgress = headerSearchAlpha
@@ -129,24 +118,6 @@ internal fun rememberPlaylistDetailChrome(
     val searchFieldFocusInHeader =
         headerSearchVisible && dockedSearchRevealProgress < 0.5f
     val searchFieldComposed = headerSearchVisible || searchSlotVisible
-    val playlistTopBarColor = resolvePlaylistTranslucentTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeVisualProgress
-    )
-    val playlistTopBarContentColor = interpolatePlaylistColor(
-        start = resolvePlaylistSolidTopBarContentColor(playlistChromeColor),
-        end = playlistModernCollapsedTopBarContentColor(),
-        fraction = playlistChromeVisualProgress
-    )
-    val playlistSelectionTopBarColor = resolvePlaylistSelectionTopBarColor(
-        playlistColor = playlistChromeColor,
-        collapseProgress = playlistChromeCollapseProgress
-    )
-    val playlistSelectionTopBarContentColor = resolvePlaylistSelectionTopBarContentColor(
-        playlistColor = playlistChromeColor,
-        collapsedContentColor = playlistModernCollapsedTopBarContentColor(),
-        collapseProgress = playlistChromeCollapseProgress
-    )
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsState(
         initial = false
     )
@@ -183,16 +154,12 @@ internal fun rememberPlaylistDetailChrome(
         searchVisibilityEased = searchVisibilityEased,
         heroHeight = playlistHeroHeight,
         twoPane = twoPane,
-        visualProgress = playlistChromeVisualProgress,
+        collapse = collapse,
         searchDockedVisualProgress = searchDockedVisualProgress,
         dockedSearchProgress = dockedSearchProgress,
         headerSearchAlpha = headerSearchAlpha,
         headerSearchVisible = headerSearchVisible,
         searchFieldFocusInHeader = searchFieldFocusInHeader,
-        topBarColor = playlistTopBarColor,
-        topBarContentColor = playlistTopBarContentColor,
-        selectionTopBarColor = playlistSelectionTopBarColor,
-        selectionTopBarContentColor = playlistSelectionTopBarContentColor,
         hasCustomBackground = hasCustomBackground
     )
 }

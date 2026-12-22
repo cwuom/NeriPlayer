@@ -407,7 +407,7 @@ internal fun NowPlayingQueueSheet(
         }
     }
     val allItemsSelected = queueEntries.isNotEmpty() &&
-        selectedKeys.size == queueItemKeys.size &&
+        selectedKeys.size == queueEntries.size &&
         selectedKeys.containsAll(queueItemKeys)
     val reorderState = rememberReorderableLazyListState(
         listState = queueListState,
