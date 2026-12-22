@@ -3,6 +3,7 @@
 
 The screenshots are real app screens with demo songs and demo covers, kept in
 https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here.
+The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page).
 
 Usage: python3 compose.py <NeriPlayer-Website/assets/img/app>
 """
@@ -13,6 +14,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 OUT = Path(__file__).resolve().parent
 SHOTS = OUT / "shots"
+STILL = "@media (prefers-reduced-motion:reduce){*{animation:none!important}.move{display:none}}"
 EDGE = (128, 128, 140, 110)  # readable on GitHub's light and dark pages
 
 # Panels to cut out for the sound picture; both languages wrap text differently.
@@ -24,13 +26,11 @@ LIBRARY = (0.13, 0.78)
 ORDER = {"zh": (0.442, 0.892), "en": (0.438, 0.888)}
 SORT = {"zh": (0.274, 0.724), "en": (0.264, 0.714)}
 
-# Close-ups for the three highlights: screenshot, top edge as a fraction of its height.
+# Close-ups for the still highlights: screenshot, top edge as a fraction of its height.
 HIGHLIGHT_HEIGHT = 0.16
 HIGHLIGHTS = {
-    "zh": {"mood": ("phone-np-daylight-route", 0.554), "word": ("phone-np-startrail", 0.648),
-           "karaoke": ("phone-karaoke", 0.364)},
-    "en": {"mood": ("phone-np-daylight-route", 0.554), "word": ("phone-np-startrail", 0.648),
-           "karaoke": ("phone-karaoke", 0.361)},
+    "zh": {"mood": ("phone-np-daylight-route", 0.554), "karaoke": ("phone-karaoke", 0.364)},
+    "en": {"mood": ("phone-np-daylight-route", 0.554), "karaoke": ("phone-karaoke", 0.361)},
 }
 
 # One lyric line for the word timing drawing: label, note, labels of the second lane, caption,
@@ -46,7 +46,8 @@ TIMING = {
            [("Wherever", 18.75), ("the", 19.42), ("song", 19.68), ("may", 20.12),
             ("come", 20.42), ("from", 20.86)]),
 }
-TIMING_LIT = {"zh": 4, "en": 3}
+TIMING_LIT = {"zh": 4, "en": 3}  # words already sung when the picture stands still
+TIMING_LOOP, TIMING_SUNG = 5, 72  # seconds per loop, and the share of it (%) spent singing
 
 # The queue drawing: sources from top to bottom as (label, colour, place in the queue), queue title,
 # demo songs in queue order, caption.
@@ -104,11 +105,12 @@ def save(image, name):
     print(f"{path.name}: {image.width}x{image.height}, {path.stat().st_size // 1024} KB")
 
 
-def svg(name, height, body):
+def svg(name, height, body, style=""):
     path = OUT / f"{name}.svg"
     path.write_text("\n".join([
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 {height}" '
         'font-family="-apple-system, \'PingFang SC\', \'Microsoft YaHei\', \'Noto Sans CJK SC\', \'Segoe UI\', sans-serif">',
+        f"<style>{style}{STILL}</style>",
         f'<rect width="1600" height="{height}" rx="40" fill="#18181f"/>', *body, "</svg>", ""]), encoding="utf-8")
     print(f"{path.name}: 1600x{height}, {path.stat().st_size // 1024} KB")
 
@@ -127,7 +129,9 @@ def sources(lang):
     for index, (name, colour, place) in enumerate(places):
         y, row_y = 98 + index * 116, 188 + place * 88
         out.append(f'<path d="M560 {y} C 740 {y}, 740 {row_y}, 920 {row_y}" fill="none" stroke="{colour}" '
-                   'stroke-width="5" stroke-opacity="0.75"/>')
+                   'stroke-width="5" stroke-opacity="0.4"/>')
+        out.append(f'<path class="flow" d="M560 {y} C 740 {y}, 740 {row_y}, 920 {row_y}" fill="none" stroke="{colour}" '
+                   'stroke-width="7" stroke-linecap="round"/>')
         out.append(f'<rect x="60" y="{y - 42}" width="500" height="84" rx="24" fill="#2c2c38"/>')
         out.append(f'<circle cx="108" cy="{y}" r="13" fill="{colour}"/>')
         out.append(label(146, y + 12, 34, "#f2f2f7", name))
@@ -137,7 +141,8 @@ def sources(lang):
         out.append(label(1000, row_y + 11, 32, "#f2f2f7", songs[place].replace("&", "&amp;")))
         out.append(label(1496, row_y + 9, 22, colour, name, 'text-anchor="end"'))
     out.append(label(60, 632, 20, "#7d7d8c", caption))
-    svg(f"sources-{lang}", 660, out)
+    svg(f"sources-{lang}", 660, out, ".flow{stroke-dasharray:2 34;animation:flow 1.3s linear infinite}"
+        "@keyframes flow{to{stroke-dashoffset:-36}}")
 
 
 def timing(lang):
@@ -145,7 +150,7 @@ def timing(lang):
     before, before_note, after, after_note, caption, space, start, end, words = TIMING[lang]
     left, right, lit = 520, 1540, TIMING_LIT[lang]
     x = lambda time: left + (time - start) / (end - start) * (right - left)
-    text = label
+    text, style = label, []
     middle = 'text-anchor="middle"'
     out = [
         text(60, 128, 36, "#f2f2f7", before, 'font-weight="600"'),
@@ -159,14 +164,22 @@ def timing(lang):
     for index, (word, at) in enumerate(words):
         last = index + 1 == len(words)
         stop, inset = (end, 0) if last else (words[index + 1][1], 6)
-        fill, ink = ("#b9c0ff", "#1c1f3a") if index < lit else ("#33333f", "#d9d9e3")
-        out.append(f'<rect x="{x(at):.1f}" y="294" width="{x(stop) - x(at) - inset:.1f}" height="96" rx="20" fill="{fill}"/>')
-        out.append(text((x(at) + x(stop) - inset) / 2, 358, 44 if lang == "zh" else 36, ink, word, middle))
+        box = f'x="{x(at):.1f}" y="294" width="{x(stop) - x(at) - inset:.1f}" height="96" rx="20"'
+        word_at = (x(at) + x(stop) - inset) / 2, 358, 44 if lang == "zh" else 36
+        out.append(f'<rect {box} fill="#33333f"/>')
+        out.append(text(*word_at, "#d9d9e3", word, middle))
+        # without animation the picture shows the line half sung
+        out.append(f'<g class="w{index}" opacity="{int(index < lit)}"><rect {box} fill="#b9c0ff"/>{text(*word_at, "#1c1f3a", word, middle)}</g>')
+        begin = (at - start) / (end - start) * TIMING_SUNG
+        style.append(f".w{index}{{animation:w{index} {TIMING_LOOP}s linear infinite}}@keyframes w{index}{{0%,{begin:.2f}%{{opacity:0}}"
+                     f"{begin + 2.5:.2f}%,94%{{opacity:1}}98%,100%{{opacity:0}}}}")
         out.append(text(x(at) + 4, 428, 22, "#a3a3b3", f"{at:.2f}"))
     head = x(words[lit][1]) - 3
-    out.append(f'<rect x="{head - 3:.1f}" y="272" width="6" height="140" rx="3" fill="#ff9a62"/>')
+    out.append(f'<rect class="head" x="{left - 3}" y="272" width="6" height="140" rx="3" fill="#ff9a62" transform="translate({head - left:.1f} 0)"/>')
+    style.append(f".head{{animation:head {TIMING_LOOP}s linear infinite}}@keyframes head{{0%{{transform:translateX(0);opacity:1}}"
+                 f"{TIMING_SUNG}%,94%{{transform:translateX({right - left}px);opacity:1}}98%{{transform:translateX({right - left}px);opacity:0}}100%{{transform:translateX(0);opacity:0}}}}")
     out.append(text(right, 500, 20, "#7d7d8c", caption, 'text-anchor="end"'))
-    svg(f"word-timing-{lang}", 540, out)
+    svg(f"word-timing-{lang}", 540, out, "".join(style))
 
 
 def mood(source, lang):
@@ -196,7 +209,6 @@ def main(source):
             shot(source, f"phone-np-cat-soda-{lang}-840", 380),
             shot(source, f"phone-th-clean-list-{lang}-dark-840", 330),
         ], 28, f"hero-{lang}")
-        save(shot(source, f"tablet-np-{lang}-1600", 1600, radius=0.022), f"lyrics-{lang}")
         row([
             shot(SHOTS, f"folders-{lang}-840", 560, LIBRARY),
             shot(SHOTS, f"artists-{lang}-840", 560, LIBRARY),

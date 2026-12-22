@@ -14,6 +14,8 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 
 <p><strong>Free · Open source · No ads · About 17 MB</strong></p>
 
+<p><strong>This project and its maintainer do not accept any sponsorship, donation, or commercial funding.</strong></p>
+
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="330" alt="Download for Android" src="https://img.shields.io/badge/Download_for_Android-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
@@ -52,7 +54,7 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </td>
 </tr>
 <tr>
-<td width="46%"><a href="#word-timing-the-phone-listens-and-lyrics-light-up-word-by-word"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Enlarged lyrics halfway through “Neri, Neri!”, with the first word already lit" /></a></td>
+<td width="46%"><a href="#word-timing-the-phone-listens-and-lyrics-light-up-word-by-word"><img src="docs/images/readme/highlight-word-en.webp" width="100%" alt="Animation of the lyrics page: Japanese lyrics light up one character at a time, with an English translation below" /></a></td>
 <td width="54%">
 <h3>Word timing</h3>
 <p>Your phone listens to the song once, and ordinary lyrics light up word by word with the voice.</p>
@@ -65,9 +67,30 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 <p>Turn the vocals off, keep the music, and sing. Each has its own volume.</p>
 </td>
 </tr>
+<tr>
+<td width="46%"><a href="#listen-together-with-friends-one-skips-everyone-follows"><img src="docs/images/readme/highlight-cloud.svg" width="100%" alt="A phone and a computer connected to the same cloud, changing from one song to another together" /></a></td>
+<td width="54%">
+<h3>Listen together</h3>
+<p>However far apart you are, you can share a room. One person skips, and everyone follows.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#listen-together-on-one-wi-fi-built-for-zero-delay"><img src="docs/images/readme/highlight-lan.svg" width="100%" alt="Two phones and a tablet playing the same song, their bars rising and falling as one" /></a></td>
+<td width="54%">
+<h3>One Wi-Fi, built for zero delay</h3>
+<p>Several devices on one network match their clocks, then all start playing at one agreed moment.</p>
+</td>
+</tr>
+<tr>
+<td width="46%"><a href="#sync-the-same-playlists-on-every-device"><img src="docs/images/readme/highlight-sync.svg" width="100%" alt="A heart flies from the phone into your own storage and on to the computer" /></a></td>
+<td width="54%">
+<h3>Sync</h3>
+<p>Playlists, favorites, and stats are the same on your phone and computer, kept in your own storage.</p>
+</td>
+</tr>
 </table>
 
-<p><a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a> &nbsp;·&nbsp; <a href="#listen-together-with-friends">Listen together</a></p>
+<p><a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
 
 <p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
@@ -140,6 +163,20 @@ Every change to a playlist is recorded: songs added, removed, moved, or renamed.
 
 <img src="docs/images/readme/playlists-en.webp" width="100%" alt="Three screenshots: a finished playlist import, the playlist activity list, and a playlist" />
 
+### The lyrics page: big words light up, with the translation below
+
+Tap the lyrics button in the player and the whole screen is given to the words. Each one lights up as it is sung, the lines around it fade back, and the background drifts slowly in the colours of the cover.
+
+<img src="docs/images/readme/lyrics-page-en.webp" width="100%" alt="Animation of the lyrics page. Left: full-screen lyrics on a phone, Japanese words lighting up one by one with an English translation below. Top right: the current lines enlarged. Bottom right: the player on a tablet" />
+
+- **Translation or romanization**: the translation sits on the line below. If the lyrics have a romanization, the button at the bottom left switches to it, or hides both
+- **Tap a line to play from there**, or hold it to share
+- **Your own text size**: lyrics and translation are set separately
+- **Lyrics find themselves**: the app picks from NetEase Cloud Music, Kugou, QQ Music, LRCLIB, and AMLL in the order you prefer. If it picks the wrong ones, choose others or edit them yourself
+- **Out of step? Fix it**: shift the timing by hand, or tap Calibrate and let the phone listen and line them up
+
+On a tablet in landscape, the cover sits on the left and the full lyrics stay on the right. Lyrics can also appear in a floating window, in the status bar, and on your car's screen.
+
 ### Word timing: the phone listens, and lyrics light up word by word
 
 Many lyrics only say when each line starts, and some have no times at all, so whole lines light up at once. NeriPlayer lets the phone listen to the song and work out when each word is sung. The lyrics then light up word by word, along with the voice.
@@ -152,10 +189,6 @@ Many lyrics only say when each line starts, and some have no times at all, so wh
 - **Works offline**: the first use downloads models of about 9 MB, plus a runtime of about 4 MB if karaoke is not installed
 
 Turn it on under Settings → Lyrics → Generate Word-Timed Lyrics, and songs are handled as they play. It works out the timing only, so the song still needs lyrics. To see how it works, read the [technical document](./docs/research/lyrics-alignment_EN.md).
-
-The original, a translation, and a romanization can show together. Tap a line to jump to it. On a tablet in landscape, the cover sits on the left and the full lyrics stay on the right. Lyrics can also appear in a floating window, in the status bar, and on your car's screen.
-
-<img src="docs/images/readme/lyrics-en.webp" width="100%" alt="The player on a tablet: cover and buttons on the left, Chinese lyrics with English translation on the right, the current line brightest" />
 
 ### Mood recognition: the progress bar shows how a song feels
 
@@ -175,6 +208,44 @@ For everyday listening there are 29 sound presets, a 10-band equalizer, and Auto
 
 <img src="docs/images/readme/sound-en.webp" width="100%" alt="On the left, the karaoke panel with vocals at 0% and music at 100%. On the right, the ten-band equalizer curve" />
 
+### Listen together with friends: one skips, everyone follows
+
+Open an online room, send the invite, and listen to the same song with friends anywhere. Play, pause, skips, and position all follow along, and phones and computers can share a room. The host decides whether listeners can control playback, and anyone who drops out is reconnected automatically.
+
+<img src="docs/images/readme/together-cloud-en.svg" width="100%" alt="Animated illustration: your phone and a friend's computer are in the same online room. Tapping next on the phone changes the cover and title on both" />
+
+### Listen together on one Wi-Fi: built for zero delay
+
+Put the phones and tablets in your home on the same Wi-Fi and they play like one set of speakers. No device plays first while the others chase it. They match their clocks, wait until everyone has the song ready, and then all start at one agreed moment.
+
+<img src="docs/images/readme/together-lan-en.svg" width="100%" alt="Animated illustration: the host tablet sends a song to four phones. Each one reports that it is ready, and at the agreed moment the sound waves of all five begin on the same line" />
+
+- **No sign-in to join**: rooms on the same Wi-Fi are found automatically, or you can enter an address. A room holds up to 16 devices
+- **One device has the song, everyone hears it**: audio, cover, and lyrics go straight from the host to the others, including songs stored on the phone
+- **Volume your way**: change it for everyone, or for one device
+- **Fine-tune by ear**: phones, speakers, and Bluetooth devices add delays of their own, so you can nudge any device a little earlier or later
+
+Zero delay is what we aim for. We have not yet measured the difference between real speakers. The [technical document](./docs/research/synchronized-playback_EN.md) explains the method and where errors can come from.
+
+### Sync: the same playlists on every device
+
+With sync turned on, your playlists, favorites, recent plays, and stats are the same on your phone, tablet, and computer. Changes upload by themselves within seconds, and the other devices get them on their next sync.
+
+<img src="docs/images/readme/sync-en.svg" width="100%" alt="Animated illustration: a song is liked on the phone. The heart goes into your own GitHub or WebDAV storage first, then appears on the computer and the tablet" />
+
+- **Kept in your own storage**: a GitHub repository of yours, or any drive that supports WebDAV. Nothing passes through the developer's server
+- **Changes on two devices are merged**, so the last upload does not overwrite the others
+- **Records only**: music files are never uploaded
+- **NetEase Cloud Music favorites** can sync both ways too, with a separate switch after you sign in
+
+Turn it on under Settings → Backup & Restore, and update every device to the latest version first. The synced file is not encrypted, so keep it in a private repository. The method is described in the [technical document](./docs/research/data-sync_EN.md).
+
+### Carry on at your computer
+
+[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux, with desktop lyrics and global shortcuts. It can share playlists with your phone and join the same listening rooms.
+
+<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: navigation on the left, recommended songs and playlists in the middle, playback controls along the bottom" />
+
 ### Light, smooth, and reliable
 
 The download is about 17 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
@@ -193,16 +264,6 @@ Test conditions and more results are in the [benchmarks](./docs/benchmarks/READM
 Clean has a translucent liquid-glass bottom bar. Material You takes its colours from your wallpaper or the cover. Both have the same features, in light and dark. You can also change the background picture, accent colour, interface size, and app icon.
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="The Clean look in light and dark on the left, and the Material You look in light and dark on the right" />
-
-### Listen together with friends
-
-Open a room and send the invite. Everyone hears the same song at the same moment, and phones and computers can share a room. On the same Wi-Fi you can open a local room, so several phones play together, including songs stored on the phone.
-
-### Carry on at your computer
-
-[NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) runs on Windows, macOS, and Linux, with desktop lyrics and global shortcuts. With sync turned on, your phone and computer share the same playlists, favorites, and stats.
-
-<img src="docs/images/readme/desktop-en.webp" width="100%" alt="The desktop home page: navigation on the left, recommended songs and playlists in the middle, playback controls along the bottom" />
 
 ### And also
 
@@ -270,8 +331,6 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 > This project is for learning and research only. Do not use it for illegal purposes. Access, play, or save content only where you have the rights, authorization, or platform permission to do so.
 >
 > The project provides no media content, keys, or paywall / DRM / region-bypass mechanisms, and no public cloud library, media proxy, or redistribution service.
->
-> This project and its maintainer do not accept any sponsorship, donation, or commercial funding.
 
 ## For developers
 
