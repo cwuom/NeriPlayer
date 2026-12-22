@@ -7,7 +7,7 @@
 - 外观（背景、动效、图标、文字、主题色）是一份声明，由应用来画，不需要脚本一直运行，也不要用定时器去驱动。
 - 函数的参数和返回值都会转成 JSON，不能返回函数、`Map` 或类的实例。
 - 每项权限都由用户决定给不给，也能随时收回。没给时调用会抛出错误，`error.code` 是 `denied:权限名`。
-- 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单和按钮 5 分钟，`playback.resolve` 和 `lyrics.load` 15 秒，`search.results` 5 秒。
+- 时间限制：最外层 8 秒，每次回调里的同步代码 4 秒；一次调用 20 秒，菜单和按钮 5 分钟；钩子从 3 秒到 15 秒不等，看各自的说明。到时间没有回答就当作没有改。
 
 <!-- rules -->
 ## 规则
@@ -19,7 +19,8 @@
 - `neri.source`、`neri.menu`、`neri.hook`、`neri.ui.*` 写在最外层，直接执行，不要放在异步操作之后。
 - 最外层不要联网，也不要做耗时的计算。
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
-- 钩子返回 `undefined` 表示不改。
+- 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay` 这类每首歌都会问，里面不要联网。
+- `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform` 或者 `neri.player`。
 - 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。
 - 名字、说明、注释和提示用用户的语言写。
 
@@ -56,6 +57,8 @@
 | 歌曲缺 `id`，或者用列表里的序号当 `id` | `id` 用平台自己的固定编号，转成字符串；还要有 `title`，时长 `durationMs` 是毫秒 |
 | 只写了接口的主机，图片或播放地址在另一个主机 | 封面和播放地址的主机也要写进 `@permission network` |
 | `neri.on('player.track', …)` 里改播放结果 | 事件只是通知，要改结果用 `neri.hook` |
+| 用定时器反复读 `neri.player.current()` 来对歌词 | 用 `neri.on('lyrics.line')` 和 `neri.on('lyrics.word')`，时刻已经算好，也不费电 |
+| `neri.on('player.finished')` 里放下一首 | 用 `neri.hook('player.beforeNext')`，提前问好，两首歌之间不会断开 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |

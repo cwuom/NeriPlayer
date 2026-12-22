@@ -7,7 +7,7 @@
 - Looks (background, effects, icons, texts, theme colour) are declarations that the app draws. They do not need a running script, and no timer should drive them.
 - Arguments and return values travel as JSON. Functions, `Map`s and class instances cannot be returned.
 - The user decides about every permission and can take it back. A call without it throws an error whose `error.code` is `denied:<permission>`.
-- Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items and buttons, 15 seconds for `playback.resolve` and `lyrics.load`, 5 seconds for `search.results`.
+- Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items and buttons. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
 
 <!-- rules -->
 ## Rules
@@ -19,7 +19,8 @@
 - Call `neri.source`, `neri.menu`, `neri.hook` and `neri.ui.*` at the top level, not after something asynchronous.
 - No network requests or slow work at the top level.
 - One `@setting` per line, its value is JSON on that line. When a setting changes the looks, declare them again in `neri.settings.onChange`.
-- A hook that returns `undefined` changes nothing.
+- A hook that returns `undefined` changes nothing. Register only the hooks you need. Hooks such as `player.beforePlay` run for every song, so do not use the network in them.
+- In `search.results`, `playlist.load` and `recommend.results` you can only pick and reorder what you were given. To bring in other songs use `player.beforeNext`, `queue.transform` or `neri.player`.
 - Never put accounts, passwords or tokens in the code or the log. Use `login` of `neri.source` to sign in.
 - Write names, descriptions, comments and messages in the user's language.
 
@@ -56,6 +57,8 @@
 | Songs without `id`, or with their position in the list as `id` | `id` is the permanent id on the platform, as text. `title` is required too, and `durationMs` is in milliseconds |
 | Only the host of the API in the header while pictures or streams come from another one | The hosts of covers and streams belong in `@permission network` as well |
 | Changing the result in `neri.on('player.track', …)` | Events only inform. Use `neri.hook` to change a result |
+| Polling `neri.player.current()` on a timer to follow the lyrics | Use `neri.on('lyrics.line')` and `neri.on('lyrics.word')`. The times are already worked out and it costs little power |
+| Starting the next song in `neri.on('player.finished')` | Use `neri.hook('player.beforeNext')`. It asks ahead of time, so there is no gap between songs |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |
