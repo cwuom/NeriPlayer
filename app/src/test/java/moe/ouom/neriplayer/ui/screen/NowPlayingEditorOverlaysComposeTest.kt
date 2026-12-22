@@ -134,10 +134,12 @@ class NowPlayingEditorOverlaysComposeTest {
                 val label = context.getString(if (platform == MusicPlatform.CLOUD_MUSIC) {
                     AppR.string.platform_netease_short
                 } else CoreCommonR.string.settings_qq_music)
+                val switched = composeRule.runOnIdle { selected.value != platform }
                 composeRule.onNodeWithText(label).performClick().assertIsSelected()
                 composeRule.runOnIdle {
                     assertEquals(platform, selected.value)
-                    assertEquals(platform, selectedPlatforms.last())
+                    // 点已选中的平台不会换平台，简洁风格的分段控件不再重复回调
+                    if (switched) assertEquals(platform, selectedPlatforms.last())
                 }
             }
             composeRule.onNodeWithText(result.singer).assertIsDisplayed()

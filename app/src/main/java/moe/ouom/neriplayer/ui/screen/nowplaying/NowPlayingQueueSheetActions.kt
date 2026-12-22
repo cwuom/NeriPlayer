@@ -22,10 +22,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
+import moe.ouom.neriplayer.ui.component.control.FloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,13 +127,12 @@ private fun NowPlayingQueueQuickActionButton(
                 maxLines = 1
             )
         }
-        SmallFloatingActionButton(
+        FloatingActionButton(
             onClick = {
                 context.performHapticFeedback(HapticFeedbackEffect.Click)
                 onClick()
             },
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            elevation = FloatingActionButtonDefaults.elevation()
+            small = true
         ) {
             Icon(
                 imageVector = icon,

@@ -3,7 +3,7 @@ package moe.ouom.neriplayer.ui.component.playback.lan
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.Slider
+import moe.ouom.neriplayer.ui.component.control.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf

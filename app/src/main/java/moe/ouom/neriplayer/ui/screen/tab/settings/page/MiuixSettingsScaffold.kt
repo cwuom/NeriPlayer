@@ -36,7 +36,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.component.navigation.isExpandedTitleSlot
 import androidx.compose.material3.MaterialTheme

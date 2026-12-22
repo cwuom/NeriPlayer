@@ -31,6 +31,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.component.control.Button
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.IconButton
+import moe.ouom.neriplayer.ui.component.control.FilledIconButton
+import moe.ouom.neriplayer.ui.component.control.FloatingActionButton
+import moe.ouom.neriplayer.ui.component.control.neriFilledButtonColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -145,7 +151,7 @@ fun HapticButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = ButtonDefaults.shape,
-    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    colors: ButtonColors = neriFilledButtonColors(),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     border: BorderStroke? = null,

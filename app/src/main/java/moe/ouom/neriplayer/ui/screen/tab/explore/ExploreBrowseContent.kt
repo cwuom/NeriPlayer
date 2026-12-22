@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.explore
 
+import moe.ouom.neriplayer.ui.component.control.FilterChip
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -27,10 +29,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -222,6 +223,10 @@ internal fun ExploreTagChip(
     borderAlpha: Float,
     icon: ImageVector? = null
 ) {
+    if (NeriDesign.isClean) {
+        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) })
+        return
+    }
     ExploreGlassPillSurface(
         fallbackColor = tagContainerColor(selected, selectedAlpha, unselectedAlpha),
         tintColor = tagTintColor(selected),
