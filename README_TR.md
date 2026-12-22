@@ -90,11 +90,26 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </tr>
 </table>
 
-<p><a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a></p>
+<p><a href="#kurulum">Nasıl kurulur</a> &nbsp;·&nbsp; <a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a></p>
 
 <p><sub>Ses yalnızca telefonunuzda işlenir, hiçbir yere yüklenmez.</sub></p>
 
 </div>
+
+## Araştırmacılar için
+
+NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik belgeleri vardır, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ile lisanslanmıştır. Her belge yöntemi, sonuçları, başarısız denemeleri ve sınırlamaları anlatır ve her sayının kaynağını verir. [Dizinden](./docs/research/README_EN.md) başlayın. Aşağıdaki belgeler İngilizcedir.
+
+- **Cihaz üzerinde kelime düzeyinde söz hizalama**<br>
+  Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
+  [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
+- **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
+  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
+  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
+
+Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
+
+**Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
 ## Kurulum
 
@@ -275,21 +290,6 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 - **Yorumlar**: NetEase Cloud Music ve Bilibili yorumları şarkının yanında
 
 Her özelliğin ayrıntıları [kullanım kılavuzundadır](./docs/user-guide_TR.md).
-
-## Araştırmacılar için
-
-NeriPlayer'ın araştırmayla ilgili bölümlerinin İngilizce ve Çince teknik belgeleri vardır, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ile lisanslanmıştır. Her belge yöntemi, sonuçları, başarısız denemeleri ve sınırlamaları anlatır ve her sayının kaynağını verir. [Dizinden](./docs/research/README_EN.md) başlayın. Aşağıdaki belgeler İngilizcedir.
-
-- **Cihaz üzerinde kelime düzeyinde söz hizalama**<br>
-  Mevcut sözlere her kelimenin söylenme zamanını ekler: Mandarin, Kantonca, Japonca ve İngilizce. JamendoLyrics'teki 20 İngilizce şarkıda tek model `nla-t-v2` ile kelime başlangıcının ortanca hatası 0,045 s'dir ve kelimelerin %94,7'si 0,3 s içindedir (şarkıların 6'sı ayar için kullanılmıştır)<br>
-  [Belge](./docs/research/lyrics-alignment_EN.md) · [Kod](https://github.com/cwuom/neri-lyric-alignment) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
-- **Cihaz üzerinde gerçek zamanlı vokal ayırma**<br>
-  Karaoke modunun iki modeli, akış zamanlaması, CPU ve NPU çıkarımı ve ölçülen enerji. MUSDB18-HQ'nun 50 test şarkısında ortalama vokal SDR değeri 7,64 dB (Standard) ve 10,90 dB'dir (Ultra)<br>
-  [Belge](./docs/research/vocal-separation_EN.md) · [Kod](https://github.com/cwuom/neri-vocal-separation) · [Modeller](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
-
-Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emotion-recognition_EN.md), [ses DSP](./docs/research/audio-dsp_EN.md), [USB özel çıktısı](./docs/research/usb-exclusive-output_EN.md), [senkronize oynatma](./docs/research/synchronized-playback_EN.md), [veri senkronizasyonu](./docs/research/data-sync_EN.md), [kütüphane yönetimi](./docs/research/saf-download-storage_EN.md), [ölçüm özeti](./docs/benchmarks/README_EN.md), [kaynaklar ve lisans kapsamı](./docs/research/resources-and-licensing_EN.md).
-
-**Atıf**: projeye atıf için depo kökündeki [`CITATION.cff`](./CITATION.cff) dosyasını kullanın. Söz hizalama veya vokal ayırma yöntemini ya da modellerini kullanırsanız yukarıdaki ilgili DOI'ye de atıf yapın. Hazır BibTeX kayıtları [atıf bölümündedir](./docs/research/README_EN.md#how-to-cite).
 
 ## Sık sorulanlar
 
