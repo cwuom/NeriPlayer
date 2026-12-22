@@ -27,19 +27,24 @@ private val PrewarmedMainTabs = listOf(
     Destinations.Settings.route
 )
 
-internal fun resolveMainTabRetention(lowRamDevice: Boolean, memoryClassMb: Int): MainTabRetention =
+/** [tabRoutes] 是导航里现在有的标签；首页的板块全关掉就没有首页，预先搭它只会白白联网取推荐 */
+internal fun resolveMainTabRetention(
+    lowRamDevice: Boolean,
+    memoryClassMb: Int,
+    tabRoutes: List<String> = PrewarmedMainTabs
+): MainTabRetention =
     if (lowRamDevice || memoryClassMb < MIN_MEMORY_CLASS_FOR_RETENTION_MB) {
         MainTabRetention()
     } else {
-        MainTabRetention(keepsHiddenPages = true, prewarmRoutes = PrewarmedMainTabs)
+        MainTabRetention(keepsHiddenPages = true, prewarmRoutes = PrewarmedMainTabs.filter(tabRoutes::contains))
     }
 
 @Composable
-internal fun rememberAppMainTabRetention(): MainTabRetention {
+internal fun rememberAppMainTabRetention(tabRoutes: List<String> = PrewarmedMainTabs): MainTabRetention {
     val context = LocalContext.current.applicationContext
-    return remember(context) {
+    return remember(context, tabRoutes) {
         val activityManager = context.getSystemService(ActivityManager::class.java)
-        resolveMainTabRetention(activityManager.isLowRamDevice, activityManager.memoryClass)
+        resolveMainTabRetention(activityManager.isLowRamDevice, activityManager.memoryClass, tabRoutes)
     }
 }
 
