@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.platform.LocalDensity
@@ -101,9 +102,6 @@ internal enum class MoreOptionsPage {
     ENCYCLOPEDIA
 }
 
-internal fun resolveMoreOptionsInitialPage(startWithLyricBehavior: Boolean): MoreOptionsPage =
-    if (startWithLyricBehavior) MoreOptionsPage.LYRIC_BEHAVIOR else MoreOptionsPage.MAIN
-
 internal class MoreOptionsBiliTargetOwner(
     private val resolveTarget: (SongItem) -> BiliVideoSkipTarget?
 ) {
@@ -125,13 +123,12 @@ internal class MoreOptionsSheetOwner(
     private val scope: CoroutineScope,
     private val hide: suspend () -> Unit,
     private val expand: suspend () -> Unit,
-    private val initialPage: MoreOptionsPage = MoreOptionsPage.MAIN,
     private val onDismiss: () -> Unit
 ) {
     val biliTargetOwner = MoreOptionsBiliTargetOwner { song ->
         BiliVideoSkipPlaybackController.activeTargetFor(song)
     }
-    var page by mutableStateOf(initialPage)
+    var page by mutableStateOf(MoreOptionsPage.MAIN)
         private set
     var isDismissing by mutableStateOf(false)
         private set
@@ -153,13 +150,11 @@ internal class MoreOptionsSheetOwner(
 
     /** 返回会回到面板主页；会直接关闭面板或正在保存时为 false，交给弹层自身或保存期间的拦截处理 */
     val canGoBackToMainPage: Boolean
-        get() = !isEditSongSaving && page != MoreOptionsPage.MAIN &&
-            !(page == initialPage && initialPage != MoreOptionsPage.MAIN)
+        get() = !isEditSongSaving && page != MoreOptionsPage.MAIN
 
     fun back() {
         if (isEditSongSaving) return
-        if (page == initialPage && initialPage != MoreOptionsPage.MAIN) dismiss()
-        else page = MoreOptionsPage.MAIN
+        page = MoreOptionsPage.MAIN
     }
 
     fun setEditSaving(saving: Boolean) {
@@ -226,6 +221,8 @@ private class MoreOptionsFontScaleActions(
 }
 
 private class MoreOptionsMainActions(
+    val toolbar: PlaybackToolbarActions?,
+    val onOpenLyrics: (() -> Unit)?,
     private val owner: MoreOptionsSheetOwner,
     private val originalSong: SongItem,
     private val onShowSongDetails: (SongItem) -> Unit,
@@ -274,13 +271,14 @@ class MoreOptionsFontSettings(
     val onChange: (LyricFontScaleTarget, Float) -> Unit
 )
 
-class MoreOptionsSheetNavigation(
+internal class MoreOptionsSheetNavigation(
     val onDismiss: () -> Unit,
     val onShowSongDetails: (SongItem) -> Unit,
     val onEnterAlbum: (AlbumSummary) -> Unit,
     val onNavigateUp: () -> Unit,
     val onShowQualitySwitch: () -> Unit = {},
-    val startWithLyricBehavior: Boolean = false,
+    val toolbar: PlaybackToolbarActions? = null,
+    val onOpenLyrics: (() -> Unit)? = null,
     val onEnterArtist: (NeteaseArtistSummary) -> Unit = {},
     val onEnterPlaylist: (PlaylistSummary) -> Unit = {},
     /** 百科页「查看全部评论」：先关掉更多面板，再由宿主打开原生评论面板。 */
@@ -298,10 +296,9 @@ private fun rememberMoreOptionsSheetSession(
     return remember(sheetState, coroutineScope) {
         MoreOptionsSheetSession(
             sheetState,
-            MoreOptionsSheetOwner(
-                coroutineScope, sheetState::hide, sheetState::expand,
-                initialPage = resolveMoreOptionsInitialPage(navigation.startWithLyricBehavior)
-            ) { latestOnDismiss.value() }
+            MoreOptionsSheetOwner(coroutineScope, sheetState::hide, sheetState::expand) {
+                latestOnDismiss.value()
+            }
         )
     }
 }
@@ -309,7 +306,7 @@ private fun rememberMoreOptionsSheetSession(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @NonRestartableComposable
-fun MoreOptionsSheet(
+internal fun MoreOptionsSheet(
     viewModel: NowPlayingViewModel,
     originalSong: SongItem,
     queue: List<SongItem>,
@@ -351,6 +348,7 @@ private fun MoreOptionsSheetContent(
     val currentTranslationFontScale = fontSettings.scales.scaleFor(translationFontScaleTarget)
 
     val mainActions = MoreOptionsMainActions(
+        navigation.toolbar, navigation.onOpenLyrics,
         session.owner, originalSong, navigation.onShowSongDetails,
         navigation.onShowQualitySwitch, navigation.onEnterAlbum, navigation.onNavigateUp
     )
@@ -921,6 +919,8 @@ private fun MoreOptionsMainPageContent(
         onShowQualitySwitch = actions.onShowQuality,
         onEnterAlbum = actions.onAlbum,
         onDismissSheet = actions.onDismissSheet,
+        toolbar = actions.toolbar,
+        onOpenLyrics = actions.onOpenLyrics,
         offlineMode = offlineMode
     )
 }

@@ -189,10 +189,11 @@ NeriPlayer 是基于 **Jetpack Compose + Media3** 的原生 Android 音频播放
 ### 🎧 播放与音质
 
 - **多源与本地播放**：网易云音乐、Bilibili、YouTube Music 与本地音频共用一个播放队列。
+- **自定义底部工具栏**：在设置中搜索「Dock」，可为封面页和歌词页选择 1 到 6 个按钮，拖动手柄调整顺序。收起的操作仍可从「更多」打开。有歌词时，在手机上左滑进入歌词页，右滑返回封面。
 - **播放兜底**：网易云音乐不可播时先降音质；开启兜底后按歌名、歌手与时长匹配 Bilibili 候选，连续失败自动跳过。
 - **YouTube Music 兼容**：保留并轮换有效身份 Cookie；缓存的 `player.js` 或播放候选失效时回退到 EJS / HLS。
 - **音效**：自研 DSP 提供内置音效、10 段均衡器、AutoEQ 导入、逐曲响度均衡（记忆每首歌的响度，支持 ReplayGain 标签与分源偏移）与 32-bit 高解析输出，关闭后完全旁路。
-- **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3) 下载模型与运行库（标准模型约 30 MB，极致模型约 110 MB，也可从文件导入），之后离线可用，音频不会上传。
+- **卡拉 OK**：播放页一键开启，在本机把歌曲分成人声和伴奏，两者响度可分别调整；支持边播边处理，按机型推荐性能档位，也可手动调整线程、重叠、预读和处理器占用。首次使用需从 [GitHub Release](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) 下载模型与运行库（标准模型约 30 MB，极致模型约 110 MB，也可从文件导入），之后离线可用，音频不会上传。
 - **USB 独占**支持 UAC1.0 与兼容 UAC2.0 Type I PCM 的 DAC，可单独关闭插入响应。比特完美模式优先匹配解码后的 PCM 格式并绕过软件音量和音效。设置页显示格式转换和采样率回读情况，无法验证端到端的每个样本。
 - **DLNA / UPnP 投送**：在播放页输出设备面板扫描或手动添加局域网渲染器，支持无损 FLAC 直传、WAV 兼容后备与在线音源自适应直传。
 - **后台播放**：切到其他应用或从最近任务划掉后，音乐通过媒体前台服务继续播放。
@@ -487,7 +488,7 @@ NeriPlayer 可把本地元数据同步到**你自己的** GitHub 仓库或 WebDA
 
 - 开启 32-bit 高解析输出后，响度均衡、声道平衡、音频可视化与应用内倍速会被旁路，需要这些功能时请关闭该开关。
 - 卡拉 OK 需要 arm64 处理器和约 3 GB 以上内存，支持 44.1 / 48 / 88.2 / 96 / 176.4 / 192 kHz 的单声道或立体声，其他格式播放原声；伴奏中可能残留少量人声，效果因歌曲而异。
-- 不支持 LSE 的旧款 ARM64 设备更新后，请在卡拉 OK 或自动生成逐词歌词中点一次下载，补齐两者共用的[兼容运行库](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v3/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)（约 2.8 MB）。已安装的同版模型会保留。离线导入时，请将兼容运行库和卡拉 OK 模型文件或歌词离线包一起选中。
+- 不支持 LSE 的旧款 ARM64 设备更新后，请在卡拉 OK 或自动生成逐词歌词中点一次下载，补齐两者共用的[兼容运行库](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)（约 2.8 MB）。已安装的同版模型会保留。离线导入时，请将兼容运行库和卡拉 OK 模型文件或歌词离线包一起选中。
 - 自动生成逐词歌词需要 64 位处理器，只处理 15 分钟以内的歌。没缓存完的在线歌曲会另外加载一份最低音质来听，听完就删，按流量计费的网络上不加载，等这首歌缓存完整；音乐服务器的歌和一起听转来的音频要等缓存完整。粤语歌词按普通话读音对齐，准确度会低一些。对不上的行保持整行显示。
 - DLNA / UPnP 投送需手机与渲染器处于同一局域网且允许组播或直连访问；投送期间由远端设备解码，本机 DSP 音效、卡拉 OK 与倍速不作用于远端输出。
 
@@ -575,7 +576,7 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型
 - 标准模型使用 [Free Music Archive](https://github.com/mdeff/fma) 的音乐训练，人声训练目标由 [Mel-Band RoFormer Duality](https://huggingface.co/Aname-Tommy/Mel-Band-Roformer_Duality) 生成
-- 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2)
+- 极致模型基于 [musetric/mel-band-roformer-duality-student](https://huggingface.co/musetric/mel-band-roformer-duality-student)，详见[模型说明](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)
 - 逐词对齐模型使用 [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer)、Free Music Archive 的音乐以及 RWC、CSD、Common Voice 粤语等数据训练，真实歌曲的训练目标由 [ZIPA](https://github.com/lingjzhu/zipa) 生成，全部来源见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)；权重采用 CC BY-NC-SA 4.0，不可商用
 
 ### 网络、一起听与同步

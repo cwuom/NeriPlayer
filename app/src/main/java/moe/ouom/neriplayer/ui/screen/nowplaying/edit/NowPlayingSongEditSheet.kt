@@ -113,6 +113,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LyricsEditorSheet
+import moe.ouom.neriplayer.ui.screen.playlist.curation.rememberSingleSongWriteAccessRequester
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
@@ -144,16 +145,13 @@ fun EditSongInfoSheet(
 
     // 监听当前播放的歌曲, 歌曲信息在别处改动后也能更新UI
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val actualSong = if (currentSong?.sameIdentityAs(originalSong) == true) {
-        currentSong!!
-    } else {
-        originalSong
-    }
+    val actualSong = currentSong?.takeIf { it.sameIdentityAs(originalSong) } ?: originalSong
     val actualSongKey = actualSong.stableKey()
     val canReplaceCoverFromLocalFile = shouldAllowLocalCoverReplacement(actualSong, context)
     val resolvedDisplayCoverUrl = rememberSongDisplayCoverUrl(actualSong)
 
     val onSavingChangedState = rememberUpdatedState(onSavingChanged)
+    val requestWriteAccess = key(actualSongKey) { rememberSingleSongWriteAccessRequester() }
     val owner = remember(actualSongKey) {
         NowPlayingSongEditOwner(
             initialSong = actualSong,
@@ -167,7 +165,8 @@ fun EditSongInfoSheet(
             ),
             scope = coroutineScope,
             onSavingChanged = { onSavingChangedState.value(it) },
-            playbackPort = PlayerManagerNowPlayingSongEditPlaybackPort
+            playbackPort = PlayerManagerNowPlayingSongEditPlaybackPort,
+            requestWriteAccess = requestWriteAccess
         )
     }
     var songName by owner.songNameState
@@ -382,7 +381,7 @@ fun EditSongInfoSheet(
             actions = {
                 EditSongActionRow(
                     isRestoring = isOriginalInfoRestoring,
-                    isSaving = isSaving,
+                    isSaving = owner.isSaveButtonBusy(),
                     isCoverImporting = isCoverImporting,
                     onSearch = {
                         viewModel.prepareForSearch(songName)

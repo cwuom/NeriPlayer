@@ -416,7 +416,7 @@ $$B\leftarrow0.95B+0.05G,\qquad Y_0=\frac{0.05G+0.95B}{\lVert0.05G+0.95B\rVert_F
 
 $$Y_{k+1}=3.4445\thinspace Y_k-4.7750\thinspace Y_kY_k^\top Y_k+2.0315\thinspace(Y_kY_k^\top)^2Y_k,\qquad k=0,\dots,4$$
 
-$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thickspace Y_5$$
+$$\theta\leftarrow\theta-\eta\sqrt{\max(1,\mathrm{rows}/\mathrm{cols})}\thinspace Y_5$$
 
 $\eta$ 为学习率，rows 和 cols 为权重矩阵的行数与列数，每步另施加 0.01 的权重衰减。该多项式迭代将奇异值推向 1 附近。选用 Muon 的依据来自缩小模型上的试验：同样训练 1000 步，Muon 的验证分数比最佳 AdamW 设置高约 0.25 dB（每组一个随机种子）。每个频带都有一组形状相同的小矩阵，将其堆叠后统一计算，372 个矩阵的更新耗时由 311 ms 降至 104 ms。
 

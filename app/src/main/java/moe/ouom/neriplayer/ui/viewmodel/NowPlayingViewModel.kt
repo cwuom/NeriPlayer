@@ -461,7 +461,13 @@ class NowPlayingViewModel : ViewModel() {
         }
     }
 
-    fun fillLyrics(context: Context, song: SongItem, selectedSong: SongSearchInfo, onComplete: (Boolean, String) -> Unit) {
+    fun fillLyrics(
+        context: Context,
+        song: SongItem,
+        selectedSong: SongSearchInfo,
+        beforeSave: suspend () -> Boolean,
+        onComplete: (Boolean, String) -> Unit
+    ) {
         if (
             selectedSong.source == MusicPlatform.CLOUD_MUSIC &&
             AppContainer.neteaseCookieRepo.getAuthHealthOnce().state == SavedCookieAuthState.Missing
@@ -480,6 +486,13 @@ class NowPlayingViewModel : ViewModel() {
                 val songDetails = api.getSongInfo(selectedSong.id)
 
                 if (!songDetails.lyric.isNullOrBlank()) {
+                    if (!beforeSave()) {
+                        onComplete(
+                            false,
+                            LanguageManager.applyLanguage(context).getString(CoreCommonR.string.local_song_write_permission_required)
+                        )
+                        return@launch
+                    }
                     // 一次性更新歌词和翻译歌词, 避免数据竞争
                     val lyricsSaved = PlayerManager.updateSongLyricsAndTranslation(
                         song,
@@ -504,6 +517,7 @@ class NowPlayingViewModel : ViewModel() {
                     onComplete(false, LanguageManager.applyLanguage(context).getString(CoreCommonR.string.music_lyrics_empty))
                 }
             } catch (error: CancellationException) {
+                onComplete(false, "")
                 throw error
             } catch (e: Exception) {
                 NPLogger.e("NowPlayingViewModel", "获取歌词失败: songId=${song.id}, searchSongId=${selectedSong.id}, platform=${selectedSong.source}", e)

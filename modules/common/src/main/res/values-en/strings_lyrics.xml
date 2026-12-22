@@ -40,9 +40,7 @@
     <string name="lyrics_play">Play</string>
     <string name="lyrics_next">Next</string>
     <string name="lyrics_playlist">Playlist</string>
-    <string name="lyrics_timer">Timer</string>
     <string name="lyrics_back_to_cover">Back to Cover</string>
-    <string name="lyrics_add_to_playlist">Add to Playlist</string>
     <string name="lyrics_original">Original</string>
     <string name="lyrics_translation">Translation</string>
     <string name="lyrics_romanized">Romanized</string>

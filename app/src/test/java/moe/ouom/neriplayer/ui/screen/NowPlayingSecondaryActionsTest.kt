@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailab
 import moe.ouom.neriplayer.ui.screen.nowplaying.isCompactMoreOptionsEditSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.isYouTubeMusicArtistNavigationSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveMoreOptionsSong
-import moe.ouom.neriplayer.ui.screen.nowplaying.resolveMoreOptionsInitialPage
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideCompactEditSongHandle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,24 +72,13 @@ class NowPlayingSecondaryActionsTest {
     }
 
     @Test
-    fun `direct lyric adjustment initializes the existing owner and done closes its sheet`() = runBlocking {
-        val calls = mutableListOf<String>()
-        val owner = MoreOptionsSheetOwner(
-            scope = this,
-            hide = { calls += "hide" },
-            expand = {},
-            initialPage = resolveMoreOptionsInitialPage(startWithLyricBehavior = true),
-            onDismiss = { calls += "dismiss" }
-        )
-        assertEquals(MoreOptionsPage.LYRIC_BEHAVIOR, owner.page)
-        owner.setEditSaving(true)
+    fun `listen together remains available as a More subpage`() = runBlocking {
+        val owner = MoreOptionsSheetOwner(this, hide = {}, expand = {}, onDismiss = {})
+        assertEquals(MoreOptionsPage.MAIN, owner.page)
+        owner.open(MoreOptionsPage.LISTEN_TOGETHER)
+        assertTrue(owner.canGoBackToMainPage)
         owner.back()
-        assertTrue(calls.isEmpty())
-        owner.setEditSaving(false)
-        owner.back()
-        yield()
-        assertEquals(listOf("hide", "dismiss"), calls)
-        assertEquals(MoreOptionsPage.MAIN, resolveMoreOptionsInitialPage(startWithLyricBehavior = false))
+        assertEquals(MoreOptionsPage.MAIN, owner.page)
     }
 
     @Test

@@ -233,6 +233,7 @@ private val SettingSearchAliases = mapOf(
         "chang geming"
     ),
     "nowplaying_keep_screen_on" to listOf("screen on", "wakelock", "changliang"),
+    "nowplaying_toolbar_items" to listOf("dock", "工具栏", "按钮排序", "toolbar", "shortcuts"),
     "nowplaying_toolbar_dock_enabled" to listOf("toolbar", "dock", "controls"),
     "nowplaying_cover_lyrics_enabled" to listOf("cover lyrics", "fengmian geci", "lrc"),
     "nowplaying_progress_show_quality_switch" to listOf("quality switch", "progress", "jindutiao"),

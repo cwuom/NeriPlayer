@@ -854,11 +854,23 @@ class NowPlayingScreenTest {
     }
 
     @Test
+    fun `toolbar uses actual count before reducing touch targets`() {
+        for (count in listOf(1, 3, 5, 6)) {
+            val width = (count * 48 + 32).dp
+            val layout = resolvePlaybackActionToolbarLayout(width, 16.dp, 20.dp, itemCount = count)
+            assertEquals(16.dp, layout.horizontalPadding)
+            assertEquals(48.dp, layout.minimumInteractiveComponentSize)
+            assertFalse(layout.useEqualWidthSlots)
+        }
+    }
+
+    @Test
     fun `playback action toolbar keeps normal spacing when six touch targets fit`() {
         val layout = resolvePlaybackActionToolbarLayout(
             availableWidth = 320.dp,
             preferredHorizontalPadding = 16.dp,
-            defaultIconSize = 20.dp
+            defaultIconSize = 20.dp,
+            itemCount = 6
         )
 
         assertEquals(16.dp, layout.horizontalPadding)
@@ -872,7 +884,8 @@ class NowPlayingScreenTest {
         val layout = resolvePlaybackActionToolbarLayout(
             availableWidth = 264.dp,
             preferredHorizontalPadding = 16.dp,
-            defaultIconSize = 20.dp
+            defaultIconSize = 20.dp,
+            itemCount = 6
         )
 
         assertEquals(0.dp, layout.horizontalPadding)
@@ -886,7 +899,8 @@ class NowPlayingScreenTest {
         val layout = resolvePlaybackActionToolbarLayout(
             availableWidth = 228.dp,
             preferredHorizontalPadding = 16.dp,
-            defaultIconSize = 20.dp
+            defaultIconSize = 20.dp,
+            itemCount = 6
         )
 
         assertEquals(38.dp, layout.minimumInteractiveComponentSize)
