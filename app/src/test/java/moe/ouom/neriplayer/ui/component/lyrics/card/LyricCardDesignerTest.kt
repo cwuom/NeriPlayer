@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -85,7 +86,11 @@ class LyricCardDesignerTest {
         composeRule.mainClock.advanceTimeByFrame()
         assertEquals(LyricCardStyle(), stored)
 
-        open = false
+        // 时钟停着时没人替它通知界面，不自己发的话这几帧里页面可能还没关
+        composeRule.runOnUiThread {
+            open = false
+            Snapshot.sendApplyNotifications()
+        }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeByFrame()
         assertEquals(LyricCardTheme.LETTER, stored.theme)
