@@ -702,6 +702,8 @@ internal class ManagedDownloadStorageCommitWriter(
         // 正式名字先被占、内容后写：中途被杀会留下半截文件。先落盘一个标记，记下这次独占创建的文件身份，
         // 下次恢复时凭它确认半截文件是自己的再清掉（recoverInterruptedExclusiveCreate）
         val marker = exclusiveCreateMarker(target)
+        // 上次中断的写入还没恢复完：标记里可能记着挪开的文件在哪，盖掉就找不回来了
+        if (marker.exists()) throw IOException("上次中断的写入尚未恢复完: $displayName", linkError)
         writeDurably(marker, exclusiveCreateMarkerText("", encoded))
         val channel = try {
             java.nio.channels.FileChannel.open(
@@ -726,7 +728,7 @@ internal class ManagedDownloadStorageCommitWriter(
             }
         } catch (error: Exception) {
             // 没写完：按标记确认还是自己的半截文件才删，认不出就不动（标记留着下次再判断）
-            recoverInterruptedExclusiveCreate(target)
+            recoverInterruptedExclusiveCreateLocked(target)
             throw IOException("独占创建后写入失败: $displayName", error)
         }
         marker.delete()
@@ -753,7 +755,9 @@ internal class ManagedDownloadStorageCommitWriter(
             } catch (linkError: Exception) {
                 // 有的存储（如旧机型的 sdcardfs）不支持硬链接：改用 O_EXCL 独占创建再写入，
                 // 名字已被占同样失败，不会替换已有文件
-                createExclusivelyAndWrite(target, displayName, encoded, linkError)
+                FileStorageMutationLocks.withTargetLockBlocking(target) {
+                    createExclusivelyAndWrite(target, displayName, encoded, linkError)
+                }
             }
         } finally {
             temporary.delete()

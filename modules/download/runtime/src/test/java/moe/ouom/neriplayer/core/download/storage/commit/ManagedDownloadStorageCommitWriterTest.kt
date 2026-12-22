@@ -385,6 +385,89 @@ class ManagedDownloadStorageCommitWriterTest {
     }
 
     @Test
+    fun `a file set aside before a kill is settled on the next recovery without replacing anything`() {
+        val root = tempFolder.newFolder("set-aside")
+        val target = File(root, "song.npmeta.json")
+        val marker = exclusiveCreateMarker(target)
+        val content = "{\"title\":\"song\"}"
+        val record = SetAsideRecord(java.util.UUID.randomUUID().toString())
+        val aside = record.file(target)
+        fun remember(line: SetAsideRecord) = marker.writeText(line.firstLine() + "\n" + content)
+
+        // 改名后、放回前被杀，而别的应用已经写进了内容：原名空着就放回去
+        aside.writeText("theirs")
+        remember(record)
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("theirs", target.readText())
+        assertEquals(listOf(target.name), root.list().orEmpty().toList())
+
+        // 占住原名后、替换前被杀：认得出那是自己占的空文件，接着放回
+        target.writeText("")
+        aside.writeText("theirs")
+        remember(record.copy(placeholderKey = exclusiveCreateFileKey(target)))
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("theirs", target.readText())
+        assertFalse(aside.exists())
+
+        // 记过占位文件而它已经不在：重新占住原名再放回
+        assertTrue(target.delete())
+        aside.writeText("theirs")
+        remember(record.copy(placeholderKey = "(dev=1,ino=1)"))
+        assertFalse(recoverInterruptedExclusiveCreate(target))
+        assertEquals("theirs", target.readText())
+
+        // 原名被别的文件占着，不论有没有内容都不替换，挪开的内容也留着
+        listOf("newer", "").forEach { occupant ->
+            target.writeText(occupant)
+            aside.writeText("theirs")
+            remember(record)
+            assertFalse(recoverInterruptedExclusiveCreate(target))
+            assertEquals(occupant, target.readText())
+            assertEquals("theirs", aside.readText())
+            assertFalse(marker.exists())
+        }
+
+        // 挪开的文件一直是空的：名字空出来，空文件留着
+        assertTrue(target.delete())
+        aside.writeText("")
+        remember(record)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertTrue(aside.exists())
+        assertFalse(marker.exists())
+        assertTrue(aside.delete())
+
+        // 应用内别的写入正拿着这个名字的锁：什么都不动，记录留给下次
+        aside.writeText("theirs")
+        remember(record)
+        moe.ouom.neriplayer.core.download.storage.backend.FileStorageMutationLocks.withTargetLockBlocking(target) {
+            assertFalse(recoverInterruptedExclusiveCreate(target))
+        }
+        assertFalse(target.exists())
+        assertTrue(marker.exists())
+        assertTrue(aside.delete())
+
+        // 记了去向、还没改名就被杀：重新挪一次
+        target.writeText("")
+        remember(record)
+        assertTrue(recoverInterruptedExclusiveCreate(target))
+        assertFalse(target.exists())
+        assertFalse(aside.exists())
+        assertTrue(root.list().orEmpty().single().endsWith(".unclaimed"))
+    }
+
+    @Test
+    fun `set aside record survives the marker format and rejects anything else`() {
+        val token = java.util.UUID.randomUUID().toString()
+        listOf(SetAsideRecord(token), SetAsideRecord(token, "(dev=1,ino=2)")).forEach { record ->
+            assertEquals(record, SetAsideRecord.parse(record.firstLine()))
+        }
+        listOf("", "(dev=1,ino=2)", "unclaimed", "unclaimed ../other").forEach { line ->
+            assertNull(SetAsideRecord.parse(line))
+        }
+    }
+
+    @Test
     fun `temporary names stay within the file name limit for the longest legal target`() {
         val root = tempFolder.newFolder("long-names")
         val target = File(root, "歌".repeat(85))
