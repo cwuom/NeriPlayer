@@ -19,17 +19,20 @@ internal fun SettingsLyricWordAlignmentItem() {
     val setup by produceState(LyricAlignSetup(), controller) {
         controller?.state?.collect { value = it }
     }
+    // 总控在后台建立，准备好之前点了也没有用
+    val switchable = controller != null && setup.supported
+    val status = wordAlignmentStatus(setup).let { if (controller != null) it else it.copy(actions = emptyList()) }
     AutoSettingSpecListItem(
         setting = AutoSettingsSchema.lyricSource.wordAlignmentEnabled,
-        enabled = setup.supported,
+        enabled = switchable,
         supportingContent = {
-            WordAlignmentStatusContent(wordAlignmentStatus(setup), rememberWordAlignmentActions(controller, enableOnImport = true) {})
+            WordAlignmentStatusContent(status, rememberWordAlignmentActions(controller, enableOnImport = true) {})
         },
         trailingContent = {
             MiuixSettingsSwitch(
                 checked = setup.enabled,
                 onCheckedChange = { controller?.setEnabled(it) },
-                enabled = setup.supported
+                enabled = switchable
             )
         },
         onClick = { controller?.setEnabled(!setup.enabled) }

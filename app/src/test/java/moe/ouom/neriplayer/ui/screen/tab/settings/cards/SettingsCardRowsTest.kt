@@ -65,17 +65,20 @@ class SettingsCardRowsTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var page by mutableStateOf(SettingsPage.General)
     private var previousDatabase: NeriUserDataDatabase? = null
+    private var ownDatabase: NeriUserDataDatabase? = null
 
     /** The app container may still hold the application of an earlier test, which cannot open the real file. */
     @Before
     fun useOwnDatabase() {
         val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
+        ownDatabase = database
         previousDatabase = NeriUserDataDatabase.replaceForTest(database)
     }
 
     @After
     fun restoreDatabase() {
         NeriUserDataDatabase.replaceForTest(previousDatabase)
+        ownDatabase?.close()
     }
 
     @Test

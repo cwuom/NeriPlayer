@@ -75,8 +75,9 @@ internal class StartupMotionState(
         if (!progress.touched.value) apply(shown)
     }
 
-    internal fun dropWritten() {
-        if (pending == stored) pending = null
+    /** 存好了就不再用预览盖住设置；选回本来就在用的方案时设置不会变，所以两边都要看 */
+    internal suspend fun followStored() = snapshotFlow { pending to stored }.collect { (shown, written) ->
+        if (shown == written) pending = null
     }
 }
 
@@ -94,7 +95,7 @@ internal fun rememberStartupMotionState(repo: SettingsRepository, autoSettings: 
         // 设备信息只读一次，推荐方案在本机算出来
         StartupMotionState(readStartupDeviceSpec(context), scope, progress, stored) { it.writeTo(repo, autoSettings) }
     }
-    LaunchedEffect(state) { snapshotFlow { state.stored }.collect { state.dropWritten() } }
+    LaunchedEffect(state) { state.followStored() }
     return state
 }
 

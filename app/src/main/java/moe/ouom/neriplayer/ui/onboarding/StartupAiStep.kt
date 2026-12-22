@@ -85,6 +85,7 @@ private fun StartupWordAlignmentCard() {
     val setup by produceState(LyricAlignSetup(), controller) { controller?.state?.collect { value = it } }
     StartupWordAlignmentCard(
         setup = setup,
+        ready = controller != null,
         onEnabledChange = { controller?.setEnabled(it) },
         onAction = rememberWordAlignmentActions(controller, enableOnImport = true) {}
     )
@@ -93,14 +94,18 @@ private fun StartupWordAlignmentCard() {
 @Composable
 internal fun StartupWordAlignmentCard(
     setup: LyricAlignSetup,
+    ready: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onAction: (WordAlignmentAction) -> Unit
 ) {
+    // 总控在后台建立，准备好之前点了也没有用
+    val switchable = ready && setup.supported
+    val status = wordAlignmentStatus(setup).let { if (ready) it else it.copy(actions = emptyList()) }
     OnboardingGlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column {
             Column(
                 modifier = Modifier
-                    .toggleable(setup.enabled, enabled = setup.supported, role = Role.Switch, onValueChange = onEnabledChange)
+                    .toggleable(setup.enabled, enabled = switchable, role = Role.Switch, onValueChange = onEnabledChange)
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -113,7 +118,7 @@ internal fun StartupWordAlignmentCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Switch(checked = setup.enabled, onCheckedChange = null, enabled = setup.supported)
+                    Switch(checked = setup.enabled, onCheckedChange = null, enabled = switchable)
                 }
                 StartupWordSyncDemo(wordByWord = setup.enabled)
             }
@@ -122,7 +127,7 @@ internal fun StartupWordAlignmentCard(
                 LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
             ) {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                    WordAlignmentStatusContent(wordAlignmentStatus(setup), onAction)
+                    WordAlignmentStatusContent(status, onAction)
                 }
             }
         }

@@ -56,8 +56,10 @@ class AppIconQuickPickerTest {
         AppIconStore.useStagedImage(context, staged)
         show()
         node(R.string.app_icon_custom).assertIsSelected()
+        node(R.string.app_icon_note_custom).assertExists()
 
         node(R.string.app_icon_ink).performClick()
+        node(R.string.app_icon_note_custom).assertDoesNotExist()
 
         val picked = AppIconStore.current(context)
         assertNull(picked.activeCustomImage)

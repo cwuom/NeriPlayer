@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.onboarding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -61,6 +62,16 @@ class StartupAiStepComposeTest {
     }
 
     @Test
+    fun `nothing can be tapped until the feature is ready to act on it`() {
+        card(LyricAlignSetup(), ready = false)
+
+        composeRule.onNode(isToggleable()).assertIsNotEnabled().performClick()
+
+        assertEquals(emptyList<Boolean>(), switched)
+        composeRule.onNodeWithText(string(CoreCommonR.string.karaoke_import)).assertDoesNotExist()
+    }
+
+    @Test
     fun `the finish page lists only the models that are still downloading`() {
         show {
             StartupModelDownloads(
@@ -85,8 +96,8 @@ class StartupAiStepComposeTest {
         composeRule.onNodeWithText(string(AppR.string.onboarding_ai_downloading_title)).assertDoesNotExist()
     }
 
-    private fun card(setup: LyricAlignSetup) = show {
-        StartupWordAlignmentCard(setup = setup, onEnabledChange = { switched += it }, onAction = { actions += it })
+    private fun card(setup: LyricAlignSetup, ready: Boolean = true) = show {
+        StartupWordAlignmentCard(setup = setup, ready = ready, onEnabledChange = { switched += it }, onAction = { actions += it })
     }
 
     // 演示用的歌词一直在动，用手动时钟

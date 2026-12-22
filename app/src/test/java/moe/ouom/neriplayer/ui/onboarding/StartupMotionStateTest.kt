@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.onboarding
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -77,6 +79,26 @@ class StartupMotionStateTest {
         runCurrent()
 
         assertEquals(stored.value, motion.shown)
+    }
+
+    @Test
+    fun `choosing what is already in use does not hide a later change in the settings`() = runTest {
+        val motion = motion()
+        backgroundScope.launch { motion.followStored() }
+        runCurrent()
+
+        motion.choose(other)
+        settle()
+        val changed = stored.value.copy(enhancedAdvancedBlur = !stored.value.enhancedAdvancedBlur)
+        stored.value = changed
+        settle()
+
+        assertEquals(changed, motion.shown)
+    }
+
+    private fun TestScope.settle() {
+        Snapshot.sendApplyNotifications()
+        runCurrent()
     }
 
     private fun TestScope.motion(write: suspend (StartupMotionConfig) -> Unit = { written += it }) = StartupMotionState(
