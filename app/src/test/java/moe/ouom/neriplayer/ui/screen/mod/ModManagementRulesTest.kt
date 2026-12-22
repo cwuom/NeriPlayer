@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.mod
 
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModLoginSpec
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModMenuItem
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.LxSourceNames
 import moe.ouom.neriplayer.ui.screen.mod.source.modSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,18 +58,25 @@ class ModManagementRulesTest {
     fun entryPointsDisappearWithTheirPermission() {
         val names = LxSourceNames("", emptyMap())
         val contributions = ModContributions(
-            source = ModSourceSpec("Demo", methods = listOf("search"), login = ModLoginSpec()), menu = listOf(ModMenuItem("m", "Menu"))
+            source = ModSourceSpec("Demo", methods = listOf("search"), login = ModLoginSpec()),
+            menu = listOf(
+                ModMenuItem("m", "Menu", ModIcon.ofManifest("M4 4H20V20H4Z")), ModMenuItem("b", "Broken", ModIcon.ofManifest("nothing"), listOf("local"))
+            )
         )
         val all = arrayOf("source", "account", "network a.com", "ui.menu")
         val granted = installed(*all, grants = setOf("source", "account", "ui.menu"), contributions = contributions)
         assertEquals(1, modLoginSources(listOf(granted)).size)
-        assertEquals("Menu", modMenuEntries(listOf(granted)).single().title)
+        val entry = modMenuEntries(listOf(granted), "netease").single()
+        assertEquals("Menu", entry.title)
+        assertNotNull(entry.icon)
+        assertEquals("a broken icon falls back to the usual one", listOf("Menu" to true, "Broken" to false),
+            modMenuEntries(listOf(granted), "local").map { it.title to (it.icon != null) })
         val source = modSources(listOf(granted), names).single()
         assertTrue(source.supports("search", "explore"))
         assertFalse(source.supports("playlists"))
         for (closed in listOf(granted.copy(grants = emptySet()), granted.copy(enabled = false), granted.copy(halt = ModHalt.Faulty))) {
             assertTrue(modLoginSources(listOf(closed)).isEmpty())
-            assertTrue(modMenuEntries(listOf(closed)).isEmpty())
+            assertTrue(modMenuEntries(listOf(closed), "netease").isEmpty())
             assertTrue(modSources(listOf(closed), names).isEmpty())
         }
     }

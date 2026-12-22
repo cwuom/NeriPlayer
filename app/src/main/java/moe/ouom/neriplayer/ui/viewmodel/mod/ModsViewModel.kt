@@ -92,6 +92,8 @@ internal class ModsViewModel(
 
     fun setLxMode(modId: String, mode: LxMode) = manager.setLxMode(modId, mode)
 
+    fun setAssisted(modId: String, assisted: Boolean) = manager.setAssisted(modId, assisted)
+
     fun uninstall(modId: String) = busy { manager.uninstall(modId) }
 
     /** 放弃对自带模组源码的修改 */

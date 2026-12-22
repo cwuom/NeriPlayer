@@ -1587,6 +1587,25 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Share
         )
 
+        // 这台设备上的授权，不能从别的设备的备份带过来
+        @AutoSetting(order = 41, ui = SettingUiType.Custom, exportable = false)
+        val listeningMcpMods = autoSwitchSetting(
+            key = "listening_mcp_mods",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.mcp_mods,
+            descriptionRes = CoreCommonR.string.mcp_mods_desc,
+            icon = AutoSettingIcon.Layers
+        )
+
+        @AutoSetting(order = 42, ui = SettingUiType.Custom, exportable = false)
+        val listeningMcpUsbOnly = autoSwitchSetting(
+            key = "listening_mcp_usb_only",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.mcp_usb,
+            descriptionRes = CoreCommonR.string.mcp_usb_desc,
+            icon = AutoSettingIcon.Usb
+        )
+
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)
         val proxyEndpoint = autoStringSetting(
             key = "network_proxy_endpoint",

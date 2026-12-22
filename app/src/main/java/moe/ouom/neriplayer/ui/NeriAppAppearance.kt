@@ -12,6 +12,7 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
+import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
@@ -127,6 +128,7 @@ internal fun rememberAppThemeSeed(
     visual: AppPlaybackVisual,
     dynamicColorEnabled: Boolean,
     defaultSeedHex: String,
+    modTheme: ModTheme? = null,
     peekCoverSeedHex: (String) -> String? = ::peekCachedCoverSeedHex
 ): AppThemeSeed {
     val applied = remember { AppliedCoverSeed() }
@@ -142,7 +144,14 @@ internal fun rememberAppThemeSeed(
         peekCoverSeedHex
     )
     SideEffect { applied.seedHex = themeSeed.activeCoverSeedHex }
-    return themeSeed
+    return themeSeed.withMod(modTheme)
+}
+
+/** 模组的颜色代替用户选的那个；模组说可以跟随封面时，封面取到颜色就用封面的 */
+internal fun AppThemeSeed.withMod(theme: ModTheme?): AppThemeSeed {
+    val color = theme?.seedHex ?: return this
+    if (theme.followCover && activeCoverSeedHex != null) return this
+    return copy(seedHex = color, useSystemDynamic = false)
 }
 
 private fun peekCachedCoverSeedHex(coverUrl: String): String? =

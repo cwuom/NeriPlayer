@@ -101,6 +101,7 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.VpnKeyOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Warning
@@ -255,6 +256,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_cover_blur_darken" -> g(Icons.Rounded.Brightness6, Slate)
     // network, downloads & storage
     "bypass_proxy" -> g(Icons.Rounded.VpnKeyOff, Graphite)
+    "listening_mcp_mods" -> g(Icons.Rounded.Extension, Purple)
+    "listening_mcp_usb_only" -> g(Icons.Rounded.Usb, Graphite)
     "download_follow_playback_audio_quality" -> g(Icons.Rounded.Link, Green)
     "download_metadata_post_processing_enabled" -> g(Icons.Rounded.LocalOffer, Orange)
     "standardized_lyric_embedding_enabled" -> g(Icons.Rounded.Lyrics, Violet)

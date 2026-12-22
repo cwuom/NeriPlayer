@@ -70,6 +70,7 @@ import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
 import moe.ouom.neriplayer.ui.theme.background.CustomBackground
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 
 private val EmptyLauncherShortcutRequestFlow =
     MutableStateFlow<LauncherShortcutRequest?>(null)
@@ -333,7 +334,8 @@ private fun NeriAppContent(
         AppPlaybackActions(nowPlaying, playbackStartup.scheduleAudioServiceStart)
     }
 
-    val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
+    val modTheme = LocalModVisuals.current?.appearance?.theme
+    val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor, modTheme)
 
     NeriTheme(
         followSystemDark = followSystemDark,

@@ -28,12 +28,19 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
         text(CoreCommonR.string.mod_permission_playback, CoreCommonR.string.mod_permission_playback_desc)
     ModPermission.LyricsModify -> text(CoreCommonR.string.mod_permission_lyrics, CoreCommonR.string.mod_permission_lyrics_desc)
     ModPermission.SearchModify -> text(CoreCommonR.string.mod_permission_search, CoreCommonR.string.mod_permission_search_desc)
+    ModPermission.LibraryRead ->
+        text(CoreCommonR.string.mod_permission_library_read, CoreCommonR.string.mod_permission_library_read_desc)
+    ModPermission.LibraryWrite ->
+        text(CoreCommonR.string.mod_permission_library_write, CoreCommonR.string.mod_permission_library_write_desc)
     ModPermission.Menu -> text(CoreCommonR.string.mod_permission_menu, CoreCommonR.string.mod_permission_menu_desc)
     ModPermission.Toast -> text(CoreCommonR.string.mod_permission_toast, CoreCommonR.string.mod_permission_toast_desc)
+    ModPermission.Dialog -> text(CoreCommonR.string.mod_permission_dialog, CoreCommonR.string.mod_permission_dialog_desc)
+    ModPermission.Share -> text(CoreCommonR.string.mod_permission_share, CoreCommonR.string.mod_permission_share_desc)
     ModPermission.Background ->
         text(CoreCommonR.string.mod_permission_background, CoreCommonR.string.mod_permission_background_desc)
     ModPermission.Effect -> text(CoreCommonR.string.mod_permission_effect, CoreCommonR.string.mod_permission_effect_desc)
     ModPermission.Icon -> text(CoreCommonR.string.mod_permission_icon, CoreCommonR.string.mod_permission_icon_desc)
+    ModPermission.Theme -> text(CoreCommonR.string.mod_permission_theme, CoreCommonR.string.mod_permission_theme_desc)
     ModPermission.Text -> text(CoreCommonR.string.mod_permission_text, CoreCommonR.string.mod_permission_text_desc)
 }
 

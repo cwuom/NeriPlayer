@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.mod
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -19,7 +18,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,19 +33,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
-import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.LocalSettingsPageNavigator
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
-
-private const val DOCUMENTATION_URL = "https://github.com/cwuom/NeriPlayer/tree/master/docs/mod"
 
 /** 洛雪脚本不在这里单独列出，它们归“洛雪音源”管，在那个模组的页面里导入和开关 */
 internal fun LazyListScope.modListPageItems(state: ModsPageState) {
@@ -80,13 +75,10 @@ internal fun rememberModFilePicker(state: ModsPageState): () -> Unit {
 
 @Composable
 private fun ModAddActions(state: ModsPageState) = Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-    val context = LocalContext.current
     ModAddAction(Icons.Outlined.FolderOpen, CoreCommonR.string.mod_install_file, state.busy, rememberModFilePicker(state))
     ModAddAction(Icons.Outlined.Link, CoreCommonR.string.mod_install_url) { if (!state.busy) state.askForUrl() }
-    ModAddAction(Icons.Outlined.Add, CoreCommonR.string.mod_create, onClick = state.editor::create)
-    ModAddAction(Icons.Outlined.MenuBook, CoreCommonR.string.mod_documentation) {
-        context.startActivityOrShowUnavailable(Intent(Intent.ACTION_VIEW, DOCUMENTATION_URL.toUri()))
-    }
+    ModAddAction(Icons.Outlined.Add, CoreCommonR.string.mod_create, onClick = state::createMod)
+    ModAddAction(Icons.AutoMirrored.Outlined.MenuBook, CoreCommonR.string.mod_reference) { state.readingReference = true }
 }
 
 @Composable

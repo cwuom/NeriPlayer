@@ -6,11 +6,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
@@ -31,9 +33,13 @@ internal class ModVisuals(
 /** 没有模组在改外观时，读到的是空的外观，各处都直接走原来的绘制路径 */
 internal val LocalModVisuals = compositionLocalOf<ModVisuals?> { null }
 
+/** 歌曲菜单从这里取模组加的操作，界面单独拿出来测试时没有 */
+internal val LocalSongMenuMods = staticCompositionLocalOf<AppMods?> { null }
+
 /** 应用主界面的最外层。免责声明、启动引导和安全模式在它外面，模组改不到那些文字 */
 @Composable
-internal fun ModContentHost(manager: ModManager = AppContainer.mods.manager, content: @Composable () -> Unit) {
+internal fun ModContentHost(mods: AppMods = AppContainer.mods, content: @Composable () -> Unit) {
+    val manager = mods.manager
     val appearance by manager.appearance.collectAsStateWithLifecycle()
     val visuals = remember(manager, appearance) {
         ModVisuals(appearance, ManagedEffectWatch(manager), iconArt(appearance.icons, manager::reportIcon))
@@ -50,6 +56,7 @@ internal fun ModContentHost(manager: ModManager = AppContainer.mods.manager, con
     val resources = remember(original, texts) { if (texts.isEmpty()) original else ModTextResources(original, texts) }
     CompositionLocalProvider(
         LocalModVisuals provides visuals,
+        LocalSongMenuMods provides mods,
         LocalModTextResources provides resources,
         // 弹窗会换掉平台 Context，与应用入口一样按读取时的值计算，替换后的文字在弹窗里也有效
         LocalResources providesComputed { LocalModTextResources.currentValue ?: original },

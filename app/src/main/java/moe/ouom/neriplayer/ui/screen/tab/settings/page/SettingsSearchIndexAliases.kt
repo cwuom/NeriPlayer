@@ -296,6 +296,8 @@ private val SettingSearchAliases = mapOf(
     "lrclib_lyric_default_offset_ms" to listOf("lrclib lyrics offset"),
     "amll_ttml_lyric_default_offset_ms" to listOf("amll ttml lyrics offset"),
     "bypass_proxy" to listOf("proxy", "vpn", "direct", "daili"),
+    "listening_mcp_mods" to listOf("mcp", "ai", "llm", "mod", "claude", "cursor", "mozu"),
+    "listening_mcp_usb_only" to listOf("mcp", "usb", "adb", "localhost"),
     "download_directory_uri" to listOf("folder", "path", "saf", "xiazai mulu"),
     "download_file_name_template" to listOf("filename", "template", "mingming"),
     "download_metadata_post_processing_enabled" to listOf("taglib", "metadata", "lyrics embed"),

@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Language
@@ -28,8 +31,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import moe.ouom.neriplayer.mod.manifest.ModIcon
-import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -70,11 +74,16 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.PlaybackModify -> Icons.Outlined.SwapHoriz
     ModPermission.LyricsModify -> Icons.Outlined.Lyrics
     ModPermission.SearchModify -> Icons.Outlined.ManageSearch
+    ModPermission.LibraryRead -> Icons.AutoMirrored.Outlined.QueueMusic
+    ModPermission.LibraryWrite -> Icons.AutoMirrored.Outlined.PlaylistAdd
     ModPermission.Menu -> Icons.Outlined.MoreHoriz
     ModPermission.Toast -> Icons.Outlined.Notifications
-    ModPermission.Background -> Icons.Outlined.Palette
+    ModPermission.Dialog -> Icons.Outlined.ChatBubbleOutline
+    ModPermission.Share -> Icons.Outlined.Share
+    ModPermission.Background -> Icons.Outlined.Wallpaper
     ModPermission.Effect -> Icons.Outlined.AutoAwesome
     ModPermission.Icon -> Icons.Outlined.EmojiSymbols
+    ModPermission.Theme -> Icons.Outlined.Palette
     ModPermission.Text -> Icons.Outlined.TextFields
 }
 
@@ -84,8 +93,8 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
-    ModPermission.Menu, ModPermission.Background, ModPermission.Effect, ModPermission.Icon,
-    ModPermission.Text
+    ModPermission.LibraryWrite, ModPermission.Menu, ModPermission.Background, ModPermission.Effect, ModPermission.Icon,
+    ModPermission.Theme, ModPermission.Text
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */
@@ -97,7 +106,7 @@ internal fun ModAvatar(manifest: ModManifest, size: Dp, modifier: Modifier = Mod
 
 /** 图标路径写错时当作没有，换成名字的第一个字 */
 internal fun modManifestIcon(path: String): ModIconArt? = if (path.isEmpty()) null else try {
-    ModIconArt(ModIcon(listOf(ModIconLayer(path = path, evenOdd = true))))
+    ModIconArt(ModIcon.ofManifest(path))
 } catch (_: IllegalArgumentException) {
     null
 }
@@ -110,20 +119,31 @@ internal fun modManifestHue(manifest: ModManifest): Float = ModColors.parse(mani
 internal fun ModAvatar(
     id: String, name: String, size: Dp, modifier: Modifier = Modifier, hue: Float = remember(id) { modHue(id) }, art: ModIconArt? = null
 ) {
+    ModAvatarTile(hue, size, modifier) { ModAvatarFace(art, name, size) }
+}
+
+/** 图标底和墨色都从色相算出来，深浅跟着主题 */
+@Composable
+internal fun ModAvatarTile(hue: Float, size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val ink = if (dark) Color.hsl(hue, 0.60f, 0.84f) else Color.hsl(hue, 0.58f, 0.28f)
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
-            .background(if (dark) Color.hsl(hue, 0.36f, 0.27f) else Color.hsl(hue, 0.52f, 0.86f)),
-        contentAlignment = Alignment.Center
+        modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(modTileColor(hue, dark)), contentAlignment = Alignment.Center
     ) {
-        if (art != null) CompositionLocalProvider(LocalContentColor provides ink) {
-            ModIconImage(art, contentDescription = null, size = size * 0.58f)
-        } else Text(
-            modInitial(name), fontSize = (size.value * 0.44f).sp, lineHeight = (size.value * 0.5f).sp,
-            fontWeight = FontWeight.SemiBold, color = ink
+        CompositionLocalProvider(
+            LocalContentColor provides if (dark) Color.hsl(hue, 0.60f, 0.84f) else Color.hsl(hue, 0.58f, 0.28f), content = content
         )
     }
+}
+
+internal fun modTileColor(hue: Float, dark: Boolean): Color = if (dark) Color.hsl(hue, 0.36f, 0.27f) else Color.hsl(hue, 0.52f, 0.86f)
+
+@Composable
+internal fun ModAvatarFace(art: ModIconArt?, name: String, size: Dp) {
+    if (art != null) ModIconImage(art, contentDescription = null, size = size * 0.58f)
+    else Text(
+        modInitial(name), fontSize = (size.value * 0.44f).sp, lineHeight = (size.value * 0.5f).sp, fontWeight = FontWeight.SemiBold,
+        color = LocalContentColor.current
+    )
 }
 
 internal fun modHue(id: String): Float = (abs(id.hashCode().toLong() * 2_654_435_761L) % 360L).toFloat()
