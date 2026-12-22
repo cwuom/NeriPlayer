@@ -324,7 +324,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - Local content switches between playlists and artists.
   - Favorites shows playlists, followed artists, and Hot playlists.
   - It provides the self-hosted music server entry (preview).
-- `LocalArtistLibraryGrid.kt` shows the local artist grid, empty state, and artist cards.
+- `LocalArtistLibrarySection.kt` shows the local artist section, and `LocalArtistGridCard.kt` is the artist card.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 

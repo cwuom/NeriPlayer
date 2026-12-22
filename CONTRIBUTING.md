@@ -324,7 +324,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 本地内容可在歌单 / 歌手之间切换。
   - 收藏页展示歌单、已关注艺术家和热点歌单。
   - 提供自建音乐服务器入口（预览版）。
-- `LocalArtistLibraryGrid.kt` 展示本地艺术家网格、空状态和艺术家卡片。
+- `LocalArtistLibrarySection.kt` 展示本地艺术家分区，`LocalArtistGridCard.kt` 是艺术家卡片。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 

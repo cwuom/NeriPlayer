@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.core.download.presentation.stabilizeDownloadTaskSumma
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -444,10 +443,7 @@ class DownloadTaskStoreTest {
                 progressEmitIntervalNs = Long.MAX_VALUE
             )
             val songs = (1L..512L).map(::song)
-            val attemptIds = store.prepareDownloadTasks(
-                songs = songs,
-                status = DownloadStatus.DOWNLOADING
-            )
+            val attemptIds = store.prepareAll(songs, DownloadStatus.DOWNLOADING)
 
             songs.forEachIndexed { index, downloadSong ->
                 val bytesRead = (index + 1).toLong()
@@ -468,148 +464,6 @@ class DownloadTaskStoreTest {
                     (index + 1).toLong(),
                     store.findTask(downloadSong.stableKey())?.progress?.bytesRead
                 )
-            }
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `prepareDownloadTasks prepares large batches with stable dedupe`() {
-        val scope = CoroutineScope(SupervisorJob())
-        try {
-            val store = DownloadTaskStore(
-                scope = scope,
-                progressEmitIntervalNs = Long.MAX_VALUE
-            )
-            val songs = (1..832).map { index -> song(index.toLong()) }
-
-            val attemptIds = store.prepareDownloadTasks(
-                songs = songs + songs.first(),
-                status = DownloadStatus.QUEUED
-            )
-
-            assertEquals(832, attemptIds.size)
-            assertEquals(832, store.currentTasks().size)
-            assertEquals(832, attemptIds.values.toSet().size)
-            assertTrue(store.currentTasks().all { task -> task.status == DownloadStatus.QUEUED })
-
-            val repeatedAttemptIds = store.prepareDownloadTasks(
-                songs = songs,
-                status = DownloadStatus.DOWNLOADING
-            )
-
-            assertTrue(repeatedAttemptIds.isEmpty())
-            assertEquals(832, store.currentTasks().size)
-            assertTrue(store.currentTasks().all { task -> task.status == DownloadStatus.QUEUED })
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `prepareDownloadTasks keeps active tasks and replaces retryable tasks`() {
-        val scope = CoroutineScope(SupervisorJob())
-        try {
-            val store = DownloadTaskStore(
-                scope = scope,
-                progressEmitIntervalNs = Long.MAX_VALUE
-            )
-            val queuedSong = song(1L, "Queued")
-            val downloadingSong = song(2L, "Downloading")
-            val waitingSong = song(3L, "Waiting")
-            val failedSong = song(4L, "Failed")
-            val cancelledSong = song(5L, "Cancelled")
-            val completedSong = song(6L, "Completed")
-            val songs = listOf(
-                queuedSong,
-                downloadingSong,
-                waitingSong,
-                failedSong,
-                cancelledSong,
-                completedSong
-            )
-            val initialAttemptIds = store.prepareDownloadTasks(songs, DownloadStatus.QUEUED)
-
-            store.updateTaskStatus(
-                downloadingSong.stableKey(),
-                DownloadStatus.DOWNLOADING,
-                expectedAttemptId = initialAttemptIds.getValue(downloadingSong.stableKey())
-            )
-            store.updateTaskStatus(
-                waitingSong.stableKey(),
-                DownloadStatus.WAITING_NETWORK,
-                expectedAttemptId = initialAttemptIds.getValue(waitingSong.stableKey())
-            )
-            store.updateTaskStatus(
-                failedSong.stableKey(),
-                DownloadStatus.FAILED,
-                expectedAttemptId = initialAttemptIds.getValue(failedSong.stableKey())
-            )
-            store.updateTaskStatus(
-                cancelledSong.stableKey(),
-                DownloadStatus.CANCELLED,
-                expectedAttemptId = initialAttemptIds.getValue(cancelledSong.stableKey())
-            )
-            store.updateTaskStatus(
-                completedSong.stableKey(),
-                DownloadStatus.COMPLETED,
-                expectedAttemptId = initialAttemptIds.getValue(completedSong.stableKey())
-            )
-
-            val retryAttemptIds = store.prepareDownloadTasks(songs, DownloadStatus.QUEUED)
-
-            assertFalse(retryAttemptIds.containsKey(queuedSong.stableKey()))
-            assertFalse(retryAttemptIds.containsKey(downloadingSong.stableKey()))
-            listOf(waitingSong, failedSong, cancelledSong, completedSong).forEach { retryableSong ->
-                val songKey = retryableSong.stableKey()
-                assertTrue(retryAttemptIds.containsKey(songKey))
-                assertNotEquals(initialAttemptIds.getValue(songKey), retryAttemptIds.getValue(songKey))
-                assertEquals(DownloadStatus.QUEUED, store.findTask(songKey)?.status)
-            }
-            assertEquals(
-                DownloadStatus.DOWNLOADING,
-                store.findTask(downloadingSong.stableKey())?.status
-            )
-            assertEquals(
-                initialAttemptIds.getValue(queuedSong.stableKey()),
-                store.findTask(queuedSong.stableKey())?.attemptId
-            )
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun `prepareDownloadTasks can replace stale active tasks during recovery`() {
-        val scope = CoroutineScope(SupervisorJob())
-        try {
-            val store = DownloadTaskStore(
-                scope = scope,
-                progressEmitIntervalNs = Long.MAX_VALUE
-            )
-            val songs = (1..225).map { index -> song(index.toLong()) }
-            val staleAttemptIds = store.prepareDownloadTasks(
-                songs = songs,
-                status = DownloadStatus.QUEUED
-            )
-
-            val recoveryAttemptIds = store.prepareDownloadTasks(
-                songs = songs,
-                status = DownloadStatus.QUEUED,
-                replaceExistingActiveTasks = true
-            )
-
-            assertEquals(225, recoveryAttemptIds.size)
-            assertEquals(225, store.currentTasks().size)
-            assertTrue(store.currentTasks().all { task -> task.status == DownloadStatus.QUEUED })
-            songs.forEach { recoverySong ->
-                val songKey = recoverySong.stableKey()
-                assertNotEquals(
-                    staleAttemptIds.getValue(songKey),
-                    recoveryAttemptIds.getValue(songKey)
-                )
-                assertEquals(recoveryAttemptIds.getValue(songKey), store.findTask(songKey)?.attemptId)
             }
         } finally {
             scope.cancel()
@@ -662,9 +516,9 @@ class DownloadTaskStoreTest {
             val firstSong = song(1L, "First")
             val secondSong = song(2L, "Second")
             val thirdSong = song(3L, "Third")
-            val attemptIds = store.prepareDownloadTasks(
-                songs = listOf(firstSong, secondSong, thirdSong),
-                status = DownloadStatus.QUEUED
+            val attemptIds = store.prepareAll(
+                listOf(firstSong, secondSong, thirdSong),
+                DownloadStatus.QUEUED
             )
 
             store.removeDownloadTasks(
@@ -692,7 +546,7 @@ class DownloadTaskStoreTest {
                 progressEmitIntervalNs = Long.MAX_VALUE
             )
             val songs = (1L..6L).map { id -> song(id) }
-            val attemptIds = store.prepareDownloadTasks(songs, DownloadStatus.QUEUED)
+            val attemptIds = store.prepareAll(songs, DownloadStatus.QUEUED)
             val statuses = listOf(
                 DownloadStatus.QUEUED,
                 DownloadStatus.DOWNLOADING,
@@ -748,7 +602,6 @@ class DownloadTaskStoreTest {
             store.clearAllTasks()
             assertEquals(listOf(otherSong), store.currentTasks().map(DownloadTask::song))
             assertTrue(store.prepareDownloadTask(downloadSong) == null)
-            assertTrue(store.prepareDownloadTasks(listOf(downloadSong)).isEmpty())
             assertTrue(store.ensureDownloadTasks(listOf(downloadSong)).isEmpty())
             assertFalse(store.updateProgress(progress(downloadSong, attemptId, 32L)))
             assertFalse(store.restoreProgress(progress(downloadSong, attemptId, 64L)))
@@ -938,6 +791,13 @@ class DownloadTaskStoreTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun DownloadTaskStore.prepareAll(
+        songs: List<SongItem>,
+        status: DownloadStatus
+    ): Map<String, Long> = songs.associate { song ->
+        song.stableKey() to requireNotNull(prepareDownloadTask(song, status))
     }
 
     private fun song(
