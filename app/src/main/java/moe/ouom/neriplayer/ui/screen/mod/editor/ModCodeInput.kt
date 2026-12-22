@@ -155,7 +155,10 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
 
     override fun onSelectionChanged(start: Int, end: Int) {
         super.onSelectionChanged(start, end)
-        if (ready && (start != editedCaret || start != end)) onCaretMoved?.invoke()
+        if (!ready || (start == editedCaret && start == end)) return
+        // 离开过再回到原处，是用户自己移回来的
+        editedCaret = -1
+        onCaretMoved?.invoke()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = onKey?.invoke(event) == true || super.onKeyDown(keyCode, event)
