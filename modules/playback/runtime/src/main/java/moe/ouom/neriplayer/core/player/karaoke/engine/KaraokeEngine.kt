@@ -144,22 +144,36 @@ internal class KaraokeEngine(
 
     private fun loop() {
         while (true) {
-            val worked = try {
-                step()
-            } catch (error: RuntimeException) {
-                failCurrentModel(error)
-                false
-            } catch (error: LinkageError) {
-                failCurrentModel(error)
-                false
-            }
-            if (worked) continue
+            if (stepOrDisableModel()) continue
             unloadIfIdle()
             monitor.withLock {
                 if (!signalled) awaitChange(TimeUnit.MILLISECONDS.toNanos(idleWaitMs()))
                 signalled = false
             }
         }
+    }
+
+    /** 出错时只停用当前模型，播放线程和界面不受影响 */
+    @VisibleForTesting
+    internal fun stepOrDisableModel(): Boolean = try {
+        step()
+    } catch (error: RuntimeException) {
+        failCurrentModel(error)
+        false
+    } catch (error: LinkageError) {
+        failCurrentModel(error)
+        false
+    } catch (error: OutOfMemoryError) {
+        // 模型和窗口缓冲都要大块内存，载入前的估算挡不住别处同时在申请
+        NPLogger.w("NERI-Karaoke", "not enough memory for vocal separation", error)
+        (loadedModel ?: snapshot().model)?.let(::disableForMemory)
+        false
+    }
+
+    private fun disableForMemory(model: KaraokeModelSpec) {
+        closeSeparator()
+        monitor.withLock { failedModel = model }
+        listener.onMemoryShort(model)
     }
 
     private fun awaitChange(nanos: Long, keepBudget: Boolean = false): Long = try {
@@ -273,8 +287,7 @@ internal class KaraokeEngine(
     private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         closeSeparator()
         if (!separators.hasRoomFor(model)) {
-            monitor.withLock { failedModel = model }
-            listener.onMemoryShort(model)
+            disableForMemory(model)
             return null
         }
         val created = separators.create(model, threads)

@@ -589,6 +589,21 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `running out of memory while separating turns the model off instead of crashing`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.stepOrDisableModel())
+        factory.created.single().onSeparate = { throw OutOfMemoryError("test") }
+
+        assertFalse(engine.stepOrDisableModel())
+        assertFalse(engine.stepOrDisableModel())
+
+        assertTrue(factory.created.single().closed)
+        assertEquals(1, factory.attempts)
+        assertEquals(listOf(model), listener.memoryShort)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
     fun `silence is boosted no further than the floor and loud audio is brought to the target`() {
         assertEquals(100f, loudnessGain(FloatArray(8), validFrames = 4), 1e-3f)
         assertEquals(0.2f, loudnessGain(FloatArray(8) { 0.5f }, validFrames = 4), 1e-6f)
