@@ -83,7 +83,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
-import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.roundToInt
 
 internal const val PLAYLIST_HEADER_KEY = "header"
@@ -323,36 +322,6 @@ internal fun localPlaylistHeroMeta(
             )
         )
     }
-}
-
-@Composable
-internal fun LocalPlaylistHeroHeader(
-    displayName: String,
-    headerCover: String?,
-    totalDurationText: String,
-    songCount: Int,
-    playCount: Long,
-    offlineMode: Boolean,
-    height: Dp,
-    actionsRevealProgress: Float = 1f,
-    actions: (@Composable () -> Unit)? = null
-) {
-    val playCountText = formatPlayCount(LocalContext.current, playCount)
-    PlaylistModernHeroHeader(
-        displayName = displayName,
-        coverUrl = headerCover,
-        subtitle = stringResource(
-            CoreCommonR.string.local_playlist_total_duration,
-            totalDurationText,
-            songCount,
-            playCountText
-        ),
-        offlineMode = offlineMode,
-        height = height,
-        metaItems = localPlaylistHeroMeta(totalDurationText, songCount, playCountText),
-        actionsRevealProgress = actionsRevealProgress,
-        actions = actions
-    )
 }
 
 @Composable

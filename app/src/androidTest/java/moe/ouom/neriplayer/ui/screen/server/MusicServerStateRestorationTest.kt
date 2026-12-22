@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.server
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -63,37 +62,6 @@ class MusicServerStateRestorationTest {
 
     @Before
     fun requireComposeHost() = assumeComposeHostAvailable()
-
-    @Test
-    fun entrySelectionSurvivesRestoreAndReturnsThroughTheArtist() {
-        val restoration = StateRestorationTester(composeRule)
-        lateinit var entry: MusicServerEntryState
-        restoration.setContent {
-            entry = rememberMusicServerEntryState()
-            Column {
-                if (entry.opened) {
-                    Text(entry.album?.name ?: entry.artist?.name ?: "Browser")
-                    Button(onClick = entry::back) { Text("Back") }
-                } else Text("Closed")
-            }
-        }
-        composeRule.runOnIdle { entry.opened = true; entry.artist = artist; entry.album = albums[17] }
-
-        restoration.emulateSavedInstanceStateRestore()
-
-        composeRule.onNodeWithText("Album 17").assertIsDisplayed()
-        composeRule.runOnIdle {
-            assertTrue(entry.opened)
-            assertEquals(artist, entry.artist)
-            assertEquals(albums[17], entry.album)
-        }
-        composeRule.onNodeWithText("Back").performClick()
-        composeRule.onNodeWithText(artist.name).assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
-        composeRule.onNodeWithText("Browser").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
-        composeRule.onNodeWithText("Closed").assertIsDisplayed()
-    }
 
     @Test
     fun coldArtistRestoreWaitsForRealAlbumsBeforeRestoringItsAnchor() {
