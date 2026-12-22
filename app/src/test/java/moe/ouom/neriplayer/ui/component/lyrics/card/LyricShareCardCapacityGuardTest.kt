@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.ui.component.lyrics
+package moe.ouom.neriplayer.ui.component.lyrics.card
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -12,6 +12,12 @@ class LyricShareCardCapacityGuardTest {
             4,
             lyricShareCardMaxLinesForHeight(maxHeight = 100, lineHeight = 25f, lineSpacingExtra = 0f)
         )
+    }
+
+    @Test
+    fun `line capacity follows its available height`() {
+        assertEquals(6, lyricShareCardMaxLinesForHeight(maxHeight = 572, lineHeight = 80f, lineSpacingExtra = 16f))
+        assertEquals(1, lyricShareCardMaxLinesForHeight(maxHeight = 24, lineHeight = 48f, lineSpacingExtra = 12f))
     }
 
     @Test

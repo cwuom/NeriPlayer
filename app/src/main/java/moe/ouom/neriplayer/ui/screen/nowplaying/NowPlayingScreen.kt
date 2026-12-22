@@ -137,7 +137,7 @@ import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.ui.component.lyrics.LyricShareSheet
+import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
@@ -1029,9 +1029,10 @@ fun NowPlayingScreen(
     lyricShareInitialLine?.let { initialLine ->
         val song = currentSong
         if (song != null) {
-            LyricShareSheet(
+            SavedStyleLyricShareSheet(
                 song = song,
                 lyrics = plainLyrics,
+                translatedLyrics = plainTranslatedLyrics,
                 initialLine = initialLine,
                 queue = displayedQueue,
                 onDismiss = { lyricShareInitialLine = null },

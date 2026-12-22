@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.ui.component.lyrics
+package moe.ouom.neriplayer.ui.component.lyrics.card
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
