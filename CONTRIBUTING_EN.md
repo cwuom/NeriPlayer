@@ -21,7 +21,8 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 | Document | Purpose |
 | --- | --- |
-| [README](README_EN.md) | For users and new contributors: scope, key features, feature boundaries, installation and builds, sync, privacy. |
+| [README](README_EN.md) | The home page for everyday users: installing, first steps, main features, and common questions. Write it for people without a technical background and keep details in the user guide. |
+| [User guide](docs/user-guide_EN.md) | Every feature in detail: platform support, music servers, sync, known issues, privacy, and other ways to install. |
 | [Implementation notes](docs/implementation_EN.md) | Build versions, the 15 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
 | [Architecture quick reference](docs/architecture/README_EN.md) | One page for maintainers and AI agents: where a change goes, checks from fastest to slowest, merge-conflict conventions. Generated [module graph](docs/architecture/module-graph.md). |
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
@@ -36,7 +37,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 
 Documentation conventions:
 
-- Update the README when a behavior change affects what users see.
+- Update the [user guide](docs/user-guide_EN.md) when a behavior change affects what users see, and the README as well when the home page mentions it.
 - Update this guide when a change affects extension paths, testing, or module boundaries.
 
 ---
@@ -1056,7 +1057,7 @@ Complete at least the following checks before submitting.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
-10. When a behavior change touches the README, settings copy, user flows, or sync formats, update the docs too.
+10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 
 #### CRAP quality gate
 
@@ -1183,7 +1184,8 @@ Commit messages follow Conventional Commits, for example `feat: ...`, `fix: ...`
 
 - [Issues](https://github.com/cwuom/NeriPlayer/issues): bugs, feature requests, and improvements, one topic per Issue.
 - [Discussions Q&A](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a): usage, settings, and compatibility questions.
-- [README_EN.md](./README_EN.md): features and usage.
+- [README_EN.md](./README_EN.md): installing and common questions.
+- [User guide](./docs/user-guide_EN.md): features and usage.
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md): community code of conduct.
 
 For a large structural change, open an Issue first to align on direction.

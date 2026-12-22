@@ -21,7 +21,8 @@
 
 | 文档 | 用途 |
 | --- | --- |
-| [README](README.md) | 面向用户和新贡献者：项目定位、核心特性、能力边界、安装构建、同步与隐私。 |
+| [README](README.md) | 面向普通用户的首页：下载安装、第一次怎么用、主要功能和常见问题。写给没有技术背景的人看，细节放进使用手册。 |
+| [使用手册](docs/user-guide.md) | 每项功能的详细说明：平台支持范围、音乐服务器、同步、已知问题、隐私和其他安装方式。 |
 | [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
 | [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
@@ -36,7 +37,7 @@
 
 文档维护约定：
 
-- 影响用户理解的行为变更，更新 README。
+- 影响用户理解的行为变更，更新[使用手册](docs/user-guide.md)；首页提到的内容有变时，同时更新 README。
 - 影响扩展方式、测试方式或模块边界的变更，更新本文。
 
 ---
@@ -1056,7 +1057,7 @@ adb logcat | grep NeriPlayer
 9. 测试放置位置：
    - 单元测试放在被测代码所在模块的 `src/test/`，宿主集成测试放在 `app/src/test/`。
    - 设备或 Compose UI 测试放在对应模块的 `src/androidTest/`，应用宿主集成测试放在 `app/src/androidTest/`。
-10. 行为变更涉及 README、设置文案、用户流程或同步格式时，同步更新文档。
+10. 行为变更涉及 README、使用手册、设置文案、用户流程或同步格式时，同步更新文档。
 
 #### CRAP 质量门禁
 
@@ -1183,7 +1184,8 @@ Commit 信息遵循 Conventional Commits，例如 `feat: ...`、`fix: ...`、`do
 
 - [Issues](https://github.com/cwuom/NeriPlayer/issues)：缺陷、功能请求与改进建议，每个 Issue 只提交一个问题。
 - [Discussions Q&A](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a)：使用方法、设置与兼容性咨询。
-- [README.md](./README.md)：功能与使用说明。
+- [README.md](./README.md)：下载安装与常见问题。
+- [使用手册](./docs/user-guide.md)：功能与使用说明。
 - [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)：社区行为准则。
 
 较大的结构性改动，建议先开 Issue 对齐方向。
