@@ -170,6 +170,28 @@ class AutomaticDownloadQueueTest {
     }
 
     @Test
+    fun `existing favorites chosen on wifi are all listed and never ask for mobile data`() = runBlocking {
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)).thenReturn(true)
+        `when`(capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)).thenReturn(false)
+        val songs = (0L until 12L).map { testSong(92_030L + it) }
+
+        withTimeout(10_000L) {
+            downloadExistingFavorites(context, songs)
+            while (mockingDetails(sources).invocations.isEmpty()) delay(20.milliseconds)
+        }
+
+        assertEquals(
+            songs.map { it.stableKey() }.toSet(),
+            manager.taskStore.currentTasks().map { it.song.stableKey() }.toSet()
+        )
+        fixture.operationDao.findAll().forEach { operation ->
+            assertNull(operation.batchId)
+            assertEquals(true, DownloadExecutionRoomStore.read(context, operation.operationId)?.wifiOnly)
+        }
+        assertNull(manager.networkPolicy.currentInterruptionRequest)
+    }
+
+    @Test
     fun `songs shown as waiting start once wifi is back`() = runBlocking {
         withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(testSong(92_008L)))) }
         verifyNoInteractions(sources)

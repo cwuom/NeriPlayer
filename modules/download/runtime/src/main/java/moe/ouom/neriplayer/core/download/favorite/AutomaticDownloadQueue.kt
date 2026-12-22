@@ -44,11 +44,16 @@ internal object AutomaticDownloadQueue {
     }
 
     private fun start(context: Context, queued: List<SongItem>) {
-        if (context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
+        val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
+        // 先全部列到下载页，否则几百首歌里只看得到正在下载的几首
+        GlobalDownloadManager.taskStore.ensureDownloadTasks(
+            queued,
+            if (onWifi) DownloadStatus.QUEUED else DownloadStatus.WAITING_NETWORK
+        )
+        if (onWifi) {
             GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason = "automatic_download_queued")
         } else {
             // 流量下唤醒共享泵会弹出「WIFI 已断开」的确认框，用户只是点了收藏
-            GlobalDownloadManager.taskStore.ensureDownloadTasks(queued, DownloadStatus.WAITING_NETWORK)
             WifiBoundDownloadWakeWorker.scheduleAll(context)
         }
     }
