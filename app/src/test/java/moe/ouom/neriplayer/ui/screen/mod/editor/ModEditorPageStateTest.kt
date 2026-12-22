@@ -187,7 +187,8 @@ class ModEditorPageStateTest {
         editor.open(checkNotNull(manager.find("com.example.words")))
         await("a session") { editor.session.value != null }
         editor.close(keepDraft = false)
-        await("nothing left") { drafts.read("com.example.words") == null }
+        // 有的系统删不掉正被打开的文件，所以只看它还在不在，不去读
+        await("nothing left") { folder.root.list().orEmpty().none { it.startsWith("com.example.words") } }
     }
 
     @Test
